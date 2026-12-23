@@ -1,0 +1,79 @@
+import type { Page } from '@playwright/test'
+import { expect, freshIgloo, overflow, removeIgloo, scan, settled, signInAs, test } from './helpers'
+
+const checked = async (page: Page, name: string, project: string) => {
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage: true })
+}
+
+test('an admin runs a restore drill and compares the recovery targets', async ({ page }, testInfo) => {
+  test.slow()
+  const project = testInfo.project.name
+  const name = `${project}-backed-up`
+  const as = (person: string) =>
+    expect(async () => {
+      await signInAs(page, 'Microsoft', person)
+      await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+    }).toPass({ timeout: 40_000 }) // another spec may be signing them in at this very moment
+  await as('Ravi Rao')
+  await freshIgloo(page, name)
+  await as('Carol Clark')
+
+  // The fake cluster backs a new igloo up within seconds.
+  const igloos = page.getByRole('list', { name: 'Igloos' })
+  await expect(async () => {
+    await page.goto('/admin/backups')
+    await expect(igloos.getByRole('listitem').filter({ hasText: name })).toContainText('Covered', { timeout: 2000 })
+  }).toPass({ timeout: 60_000 })
+  await expect(page.getByText(/The backup storage last verified backups/)).toBeVisible()
+
+  // The scheduled drill, or the other screen size's, may be running.
+  const drills = page.getByRole('list', { name: 'Restore drills' })
+  const run = page.getByRole('button', { name: 'Run a drill now' })
+  const refused = page.getByText('A restore drill is running already')
+  await expect(async () => {
+    await expect(run).toBeEnabled({ timeout: 60_000 })
+    await run.click()
+    await expect(drills.getByRole('listitem').first()).toContainText('Asked for by Carol Clark', { timeout: 5000 })
+    await expect(refused).toBeHidden()
+  }).toPass({ timeout: 120_000 })
+  await expect(drills.getByRole('listitem').first()).toContainText(/(\d) of \1 backups? came back and could be read/, { timeout: 90_000 })
+  await expect(drills.getByRole('listitem').first()).toContainText('Passed')
+  const targets = page.getByRole('list', { name: 'Recovery targets' })
+  await expect(targets.getByRole('listitem').filter({ hasText: 'Recovery time' })).toContainText(/Slowest restore in the last drill: .*Target met/)
+  await checked(page, 'backups', project)
+
+  // Targets are whole hours. Saving these again changes nothing for other tests.
+  await page.getByRole('button', { name: 'Change targets' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Change recovery targets' })
+  await dialog.getByRole('textbox', { name: 'Recovery time, in hours' }).fill('0')
+  await expect(dialog).toContainText('Enter a whole number of hours from 1 to 8760.')
+  await expect(dialog.getByRole('button', { name: 'Save targets' })).toBeDisabled()
+  await dialog.getByRole('textbox', { name: 'Recovery time, in hours' }).fill('8')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await dialog.getByRole('button', { name: 'Save targets' }).click()
+  await expect(dialog).toBeHidden()
+
+  // A missed target and a failed drill are marked; played back, as both are met here.
+  await page.route('**/api/admin/backups', async (route) => {
+    const real = await (await route.fetch()).json()
+    real.targets = { ...real.targets, backup_age_seconds: 30 * 3600, rpo_missed: true }
+    const [last] = real.drills
+    real.drills = [
+      { ...last, result: 'failed', samples: [...last.samples.slice(1), { ...last.samples[0], result: 'failed', detail: 'the container started, but its agent did not enrol within 10 minutes' }] },
+      ...real.drills.slice(1),
+    ]
+    await route.fulfill({ json: real })
+  })
+  await page.reload()
+  await expect(targets.getByRole('listitem').filter({ hasText: 'Recovery point' })).toContainText('Target missed')
+  await expect(drills.getByRole('listitem').first()).toContainText('its agent did not enrol within 10 minutes')
+  await checked(page, 'backups-missed', project)
+  await page.unroute('**/api/admin/backups')
+
+  await as('Ravi Rao')
+  await removeIgloo(page, name)
+})

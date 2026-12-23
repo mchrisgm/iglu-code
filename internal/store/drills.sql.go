@@ -13,9 +13,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const addDrillSample = `-- name: AddDrillSample :exec
+const addDrillSample = `-- name: AddDrillSample :one
 INSERT INTO restore_drill_samples (drill_id, position, igloo_id, igloo_name, backup, backup_at, node)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, drill_id, position, igloo_id, igloo_name, backup, backup_at, tries, started_at, finished_at, result, detail, node, vmid, ip, mac, booted_at, cert_fingerprint, control_sealed
 `
 
 type AddDrillSampleParams struct {
@@ -28,10 +29,10 @@ type AddDrillSampleParams struct {
 	Node      string
 }
 
-// node is where the backup was found; the restore goes there when nothing says
-// otherwise.
-func (q *Queries) AddDrillSample(ctx context.Context, arg AddDrillSampleParams) error {
-	_, err := q.db.Exec(ctx, addDrillSample,
+// The drill's next backup to restore. node is where it was found; the restore
+// goes there when nothing says otherwise.
+func (q *Queries) AddDrillSample(ctx context.Context, arg AddDrillSampleParams) (RestoreDrillSample, error) {
+	row := q.db.QueryRow(ctx, addDrillSample,
 		arg.DrillID,
 		arg.Position,
 		arg.IglooID,
@@ -40,18 +41,6 @@ func (q *Queries) AddDrillSample(ctx context.Context, arg AddDrillSampleParams) 
 		arg.BackupAt,
 		arg.Node,
 	)
-	return err
-}
-
-const beginDrillSample = `-- name: BeginDrillSample :one
-UPDATE restore_drill_samples SET tries = tries + 1, started_at = now()
-WHERE id = (SELECT s.id FROM restore_drill_samples s WHERE s.drill_id = $1 AND s.result = '' ORDER BY s.position LIMIT 1)
-RETURNING id, drill_id, position, igloo_id, igloo_name, backup, backup_at, tries, started_at, finished_at, result, detail, node, vmid, ip, mac, booted_at, cert_fingerprint, control_sealed
-`
-
-// The drill's next backup to restore, counting how often it was begun.
-func (q *Queries) BeginDrillSample(ctx context.Context, drillID pgtype.UUID) (RestoreDrillSample, error) {
-	row := q.db.QueryRow(ctx, beginDrillSample, drillID)
 	var i RestoreDrillSample
 	err := row.Scan(
 		&i.ID,
@@ -241,6 +230,16 @@ func (q *Queries) DrillSamples(ctx context.Context, drills []pgtype.UUID) ([]Res
 		return nil, err
 	}
 	return items, nil
+}
+
+const dropDrillSample = `-- name: DropDrillSample :exec
+DELETE FROM restore_drill_samples WHERE id = $1
+`
+
+// Its backup went away before it was restored, so it says nothing.
+func (q *Queries) DropDrillSample(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, dropDrillSample, id)
+	return err
 }
 
 const enrolDrill = `-- name: EnrolDrill :exec
@@ -439,27 +438,20 @@ func (q *Queries) LatestDrills(ctx context.Context, most int32) ([]LatestDrillsR
 }
 
 const openDrill = `-- name: OpenDrill :one
-SELECT d.id, d.at, d.scheduled, d.requested_by, d.finished_at, d.result, d.detail, (SELECT count(*) FROM restore_drill_samples s WHERE s.drill_id = d.id)::int AS samples
-FROM restore_drills d WHERE d.finished_at IS NULL
+SELECT id, at, scheduled, requested_by, finished_at, result, detail FROM restore_drills WHERE finished_at IS NULL
 `
 
-type OpenDrillRow struct {
-	RestoreDrill RestoreDrill
-	Samples      int32
-}
-
-func (q *Queries) OpenDrill(ctx context.Context) (OpenDrillRow, error) {
+func (q *Queries) OpenDrill(ctx context.Context) (RestoreDrill, error) {
 	row := q.db.QueryRow(ctx, openDrill)
-	var i OpenDrillRow
+	var i RestoreDrill
 	err := row.Scan(
-		&i.RestoreDrill.ID,
-		&i.RestoreDrill.At,
-		&i.RestoreDrill.Scheduled,
-		&i.RestoreDrill.RequestedBy,
-		&i.RestoreDrill.FinishedAt,
-		&i.RestoreDrill.Result,
-		&i.RestoreDrill.Detail,
-		&i.Samples,
+		&i.ID,
+		&i.At,
+		&i.Scheduled,
+		&i.RequestedBy,
+		&i.FinishedAt,
+		&i.Result,
+		&i.Detail,
 	)
 	return i, err
 }
@@ -471,6 +463,40 @@ UPDATE ip_allocations SET released_at = now() WHERE ip = $1 AND igloo_id IS NULL
 func (q *Queries) ReleaseDrillIP(ctx context.Context, ip netip.Addr) error {
 	_, err := q.db.Exec(ctx, releaseDrillIP, ip)
 	return err
+}
+
+const resumeDrillSample = `-- name: ResumeDrillSample :one
+UPDATE restore_drill_samples SET tries = tries + 1, started_at = now()
+WHERE drill_id = $1 AND result = ''
+RETURNING id, drill_id, position, igloo_id, igloo_name, backup, backup_at, tries, started_at, finished_at, result, detail, node, vmid, ip, mac, booted_at, cert_fingerprint, control_sealed
+`
+
+// The restore that a server which stopped left unfinished, to begin again.
+func (q *Queries) ResumeDrillSample(ctx context.Context, drillID pgtype.UUID) (RestoreDrillSample, error) {
+	row := q.db.QueryRow(ctx, resumeDrillSample, drillID)
+	var i RestoreDrillSample
+	err := row.Scan(
+		&i.ID,
+		&i.DrillID,
+		&i.Position,
+		&i.IglooID,
+		&i.IglooName,
+		&i.Backup,
+		&i.BackupAt,
+		&i.Tries,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.Result,
+		&i.Detail,
+		&i.Node,
+		&i.Vmid,
+		&i.Ip,
+		&i.Mac,
+		&i.BootedAt,
+		&i.CertFingerprint,
+		&i.ControlSealed,
+	)
+	return i, err
 }
 
 const setDrillAddress = `-- name: SetDrillAddress :execrows

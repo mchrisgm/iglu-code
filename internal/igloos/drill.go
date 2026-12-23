@@ -55,20 +55,19 @@ var ErrDrillRuns = &Refusal{"drill_running", "A restore drill is running already
 
 // StartDrill asks for a restore drill now; the leader begins it within
 // DrillEvery, or at once when it is this server.
-func (s *Service) StartDrill(ctx context.Context, by pgtype.UUID) error {
+func (s *Service) StartDrill(ctx context.Context, by pgtype.UUID) (pgtype.UUID, error) {
 	cov, err := s.BackupCoverage(ctx)
-	if err != nil {
-		return err
+	switch {
+	case err != nil:
+		return pgtype.UUID{}, err
+	case cov.Storage == "":
+		return pgtype.UUID{}, &Refusal{"backups_off", "Backups are off, so there is nothing to restore."}
+	case !slices.ContainsFunc(cov.Igloos, hasBackup):
+		return pgtype.UUID{}, &Refusal{"no_backup", "No igloo has a backup yet, so there is nothing to restore."}
 	}
-	if cov.Storage == "" {
-		return &Refusal{"backups_off", "Backups are off, so there is nothing to restore."}
-	}
-	if !slices.ContainsFunc(cov.Igloos, func(c Covered) bool { return c.Volid != "" }) {
-		return &Refusal{"no_backup", "No igloo has a backup yet, so there is nothing to restore."}
-	}
-	_, err = store.New(s.pool).StartDrill(ctx, store.StartDrillParams{RequestedBy: by})
+	d, err := store.New(s.pool).StartDrill(ctx, store.StartDrillParams{RequestedBy: by})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrDrillRuns
+		return d.ID, ErrDrillRuns
 	}
 	if err == nil {
 		select {
@@ -76,7 +75,7 @@ func (s *Service) StartDrill(ctx context.Context, by pgtype.UUID) error {
 		default:
 		}
 	}
-	return err
+	return d.ID, err
 }
 
 // DrillWoken is told when someone asked for a drill.
@@ -156,32 +155,44 @@ func (p *Provisioner) drill(ctx context.Context) error {
 		return errors.Join(errs, err)
 	}
 	for {
-		x, err := q.BeginDrillSample(ctx, d)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errors.Join(errs, p.endDrill(ctx, d, ""))
-		}
-		if err != nil {
+		x, none, err := p.nextBackup(ctx, d)
+		if err != nil || none != "" {
+			if err == nil {
+				err = p.endDrill(ctx, d, none)
+			}
 			return errors.Join(errs, err)
 		}
+		if !x.ID.Valid {
+			return errors.Join(errs, p.endDrill(ctx, d, ""))
+		}
+		restored := false
 		err = errors.New("the Iglu server stopped during it, " + strconv.Itoa(drillTries) + " times")
 		if x.Tries <= drillTries {
 			slog.InfoContext(ctx, "restoring a backup in a drill", "event", "drill.restore_started", "igloo", x.IglooName, "backup", x.Backup)
-			err = p.tryBackup(ctx, x)
+			restored, err = p.tryBackup(ctx, x)
 		}
 		if ctx.Err() != nil {
 			return ctx.Err() // the next run, here or on another server, begins it again
 		}
-		if err != nil {
+		gone := err != nil && !restored && !p.held(ctx, x)
+		switch {
+		case gone:
+			slog.InfoContext(ctx, "a backup was deleted before a drill restored it", "event", "drill.backup_gone", "igloo", x.IglooName, "backup", x.Backup)
+		case err != nil:
 			slog.WarnContext(ctx, "a backup did not pass its restore drill", "event", "drill.restore_failed", "igloo", x.IglooName, "backup", x.Backup, "error", err.Error())
 			err = p.failDrill(ctx, x.ID, err)
-		} else {
+		default:
 			err = q.FinishDrillSample(ctx, store.FinishDrillSampleParams{ID: x.ID, Result: "passed"})
 		}
-		if err != nil {
+		if err != nil && !gone {
 			return errors.Join(errs, err)
 		}
 		if err := p.removeDrill(ctx, x.ID); err != nil {
 			errs = errors.Join(errs, err, p.failDrill(ctx, x.ID, err))
+		} else if gone {
+			if err := q.DropDrillSample(ctx, x.ID); err != nil {
+				return errors.Join(errs, err)
+			}
 		}
 	}
 }
@@ -190,66 +201,79 @@ func (p *Provisioner) failDrill(ctx context.Context, id pgtype.UUID, why error) 
 	return store.New(p.svc.pool).FinishDrillSample(ctx, store.FinishDrillSampleParams{ID: id, Result: "failed", Detail: why.Error()})
 }
 
-// openDrill is the drill to go on with, its backups picked: the unfinished one,
-// or a new one when it is due. It is not valid when there is nothing to do.
+// held reports whether a backup is still on its storage: one that its owner or
+// the retention deleted meanwhile has failed nothing.
+func (p *Provisioner) held(ctx context.Context, x store.RestoreDrillSample) bool {
+	list, err := p.svc.pve.Backups(ctx, x.Node, archiveOn(x.Backup), 0)
+	return err != nil || slices.ContainsFunc(list, func(b Backup) bool { return b.Volid == x.Backup })
+}
+
+// openDrill is the drill to go on with: the unfinished one, or a new one when it
+// is due and there is a backup. It is not valid when there is nothing to do.
 func (p *Provisioner) openDrill(ctx context.Context) (none pgtype.UUID, err error) {
-	q := store.New(p.svc.pool)
-	open, err := q.OpenDrill(ctx)
-	asked := err == nil
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	open, err := store.New(p.svc.pool).OpenDrill(ctx)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return open.ID, err
+	}
+	if due, err := p.svc.drillDue(ctx); err != nil || !due {
 		return none, err
 	}
-	if asked && open.Samples > 0 {
-		return open.RestoreDrill.ID, nil
+	cov, err := p.svc.BackupCoverage(ctx)
+	if err != nil || !slices.ContainsFunc(cov.Igloos, hasBackup) {
+		return none, err
 	}
-	if !asked {
-		if due, err := p.svc.drillDue(ctx); err != nil || !due {
-			return none, err
+	err = pgx.BeginFunc(ctx, p.svc.pool, func(tx pgx.Tx) error {
+		d, err := store.New(tx).StartDrill(ctx, store.StartDrillParams{Scheduled: true})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // someone asked for one just now: the next run has it
 		}
+		if err != nil {
+			return err
+		}
+		none = d.ID
+		return p.svc.audit.Record(ctx, tx, audit.Event{Action: "backup.drill.start", TargetType: "restore_drill", TargetID: d.ID.String(), Outcome: audit.Success,
+			Details: map[string]any{"scheduled": true}})
+	})
+	return none, err
+}
+
+func hasBackup(c Covered) bool { return c.Volid != "" }
+
+// nextBackup is the drill's next backup to restore: the one that was cut short,
+// or that of an igloo picked at random among those not in the drill yet. It has
+// no id when the drill is done, and why is set when there never was any. Each is
+// picked only when its turn comes, as a restore can take hours and backups are
+// deleted meanwhile.
+func (p *Provisioner) nextBackup(ctx context.Context, drill pgtype.UUID) (none store.RestoreDrillSample, why string, err error) {
+	q := store.New(p.svc.pool)
+	if x, err := q.ResumeDrillSample(ctx, drill); !errors.Is(err, pgx.ErrNoRows) {
+		return x, "", err
+	}
+	done, err := q.DrillSamples(ctx, []pgtype.UUID{drill})
+	if err != nil || len(done) >= drillSize {
+		return none, "", err
 	}
 	cov, err := p.svc.BackupCoverage(ctx)
 	if err != nil {
-		return none, err
+		return none, "", err
 	}
-	have := slices.DeleteFunc(cov.Igloos, func(c Covered) bool { return c.Volid == "" })
-	if len(have) == 0 {
-		if asked {
-			why := "No igloo has a backup to restore."
-			if len(cov.Unreachable) > 0 {
-				why = "No backup was found, and none could be listed through " + strings.Join(cov.Unreachable, ", ") + "."
-			}
-			return none, p.endDrill(ctx, open.RestoreDrill.ID, why)
-		}
-		return none, nil // it is due once there is one
-	}
-	rand.Shuffle(len(have), func(i, j int) { have[i], have[j] = have[j], have[i] }) //nolint:gosec // G404: a sample, not a secret
-	have = have[:min(drillSize, len(have))]
-	id := open.RestoreDrill.ID
-	err = pgx.BeginFunc(ctx, p.svc.pool, func(tx pgx.Tx) error {
-		q := store.New(tx)
-		if !asked {
-			d, err := q.StartDrill(ctx, store.StartDrillParams{Scheduled: true})
-			if errors.Is(err, pgx.ErrNoRows) {
-				id = none // someone asked for one just now: the next run has it
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			id = d.ID
-		}
-		names := make([]string, len(have))
-		for i, c := range have {
-			names[i] = c.Name
-			if err := q.AddDrillSample(ctx, store.AddDrillSampleParams{DrillID: id, Position: int16(i), IglooID: c.ID, IglooName: c.Name, //nolint:gosec // G115: at most drillSize
-				Backup: c.Volid, BackupAt: pgtype.Timestamptz{Time: c.Newest, Valid: true}, Node: c.Node}); err != nil {
-				return err
-			}
-		}
-		return p.svc.audit.Record(ctx, tx, audit.Event{Action: "backup.drill.start", TargetType: "restore_drill", TargetID: id.String(), Outcome: audit.Success,
-			Details: map[string]any{"scheduled": !asked, "igloos": names}})
+	left := slices.DeleteFunc(cov.Igloos, func(c Covered) bool {
+		return !hasBackup(c) || slices.ContainsFunc(done, func(x store.RestoreDrillSample) bool { return x.IglooID == c.ID })
 	})
-	return id, err
+	if len(left) == 0 {
+		switch {
+		case len(done) > 0:
+		case len(cov.Unreachable) > 0:
+			why = "No backup was found, and none could be listed through " + strings.Join(cov.Unreachable, ", ") + "."
+		default:
+			why = "No igloo has a backup to restore."
+		}
+		return none, why, nil
+	}
+	c := left[rand.IntN(len(left))] //nolint:gosec // G404: a sample, not a secret
+	x, err := q.AddDrillSample(ctx, store.AddDrillSampleParams{DrillID: drill, Position: int16(len(done)), IglooID: c.ID, IglooName: c.Name, //nolint:gosec // G115: below drillSize
+		Backup: c.Volid, BackupAt: pgtype.Timestamptz{Time: c.Newest, Valid: true}, Node: c.Node})
+	return x, "", err
 }
 
 // endDrill records how a drill ended: detail is why it could not try anything.
@@ -264,9 +288,11 @@ func (p *Provisioner) endDrill(ctx context.Context, id pgtype.UUID, detail strin
 		if err != nil {
 			return err
 		}
-		failed := map[string]string{}
+		passed, failed := []string{}, map[string]string{}
 		for _, x := range samples {
-			if x.Result != "passed" {
+			if x.Result == "passed" {
+				passed = append(passed, x.IglooName)
+			} else {
 				failed[x.IglooName] = x.Detail
 			}
 		}
@@ -277,9 +303,9 @@ func (p *Provisioner) endDrill(ctx context.Context, id pgtype.UUID, detail strin
 		if d.Result != "passed" {
 			outcome = audit.Failure
 		}
-		slog.InfoContext(ctx, "a restore drill ended", "event", "drill.finished", "result", d.Result, "restored", len(samples), "failed", len(failed))
+		slog.InfoContext(ctx, "a restore drill ended", "event", "drill.finished", "result", d.Result, "passed", len(passed), "failed", len(failed))
 		return p.svc.audit.Record(ctx, tx, audit.Event{Action: "backup.drill.finish", TargetType: "restore_drill", TargetID: id.String(), Outcome: outcome,
-			Details: map[string]any{"restored": len(samples), "failed": failed, "detail": detail}})
+			Details: map[string]any{"passed": passed, "failed": failed, "detail": detail}})
 	})
 }
 
@@ -309,12 +335,13 @@ func (p *Provisioner) drillNode(ctx context.Context, x store.RestoreDrillSample)
 // firewall rules say nothing about.
 var notInDrill = regexp.MustCompile(`^(mp|dev|net)\d+$`)
 
-// tryBackup restores one backup and tries it. It returns what is wrong with it.
-func (p *Provisioner) tryBackup(ctx context.Context, x store.RestoreDrillSample) error {
+// tryBackup restores one backup and tries it. It returns what is wrong with it,
+// and whether it got as far as having it restored.
+func (p *Provisioner) tryBackup(ctx context.Context, x store.RestoreDrillSample) (restored bool, err error) {
 	svc, q := p.svc, store.New(p.svc.pool)
 	node, err := p.drillNode(ctx, x)
 	if err != nil {
-		return err
+		return false, err
 	}
 	vmid, err := svc.holdVMID(ctx, func(q *store.Queries, vmid int32) error {
 		n, err := q.HoldDrillVMID(ctx, store.HoldDrillVMIDParams{ID: x.ID, Vmid: vmid, Node: node})
@@ -324,39 +351,39 @@ func (p *Provisioner) tryBackup(ctx context.Context, x store.RestoreDrillSample)
 		return err
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	ip, mac, err := network.AllocateDrill(ctx, svc.pool, p.network, x.ID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	pool, err := svc.drillPool()
 	if err != nil {
-		return err
+		return false, err
 	}
 	if pool == p.pool {
-		return errors.New("the resource pool for restore drills is the igloos' own; give dr.drill_pool another")
+		return false, errors.New("the resource pool for restore drills is the igloos' own; give dr.drill_pool another")
 	}
 	upid, err := svc.pve.Restore(ctx, proxmox.RestoreRequest{Node: node, VMID: vmid, Volid: x.Backup, Storage: p.storage, Pool: pool, Unique: true})
 	if err == nil {
 		err = svc.waitLong(ctx, upid, func() error { return nil })
 	}
 	if no := (*proxmox.Error)(nil); errors.As(err, &no) && no.Kind == proxmox.Denied {
-		return fmt.Errorf("the backup could not be restored: %w. Run scripts/create-proxmox-role.sh again, so that Proxmox has the pool %s and Iglu may use it", err, pool)
+		return false, fmt.Errorf("the backup could not be restored: %w. Run scripts/create-proxmox-role.sh again, so that Proxmox has the pool %s and Iglu may use it", err, pool)
 	}
 	if err != nil {
-		return fmt.Errorf("the backup could not be restored: %w", err)
+		return false, fmt.Errorf("the backup could not be restored: %w", err)
 	}
 	if err := p.shutIn(ctx, x.ID, node, vmid, ip, mac); err != nil {
-		return err
+		return true, err
 	}
 	if err := q.DrillBooted(ctx, x.ID); err != nil {
-		return err
+		return true, err
 	}
 	if err := svc.task(ctx, func() (string, error) { return svc.pve.Start(ctx, node, vmid) }); err != nil {
-		return fmt.Errorf("the container did not start: %w", err)
+		return true, fmt.Errorf("the container did not start: %w", err)
 	}
-	return p.readDrill(ctx, x.ID)
+	return true, p.readDrill(ctx, x.ID)
 }
 
 // drillPool is the resource pool of drills, apart from the igloos'.

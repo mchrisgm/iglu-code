@@ -219,7 +219,7 @@ func TestABackupThatDoesNotStartItsAgentOrCannotBeReadFailsTheDrill(t *testing.T
 
 	f.agents(t, testKey)
 	p.drillWait, d.err = 2*time.Second, errors.New("input/output error")
-	if err := f.StartDrill(ctx, pgtype.UUID{}); err != nil {
+	if _, err := f.StartDrill(ctx, pgtype.UUID{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.drill(ctx); err != nil {
@@ -267,7 +267,7 @@ func TestADrillTakesDrivesAndDevicesOffAndStartsNothingThatKeepsOne(t *testing.T
 	}
 
 	p.svc.pve = keepsMounts{f.fake}
-	if err := f.StartDrill(ctx, pgtype.UUID{}); err != nil {
+	if _, err := f.StartDrill(ctx, pgtype.UUID{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.drill(ctx); err != nil {
@@ -311,7 +311,7 @@ func TestADrillGoesOnAfterItsServerStoppedAndGivesUpAfterThreeTries(t *testing.T
 				t.Fatalf("the drill another server took over: %+v", got)
 			}
 			f.nothingLeft(t, int(ig.Vmid.Int32))
-			if err := f.StartDrill(context.Background(), pgtype.UUID{}); err != nil {
+			if _, err := f.StartDrill(context.Background(), pgtype.UUID{}); err != nil {
 				t.Fatal(err)
 			}
 			ctx, stop := context.WithCancel(context.Background())
@@ -353,7 +353,7 @@ func TestStartingADrillNeedsABackupAndNoOtherDrill(t *testing.T) {
 	refused := func(want string) {
 		t.Helper()
 		var no *Refusal
-		if err := f.StartDrill(ctx, pgtype.UUID{}); !errors.As(err, &no) || no.Code != want {
+		if _, err := f.StartDrill(ctx, pgtype.UUID{}); !errors.As(err, &no) || no.Code != want {
 			t.Fatalf("StartDrill = %v, want %s", err, want)
 		}
 	}
@@ -363,7 +363,7 @@ func TestStartingADrillNeedsABackupAndNoOtherDrill(t *testing.T) {
 	refused("no_backup")
 	id := f.built(t, &dialled{})
 	f.fake.BackUp(int(f.get(t, id).Vmid.Int32), "pbs", time.Now())
-	if err := f.StartDrill(ctx, pgtype.UUID{}); err != nil {
+	if _, err := f.StartDrill(ctx, pgtype.UUID{}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -372,4 +372,66 @@ func TestStartingADrillNeedsABackupAndNoOtherDrill(t *testing.T) {
 		t.Error("nobody was told")
 	}
 	refused("drill_running")
+}
+
+// vanishing is a Proxmox where a backup is deleted just before it is restored.
+type vanishing struct {
+	*proxmox.Fake
+	gone *string
+}
+
+func (v vanishing) Restore(ctx context.Context, req proxmox.RestoreRequest) (string, error) {
+	if *v.gone == "" {
+		*v.gone = req.Volid
+		if _, err := v.DeleteBackup(ctx, req.Node, "pbs", req.Volid); err != nil {
+			return "", err
+		}
+	}
+	return v.Fake.Restore(ctx, req)
+}
+
+func TestADrillTriesThreeIgloosAndPicksAnotherWhenABackupIsDeletedFirst(t *testing.T) {
+	ctx := context.Background()
+	f, p, _, id := drilling(t)
+	f.agents(t, testKey)
+	for n, name := range []string{"second", "third", "fourth"} {
+		f.container(t, 20050+n, "iglu")
+		more := f.igloo(t, name, "running", 20050+n, 0)
+		f.exec(t, `UPDATE igloos i SET node = 'pve-mock', created_at = now() - interval '2 days', template_id = o.template_id, template_version = o.template_version FROM igloos o WHERE i.id = $1 AND o.id = $2`, more, id)
+		f.fake.BackUp(20050+n, "pbs", time.Now().Add(-time.Hour))
+	}
+	var gone string
+	p.svc.pve = vanishing{f.fake, &gone}
+	if err := p.drill(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := f.lastDrill(t)
+	if got.Result != "passed" || len(got.Samples) != 3 {
+		t.Fatalf("the drill = %+v", got)
+	}
+	seen := map[string]bool{}
+	for _, x := range got.Samples {
+		if seen[x.IglooName] || x.Backup == gone {
+			t.Errorf("restored %s from %s after %v, and %s was deleted", x.IglooName, x.Backup, seen, gone)
+		}
+		seen[x.IglooName] = true
+	}
+
+	// One whose every backup goes before its turn has nothing to say.
+	f.exec(t, "DELETE FROM igloos WHERE name <> 'enrolling'")
+	list, _ := f.fake.Backups(ctx, "pve-mock", "pbs", 0)
+	for _, b := range list {
+		_, _ = f.fake.DeleteBackup(ctx, "pve-mock", "pbs", b.Volid)
+	}
+	f.fake.BackUp(int(f.get(t, id).Vmid.Int32), "pbs", time.Now().Add(-time.Minute))
+	if _, err := f.StartDrill(ctx, pgtype.UUID{}); err != nil {
+		t.Fatal(err)
+	}
+	gone = ""
+	if err := p.drill(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.lastDrill(t); got.Result != "failed" || got.Detail != "No igloo has a backup to restore." || len(got.Samples) != 0 {
+		t.Fatalf("with no backup left: %+v", got)
+	}
 }

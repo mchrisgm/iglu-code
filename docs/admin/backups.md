@@ -66,9 +66,6 @@ a backup under **Backups**:
 Both are recorded in the audit log: `igloo.restore_backup`, and `igloo.create` with
 `restored_from`.
 
-`shortcut:` backups do not yet count toward a person's storage in usage reporting (§14),
-until that row lands.
-
 ## Deleting an igloo
 
 Deleting an igloo first removes every backup filed under its container id on
@@ -82,8 +79,9 @@ the delete is refused (409 `in_use`), since that backup is all the new igloo has
 ## Mock mode
 
 `make demo` sets `backup.storage` to `pbs-mock` and gives the Dev-Standard policy daily
-backups and Analyst-Notebook weekly ones. The fake cluster makes one backup, dated the
-night before, for each igloo a job names.
+backups and Analyst-Notebook weekly ones. The fake cluster makes one verified backup of each igloo a
+job names, dated the moment the job first names it, a few seconds after the igloo is built. **Run a drill now** on the
+Backups page then restores one for real, on the fake cluster.
 
 ## Verify the backups
 
@@ -100,4 +98,48 @@ nothing until a job has looked. Other kinds of storage cannot verify.
 may name, those with no backup in the last 48 hours first: the newest backup, how many are
 kept, what they take (before deduplication), the owner's schedule and what a verify job
 found. An igloo backed up weekly, or with backups off in its owner's policy, shows as
-having no recent backup. Restore drills and recovery targets are not built.
+having no recent backup. Above the list are the recovery targets and the restore drills.
+
+## Restore drills
+
+A verify job reads a backup's data. A drill checks that an igloo comes back from it. Every week Iglu
+picks three igloos at random that have a backup, and for each one in turn:
+
+1. restores the newest backup into a new container in the resource pool `iglu-drill`, apart from the
+   igloos, with 2 cores and 4 GB of memory;
+2. takes off its network drives, devices and extra network cards, and closes its firewall so that
+   it reaches Iglu and nothing else. If one of these stays, the container is not started;
+3. starts it, waits up to 10 minutes for its agent to enrol, and reads its work folder;
+4. deletes the container.
+
+The igloos themselves are not touched, and the restored copy holds none of their credentials: a
+backup leaves those out. A backup deleted before its turn is passed over for another igloo's. When
+the Iglu server stops during a drill, the next one to lead begins that backup again, up to three
+times.
+
+**Admin → Backups** lists the drills with what each backup gave and how long it took. **Run a drill
+now** starts one at once. When a backup does not come back, or there is none to restore, the rule
+**Restore drill failed** ([Alerts](alerts.md)) tells the admins, and `iglu_restore_drill_success` is 0
+([Metrics](metrics.md)). The audit log has `backup.drill.start` and `backup.drill.finish`. Drills are
+kept for 400 days.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `dr.restore_drill` | `weekly` | How often a drill runs by itself: `weekly`, `monthly` or `off`. |
+| `dr.drill_pool` | `iglu-drill` | The Proxmox resource pool drills restore into. It must not be the igloos' pool. `scripts/create-proxmox-role.sh` makes it ([Proxmox](proxmox.md#create-the-api-token)). |
+
+A drill needs room for one small container on the igloos' storage. It is not counted against a
+team's quota or the cluster's capacity.
+
+## Recovery targets
+
+Two targets say what a disaster may cost. **Change targets** on the Backups page, or Admin → Settings →
+**Cluster, backup & DR** → Disaster recovery, sets them. The page compares each with what was measured:
+
+| Target | Setting | Default | Measured |
+|---|---|---|---|
+| Recovery point: at most this many hours of work lost | `dr.rpo_hours` | 24 | The longest time any igloo with a backup schedule has gone without a new backup. |
+| Recovery time: working again within this many hours | `dr.rto_hours` | 8 | The slowest restore of the last drill. |
+
+The recovery time measured is that of one igloo. Bringing back a whole site takes longer: the
+[disaster recovery runbook](../dr-runbook.md) has the steps and what to time.

@@ -5253,10 +5253,63 @@ export interface paths {
          * Which igloos have a recent backup, and what backups take.
          * @description Every igloo a backup job may name, with its newest backup on the backup
          *     storage; `missing` marks one with none in the last 48 hours (spec §15.3).
-         *     Needs `backups.manage`.
+         *     With the latest restore drills, newest first, and how the recovery targets
+         *     are met. Needs `backups.manage`.
          */
         get: operations["getBackupCoverage"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/backups/drill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a restore drill now.
+         * @description Restores the newest backups of three igloos picked at random, apart from
+         *     everything else, to see that they start and can be read, and deletes them
+         *     again (spec §15.3). It begins within a minute and can take hours; `GET
+         *     /api/admin/backups` says how it goes. Refused with 409 while another drill
+         *     runs, when backups are off and when no igloo has one. Needs
+         *     `backups.manage`. Recorded as `backup.drill.start`.
+         */
+        post: operations["startRestoreDrill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/dr-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The recovery targets, and what is measured against them.
+         * @description How much work losing the cluster may cost and how soon an igloo must work
+         *     again (spec §15.3), with the age of the newest backup and the time of the
+         *     last drill's slowest restore. Needs `backups.manage`.
+         */
+        get: operations["getDrTargets"];
+        /**
+         * Change the recovery targets.
+         * @description Changes the settings `dr.rpo_hours` and `dr.rto_hours`, and is recorded as
+         *     a change of settings. Needs `settings.manage`.
+         */
+        put: operations["setDrTargets"];
         post?: never;
         delete?: never;
         options?: never;
@@ -12651,6 +12704,49 @@ export interface components {
              * @enum {string}
              */
             verification?: "ok" | "failed";
+        };
+        RestoreDrill: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** @description Whether dr.restore_drill began it and not a person. */
+            scheduled: boolean;
+            requested_by_name?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            result: components["schemas"]["RestoreDrillResult"];
+            /** @description Why it could not try any backup. */
+            detail: string;
+            samples: components["schemas"]["RestoreDrillSample"][];
+        };
+        RestoreDrillSample: {
+            igloo_name: string;
+            /** Format: date-time */
+            backup_at: string;
+            result: components["schemas"]["RestoreDrillResult"];
+            /** @description What was wrong with it. */
+            detail: string;
+            /** @description How long it took from the start of the restore until its work folder was read. */
+            seconds?: number;
+        };
+        /** @enum {string} */
+        RestoreDrillResult: "running" | "passed" | "failed";
+        DrTargets: {
+            rpo_hours: number;
+            rto_hours: number;
+            /**
+             * Format: int64
+             * @description How long the igloo longest without a new backup has gone without one, among those whose policy asks for backups. Absent when none does.
+             */
+            backup_age_seconds?: number;
+            /**
+             * Format: int64
+             * @description How long the slowest restore of the last finished drill took. Absent when no backup passed in it.
+             */
+            restore_seconds?: number;
+            rpo_missed: boolean;
+            rto_missed: boolean;
         };
         SavePoint: {
             name: string;
@@ -24480,11 +24576,91 @@ export interface operations {
                         /** Format: int64 */
                         total_bytes: number;
                         unreachable_nodes: string[];
+                        /**
+                         * Format: date-time
+                         * @description When the last verify job on the backup storage began. Absent when none has looked at these backups.
+                         */
+                        verified_at?: string;
+                        drills: components["schemas"]["RestoreDrill"][];
+                        targets: components["schemas"]["DrTargets"];
                     };
                 };
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    startRestoreDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The drill is asked for. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getDrTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The targets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrTargets"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    setDrTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    rpo_hours: number;
+                    rto_hours: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The targets as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrTargets"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listClusterNodes: {

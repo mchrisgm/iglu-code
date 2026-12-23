@@ -7917,7 +7917,8 @@ paths:
       description: |
         Every igloo a backup job may name, with its newest backup on the backup
         storage; `missing` marks one with none in the last 48 hours (spec §15.3).
-        Needs `backups.manage`.
+        With the latest restore drills, newest first, and how the recovery targets
+        are met. Needs `backups.manage`.
       tags: [admin]
       responses:
         "200":
@@ -7926,7 +7927,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [storage, igloos, total_bytes, unreachable_nodes]
+                required: [storage, igloos, total_bytes, unreachable_nodes, drills, targets]
                 properties:
                   storage: {type: string}
                   igloos:
@@ -7937,9 +7938,90 @@ paths:
                   unreachable_nodes:
                     type: array
                     items: {type: string}
+                  verified_at:
+                    type: string
+                    format: date-time
+                    description: When the last verify job on the backup storage began. Absent when none has looked at these backups.
+                  drills:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RestoreDrill"
+                  targets:
+                    $ref: "#/components/schemas/DrTargets"
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/backups/drill:
+    post:
+      operationId: startRestoreDrill
+      summary: Start a restore drill now.
+      description: |
+        Restores the newest backups of three igloos picked at random, apart from
+        everything else, to see that they start and can be read, and deletes them
+        again (spec §15.3). It begins within a minute and can take hours; `GET
+        /api/admin/backups` says how it goes. Refused with 409 while another drill
+        runs, when backups are off and when no igloo has one. Needs
+        `backups.manage`. Recorded as `backup.drill.start`.
+      tags: [admin]
+      responses:
+        "204":
+          description: The drill is asked for.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/dr-targets:
+    get:
+      operationId: getDrTargets
+      summary: The recovery targets, and what is measured against them.
+      description: |
+        How much work losing the cluster may cost and how soon an igloo must work
+        again (spec §15.3), with the age of the newest backup and the time of the
+        last drill's slowest restore. Needs `backups.manage`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The targets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DrTargets"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: setDrTargets
+      summary: Change the recovery targets.
+      description: |
+        Changes the settings `dr.rpo_hours` and `dr.rto_hours`, and is recorded as
+        a change of settings. Needs `settings.manage`.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rpo_hours, rto_hours]
+              properties:
+                rpo_hours: {type: integer, minimum: 1, maximum: 8760}
+                rto_hours: {type: integer, minimum: 1, maximum: 8760}
+      responses:
+        "200":
+          description: The targets as they are now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DrTargets"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/admin/cluster:
     get:
@@ -21522,6 +21604,52 @@ components:
           type: string
           description: What a verify job last found of the newest backup.
           enum: [ok, failed]
+    RestoreDrill:
+      type: object
+      required: [id, at, scheduled, result, detail, samples]
+      properties:
+        id: {type: string, format: uuid}
+        at: {type: string, format: date-time}
+        scheduled: {type: boolean, description: Whether dr.restore_drill began it and not a person.}
+        requested_by_name: {type: string}
+        finished_at: {type: string, format: date-time}
+        result:
+          $ref: "#/components/schemas/RestoreDrillResult"
+        detail: {type: string, description: Why it could not try any backup.}
+        samples:
+          type: array
+          items:
+            $ref: "#/components/schemas/RestoreDrillSample"
+    RestoreDrillSample:
+      type: object
+      required: [igloo_name, backup_at, result, detail]
+      properties:
+        igloo_name: {type: string}
+        backup_at: {type: string, format: date-time}
+        result:
+          $ref: "#/components/schemas/RestoreDrillResult"
+        detail: {type: string, description: What was wrong with it.}
+        seconds: {type: integer, description: How long it took from the start of the restore until its work folder was read.}
+    RestoreDrillResult:
+      type: string
+      enum: [running, passed, failed]
+      x-enum-varnames: [RestoreDrillRunning, RestoreDrillPassed, RestoreDrillFailed]
+    DrTargets:
+      type: object
+      required: [rpo_hours, rto_hours, rpo_missed, rto_missed]
+      properties:
+        rpo_hours: {type: integer}
+        rto_hours: {type: integer}
+        backup_age_seconds:
+          type: integer
+          format: int64
+          description: How long the igloo longest without a new backup has gone without one, among those whose policy asks for backups. Absent when none does.
+        restore_seconds:
+          type: integer
+          format: int64
+          description: How long the slowest restore of the last finished drill took. Absent when no backup passed in it.
+        rpo_missed: {type: boolean}
+        rto_missed: {type: boolean}
     SavePoint:
       type: object
       required: [name, note, kind]

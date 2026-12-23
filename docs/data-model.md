@@ -3485,8 +3485,8 @@ What each restore drill restored and what was wrong with it.
 | `igloo_name` | `text` | no |  |
 | `backup` | `text` | no |  |
 | `backup_at` | `timestamp with time zone` | no |  |
-| `tries` | `smallint` | no | `0` |
-| `started_at` | `timestamp with time zone` | yes |  |
+| `tries` | `smallint` | no | `1` |
+| `started_at` | `timestamp with time zone` | no | `now()` |
 | `finished_at` | `timestamp with time zone` | yes |  |
 | `result` | `text` | no | `''::text` |
 | `detail` | `text` | no | `''::text` |

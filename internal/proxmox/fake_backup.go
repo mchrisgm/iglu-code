@@ -40,9 +40,9 @@ func (f *Fake) Job(id string) (url.Values, bool) {
 	return v, ok
 }
 
-// SetBackupJob implements API. As if the job had already run once, each
-// container it names that has no backup on its storage gets one, so mock
-// mode has backups to show and restore.
+// SetBackupJob implements API. As if the job had already run once, and a verify
+// job after it, each container it names that has no backup on its storage gets
+// one, so mock mode has backups to show and restore.
 func (f *Fake) SetBackupJob(_ context.Context, id string, values url.Values, exists bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -61,7 +61,10 @@ func (f *Fake) SetBackupJob(_ context.Context, id string, values url.Values, exi
 		if !ok || slices.ContainsFunc(f.backups, func(b fakeBackup) bool { return b.VMID == vmid && b.storage == storage }) {
 			continue
 		}
-		f.backUp(c, storage, "", time.Now().UTC()) // after the container was made, as a real backup is
+		at := time.Now().UTC() // after the container was made, as a real backup is
+		f.backUp(c, storage, "", at)
+		last := &f.backups[len(f.backups)-1]
+		last.Verification, last.VerifiedAt = "ok", at
 	}
 	return nil
 }

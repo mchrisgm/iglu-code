@@ -1118,7 +1118,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				meter.Guests = pve.Resources
 				go monitor.OnLeader(ctx, "metering", 30*time.Second, nil, meter.Pass)
 				// The cluster's backup jobs follow who may have backups (spec §15.3).
-				go monitor.OnLeader(ctx, "backup-jobs", 10*time.Minute, nil, func(ctx context.Context) error {
+				backups := 10 * time.Minute
+				if cfg.mock {
+					backups = 15 * time.Second // the fake cluster backs a new igloo up at once
+				}
+				go monitor.OnLeader(ctx, "backup-jobs", backups, nil, func(ctx context.Context) error {
 					return errors.Join(iglooRecords.SyncBackupJobs(ctx), iglooRecords.MeasureBackups(ctx))
 				})
 				// Backups picked at random are restored apart from everything else,

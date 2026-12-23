@@ -26,8 +26,8 @@ CREATE TABLE restore_drill_samples (
     backup           text        NOT NULL, -- the backup's volume id
     backup_at        timestamptz NOT NULL,
     -- How often it was begun: a server that stops cuts a restore short.
-    tries            smallint    NOT NULL DEFAULT 0,
-    started_at       timestamptz,
+    tries            smallint    NOT NULL DEFAULT 1,
+    started_at       timestamptz NOT NULL DEFAULT now(),
     finished_at      timestamptz,
     result           text        NOT NULL DEFAULT '' CHECK (result IN ('', 'passed', 'failed')),
     detail           text        NOT NULL DEFAULT '', -- why it failed

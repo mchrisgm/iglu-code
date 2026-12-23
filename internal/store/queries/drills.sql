@@ -5,23 +5,27 @@ ON CONFLICT ((true)) WHERE finished_at IS NULL DO NOTHING
 RETURNING *;
 
 -- name: OpenDrill :one
-SELECT sqlc.embed(d), (SELECT count(*) FROM restore_drill_samples s WHERE s.drill_id = d.id)::int AS samples
-FROM restore_drills d WHERE d.finished_at IS NULL;
+SELECT * FROM restore_drills WHERE finished_at IS NULL;
 
 -- name: LastScheduledDrill :one
 SELECT max(at)::timestamptz AS at FROM restore_drills WHERE scheduled HAVING count(*) > 0;
 
--- name: AddDrillSample :exec
--- node is where the backup was found; the restore goes there when nothing says
--- otherwise.
+-- name: AddDrillSample :one
+-- The drill's next backup to restore. node is where it was found; the restore
+-- goes there when nothing says otherwise.
 INSERT INTO restore_drill_samples (drill_id, position, igloo_id, igloo_name, backup, backup_at, node)
-VALUES (@drill_id, @position, @igloo_id, @igloo_name, @backup, @backup_at, @node);
-
--- name: BeginDrillSample :one
--- The drill's next backup to restore, counting how often it was begun.
-UPDATE restore_drill_samples SET tries = tries + 1, started_at = now()
-WHERE id = (SELECT s.id FROM restore_drill_samples s WHERE s.drill_id = @drill_id AND s.result = '' ORDER BY s.position LIMIT 1)
+VALUES (@drill_id, @position, @igloo_id, @igloo_name, @backup, @backup_at, @node)
 RETURNING *;
+
+-- name: ResumeDrillSample :one
+-- The restore that a server which stopped left unfinished, to begin again.
+UPDATE restore_drill_samples SET tries = tries + 1, started_at = now()
+WHERE drill_id = @drill_id AND result = ''
+RETURNING *;
+
+-- name: DropDrillSample :exec
+-- Its backup went away before it was restored, so it says nothing.
+DELETE FROM restore_drill_samples WHERE id = @id;
 
 -- name: DrillSample :one
 SELECT * FROM restore_drill_samples WHERE id = @id;

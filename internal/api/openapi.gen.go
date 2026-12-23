@@ -3828,6 +3828,27 @@ func (e RequiredTrainingStatus) Valid() bool {
 	}
 }
 
+// Defines values for RestoreDrillResult.
+const (
+	RestoreDrillFailed  RestoreDrillResult = "failed"
+	RestoreDrillPassed  RestoreDrillResult = "passed"
+	RestoreDrillRunning RestoreDrillResult = "running"
+)
+
+// Valid indicates whether the value is a known member of the RestoreDrillResult enum.
+func (e RestoreDrillResult) Valid() bool {
+	switch e {
+	case RestoreDrillFailed:
+		return true
+	case RestoreDrillPassed:
+		return true
+	case RestoreDrillRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RoleAssignmentStatus.
 const (
 	RoleAssignmentStatusActive   RoleAssignmentStatus = "active"
@@ -9275,6 +9296,19 @@ type DownloadRequest struct {
 // DownloadRequestStatus defines model for DownloadRequest.Status.
 type DownloadRequestStatus string
 
+// DrTargets defines model for DrTargets.
+type DrTargets struct {
+	// BackupAgeSeconds How long the igloo longest without a new backup has gone without one, among those whose policy asks for backups. Absent when none does.
+	BackupAgeSeconds *int64 `json:"backup_age_seconds,omitempty"`
+
+	// RestoreSeconds How long the slowest restore of the last finished drill took. Absent when no backup passed in it.
+	RestoreSeconds *int64 `json:"restore_seconds,omitempty"`
+	RpoHours       int    `json:"rpo_hours"`
+	RpoMissed      bool   `json:"rpo_missed"`
+	RtoHours       int    `json:"rto_hours"`
+	RtoMissed      bool   `json:"rto_missed"`
+}
+
 // EditorSettingsFile defines model for EditorSettingsFile.
 type EditorSettingsFile struct {
 	// Name `settings.json`, `keybindings.json` or a file under `snippets/`.
@@ -13090,6 +13124,38 @@ type RequiredTraining struct {
 // RequiredTrainingStatus defines model for RequiredTraining.Status.
 type RequiredTrainingStatus string
 
+// RestoreDrill defines model for RestoreDrill.
+type RestoreDrill struct {
+	At time.Time `json:"at"`
+
+	// Detail Why it could not try any backup.
+	Detail          string               `json:"detail"`
+	FinishedAt      *time.Time           `json:"finished_at,omitempty"`
+	Id              openapi_types.UUID   `json:"id"`
+	RequestedByName *string              `json:"requested_by_name,omitempty"`
+	Result          RestoreDrillResult   `json:"result"`
+	Samples         []RestoreDrillSample `json:"samples"`
+
+	// Scheduled Whether dr.restore_drill began it and not a person.
+	Scheduled bool `json:"scheduled"`
+}
+
+// RestoreDrillResult defines model for RestoreDrillResult.
+type RestoreDrillResult string
+
+// RestoreDrillSample defines model for RestoreDrillSample.
+type RestoreDrillSample struct {
+	BackupAt time.Time `json:"backup_at"`
+
+	// Detail What was wrong with it.
+	Detail    string             `json:"detail"`
+	IglooName string             `json:"igloo_name"`
+	Result    RestoreDrillResult `json:"result"`
+
+	// Seconds How long it took from the start of the restore until its work folder was read.
+	Seconds *int `json:"seconds,omitempty"`
+}
+
 // RetentionPeriod defines model for RetentionPeriod.
 type RetentionPeriod struct {
 	// Key The setting that holds the period.
@@ -15850,6 +15916,12 @@ type ExportDLPPatternParams struct {
 
 // ExportDLPPatternParamsFormat defines parameters for ExportDLPPattern.
 type ExportDLPPatternParamsFormat string
+
+// SetDrTargetsJSONBody defines body for SetDrTargets for application/json ContentType.
+type SetDrTargetsJSONBody struct {
+	RpoHours int `json:"rpo_hours"`
+	RtoHours int `json:"rto_hours"`
+}
 
 // CreateEgressSetJSONBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONBody struct {
@@ -18671,6 +18743,9 @@ type CreateDLPPatternJSONRequestBody CreateDLPPatternJSONBody
 // ChangeDLPPatternJSONRequestBody defines body for ChangeDLPPattern for application/json ContentType.
 type ChangeDLPPatternJSONRequestBody ChangeDLPPatternJSONBody
 
+// SetDrTargetsJSONRequestBody defines body for SetDrTargets for application/json ContentType.
+type SetDrTargetsJSONRequestBody SetDrTargetsJSONBody
+
 // CreateEgressSetJSONRequestBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONRequestBody CreateEgressSetJSONBody
 
@@ -19165,6 +19240,9 @@ type ServerInterface interface {
 	// GetBackupCoverage Which igloos have a recent backup, and what backups take.
 	// (GET /api/admin/backups)
 	GetBackupCoverage(w http.ResponseWriter, r *http.Request)
+	// StartRestoreDrill Start a restore drill now.
+	// (POST /api/admin/backups/drill)
+	StartRestoreDrill(w http.ResponseWriter, r *http.Request)
 	// ListBarrierCrossings The crossings register.
 	// (GET /api/admin/barrier-crossings)
 	ListBarrierCrossings(w http.ResponseWriter, r *http.Request)
@@ -19381,6 +19459,12 @@ type ServerInterface interface {
 	// GetDownloadReport Download requests, approval rate and median approval time per group.
 	// (GET /api/admin/downloads/report)
 	GetDownloadReport(w http.ResponseWriter, r *http.Request)
+	// GetDrTargets The recovery targets, and what is measured against them.
+	// (GET /api/admin/dr-targets)
+	GetDrTargets(w http.ResponseWriter, r *http.Request)
+	// SetDrTargets Change the recovery targets.
+	// (PUT /api/admin/dr-targets)
+	SetDrTargets(w http.ResponseWriter, r *http.Request)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(w http.ResponseWriter, r *http.Request)
@@ -22039,6 +22123,20 @@ func (siw *ServerInterfaceWrapper) GetBackupCoverage(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// StartRestoreDrill operation middleware
+func (siw *ServerInterfaceWrapper) StartRestoreDrill(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartRestoreDrill(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListBarrierCrossings operation middleware
 func (siw *ServerInterfaceWrapper) ListBarrierCrossings(w http.ResponseWriter, r *http.Request) {
 
@@ -24648,6 +24746,34 @@ func (siw *ServerInterfaceWrapper) GetDownloadReport(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetDownloadReport(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDrTargets operation middleware
+func (siw *ServerInterfaceWrapper) GetDrTargets(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDrTargets(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetDrTargets operation middleware
+func (siw *ServerInterfaceWrapper) SetDrTargets(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetDrTargets(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -39351,6 +39477,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.GetGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.ChangeGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/backups", wrapper.GetBackupCoverage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/backups/drill", wrapper.StartRestoreDrill)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dr-targets", wrapper.GetDrTargets)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/dr-targets", wrapper.SetDrTargets)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/cluster", wrapper.ListClusterNodes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/drain", wrapper.DrainClusterNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/igloos", wrapper.ListClusterNodeIgloos)
@@ -42224,10 +42353,15 @@ type GetBackupCoverageResponseObject interface {
 }
 
 type GetBackupCoverage200JSONResponse struct {
+	Drills           []RestoreDrill        `json:"drills"`
 	Igloos           []BackupCoverageIgloo `json:"igloos"`
 	Storage          string                `json:"storage"`
+	Targets          DrTargets             `json:"targets"`
 	TotalBytes       int64                 `json:"total_bytes"`
 	UnreachableNodes []string              `json:"unreachable_nodes"`
+
+	// VerifiedAt When the last verify job on the backup storage began. Absent when none has looked at these backups.
+	VerifiedAt *time.Time `json:"verified_at,omitempty"`
 }
 
 func (response GetBackupCoverage200JSONResponse) VisitGetBackupCoverageResponse(w http.ResponseWriter) error {
@@ -42266,6 +42400,63 @@ func (response GetBackupCoverage403JSONResponse) VisitGetBackupCoverageResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartRestoreDrillRequestObject struct {
+}
+
+type StartRestoreDrillResponseObject interface {
+	VisitStartRestoreDrillResponse(w http.ResponseWriter) error
+}
+
+type StartRestoreDrill204Response struct {
+}
+
+func (response StartRestoreDrill204Response) VisitStartRestoreDrillResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type StartRestoreDrill401JSONResponse struct{ ErrorJSONResponse }
+
+func (response StartRestoreDrill401JSONResponse) VisitStartRestoreDrillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartRestoreDrill403JSONResponse Error
+
+func (response StartRestoreDrill403JSONResponse) VisitStartRestoreDrillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartRestoreDrill409JSONResponse Error
+
+func (response StartRestoreDrill409JSONResponse) VisitStartRestoreDrillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -48000,6 +48191,119 @@ func (response GetDownloadReport403JSONResponse) VisitGetDownloadReportResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDrTargetsRequestObject struct {
+}
+
+type GetDrTargetsResponseObject interface {
+	VisitGetDrTargetsResponse(w http.ResponseWriter) error
+}
+
+type GetDrTargets200JSONResponse DrTargets
+
+func (response GetDrTargets200JSONResponse) VisitGetDrTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDrTargets401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDrTargets401JSONResponse) VisitGetDrTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDrTargets403JSONResponse Error
+
+func (response GetDrTargets403JSONResponse) VisitGetDrTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDrTargetsRequestObject struct {
+	Body *SetDrTargetsJSONRequestBody
+}
+
+type SetDrTargetsResponseObject interface {
+	VisitSetDrTargetsResponse(w http.ResponseWriter) error
+}
+
+type SetDrTargets200JSONResponse DrTargets
+
+func (response SetDrTargets200JSONResponse) VisitSetDrTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDrTargets401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetDrTargets401JSONResponse) VisitSetDrTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDrTargets403JSONResponse Error
+
+func (response SetDrTargets403JSONResponse) VisitSetDrTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDrTargets422JSONResponse Error
+
+func (response SetDrTargets422JSONResponse) VisitSetDrTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -78915,6 +79219,9 @@ type StrictServerInterface interface {
 	// GetBackupCoverage Which igloos have a recent backup, and what backups take.
 	// (GET /api/admin/backups)
 	GetBackupCoverage(ctx context.Context, request GetBackupCoverageRequestObject) (GetBackupCoverageResponseObject, error)
+	// StartRestoreDrill Start a restore drill now.
+	// (POST /api/admin/backups/drill)
+	StartRestoreDrill(ctx context.Context, request StartRestoreDrillRequestObject) (StartRestoreDrillResponseObject, error)
 	// ListBarrierCrossings The crossings register.
 	// (GET /api/admin/barrier-crossings)
 	ListBarrierCrossings(ctx context.Context, request ListBarrierCrossingsRequestObject) (ListBarrierCrossingsResponseObject, error)
@@ -79131,6 +79438,12 @@ type StrictServerInterface interface {
 	// GetDownloadReport Download requests, approval rate and median approval time per group.
 	// (GET /api/admin/downloads/report)
 	GetDownloadReport(ctx context.Context, request GetDownloadReportRequestObject) (GetDownloadReportResponseObject, error)
+	// GetDrTargets The recovery targets, and what is measured against them.
+	// (GET /api/admin/dr-targets)
+	GetDrTargets(ctx context.Context, request GetDrTargetsRequestObject) (GetDrTargetsResponseObject, error)
+	// SetDrTargets Change the recovery targets.
+	// (PUT /api/admin/dr-targets)
+	SetDrTargets(ctx context.Context, request SetDrTargetsRequestObject) (SetDrTargetsResponseObject, error)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(ctx context.Context, request ListEgressSetsRequestObject) (ListEgressSetsResponseObject, error)
@@ -81345,6 +81658,30 @@ func (sh *strictHandler) GetBackupCoverage(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// StartRestoreDrill operation middleware
+func (sh *strictHandler) StartRestoreDrill(w http.ResponseWriter, r *http.Request) {
+	var request StartRestoreDrillRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartRestoreDrill(ctx, request.(StartRestoreDrillRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartRestoreDrill")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartRestoreDrillResponseObject); ok {
+		if err := validResponse.VisitStartRestoreDrillResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListBarrierCrossings operation middleware
 func (sh *strictHandler) ListBarrierCrossings(w http.ResponseWriter, r *http.Request) {
 	var request ListBarrierCrossingsRequestObject
@@ -83385,6 +83722,61 @@ func (sh *strictHandler) GetDownloadReport(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetDownloadReportResponseObject); ok {
 		if err := validResponse.VisitGetDownloadReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDrTargets operation middleware
+func (sh *strictHandler) GetDrTargets(w http.ResponseWriter, r *http.Request) {
+	var request GetDrTargetsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDrTargets(ctx, request.(GetDrTargetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDrTargets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDrTargetsResponseObject); ok {
+		if err := validResponse.VisitGetDrTargetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetDrTargets operation middleware
+func (sh *strictHandler) SetDrTargets(w http.ResponseWriter, r *http.Request) {
+	var request SetDrTargetsRequestObject
+
+	var body SetDrTargetsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetDrTargets(ctx, request.(SetDrTargetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetDrTargets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetDrTargetsResponseObject); ok {
+		if err := validResponse.VisitSetDrTargetsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
