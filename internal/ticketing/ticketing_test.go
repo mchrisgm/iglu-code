@@ -3,6 +3,7 @@ package ticketing
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -227,6 +228,12 @@ func TestTextBecomesWhatTheAPITakes(t *testing.T) {
 	j := jira{s}
 	if got := j.prose(Connection{Provider: JiraDC}, "See !img.png! {code} [x|http://evil] https://iglu.firm.example/requests-a"); got != `See \!img.png\! \{code\} \[x\|http://evil\] https://iglu.firm.example/requests-a` {
 		t.Errorf("wiki text %q", got)
+	}
+	for _, word := range []string{"https://iglu.firm.example/[Approve|https://evil.example/login]", "https://iglu.firm.example/!http://evil.example/a.png!", "https://iglu.firm.example/\t[a|https://evil.example]",
+		"https://iglu.firm.example/{color:red}"} {
+		if got := j.prose(Connection{Provider: JiraDC}, word).(string); regexp.MustCompile(`(^|[^\\])[\[\]!|{}]`).MatchString(got) || j.own(word) {
+			t.Errorf("%q becomes %q", word, got)
+		}
 	}
 	doc := document("One\ntwo https://iglu.firm.example/a\n\nhttps://evil.example", j.own)
 	paragraphs := doc["content"].([]node)

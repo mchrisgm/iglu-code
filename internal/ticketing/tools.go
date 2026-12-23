@@ -521,8 +521,15 @@ func (j jira) prose(c Connection, text string) any {
 	return document(text, j.own)
 }
 
+// ownPath is what follows Iglu's address in one of its links, without a character
+// that wiki text gives a meaning in the middle of an address.
+var ownPath = regexp.MustCompile(`^/[A-Za-z0-9/?=&.%_-]*$`)
+
 // own says whether a word is an address of Iglu's, the only ones shown as links.
-func (j jira) own(word string) bool { return strings.HasPrefix(word, j.s.BaseURL+"/") }
+func (j jira) own(word string) bool {
+	rest, ok := strings.CutPrefix(word, j.s.BaseURL)
+	return ok && ownPath.MatchString(rest)
+}
 
 type node map[string]any
 
