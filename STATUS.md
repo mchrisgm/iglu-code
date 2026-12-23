@@ -3,13 +3,13 @@
 The working log for the Iglu build. Read this first in every session. The specification
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
-**Current tier:** P2 (scale and convenience). P1 is closed; see "P1 tier summary".
-**Next task:** P2 row 24 (closing the tier), once row 22 (live collaboration) is merged.
-The rows are under "P2 order of work".
+**Current tier:** none. P0, P1 and P2 are closed; see the summary of each tier.
+**Next task:** none in the build order. What is left is under "Known gaps" and "Blockers", most of
+it to be tried on a real installation.
 
 ## Open pull requests
 
-- [#418](https://github.com/mchrisgm/iglu-code/pull/418) P2 row 22: live collaboration (§12.19).
+- P2 row 24: the audit, its fixes and the end of the tier (branch `fix/p2-close-audit`).
 
 ## Merged pull requests
 
@@ -260,6 +260,8 @@ The rows are under "P2 order of work".
 - [#410](https://github.com/mchrisgm/iglu-code/pull/410) P2 row 20: graphics cards for igloos (§12.17).
 - [#413](https://github.com/mchrisgm/iglu-code/pull/413) P2 row 23: tickets in ServiceNow and Jira, and Report a problem (§13.5).
 - [#416](https://github.com/mchrisgm/iglu-code/pull/416) P2 row 21: Windows igloos and their desktops in the browser (§12.18, §12.7).
+- [#412](https://github.com/mchrisgm/iglu-code/pull/412) The encryption checks' tests and simulated nodes use one clock.
+- [#418](https://github.com/mchrisgm/iglu-code/pull/418) P2 row 22: live collaboration (§12.19).
 
 ## P0 order of work
 
@@ -922,12 +924,12 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 | 16 | Team templates: publish, sanitise, scan, approve, version, use ([#288](https://github.com/mchrisgm/iglu-code/issues/288), part of [#280](https://github.com/mchrisgm/iglu-code/issues/280) and [#319](https://github.com/mchrisgm/iglu-code/issues/319)) | §12.16, §5.8 | 7 (clone path) | done ([#407](https://github.com/mchrisgm/iglu-code/pull/407)); D-711 to D-714, migration 00706. Tried against the simulated Proxmox and made-up scanner output, not with a real `pct`, Trivy or Grype. Containers only: a virtual machine igloo is refused |
 | 17 | Iglu server high availability, DR targets and restore drills: leader election, shared limits, single samplers, `iglu-admin dr`, the DR runbook | §15.3 | 5, 8 | done ([#403](https://github.com/mchrisgm/iglu-code/pull/403)); D-900 to D-905. Tried with several servers on one database and the simulated Proxmox, not with a real Proxmox, Proxmox Backup Server, Patroni or keepalived |
 | 18 | Rolling upgrades and staged agent rollout: upgrade check and rollback, signed agent updates, release channels and feature flags | §15.4 | 17 | done ([#404](https://github.com/mchrisgm/iglu-code/pull/404)); D-906 to D-910. Tried for real with Docker Compose and under systemd: an upgrade, one that was cut off, a broken release that goes back, a rollback, and iglu-hostd updating itself. Agents were updated in mock mode and tests only, and no load balancer was tried |
-| 19 | VM igloos (Linux) and Packer-built VM templates (part of [#305](https://github.com/mchrisgm/iglu-code/issues/305)) | §12.18, §12.7 | 8 | done ([#408](https://github.com/mchrisgm/iglu-code/pull/408)); D-911 to D-917. Network drives do not reach virtual machines yet ([#406](https://github.com/mchrisgm/iglu-code/issues/406)). The template's install, seal and first start were tried in QEMU, not on a real Proxmox |
+| 19 | VM igloos (Linux) and Packer-built VM templates (part of [#305](https://github.com/mchrisgm/iglu-code/issues/305)) | §12.18, §12.7 | 8 | done ([#408](https://github.com/mchrisgm/iglu-code/pull/408)); D-911 to D-917. Network drives came with row 24 (D-943). The template's install, seal and first start were tried in QEMU, not on a real Proxmox |
 | 20 | GPU workspaces: inventory, shared, MIG and dedicated modes, placement, limits, use on graphs and in metering (rest of [#305](https://github.com/mchrisgm/iglu-code/issues/305), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.17 | 2, 5, 19 | done ([#410](https://github.com/mchrisgm/iglu-code/pull/410)); D-918 to D-924. Nobody can say how busy a slice is, so the rule for idle GPUs does not see one ([#409](https://github.com/mchrisgm/iglu-code/issues/409)). The templates' driver and PyTorch were tried in Debian; nothing was tried with a real card, a real `nvidia-smi` or a real Proxmox |
 | 21 | Windows workspaces and the browser desktop: Windows agent, `guacd` tunnel, recordings, licensing ([#321](https://github.com/mchrisgm/iglu-code/issues/321), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.18, §12.7 | 3, 19 | done ([#416](https://github.com/mchrisgm/iglu-code/pull/416)); D-925 to D-933. Several features stay for Linux igloos ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). The programs of the template, the agent and the naming of an igloo were tried on a real Windows Server 2025, the desktop with a real `guacd`. The template's build and first start on a real Proxmox were not ([#415](https://github.com/mchrisgm/iglu-code/issues/415)) |
 | 22 | Live collaboration: invites, watch and pair, the co-editing server, desktop sharing (rest of [#280](https://github.com/mchrisgm/iglu-code/issues/280), [#319](https://github.com/mchrisgm/iglu-code/issues/319) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.19 | 3, 6, 21 | in review ([#418](https://github.com/mchrisgm/iglu-code/pull/418)); D-934 to D-942, migration 00913. Tried with real code-server, JupyterLab, ttyd, `guacd` and collaboration server, in a container and not in an igloo on a real Proxmox. RStudio was not tried; that is [#417](https://github.com/mchrisgm/iglu-code/issues/417) |
 | 23 | Ticketing (ServiceNow and Jira) and Report a problem ([#312](https://github.com/mchrisgm/iglu-code/issues/312)) | §13.5 | 7, 16 | done ([#413](https://github.com/mchrisgm/iglu-code/pull/413)); D-715 to D-721, migrations 00707 to 00710. Row 22 added the ninth kind of request, the collaboration invite. Tried against simulated tools that follow the makers' documentation, not with a real ServiceNow or Jira ([#411](https://github.com/mchrisgm/iglu-code/issues/411)) |
-| 24 | P2 close: audit, ship checklist, fixes and the tier summary | §31 to §33 | all | |
+| 24 | P2 close: audit, ship checklist, fixes and the tier summary | §31 to §33 | all | done; D-943 to D-947, migrations 00914 and 00915. See "P2 tier summary" |
 
 **What can run side by side.** These groups touch different packages, so each could have its
 own thread. Inside a group the order above holds.
@@ -945,10 +947,64 @@ own thread. Inside a group the order above holds.
 - Every row edits `api/openapi.yaml`, `internal/registry` and `cmd/iglu-server/main.go`, so
   a branch merges `origin/main` and regenerates before its pull request opens.
 
+## P2 tier summary
+
+P2 (scale and convenience) closed on 2026-12-23. Its 23 feature rows merged on 2026-12-22 and
+2026-12-23 in one pull request each (#384 to #418), and this close is the last row. Everything §0
+lists for P2 is built and works end to end in mock mode (`make demo`):
+
+- **Running and measuring:** jobs on a schedule, usage metering with rates and budgets, command
+  auditing, anomaly rules with alerts and a webhook (§12.13, §14, §17, §23).
+- **Copies and storage:** encryption checks, the archive, read-only sharing and support access,
+  duplicating, handing over, exporting and importing igloos, team templates (§12.8, §12.14,
+  §12.16, §18, §20, §25).
+- **Clients and source control:** the `iglu` command with tunnels, the SSH gateway, settings
+  sync, dotfiles, `iglu mcp`, `.iglu.yml` setup, pull request igloos, branch protection, the
+  configuration in git (§10.1, §11, §13.4, §24.7, §26).
+- **Platform:** several servers with one leader, restore drills and disaster recovery, upgrades that
+  go back by themselves, staged agent rollout, Linux and Windows virtual machines, graphics
+  cards (§12.17, §12.18, §15.3, §15.4).
+- **Working together:** live collaboration, and tickets in ServiceNow and Jira (§12.19, §13.5).
+- **Quality bar:** the last gate ran golangci-lint (with gosec) clean, 84 Go packages with `-race`, 730 Vitest and
+  531 Playwright tests (axe scans, desktop and 360 px), the editor client tests, govulncheck and npm audit with
+  nothing found.
+
+How it closed (row 24):
+
+- **Audit.** Two readers read the code that P2 added and reported ten findings, all of them real. Each is
+  fixed with a test (D-944). The larger ones: a new owner whose igloo went from the archive without a
+  warning; job history and recordings that a legal hold did not keep; setup steps that ran again after a
+  repository had lost its trust; a security investigation that its subject could notice; and copies
+  of the author's files in a team template.
+- **Found beside it.** Owners of hosted sites had never got one notice, since P1: the notices linked to a page
+  the table refuses, and only the log said so (D-945). The gateway's rules cut Iglu off from its igloos
+  when it is on another network ([#386](https://github.com/mchrisgm/iglu-code/issues/386)).
+- **Spec against the code.** Two notices of §22 were missing, a restored igloo and What's new, and the guides
+  left out 37 kinds of notice, the signed updates and the webhooks. All are there now. Each §32.6
+  scenario for P2 has its test.
+- **Issues.** [#386](https://github.com/mchrisgm/iglu-code/issues/386), [#397](https://github.com/mchrisgm/iglu-code/issues/397),
+  [#398](https://github.com/mchrisgm/iglu-code/issues/398) and [#406](https://github.com/mchrisgm/iglu-code/issues/406) are closed with this row: Linux virtual machines mount SMB
+  drives themselves now (D-943). [#305](https://github.com/mchrisgm/iglu-code/issues/305) and
+  [#393](https://github.com/mchrisgm/iglu-code/issues/393) were done by rows 19 and 20.
+- **What the tests on `main` showed.** Runs after a merge failed now and then, and four of the causes were faults in Iglu, not in
+  the tests: the tab of a stopped igloo that said "Nothing to open here", an editor's port that stayed taken for a
+  moment, a quiz that lost an answer, and a dialog that closed again by itself. They are fixed (D-947).
+- **Ship checklist.** Passed for code quality, dependency audits, migrations (all 184 have a Down), secrets,
+  environment variables, accessibility scans and documentation. The first script had grown from 179 to
+  226 kB (gzip); it is 185 kB again (D-946).
+- **Not tried for real.** Everything runs against Iglu's simulations. Some parts were also tried with the real program:
+  Docker Compose and systemd upgrades, code-server, JupyterLab and the collaboration server, `guacd`
+  with a Linux desktop, the Windows agent on a Windows machine, the Linux template's install in QEMU.
+  A real Proxmox, graphics cards, Windows desktops, ServiceNow, Jira, GitHub, Azure DevOps and Entra have not
+  been: see "Known gaps" and "Blockers".
+
+The audit report and the ship checklist are kept with the project's files
+(`audits/p2-audit.md`, `audits/p2-ship-checklist.md`).
+
 ## Known gaps
 
-What finished rows leave, with the decision or issue. What needs a P2 feature is in the README's
-"Not implemented" and in the issues above.
+What finished rows leave, with the decision or issue. What Iglu does not offer at all is in the README's
+"Not implemented".
 
 **Accepted limits**
 
@@ -982,6 +1038,14 @@ What finished rows leave, with the decision or issue. What needs a P2 feature is
 - In the lean mock mode, the seeded igloo is reported missing after a restart, since the mock
   Proxmox keeps nothing (D-620).
 
+- How busy a slice of a graphics card is cannot be measured, so the rule for idle cards does not see
+  slices ([#409](https://github.com/mchrisgm/iglu-code/issues/409)).
+- Windows igloos lack what D-926 lists, such as jobs and team templates ([#414](https://github.com/mchrisgm/iglu-code/issues/414)).
+- A virtual machine has no NFS drives, and no drive with a shared account where its owner is or was an
+  administrator (D-943).
+- The `iglu` command is not signed for Windows and macOS, so both warn before it first runs
+  ([#382](https://github.com/mchrisgm/iglu-code/issues/382)).
+
 **Extras the spec does not ask for**
 
 - A recent sign-in before linking an identity ([#41](https://github.com/mchrisgm/iglu-code/issues/41)); a dark theme (D-021). The `impeccable`
@@ -994,6 +1058,10 @@ What finished rows leave, with the decision or issue. What needs a P2 feature is
 - Reading a person's manager with only `User.Read` ([#27](https://github.com/mchrisgm/iglu-code/issues/27)): Graph documents `User.Read.All`; a
   refusal leaves people without a manager and does not stop sign-in. Step-up with
   `prompt=login` ([#38](https://github.com/mchrisgm/iglu-code/issues/38)).
+
+- What P2 added, on a real Proxmox: virtual machines, graphics cards, Windows templates
+  ([#415](https://github.com/mchrisgm/iglu-code/issues/415)), live collaboration ([#417](https://github.com/mchrisgm/iglu-code/issues/417)), SMB drives inside a virtual machine, the archive,
+  exports and restore drills; and ServiceNow and Jira ([#411](https://github.com/mchrisgm/iglu-code/issues/411)).
 
 ## Blockers
 
