@@ -162,6 +162,36 @@ func (b *build) do(ctx context.Context, step, detail string, f func() error) err
 	return b.event(ctx, "provision.step", map[string]any{"step": step, "ms": took.Milliseconds()})
 }
 
+// copyingTemplate is an igloo's detail while its template is copied.
+const copyingTemplate = "Copying the template"
+
+// cloneTemplate begins a clone of a template. Proxmox locks a template while
+// iglu-hostd has its disk mounted for a scan, so that is waited for.
+func (b *build) cloneTemplate(ctx context.Context, req proxmox.CloneRequest) (string, error) {
+	svc := b.p.svc
+	say := func(detail string) error {
+		return store.New(svc.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: detail})
+	}
+	until := time.Now().Add(hostapi.ScanTimeout)
+	for waited := false; ; waited = true {
+		upid, err := svc.pve.Clone(ctx, req)
+		if err == nil && waited {
+			err = say(copyingTemplate)
+		}
+		if err == nil || !strings.Contains(err.Error(), "is locked") || time.Now().After(until) {
+			return upid, err
+		}
+		if err := say("Waiting for the template, which is being scanned or backed up"); err != nil {
+			return "", err
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(copyRetry):
+		}
+	}
+}
+
 func (b *build) event(ctx context.Context, kind string, data map[string]any) error {
 	raw, err := json.Marshal(data)
 	if err != nil {
@@ -326,7 +356,7 @@ func (b *build) run(ctx context.Context) error {
 		Node: node, Template: from, NewID: vmid, Hostname: "iglu-" + plan.Name,
 		Pool: b.p.pool, Storage: b.p.storage, Description: description(b.id, plan.Upn),
 	}
-	step, detail, create := "clone", "Copying the template", func() (string, error) { return pve.Clone(ctx, clone) }
+	step, detail, create := "clone", copyingTemplate, func() (string, error) { return b.cloneTemplate(ctx, clone) }
 	if dup != nil {
 		detail = "Copying " + dup.Name
 	}
