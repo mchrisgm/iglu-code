@@ -62,17 +62,17 @@ func (s *Server) sharedLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = root.Close() }()
-	if _, err := root.Lstat(filepath.Join(dir, ".git")); err != nil || dir == "." || strings.Contains(dir, "/") {
+	if info, err := root.Lstat(filepath.Join(dir, ".git")); err != nil || !info.IsDir() || dir == "." || strings.Contains(dir, "/") {
 		http.Error(w, "that folder is not a git repository", http.StatusNotFound)
 		return
 	}
-	full := filepath.Join(s.Work.Dir, dir)
+	repo := "--git-dir=" + filepath.Join(s.Work.Dir, dir, ".git")
 	env := gitEnv(s.Work.Dir)
-	if _, err := s.Git.Run(r.Context(), []string{"git", "-C", full, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"}, env, nil); err != nil {
+	if _, err := s.Git.Run(r.Context(), []string{"git", repo, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"}, env, nil); err != nil {
 		answerView(w, agentapi.Log{Commits: []agentapi.Commit{}}, nil) // no commit yet
 		return
 	}
-	out, err := s.Git.Run(r.Context(), []string{"git", "-C", full, "log", "-" + strconv.Itoa(agentapi.MaxCommits), "--no-color", "--no-show-signature", "--format=" + agentapi.LogFormat}, env, nil)
+	out, err := s.Git.Run(r.Context(), []string{"git", repo, "log", "-" + strconv.Itoa(agentapi.MaxCommits), "--no-color", "--no-show-signature", "--format=" + agentapi.LogFormat}, env, nil)
 	if err != nil {
 		http.Error(w, "git could not read that repository", http.StatusBadRequest)
 		return

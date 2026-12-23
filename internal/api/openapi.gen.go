@@ -12913,7 +12913,10 @@ type SharedView struct {
 	Level SharedViewLevel `json:"level"`
 
 	// Note The owner's message, or the reason for the support access.
-	Note      string `json:"note"`
+	Note string `json:"note"`
+
+	// Opens The workspace can be opened now.
+	Opens     bool   `json:"opens"`
 	OwnerName string `json:"owner_name"`
 
 	// Starts Opening it starts the saved igloo.

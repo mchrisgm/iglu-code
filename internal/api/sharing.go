@@ -17,9 +17,11 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/sharing"
 )
 
@@ -152,9 +154,15 @@ func (s *Server) EndIglooShare(ctx context.Context, request EndIglooShareRequest
 // looksInto is whether the caller may use v now. sharing holds a share to its
 // owner's policies; support access lasts only while the person may still give
 // support to the owner, whom no barrier may stand between (spec §5.9, §20).
-func (s *Server) looksInto(ctx context.Context, session identity.Session, v sharing.View) (bool, error) {
+func (s *Server) looksInto(ctx context.Context, session identity.Session, v sharing.View, opening bool) (bool, error) {
 	if v.Kind == sharing.KindShare {
 		return true, nil
+	}
+	if !opening { // iglooFor would record an attempt
+		stop, err := s.barrierBetween(ctx, session, v.Igloo.OwnerID.String(), barriers.Resource{Kind: barriers.Igloo, ID: v.Igloo.ID.String()})
+		if err != nil || stop != nil {
+			return false, err
+		}
 	}
 	_, _, may, err := s.iglooFor(ctx, session, v.Igloo.ID.String(), "igloos.support_access")
 	return may, err
@@ -180,6 +188,7 @@ func (s *Server) sharedView(v sharing.View) (SharedView, error) {
 		State: SharedViewState(v.State()), CreatedAt: v.CreatedAt, ExpiresAt: v.ExpiresAt}
 	if v.Kind == sharing.KindSupport {
 		out.IglooId = new(openapi_types.UUID(v.Igloo.ID.Bytes))
+		out.Opens = v.Level == sharing.LevelWorkspace && v.Igloo.Status == "running" // as workspace.Open asks
 		return out, nil
 	}
 	on, err := s.sharing.StartsIgloo()
@@ -207,7 +216,7 @@ func (s *Server) ListSharedWithMe(ctx context.Context, _ ListSharedWithMeRequest
 		return nil, err
 	}
 	for _, v := range views {
-		may, err := s.looksInto(ctx, session, v)
+		may, err := s.looksInto(ctx, session, v, false)
 		if err != nil {
 			return nil, err
 		}
@@ -223,20 +232,21 @@ func (s *Server) ListSharedWithMe(ctx context.Context, _ ListSharedWithMeRequest
 	return out, nil
 }
 
-// viewOfMine finds a view the caller may use now.
-func (s *Server) viewOfMine(ctx context.Context, id string) (v sharing.View, found bool, err error) {
+// viewOfMine finds a view the caller may use now. Opening something in it is
+// an attempt that a barrier records; the open page asking again is none.
+func (s *Server) viewOfMine(ctx context.Context, id string, opening bool) (v sharing.View, found bool, err error) {
 	session, ok := currentSession(ctx)
 	if !ok || s.sharing == nil {
 		return v, false, nil
 	}
-	v, err = s.sharing.View(ctx, session.UserID, id)
+	v, err = s.sharing.View(ctx, session.UserID, id, opening)
 	if errors.Is(err, sharing.ErrNotFound) {
 		return v, false, nil
 	}
 	if err != nil {
 		return v, false, err
 	}
-	found, err = s.looksInto(ctx, session, v)
+	found, err = s.looksInto(ctx, session, v, opening)
 	return v, found, err
 }
 
@@ -245,7 +255,7 @@ func (s *Server) GetSharedView(ctx context.Context, request GetSharedViewRequest
 	if _, ok := currentSession(ctx); !ok {
 		return GetSharedView401JSONResponse{unauthenticated}, nil
 	}
-	v, found, err := s.viewOfMine(ctx, request.View.String())
+	v, found, err := s.viewOfMine(ctx, request.View.String(), false)
 	if err != nil || !found {
 		return GetSharedView404JSONResponse(noShare), err
 	}
@@ -281,7 +291,7 @@ func (s *Server) OpenSharedView(ctx context.Context, request OpenSharedViewReque
 	if !ok {
 		return OpenSharedView401JSONResponse{unauthenticated}, nil
 	}
-	v, found, err := s.viewOfMine(ctx, request.View.String())
+	v, found, err := s.viewOfMine(ctx, request.View.String(), true)
 	if err != nil || !found {
 		return OpenSharedView404JSONResponse(noShare), err
 	}
@@ -311,7 +321,7 @@ func (s *Server) OpenSharedView(ctx context.Context, request OpenSharedViewReque
 // lookingAt is the view and the clean path a request reads, or the refusal
 // and its status. A hidden name is answered as one that does not exist.
 func (s *Server) lookingAt(ctx context.Context, id string, asked *string) (v sharing.View, rel string, hidden func(string) bool, no *Error, status int, err error) {
-	v, found, err := s.viewOfMine(ctx, id)
+	v, found, err := s.viewOfMine(ctx, id, true)
 	if err != nil {
 		return v, "", nil, nil, 0, err
 	}
@@ -500,8 +510,9 @@ func (s *Server) StartSupportAccess(ctx context.Context, request StartSupportAcc
 			return StartSupportAccess403JSONResponse{Error: "forbidden", Message: "Denied: only forensics.export holders may look into an igloo without telling its owner."}, nil
 		}
 		if workspace {
-			// Whoever approves or reads change requests would find this one.
-			held, err := s.roles.Effective(ctx, ig.OwnerID.String(), true)
+			// Whoever approves or reads change requests would find this one, also
+			// with a role they can switch on.
+			held, err := s.roles.Effective(roles.AsActivated(ctx), ig.OwnerID.String(), true)
 			if err != nil {
 				return nil, err
 			}

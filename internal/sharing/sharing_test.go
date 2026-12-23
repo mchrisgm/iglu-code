@@ -67,7 +67,7 @@ func newWorld(t *testing.T) *world {
 	if w.igloo, err = store.New(pool).IglooByID(ctx, key); err != nil {
 		t.Fatal(err)
 	}
-	w.svc = New(pool, values{"sharing.deny_globs": `["*.pem", "data/private", "ID_rsa*"]`, "sharing.share_starts_igloo": `false`}, g)
+	w.svc = New(pool, values{"sharing.deny_globs": `["*.pem", "data/private", "ID_rsa*", "keys/", "/a/b/"]`, "sharing.share_starts_igloo": `false`}, g)
 	w.svc.Now = func() time.Time { return w.now }
 	w.svc.Entitlements = func(context.Context, string) (map[string]json.RawMessage, error) {
 		out := map[string]json.RawMessage{}
@@ -199,7 +199,7 @@ func TestAShareHoldsToTheRulesOfToday(t *testing.T) {
 	if got := w.sees(w.carl) + w.sees(w.alice); got != "" {
 		t.Errorf("others see %q", got)
 	}
-	if _, err := w.svc.View(ctx, w.carl, sh.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := w.svc.View(ctx, w.carl, sh.ID, true); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Carl opens Bob's share: %v", err)
 	}
 	for what, change := range map[string]func() func(){
@@ -229,7 +229,7 @@ func TestAShareHoldsToTheRulesOfToday(t *testing.T) {
 		if got := w.sees(w.bob); got != "" {
 			t.Errorf("%s: Bob still sees %q", what, got)
 		}
-		if _, err := w.svc.View(ctx, w.bob, sh.ID); !errors.Is(err, ErrNotFound) {
+		if _, err := w.svc.View(ctx, w.bob, sh.ID, true); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s: Bob opens it: %v", what, err)
 		}
 		undo()
@@ -240,7 +240,7 @@ func TestAShareHoldsToTheRulesOfToday(t *testing.T) {
 	if !slices.Equal(w.stopped, []string{"Bob Alice share_view"}) {
 		t.Errorf("recorded attempts = %q, want the opening a barrier stopped, not the list", w.stopped)
 	}
-	v, err := w.svc.View(ctx, w.bob, sh.ID)
+	v, err := w.svc.View(ctx, w.bob, sh.ID, true)
 	if err != nil || v.Owner != "Alice" || v.Note != "look at the model" {
 		t.Fatalf("view = %+v %v", v, err)
 	}
@@ -404,6 +404,7 @@ func TestHidden(t *testing.T) {
 		"": false, "main.py": false, "src/app/settings.py": false, "environment.yml": false, ".gitignore": false, "data": false, "data/public.csv": false,
 		".env": true, ".env.local": true, "src/.ENV": true, ".envrc": true, ".git": true, ".git/config": true, "lib/.git": true, "lib/.git/config": true, "mirror.git/config": true,
 		"server.pem": true, "certs/Server.PEM": true, "id_rsa": true, "id_rsa.pub": true, "data/private": true, "data/private/a.csv": true, "other/data/private": false,
+		"keys/a.txt": true, "src/keys": true, "a/b/c.txt": true, "a/b": true,
 	} {
 		if got := hidden(p); got != want {
 			t.Errorf("%q hidden = %v, want %v", p, got, want)

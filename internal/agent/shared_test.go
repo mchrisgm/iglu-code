@@ -117,10 +117,21 @@ func TestTheSharedLogIsTheLastTwentyCommits(t *testing.T) {
 	if first := l.Commits[0]; first.Subject != "Change u" || first.Author != "T" || len(first.Hash) != 40 || time.Since(first.At) > time.Hour {
 		t.Errorf("first %+v", first)
 	}
+	// A home kept in git is not what the folder below it shares.
+	home := filepath.Dir(work)
+	gitIn(t, home, "init", "-q")
+	gitIn(t, home, "commit", "-q", "--allow-empty", "-m", "not yours")
+	if err := os.MkdirAll(filepath.Join(work, "broken", ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := c.SharedLog(ctx, "broken"); err != nil || len(l.Commits) != 0 {
+		t.Errorf("an empty .git = %+v, %v", l, err)
+	}
+	put(t, filepath.Join(work, "elsewhere", ".git"), "gitdir: ../../.git\n")
 	if err := os.Symlink("risk", filepath.Join(work, "alias")); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{"plain", "missing", "", "..", "alias"} {
+	for _, p := range []string{"plain", "missing", "", "..", "alias", "elsewhere"} {
 		var refused *agentapi.Refused
 		if l, err := c.SharedLog(ctx, p); !errors.As(err, &refused) {
 			t.Errorf("%q = %+v, %v", p, l, err)

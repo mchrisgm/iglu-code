@@ -16110,6 +16110,8 @@ export interface components {
             state: "ready" | "starting" | "saved" | "unavailable";
             /** @description Opening it starts the saved igloo. */
             starts: boolean;
+            /** @description The workspace can be opened now. */
+            opens: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */

@@ -23,7 +23,7 @@ export function useWatched<T>(path: string | undefined, every: (data: T) => numb
         (e: unknown) => {
           if (!live) return
           setError(e instanceof ApiError ? e : new ApiError(0))
-          timer = setTimeout(ask, 30_000)
+          if (!(e instanceof ApiError && e.status === 404)) timer = setTimeout(ask, 30_000)
         },
       )
     void ask()

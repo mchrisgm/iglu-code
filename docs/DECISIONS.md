@@ -10998,7 +10998,10 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **The server filters, not the agent.** A change of the list then holds at once for every igloo.
 - **The agent has endpoints of its own for the view**, where the spec names `GET /files` and `GET /file`. Those
   show the home folder to other callers, and an agent from before this change would answer them for a share.
-- **Links are not followed at all**, so the check on where one leads cannot be raced.
+- **Links are not followed at all**, or a hidden file would have a second name. Only a program in the igloo
+  could swap one in between the check and the read, and that program can copy the file too.
+- **Commits come from a folder with a `.git` folder of its own.** Without one git would look further up, and
+  answer from a repository that holds the home's dotfiles. A linked worktree therefore shows none.
 - **Names decide, contents do not.** Looking for secrets in every file someone opens would be slow, and
   would seem to promise more than it can keep. The guide says so.
 - **Colours stop at 200,000 characters.** A longer file is shown plain, since every coloured word is an
@@ -11016,12 +11019,16 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **"Flagged `security_investigation` by `security`"** needs `forensics.export` on top of
   `igloos.support_access`. The `security` role has the first and not the second in §4.1's table, and security
   has a viewer of its own for igloos in quarantine.
-- **A security investigation of a workspace is refused when the owner can read change requests.** They would
-  find it among them. Their files can still be looked at.
+- **A security investigation of a workspace is refused when the owner can read change requests**, or could
+  switch on a role that can. They would find it among them. Their files can still be looked at.
+- **Owners do not see other people's sessions in their igloos**, in their live view or in the console. The
+  console cannot say who is investigating, so it leaves out every visitor. A notice tells them of the rest.
 - **Support staff get no downloads and none of the owner's ports.** They come to look and repair. The rest
   of the workspace is the owner's, since code-server has no read-only mode.
 - **Open windows are checked every 30 seconds**, and close when the time is up, the role is gone or a barrier
   came between.
+- **Only opening a file, a list of commits or a workspace counts as an attempt across a barrier.** A page left open asks
+  again every 30 seconds and would otherwise tell compliance of an attempt each time.
 - **Commands typed there are recorded as the owner's** until row 22 brings `IGLU_SESSION_USER`: the apps run
   as one user in one igloo. The audit log says who had the workspace open.
 

@@ -26626,7 +26626,7 @@ components:
     SharedView:
       type: object
       description: An igloo someone else owns that the caller may look into.
-      required: [id, kind, level, igloo_name, owner_name, note, state, starts, created_at, expires_at]
+      required: [id, kind, level, igloo_name, owner_name, note, state, starts, opens, created_at, expires_at]
       properties:
         id:
           type: string
@@ -26655,6 +26655,9 @@ components:
         starts:
           type: boolean
           description: Opening it starts the saved igloo.
+        opens:
+          type: boolean
+          description: The workspace can be opened now.
         created_at:
           type: string
           format: date-time

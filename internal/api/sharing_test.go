@@ -199,8 +199,13 @@ func TestAnIglooIsSharedReadOnly(t *testing.T) {
 	run("UPDATE igloos SET status = 'running'")
 
 	*wall = true
-	if rec := call(s, http.MethodGet, view+"/file?path=notes.md", bob); rec.Code != http.StatusNotFound {
-		t.Errorf("across a barrier = %d", rec.Code)
+	tries := 0
+	s.sharing.Blocked = func(context.Context, string, string, string) { tries++ }
+	if rec := call(s, http.MethodGet, view, bob); rec.Code != http.StatusNotFound || tries != 0 {
+		t.Errorf("an open page asking again across a barrier = %d, %d attempts recorded", rec.Code, tries)
+	}
+	if rec := call(s, http.MethodGet, view+"/file?path=notes.md", bob); rec.Code != http.StatusNotFound || tries != 1 {
+		t.Errorf("a file across a barrier = %d, %d attempts recorded", rec.Code, tries)
 	}
 	*wall = false
 	if rec := send(s, http.MethodDelete, shares+"/"+share.Id.String(), "", bob); rec.Code != http.StatusNotFound {
@@ -313,6 +318,23 @@ func TestSupportAccessToFilesIsTimedAndTold(t *testing.T) {
 		t.Errorf("listed with the role taken away: %+v", mine)
 	}
 	role(`UPDATE role_assignments SET scope_json = '{"type":"global"}' WHERE role_id = (SELECT id FROM roles WHERE name = 'helpdesk')`)
+
+	// Nor across a barrier that is new since. Only opening a file is an attempt.
+	a, b := twoGroups(t, pool)
+	role(`INSERT INTO group_members (group_id, user_id) VALUES ('` + a + `', '` + userID(t, pool, "Jane Jones") + `'), ('` + b + `', '` + userID(t, pool, "Alice Adams") + `')`)
+	role(`WITH b AS (INSERT INTO barriers (name, mode, enabled) VALUES ('Wall', 'block', true) RETURNING id)
+		INSERT INTO barrier_sides (barrier_id, group_id, side) SELECT id, '` + a + `'::uuid, 'a' FROM b UNION ALL SELECT id, '` + b + `'::uuid, 'b' FROM b`)
+	stopped := func() int { return len(auditedAs(t, pool, "barrier.blocked", "")) }
+	if mine := decode[ListSharedWithMe200JSONResponse](t, call(s, http.MethodGet, "/api/shared-with-me", jane)).Views; len(mine) != 0 {
+		t.Errorf("listed across a barrier: %+v", mine)
+	}
+	if rec := call(s, http.MethodGet, view, jane); rec.Code != http.StatusNotFound || stopped() != 0 {
+		t.Errorf("an open page across a barrier = %d, %d attempts recorded", rec.Code, stopped())
+	}
+	if rec := call(s, http.MethodGet, view+"/file?path=notes.md", jane); rec.Code != http.StatusNotFound || stopped() != 1 {
+		t.Errorf("a file across a barrier = %d, %d attempts recorded", rec.Code, stopped())
+	}
+	role(`UPDATE barriers SET enabled = false`)
 	if rec := send(s, http.MethodDelete, view, "", harry); rec.Code != http.StatusNotFound {
 		t.Errorf("Harry ends Jane's access = %d", rec.Code)
 	}
@@ -379,6 +401,29 @@ func TestSupportAccessToAWorkspaceNeedsASecondAdmin(t *testing.T) {
 	}
 	if told := notices(t, s, alice, ""); told.Unread != 1 || told.Notifications[0].Title != "Carol Clark can open the workspace of risk for 1 hour" {
 		t.Errorf("Alice's notices = %+v", told)
+	}
+	for status, want := range map[string]bool{"saving": false, "running": true} {
+		if _, err := pool.Exec(t.Context(), "UPDATE igloos SET status = $1", status); err != nil {
+			t.Fatal(err)
+		}
+		if mine := decode[ListSharedWithMe200JSONResponse](t, call(s, http.MethodGet, "/api/shared-with-me", carol)).Views; len(mine) != 1 || mine[0].State != "ready" || mine[0].Opens != want {
+			t.Errorf("while %s = %+v, want opens %v", status, mine, want)
+		}
+	}
+	if _, err := pool.Exec(t.Context(), "UPDATE igloos SET status = 'running'"); err != nil { // the map has no order
+		t.Fatal(err)
+	}
+	// An investigation asks for approval too, which an owner who may switch on
+	// a role that reads change requests could find.
+	approver := roleNamed(t, s, carol, "approver")
+	given := propose(s, http.MethodPost, "/api/admin/role-assignments", `{"role_id":"`+approver.Id.String()+`","principal_type":"user","principal_id":"`+userID(t, pool, "Alice Adams")+
+		`","scope":{"type":"global"},"eligible":true,"max_activation_hours":2}`, "She stands in for Fiona", carol)
+	if given.Code != http.StatusAccepted {
+		t.Fatalf("giving an eligible role = %d %s", given.Code, given.Body)
+	}
+	approve(t, s, decode[proposed](t, given).ChangeRequest, fiona)
+	if rec := propose(s, http.MethodPost, path, `{"level":"workspace","reason":"A reported data leak","minutes":60,"security_investigation":true}`, "A reported data leak", carol); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "owner_would_know" {
+		t.Errorf("an investigation the owner could find = %d %s", rec.Code, rec.Body)
 	}
 	// Files alone need no second person.
 	if rec := send(s, http.MethodPost, path, `{"level":"view","reason":"Her editor will not start","minutes":60}`, carol); rec.Code != http.StatusCreated {

@@ -10,6 +10,7 @@ const view: SharedView = {
   note: '',
   state: 'ready',
   starts: false,
+  opens: false,
   created_at: '2026-12-23T09:00:00Z',
   expires_at: '2026-12-30T09:00:00Z',
 }

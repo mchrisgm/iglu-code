@@ -93,7 +93,7 @@ function SupportActions({ view }: { view: SharedView }) {
   return (
     <>
       <div className="page__actions" data-tour="support-actions">
-        {view.level === 'workspace' && view.state === 'ready' && (
+        {view.opens && (
           <ButtonLink variant="primary" href={`/api/igloos/${view.igloo_id}/open`} target="_blank" rel="noopener noreferrer" data-tour="support-open-workspace">
             Open the workspace
           </ButtonLink>
@@ -102,6 +102,7 @@ function SupportActions({ view }: { view: SharedView }) {
           End support access
         </Button>
       </div>
+      {view.level === 'workspace' && view.state === 'ready' && !view.opens && <p className="notice">The igloo is busy. Its workspace opens again in a moment.</p>}
       {failed && (
         <p className="notice notice--error" role="alert">
           {failed}

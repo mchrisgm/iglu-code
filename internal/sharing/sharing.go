@@ -318,23 +318,24 @@ func (v View) State() State {
 // their support sessions.
 // shortcut: a few queries a share; batch them if people hold hundreds.
 func (s *Service) Views(ctx context.Context, user string) ([]View, error) {
-	return s.views(ctx, user, pgtype.UUID{})
+	return s.views(ctx, user, pgtype.UUID{}, false)
 }
 
-// View is one of Views.
-func (s *Service) View(ctx context.Context, user, id string) (View, error) {
+// View is one of Views. Opening it is an attempt, which is recorded where a
+// barrier stops it; a page that asks how it stands is none.
+func (s *Service) View(ctx context.Context, user, id string, opening bool) (View, error) {
 	var key pgtype.UUID
 	if key.Scan(id) != nil {
 		return View{}, ErrNotFound
 	}
-	all, err := s.views(ctx, user, key)
+	all, err := s.views(ctx, user, key, opening)
 	if err != nil || len(all) == 0 {
 		return View{}, firstErr(err, ErrNotFound)
 	}
 	return all[0], nil
 }
 
-func (s *Service) views(ctx context.Context, user string, only pgtype.UUID) ([]View, error) {
+func (s *Service) views(ctx context.Context, user string, only pgtype.UUID, opening bool) ([]View, error) {
 	var me pgtype.UUID
 	if err := me.Scan(user); err != nil {
 		return nil, fmt.Errorf("sharing: user id: %w", err)
@@ -350,7 +351,7 @@ func (s *Service) views(ctx context.Context, user string, only pgtype.UUID) ([]V
 		if err != nil {
 			return nil, err
 		}
-		if barred && only.Valid && s.Blocked != nil {
+		if barred && opening && s.Blocked != nil {
 			s.Blocked(ctx, user, r.Igloo.OwnerID.String(), barriers.ShareView)
 		}
 		if may {
@@ -420,7 +421,7 @@ func (s *Service) StartSupport(ctx context.Context, in Support) (View, error) {
 	if err != nil {
 		return View{}, fmt.Errorf("sharing: support: %w", err)
 	}
-	return s.View(ctx, in.User, row.ID.String())
+	return s.View(ctx, in.User, row.ID.String(), false)
 }
 
 // queries are in the caller's transaction, when there is one: a change that
@@ -489,7 +490,7 @@ func (s *Service) Hidden() (func(p string) bool, error) {
 		return nil, err
 	}
 	for i := range globs {
-		globs[i] = strings.ToLower(strings.TrimPrefix(globs[i], "/"))
+		globs[i] = strings.ToLower(strings.Trim(globs[i], "/"))
 	}
 	return func(p string) bool {
 		parts := strings.Split(strings.ToLower(p), "/")
