@@ -1525,6 +1525,23 @@ Priority groups. Groups, by name, whose members' requests go to the front of the
 
 ## Saving & archive
 
+### `igloos.transfer_requires_repo_access`
+
+Transfer needs repository access. Whether an igloo can only be transferred to someone who can use all the repositories Iglu cloned into it, checked with their own GitHub or Azure DevOps account. When off, they get the files either way and are told what they can't fetch or push.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Duplicate, transfer and export |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `TRANSFER_REQUIRES_REPO_ACCESS` environment variable |
+
 ### `saving.archive_storage`
 
 Archive storage. The Proxmox storage saved igloos are moved to after a policy's Archive after. Use a Proxmox Backup Server storage with client-side encryption, for archives only, that every node can reach: on a single node's storage an igloo can resume on that node alone. Leave empty to archive nothing. Archives made before a change stay where they are.
@@ -1577,7 +1594,7 @@ Duplicate igloos. Whether an igloo may be copied: never, by admins only, or by i
 
 ### `features.transfer`
 
-Transfer igloos. Whether an igloo may be handed to another person: never, by admins only, or by its owner after approval.
+Transfer igloos. Whether an igloo's owner may hand it to another person: never, by asking an admin, or by themselves. The other person always has to accept, and admins can always transfer.
 
 | | |
 |---|---|

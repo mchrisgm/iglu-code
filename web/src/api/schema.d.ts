@@ -1659,6 +1659,180 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the signed-in person can give an igloo to someone else.
+         * @description For the igloo's owner, and for people with `igloos.transfer_any` over
+         *     them (spec §25.2). The policy field `features.transfer` of the owner
+         *     decides for the owner: with `approval` they may offer the igloo, and
+         *     the recipient's yes is the approval. Admins always may. With `to` the
+         *     answer holds what Iglu checks before the igloo can go to that person.
+         */
+        get: operations["getTransferChoices"];
+        put?: never;
+        /**
+         * Offer an igloo to someone else.
+         * @description For the igloo's owner, when their policies let them (403
+         *     `transfer_off` or `transfer_admin_only`). The recipient has 7 days to
+         *     accept or decline; until they accept, nothing changes (spec §25.2).
+         *     409 `offered` while another offer is open, `practice`, `kept`,
+         *     `in_use` and `busy` for what the igloo's state rules out, and with
+         *     the codes of `TransferCheck` when it can't go to that person. Audited
+         *     as `igloo.transfer_offer`, with what the check found.
+         */
+        post: operations["offerTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/transfer/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find someone to give an igloo to.
+         * @description Up to 20 active people whose name or sign-in name holds `q`, for
+         *     those who may offer the igloo. It leaves out its owner and people
+         *     across an information barrier from the owner or the caller.
+         */
+        get: operations["findTransferPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The open transfer offers the signed-in person is part of.
+         * @description Offers made to the caller, by the caller, or of an igloo of theirs,
+         *     newest first (spec §25.2).
+         */
+        get: operations["listTransfers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transfers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One transfer offer.
+         * @description For its recipient, for who made it, for the igloo's owner, and for
+         *     people with `igloos.transfer_any` over the owner. `check` is what
+         *     Iglu finds now, while the offer is open. A closed offer can be read
+         *     for 30 days.
+         */
+        get: operations["getTransfer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transfers/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an igloo.
+         * @description For the recipient of an open offer. Iglu checks everything again (409
+         *     with the codes of `TransferCheck`), ends the igloo's jobs, saves and
+         *     stops it, and then gives it to the caller: with their billing group,
+         *     its settings cut back to what they may have, and without its secrets,
+         *     data sources, jobs, shares and sites (spec §25.2). The previous owner
+         *     loses access at once. The answer comes while the igloo is still being
+         *     saved; an archived one changes hands at once. If saving it fails, it
+         *     stays where it is, `problem` says why, and it can be accepted again.
+         *     Audited as `igloo.transfer`, `igloo.transfer_out` and
+         *     `igloo.transfer_in`.
+         */
+        post: operations["acceptTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transfers/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline an igloo.
+         * @description For the recipient of an open offer. Who made it is told. Audited as
+         *     `igloo.transfer_decline`.
+         */
+        post: operations["declineTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transfers/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a transfer offer back.
+         * @description For who made the offer, and for people with `igloos.transfer_any` over
+         *     the igloo's owner. An owner can't withdraw an offer an admin made. The
+         *     recipient is told. 409 `closed` when it was answered already, or `busy`
+         *     while the igloo is being handed over. Audited as
+         *     `igloo.transfer_withdraw`.
+         */
+        post: operations["withdrawTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/duplicate": {
         parameters: {
             query?: never;
@@ -9807,6 +9981,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/{igloo}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Offer someone's igloo to another person.
+         * @description Needs `igloos.transfer_any` for the owner's part of the organisation
+         *     and a recent sign-in, whatever the owner's policies say (spec §25.2):
+         *     for someone who changes team or leaves. The recipient accepts or
+         *     declines it as for `offerTransfer`, which also has the refusals. The
+         *     owner is told who offered it and why. Audited as
+         *     `igloo.transfer_offer`.
+         */
+        post: operations["offerTransferAsAdmin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/{igloo}/legal-hold": {
         parameters: {
             query?: never;
@@ -10003,7 +10202,8 @@ export interface paths {
          * My approvals.
          * @description Everything that waits for the caller's decision, oldest first (spec
          *     §16.2, §28): requests for more access, data sources and downloads,
-         *     change requests, and crossings of information barriers. `link` opens
+         *     igloos offered to the caller, change requests, and crossings of
+         *     information barriers. `link` opens
          *     the page that decides it.
          */
         get: operations["listApprovals"];
@@ -11866,6 +12066,98 @@ export interface components {
              */
             repo_config?: components["schemas"]["RepoConfigChoice"];
         };
+        TransferChoices: {
+            /**
+             * @description What the owner's policies say about transferring.
+             * @enum {string}
+             */
+            level: "off" | "admin_only" | "approval";
+            /** @description Whether the caller can offer the igloo to someone now. */
+            may: boolean;
+            /**
+             * @description Why not, when `may` is false.
+             * @enum {string}
+             */
+            code?: "transfer_off" | "transfer_admin_only" | "practice" | "kept" | "in_use" | "busy" | "offered";
+            /** @description The same in words. */
+            why?: string;
+            /** @description The caller acts as an admin, with a reason and a fresh sign-in, and the owner is told. */
+            as_admin: boolean;
+            offer?: components["schemas"]["TransferOffer"];
+            check?: components["schemas"]["TransferCheck"];
+        };
+        /** @description What Iglu finds before an igloo goes to someone (spec §25.2), for both sides. */
+        TransferCheck: {
+            /** @description Whether the igloo can go to them now. */
+            ok: boolean;
+            /**
+             * @description Why not, when `ok` is false.
+             * @enum {string}
+             */
+            code?: "own" | "barrier" | "not_active" | "template_not_allowed" | "disk_too_large" | "igloo_limit" | "team_full" | "changed" | "repo_access";
+            /** @description The same in words. */
+            why?: string;
+            /** @description The name it gets. Another one than now when they have an igloo of that name. */
+            name: string;
+            /** @description The repositories Iglu cloned into it. */
+            repos: components["schemas"]["TransferRepo"][];
+            /** @description Whether the igloo can only go to someone with access to all of them (`igloos.transfer_requires_repo_access`). */
+            repos_required: boolean;
+            /** @description The settings that change, as the recipient may not have them as they are. */
+            settings: components["schemas"]["TransferSetting"][];
+            /** @description The slugs of the data sources that are detached. */
+            data: string[];
+            /** @description How many more there are that the caller can't see in the catalogue. */
+            data_hidden: number;
+            /** @description How many jobs are removed. */
+            jobs: number;
+            /** @description How many hosted sites are taken offline. */
+            sites: number;
+        };
+        TransferRepo: {
+            provider: components["schemas"]["SourceProvider"];
+            repo: string;
+            /**
+             * @description Whether the recipient can use it with their own account.
+             *     `unknown` when they have not connected the provider or it did not
+             *     answer.
+             * @enum {string}
+             */
+            access: "yes" | "no" | "unknown";
+        };
+        TransferSetting: {
+            key: string;
+            before?: unknown;
+            after?: unknown;
+        };
+        TransferOffer: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            igloo_id: string;
+            igloo_name: string;
+            /** @description The igloo's owner when it was offered. */
+            from: components["schemas"]["NamedRef"];
+            /** @description The recipient. */
+            to: components["schemas"]["NamedRef"];
+            /** @description Who made the offer, its owner or an admin. */
+            by: components["schemas"]["NamedRef"];
+            message: string;
+            /**
+             * @description `handing_over` while the igloo is saved for its new owner.
+             * @enum {string}
+             */
+            status: "open" | "handing_over" | "accepted" | "declined" | "withdrawn" | "expired";
+            /** @description Why it did not reach the recipient the last time they accepted. */
+            problem?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description Whether the caller can take it back. */
+            may_withdraw: boolean;
+            check?: components["schemas"]["TransferCheck"];
+        };
         DuplicateChoices: {
             /**
              * @description What the owner's policies say about duplicating.
@@ -13345,7 +13637,7 @@ export interface components {
         };
         Approval: {
             /** @enum {string} */
-            kind: "access" | "data" | "download" | "publish" | "duplicate" | "change" | "crossing";
+            kind: "access" | "data" | "download" | "publish" | "duplicate" | "transfer" | "change" | "crossing";
             /** Format: uuid */
             id: string;
             /** @description Who asks. */
@@ -13353,8 +13645,8 @@ export interface components {
             /**
              * @description What it is about: the setting's label, the data source, how many
              *     files from which igloo, the site to publish, the igloo to
-             *     duplicate, the change's
-             *     operation, or the barrier.
+             *     duplicate or to take over, the change's operation, or the
+             *     barrier.
              */
             subject: string;
             reason: string;
@@ -16078,7 +16370,7 @@ export interface components {
             actor: components["schemas"]["NamedRef"];
             other: components["schemas"]["NamedRef"];
             /** @enum {string} */
-            purpose: "inspect" | "approve" | "find" | "membership" | "site_view" | "site_share";
+            purpose: "inspect" | "approve" | "find" | "membership" | "site_view" | "site_share" | "transfer";
             /** Format: date-time */
             at: string;
         };
@@ -17403,6 +17695,7 @@ export interface components {
         RunId: string;
         SiteId: string;
         IglooId: string;
+        TransferId: string;
         DownloadId: string;
         /** @description A Proxmox node's name. */
         NodeName: string;
@@ -19586,6 +19879,221 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getTransferChoices: {
+        parameters: {
+            query?: {
+                /** @description The person it would go to. */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferChoices"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    offerTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    to: string;
+                    /** @description What the recipient reads with the offer. */
+                    message?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The offer. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferOffer"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    findTransferPeople: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: components["schemas"]["NamedRef"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listTransfers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The offers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        offers: components["schemas"]["TransferOffer"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["TransferId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The offer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferOffer"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    acceptTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["TransferId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The offer. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferOffer"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    declineTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["TransferId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declined. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    withdrawTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["TransferId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getDuplicateChoices: {
@@ -32760,6 +33268,43 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    offerTransferAsAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    to: string;
+                    /** @description The owner and the recipient read it. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The offer. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferOffer"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     setLegalHold: {

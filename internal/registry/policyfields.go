@@ -74,7 +74,7 @@ var policyFields = []Definition{
 		Type: TypeEnum, Allowed: []string{"off", "approval", "on"}, Default: "off", Category: "files_downloads", Subcategory: "Transfers", Merge: MergeMostPermissive, Control: ControlHard, Scopes: igloo}),
 	policy(Definition{Key: "features.duplicate", Label: "Duplicate igloos", Help: "Whether an igloo may be copied: never, by admins only, or by its owner after approval.",
 		Type: TypeEnum, Allowed: []string{"off", "admin_only", "approval"}, Default: "off", Category: "saving_archive", Subcategory: "Duplicate, transfer and export", Merge: MergeMostPermissive, Control: ControlHard}),
-	policy(Definition{Key: "features.transfer", Label: "Transfer igloos", Help: "Whether an igloo may be handed to another person: never, by admins only, or by its owner after approval.",
+	policy(Definition{Key: "features.transfer", Label: "Transfer igloos", Help: "Whether an igloo's owner may hand it to another person: never, by asking an admin, or by themselves. The other person always has to accept, and admins can always transfer.",
 		Type: TypeEnum, Allowed: []string{"off", "admin_only", "approval"}, Default: "off", Category: "saving_archive", Subcategory: "Duplicate, transfer and export", Merge: MergeMostPermissive, Control: ControlHard}),
 	policy(Definition{Key: "features.export", Label: "Export igloos", Help: "Whether an igloo may be exported as an archive: never, by admins only, or by its owner after approval.",
 		Type: TypeEnum, Allowed: []string{"off", "admin_only", "approval"}, Default: "off", Category: "saving_archive", Subcategory: "Duplicate, transfer and export", Merge: MergeMostPermissive, Control: ControlHard}),

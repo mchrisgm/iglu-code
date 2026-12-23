@@ -253,7 +253,7 @@ func (q *Queries) LockTransferOffer(ctx context.Context, arg LockTransferOfferPa
 }
 
 const openTransferOffers = `-- name: OpenTransferOffers :many
-SELECT o.id, o.igloo_id, o.from_user_id, o.to_user_id, o.offered_by, o.message, o.status, o.problem, o.created_at, o.expires_at, o.decided_at, i.name AS igloo_name, f.display_name AS from_name, t.display_name AS to_name, b.display_name AS by_name
+SELECT o.id, o.igloo_id, o.from_user_id, o.to_user_id, o.offered_by, o.message, o.status, o.problem, o.created_at, o.expires_at, o.decided_at, i.name AS igloo_name, i.status AS igloo_status, i.status_detail AS igloo_detail, f.display_name AS from_name, t.display_name AS to_name, b.display_name AS by_name
 FROM transfer_offers o JOIN igloos i ON i.id = o.igloo_id
     JOIN users f ON f.id = o.from_user_id JOIN users t ON t.id = o.to_user_id JOIN users b ON b.id = o.offered_by
 WHERE o.status = 'open' AND o.expires_at > $1
@@ -270,6 +270,8 @@ type OpenTransferOffersParams struct {
 type OpenTransferOffersRow struct {
 	TransferOffer TransferOffer
 	IglooName     string
+	IglooStatus   string
+	IglooDetail   string
 	FromName      string
 	ToName        string
 	ByName        string
@@ -299,6 +301,8 @@ func (q *Queries) OpenTransferOffers(ctx context.Context, arg OpenTransferOffers
 			&i.TransferOffer.ExpiresAt,
 			&i.TransferOffer.DecidedAt,
 			&i.IglooName,
+			&i.IglooStatus,
+			&i.IglooDetail,
 			&i.FromName,
 			&i.ToName,
 			&i.ByName,
@@ -433,7 +437,7 @@ func (q *Queries) TransferIgloo(ctx context.Context, arg TransferIglooParams) (I
 }
 
 const transferOffer = `-- name: TransferOffer :one
-SELECT o.id, o.igloo_id, o.from_user_id, o.to_user_id, o.offered_by, o.message, o.status, o.problem, o.created_at, o.expires_at, o.decided_at, i.name AS igloo_name, f.display_name AS from_name, t.display_name AS to_name, b.display_name AS by_name
+SELECT o.id, o.igloo_id, o.from_user_id, o.to_user_id, o.offered_by, o.message, o.status, o.problem, o.created_at, o.expires_at, o.decided_at, i.name AS igloo_name, i.status AS igloo_status, i.status_detail AS igloo_detail, f.display_name AS from_name, t.display_name AS to_name, b.display_name AS by_name
 FROM transfer_offers o JOIN igloos i ON i.id = o.igloo_id
     JOIN users f ON f.id = o.from_user_id JOIN users t ON t.id = o.to_user_id JOIN users b ON b.id = o.offered_by
 WHERE o.id = $1
@@ -442,6 +446,8 @@ WHERE o.id = $1
 type TransferOfferRow struct {
 	TransferOffer TransferOffer
 	IglooName     string
+	IglooStatus   string
+	IglooDetail   string
 	FromName      string
 	ToName        string
 	ByName        string
@@ -463,6 +469,8 @@ func (q *Queries) TransferOffer(ctx context.Context, id pgtype.UUID) (TransferOf
 		&i.TransferOffer.ExpiresAt,
 		&i.TransferOffer.DecidedAt,
 		&i.IglooName,
+		&i.IglooStatus,
+		&i.IglooDetail,
 		&i.FromName,
 		&i.ToName,
 		&i.ByName,

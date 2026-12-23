@@ -552,6 +552,7 @@ const (
 	ApprovalKindDownload  ApprovalKind = "download"
 	ApprovalKindDuplicate ApprovalKind = "duplicate"
 	ApprovalKindPublish   ApprovalKind = "publish"
+	ApprovalKindTransfer  ApprovalKind = "transfer"
 )
 
 // Valid indicates whether the value is a known member of the ApprovalKind enum.
@@ -570,6 +571,8 @@ func (e ApprovalKind) Valid() bool {
 	case ApprovalKindDuplicate:
 		return true
 	case ApprovalKindPublish:
+		return true
+	case ApprovalKindTransfer:
 		return true
 	default:
 		return false
@@ -746,6 +749,7 @@ const (
 	BarrierEventPurposeMembership BarrierEventPurpose = "membership"
 	BarrierEventPurposeSiteShare  BarrierEventPurpose = "site_share"
 	BarrierEventPurposeSiteView   BarrierEventPurpose = "site_view"
+	BarrierEventPurposeTransfer   BarrierEventPurpose = "transfer"
 )
 
 // Valid indicates whether the value is a known member of the BarrierEventPurpose enum.
@@ -762,6 +766,8 @@ func (e BarrierEventPurpose) Valid() bool {
 	case BarrierEventPurposeSiteShare:
 		return true
 	case BarrierEventPurposeSiteView:
+		return true
+	case BarrierEventPurposeTransfer:
 		return true
 	default:
 		return false
@@ -4752,6 +4758,150 @@ func (e TimelineEventKind) Valid() bool {
 	}
 }
 
+// Defines values for TransferCheckCode.
+const (
+	TransferCheckCodeBarrier            TransferCheckCode = "barrier"
+	TransferCheckCodeChanged            TransferCheckCode = "changed"
+	TransferCheckCodeDiskTooLarge       TransferCheckCode = "disk_too_large"
+	TransferCheckCodeIglooLimit         TransferCheckCode = "igloo_limit"
+	TransferCheckCodeNotActive          TransferCheckCode = "not_active"
+	TransferCheckCodeOwn                TransferCheckCode = "own"
+	TransferCheckCodeRepoAccess         TransferCheckCode = "repo_access"
+	TransferCheckCodeTeamFull           TransferCheckCode = "team_full"
+	TransferCheckCodeTemplateNotAllowed TransferCheckCode = "template_not_allowed"
+)
+
+// Valid indicates whether the value is a known member of the TransferCheckCode enum.
+func (e TransferCheckCode) Valid() bool {
+	switch e {
+	case TransferCheckCodeBarrier:
+		return true
+	case TransferCheckCodeChanged:
+		return true
+	case TransferCheckCodeDiskTooLarge:
+		return true
+	case TransferCheckCodeIglooLimit:
+		return true
+	case TransferCheckCodeNotActive:
+		return true
+	case TransferCheckCodeOwn:
+		return true
+	case TransferCheckCodeRepoAccess:
+		return true
+	case TransferCheckCodeTeamFull:
+		return true
+	case TransferCheckCodeTemplateNotAllowed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TransferChoicesCode.
+const (
+	TransferChoicesCodeBusy              TransferChoicesCode = "busy"
+	TransferChoicesCodeInUse             TransferChoicesCode = "in_use"
+	TransferChoicesCodeKept              TransferChoicesCode = "kept"
+	TransferChoicesCodeOffered           TransferChoicesCode = "offered"
+	TransferChoicesCodePractice          TransferChoicesCode = "practice"
+	TransferChoicesCodeTransferAdminOnly TransferChoicesCode = "transfer_admin_only"
+	TransferChoicesCodeTransferOff       TransferChoicesCode = "transfer_off"
+)
+
+// Valid indicates whether the value is a known member of the TransferChoicesCode enum.
+func (e TransferChoicesCode) Valid() bool {
+	switch e {
+	case TransferChoicesCodeBusy:
+		return true
+	case TransferChoicesCodeInUse:
+		return true
+	case TransferChoicesCodeKept:
+		return true
+	case TransferChoicesCodeOffered:
+		return true
+	case TransferChoicesCodePractice:
+		return true
+	case TransferChoicesCodeTransferAdminOnly:
+		return true
+	case TransferChoicesCodeTransferOff:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TransferChoicesLevel.
+const (
+	TransferChoicesLevelAdminOnly TransferChoicesLevel = "admin_only"
+	TransferChoicesLevelApproval  TransferChoicesLevel = "approval"
+	TransferChoicesLevelOff       TransferChoicesLevel = "off"
+)
+
+// Valid indicates whether the value is a known member of the TransferChoicesLevel enum.
+func (e TransferChoicesLevel) Valid() bool {
+	switch e {
+	case TransferChoicesLevelAdminOnly:
+		return true
+	case TransferChoicesLevelApproval:
+		return true
+	case TransferChoicesLevelOff:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TransferOfferStatus.
+const (
+	TransferOfferStatusAccepted    TransferOfferStatus = "accepted"
+	TransferOfferStatusDeclined    TransferOfferStatus = "declined"
+	TransferOfferStatusExpired     TransferOfferStatus = "expired"
+	TransferOfferStatusHandingOver TransferOfferStatus = "handing_over"
+	TransferOfferStatusOpen        TransferOfferStatus = "open"
+	TransferOfferStatusWithdrawn   TransferOfferStatus = "withdrawn"
+)
+
+// Valid indicates whether the value is a known member of the TransferOfferStatus enum.
+func (e TransferOfferStatus) Valid() bool {
+	switch e {
+	case TransferOfferStatusAccepted:
+		return true
+	case TransferOfferStatusDeclined:
+		return true
+	case TransferOfferStatusExpired:
+		return true
+	case TransferOfferStatusHandingOver:
+		return true
+	case TransferOfferStatusOpen:
+		return true
+	case TransferOfferStatusWithdrawn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TransferRepoAccess.
+const (
+	RepoAccessNo      TransferRepoAccess = "no"
+	RepoAccessUnknown TransferRepoAccess = "unknown"
+	RepoAccessYes     TransferRepoAccess = "yes"
+)
+
+// Valid indicates whether the value is a known member of the TransferRepoAccess enum.
+func (e TransferRepoAccess) Valid() bool {
+	switch e {
+	case RepoAccessNo:
+		return true
+	case RepoAccessUnknown:
+		return true
+	case RepoAccessYes:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TutorialAudience.
 const (
 	TutorialAudienceAdmin          TutorialAudience = "admin"
@@ -7671,8 +7821,8 @@ type Approval struct {
 
 	// Subject What it is about: the setting's label, the data source, how many
 	// files from which igloo, the site to publish, the igloo to
-	// duplicate, the change's
-	// operation, or the barrier.
+	// duplicate or to take over, the change's operation, or the
+	// barrier.
 	Subject string `json:"subject"`
 }
 
@@ -14368,6 +14518,128 @@ type TrainingSummary struct {
 	Required int `json:"required"`
 }
 
+// TransferCheck What Iglu finds before an igloo goes to someone (spec §25.2), for both sides.
+type TransferCheck struct {
+	// Code Why not, when `ok` is false.
+	Code *TransferCheckCode `json:"code,omitempty"`
+
+	// Data The slugs of the data sources that are detached.
+	Data []string `json:"data"`
+
+	// DataHidden How many more there are that the caller can't see in the catalogue.
+	DataHidden int `json:"data_hidden"`
+
+	// Jobs How many jobs are removed.
+	Jobs int `json:"jobs"`
+
+	// Name The name it gets. Another one than now when they have an igloo of that name.
+	Name string `json:"name"`
+
+	// Ok Whether the igloo can go to them now.
+	Ok bool `json:"ok"`
+
+	// Repos The repositories Iglu cloned into it.
+	Repos []TransferRepo `json:"repos"`
+
+	// ReposRequired Whether the igloo can only go to someone with access to all of them (`igloos.transfer_requires_repo_access`).
+	ReposRequired bool `json:"repos_required"`
+
+	// Settings The settings that change, as the recipient may not have them as they are.
+	Settings []TransferSetting `json:"settings"`
+
+	// Sites How many hosted sites are taken offline.
+	Sites int `json:"sites"`
+
+	// Why The same in words.
+	Why *string `json:"why,omitempty"`
+}
+
+// TransferCheckCode Why not, when `ok` is false.
+type TransferCheckCode string
+
+// TransferChoices defines model for TransferChoices.
+type TransferChoices struct {
+	// AsAdmin The caller acts as an admin, with a reason and a fresh sign-in, and the owner is told.
+	AsAdmin bool `json:"as_admin"`
+
+	// Check What Iglu finds before an igloo goes to someone (spec §25.2), for both sides.
+	Check *TransferCheck `json:"check,omitempty"`
+
+	// Code Why not, when `may` is false.
+	Code *TransferChoicesCode `json:"code,omitempty"`
+
+	// Level What the owner's policies say about transferring.
+	Level TransferChoicesLevel `json:"level"`
+
+	// May Whether the caller can offer the igloo to someone now.
+	May   bool           `json:"may"`
+	Offer *TransferOffer `json:"offer,omitempty"`
+
+	// Why The same in words.
+	Why *string `json:"why,omitempty"`
+}
+
+// TransferChoicesCode Why not, when `may` is false.
+type TransferChoicesCode string
+
+// TransferChoicesLevel What the owner's policies say about transferring.
+type TransferChoicesLevel string
+
+// TransferOffer defines model for TransferOffer.
+type TransferOffer struct {
+	// By Who made the offer, its owner or an admin.
+	By NamedRef `json:"by"`
+
+	// Check What Iglu finds before an igloo goes to someone (spec §25.2), for both sides.
+	Check     *TransferCheck `json:"check,omitempty"`
+	CreatedAt time.Time      `json:"created_at"`
+	ExpiresAt time.Time      `json:"expires_at"`
+
+	// From The igloo's owner when it was offered.
+	From      NamedRef           `json:"from"`
+	Id        openapi_types.UUID `json:"id"`
+	IglooId   openapi_types.UUID `json:"igloo_id"`
+	IglooName string             `json:"igloo_name"`
+
+	// MayWithdraw Whether the caller can take it back.
+	MayWithdraw bool   `json:"may_withdraw"`
+	Message     string `json:"message"`
+
+	// Problem Why it did not reach the recipient the last time they accepted.
+	Problem *string `json:"problem,omitempty"`
+
+	// Status `handing_over` while the igloo is saved for its new owner.
+	Status TransferOfferStatus `json:"status"`
+
+	// To The recipient.
+	To NamedRef `json:"to"`
+}
+
+// TransferOfferStatus `handing_over` while the igloo is saved for its new owner.
+type TransferOfferStatus string
+
+// TransferRepo defines model for TransferRepo.
+type TransferRepo struct {
+	// Access Whether the recipient can use it with their own account.
+	// `unknown` when they have not connected the provider or it did not
+	// answer.
+	Access   TransferRepoAccess `json:"access"`
+	Provider SourceProvider     `json:"provider"`
+	Repo     string             `json:"repo"`
+}
+
+// TransferRepoAccess Whether the recipient can use it with their own account.
+// `unknown` when they have not connected the provider or it did not
+// answer.
+type TransferRepoAccess string
+
+// TransferSetting defines model for TransferSetting.
+type TransferSetting struct {
+	After  any    `json:"after,omitempty"`
+	Before any    `json:"before,omitempty"`
+	Key    string `json:"key"`
+}
+
 // Tutorial defines model for Tutorial.
 type Tutorial struct {
 	Audience    []TutorialAudience `json:"audience"`
@@ -14877,6 +15149,9 @@ type SiteId = openapi_types.UUID
 
 // StatusComponentId defines model for StatusComponentId.
 type StatusComponentId = string
+
+// TransferId defines model for TransferId.
+type TransferId = openapi_types.UUID
 
 // TutorialID defines model for TutorialID.
 type TutorialID = string
@@ -16447,6 +16722,13 @@ type RemoveLegalHoldParams struct {
 // SetQuotaExclusionJSONBody defines body for SetQuotaExclusion for application/json ContentType.
 type SetQuotaExclusionJSONBody struct {
 	Excluded bool `json:"excluded"`
+}
+
+// OfferTransferAsAdminJSONBody defines body for OfferTransferAsAdmin for application/json ContentType.
+type OfferTransferAsAdminJSONBody struct {
+	// Reason The owner and the recipient read it.
+	Reason string             `json:"reason"`
+	To     openapi_types.UUID `json:"to"`
 }
 
 // GetLearningReportParams defines parameters for GetLearningReport.
@@ -18336,6 +18618,24 @@ type GetIglooTimelineParams struct {
 	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// GetTransferChoicesParams defines parameters for GetTransferChoices.
+type GetTransferChoicesParams struct {
+	// To The person it would go to.
+	To *openapi_types.UUID `form:"to,omitempty" json:"to,omitempty"`
+}
+
+// OfferTransferJSONBody defines body for OfferTransfer for application/json ContentType.
+type OfferTransferJSONBody struct {
+	// Message What the recipient reads with the offer.
+	Message *string            `json:"message,omitempty"`
+	To      openapi_types.UUID `json:"to"`
+}
+
+// FindTransferPeopleParams defines parameters for FindTransferPeople.
+type FindTransferPeopleParams struct {
+	Q string `form:"q" json:"q"`
+}
+
 // GetJobRunLogParams defines parameters for GetJobRunLog.
 type GetJobRunLogParams struct {
 	Download *bool `form:"download,omitempty" json:"download,omitempty"`
@@ -18884,6 +19184,9 @@ type SetQuotaExclusionJSONRequestBody SetQuotaExclusionJSONBody
 // ReleaseIglooJSONRequestBody defines body for ReleaseIgloo for application/json ContentType.
 type ReleaseIglooJSONRequestBody = ReasonBody
 
+// OfferTransferAsAdminJSONRequestBody defines body for OfferTransferAsAdmin for application/json ContentType.
+type OfferTransferAsAdminJSONRequestBody OfferTransferAsAdminJSONBody
+
 // ImportConfigJSONRequestBody defines body for ImportConfig for application/json ContentType.
 type ImportConfigJSONRequestBody = ImportRequest
 
@@ -19102,6 +19405,9 @@ type CreateIglooSiteJSONRequestBody = SiteDraft
 
 // SnapshotIglooJSONRequestBody defines body for SnapshotIgloo for application/json ContentType.
 type SnapshotIglooJSONRequestBody SnapshotIglooJSONBody
+
+// OfferTransferJSONRequestBody defines body for OfferTransfer for application/json ContentType.
+type OfferTransferJSONRequestBody OfferTransferJSONBody
 
 // UpdateJobJSONRequestBody defines body for UpdateJob for application/json ContentType.
 type UpdateJobJSONRequestBody = JobDraft
@@ -19699,6 +20005,9 @@ type ServerInterface interface {
 	// ReleaseIgloo End a quarantine; the igloo becomes saved, never running.
 	// (POST /api/admin/igloos/{igloo}/release)
 	ReleaseIgloo(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID)
+	// OfferTransferAsAdmin Offer someone's igloo to another person.
+	// (POST /api/admin/igloos/{igloo}/transfer)
+	OfferTransferAsAdmin(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID)
 	// ImportConfig Import a validated configuration bundle.
 	// (POST /api/admin/import)
 	ImportConfig(w http.ResponseWriter, r *http.Request)
@@ -20416,6 +20725,15 @@ type ServerInterface interface {
 	// GetIglooTimeline What happened to an igloo, newest first.
 	// (GET /api/igloos/{id}/timeline)
 	GetIglooTimeline(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooTimelineParams)
+	// GetTransferChoices Whether the signed-in person can give an igloo to someone else.
+	// (GET /api/igloos/{id}/transfer)
+	GetTransferChoices(w http.ResponseWriter, r *http.Request, id IglooId, params GetTransferChoicesParams)
+	// OfferTransfer Offer an igloo to someone else.
+	// (POST /api/igloos/{id}/transfer)
+	OfferTransfer(w http.ResponseWriter, r *http.Request, id IglooId)
+	// FindTransferPeople Find someone to give an igloo to.
+	// (GET /api/igloos/{id}/transfer/people)
+	FindTransferPeople(w http.ResponseWriter, r *http.Request, id IglooId, params FindTransferPeopleParams)
 	// KillTunnel Close a tunnel or an SSH connection into an igloo.
 	// (DELETE /api/igloos/{id}/tunnels/{tunnel})
 	KillTunnel(w http.ResponseWriter, r *http.Request, id IglooId, tunnel openapi_types.UUID)
@@ -20749,6 +21067,21 @@ type ServerInterface interface {
 	// GetRepoConfig What a repository's own settings file asks for.
 	// (GET /api/source/{provider}/repo-config)
 	GetRepoConfig(w http.ResponseWriter, r *http.Request, provider SourceProvider, params GetRepoConfigParams)
+	// ListTransfers The open transfer offers the signed-in person is part of.
+	// (GET /api/transfers)
+	ListTransfers(w http.ResponseWriter, r *http.Request)
+	// GetTransfer One transfer offer.
+	// (GET /api/transfers/{id})
+	GetTransfer(w http.ResponseWriter, r *http.Request, id TransferId)
+	// AcceptTransfer Accept an igloo.
+	// (POST /api/transfers/{id}/accept)
+	AcceptTransfer(w http.ResponseWriter, r *http.Request, id TransferId)
+	// DeclineTransfer Decline an igloo.
+	// (POST /api/transfers/{id}/decline)
+	DeclineTransfer(w http.ResponseWriter, r *http.Request, id TransferId)
+	// WithdrawTransfer Take a transfer offer back.
+	// (POST /api/transfers/{id}/withdraw)
+	WithdrawTransfer(w http.ResponseWriter, r *http.Request, id TransferId)
 	// OpenTunnel The iglu command's tunnel (WebSocket).
 	// (GET /api/tunnel)
 	OpenTunnel(w http.ResponseWriter, r *http.Request)
@@ -27142,6 +27475,32 @@ func (siw *ServerInterfaceWrapper) ReleaseIgloo(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReleaseIgloo(w, r, igloo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OfferTransferAsAdmin operation middleware
+func (siw *ServerInterfaceWrapper) OfferTransferAsAdmin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "igloo" -------------
+	var igloo openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "igloo", r.PathValue("igloo"), &igloo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OfferTransferAsAdmin(w, r, igloo)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -35902,6 +36261,116 @@ func (siw *ServerInterfaceWrapper) GetIglooTimeline(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetTransferChoices operation middleware
+func (siw *ServerInterfaceWrapper) GetTransferChoices(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetTransferChoicesParams
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTransferChoices(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OfferTransfer operation middleware
+func (siw *ServerInterfaceWrapper) OfferTransfer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OfferTransfer(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FindTransferPeople operation middleware
+func (siw *ServerInterfaceWrapper) FindTransferPeople(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FindTransferPeopleParams
+
+	// ------------- Required query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FindTransferPeople(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // KillTunnel operation middleware
 func (siw *ServerInterfaceWrapper) KillTunnel(w http.ResponseWriter, r *http.Request) {
 
@@ -38422,6 +38891,124 @@ func (siw *ServerInterfaceWrapper) GetRepoConfig(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListTransfers operation middleware
+func (siw *ServerInterfaceWrapper) ListTransfers(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTransfers(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTransfer operation middleware
+func (siw *ServerInterfaceWrapper) GetTransfer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id TransferId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTransfer(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcceptTransfer operation middleware
+func (siw *ServerInterfaceWrapper) AcceptTransfer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id TransferId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptTransfer(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeclineTransfer operation middleware
+func (siw *ServerInterfaceWrapper) DeclineTransfer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id TransferId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeclineTransfer(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WithdrawTransfer operation middleware
+func (siw *ServerInterfaceWrapper) WithdrawTransfer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id TransferId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WithdrawTransfer(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // OpenTunnel operation middleware
 func (siw *ServerInterfaceWrapper) OpenTunnel(w http.ResponseWriter, r *http.Request) {
 
@@ -39426,6 +40013,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/backups", wrapper.ListIglooBackups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/backups/restore", wrapper.RestoreIglooBackup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/backups/restore-as-new", wrapper.RestoreIglooBackupAsNew)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/transfer", wrapper.GetTransferChoices)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/transfer", wrapper.OfferTransfer)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/transfer/people", wrapper.FindTransferPeople)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/transfers", wrapper.ListTransfers)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/transfers/{id}", wrapper.GetTransfer)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/transfers/{id}/accept", wrapper.AcceptTransfer)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/transfers/{id}/decline", wrapper.DeclineTransfer)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/transfers/{id}/withdraw", wrapper.WithdrawTransfer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/duplicate", wrapper.GetDuplicateChoices)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/duplicate", wrapper.DuplicateIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/duplicate-request", wrapper.RequestDuplicate)
@@ -39833,6 +40428,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{igloo}/files", wrapper.ListIglooFiles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{igloo}/file", wrapper.ReadIglooFile)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/igloos/{igloo}/quota-exclusion", wrapper.SetQuotaExclusion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{igloo}/transfer", wrapper.OfferTransferAsAdmin)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/igloos/{igloo}/legal-hold", wrapper.RemoveLegalHold)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/igloos/{igloo}/legal-hold", wrapper.SetLegalHold)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/incidents", wrapper.ListStatusIncidents)
@@ -53003,6 +53599,113 @@ func (response ReleaseIgloo409JSONResponse) VisitReleaseIglooResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferTransferAsAdminRequestObject struct {
+	Igloo openapi_types.UUID `json:"igloo"`
+	Body  *OfferTransferAsAdminJSONRequestBody
+}
+
+type OfferTransferAsAdminResponseObject interface {
+	VisitOfferTransferAsAdminResponse(w http.ResponseWriter) error
+}
+
+type OfferTransferAsAdmin201JSONResponse TransferOffer
+
+func (response OfferTransferAsAdmin201JSONResponse) VisitOfferTransferAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferTransferAsAdmin400JSONResponse struct{ ErrorJSONResponse }
+
+func (response OfferTransferAsAdmin400JSONResponse) VisitOfferTransferAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferTransferAsAdmin401JSONResponse Error
+
+func (response OfferTransferAsAdmin401JSONResponse) VisitOfferTransferAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferTransferAsAdmin403JSONResponse Error
+
+func (response OfferTransferAsAdmin403JSONResponse) VisitOfferTransferAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferTransferAsAdmin404JSONResponse Error
+
+func (response OfferTransferAsAdmin404JSONResponse) VisitOfferTransferAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferTransferAsAdmin409JSONResponse Error
+
+func (response OfferTransferAsAdmin409JSONResponse) VisitOfferTransferAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferTransferAsAdmin422JSONResponse Error
+
+func (response OfferTransferAsAdmin422JSONResponse) VisitOfferTransferAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -71366,6 +72069,245 @@ func (response GetIglooTimeline404JSONResponse) VisitGetIglooTimelineResponse(w 
 	return err
 }
 
+type GetTransferChoicesRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params GetTransferChoicesParams
+}
+
+type GetTransferChoicesResponseObject interface {
+	VisitGetTransferChoicesResponse(w http.ResponseWriter) error
+}
+
+type GetTransferChoices200JSONResponse TransferChoices
+
+func (response GetTransferChoices200JSONResponse) VisitGetTransferChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTransferChoices401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetTransferChoices401JSONResponse) VisitGetTransferChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTransferChoices404JSONResponse Error
+
+func (response GetTransferChoices404JSONResponse) VisitGetTransferChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferTransferRequestObject struct {
+	Id   IglooId `json:"id"`
+	Body *OfferTransferJSONRequestBody
+}
+
+type OfferTransferResponseObject interface {
+	VisitOfferTransferResponse(w http.ResponseWriter) error
+}
+
+type OfferTransfer201JSONResponse TransferOffer
+
+func (response OfferTransfer201JSONResponse) VisitOfferTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferTransfer400JSONResponse struct{ ErrorJSONResponse }
+
+func (response OfferTransfer400JSONResponse) VisitOfferTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferTransfer401JSONResponse Error
+
+func (response OfferTransfer401JSONResponse) VisitOfferTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferTransfer403JSONResponse Error
+
+func (response OfferTransfer403JSONResponse) VisitOfferTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferTransfer404JSONResponse Error
+
+func (response OfferTransfer404JSONResponse) VisitOfferTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferTransfer409JSONResponse Error
+
+func (response OfferTransfer409JSONResponse) VisitOfferTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferTransfer422JSONResponse Error
+
+func (response OfferTransfer422JSONResponse) VisitOfferTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindTransferPeopleRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params FindTransferPeopleParams
+}
+
+type FindTransferPeopleResponseObject interface {
+	VisitFindTransferPeopleResponse(w http.ResponseWriter) error
+}
+
+type FindTransferPeople200JSONResponse struct {
+	People []NamedRef `json:"people"`
+}
+
+func (response FindTransferPeople200JSONResponse) VisitFindTransferPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindTransferPeople401JSONResponse struct{ ErrorJSONResponse }
+
+func (response FindTransferPeople401JSONResponse) VisitFindTransferPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindTransferPeople403JSONResponse Error
+
+func (response FindTransferPeople403JSONResponse) VisitFindTransferPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindTransferPeople404JSONResponse Error
+
+func (response FindTransferPeople404JSONResponse) VisitFindTransferPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindTransferPeople422JSONResponse Error
+
+func (response FindTransferPeople422JSONResponse) VisitFindTransferPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type KillTunnelRequestObject struct {
 	Id     IglooId            `json:"id"`
 	Tunnel openapi_types.UUID `json:"tunnel"`
@@ -78044,6 +78986,315 @@ func (response GetRepoConfig502JSONResponse) VisitGetRepoConfigResponse(w http.R
 	return err
 }
 
+type ListTransfersRequestObject struct {
+}
+
+type ListTransfersResponseObject interface {
+	VisitListTransfersResponse(w http.ResponseWriter) error
+}
+
+type ListTransfers200JSONResponse struct {
+	Offers []TransferOffer `json:"offers"`
+}
+
+func (response ListTransfers200JSONResponse) VisitListTransfersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTransfers401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListTransfers401JSONResponse) VisitListTransfersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTransferRequestObject struct {
+	Id TransferId `json:"id"`
+}
+
+type GetTransferResponseObject interface {
+	VisitGetTransferResponse(w http.ResponseWriter) error
+}
+
+type GetTransfer200JSONResponse TransferOffer
+
+func (response GetTransfer200JSONResponse) VisitGetTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTransfer401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetTransfer401JSONResponse) VisitGetTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTransfer404JSONResponse Error
+
+func (response GetTransfer404JSONResponse) VisitGetTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptTransferRequestObject struct {
+	Id TransferId `json:"id"`
+}
+
+type AcceptTransferResponseObject interface {
+	VisitAcceptTransferResponse(w http.ResponseWriter) error
+}
+
+type AcceptTransfer202JSONResponse TransferOffer
+
+func (response AcceptTransfer202JSONResponse) VisitAcceptTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptTransfer401JSONResponse struct{ ErrorJSONResponse }
+
+func (response AcceptTransfer401JSONResponse) VisitAcceptTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptTransfer403JSONResponse Error
+
+func (response AcceptTransfer403JSONResponse) VisitAcceptTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptTransfer404JSONResponse Error
+
+func (response AcceptTransfer404JSONResponse) VisitAcceptTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptTransfer409JSONResponse Error
+
+func (response AcceptTransfer409JSONResponse) VisitAcceptTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeclineTransferRequestObject struct {
+	Id TransferId `json:"id"`
+}
+
+type DeclineTransferResponseObject interface {
+	VisitDeclineTransferResponse(w http.ResponseWriter) error
+}
+
+type DeclineTransfer204Response struct {
+}
+
+func (response DeclineTransfer204Response) VisitDeclineTransferResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeclineTransfer401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeclineTransfer401JSONResponse) VisitDeclineTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeclineTransfer403JSONResponse Error
+
+func (response DeclineTransfer403JSONResponse) VisitDeclineTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeclineTransfer404JSONResponse Error
+
+func (response DeclineTransfer404JSONResponse) VisitDeclineTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeclineTransfer409JSONResponse Error
+
+func (response DeclineTransfer409JSONResponse) VisitDeclineTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawTransferRequestObject struct {
+	Id TransferId `json:"id"`
+}
+
+type WithdrawTransferResponseObject interface {
+	VisitWithdrawTransferResponse(w http.ResponseWriter) error
+}
+
+type WithdrawTransfer204Response struct {
+}
+
+func (response WithdrawTransfer204Response) VisitWithdrawTransferResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type WithdrawTransfer401JSONResponse struct{ ErrorJSONResponse }
+
+func (response WithdrawTransfer401JSONResponse) VisitWithdrawTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawTransfer403JSONResponse Error
+
+func (response WithdrawTransfer403JSONResponse) VisitWithdrawTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawTransfer404JSONResponse Error
+
+func (response WithdrawTransfer404JSONResponse) VisitWithdrawTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawTransfer409JSONResponse Error
+
+func (response WithdrawTransfer409JSONResponse) VisitWithdrawTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type OpenTunnelRequestObject struct {
 }
 
@@ -79626,6 +80877,9 @@ type StrictServerInterface interface {
 	// ReleaseIgloo End a quarantine; the igloo becomes saved, never running.
 	// (POST /api/admin/igloos/{igloo}/release)
 	ReleaseIgloo(ctx context.Context, request ReleaseIglooRequestObject) (ReleaseIglooResponseObject, error)
+	// OfferTransferAsAdmin Offer someone's igloo to another person.
+	// (POST /api/admin/igloos/{igloo}/transfer)
+	OfferTransferAsAdmin(ctx context.Context, request OfferTransferAsAdminRequestObject) (OfferTransferAsAdminResponseObject, error)
 	// ImportConfig Import a validated configuration bundle.
 	// (POST /api/admin/import)
 	ImportConfig(ctx context.Context, request ImportConfigRequestObject) (ImportConfigResponseObject, error)
@@ -80343,6 +81597,15 @@ type StrictServerInterface interface {
 	// GetIglooTimeline What happened to an igloo, newest first.
 	// (GET /api/igloos/{id}/timeline)
 	GetIglooTimeline(ctx context.Context, request GetIglooTimelineRequestObject) (GetIglooTimelineResponseObject, error)
+	// GetTransferChoices Whether the signed-in person can give an igloo to someone else.
+	// (GET /api/igloos/{id}/transfer)
+	GetTransferChoices(ctx context.Context, request GetTransferChoicesRequestObject) (GetTransferChoicesResponseObject, error)
+	// OfferTransfer Offer an igloo to someone else.
+	// (POST /api/igloos/{id}/transfer)
+	OfferTransfer(ctx context.Context, request OfferTransferRequestObject) (OfferTransferResponseObject, error)
+	// FindTransferPeople Find someone to give an igloo to.
+	// (GET /api/igloos/{id}/transfer/people)
+	FindTransferPeople(ctx context.Context, request FindTransferPeopleRequestObject) (FindTransferPeopleResponseObject, error)
 	// KillTunnel Close a tunnel or an SSH connection into an igloo.
 	// (DELETE /api/igloos/{id}/tunnels/{tunnel})
 	KillTunnel(ctx context.Context, request KillTunnelRequestObject) (KillTunnelResponseObject, error)
@@ -80676,6 +81939,21 @@ type StrictServerInterface interface {
 	// GetRepoConfig What a repository's own settings file asks for.
 	// (GET /api/source/{provider}/repo-config)
 	GetRepoConfig(ctx context.Context, request GetRepoConfigRequestObject) (GetRepoConfigResponseObject, error)
+	// ListTransfers The open transfer offers the signed-in person is part of.
+	// (GET /api/transfers)
+	ListTransfers(ctx context.Context, request ListTransfersRequestObject) (ListTransfersResponseObject, error)
+	// GetTransfer One transfer offer.
+	// (GET /api/transfers/{id})
+	GetTransfer(ctx context.Context, request GetTransferRequestObject) (GetTransferResponseObject, error)
+	// AcceptTransfer Accept an igloo.
+	// (POST /api/transfers/{id}/accept)
+	AcceptTransfer(ctx context.Context, request AcceptTransferRequestObject) (AcceptTransferResponseObject, error)
+	// DeclineTransfer Decline an igloo.
+	// (POST /api/transfers/{id}/decline)
+	DeclineTransfer(ctx context.Context, request DeclineTransferRequestObject) (DeclineTransferResponseObject, error)
+	// WithdrawTransfer Take a transfer offer back.
+	// (POST /api/transfers/{id}/withdraw)
+	WithdrawTransfer(ctx context.Context, request WithdrawTransferRequestObject) (WithdrawTransferResponseObject, error)
 	// OpenTunnel The iglu command's tunnel (WebSocket).
 	// (GET /api/tunnel)
 	OpenTunnel(ctx context.Context, request OpenTunnelRequestObject) (OpenTunnelResponseObject, error)
@@ -85444,6 +86722,39 @@ func (sh *strictHandler) ReleaseIgloo(w http.ResponseWriter, r *http.Request, ig
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReleaseIglooResponseObject); ok {
 		if err := validResponse.VisitReleaseIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OfferTransferAsAdmin operation middleware
+func (sh *strictHandler) OfferTransferAsAdmin(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID) {
+	var request OfferTransferAsAdminRequestObject
+
+	request.Igloo = igloo
+
+	var body OfferTransferAsAdminJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.OfferTransferAsAdmin(ctx, request.(OfferTransferAsAdminRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OfferTransferAsAdmin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OfferTransferAsAdminResponseObject); ok {
+		if err := validResponse.VisitOfferTransferAsAdminResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -92165,6 +93476,93 @@ func (sh *strictHandler) GetIglooTimeline(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// GetTransferChoices operation middleware
+func (sh *strictHandler) GetTransferChoices(w http.ResponseWriter, r *http.Request, id IglooId, params GetTransferChoicesParams) {
+	var request GetTransferChoicesRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTransferChoices(ctx, request.(GetTransferChoicesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTransferChoices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTransferChoicesResponseObject); ok {
+		if err := validResponse.VisitGetTransferChoicesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OfferTransfer operation middleware
+func (sh *strictHandler) OfferTransfer(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request OfferTransferRequestObject
+
+	request.Id = id
+
+	var body OfferTransferJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.OfferTransfer(ctx, request.(OfferTransferRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OfferTransfer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OfferTransferResponseObject); ok {
+		if err := validResponse.VisitOfferTransferResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FindTransferPeople operation middleware
+func (sh *strictHandler) FindTransferPeople(w http.ResponseWriter, r *http.Request, id IglooId, params FindTransferPeopleParams) {
+	var request FindTransferPeopleRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FindTransferPeople(ctx, request.(FindTransferPeopleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FindTransferPeople")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FindTransferPeopleResponseObject); ok {
+		if err := validResponse.VisitFindTransferPeopleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // KillTunnel operation middleware
 func (sh *strictHandler) KillTunnel(w http.ResponseWriter, r *http.Request, id IglooId, tunnel openapi_types.UUID) {
 	var request KillTunnelRequestObject
@@ -95179,6 +96577,134 @@ func (sh *strictHandler) GetRepoConfig(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRepoConfigResponseObject); ok {
 		if err := validResponse.VisitGetRepoConfigResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTransfers operation middleware
+func (sh *strictHandler) ListTransfers(w http.ResponseWriter, r *http.Request) {
+	var request ListTransfersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTransfers(ctx, request.(ListTransfersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTransfers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTransfersResponseObject); ok {
+		if err := validResponse.VisitListTransfersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTransfer operation middleware
+func (sh *strictHandler) GetTransfer(w http.ResponseWriter, r *http.Request, id TransferId) {
+	var request GetTransferRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTransfer(ctx, request.(GetTransferRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTransfer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTransferResponseObject); ok {
+		if err := validResponse.VisitGetTransferResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AcceptTransfer operation middleware
+func (sh *strictHandler) AcceptTransfer(w http.ResponseWriter, r *http.Request, id TransferId) {
+	var request AcceptTransferRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AcceptTransfer(ctx, request.(AcceptTransferRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AcceptTransfer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AcceptTransferResponseObject); ok {
+		if err := validResponse.VisitAcceptTransferResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeclineTransfer operation middleware
+func (sh *strictHandler) DeclineTransfer(w http.ResponseWriter, r *http.Request, id TransferId) {
+	var request DeclineTransferRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeclineTransfer(ctx, request.(DeclineTransferRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeclineTransfer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeclineTransferResponseObject); ok {
+		if err := validResponse.VisitDeclineTransferResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WithdrawTransfer operation middleware
+func (sh *strictHandler) WithdrawTransfer(w http.ResponseWriter, r *http.Request, id TransferId) {
+	var request WithdrawTransferRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.WithdrawTransfer(ctx, request.(WithdrawTransferRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WithdrawTransfer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WithdrawTransferResponseObject); ok {
+		if err := validResponse.VisitWithdrawTransferResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -2538,6 +2538,247 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/transfer:
+    get:
+      operationId: getTransferChoices
+      summary: Whether the signed-in person can give an igloo to someone else.
+      description: |
+        For the igloo's owner, and for people with `igloos.transfer_any` over
+        them (spec §25.2). The policy field `features.transfer` of the owner
+        decides for the owner: with `approval` they may offer the igloo, and
+        the recipient's yes is the approval. Admins always may. With `to` the
+        answer holds what Iglu checks before the igloo can go to that person.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: to
+          in: query
+          description: The person it would go to.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The choices.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferChoices"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: offerTransfer
+      summary: Offer an igloo to someone else.
+      description: |
+        For the igloo's owner, when their policies let them (403
+        `transfer_off` or `transfer_admin_only`). The recipient has 7 days to
+        accept or decline; until they accept, nothing changes (spec §25.2).
+        409 `offered` while another offer is open, `practice`, `kept`,
+        `in_use` and `busy` for what the igloo's state rules out, and with
+        the codes of `TransferCheck` when it can't go to that person. Audited
+        as `igloo.transfer_offer`, with what the check found.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [to]
+              properties:
+                to:
+                  type: string
+                  format: uuid
+                message:
+                  type: string
+                  maxLength: 2000
+                  description: What the recipient reads with the offer.
+      responses:
+        "201":
+          description: The offer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferOffer"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/transfer/people:
+    get:
+      operationId: findTransferPeople
+      summary: Find someone to give an igloo to.
+      description: |
+        Up to 20 active people whose name or sign-in name holds `q`, for
+        those who may offer the igloo. It leaves out its owner and people
+        across an information barrier from the owner or the caller.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: The people.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamedRef"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/transfers:
+    get:
+      operationId: listTransfers
+      summary: The open transfer offers the signed-in person is part of.
+      description: |
+        Offers made to the caller, by the caller, or of an igloo of theirs,
+        newest first (spec §25.2).
+      tags: [igloos]
+      responses:
+        "200":
+          description: The offers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [offers]
+                properties:
+                  offers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TransferOffer"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/transfers/{id}:
+    get:
+      operationId: getTransfer
+      summary: One transfer offer.
+      description: |
+        For its recipient, for who made it, for the igloo's owner, and for
+        people with `igloos.transfer_any` over the owner. `check` is what
+        Iglu finds now, while the offer is open. A closed offer can be read
+        for 30 days.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/TransferId"
+      responses:
+        "200":
+          description: The offer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferOffer"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/transfers/{id}/accept:
+    post:
+      operationId: acceptTransfer
+      summary: Accept an igloo.
+      description: |
+        For the recipient of an open offer. Iglu checks everything again (409
+        with the codes of `TransferCheck`), ends the igloo's jobs, saves and
+        stops it, and then gives it to the caller: with their billing group,
+        its settings cut back to what they may have, and without its secrets,
+        data sources, jobs, shares and sites (spec §25.2). The previous owner
+        loses access at once. The answer comes while the igloo is still being
+        saved; an archived one changes hands at once. If saving it fails, it
+        stays where it is, `problem` says why, and it can be accepted again.
+        Audited as `igloo.transfer`, `igloo.transfer_out` and
+        `igloo.transfer_in`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/TransferId"
+      responses:
+        "202":
+          description: The offer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferOffer"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/transfers/{id}/decline:
+    post:
+      operationId: declineTransfer
+      summary: Decline an igloo.
+      description: |
+        For the recipient of an open offer. Who made it is told. Audited as
+        `igloo.transfer_decline`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/TransferId"
+      responses:
+        "204":
+          description: Declined.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/transfers/{id}/withdraw:
+    post:
+      operationId: withdrawTransfer
+      summary: Take a transfer offer back.
+      description: |
+        For who made the offer, and for people with `igloos.transfer_any` over
+        the igloo's owner. An owner can't withdraw an offer an admin made. The
+        recipient is told. 409 `closed` when it was answered already, or `busy`
+        while the igloo is being handed over. Audited as
+        `igloo.transfer_withdraw`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/TransferId"
+      responses:
+        "204":
+          description: Withdrawn.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/duplicate:
     get:
       operationId: getDuplicateChoices
@@ -16639,6 +16880,61 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/transfer:
+    post:
+      operationId: offerTransferAsAdmin
+      summary: Offer someone's igloo to another person.
+      description: |
+        Needs `igloos.transfer_any` for the owner's part of the organisation
+        and a recent sign-in, whatever the owner's policies say (spec §25.2):
+        for someone who changes team or leaves. The recipient accepts or
+        declines it as for `offerTransfer`, which also has the refusals. The
+        owner is told who offered it and why. Audited as
+        `igloo.transfer_offer`.
+      tags: [admin]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [to, reason]
+              properties:
+                to:
+                  type: string
+                  format: uuid
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: The owner and the recipient read it.
+      responses:
+        "201":
+          description: The offer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferOffer"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/{igloo}/legal-hold:
     put:
       operationId: setLegalHold
@@ -16983,7 +17279,8 @@ paths:
       description: |
         Everything that waits for the caller's decision, oldest first (spec
         §16.2, §28): requests for more access, data sources and downloads,
-        change requests, and crossings of information barriers. `link` opens
+        igloos offered to the caller, change requests, and crossings of
+        information barriers. `link` opens
         the page that decides it.
       tags: [me]
       responses:
@@ -18540,6 +18837,13 @@ components:
         type: string
         format: uuid
     IglooId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TransferId:
       name: id
       in: path
       required: true
@@ -20280,6 +20584,128 @@ components:
             read again: 409 `repo_config_changed` when it is no longer the one
             with this digest.
           $ref: "#/components/schemas/RepoConfigChoice"
+    TransferChoices:
+      type: object
+      additionalProperties: false
+      required: [level, may, as_admin]
+      properties:
+        level:
+          type: string
+          enum: ["off", admin_only, approval]
+          description: What the owner's policies say about transferring.
+        may:
+          type: boolean
+          description: Whether the caller can offer the igloo to someone now.
+        code:
+          type: string
+          enum: [transfer_off, transfer_admin_only, practice, kept, in_use, busy, offered]
+          description: Why not, when `may` is false.
+        why:
+          type: string
+          description: The same in words.
+        as_admin:
+          type: boolean
+          description: The caller acts as an admin, with a reason and a fresh sign-in, and the owner is told.
+        offer:
+          $ref: "#/components/schemas/TransferOffer"
+        check:
+          $ref: "#/components/schemas/TransferCheck"
+    TransferCheck:
+      type: object
+      description: What Iglu finds before an igloo goes to someone (spec §25.2), for both sides.
+      additionalProperties: false
+      required: [ok, name, repos, repos_required, settings, data, data_hidden, jobs, sites]
+      properties:
+        ok:
+          type: boolean
+          description: Whether the igloo can go to them now.
+        code:
+          type: string
+          enum: [own, barrier, not_active, template_not_allowed, disk_too_large, igloo_limit, team_full, changed, repo_access]
+          description: Why not, when `ok` is false.
+        why:
+          type: string
+          description: The same in words.
+        name:
+          type: string
+          description: The name it gets. Another one than now when they have an igloo of that name.
+        repos:
+          type: array
+          description: The repositories Iglu cloned into it.
+          items: {$ref: "#/components/schemas/TransferRepo"}
+        repos_required:
+          type: boolean
+          description: Whether the igloo can only go to someone with access to all of them (`igloos.transfer_requires_repo_access`).
+        settings:
+          type: array
+          description: The settings that change, as the recipient may not have them as they are.
+          items: {$ref: "#/components/schemas/TransferSetting"}
+        data:
+          type: array
+          items: {type: string}
+          description: The slugs of the data sources that are detached.
+        data_hidden:
+          type: integer
+          description: How many more there are that the caller can't see in the catalogue.
+        jobs:
+          type: integer
+          description: How many jobs are removed.
+        sites:
+          type: integer
+          description: How many hosted sites are taken offline.
+    TransferRepo:
+      type: object
+      required: [provider, repo, access]
+      properties:
+        provider: {$ref: "#/components/schemas/SourceProvider"}
+        repo: {type: string}
+        access:
+          type: string
+          enum: ["yes", "no", unknown]
+          x-enum-varnames: [RepoAccessYes, RepoAccessNo, RepoAccessUnknown]
+          description: |
+            Whether the recipient can use it with their own account.
+            `unknown` when they have not connected the provider or it did not
+            answer.
+    TransferSetting:
+      type: object
+      required: [key]
+      properties:
+        key: {type: string}
+        before: {}
+        after: {}
+    TransferOffer:
+      type: object
+      additionalProperties: false
+      required: [id, igloo_id, igloo_name, from, to, by, message, status, created_at, expires_at, may_withdraw]
+      properties:
+        id: {type: string, format: uuid}
+        igloo_id: {type: string, format: uuid}
+        igloo_name: {type: string}
+        from:
+          allOf: [{$ref: "#/components/schemas/NamedRef"}]
+          description: The igloo's owner when it was offered.
+        to:
+          allOf: [{$ref: "#/components/schemas/NamedRef"}]
+          description: The recipient.
+        by:
+          allOf: [{$ref: "#/components/schemas/NamedRef"}]
+          description: Who made the offer, its owner or an admin.
+        message: {type: string}
+        status:
+          type: string
+          enum: [open, handing_over, accepted, declined, withdrawn, expired]
+          description: "`handing_over` while the igloo is saved for its new owner."
+        problem:
+          type: string
+          description: Why it did not reach the recipient the last time they accepted.
+        created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+        may_withdraw:
+          type: boolean
+          description: Whether the caller can take it back.
+        check:
+          $ref: "#/components/schemas/TransferCheck"
     DuplicateChoices:
       type: object
       additionalProperties: false
@@ -22471,7 +22897,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [access, data, download, publish, duplicate, change, crossing]
+          enum: [access, data, download, publish, duplicate, transfer, change, crossing]
         id:
           type: string
           format: uuid
@@ -22483,8 +22909,8 @@ components:
           description: |
             What it is about: the setting's label, the data source, how many
             files from which igloo, the site to publish, the igloo to
-            duplicate, the change's
-            operation, or the barrier.
+            duplicate or to take over, the change's operation, or the
+            barrier.
         reason:
           type: string
         created_at:
@@ -26613,7 +27039,7 @@ components:
           $ref: "#/components/schemas/NamedRef"
         purpose:
           type: string
-          enum: [inspect, approve, find, membership, site_view, site_share]
+          enum: [inspect, approve, find, membership, site_view, site_share, transfer]
         at:
           type: string
           format: date-time

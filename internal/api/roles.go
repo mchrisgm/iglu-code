@@ -161,6 +161,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ReadIglooFile":               "forensics.export",
 	"DestroyIgloo":                "igloos.quarantine",
 	"SetQuotaExclusion":           "igloos.quarantine",
+	"OfferTransferAsAdmin":        "igloos.transfer_any",
 	"SetLegalHold":                "igloos.legal_hold",
 	"RemoveLegalHold":             "igloos.legal_hold",
 	"CreateStatusIncident":        "status.manage",

@@ -4,7 +4,7 @@ VALUES (@igloo_id, @from_user_id, @to_user_id, @offered_by, @message, @now, @exp
 RETURNING *;
 
 -- name: TransferOffer :one
-SELECT sqlc.embed(o), i.name AS igloo_name, f.display_name AS from_name, t.display_name AS to_name, b.display_name AS by_name
+SELECT sqlc.embed(o), i.name AS igloo_name, i.status AS igloo_status, i.status_detail AS igloo_detail, f.display_name AS from_name, t.display_name AS to_name, b.display_name AS by_name
 FROM transfer_offers o JOIN igloos i ON i.id = o.igloo_id
     JOIN users f ON f.id = o.from_user_id JOIN users t ON t.id = o.to_user_id JOIN users b ON b.id = o.offered_by
 WHERE o.id = @id;
@@ -12,7 +12,7 @@ WHERE o.id = @id;
 -- name: OpenTransferOffers :many
 -- The open offers a person has made, was made, or that are about an igloo of
 -- theirs, newest first; or the one about an igloo.
-SELECT sqlc.embed(o), i.name AS igloo_name, f.display_name AS from_name, t.display_name AS to_name, b.display_name AS by_name
+SELECT sqlc.embed(o), i.name AS igloo_name, i.status AS igloo_status, i.status_detail AS igloo_detail, f.display_name AS from_name, t.display_name AS to_name, b.display_name AS by_name
 FROM transfer_offers o JOIN igloos i ON i.id = o.igloo_id
     JOIN users f ON f.id = o.from_user_id JOIN users t ON t.id = o.to_user_id JOIN users b ON b.id = o.offered_by
 WHERE o.status = 'open' AND o.expires_at > @now

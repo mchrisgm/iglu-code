@@ -10,6 +10,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
@@ -79,6 +80,19 @@ func (s *Server) approvals(ctx context.Context, session identity.Session) ([]App
 				}
 				out = append(out, Approval{Kind: kind, Id: uuidOf(a.ID), Requester: a.RequesterName, Subject: subject,
 					Reason: a.Justification, CreatedAt: a.CreatedAt, Link: "/approvals/downloads/" + a.ID})
+			}
+		}
+	}
+	if s.igloos != nil {
+		offers, err := s.igloos.OffersOf(ctx, session.UserID)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range offers {
+			if o.TransferOffer.ToUserID.String() == session.UserID && !igloos.HandingOver(o) {
+				id := o.TransferOffer.ID.String()
+				out = append(out, Approval{Kind: ApprovalKindTransfer, Id: uuidOf(id), Requester: o.ByName, Subject: o.IglooName,
+					Reason: o.TransferOffer.Message, CreatedAt: o.TransferOffer.CreatedAt.Time, Link: "/?transfer=" + id})
 			}
 		}
 	}

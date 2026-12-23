@@ -22,6 +22,7 @@ const (
 	Membership = "membership" // adding a person to a group
 	SiteView   = "site_view"  // opening a person's hosted site
 	SiteShare  = "site_share" // naming a person in a site's audience
+	Transfer   = "transfer"   // giving an igloo to a person
 )
 
 // Stop is the barrier that keeps two people apart.

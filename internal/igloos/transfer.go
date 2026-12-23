@@ -308,6 +308,12 @@ func (s *Service) AcceptOffer(ctx context.Context, o Offer, to Recipient, cancel
 // transferringTo starts the detail of an igloo on its way to a new owner.
 const transferringTo = "Being handed over to "
 
+// HandingOver says whether the igloo of an offer is on its way to its
+// recipient, who accepted it.
+func HandingOver(o Offer) bool {
+	return o.TransferOffer.Status == "open" && o.IglooStatus == "saving" && strings.HasPrefix(o.IglooDetail, transferringTo)
+}
+
 // setAside stops and saves an igloo that is to change hands, without its
 // network drives.
 func (s *Service) setAside(ctx context.Context, ig Igloo, was string) error {
