@@ -471,3 +471,145 @@ func TestBackupRunsVzdumpWithoutPruning(t *testing.T) {
 		t.Errorf("%s %v", path, form)
 	}
 }
+
+// proxmoxAnswers is a Proxmox with one VM, 30001, that records the calls it
+// gets and refuses the VM's configuration under lxc, as Proxmox does.
+func proxmoxAnswers(t *testing.T, calls *[]string, answers map[string]string) *Client {
+	t.Helper()
+	return newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		path := strings.TrimPrefix(r.URL.Path, "/api2/json")
+		*calls = append(*calls, strings.TrimSpace(r.Method+" "+path+" "+r.Form.Encode()))
+		if answer, ok := answers[r.Method+" "+path]; ok {
+			_, _ = io.WriteString(w, answer)
+			return
+		}
+		switch {
+		case path == "/cluster/resources":
+			_, _ = io.WriteString(w, `{"data":[{"id":"qemu/30001","type":"qemu","node":"pve1","vmid":30001},{"id":"lxc/20001","type":"lxc","node":"pve1","vmid":20001}]}`)
+		case strings.Contains(path, "/lxc/30001/"):
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = io.WriteString(w, `{"data":null,"message":"Configuration file 'nodes/pve1/lxc/30001.conf' does not exist\n"}`)
+		default:
+			_, _ = io.WriteString(w, `{"data":"UPID:pve1:00000001:00000000:00000000:qmstart:30001:iglu@pve!iglu:"}`)
+		}
+	})
+}
+
+func TestAVMIsFoundOnceAndThenCalledAsOne(t *testing.T) {
+	var calls []string
+	c := proxmoxAnswers(t, &calls, nil)
+	ctx := context.Background()
+	if _, err := c.Start(ctx, "pve1", 30001); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SnapshotRAM(ctx, "pve1", 30001, "save-1", "note"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Migrate(ctx, MigrateRequest{Node: "pve1", VMID: 30001, Target: "pve2", Online: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.AddHAResource(ctx, 30001, "started"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Start(ctx, "pve1", 20001); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"POST /nodes/pve1/lxc/30001/status/start",
+		"GET /cluster/resources type=vm",
+		"POST /nodes/pve1/qemu/30001/status/start",
+		"POST /nodes/pve1/qemu/30001/snapshot description=note&snapname=save-1&vmstate=1",
+		"POST /nodes/pve1/qemu/30001/migrate online=1&target=pve2&with-local-disks=1",
+		"POST /cluster/ha/resources comment=iglu&max_relocate=1&max_restart=1&sid=vm%3A30001&state=started",
+		"POST /nodes/pve1/lxc/20001/status/start",
+	}
+	if !slices.Equal(calls, want) {
+		t.Fatalf("calls:\n%s\nwant:\n%s", strings.Join(calls, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestAGuestThatIsGoneIsNotTriedAsTheOtherKind(t *testing.T) {
+	calls := 0
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/cluster/resources") {
+			_, _ = io.WriteString(w, `{"data":[]}`)
+			return
+		}
+		calls++
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, `{"message":"Configuration file 'nodes/pve1/lxc/20009.conf' does not exist"}`)
+	})
+	if _, err := c.Start(context.Background(), "pve1", 20009); !missing(err) || calls != 1 {
+		t.Fatalf("err %v after %d calls", err, calls)
+	}
+}
+
+func TestAVMIsClonedByNameAndRestoredFromItsArchive(t *testing.T) {
+	var calls []string
+	c := proxmoxAnswers(t, &calls, nil)
+	ctx := context.Background()
+	if _, err := c.Clone(ctx, CloneRequest{Node: "pve1", Template: 9100, VM: true, NewID: 30001, Hostname: "iglu-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Start(ctx, "pve1", 30001); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Restore(ctx, RestoreRequest{Node: "pve1", VMID: 30001, Volid: "pbs:backup/vm/30001/2026-12-17T02:14:00Z", Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Restore(ctx, RestoreRequest{Node: "pve1", VMID: 20001, Volid: "nfs:backup/vzdump-lxc-20001-2026_12_17-02_14_00.tar.zst"}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"POST /nodes/pve1/qemu/9100/clone full=1&name=iglu-a&newid=30001",
+		"POST /nodes/pve1/qemu/30001/status/start",
+		"POST /nodes/pve1/qemu archive=pbs%3Abackup%2Fvm%2F30001%2F2026-12-17T02%3A14%3A00Z&force=1&vmid=30001",
+		"POST /nodes/pve1/lxc ostemplate=nfs%3Abackup%2Fvzdump-lxc-20001-2026_12_17-02_14_00.tar.zst&restore=1&vmid=20001",
+	}
+	if !slices.Equal(calls, want) {
+		t.Fatalf("calls:\n%s\nwant:\n%s", strings.Join(calls, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestAVMMayUseItsOwnAddressAlone(t *testing.T) {
+	const sets = "/nodes/pve1/qemu/30001/firewall/ipset"
+	var calls []string
+	c := proxmoxAnswers(t, &calls, map[string]string{
+		"GET " + sets:                    `{"data":[{"name":"ipfilter-net0"}]}`,
+		"GET " + sets + "/ipfilter-net0": `{"data":[{"cidr":"10.90.0.7"}]}`,
+	})
+	c.setVM(30001, true)
+	ctx := context.Background()
+	if err := c.AllowAddress(ctx, "pve1", 30001, "10.90.0.7"); err != nil || len(calls) != 2 {
+		t.Fatalf("already allowed: %v, calls %q", err, calls)
+	}
+	calls = nil
+	if err := c.AllowAddress(ctx, "pve1", 30001, "10.90.0.8"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"DELETE " + sets + "/ipfilter-net0/10.90.0.7", "POST " + sets + "/ipfilter-net0 cidr=10.90.0.8"}; !slices.Equal(calls[2:], want) {
+		t.Fatalf("calls %q, want %q", calls[2:], want)
+	}
+
+	calls = nil
+	c = proxmoxAnswers(t, &calls, map[string]string{"GET " + sets: `{"data":[]}`})
+	c.setVM(30001, true)
+	if err := c.AllowAddress(ctx, "pve1", 30001, "10.90.0.8"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"POST " + sets + " name=ipfilter-net0", "POST " + sets + "/ipfilter-net0 cidr=10.90.0.8"}; !slices.Equal(calls[1:], want) {
+		t.Fatalf("calls %q, want %q", calls[1:], want)
+	}
+}
+
+func TestAVMsAgentReportsItsAddresses(t *testing.T) {
+	var calls []string
+	c := proxmoxAnswers(t, &calls, map[string]string{"GET /nodes/pve1/qemu/30001/agent/network-get-interfaces": `{"data":{"result":[` +
+		`{"name":"lo","ip-addresses":[{"ip-address":"127.0.0.1","ip-address-type":"ipv4","prefix":8}]},` +
+		`{"name":"eth0","hardware-address":"bc:24:11:00:00:07","ip-addresses":[{"ip-address":"10.90.0.7","ip-address-type":"ipv4","prefix":24}]}]}}`})
+	c.setVM(30001, true)
+	if got, err := c.Addresses(context.Background(), "pve1", 30001); err != nil || !slices.Equal(got, []string{"127.0.0.1", "10.90.0.7"}) {
+		t.Fatalf("addresses %q, %v", got, err)
+	}
+}

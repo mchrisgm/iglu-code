@@ -43,7 +43,7 @@ func TestIgloosOnSharedStorageAreLeftToProxmoxHA(t *testing.T) {
 		t.Fatal(err)
 	}
 	have, _ := f.fake.HAResources(ctx)
-	if len(have) != 2 || have[1] != (proxmox.HAResource{SID: proxmox.HASID(vmid), State: "started", Comment: proxmox.HAComment}) {
+	if len(have) != 2 || have[1] != (proxmox.HAResource{SID: proxmox.HASID(vmid, false), State: "started", Comment: proxmox.HAComment}) {
 		t.Fatalf("resources = %+v", have)
 	}
 

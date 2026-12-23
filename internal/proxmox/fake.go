@@ -33,16 +33,19 @@ type Fake struct {
 	backups    []fakeBackup
 	// more are nodes beyond the first, added with AddNode.
 	more []Resource
-	// Migrated lists the containers moved by Migrate, as "vmid:from>to".
+	// Migrated lists the guests moved by Migrate, as "vmid:from>to", with
+	// "+" at the end for one that ran on meanwhile.
 	Migrated []string
 	ipsets   map[string][]IPSetEntry
 	// ha holds the HA resources, by container.
 	ha map[int]HAResource
 }
 
-// FakeContainer is what the Fake knows of one container.
+// FakeContainer is what the Fake knows of one guest.
 type FakeContainer struct {
-	VMID      int
+	VMID int
+	// VM is set on a virtual machine; every other guest is a container.
+	VM        bool
 	Node      string
 	Name      string
 	Pool      string
@@ -57,6 +60,8 @@ type FakeContainer struct {
 	// Firewall holds the firewall options and Rules its rules, in order.
 	Firewall url.Values
 	Rules    []Rule
+	// Allowed is the one address a VM's network card may use.
+	Allowed string
 	// started is when it last started, for its uptime and traffic.
 	started time.Time
 }
@@ -105,6 +110,15 @@ func (f *Fake) AddTemplate(id int) {
 	f.containers[id] = &FakeContainer{VMID: id, Node: FakeNode, Name: "template-" + strconv.Itoa(id), Status: "stopped", Template: true, Config: url.Values{"unprivileged": {"1"}}, Disks: map[string]string{"rootfs": "8G"}}
 }
 
+// AddVMTemplate adds a VM template on the first node, as Packer builds one.
+func (f *Fake) AddVMTemplate(id int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.containers[id] = &FakeContainer{VMID: id, VM: true, Node: FakeNode, Name: "template-" + strconv.Itoa(id), Status: "stopped", Template: true,
+		Config: url.Values{"agent": {"1"}, "scsihw": {"virtio-scsi-single"}, "ide2": {"local-zfs:vm-" + strconv.Itoa(id) + "-cloudinit,media=cdrom"}},
+		Disks:  map[string]string{"scsi0": "20G"}}
+}
+
 // AddNode adds a node with the same storages as the first, holding no
 // containers, so mock mode and tests have a cluster of more than one node.
 func (f *Fake) AddNode(name string, cores int, memGiB int64) {
@@ -140,7 +154,8 @@ func (f *Fake) online(node string) bool {
 }
 
 // Migrate implements API: like pct migrate, a running container moves only
-// with restart, and the target must be another online node.
+// with restart, and the target must be another online node. A running VM
+// moves online, unless a snapshot on local storage would have to go too.
 func (f *Fake) Migrate(_ context.Context, req MigrateRequest) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -152,12 +167,29 @@ func (f *Fake) Migrate(_ context.Context, req MigrateRequest) (string, error) {
 	switch {
 	case req.Target == req.Node || !f.online(req.Target):
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("target node '%s' is not online", req.Target)}
-	case c.Status == "running":
+	case c.Status == "running" && (!c.VM || !req.Online):
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "CT is running - use online migration or restart mode"}
+	case c.Status == "running" && len(c.Snapshots) > 0 && !bool(f.storages[0].Shared):
+		return f.startTask("qmigrate", req.VMID, "migration aborted: online storage migration not possible if non-replicated snapshot exists"), nil
 	}
 	c.Node = req.Target
-	f.Migrated = append(f.Migrated, fmt.Sprintf("%d:%s>%s", req.VMID, req.Node, req.Target))
-	return f.startTask("vzmigrate", req.VMID, ""), nil
+	moved := fmt.Sprintf("%d:%s>%s", req.VMID, req.Node, req.Target)
+	if c.Status == "running" {
+		moved += "+"
+	}
+	f.Migrated = append(f.Migrated, moved)
+	return f.startTask(c.task("migrate"), req.VMID, ""), nil
+}
+
+// disk is the size of the guest's first disk, such as "8G".
+func (c *FakeContainer) disk() string { return c.Disks[SystemDisk(c.VM)] }
+
+// task is the kind of a task Proxmox runs for the guest: vzstart or qmstart.
+func (c *FakeContainer) task(what string) string {
+	if c.VM {
+		return "qm" + what
+	}
+	return "vz" + what
 }
 
 // Adopt moves a container's configuration to node, as moving its file in
@@ -243,10 +275,14 @@ func (f *Fake) Resources(_ context.Context, kind string) ([]Resource, error) {
 		out := make([]Resource, 0, len(f.containers))
 		now := time.Now()
 		for _, c := range f.containers {
-			r := Resource{ID: "lxc/" + strconv.Itoa(c.VMID), Type: "lxc", Node: c.Node, VMID: c.VMID, Name: c.Name, Status: c.Status, Tags: c.Config.Get("tags"), Pool: c.Pool, Template: Flag(c.Template)}
+			kind := "lxc"
+			if c.VM {
+				kind = "qemu"
+			}
+			r := Resource{ID: kind + "/" + strconv.Itoa(c.VMID), Type: kind, Node: c.Node, VMID: c.VMID, Name: c.Name, Status: c.Status, Tags: c.Config.Get("tags"), Pool: c.Pool, Template: Flag(c.Template)}
 			r.MaxCPU, _ = strconv.ParseFloat(c.Config.Get("cores"), 64)
 			memMiB, _ := strconv.ParseInt(c.Config.Get("memory"), 10, 64)
-			diskGiB, _ := strconv.ParseInt(strings.TrimSuffix(c.Disks["rootfs"], "G"), 10, 64)
+			diskGiB, _ := strconv.ParseInt(strings.TrimSuffix(c.disk(), "G"), 10, 64)
 			r.MaxMem, r.MaxDisk = memMiB<<20, diskGiB<<30
 			r.Disk = r.MaxDisk / 4
 			if c.Status == "running" {
@@ -293,6 +329,9 @@ func (f *Fake) Clone(_ context.Context, req CloneRequest) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if tpl.VM != req.VM {
+		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("Configuration file for %d does not exist: VM %t", req.Template, req.VM)}
+	}
 	if _, taken := f.containers[req.NewID]; taken {
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("CT %d already exists on node '%s'", req.NewID, f.node)}
 	}
@@ -300,14 +339,18 @@ func (f *Fake) Clone(_ context.Context, req CloneRequest) (string, error) {
 	for k, v := range tpl.Config {
 		cfg[k] = append([]string(nil), v...)
 	}
-	cfg.Set("hostname", req.Hostname)
+	if req.VM {
+		cfg.Set("name", req.Hostname)
+	} else {
+		cfg.Set("hostname", req.Hostname)
+	}
 	cfg.Set("description", req.Description)
 	disks := map[string]string{}
 	for k, v := range tpl.Disks {
 		disks[k] = v
 	}
-	f.containers[req.NewID] = &FakeContainer{VMID: req.NewID, Node: tpl.Node, Name: req.Hostname, Pool: req.Pool, Status: "stopped", Config: cfg, Disks: disks}
-	return f.startTask("vzclone", req.Template, ""), nil
+	f.containers[req.NewID] = &FakeContainer{VMID: req.NewID, VM: tpl.VM, Node: tpl.Node, Name: req.Hostname, Pool: req.Pool, Status: "stopped", Config: cfg, Disks: disks}
+	return f.startTask(tpl.task("clone"), req.Template, ""), nil
 }
 
 // Configure implements API.
@@ -327,6 +370,11 @@ func (f *Fake) Configure(_ context.Context, node string, vmid int, values url.Va
 	}
 	if slices.Contains(values["delete"], "features") && strings.Contains(c.Config.Get("features"), "keyctl=1") {
 		return &Error{Kind: Denied, Op: "PUT config", Status: http.StatusForbidden, Message: "changing feature flags (except nesting) is only allowed for root@pam"}
+	}
+	for _, k := range []string{"hostname", "swap", "features", "unprivileged"} {
+		if c.VM && values.Has(k) {
+			return &Error{Kind: Invalid, Op: "PUT config", Status: http.StatusBadRequest, Fields: map[string]string{k: "property is not defined in schema and the schema does not allow additional properties"}}
+		}
 	}
 	for k, v := range values {
 		if k == "delete" {
@@ -366,23 +414,26 @@ func (f *Fake) Resize(_ context.Context, node string, vmid int, disk, size strin
 	if err != nil {
 		return "", err
 	}
+	if _, ok := c.Disks[disk]; !ok {
+		return "", &Error{Kind: Invalid, Op: "PUT resize", Status: http.StatusBadRequest, Message: "disk '" + disk + "' does not exist"}
+	}
 	c.Disks[disk] = size
 	return f.startTask("resize", vmid, ""), nil
 }
 
 // Start implements API.
 func (f *Fake) Start(_ context.Context, node string, vmid int) (string, error) {
-	return f.setStatus("POST start", "vzstart", node, vmid, "running")
+	return f.setStatus("POST start", "start", node, vmid, "running")
 }
 
 // Shutdown implements API.
 func (f *Fake) Shutdown(_ context.Context, node string, vmid int, _ time.Duration) (string, error) {
-	return f.setStatus("POST shutdown", "vzshutdown", node, vmid, "stopped")
+	return f.setStatus("POST shutdown", "shutdown", node, vmid, "stopped")
 }
 
 // Stop implements API.
 func (f *Fake) Stop(_ context.Context, node string, vmid int) (string, error) {
-	return f.setStatus("POST stop", "vzstop", node, vmid, "stopped")
+	return f.setStatus("POST stop", "stop", node, vmid, "stopped")
 }
 
 func (f *Fake) setStatus(op, kind, node string, vmid int, status string) (string, error) {
@@ -399,16 +450,29 @@ func (f *Fake) setStatus(op, kind, node string, vmid int, status string) (string
 		c.started = time.Now()
 	}
 	c.Status = status
-	return f.startTask(kind, vmid, ""), nil
+	return f.startTask(c.task(kind), vmid, ""), nil
 }
 
 // Snapshot implements API.
 func (f *Fake) Snapshot(_ context.Context, node string, vmid int, name, description string) (string, error) {
+	return f.snapshot(node, vmid, name, description, false)
+}
+
+// SnapshotRAM implements API. Like Proxmox, it leaves the memory out for a
+// stopped VM.
+func (f *Fake) SnapshotRAM(_ context.Context, node string, vmid int, name, description string) (string, error) {
+	return f.snapshot(node, vmid, name, description, true)
+}
+
+func (f *Fake) snapshot(node string, vmid int, name, description string, ram bool) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	c, err := f.container("POST snapshot", node, vmid)
 	if err != nil {
 		return "", err
+	}
+	if ram && !c.VM {
+		return "", &Error{Kind: Invalid, Op: "POST snapshot", Status: http.StatusBadRequest, Fields: map[string]string{"vmstate": "property is not defined in schema"}}
 	}
 	for _, s := range c.Snapshots {
 		if s == name {
@@ -422,8 +486,8 @@ func (f *Fake) Snapshot(_ context.Context, node string, vmid int, name, descript
 	if c.notes == nil {
 		c.notes = map[string]Snapshot{}
 	}
-	c.notes[name] = Snapshot{Name: name, Description: description, Time: time.Now().UTC().Truncate(time.Second)}
-	return f.startTask("vzsnapshot", vmid, ""), nil
+	c.notes[name] = Snapshot{Name: name, Description: description, RAM: ram && c.Status == "running", Time: time.Now().UTC().Truncate(time.Second)}
+	return f.startTask(c.task("snapshot"), vmid, ""), nil
 }
 
 // Rollback implements API.
@@ -442,8 +506,11 @@ func (f *Fake) Rollback(_ context.Context, node string, vmid int, name string) (
 		return "", &Error{Kind: Failed, Op: "POST rollback", Status: http.StatusInternalServerError, Message: fmt.Sprintf("can't rollback, '%s' is not most recent snapshot", name)}
 	}
 	c.Status = "stopped"
+	if c.notes[name].RAM {
+		c.Status, c.started = "running", time.Now()
+	}
 	c.RolledBack = append(c.RolledBack, name)
-	return f.startTask("vzrollback", vmid, ""), nil
+	return f.startTask(c.task("rollback"), vmid, ""), nil
 }
 
 // Snapshots implements API.
@@ -479,7 +546,7 @@ func (f *Fake) DeleteSnapshot(_ context.Context, node string, vmid int, name str
 	}
 	c.Snapshots = slices.Delete(c.Snapshots, i, i+1)
 	delete(c.notes, name)
-	return f.startTask("vzdelsnapshot", vmid, ""), nil
+	return f.startTask(c.task("delsnapshot"), vmid, ""), nil
 }
 
 // Delete implements API.
@@ -495,7 +562,7 @@ func (f *Fake) Delete(_ context.Context, node string, vmid int) (string, error) 
 	}
 	delete(f.containers, vmid)
 	delete(f.ha, vmid) // purge=1 also drops its HA resource
-	return f.startTask("vzdestroy", vmid, ""), nil
+	return f.startTask(c.task("destroy"), vmid, ""), nil
 }
 
 // Wait implements API.
@@ -514,6 +581,34 @@ func (f *Fake) Wait(ctx context.Context, upid string) error {
 	if t.err != "" {
 		return &Error{Kind: TaskFailed, Op: "task " + upid, Message: t.err}
 	}
+	return nil
+}
+
+// Addresses implements API: a running VM reports the address cloud-init gave
+// it, and its own loopback.
+func (f *Fake) Addresses(_ context.Context, node string, vmid int) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("GET agent", node, vmid)
+	if err != nil {
+		return nil, err
+	}
+	if !c.VM || c.Status != "running" {
+		return nil, &Error{Kind: Failed, Op: "GET agent", Status: http.StatusInternalServerError, Message: fmt.Sprintf("VM %d is not running", vmid)}
+	}
+	ip, _, _ := strings.Cut(strings.TrimPrefix(c.Config.Get("ipconfig0"), "ip="), "/")
+	return []string{"127.0.0.1", ip}, nil
+}
+
+// AllowAddress implements API.
+func (f *Fake) AllowAddress(_ context.Context, node string, vmid int, ip string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("POST firewall/ipset", node, vmid)
+	if err != nil {
+		return err
+	}
+	c.Allowed = ip
 	return nil
 }
 
@@ -597,7 +692,7 @@ func (f *Fake) RRDData(_ context.Context, node string, vmid int, timeframe strin
 	}
 	cores, _ := strconv.ParseFloat(c.Config.Get("cores"), 64)
 	memMiB, _ := strconv.ParseFloat(c.Config.Get("memory"), 64)
-	diskGiB, _ := strconv.ParseFloat(strings.TrimSuffix(c.Disks["rootfs"], "G"), 64)
+	diskGiB, _ := strconv.ParseFloat(strings.TrimSuffix(c.disk(), "G"), 64)
 	maxMem, maxDisk := memMiB*(1<<20), diskGiB*(1<<30)
 	running := 0.0
 	if c.Status == "running" {

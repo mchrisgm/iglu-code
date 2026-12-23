@@ -45,9 +45,9 @@ type BackupRequest struct {
 	Notes string
 }
 
-// RestoreRequest restores a container backup onto VMID (spec §15.3). With
-// Force an existing stopped container of that id is replaced; with Unique
-// the restored container gets a new MAC address.
+// RestoreRequest restores a guest's backup onto VMID (spec §15.3), a
+// container or a VM as Volid says. With Force an existing stopped guest of
+// that id is replaced; with Unique the restored one gets a new MAC address.
 type RestoreRequest struct {
 	Node, Volid, Storage, Pool string
 	VMID                       int
@@ -141,9 +141,20 @@ func (c *Client) Backup(ctx context.Context, req BackupRequest) (string, error) 
 	return c.task(ctx, http.MethodPost, "/nodes/"+url.PathEscape(req.Node)+"/vzdump", form)
 }
 
+// VMBackup tells a VM's backup from a container's by its volume:
+// "pbs:backup/vm/200/…" on a Proxmox Backup Server, and
+// "nfs:backup/vzdump-qemu-200-….vma.zst" anywhere else.
+func VMBackup(volid string) bool {
+	return strings.Contains(volid, "/vm/") || strings.Contains(volid, "vzdump-qemu-")
+}
+
 // Restore implements API.
 func (c *Client) Restore(ctx context.Context, req RestoreRequest) (string, error) {
 	form := url.Values{"vmid": {strconv.Itoa(req.VMID)}, "ostemplate": {req.Volid}, "restore": {"1"}}
+	kind, vm := "/lxc", VMBackup(req.Volid)
+	if vm {
+		form, kind = url.Values{"vmid": {strconv.Itoa(req.VMID)}, "archive": {req.Volid}}, "/qemu"
+	}
 	for k, v := range map[string]string{"storage": req.Storage, "pool": req.Pool} {
 		if v != "" {
 			form.Set(k, v)
@@ -155,5 +166,9 @@ func (c *Client) Restore(ctx context.Context, req RestoreRequest) (string, error
 	if req.Unique {
 		form.Set("unique", "1")
 	}
-	return c.task(ctx, http.MethodPost, "/nodes/"+url.PathEscape(req.Node)+"/lxc", form)
+	upid, err := c.task(ctx, http.MethodPost, "/nodes/"+url.PathEscape(req.Node)+kind, form)
+	if err == nil {
+		c.setVM(req.VMID, vm)
+	}
+	return upid, err
 }

@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/metrics"
@@ -33,37 +34,50 @@ import (
 type API interface {
 	// Resources lists cluster resources of one kind: vm, storage or node.
 	Resources(ctx context.Context, kind string) ([]Resource, error)
-	// Clone full-clones a template container into a new one.
+	// Clone full-clones a template, a container or a VM, into a new guest.
 	Clone(ctx context.Context, req CloneRequest) (string, error)
-	// Configure changes a container's configuration. Proxmox applies it at
-	// once and starts no task.
+	// The calls below take a guest by its id, whether it is a container or a
+	// virtual machine (VM, spec §12.18): the client finds out which.
+
+	// Configure changes a guest's configuration. Proxmox applies it at once,
+	// or for a VM's hardware at its next start, and starts no task.
 	Configure(ctx context.Context, node string, vmid int, values url.Values) error
-	// Config reads a container's current configuration, each value as text.
+	// Config reads a guest's current configuration, each value as text.
 	Config(ctx context.Context, node string, vmid int) (map[string]string, error)
-	// Resize grows a container disk (rootfs or mpN) to size, such as "20G".
+	// Resize grows a guest's disk (rootfs, mpN or scsi0) to size, such as "20G".
 	Resize(ctx context.Context, node string, vmid int, disk, size string) (string, error)
 	Start(ctx context.Context, node string, vmid int) (string, error)
-	// Shutdown asks the container to shut down, and stops it after timeout.
+	// Shutdown asks the guest to shut down, and stops it after timeout.
 	Shutdown(ctx context.Context, node string, vmid int, timeout time.Duration) (string, error)
-	// Stop stops the container at once, without a clean shutdown, and ends
+	// Stop stops the guest at once, without a clean shutdown, and ends
 	// any shutdown task still running for it.
 	Stop(ctx context.Context, node string, vmid int) (string, error)
 	Snapshot(ctx context.Context, node string, vmid int, name, description string) (string, error)
-	// Rollback returns a container to a snapshot, stopping it first if it
-	// runs. On ZFS only the most recent snapshot can be rolled back to.
+	// SnapshotRAM takes a snapshot of a running VM with its memory, so its
+	// programs run on after a rollback (spec §12.18). Containers have none.
+	SnapshotRAM(ctx context.Context, node string, vmid int, name, description string) (string, error)
+	// Rollback returns a guest to a snapshot, stopping it first if it runs; a
+	// VM returned to a snapshot with its memory runs afterwards. On ZFS only
+	// the most recent snapshot can be rolled back to.
 	Rollback(ctx context.Context, node string, vmid int, name string) (string, error)
-	// Snapshots lists a container's snapshots, oldest first.
+	// Snapshots lists a guest's snapshots, oldest first.
 	Snapshots(ctx context.Context, node string, vmid int) ([]Snapshot, error)
 	DeleteSnapshot(ctx context.Context, node string, vmid int, name string) (string, error)
-	// Delete destroys a stopped container and removes it from every job.
+	// Delete destroys a stopped guest and removes it from every job.
 	Delete(ctx context.Context, node string, vmid int) (string, error)
 	// Wait returns once the task has ended, with an error if it failed.
 	Wait(ctx context.Context, upid string) error
 
-	// FirewallOptions changes a container's firewall options (enable,
+	// Addresses are the network addresses a running VM's guest agent reports.
+	Addresses(ctx context.Context, node string, vmid int) ([]string, error)
+
+	// FirewallOptions changes a guest's firewall options (enable,
 	// ipfilter, policy_in, policy_out and so on).
 	FirewallOptions(ctx context.Context, node string, vmid int, values url.Values) error
-	// FirewallRules lists a container's firewall rules in order.
+	// AllowAddress makes ip the one address a VM's network card may use. For a
+	// container Proxmox takes it from the configuration.
+	AllowAddress(ctx context.Context, node string, vmid int, ip string) error
+	// FirewallRules lists a guest's firewall rules in order.
 	FirewallRules(ctx context.Context, node string, vmid int) ([]Rule, error)
 	AddFirewallRule(ctx context.Context, node string, vmid int, rule Rule) error
 	DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error
@@ -75,7 +89,7 @@ type API interface {
 	CreateIPSet(ctx context.Context, name string) error
 	DeleteFromIPSet(ctx context.Context, name, cidr string) error
 
-	// RRDData reads a container's statistics over a timeframe (hour, day or
+	// RRDData reads a guest's statistics over a timeframe (hour, day or
 	// week), averaged over each sample's period, oldest first.
 	RRDData(ctx context.Context, node string, vmid int, timeframe string) ([]RRDPoint, error)
 
@@ -91,14 +105,14 @@ type API interface {
 	DeleteBackup(ctx context.Context, node, storage, volid string) (string, error)
 	// Backup makes one backup of a guest now, a task: vzdump. It prunes nothing.
 	Backup(ctx context.Context, req BackupRequest) (string, error)
-	// Restore restores a container backup, a task.
+	// Restore restores a guest's backup, a task.
 	Restore(ctx context.Context, req RestoreRequest) (string, error)
-	// Migrate moves a container to another node; it returns the task.
+	// Migrate moves a guest to another node; it returns the task.
 	Migrate(ctx context.Context, req MigrateRequest) (string, error)
 
-	// HAResources lists the containers under the Proxmox HA manager.
+	// HAResources lists the guests under the Proxmox HA manager.
 	HAResources(ctx context.Context) ([]HAResource, error)
-	// AddHAResource puts a container under the HA manager, requested
+	// AddHAResource puts a guest under the HA manager, requested
 	// started or stopped.
 	AddHAResource(ctx context.Context, vmid int, state string) error
 	DeleteHAResource(ctx context.Context, vmid int) error
@@ -128,10 +142,12 @@ type RRDPoint struct {
 	DiskWrite *float64 `json:"diskwrite"`
 }
 
-// Snapshot is one snapshot of a container.
+// Snapshot is one snapshot of a guest.
 type Snapshot struct {
 	Name        string
 	Description string
+	// RAM is set on a VM's snapshot that holds its memory.
+	RAM bool
 	// Time is when it was taken; zero if Proxmox did not say.
 	Time time.Time
 }
@@ -144,7 +160,7 @@ type IPSetEntry struct {
 	NoMatch int `json:"nomatch,omitempty"`
 }
 
-// Rule is one firewall rule of a container. Empty fields match anything.
+// Rule is one firewall rule of a guest. Empty fields match anything.
 type Rule struct {
 	Pos     int    `json:"pos"`
 	Type    string `json:"type"`   // in or out
@@ -170,7 +186,8 @@ func (r Rule) form() url.Values {
 
 // Resource is one entry of /cluster/resources.
 type Resource struct {
-	ID     string `json:"id"`
+	ID string `json:"id"`
+	// Type is lxc for a container and qemu for a VM.
 	Type   string `json:"type"`
 	Node   string `json:"node,omitempty"`
 	VMID   int    `json:"vmid,omitempty"`
@@ -217,6 +234,8 @@ func (b *Flag) UnmarshalJSON(raw []byte) error {
 type CloneRequest struct {
 	Node     string
 	Template int
+	// VM says that the template is a virtual machine.
+	VM       bool
 	NewID    int
 	Hostname string
 	Pool     string
@@ -225,12 +244,15 @@ type CloneRequest struct {
 	Description string
 }
 
-// MigrateRequest moves a stopped container to another node (pct migrate,
-// spec §15.3). Iglu stops and starts it itself around the move (D-248).
+// MigrateRequest moves a guest to another node (pct migrate or qm migrate,
+// spec §15.3). A container is stopped: Iglu stops and starts it itself
+// around the move (D-248). Online moves a running VM without a stop, with
+// its local disks.
 type MigrateRequest struct {
 	Node   string
 	VMID   int
 	Target string
+	Online bool
 }
 
 // Kind says what went wrong, so callers can act without reading messages.
@@ -309,6 +331,9 @@ type Client struct {
 	// backoff is the wait before the second try, doubled before the third;
 	// poll is the wait between task status checks. Tests shorten both.
 	backoff, poll time.Duration
+	// vms are the VMs Proxmox last listed; every other guest is a container.
+	mu  sync.Mutex
+	vms map[int]bool
 }
 
 // New returns a client. It does not contact Proxmox.
@@ -346,43 +371,123 @@ func New(cfg Config) (*Client, error) {
 	}, nil
 }
 
-// lxc is the path of one container.
+// lxc is the path of one container, and qemu of one VM: Proxmox has the same
+// calls under both.
 func lxc(node string, vmid int) string {
 	return "/nodes/" + url.PathEscape(node) + "/lxc/" + strconv.Itoa(vmid)
+}
+
+func qemu(node string, vmid int) string {
+	return "/nodes/" + url.PathEscape(node) + "/qemu/" + strconv.Itoa(vmid)
+}
+
+// isVM tells whether Proxmox last listed the guest as a VM; setVM records it
+// for one Iglu makes.
+func (c *Client) isVM(vmid int) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.vms[vmid]
+}
+
+func (c *Client) setVM(vmid int, vm bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.vms == nil {
+		c.vms = map[int]bool{}
+	}
+	c.vms[vmid] = vm
+}
+
+// missing tells a call about a guest that has no configuration of that kind.
+func missing(err error) bool {
+	var pe *Error
+	return errors.As(err, &pe) && strings.HasPrefix(pe.Message, "Configuration file ") && strings.Contains(pe.Message, "does not exist")
+}
+
+// guest makes a call under a guest's path. One Proxmox does not have as the
+// kind Iglu took it for, such as a VM that another server made, is looked up
+// and tried once more: the first call did nothing.
+func (c *Client) guest(ctx context.Context, method, node string, vmid int, sub string, params url.Values, out any) error {
+	path := map[bool]func(string, int) string{false: lxc, true: qemu}
+	vm := c.isVM(vmid)
+	err := c.call(ctx, method, path[vm](node, vmid)+sub, params, out)
+	if !missing(err) {
+		return err
+	}
+	if _, lookup := c.Resources(ctx, "vm"); lookup != nil || c.isVM(vmid) == vm {
+		return err
+	}
+	return c.call(ctx, method, path[!vm](node, vmid)+sub, params, out)
+}
+
+// guestTask is guest for a call that answers with a UPID.
+func (c *Client) guestTask(ctx context.Context, method, node string, vmid int, sub string, form url.Values) (string, error) {
+	var upid string
+	if err := c.guest(ctx, method, node, vmid, sub, form, &upid); err != nil {
+		return "", err
+	}
+	return upid, nil
 }
 
 // Resources implements API.
 func (c *Client) Resources(ctx context.Context, kind string) ([]Resource, error) {
 	var out []Resource
-	err := c.call(ctx, http.MethodGet, "/cluster/resources", url.Values{"type": {kind}}, &out)
-	return out, err
+	if err := c.call(ctx, http.MethodGet, "/cluster/resources", url.Values{"type": {kind}}, &out); err != nil {
+		return nil, err
+	}
+	if kind == "vm" {
+		vms := map[int]bool{}
+		for _, r := range out {
+			if r.Type == "qemu" {
+				vms[r.VMID] = true
+			}
+		}
+		c.mu.Lock()
+		c.vms = vms
+		c.mu.Unlock()
+	}
+	return out, nil
 }
 
 // Clone implements API.
 func (c *Client) Clone(ctx context.Context, req CloneRequest) (string, error) {
-	form := url.Values{"newid": {strconv.Itoa(req.NewID)}, "full": {"1"}, "hostname": {req.Hostname}}
+	form := url.Values{"newid": {strconv.Itoa(req.NewID)}, "full": {"1"}}
 	for k, v := range map[string]string{"pool": req.Pool, "storage": req.Storage, "description": req.Description} {
 		if v != "" {
 			form.Set(k, v)
 		}
 	}
-	return c.task(ctx, http.MethodPost, lxc(req.Node, req.Template)+"/clone", form)
+	path, name := lxc(req.Node, req.Template), "hostname"
+	if req.VM {
+		path, name = qemu(req.Node, req.Template), "name"
+	}
+	form.Set(name, req.Hostname)
+	upid, err := c.task(ctx, http.MethodPost, path+"/clone", form)
+	if err == nil {
+		c.setVM(req.NewID, req.VM)
+	}
+	return upid, err
 }
 
-// Migrate implements API: POST /nodes/{node}/lxc/{vmid}/migrate.
+// Migrate implements API: POST /nodes/{node}/{lxc|qemu}/{vmid}/migrate.
 func (c *Client) Migrate(ctx context.Context, req MigrateRequest) (string, error) {
-	return c.task(ctx, http.MethodPost, lxc(req.Node, req.VMID)+"/migrate", url.Values{"target": {req.Target}})
+	form := url.Values{"target": {req.Target}}
+	if req.Online {
+		form.Set("online", "1")
+		form.Set("with-local-disks", "1")
+	}
+	return c.guestTask(ctx, http.MethodPost, req.Node, req.VMID, "/migrate", form)
 }
 
 // Configure implements API.
 func (c *Client) Configure(ctx context.Context, node string, vmid int, values url.Values) error {
-	return c.call(ctx, http.MethodPut, lxc(node, vmid)+"/config", values, nil)
+	return c.guest(ctx, http.MethodPut, node, vmid, "/config", values, nil)
 }
 
 // Config implements API.
 func (c *Client) Config(ctx context.Context, node string, vmid int) (map[string]string, error) {
 	var raw map[string]any
-	if err := c.call(ctx, http.MethodGet, lxc(node, vmid)+"/config", nil, &raw); err != nil {
+	if err := c.guest(ctx, http.MethodGet, node, vmid, "/config", nil, &raw); err != nil {
 		return nil, err
 	}
 	out := make(map[string]string, len(raw))
@@ -394,34 +499,39 @@ func (c *Client) Config(ctx context.Context, node string, vmid int) (map[string]
 
 // Resize implements API.
 func (c *Client) Resize(ctx context.Context, node string, vmid int, disk, size string) (string, error) {
-	return c.task(ctx, http.MethodPut, lxc(node, vmid)+"/resize", url.Values{"disk": {disk}, "size": {size}})
+	return c.guestTask(ctx, http.MethodPut, node, vmid, "/resize", url.Values{"disk": {disk}, "size": {size}})
 }
 
 // Start implements API.
 func (c *Client) Start(ctx context.Context, node string, vmid int) (string, error) {
-	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/status/start", nil)
+	return c.guestTask(ctx, http.MethodPost, node, vmid, "/status/start", nil)
 }
 
 // Shutdown implements API.
 func (c *Client) Shutdown(ctx context.Context, node string, vmid int, timeout time.Duration) (string, error) {
 	form := url.Values{"timeout": {strconv.Itoa(int(timeout.Seconds()))}, "forceStop": {"1"}}
-	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/status/shutdown", form)
+	return c.guestTask(ctx, http.MethodPost, node, vmid, "/status/shutdown", form)
 }
 
 // Stop implements API: POST status/stop, with overrule-shutdown so a
 // shutdown under way does not hold it up.
 func (c *Client) Stop(ctx context.Context, node string, vmid int) (string, error) {
-	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/status/stop", url.Values{"overrule-shutdown": {"1"}})
+	return c.guestTask(ctx, http.MethodPost, node, vmid, "/status/stop", url.Values{"overrule-shutdown": {"1"}})
 }
 
 // Snapshot implements API.
 func (c *Client) Snapshot(ctx context.Context, node string, vmid int, name, description string) (string, error) {
-	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/snapshot", url.Values{"snapname": {name}, "description": {description}})
+	return c.guestTask(ctx, http.MethodPost, node, vmid, "/snapshot", url.Values{"snapname": {name}, "description": {description}})
+}
+
+// SnapshotRAM implements API. Only a VM's snapshot takes vmstate.
+func (c *Client) SnapshotRAM(ctx context.Context, node string, vmid int, name, description string) (string, error) {
+	return c.guestTask(ctx, http.MethodPost, node, vmid, "/snapshot", url.Values{"snapname": {name}, "description": {description}, "vmstate": {"1"}})
 }
 
 // Rollback implements API.
 func (c *Client) Rollback(ctx context.Context, node string, vmid int, name string) (string, error) {
-	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/snapshot/"+url.PathEscape(name)+"/rollback", nil)
+	return c.guestTask(ctx, http.MethodPost, node, vmid, "/snapshot/"+url.PathEscape(name)+"/rollback", nil)
 }
 
 // Snapshots implements API. Proxmox lists them as a tree, each naming its
@@ -433,8 +543,9 @@ func (c *Client) Snapshots(ctx context.Context, node string, vmid int) ([]Snapsh
 		Description string `json:"description"`
 		Parent      string `json:"parent"`
 		SnapTime    int64  `json:"snaptime"`
+		VMState     Flag   `json:"vmstate"`
 	}
-	if err := c.call(ctx, http.MethodGet, lxc(node, vmid)+"/snapshot", nil, &listed); err != nil {
+	if err := c.guest(ctx, http.MethodGet, node, vmid, "/snapshot", nil, &listed); err != nil {
 		return nil, err
 	}
 	parent := map[string]string{}
@@ -444,7 +555,7 @@ func (c *Client) Snapshots(ctx context.Context, node string, vmid int) ([]Snapsh
 		if l.Name == "current" {
 			continue
 		}
-		s := Snapshot{Name: l.Name, Description: l.Description}
+		s := Snapshot{Name: l.Name, Description: l.Description, RAM: bool(l.VMState)}
 		if l.SnapTime > 0 {
 			s.Time = time.Unix(l.SnapTime, 0).UTC()
 		}
@@ -471,12 +582,12 @@ func (c *Client) Snapshots(ctx context.Context, node string, vmid int) ([]Snapsh
 
 // DeleteSnapshot implements API.
 func (c *Client) DeleteSnapshot(ctx context.Context, node string, vmid int, name string) (string, error) {
-	return c.task(ctx, http.MethodDelete, lxc(node, vmid)+"/snapshot/"+url.PathEscape(name), nil)
+	return c.guestTask(ctx, http.MethodDelete, node, vmid, "/snapshot/"+url.PathEscape(name), nil)
 }
 
 // Delete implements API.
 func (c *Client) Delete(ctx context.Context, node string, vmid int) (string, error) {
-	return c.task(ctx, http.MethodDelete, lxc(node, vmid), url.Values{"purge": {"1"}})
+	return c.guestTask(ctx, http.MethodDelete, node, vmid, "", url.Values{"purge": {"1"}})
 }
 
 // Wait polls the task until it stops, for at most ten minutes.
@@ -538,7 +649,7 @@ func (c *Client) settle(ctx context.Context, upid string) error {
 func (c *Client) settled(ctx context.Context, node string, vmid int, want string) (bool, error) {
 	if want != "" {
 		var st struct{ Status string }
-		err := c.call(ctx, http.MethodGet, lxc(node, vmid)+"/status/current", nil, &st)
+		err := c.guest(ctx, http.MethodGet, node, vmid, "/status/current", nil, &st)
 		return st.Status == want, err
 	}
 	guests, err := c.Resources(ctx, "vm")
@@ -550,26 +661,90 @@ func (c *Client) settled(ctx context.Context, node string, vmid int, want string
 	return false, err
 }
 
+// Addresses implements API: the QEMU guest agent's network-get-interfaces.
+func (c *Client) Addresses(ctx context.Context, node string, vmid int) ([]string, error) {
+	var got struct {
+		Result []struct {
+			Name      string `json:"name"`
+			Addresses []struct {
+				Address string `json:"ip-address"`
+			} `json:"ip-addresses"`
+		} `json:"result"`
+	}
+	if err := c.guest(ctx, http.MethodGet, node, vmid, "/agent/network-get-interfaces", nil, &got); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, iface := range got.Result {
+		for _, a := range iface.Addresses {
+			out = append(out, a.Address)
+		}
+	}
+	return out, nil
+}
+
+// ipFilter is the IPSet of the addresses a guest's first network card may
+// send from. Proxmox fills it from a container's configuration, but for a VM
+// it holds only what is put in it (pve-firewall, "Standard IP set
+// ipfilter-net*").
+const ipFilter = "ipfilter-net0"
+
+// AllowAddress implements API.
+func (c *Client) AllowAddress(ctx context.Context, node string, vmid int, ip string) error {
+	var sets []struct {
+		Name string `json:"name"`
+	}
+	if err := c.guest(ctx, http.MethodGet, node, vmid, "/firewall/ipset", nil, &sets); err != nil {
+		return err
+	}
+	made := false
+	for _, set := range sets {
+		made = made || set.Name == ipFilter
+	}
+	var have []IPSetEntry
+	var err error
+	if made {
+		err = c.guest(ctx, http.MethodGet, node, vmid, "/firewall/ipset/"+ipFilter, nil, &have)
+	} else {
+		err = c.guest(ctx, http.MethodPost, node, vmid, "/firewall/ipset", url.Values{"name": {ipFilter}}, nil)
+	}
+	if err != nil {
+		return err
+	}
+	found := false
+	for _, e := range have {
+		if e.CIDR == ip && e.NoMatch == 0 {
+			found = true
+		} else if err := c.guest(ctx, http.MethodDelete, node, vmid, "/firewall/ipset/"+ipFilter+"/"+url.PathEscape(e.CIDR), nil, nil); err != nil {
+			return err
+		}
+	}
+	if found {
+		return nil
+	}
+	return c.guest(ctx, http.MethodPost, node, vmid, "/firewall/ipset/"+ipFilter, url.Values{"cidr": {ip}}, nil)
+}
+
 // FirewallOptions implements API.
 func (c *Client) FirewallOptions(ctx context.Context, node string, vmid int, values url.Values) error {
-	return c.call(ctx, http.MethodPut, lxc(node, vmid)+"/firewall/options", values, nil)
+	return c.guest(ctx, http.MethodPut, node, vmid, "/firewall/options", values, nil)
 }
 
 // FirewallRules implements API.
 func (c *Client) FirewallRules(ctx context.Context, node string, vmid int) ([]Rule, error) {
 	var out []Rule
-	err := c.call(ctx, http.MethodGet, lxc(node, vmid)+"/firewall/rules", nil, &out)
+	err := c.guest(ctx, http.MethodGet, node, vmid, "/firewall/rules", nil, &out)
 	return out, err
 }
 
 // AddFirewallRule implements API.
 func (c *Client) AddFirewallRule(ctx context.Context, node string, vmid int, rule Rule) error {
-	return c.call(ctx, http.MethodPost, lxc(node, vmid)+"/firewall/rules", rule.form(), nil)
+	return c.guest(ctx, http.MethodPost, node, vmid, "/firewall/rules", rule.form(), nil)
 }
 
 // DeleteFirewallRule implements API.
 func (c *Client) DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error {
-	return c.call(ctx, http.MethodDelete, lxc(node, vmid)+"/firewall/rules/"+strconv.Itoa(pos), nil, nil)
+	return c.guest(ctx, http.MethodDelete, node, vmid, "/firewall/rules/"+strconv.Itoa(pos), nil, nil)
 }
 
 // IPSet implements API.
@@ -616,7 +791,7 @@ func (c *Client) DeleteFromIPSet(ctx context.Context, name, cidr string) error {
 // RRDData implements API.
 func (c *Client) RRDData(ctx context.Context, node string, vmid int, timeframe string) ([]RRDPoint, error) {
 	var out []RRDPoint
-	err := c.call(ctx, http.MethodGet, lxc(node, vmid)+"/rrddata", url.Values{"timeframe": {timeframe}, "cf": {"AVERAGE"}}, &out)
+	err := c.guest(ctx, http.MethodGet, node, vmid, "/rrddata", url.Values{"timeframe": {timeframe}, "cf": {"AVERAGE"}}, &out)
 	return out, err
 }
 
@@ -766,7 +941,23 @@ func ParseVMIDRange(s string) (first, last int, err error) {
 	return first, last, nil
 }
 
-// Tagged lists the container ids that carry a tag (spec §15.1: an emergency
+// IsVM tells from a guest's configuration whether it is a virtual machine: a
+// container always has a rootfs, and a VM never.
+func IsVM(config map[string]string) bool {
+	_, container := config["rootfs"]
+	return !container
+}
+
+// SystemDisk is the disk a guest starts from: scsi0 in the VM templates Iglu
+// builds, and rootfs in a container.
+func SystemDisk(vm bool) string {
+	if vm {
+		return "scsi0"
+	}
+	return "rootfs"
+}
+
+// Tagged lists the guest ids that carry a tag (spec §15.1: an emergency
 // stop by tag).
 func Tagged(ctx context.Context, api API, tag string) ([]int32, error) {
 	all, err := api.Resources(ctx, "vm")
