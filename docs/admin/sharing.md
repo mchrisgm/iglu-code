@@ -62,7 +62,9 @@ characters and how long it lasts, 2 hours at most. A recent sign-in is asked for
 - **Security investigation** leaves the owner out. It needs `forensics.export` as well, which security staff
   and admins have. For the workspace it is refused when the owner can read change requests, or
   could switch on a role that can, because they would find it there: use the files, which need no
-  approval. The live console never shows people who else is in their own igloo.
+  approval. The live console never shows people who else is in their own igloo. An editor or terminal opened in
+  the workspace is still a program there, which the owner can find when they list what runs. Looking at files
+  opens no program in the igloo.
 - The time runs from the approval. The person ends it early with **End support access**, and it ends by
   itself when they lose the role or a barrier comes between them.
 - An igloo in quarantine has [a viewer of its own](operations.md) for security.

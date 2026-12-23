@@ -293,7 +293,7 @@ func (g *Guests) editor(ctx context.Context, p agentapi.CollabPerson, dir string
 		writeFile(filepath.Join(dir, "code-server.yaml"), []byte("auth: none\n")), g.Own(dir, uid, uid)); err != nil {
 		return err
 	}
-	return g.start(ctx, guestUnit("editor", p.ID), "An editor for a guest, "+p.ID, []string{"MemoryMax=2G", "TasksMax=300", "NoNewPrivileges=yes"},
+	return g.start(ctx, guestUnit("editor", p.ID), "VS Code", []string{"MemoryMax=2G", "TasksMax=300", "NoNewPrivileges=yes"},
 		"/usr/local/bin/iglu-agent", "guest-editor", "-dir", dir, "-uid", strconv.Itoa(uid), "-port", strconv.Itoa(port), "-role", p.Role)
 }
 
@@ -303,6 +303,9 @@ func asDevEnv(p agentapi.CollabPerson) []string {
 		"Environment=HOME=/home/dev USER=dev LOGNAME=dev IGLU_SESSION_USER=" + p.ID}
 }
 
+// Units have neutral descriptions, because everyone in the igloo can list them
+// and an investigation is not told to its owner (spec §20).
+//
 // supportEditor starts an editor for support staff: the igloo's own, as its
 // user, so that what they type in its terminals is recorded as theirs.
 func (g *Guests) supportEditor(ctx context.Context, p agentapi.CollabPerson, dir string) error {
@@ -316,7 +319,7 @@ func (g *Guests) supportEditor(ctx context.Context, p agentapi.CollabPerson, dir
 	if err != nil {
 		return err
 	}
-	return g.start(ctx, guestUnit("editor", p.ID), "An editor for support staff, "+p.ID, append(asDevEnv(p), "User=dev", "Group=dev"),
+	return g.start(ctx, guestUnit("editor", p.ID), "VS Code", append(asDevEnv(p), "User=dev", "Group=dev"),
 		"/usr/bin/code-server", "--config", filepath.Join(dir, "code-server.yaml"), "--auth", "none", "--socket", filepath.Join(dir, "editor.sock"), "--user-data-dir", filepath.Join(dir, "editor"),
 		"--disable-telemetry", "--disable-update-check", "--disable-workspace-trust", "--disable-file-downloads", "/home/dev/work")
 }
@@ -332,7 +335,7 @@ func (g *Guests) terminal(ctx context.Context, p agentapi.CollabPerson, dir stri
 	if err != nil {
 		return err
 	}
-	return g.start(ctx, guestUnit("terminal", p.ID), "A terminal for a guest, "+p.ID, asDevEnv(p),
+	return g.start(ctx, guestUnit("terminal", p.ID), "Terminal", asDevEnv(p),
 		"/usr/local/bin/ttyd", "--interface", filepath.Join(dir, "terminal.sock"), "--uid", strconv.Itoa(uid), "--gid", strconv.Itoa(gid), "--writable", "bash", "-l")
 }
 
