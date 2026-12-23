@@ -322,4 +322,7 @@ test('an admin exports a whole igloo, imports it for someone else and deletes th
   await page.getByRole('dialog', { name: `Delete the export of ${name}?` }).getByRole('button', { name: 'Delete export' }).click()
   await expect(page.getByRole('status').filter({ hasText: `The export of ${name} is deleted.` })).toBeVisible()
   await expect(item).toHaveCount(0)
+  // Every test shares the team's 16 cores: what stays running here keeps a later one's igloo waiting.
+  await noIgloos(page, recipient)
+  await noIgloos(page, person)
 })
