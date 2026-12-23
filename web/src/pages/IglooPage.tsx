@@ -9,6 +9,7 @@ import { bytesText, canClone, charts, cleanupHint, eventFailed, eventText, type 
 import { archiveText, badgeOf, busy, editorPageAction, hostDown, lifetimeOver, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
 import { PRBadge, PRNotice } from './PullRequest'
+import { ReportProblem } from './ReportProblem'
 import { useLoad } from './useLoad'
 import { useOwnLive } from './useOwnLive'
 import { HostingTab } from './Hosting'
@@ -83,7 +84,7 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
   // dialog sends is audited as coming from the editor until it closes.
   const [deep, setDeep] = useState(() => editorPageAction(params))
   useEffect(() => {
-    if (deep) setParams(deep.action === 'request-access' ? {} : { tab: deep.action === 'run-job' ? 'jobs' : 'hosting' }, { replace: true })
+    if (deep) setParams(deep.action === 'request-access' || deep.action === 'report-problem' ? {} : { tab: deep.action === 'run-job' ? 'jobs' : 'hosting' }, { replace: true })
   }, [])
   useEffect(() => (deep?.editor ? tagSource('editor') : undefined), [deep])
   const done = () => setDeep(undefined)
@@ -124,7 +125,13 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
           Export settings
         </ButtonLink>
         {canClone(status, me?.id === igloo.owner_id) && <CloneRepo igloo={igloo} />}
+        {me?.id === igloo.owner_id && (
+          <Button variant="ghost" onClick={() => setDeep({ action: 'report-problem', editor: false })} data-tour="igloo-report-problem">
+            Report a problem
+          </Button>
+        )}
       </div>
+      {deep?.action === 'report-problem' && <ReportProblem igloo={igloo.id} onClose={done} />}
       <p className="igloo-page__facts">
         {[igloo.description, `${igloo.template_id} ${igloo.template_version}`, size].filter(Boolean).join(' · ')}
       </p>

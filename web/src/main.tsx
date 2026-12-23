@@ -30,6 +30,8 @@ const Groups = page(() => import('./pages/Groups'), 'Groups')
 const GroupQuotasPage = page(() => import('./pages/GroupQuotas'), 'GroupQuotasPage')
 const Notifications = page(() => import('./pages/Notifications'), 'Notifications')
 const Decide = page(() => import('./pages/Decide'), 'Decide')
+const Problems = page(() => import('./pages/Problems'), 'Problems')
+const ProblemPage = page(() => import('./pages/Problems'), 'ProblemPage')
 const TeamTemplates = page(() => import('./pages/TeamTemplates'), 'TeamTemplates')
 const Reviews = page(() => import('./pages/Reviews'), 'Reviews')
 const AccessReviewPage = page(() => import('./pages/AccessReviews'), 'AccessReviewPage')
@@ -260,6 +262,8 @@ function App() {
         <Route path="admin/system" element={<SystemStatus />} />
         <Route path="admin/upgrades" element={<Upgrades />} />
         <Route path="admin/live" element={<Live />} />
+        <Route path="admin/problems" element={<Problems />} />
+        <Route path="admin/problems/:id" element={<ProblemPage />} />
         <Route path="admin/alerts" element={<Alerts />} />
         <Route path="admin/alerts/rules" element={<AlertRules />} />
         <Route path="admin/alerts/rules/:id" element={<AlertRulePage />} />

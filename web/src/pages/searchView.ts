@@ -38,6 +38,7 @@ export type Act =
   | { kind: 'copy'; text: string }
   | { kind: 'new-igloo'; repo?: { provider: 'github' | 'azure_devops'; full_name: string } }
   | { kind: 'finish-all' }
+  | { kind: 'report-problem' }
 
 /** One choice in the palette, with the keyboard path Enter takes. */
 export type Option = { key: string; label: string; detail?: string; act: Act; result?: SearchResult }
@@ -101,6 +102,7 @@ export function staticOptions(me: Me): Option[] {
     { key: 'new-igloo', label: 'New igloo', act: { kind: 'new-igloo' } },
     { key: 'new-project', label: 'New project', act: { kind: 'go', to: '/projects/new' } },
     { key: 'finish-all', label: 'Finish all my running igloos', act: { kind: 'finish-all' } },
+    { key: 'report-problem', label: 'Report a problem', act: { kind: 'report-problem' } },
     ...pages.map(([name, to]): Option => ({ key: `page:${to}`, label: `Go to ${name}`, act: { kind: 'go', to } })),
   ]
 }

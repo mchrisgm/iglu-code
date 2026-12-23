@@ -192,7 +192,7 @@ ids of their own that are not listed.
 | Budgets | `budget-approve`, `budget-ask-send`, `budget-ask`, `budget-decide`, `budget-history`, `budget-month`, `budget-reject`, `budget-save`, `budget-set`, `budget-topups`, `budgets` |
 | CABundles | `bundle-certificates`, `bundle-edit`, `bundle-form`, `bundle-pem`, `bundle-save`, `bundles-list`, `bundles-new` |
 | Capacity | `capacity-cancel`, `capacity-forecast`, `capacity-gauges`, `capacity-history`, `capacity-idle`, `capacity-promote`, `capacity-queue`, `capacity-range`, `capacity-top` |
-| Change Reason Prompt | `change-emergency`, `change-reason-send`, `change-reason` |
+| Change Reason Prompt | `change-emergency`, `change-number`, `change-reason-send`, `change-reason` |
 | Change Requests | `change-actions`, `change-approve`, `change-confirm`, `change-diff`, `change-facts`, `change-impact`, `change-review`, `changes-list`, `changes-tabs` |
 | Check Access | `check-access-answer`, `check-access-form` |
 | Clone Repo | `igloo-clone` |
@@ -234,7 +234,7 @@ ids of their own that are not listed.
 | History | `export-yaml`, `history-compare`, `history-diff`, `history-rollback-confirm`, `history-rollback`, `history-versions`, `object-budget`, `object-history`, `object-quotas`, `object-tabs` |
 | Hosting | `host-audience`, `host-dialog`, `host-name`, `host-save`, `host-summary`, `hosting-detected`, `hosting-folder`, `hosting-sites`, `hosting-suggested`, `igloo-hosting` |
 | Igloo Data | `igloo-data-ask`, `igloo-data-attach`, `igloo-data-pending`, `igloo-data-restart`, `igloo-data-snippet`, `igloo-data-test`, `igloo-data` |
-| Igloo Page | `igloo-archive`, `igloo-charts`, `igloo-clean-up`, `igloo-crossing`, `igloo-disk-usage`, `igloo-downloads-tab`, `igloo-event-output`, `igloo-export-settings`, `igloo-host-unavailable`, `igloo-hosting-tab`, `igloo-jobs-tab`, `igloo-now`, `igloo-page`, `igloo-practice`, `igloo-recorded`, `igloo-tabs`, `igloo-timeframe`, `igloo-timeline`, `igloo-under-review` |
+| Igloo Page | `igloo-archive`, `igloo-charts`, `igloo-clean-up`, `igloo-crossing`, `igloo-disk-usage`, `igloo-downloads-tab`, `igloo-event-output`, `igloo-export-settings`, `igloo-host-unavailable`, `igloo-hosting-tab`, `igloo-jobs-tab`, `igloo-now`, `igloo-page`, `igloo-practice`, `igloo-recorded`, `igloo-report-problem`, `igloo-tabs`, `igloo-timeframe`, `igloo-timeline`, `igloo-under-review` |
 | Insecure Bar | `insecure-bar` |
 | Job Editor | `job-command`, `job-editor`, `job-name`, `job-next-runs`, `job-notebook-picker`, `job-notebook`, `job-save`, `job-schedule` |
 | Jobs | `igloo-jobs`, `job-cancel-confirm`, `job-cancel`, `job-delete-confirm`, `job-delete`, `job-edit`, `job-log`, `job-new`, `job-outputs`, `job-page`, `job-row`, `job-run-open`, `job-run-row`, `job-run`, `job-switch`, `jobs-suggested`, `my-jobs` |
@@ -254,7 +254,7 @@ ids of their own that are not listed.
 | New Igloo | `duplicate-disk`, `edit-igloo-restart`, `edit-igloo-save`, `new-igloo-ai`, `new-igloo-billing`, `new-igloo-budget`, `new-igloo-capacity`, `new-igloo-cost`, `new-igloo-create`, `new-igloo-data`, `new-igloo-discard`, `new-igloo-languages`, `new-igloo-name`, `new-igloo-pr`, `new-igloo-preset-save`, `new-igloo-presets`, `new-igloo-progress`, `new-igloo-recorded`, `new-igloo-repo`, `new-igloo-repos`, `new-igloo-reset`, `new-igloo-save-preset`, `new-igloo-start`, `new-igloo-summary`, `new-igloo-team-templates`, `new-igloo-team`, `new-igloo-template-scan`, `new-igloo-templates` |
 | Notifications | `mark-all-read-button`, `notification-kinds`, `notifications-list` |
 | Nudge | `profile-learning`, `profile-nudges` |
-| Onboarding | `getting-started-dismiss`, `getting-started-finish-work`, `getting-started-new-igloo`, `getting-started-open-igloo`, `getting-started`, `help-button`, `help-learn`, `help-panel`, `help-section`, `help-support`, `help-welcome`, `recommended`, `required-training`, `welcome-persona`, `welcome-skip`, `welcome-tour`, `welcome`, `whats-new-dismiss`, `whats-new` |
+| Onboarding | `getting-started-dismiss`, `getting-started-finish-work`, `getting-started-new-igloo`, `getting-started-open-igloo`, `getting-started`, `help-button`, `help-learn`, `help-panel`, `help-report`, `help-section`, `help-support`, `help-welcome`, `recommended`, `required-training`, `welcome-persona`, `welcome-skip`, `welcome-tour`, `welcome`, `whats-new-dismiss`, `whats-new` |
 | Operations | `ops-freezes`, `ops-live-stop`, `ops-new-freeze`, `ops-new-stop`, `ops-stop-confirm`, `ops-stops` |
 | Overrides | `override-edit`, `override-form`, `override-save`, `overrides-list`, `overrides-new` |
 | Package Profiles | `profile-edit`, `profile-files`, `profile-form`, `profile-save`, `profiles-list`, `profiles-new` |
@@ -264,6 +264,7 @@ ids of their own that are not listed.
 | Pending Users | `pending-copy`, `pending-edit`, `pending-facts`, `pending-first-day`, `pending-form`, `pending-groups`, `pending-import`, `pending-list`, `pending-lookup`, `pending-new`, `pending-preview`, `pending-revoke`, `pending-save` |
 | Pick Banner | `pick-bar` |
 | Policies | `policies-list`, `policies-new`, `policy-edit`, `policy-form`, `policy-save` |
+| Problems | `my-problems`, `problem-close`, `problem-page`, `problems-list`, `problems-tabs` |
 | Profile | `activate-role-confirm`, `confirm-unlink-button`, `profile-account`, `profile-accounts`, `profile-eligible-roles`, `profile-export-button`, `profile-export`, `profile-import-igloo`, `profile-my-data-link`, `profile-my-data`, `profile-permissions`, `profile-sessions`, `refresh-groups-button`, `sign-out-others-button` |
 | Project Fields | `new-igloo-project-create`, `new-igloo-project`, `project-default-branch`, `project-existing-repos`, `project-name-preview`, `project-new-repo` |
 | Projects | `project-activity`, `project-add-member`, `project-add-repo`, `project-archive`, `project-change-owner`, `project-create-repo-save`, `project-create-repo`, `project-create`, `project-crossing`, `project-edit-save`, `project-edit`, `project-export`, `project-form`, `project-igloos`, `project-list`, `project-members`, `project-new-igloo`, `project-new`, `project-repos`, `project-retry`, `project-setup`, `project-start-from` |
@@ -271,6 +272,7 @@ ids of their own that are not listed.
 | Quarantine | `ops-forensic-export`, `ops-quarantine-person`, `ops-quarantine-retry`, `ops-quarantine-stop`, `ops-quarantined-row`, `ops-quarantined`, `ops-release`, `ops-remove-hold`, `ops-view-files` |
 | Repo Catalog | `branch-protection-identity`, `naming-rule-preview`, `repo-template-upload` |
 | Repo File | `new-igloo-repo-file` |
+| Report Problem | `report-diagnostics`, `report-problem`, `report-send`, `report-sent` |
 | Repos Page | `repo-pull-list`, `repo-pull-open`, `repo-pulls`, `repos-list`, `repos-providers`, `repos-refresh`, `repos-search` |
 | Reviews | `review-item-cost`, `review-item-gives`, `review-item-training`, `review-item`, `review-remove-confirm`, `reviews-bulk`, `reviews-filters`, `reviews-progress` |
 | Role Editor | `role-checklist`, `role-gives`, `role-graph`, `role-impact`, `role-name`, `role-parents`, `role-save` |
@@ -301,6 +303,7 @@ ids of their own that are not listed.
 | System Status | `system-checks`, `system-servers`, `system-versions`, `system-workers` |
 | Team Templates | `team-template-actions`, `team-template-approve`, `team-template-cleaned`, `team-template-decide`, `team-template-deny`, `team-template-edit`, `team-template-packages`, `team-template-publish`, `team-template-publishes`, `team-template-withdraw`, `team-template` |
 | Templates | `templates-actions`, `templates-cves`, `templates-group`, `templates-versions` |
+| Ticket | `request-ticket` |
 | Transfer | `dashboard-transfers`, `transfer-accept`, `transfer-check`, `transfer-decline`, `transfer-form`, `transfer-offer`, `transfer-refused`, `transfer-withdraw` |
 | Tutorial Editor | `tutorial-add-step`, `tutorial-delete-confirm`, `tutorial-delete`, `tutorial-duplicate`, `tutorial-form`, `tutorial-history`, `tutorial-preview`, `tutorial-save` |
 | Tutorial Library | `tutorials-list`, `tutorials-new` |

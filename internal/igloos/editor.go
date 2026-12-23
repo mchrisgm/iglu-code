@@ -41,6 +41,7 @@ func (r *Reconciler) editorInfo(ctx context.Context, t store.ReconcileTargetsRow
 		Links: agentapi.EditorLinks{
 			Igloo: page + "?source=editor", Finish: deep("finish"), Settings: deep("settings"),
 			SavePoints: deep("save-points"), Help: r.svc.BaseURL + "/?help=1&source=editor", HostPort: deep("host-port"), RenameSite: deep("rename-site"),
+			Report: deep("report-problem"),
 		},
 		Sources: []agentapi.EditorSource{}, Ports: []agentapi.EditorPort{}, Sites: []agentapi.EditorSite{},
 		Jobs: []agentapi.EditorJob{}, Tutorials: []agentapi.EditorTutorial{}, Discoverable: []agentapi.EditorDiscoverable{},

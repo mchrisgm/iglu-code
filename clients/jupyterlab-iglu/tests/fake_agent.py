@@ -14,6 +14,7 @@ INFO = {
               "settings": "https://iglu.example/igloos/ig-1?action=settings&source=editor",
               "save_points": "https://iglu.example/igloos/ig-1?action=save-points&source=editor",
               "help": "https://iglu.example/?help=1&source=editor",
+              "report": "https://iglu.example/igloos/ig-1?action=report-problem&source=editor",
               "host_port": "https://iglu.example/igloos/ig-1?action=host-port&source=editor",
               "rename_site": "https://iglu.example/igloos/ig-1?action=rename-site&source=editor"},
     "discoverable": [],

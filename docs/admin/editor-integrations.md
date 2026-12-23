@@ -47,11 +47,11 @@ Each action with side effects is a link into Iglu, tagged `source=editor`:
 | Request access to a source | `…/igloos/<id>?action=request-access&data=<slug>&source=editor` |
 | A required tutorial | `<IGLU_BASE_URL>/learn/<id>?source=editor` |
 | Help | `<IGLU_BASE_URL>/?help=1&source=editor` |
+| Report a problem | `…/igloos/<id>?action=report-problem&source=editor` |
 
-Report a problem (§13.5) joins the list when that feature lands. Finish, Settings
-and Save points go through the Dashboard, which opens that dialog on the
+Finish, Settings and Save points go through the Dashboard, which opens that dialog on the
 igloo's card, or says why it cannot (Finish on a stopped igloo, for example).
-The port, site and data links open the dialog on the igloo's own page, filled
+The port, site, data and problem links open the dialog on the igloo's own page, filled
 in, for the person to send. The address is then cleared so a reload does not
 open it again. What the dialog sends carries `Iglu-Source: editor`, and Iglu
 adds `source: editor` to the details of every audit event the request writes.
@@ -99,8 +99,6 @@ builds `iglu.vsix`. It adds:
 Panels follow the editor theme and are VS Code tree views, so they work from the
 keyboard and with screen readers.
 
-Not yet in it: Report a problem (§13.5), which comes with that feature.
-
 ## The JupyterLab extension
 
 `clients/jupyterlab-iglu` is a Python package holding a prebuilt JupyterLab 4
@@ -126,8 +124,6 @@ routes, `<base_url>/iglu/igloo`, `<base_url>/iglu/keep-working` and
 the same sign-in as the rest of JupyterLab.
 
 ![The Iglu sidebar in JupyterLab with the idle warning](../screenshots/jupyterlab-sidebar-desktop.png)
-
-Not yet in it: Report a problem (§13.5), as in VS Code.
 
 ## The RStudio addin
 

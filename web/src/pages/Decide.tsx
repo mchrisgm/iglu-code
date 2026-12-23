@@ -10,6 +10,7 @@ import { showValue } from './settingsView'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
+import { MyProblems } from './Problems'
 import { dateFormat } from '../time'
 
 const dateTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' })
@@ -90,6 +91,7 @@ export function Decide() {
           <MyDataRequests requests={load.data[2].mine} onWithdrawn={load.retry} />
         </>
       )}
+      <MyProblems />
     </main>
   )
 }

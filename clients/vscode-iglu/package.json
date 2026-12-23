@@ -81,6 +81,11 @@
         "category": "Iglu"
       },
       {
+        "command": "iglu.reportProblem",
+        "title": "Report a problem",
+        "category": "Iglu"
+      },
+      {
         "command": "iglu.settings",
         "title": "Settings",
         "category": "Iglu"

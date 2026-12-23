@@ -29,6 +29,7 @@ export const adminSections = [
   { name: 'Setup', to: '/admin/setup', needs: 'settings.manage', under: '/admin/setup' },
   { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
   { name: 'Live', to: '/admin/live', needs: 'ops.live.view', under: '/admin/live' },
+  { name: 'Problem reports', to: '/admin/problems', needs: 'igloos.support_access', under: '/admin/problems' },
   { name: 'Alerts', to: '/admin/alerts', needs: 'alerts.read', under: '/admin/alerts' },
   { name: 'Capacity', to: '/admin/capacity', needs: 'ops.live.view', under: '/admin/capacity' },
   { name: 'Cluster', to: '/admin/cluster', needs: 'ops.live.view', under: '/admin/cluster' },

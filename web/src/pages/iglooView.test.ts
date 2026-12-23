@@ -169,6 +169,7 @@ describe('editor deep links', () => {
     expect(of('action=rename-site&site=riskapp&source=editor')).toEqual({ action: 'rename-site', site: 'riskapp', editor: true })
     expect(of('action=request-access&data=trades-uat&source=editor')).toEqual({ action: 'request-access', data: 'trades-uat', editor: true })
     expect(of('action=run-job&job=j1&source=editor')).toEqual({ action: 'run-job', job: 'j1', editor: true })
+    expect(of('action=report-problem&source=editor')).toEqual({ action: 'report-problem', editor: true })
     for (const q of ['action=run-job', 'action=host-port&port=0', 'action=host-port&port=70000', 'action=host-port&port=85x', 'action=rename-site', 'action=request-access', 'action=finish&source=editor', '']) {
       expect(of(q)).toBeUndefined()
     }
