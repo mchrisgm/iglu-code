@@ -9,7 +9,7 @@ it to be tried on a real installation.
 
 ## Open pull requests
 
-- P2 row 24: the audit, its fixes and the end of the tier (branch `fix/p2-close-audit`).
+None once [#419](https://github.com/mchrisgm/iglu-code/pull/419), the last row, is merged.
 
 ## Merged pull requests
 
@@ -262,6 +262,7 @@ it to be tried on a real installation.
 - [#416](https://github.com/mchrisgm/iglu-code/pull/416) P2 row 21: Windows igloos and their desktops in the browser (§12.18, §12.7).
 - [#412](https://github.com/mchrisgm/iglu-code/pull/412) The encryption checks' tests and simulated nodes use one clock.
 - [#418](https://github.com/mchrisgm/iglu-code/pull/418) P2 row 22: live collaboration (§12.19).
+- [#419](https://github.com/mchrisgm/iglu-code/pull/419) P2 row 24: the audit, its fixes and the end of the tier.
 
 ## P0 order of work
 
@@ -929,7 +930,7 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 | 21 | Windows workspaces and the browser desktop: Windows agent, `guacd` tunnel, recordings, licensing ([#321](https://github.com/mchrisgm/iglu-code/issues/321), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.18, §12.7 | 3, 19 | done ([#416](https://github.com/mchrisgm/iglu-code/pull/416)); D-925 to D-933. Several features stay for Linux igloos ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). The programs of the template, the agent and the naming of an igloo were tried on a real Windows Server 2025, the desktop with a real `guacd`. The template's build and first start on a real Proxmox were not ([#415](https://github.com/mchrisgm/iglu-code/issues/415)) |
 | 22 | Live collaboration: invites, watch and pair, the co-editing server, desktop sharing (rest of [#280](https://github.com/mchrisgm/iglu-code/issues/280), [#319](https://github.com/mchrisgm/iglu-code/issues/319) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.19 | 3, 6, 21 | in review ([#418](https://github.com/mchrisgm/iglu-code/pull/418)); D-934 to D-942, migration 00913. Tried with real code-server, JupyterLab, ttyd, `guacd` and collaboration server, in a container and not in an igloo on a real Proxmox. RStudio was not tried; that is [#417](https://github.com/mchrisgm/iglu-code/issues/417) |
 | 23 | Ticketing (ServiceNow and Jira) and Report a problem ([#312](https://github.com/mchrisgm/iglu-code/issues/312)) | §13.5 | 7, 16 | done ([#413](https://github.com/mchrisgm/iglu-code/pull/413)); D-715 to D-721, migrations 00707 to 00710. Row 22 added the ninth kind of request, the collaboration invite. Tried against simulated tools that follow the makers' documentation, not with a real ServiceNow or Jira ([#411](https://github.com/mchrisgm/iglu-code/issues/411)) |
-| 24 | P2 close: audit, ship checklist, fixes and the tier summary | §31 to §33 | all | done; D-943 to D-947, migrations 00914 and 00915. See "P2 tier summary" |
+| 24 | P2 close: audit, ship checklist, fixes and the tier summary | §31 to §33 | all | done ([#419](https://github.com/mchrisgm/iglu-code/pull/419)); D-943 to D-947, migrations 00914 and 00915. See "P2 tier summary" |
 
 **What can run side by side.** These groups touch different packages, so each could have its
 own thread. Inside a group the order above holds.
