@@ -539,7 +539,7 @@ func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor, 
 		Sessions: func() map[string][]live.Session {
 			by := map[string][]live.Session{}
 			for _, o := range open() {
-				by[o.IglooID] = append(by[o.IglooID], live.Session{Kind: "browser", App: o.App, Since: o.Since})
+				by[o.IglooID] = append(by[o.IglooID], live.Session{Kind: "browser", App: o.App, UserID: o.UserID, User: o.User, Since: o.Since})
 			}
 			return by
 		},
@@ -1487,6 +1487,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Mock:        cfg.mock,
 		InsecureDev: cfg.insecureDev,
 	})
+	workspaces.Supports = app.SupportsWorkspace
 	// Who directory sync put on both sides of a barrier, and what one cuts off
 	// that was shared before (spec §5.9).
 	go monitor.Every(ctx, "barrier-report", 15*time.Minute, nil, app.ReportBarriers)

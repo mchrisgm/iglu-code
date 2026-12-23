@@ -44,10 +44,13 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.exchange(w, r, short, app)
 		return
 	}
-	ig, key, ok := s.visitor(r, short, app)
+	ig, v, key, ok := s.visitor(r, short, app)
 	if !ok {
 		s.page(w, http.StatusNotFound, notFound, nil)
 		return
+	}
+	if v.support {
+		ig.SettingsJson = nil // no download setting: the owner's files stay in their igloo
 	}
 	if ig.Status != "running" || ig.Ip == nil || ig.NetworkCutAt.Valid {
 		s.page(w, http.StatusServiceUnavailable, notRunning, s.about(ig))
@@ -61,7 +64,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "This connection must come from the workspace's own page.", http.StatusForbidden)
 		return
 	}
-	if why := s.refusal(r.Context(), ig, app, rest, r.URL.Query()); why != "" {
+	if why := s.refusal(r.Context(), ig, v.support, app, rest, r.URL.Query()); why != "" {
 		s.page(w, http.StatusForbidden, blocked, map[string]string{"Why": why})
 		return
 	}
@@ -72,7 +75,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w = hijackWatch{ResponseWriter: w, active: func() { s.touch(ctx, ig) }, still: func() bool {
 			return s.stillOpen(ctx, key)
 		}, every: s.liveRecheck, open: func(c *watched) func() {
-			return s.opened(c, OpenSession{IglooID: ig.ID.String(), App: app, Since: s.Now()})
+			return s.opened(c, OpenSession{IglooID: ig.ID.String(), App: app, UserID: v.userID.String(), User: v.user, Since: s.Now()})
 		}}
 	case !polls(rest):
 		s.touch(r.Context(), ig)
@@ -158,8 +161,12 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 		s.fail(w, r, err)
 		return
 	}
+	details := map[string]any{"app": app, "until": now.Add(sessionLife)}
+	if t.UserID != ig.OwnerID {
+		details["support"] = true
+	}
 	s.record(ctx, audit.Event{Actor: audit.Actor{UserID: t.UserID.String(), IP: ip, UserAgent: r.UserAgent()}, Action: "igloo.app.session_start", TargetType: "igloo",
-		TargetID: ig.ID.String(), Outcome: audit.Success, Details: map[string]any{"app": app, "until": now.Add(sessionLife)}})
+		TargetID: ig.ID.String(), Outcome: audit.Success, Details: details})
 	at := site(short, app)
 	http.SetCookie(w, &http.Cookie{
 		Name: s.cookieName(at), Value: token, Path: "/", MaxAge: int(sessionLife.Seconds()),
@@ -174,8 +181,8 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 	http.Redirect(w, r, s.prefix(at)+next, http.StatusSeeOther)
 }
 
-// EndSessions ends the app sessions that expired or whose igloo stopped, and
-// audits every session that ended since the last run (spec §12.13, §12.15).
+// EndSessions ends the app sessions that expired, whose igloo stopped or
+// whose support access is over, and audits every session that ended since the last run (spec §12.13, §12.15).
 // It runs on a timer.
 func (s *Service) EndSessions(ctx context.Context) error {
 	return errors.Join(store.New(s.pool).DeleteEndedWorkspaceSessions(ctx, at(s.Now())), s.auditEnds(ctx))
@@ -222,13 +229,14 @@ func (s *Service) record(ctx context.Context, e audit.Event) {
 	}
 }
 
-// visitor returns the igloo a workspace cookie lets its holder into: their
-// own, through a workspace session whose main session still lasts, checked
-// again every recheck interval.
-func (s *Service) visitor(r *http.Request, short, app string) (store.Igloo, []byte, bool) {
+// visitor returns the igloo a workspace cookie lets its holder into, and
+// who that is: its owner or support staff, through a workspace session whose
+// main session still lasts, checked again every recheck interval. Support
+// access is checked as often as a socket is.
+func (s *Service) visitor(r *http.Request, short, app string) (store.Igloo, *visit, []byte, bool) {
 	c, err := r.Cookie(s.cookieName(site(short, app)))
 	if err != nil {
-		return store.Igloo{}, nil, false
+		return store.Igloo{}, nil, nil, false
 	}
 	ctx := r.Context()
 	key := string(hashOf(c.Value))
@@ -236,7 +244,7 @@ func (s *Service) visitor(r *http.Request, short, app string) (store.Igloo, []by
 	s.mu.Lock()
 	v := s.known[key]
 	s.mu.Unlock()
-	if v == nil || now.Sub(v.checked) >= recheck {
+	if v == nil || now.Sub(v.checked) >= recheck || v.support && now.Sub(v.checked) >= socketRecheck {
 		if v, err = s.check(ctx, []byte(key)); err != nil {
 			s.mu.Lock()
 			delete(s.known, key)
@@ -244,7 +252,7 @@ func (s *Service) visitor(r *http.Request, short, app string) (store.Igloo, []by
 			if !errors.Is(err, pgx.ErrNoRows) {
 				slog.ErrorContext(ctx, "a workspace cookie could not be checked", "event", "workspace.cookie_check_failed", "error", err.Error())
 			}
-			return store.Igloo{}, nil, false
+			return store.Igloo{}, nil, nil, false
 		}
 		s.mu.Lock()
 		s.sweep(now)
@@ -252,10 +260,10 @@ func (s *Service) visitor(r *http.Request, short, app string) (store.Igloo, []by
 		s.mu.Unlock()
 	}
 	ig, err := store.New(s.pool).IglooByShortID(ctx, pgtype.Text{String: short, Valid: true})
-	if err != nil || ig.ID != v.iglooID || ig.OwnerID != v.userID || v.app != app {
-		return store.Igloo{}, nil, false
+	if err != nil || ig.ID != v.iglooID || (ig.OwnerID != v.userID) != v.support || v.app != app {
+		return store.Igloo{}, nil, nil, false
 	}
-	return ig, []byte(key), true
+	return ig, v, []byte(key), true
 }
 
 // sweep forgets cookies not checked within the re-check interval, at most
@@ -278,8 +286,8 @@ func (s *Service) sweep(now time.Time) {
 	}
 }
 
-// check looks a workspace cookie up and asks the session store whether the
-// session it came from still lasts.
+// check looks a workspace cookie up, and asks whether the session it came
+// from still lasts and its person may still use the igloo.
 func (s *Service) check(ctx context.Context, key []byte) (*visit, error) {
 	row, err := store.New(s.pool).WorkspaceSession(ctx, store.WorkspaceSessionParams{Hash: key, Now: at(s.Now())})
 	if err != nil {
@@ -289,12 +297,21 @@ func (s *Service) check(ctx context.Context, key []byte) (*visit, error) {
 	if err != nil || session.UserID != row.UserID.String() {
 		return nil, pgx.ErrNoRows
 	}
-	return &visit{userID: row.UserID, iglooID: row.IglooID, app: row.App, checked: s.Now()}, nil
+	ig, err := store.New(s.pool).IglooByID(ctx, row.IglooID)
+	if err != nil {
+		return nil, err
+	}
+	if may, err := s.opens(ctx, session, ig); err != nil {
+		return nil, err
+	} else if !may {
+		return nil, pgx.ErrNoRows
+	}
+	return &visit{userID: row.UserID, user: session.DisplayName, support: ig.OwnerID != row.UserID, iglooID: row.IglooID, app: row.App, checked: s.Now()}, nil
 }
 
 // stillOpen says whether an open WebSocket may stay: its cookie still lets
-// the browser in, and its igloo is still its owner's and neither quarantined
-// nor cut off (spec §15.2). Not "running": an autosave, a clone or patching
+// the browser in, and its igloo is neither quarantined nor cut off (spec
+// §15.2). Not "running": an autosave, a clone or patching
 // holds a running igloo in another status, and a stopped one ends its own
 // connections.
 func (s *Service) stillOpen(ctx context.Context, key []byte) bool {
@@ -303,7 +320,7 @@ func (s *Service) stillOpen(ctx context.Context, key []byte) bool {
 		return false
 	}
 	ig, err := store.New(s.pool).IglooByID(ctx, v.iglooID)
-	return err == nil && ig.Status != "quarantined" && ig.OwnerID == v.userID && !ig.NetworkCutAt.Valid
+	return err == nil && ig.Status != "quarantined" && !ig.NetworkCutAt.Valid
 }
 
 func isUpgrade(r *http.Request) bool {
