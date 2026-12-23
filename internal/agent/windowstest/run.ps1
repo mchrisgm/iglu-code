@@ -5,6 +5,15 @@ $ErrorActionPreference = 'Stop'
 $dir = 'C:\iglu-test'
 New-Item -ItemType Directory -Force $dir | Out-Null
 
+# A new Windows has no Python. GitHub's may have the one that the template
+# installs, and Python's installer cannot take that over as LocalSystem.
+Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{*' |
+    Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -like 'Python 3.14*' -and $_.PSChildName -like '{*}' } |
+    ForEach-Object {
+        $p = Start-Process msiexec.exe -ArgumentList '/x', $_.PSChildName, '/qn', '/norestart' -Wait -PassThru
+        "removed $($_.DisplayName): $($p.ExitCode)"
+    }
+
 # The test builds the agent, with the Go and the caches of the person who runs this.
 @"
 @echo off
