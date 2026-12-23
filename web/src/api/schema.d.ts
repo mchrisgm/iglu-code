@@ -669,6 +669,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/repos/pulls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The open pull requests of a repository the signed-in person may clone.
+         * @description Spec §11.2, read at the provider with the person's own access. A
+         *     repository outside what `GET /api/repos` lists is 404.
+         */
+        get: operations["listRepoPulls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/source/{provider}/repo-config": {
         parameters: {
             query?: never;
@@ -1990,6 +2011,102 @@ export interface paths {
          *     provider again. `Idempotency-Key` as for start.
          */
         post: operations["cloneIntoIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/pr/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring a pull request igloo to the pull request's newest commit.
+         * @description Spec §11.2, "Update to latest": fetches the pull request and resets
+         *     its branch to the new commit, with the owner's own access, so only
+         *     the owner may. Work in the repository that is not pushed answers 409
+         *     `unsaved_work` with `details.repos`; send `anyway` to discard it. The
+         *     igloo moves to `cloning` at once and is `running` again when git is
+         *     done. The repository's setup steps do not run again. 409 `no_pr` for
+         *     an igloo without a pull request.
+         */
+        post: operations["updateIglooPr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/pr/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep a pull request igloo as a normal one.
+         * @description Spec §11.2, "Keep": the igloo counts against `igloos.max_igloos` from
+         *     now on and is never cleaned up with its pull request. 409
+         *     `igloo_limit` when its owner has as many igloos as they may, `no_pr`
+         *     when it is a normal igloo already.
+         */
+        post: operations["keepIglooPr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * GitHub says that a pull request changed.
+         * @description Optional (spec §11.2): without it Iglu looks every 10 minutes. Needs
+         *     `source.github_webhook_secret_ref`; 404 without it. The body is
+         *     checked against `X-Hub-Signature-256` (HMAC-SHA256 with that secret).
+         *     A `pull_request` event makes Iglu look the pull request up at once;
+         *     nothing else in the body is used, and other events do nothing.
+         */
+        post: operations["gitHubWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/ado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Azure DevOps says that a pull request changed.
+         * @description As `/webhooks/github`, for an Azure DevOps service hook's
+         *     `git.pullrequest.updated` and `git.pullrequest.merged` events. Needs
+         *     `source.ado_webhook_secret_ref`: the hook signs in with basic
+         *     authentication, as `iglu` with that secret as the password.
+         */
+        post: operations["azureDevOpsWebhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4078,6 +4195,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/storage-encryption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether what Iglu keeps is encrypted at rest.
+         * @description Needs `system.read` for the whole organisation (spec §18). The storage
+         *     igloos and their backups are on, node by node, Iglu's own folders,
+         *     the drive folder of each node and the connection to the database,
+         *     each as the last check found it. A check counts for 7 days.
+         */
+        get: operations["getStorageEncryption"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/storage-encryption/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask every node now whether its storage is encrypted.
+         * @description Needs `settings.manage` for the whole organisation (spec §18). Iglu
+         *     asks the `iglu-hostd` of every node, and answers with the status
+         *     after that; `failed` names the nodes that did not answer. Hosts
+         *     without `iglu-hostd` need `scripts/check-storage-encryption.sh` and
+         *     `iglu-admin storage import-check`.
+         */
+        post: operations["checkStorageEncryption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/config-backups": {
         parameters: {
             query?: never;
@@ -4492,6 +4656,27 @@ export interface paths {
          *     the file a bundle would hold, by itself and unsigned.
          */
         get: operations["exportCodeQualityProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/anomaly-rules/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export an anomaly rule as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportAnomalyRule"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5908,6 +6093,224 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the alerts anomaly rules raised.
+         * @description Needs `alerts.read` for any part of the organisation (spec §17.4).
+         *     Newest first, up to `limit`; pass the `next_before` of one page as
+         *     `before` to get the next. The caller sees alerts about the people and
+         *     teams their role reaches; one about nobody known, such as failed
+         *     sign-ins from an address range, needs the whole organisation. Alerts
+         *     about the caller, or about someone an information barrier keeps from
+         *     them, are left out.
+         */
+        get: operations["listAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/alerts/{alert}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One alert with its evidence.
+         * @description Needs `alerts.read` for whom it is about (spec §17.3).
+         */
+        get: operations["getAlert"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/alerts/{alert}/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people an alert can be given to.
+         * @description Needs `alerts.manage`. Whoever holds it for whom the alert is about,
+         *     but for that person and anyone an information barrier keeps from them.
+         */
+        get: operations["listAlertAssignees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/alerts/{alert}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say that you are looking at an alert.
+         * @description Needs `alerts.manage` and a recent sign-in. 409 `acknowledged` when
+         *     someone already did, `closed` when it is closed. Audited as
+         *     `alert.acknowledge`.
+         */
+        post: operations["acknowledgeAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/alerts/{alert}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give an alert to someone.
+         * @description Needs `alerts.manage` and a recent sign-in. The person is told. Without
+         *     `user` it is nobody's again. Audited as `alert.assign`.
+         */
+        post: operations["assignAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/alerts/{alert}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close an alert.
+         * @description Needs `alerts.manage` and a recent sign-in. Actions that still wait,
+         *     such as stopping an idle igloo, are cancelled. Audited as
+         *     `alert.resolve`.
+         */
+        post: operations["resolveAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/alerts/{alert}/false-positive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close an alert as a false positive.
+         * @description Needs `alerts.manage` and a recent sign-in. Several about members of
+         *     one group make Iglu suggest exempting that group from the rule. Audited
+         *     as `alert.false_positive`.
+         */
+        post: operations["markAlertFalsePositive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/anomaly-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the anomaly rules.
+         * @description Needs `alerts.read` for any part of the organisation (spec §17.2). By
+         *     name, with what a rule can measure. Someone who holds it for the whole
+         *     organisation also gets the groups to think of exempting: a rule's
+         *     alerts about their members were marked as false positives.
+         */
+        get: operations["listAnomalyRules"];
+        put?: never;
+        /**
+         * Add an anomaly rule.
+         * @description Needs `alerts.manage` for the whole organisation and a sign-in from the
+         *     last few minutes, and goes through change approval (spec §17.2). 422
+         *     `invalid` names the field in `details.field`; 409 `id_taken` or
+         *     `name_taken`.
+         */
+        post: operations["createAnomalyRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/anomaly-rules/{rule}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One anomaly rule.
+         * @description Needs `alerts.read` for any part of the organisation.
+         */
+        get: operations["getAnomalyRule"];
+        /**
+         * Replace an anomaly rule.
+         * @description Needs `alerts.manage` for the whole organisation and a sign-in from the
+         *     last few minutes, and goes through change approval. The body is the
+         *     whole rule as it should be; `enabled: false` turns it off. 409 `stale`
+         *     when it changed since `version` was read; 422 `invalid` as for create.
+         */
+        put: operations["changeAnomalyRule"];
+        post?: never;
+        /**
+         * Delete an anomaly rule.
+         * @description Needs `alerts.manage` for the whole organisation and a sign-in from the
+         *     last few minutes, and goes through change approval. Its alerts stay.
+         *     409 `builtin` for a rule that came with Iglu, which can only be turned
+         *     off.
+         */
+        delete: operations["deleteAnomalyRule"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8944,6 +9347,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mock/pull-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mock mode only. Close, merge or push to a demo pull request.
+         * @description Changes the pull request at the simulated provider and has Iglu look
+         *     it up, as a webhook would. Answers 404 unless the server runs with
+         *     `IGLU_MOCK=1` (spec §30).
+         */
+        post: operations["changeMockPull"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mock/igloo-age": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mock mode only. Make an igloo as old as if some days had passed.
+         * @description Moves back when the caller's own igloo was saved, archived and last
+         *     warned about, then has Iglu look after its archive (spec §12.8), so
+         *     archiving and its warnings can be tried without the wait. Answers 404
+         *     unless the server runs with `IGLU_MOCK=1` (spec §30).
+         */
+        post: operations["ageMockIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/status/overrides": {
         parameters: {
             query?: never;
@@ -10664,6 +11112,8 @@ export interface components {
             completed_at?: string;
         };
         Onboarding: {
+            /** @description The person may open pull requests in igloos (spec §11.2), which the Dashboard's quick start then offers. */
+            pull_requests: boolean;
             /**
              * @description Whether the person has been through the welcome flow.
              * @enum {string}
@@ -10786,7 +11236,7 @@ export interface components {
             body: string;
         };
         /** @enum {string} */
-        SearchType: "igloo" | "project" | "repo" | "site" | "site_name" | "data_source" | "job" | "person" | "help" | "setting" | "setting_category" | "group" | "policy" | "role" | "template" | "change_request";
+        SearchType: "igloo" | "project" | "repo" | "site" | "site_name" | "data_source" | "job" | "person" | "help" | "setting" | "setting_category" | "group" | "policy" | "role" | "template" | "change_request" | "alert";
         SearchRef: {
             type: components["schemas"]["SearchType"];
             id: string;
@@ -11091,16 +11541,17 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off" | "settings.imported" | "settings.extensions" | "settings.not_saved" | "settings.failed" | "dotfiles.applied" | "dotfiles.failed" | "setup.step_ended" | "setup.done" | "setup.extensions";
+            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.pr_update" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off" | "settings.imported" | "settings.extensions" | "settings.not_saved" | "settings.failed" | "dotfiles.applied" | "dotfiles.failed" | "alert.raised" | "setup.step_ended" | "setup.done" | "setup.extensions";
             /** @description Who asked, for an action or a settings edit. */
             by?: string;
             /** @description The action that a done or failed event ends. */
             action?: string;
+            /** @description Why something failed, or what an alert noticed. */
             error?: string;
             repo?: string;
             /** @description The settings an edit changed. */
             keys?: string[];
-            /** @description What the reconcile loop put right. */
+            /** @description What the reconcile loop put right, or the name of the rule an alert came from. */
             what?: string;
             /** @description The owner's editor extensions that were installed. */
             installed?: string[];
@@ -11266,6 +11717,8 @@ export interface components {
             sitesDown: number;
             /** @description Emergency stops still running, then the freezes in force. */
             halts: components["schemas"]["LiveHalt"][];
+            /** @description The unresolved alerts the caller may see; null without alerts.read. */
+            alerts: components["schemas"]["AlertCounts"] | null;
         };
         LiveHalt: {
             /** @enum {string} */
@@ -11320,6 +11773,10 @@ export interface components {
         };
         /** @description One row of the console's igloos table. Usage is null while the container is not running. */
         LiveIgloo: {
+            /** @description Its unresolved alerts that the caller may see (spec §17). */
+            alerts: number;
+            /** @description The worst of them; empty for none. */
+            alertSeverity: string;
             /** Format: uuid */
             id: string;
             name: string;
@@ -11583,6 +12040,16 @@ export interface components {
             billing_group?: string;
             /** @description Cloned when the igloo first starts. Leave out for a blank workspace. */
             repos?: components["schemas"]["CloneRequest"][];
+            /**
+             * @description Make it a pull request igloo (spec §11.2): one that checks this
+             *     pull request out, counts against `igloos.max_pr_igloos` and goes
+             *     when the pull request closes. Leave `repos` out then. Size
+             *     settings left out are the smaller ones of the choices' `pr`.
+             *     403 `pr_not_allowed` without `source.pr_environments`, 404 for an
+             *     unknown pull request, 409 `pr_closed`, `pr_fork` or
+             *     `pr_igloo_limit`.
+             */
+            pr?: components["schemas"]["PullRequestRef"];
             /** @description Igloo setting key → chosen value, as for validate-settings. */
             settings: {
                 [key: string]: unknown;
@@ -12026,6 +12493,8 @@ export interface components {
                 running: number;
                 max_running: number;
             };
+            /** @description Absent when the person may not open pull requests in igloos. */
+            pr?: components["schemas"]["PullRequestChoices"];
             /**
              * @description The pooled cores quota with the least room up the group your
              *     igloos are billed to (spec §5.8), shown beside the sliders as
@@ -12333,6 +12802,83 @@ export interface components {
             checked: boolean;
             repos: components["schemas"]["UnsavedRepo"][];
         };
+        PullRequestRef: {
+            provider: components["schemas"]["SourceProvider"];
+            /** @description The full name of the repository the pull request is in. */
+            repo: string;
+            number: number;
+        };
+        PullRequest: {
+            number: number;
+            title: string;
+            author: string;
+            source_branch: string;
+            target_branch: string;
+            /** @description Its page at the provider. */
+            url: string;
+            draft: boolean;
+            /** @description The repository its branch is in when that is another one; those open in an igloo only when `forks` says so. */
+            fork?: string;
+            /**
+             * @description How its checks stand; absent when it has none, or the person cannot read them.
+             * @enum {string}
+             */
+            checks?: "passed" | "failed" | "running";
+        };
+        /** @description What opening a pull request in an igloo gives a person (spec §11.2). */
+        PullRequestChoices: {
+            /** @description Pull request igloos they have now. */
+            igloos: number;
+            max_igloos: number;
+            /** @description Pull requests from another repository may be opened too. */
+            forks: boolean;
+            /** @description How long after its pull request closed such an igloo is deleted. */
+            grace_hours: number;
+            /** @description The size settings such an igloo starts from, by key. */
+            size: {
+                [key: string]: number;
+            };
+        };
+        /** @description The pull request an igloo is for (spec §11.2). */
+        IglooPullRequest: {
+            provider: components["schemas"]["SourceProvider"];
+            repo: string;
+            number: number;
+            title: string;
+            url: string;
+            source_branch: string;
+            target_branch: string;
+            /** @description The repository its branch is in, when that is another one. */
+            fork?: string;
+            /**
+             * @description As Iglu last saw it.
+             * @enum {string}
+             */
+            state: "open" | "closed" | "merged";
+            /** @description The commit the igloo checked out last; empty before the first time. */
+            head_sha: string;
+            /** @description The pull request's newest commit that Iglu knows of. "Update to latest" has something to do when it is another one than `head_sha`. */
+            latest_sha: string;
+            /**
+             * Format: date-time
+             * @description When Iglu saw that it is no longer open.
+             */
+            closed_at?: string;
+            /**
+             * Format: date-time
+             * @description When the igloo is deleted because of that, unless it is kept or
+             *     `unpushed` is not `none`; in `GET /api/igloos` and one igloo's
+             *     page only. Absent for one that Iglu does not delete, as it is on
+             *     legal hold or quarantined.
+             */
+            deletes_at?: string;
+            /**
+             * @description Whether the igloo holds work that is on no remote, as it last
+             *     stopped; `unknown` while it runs, and when that could not be told.
+             * @enum {string}
+             */
+            unpushed: "none" | "some" | "unknown";
+        };
         UnsavedRepo: {
             /** @description The repository's folder under the work folder. */
             dir: string;
@@ -12341,6 +12887,8 @@ export interface components {
             changed: number;
             /** @description Commits ahead of the remote branch, or on no remote. */
             unpushed: number;
+            /** @description Commits on no remote that are on other branches, and stashed changes. */
+            elsewhere: number;
             /** @description The first 20 changed files, as git status names them. */
             files: string[];
         };
@@ -12564,6 +13112,8 @@ export interface components {
                 /** Format: date-time */
                 deletes_at: string;
             };
+            /** @description The pull request it is for; absent on a normal igloo. */
+            pr?: components["schemas"]["IglooPullRequest"];
             /**
              * Format: uuid
              * @description The project the igloo was made for, if any (spec §10.1).
@@ -12631,6 +13181,24 @@ export interface components {
              * @description When a running igloo is stopped unless used; in `GET /api/igloos` only.
              */
             idle_stop_at?: string;
+            /**
+             * @description An archived igloo's archive (spec §12.8), in `GET /api/igloos` and
+             *     one igloo's page only. Starting the igloo restores it.
+             */
+            archive?: {
+                /** Format: date-time */
+                archived_at: string;
+                /**
+                 * Format: int64
+                 * @description What it takes on the archive storage.
+                 */
+                size_bytes: number;
+                /**
+                 * Format: date-time
+                 * @description When it is deleted with the igloo; absent while it is kept.
+                 */
+                deletes_at?: string;
+            };
             /** @description How many of its jobs run or wait to; absent when none, and in `GET /api/igloos` and one igloo's page only. */
             jobs_running?: number;
             /**
@@ -12695,6 +13263,47 @@ export interface components {
             mock: boolean;
             /** @description True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31). */
             insecure_dev?: boolean;
+        };
+        StorageEncryption: {
+            /** @description Whether encrypted storage is required (`storage.require_encrypted`). */
+            required: boolean;
+            /** @description Whether every item was found encrypted in the last 7 days, but for those of kind `other`. */
+            encrypted: boolean;
+            /**
+             * Format: date-time
+             * @description When the last check ran; absent before the first.
+             */
+            checked_at?: string;
+            /** @description What keeps Iglu from starting while encryption is required, or would. */
+            problems: string[];
+            items: components["schemas"]["StorageEncryptionItem"][];
+            /** @description The nodes that did not answer the check just asked for. */
+            failed: components["schemas"]["StorageCheckFailure"][];
+        };
+        StorageCheckFailure: {
+            node: string;
+            reason: string;
+        };
+        StorageEncryptionItem: {
+            /**
+             * @description `other` is a folder that was checked and is none of Iglu's.
+             * @enum {string}
+             */
+            kind: "igloo_storage" | "backup_storage" | "archive_storage" | "drives" | "folder" | "database" | "other";
+            name: string;
+            /** @description The node of a storage, the path of a folder of Iglu's, or the host of the database. Empty when no node has the storage. */
+            where: string;
+            /**
+             * @description `stale` was encrypted when last checked, more than 7 days ago.
+             * @enum {string}
+             */
+            state: "encrypted" | "unencrypted" | "stale" | "unchecked";
+            cipher: string;
+            keys_loaded: boolean;
+            /** @description What the check looked at, or what is wrong. */
+            detail: string;
+            /** Format: date-time */
+            checked_at?: string;
         };
         ConfigBackups: {
             /** @description Where nightly backups go; empty when there are none. */
@@ -12837,7 +13446,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "branch_protection_profiles" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides" | "usage_rates")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "anomaly_rules" | "naming_rules" | "branch_protection_profiles" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides" | "usage_rates")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /** @description With `repo_templates`, add each uploaded starter's archive. */
@@ -15175,6 +15784,217 @@ export interface components {
             /** @description Each approver's decision, oldest first. */
             decisions?: components["schemas"]["DownloadDecision"][];
         };
+        /** @enum {string} */
+        AlertStatus: "open" | "acknowledged" | "resolved" | "false_positive";
+        /** @description Alerts that are open or acknowledged, by severity. */
+        AlertCounts: {
+            low: number;
+            medium: number;
+            high: number;
+            critical: number;
+        };
+        /** @description Something an anomaly rule noticed (spec §17.3). */
+        Alert: {
+            /** Format: uuid */
+            id: string;
+            /** @description The rule as it was called then; it may be gone. */
+            rule: {
+                id: string;
+                name: string;
+            };
+            severity: components["schemas"]["AlertSeverity"];
+            status: components["schemas"]["AlertStatus"];
+            /** Format: date-time */
+            status_at: string;
+            person?: components["schemas"]["PersonRef"];
+            igloo?: components["schemas"]["AlertIgloo"];
+            team?: components["schemas"]["NamedRef"];
+            /** @description What happened. It names no person. */
+            summary: string;
+            /** @description How often the rule fired about the same thing within its cooldown. */
+            count: number;
+            /** Format: date-time */
+            first_at: string;
+            /** Format: date-time */
+            last_at: string;
+            assignee?: components["schemas"]["PersonRef"];
+        };
+        AlertDetail: components["schemas"]["Alert"] & {
+            status_by?: components["schemas"]["PersonRef"];
+            /** @description What whoever closed it wrote. */
+            note: string;
+            evidence: components["schemas"]["AlertEvidence"];
+            /** @description What the rule did about it besides raising it. */
+            actions: components["schemas"]["AlertAction"][];
+        };
+        AlertAction: {
+            /** @enum {string} */
+            action: "notify_owner" | "stop" | "quarantine" | "freeze_user";
+            /**
+             * @description `waiting` until `due_at`, while the rule keeps firing.
+             * @enum {string}
+             */
+            status: "waiting" | "pending" | "done" | "failed" | "cancelled";
+            /** Format: date-time */
+            due_at?: string;
+            /** Format: date-time */
+            at?: string;
+            /** @description Why it failed or was cancelled. */
+            note?: string;
+        };
+        /** @description What the rule measured, over its window, and what was recorded behind it. */
+        AlertEvidence: {
+            /** @description What was measured, by its id; `gpu_idle` fires under the threshold. */
+            signal: string;
+            /** @description What was measured. */
+            label: string;
+            /** @enum {string} */
+            unit: "percent" | "gb" | "count" | "times" | "hours";
+            /** Format: double */
+            value: number;
+            /** Format: double */
+            threshold: number;
+            /**
+             * Format: double
+             * @description What is usual in an hour, for a rule that compares with it.
+             */
+            baseline?: number;
+            /** @description 0 for what is looked at now, such as how long a job runs. */
+            window_minutes: number;
+            /** @description The minutes each point of the series covers; 0 without a series. */
+            step_minutes: number;
+            series: components["schemas"]["AlertPoint"][];
+            /** @description At most ten. Hosts, sources and counts, never a command. */
+            lines: components["schemas"]["AlertLine"][];
+        };
+        AlertIgloo: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Absent when the igloo is gone. */
+            status?: string;
+        };
+        AlertPoint: {
+            /** Format: date-time */
+            at: string;
+            /** Format: double */
+            value: number;
+        };
+        AlertLine: {
+            /** Format: date-time */
+            at: string;
+            what: string;
+            /** Format: int64 */
+            count: number;
+            outcome: string;
+        };
+        /** @enum {string} */
+        AlertSeverity: "low" | "medium" | "high" | "critical";
+        /** @description A rule that raises alerts (spec §17.2), checked every minute. */
+        AnomalyRule: {
+            id: string;
+            signal: string;
+            name: string;
+            description: string;
+            condition: components["schemas"]["AnomalyCondition"];
+            /** @description How far back the rule looks each minute. */
+            window_minutes: number;
+            /**
+             * Format: double
+             * @description The rule fires over this, in its signal's unit; `gpu_idle` fires under it.
+             */
+            threshold: number;
+            severity: components["schemas"]["AlertSeverity"];
+            /** @description What it does. It always raises an alert, whether or not `alert` is listed. */
+            actions: ("alert" | "notify_owner" | "stop" | "quarantine" | "freeze_user")[];
+            /** @description For this long, more of the same is counted on the alert already raised. */
+            cooldown_minutes: number;
+            enabled: boolean;
+            /** @description Only people in these groups and those below them; empty is everyone. */
+            scope_groups: components["schemas"]["NamedRef"][];
+            /** @description Never people in these groups or those below them. */
+            exempt_groups: components["schemas"]["NamedRef"][];
+            /** @description It came with Iglu, so it can be turned off but not deleted. */
+            builtin: boolean;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AnomalyRuleDraft: {
+            name: string;
+            description?: string;
+            condition?: components["schemas"]["AnomalyCondition"];
+            /** @description How far back the rule looks each minute. */
+            window_minutes: number;
+            /**
+             * Format: double
+             * @description The rule fires over this, in its signal's unit; `gpu_idle` fires under it.
+             */
+            threshold: number;
+            severity: components["schemas"]["AlertSeverity"];
+            /** @description What it does. It always raises an alert, whether or not `alert` is listed. */
+            actions: ("alert" | "notify_owner" | "stop" | "quarantine" | "freeze_user")[];
+            /** @description For this long, more of the same is counted on the alert already raised. */
+            cooldown_minutes: number;
+            enabled: boolean;
+            /** @description Only people in these groups and those below them; empty is everyone. */
+            scope_groups?: string[];
+            /** @description Never people in these groups or those below them. */
+            exempt_groups?: string[];
+        };
+        /** @description What a rule asks beyond its threshold. Each signal takes only the fields it lists. */
+        AnomalyCondition: {
+            /** @description Only while nobody used the igloo in the window. */
+            no_interactive?: boolean;
+            /** @description Only while no job ran in it. */
+            no_job?: boolean;
+            /** @description Host names; one that begins with a dot covers every host below it too. */
+            hosts?: string[];
+            /**
+             * Format: double
+             * @description Also fires at this many times what is normal; 0 leaves it out.
+             */
+            baseline_factor?: number;
+            classifications?: ("public" | "internal" | "confidential" | "restricted")[];
+            /**
+             * Format: double
+             * @description Also fires when more of a site's answers are server errors; 0 leaves it out.
+             */
+            error_percent?: number;
+            /** @description How long the stop waits while the rule keeps firing. */
+            stop_after_minutes?: number;
+            /** @description Also fires at a sign-in from a country, or an address range, that is new for the person. */
+            new_place?: boolean;
+            /** @description Ids of DLP patterns of which one hit is enough. */
+            patterns?: string[];
+            /** @description Words to find in recorded commands, whatever the case and the spacing. */
+            keywords?: string[];
+            /** @description The first hour of the night, in the time zone Iglu shows times in. */
+            from_hour?: number;
+            /** @description The hour the night ends. */
+            to_hour?: number;
+        };
+        /** @description Something a rule can measure (spec §17.1). */
+        AnomalySignal: {
+            id: string;
+            label: string;
+            /** @enum {string} */
+            unit: "percent" | "gb" | "count" | "times" | "hours";
+            /** @description The condition's fields it takes; `hours` is `from_hour` and `to_hour`. */
+            fields: string[];
+            actions: string[];
+            /** @description 0 for one that looks at now, so its rules' window is not used. */
+            max_window_minutes: number;
+        };
+        /** @description A group a rule keeps raising false alarms about (spec §17.4). */
+        ExemptionSuggestion: {
+            rule: string;
+            group: components["schemas"]["NamedRef"];
+            /** @description How many of its alerts about the group's members were marked as false positives in the last 90 days. */
+            false_alarms: number;
+            /** @description All its alerts about them in that time. */
+            alerts: number;
+        };
         /** @description A named regular expression of the DLP library that download approval scans text with (spec §16.1). */
         DLPPattern: {
             id: string;
@@ -15866,7 +16686,7 @@ export interface components {
         /** @description Something that stops an erasure until someone deals with it. */
         ErasureBlocker: {
             /** @enum {string} */
-            code: "legal_hold" | "investigation" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
+            code: "legal_hold" | "investigation" | "open_alert" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
             /** @description The igloo, group or project it concerns. */
             name?: string;
             message: string;
@@ -16807,7 +17627,7 @@ export interface components {
         UsageCostCentre: string;
         /** @description Only igloos built from this template. */
         UsageTemplate: string;
-        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern" | "tutorial" | "group_quota" | "group_policies" | "role_assignment" | "usage_rates" | "budget" | "template_version" | "runtime_version" | "status_component";
+        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern" | "anomaly_rule" | "tutorial" | "group_quota" | "group_policies" | "role_assignment" | "usage_rates" | "budget" | "template_version" | "runtime_version" | "status_component";
         /**
          * @description The object's id. For an override it is the person's, for a setting its
          *     key, for a group's policies or quotas the group's, and for a template
@@ -17702,6 +18522,39 @@ export interface operations {
             502: components["responses"]["Error"];
         };
     };
+    listRepoPulls: {
+        parameters: {
+            query: {
+                provider: components["schemas"]["SourceProvider"];
+                /** @description The repository's full name, as listed. */
+                repo: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pull requests, newest first, at most 100. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The person may open pull requests in igloos (`source.pr_environments`). */
+                        may_open: boolean;
+                        /** @description Those from another repository may be opened too (`source.allow_fork_prs`). */
+                        forks: boolean;
+                        pulls: components["schemas"]["PullRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
     getRepoConfig: {
         parameters: {
             query: {
@@ -17786,9 +18639,11 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     listTutorials: {
@@ -19454,6 +20309,138 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    updateIglooPr: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Discard work in the repository that is not pushed. */
+                    anyway?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    keepIglooPr: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    gitHubWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Hub-Signature-256"?: string;
+                "X-GitHub-Event"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Taken. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    azureDevOpsWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Taken. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     validateSettings: {
@@ -22359,6 +23346,52 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    getStorageEncryption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The encryption status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageEncryption"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    checkStorageEncryption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The encryption status after the check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageEncryption"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     getConfigBackups: {
         parameters: {
             query?: never;
@@ -22793,6 +23826,32 @@ export interface operations {
         };
     };
     exportCodeQualityProfile: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportAnomalyRule: {
         parameters: {
             query?: {
                 format?: components["parameters"]["ExportFormat"];
@@ -25255,6 +26314,428 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listAlerts: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["AlertStatus"][];
+                severity?: components["schemas"]["AlertSeverity"][];
+                /** @description The id of an anomaly rule. */
+                rule?: string;
+                /** @description Alerts about this person. */
+                user?: string;
+                /** @description Alerts about this igloo. */
+                igloo?: string;
+                /** @description Alerts given to this person. */
+                assignee?: string;
+                /** @description Only alerts older than this one. */
+                before?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alerts found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        alerts: components["schemas"]["Alert"][];
+                        /**
+                         * Format: uuid
+                         * @description Absent on the last page.
+                         */
+                        next_before?: string;
+                        unresolved: components["schemas"]["AlertCounts"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alert. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAlertAssignees: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: components["schemas"]["PersonRef"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    acknowledgeAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alert as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDetail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    assignAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    user?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The alert as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDetail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    resolveAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description What it was and what was done. */
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The alert as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDetail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    markAlertFalsePositive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The alert as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDetail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listAnomalyRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rules: components["schemas"]["AnomalyRule"][];
+                        signals: components["schemas"]["AnomalySignal"][];
+                        suggestions: components["schemas"]["ExemptionSuggestion"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createAnomalyRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnomalyRuleDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes. */
+                    id: string;
+                    /** @description What the rule measures, by the id of a signal. It never changes. */
+                    signal: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The rule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnomalyRule"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getAnomalyRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnomalyRule"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeAnomalyRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnomalyRuleDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The rule after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnomalyRule"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteAnomalyRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listDLPPatterns: {
@@ -30862,6 +32343,64 @@ export interface operations {
                     };
                 };
             };
+            404: components["responses"]["Error"];
+        };
+    };
+    changeMockPull: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    provider: components["schemas"]["SourceProvider"];
+                    repo: string;
+                    number: number;
+                    /** @enum {string} */
+                    do: "push" | "close" | "merge" | "reopen";
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    ageMockIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    igloo: string;
+                    days: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };
     };

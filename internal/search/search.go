@@ -41,6 +41,7 @@ const (
 	Template        = "template"
 	ChangeRequest   = "change_request"
 	Job             = "job"
+	Alert           = "alert"
 )
 
 // static are the types the server writes itself, from what ships inside it.

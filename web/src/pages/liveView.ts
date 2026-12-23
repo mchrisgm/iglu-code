@@ -1,4 +1,5 @@
 import type { components } from '../api/schema'
+import { severityNames, severityTone, type Severity } from './alertView'
 import { changeTitle } from './changeView'
 import { stateOf } from './hostingView'
 import { bytesText, percentText, rateText } from './iglooPageView'
@@ -62,9 +63,10 @@ export type Filters = {
   hot: boolean // CPU above 80%
   idle: boolean // idle for more than two hours
   firm: boolean // hosts a site the whole firm can open
+  alerts: boolean // has unresolved alerts
 }
 
-export const noFilters: Filters = { q: '', status: '', group: '', owner: '', template: '', node: '', hot: false, idle: false, firm: false }
+export const noFilters: Filters = { q: '', status: '', group: '', owner: '', template: '', node: '', hot: false, idle: false, firm: false, alerts: false }
 
 const templateOf = (ig: LiveIgloo) => (ig.template ? `${ig.template} ${ig.version}` : '')
 
@@ -80,6 +82,7 @@ export function filterIgloos(igloos: LiveIgloo[], f: Filters): LiveIgloo[] {
       (!f.node || ig.node === f.node) &&
       (!f.hot || (ig.cpu ?? 0) > 0.8) &&
       (!f.idle || (ig.status === 'running' && ig.idle > 2 * 3600)) &&
+      (!f.alerts || ig.alerts > 0) &&
       (!f.firm || ig.sites.some((s) => s.exposure === 'firm')) &&
       (!q || [ig.name, ig.owner, ig.ip, templateOf(ig), ig.node, ...ig.apps, ...ig.sites.map((s) => s.name), ...ig.jobs.map((j) => j.name)].some((v) => v.toLowerCase().includes(q))),
   )
@@ -155,6 +158,13 @@ export function flags(ig: LiveIgloo): { label: string; tone: 'danger' | 'neutral
   return (Object.keys(tones) as (keyof typeof tones)[]).filter((k) => ig[k]).map((k) => ({ label: flagNames[k], tone: tones[k] }))
 }
 
+/** The badge of an igloo's unresolved alerts, toned by the worst of them (spec §19.5). */
+export function alertBadge(ig: LiveIgloo): { label: string; tone: 'danger' | 'info' | 'neutral'; title: string } | undefined {
+  if (!ig.alerts) return undefined
+  const worst = ig.alertSeverity as Severity
+  return { label: count(ig.alerts, 'alert'), tone: severityTone[worst], title: `${count(ig.alerts, 'unresolved alert')}, ${ig.alerts > 1 ? 'the worst ' : ''}${severityNames[worst].toLowerCase()}` }
+}
+
 /** The points of a sparkline in a width × height box, oldest on the left; empty under two samples. */
 export function sparkline(values: number[] | null | undefined, max: number, width: number, height: number): string {
   if (!values || values.length < 2 || max <= 0) return ''
@@ -217,6 +227,7 @@ const actionText: Record<string, (e: LiveEvent) => string> = {
   'ops.emergency_stop_restore': () => 'The networks an emergency stop cut were restored',
   'site.create': (e) => `The site ${e.name} was created`,
   'site.revoke': (e) => `The site ${e.name} was taken offline for good`,
+  'alert.raise': (e) => `${severityNames[(e.detail ?? 'low') as Severity]} alert: ${e.name}`,
   'site.expire': (e) => `The site ${e.name} expired`,
 }
 
@@ -236,6 +247,8 @@ export function eventLink(e: LiveEvent): string {
   switch (e.target) {
     case 'igloo':
       return `/igloos/${e.id}`
+    case 'alert':
+      return `/admin/alerts/${e.id}`
     case 'change_request':
       return `/admin/changes/${e.id}`
     case 'download':
@@ -262,7 +275,7 @@ const share = (v: number | null | undefined) => (v == null ? null : Math.round(v
 
 export const columns: Column[] = [
   { key: 'status', label: 'Status', width: '8rem', min: 8, csv: [['Status', (ig) => liveStatus(ig.status)]] },
-  { key: 'name', label: 'Name', width: 'minmax(16rem, 1.6fr)', min: 16, csv: [['Name', (ig) => ig.name], ...(['quarantined', 'legalHold', 'updateAvailable', 'templateBlocked', 'setupFailed', 'practice'] as const).map((k): CSVField => [flagNames[k], (ig) => (ig[k] ? 'yes' : 'no')])] },
+  { key: 'name', label: 'Name', width: 'minmax(16rem, 1.6fr)', min: 16, csv: [['Name', (ig) => ig.name], ['Alerts', (ig) => ig.alerts], ...(['quarantined', 'legalHold', 'updateAvailable', 'templateBlocked', 'setupFailed', 'practice'] as const).map((k): CSVField => [flagNames[k], (ig) => (ig[k] ? 'yes' : 'no')])] },
   { key: 'owner', label: 'Owner', width: 'minmax(9rem, 1fr)', min: 9, csv: [['Owner', (ig) => ig.owner], ['Primary group', primaryGroup], ['Groups', (ig) => ig.groups.map((g) => g.name).join('; ')]] },
   { key: 'kind', label: 'Kind', width: '6rem', min: 6, csv: [['Kind', (ig) => kindText(ig.kind)]] },
   { key: 'apps', label: 'Apps', width: 'minmax(7rem, 1fr)', min: 7, csv: [['Apps', (ig) => ig.apps.join('; ')]] },
@@ -328,7 +341,7 @@ export function parseViews(raw: string | null): View[] {
     const key = sortKeys.has(v.sort?.key) ? (v.sort.key as SortKey) : 'name'
     out.push({
       name: v.name.trim().slice(0, 60),
-      filters: { q: str(f.q), status: str(f.status), group: str(f.group), owner: str(f.owner), template: str(f.template), node: str(f.node), hot: f.hot === true, idle: f.idle === true, firm: f.firm === true },
+      filters: { q: str(f.q), status: str(f.status), group: str(f.group), owner: str(f.owner), template: str(f.template), node: str(f.node), hot: f.hot === true, idle: f.idle === true, firm: f.firm === true, alerts: f.alerts === true },
       sort: { key, descending: v.sort?.descending === true },
       hidden: Array.isArray(v.hidden) ? v.hidden.filter((k: unknown): k is SortKey => typeof k === 'string' && sortKeys.has(k) && !fixedColumns.includes(k as SortKey)) : [],
     })

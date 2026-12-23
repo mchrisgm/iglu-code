@@ -185,21 +185,15 @@ func (s *Service) between(ctx context.Context, actor, other string, passed func(
 //
 // It returns how many attempts of actor were stopped in the last day,
 // this one included, for the anomaly rule.
-func (s *Service) Stopped(ctx context.Context, stop *Stop, actor, other, purpose string) (int, error) {
+func (s *Service) Stopped(ctx context.Context, stop *Stop, actor, other, purpose string) error {
 	var b, a, o pgtype.UUID
 	_ = b.Scan(stop.BarrierID)
 	_ = a.Scan(actor) // an unparsable id is stored as null
 	_ = o.Scan(other)
-	q := store.New(s.pool)
-	if err := q.InsertBarrierEvent(ctx, store.InsertBarrierEventParams{BarrierID: b, ActorID: a, OtherID: o, Purpose: purpose}); err != nil {
-		return 0, fmt.Errorf("barriers: record stop: %w", err)
+	if err := store.New(s.pool).InsertBarrierEvent(ctx, store.InsertBarrierEventParams{BarrierID: b, ActorID: a, OtherID: o, Purpose: purpose}); err != nil {
+		return fmt.Errorf("barriers: record stop: %w", err)
 	}
-	n, err := q.CountBarrierEventsBy(ctx, store.CountBarrierEventsByParams{ActorID: a,
-		Since: pgtype.Timestamptz{Time: time.Now().Add(-24 * time.Hour), Valid: true}})
-	if err != nil {
-		return 0, fmt.Errorf("barriers: count stops: %w", err)
-	}
-	return int(n), nil
+	return nil
 }
 
 // Conflict is a person whom joining groups would put on both sides of a
@@ -252,10 +246,6 @@ func (s *Service) Conflicts(ctx context.Context, users []string, into ...string)
 	}
 	return out, nil
 }
-
-// AlertAfter is how many stopped attempts by one person in a day alert
-// compliance (spec §17: more than 3).
-const AlertAfter = 3
 
 // Event is an attempt a barrier stopped.
 type Event struct {

@@ -179,6 +179,8 @@ ids of their own that are not listed.
 | Admin Usage | `rates-add`, `rates-remove-confirm`, `rates-remove`, `rates-save`, `rates`, `usage-statement` |
 | Admins | `admins-last-action`, `admins-list` |
 | Ado Push | `ado-push-allow-button`, `ado-push-stop-button`, `ado-push-stop-confirm`, `profile-ado-push` |
+| Alert Rules | `alert-rule-actions`, `alert-rule-edit`, `alert-rule-facts`, `alert-rule-form`, `alert-rule-save`, `alert-rule-signal`, `alert-rule-suggestion`, `alert-rule-threshold`, `alert-rules-list`, `alert-rules-new` |
+| Alerts | `alert-ack`, `alert-actions`, `alert-assignee`, `alert-close`, `alert-evidence`, `alert-facts`, `alert-handle`, `alert-note`, `alert-quarantine`, `alert-resolve`, `alert-status`, `alerts-counts`, `alerts-filters`, `alerts-list`, `alerts-rules-tab`, `alerts-tabs` |
 | Approvals | `approvals` |
 | Ask For Data | `ask-data-folders`, `ask-data-igloos`, `ask-data-send` |
 | Assignments | `assignments-list`, `give-role` |
@@ -200,7 +202,7 @@ ids of their own that are not listed.
 | Command Line | `cli-sign-out`, `profile-command-line` |
 | Command Request | `privacy-ask-commands-send`, `privacy-ask-commands`, `privacy-commands` |
 | Config Transfer | `config-backups`, `config-export-categories`, `config-export`, `config-git-drift`, `config-git-propose`, `config-git`, `config-import-mappings`, `config-import-objects`, `config-import-propose`, `config-import-review`, `config-import` |
-| Dashboard | `access-starts`, `dashboard-pending`, `dashboard-project`, `igloo-cancel-wait`, `igloo-card-data`, `igloo-card-jobs`, `igloo-card-sites`, `igloo-card`, `igloo-cards`, `igloo-delete-confirm`, `igloo-delete-old`, `igloo-delete`, `igloo-details`, `igloo-downloads-link`, `igloo-edit`, `igloo-finish-after-jobs`, `igloo-finish-confirm`, `igloo-finish-jobs`, `igloo-finish-replace`, `igloo-finish`, `igloo-host-unavailable`, `igloo-idle-stop`, `igloo-more`, `igloo-move-confirm`, `igloo-move`, `igloo-moved`, `igloo-open-apps`, `igloo-open`, `igloo-patch`, `igloo-policies`, `igloo-practice`, `igloo-refresh-secrets`, `igloo-reset`, `igloo-restart-needed`, `igloo-restart`, `igloo-retry`, `igloo-save-points`, `igloo-start`, `igloo-stop`, `igloo-template-blocked`, `igloo-under-review`, `igloo-vulnerabilities`, `igloo-waiting`, `new-igloo`, `quick-start` |
+| Dashboard | `access-starts`, `dashboard-pending`, `dashboard-project`, `igloo-archive`, `igloo-cancel-wait`, `igloo-card-data`, `igloo-card-jobs`, `igloo-card-sites`, `igloo-card`, `igloo-cards`, `igloo-delete-confirm`, `igloo-delete-old`, `igloo-delete`, `igloo-details`, `igloo-downloads-link`, `igloo-edit`, `igloo-finish-after-jobs`, `igloo-finish-confirm`, `igloo-finish-jobs`, `igloo-finish-replace`, `igloo-finish`, `igloo-host-unavailable`, `igloo-idle-stop`, `igloo-more`, `igloo-move-confirm`, `igloo-move`, `igloo-moved`, `igloo-open-apps`, `igloo-open`, `igloo-patch`, `igloo-policies`, `igloo-practice`, `igloo-refresh-secrets`, `igloo-reset`, `igloo-restart-needed`, `igloo-restart`, `igloo-retry`, `igloo-save-points`, `igloo-start`, `igloo-stop`, `igloo-template-blocked`, `igloo-under-review`, `igloo-vulnerabilities`, `igloo-waiting`, `new-igloo`, `quick-start-pr`, `quick-start` |
 | Data Access Report | `data-report-csv`, `data-report-filters`, `data-report-rows` |
 | Data Credentials | `data-credentials-confirm-delete`, `data-credentials-delete`, `data-credentials-list`, `data-credentials-password`, `data-credentials-remember`, `data-credentials-save`, `data-credentials-set`, `data-credentials-username`, `profile-data-credentials` |
 | Data Sources | `data-source-access`, `data-source-add-owner`, `data-source-auth-modes`, `data-source-edit`, `data-source-facts`, `data-source-form`, `data-source-grant-save`, `data-source-grant`, `data-source-save`, `data-source-test`, `data-source-type`, `data-sources-filters`, `data-sources-list`, `data-sources-new`, `data-sources-report` |
@@ -212,6 +214,7 @@ ids of their own that are not listed.
 | Drawer Stats | `live-drawer-charts`, `live-drawer-ports`, `live-drawer-processes` |
 | Editor Settings | `editor-settings-clear`, `editor-settings-confirm-clear`, `editor-settings-download`, `editor-settings-locked`, `editor-settings-use`, `editor-settings-version`, `profile-editor-settings` |
 | Egress Sets | `egress-set-domain-list`, `egress-set-domains`, `egress-set-edit`, `egress-set-form`, `egress-set-owner`, `egress-set-save`, `egress-sets-list`, `egress-sets-new` |
+| Encryption | `encryption-check`, `encryption-items`, `encryption-status` |
 | File Viewer | `ops-file-viewer` |
 | First Day | `first-day-preview` |
 | Give Role | `assignment-eligible`, `assignment-group`, `assignment-person`, `assignment-role`, `assignment-save`, `assignment-scope-groups`, `assignment-scope-warning`, `assignment-scope` |
@@ -225,14 +228,14 @@ ids of their own that are not listed.
 | History | `export-yaml`, `history-compare`, `history-diff`, `history-rollback-confirm`, `history-rollback`, `history-versions`, `object-budget`, `object-history`, `object-quotas`, `object-tabs` |
 | Hosting | `host-audience`, `host-dialog`, `host-name`, `host-save`, `host-summary`, `hosting-detected`, `hosting-folder`, `hosting-sites`, `hosting-suggested`, `igloo-hosting` |
 | Igloo Data | `igloo-data-ask`, `igloo-data-attach`, `igloo-data-pending`, `igloo-data-restart`, `igloo-data-snippet`, `igloo-data-test`, `igloo-data` |
-| Igloo Page | `igloo-charts`, `igloo-clean-up`, `igloo-crossing`, `igloo-disk-usage`, `igloo-downloads-tab`, `igloo-event-output`, `igloo-export-settings`, `igloo-host-unavailable`, `igloo-hosting-tab`, `igloo-jobs-tab`, `igloo-now`, `igloo-page`, `igloo-practice`, `igloo-recorded`, `igloo-tabs`, `igloo-timeframe`, `igloo-timeline`, `igloo-under-review` |
+| Igloo Page | `igloo-archive`, `igloo-charts`, `igloo-clean-up`, `igloo-crossing`, `igloo-disk-usage`, `igloo-downloads-tab`, `igloo-event-output`, `igloo-export-settings`, `igloo-host-unavailable`, `igloo-hosting-tab`, `igloo-jobs-tab`, `igloo-now`, `igloo-page`, `igloo-practice`, `igloo-recorded`, `igloo-tabs`, `igloo-timeframe`, `igloo-timeline`, `igloo-under-review` |
 | Insecure Bar | `insecure-bar` |
 | Job Editor | `job-command`, `job-editor`, `job-name`, `job-next-runs`, `job-notebook-picker`, `job-notebook`, `job-save`, `job-schedule` |
 | Jobs | `igloo-jobs`, `job-cancel-confirm`, `job-cancel`, `job-delete-confirm`, `job-delete`, `job-edit`, `job-log`, `job-new`, `job-outputs`, `job-page`, `job-row`, `job-run-open`, `job-run-row`, `job-run`, `job-switch`, `jobs-suggested`, `my-jobs` |
 | Languages | `igloo-change-languages`, `igloo-check-pins`, `igloo-languages`, `igloo-upgrade-confirm` |
 | Learn | `learn-tutorials`, `learn-workspace` |
 | Learning Report | `learning-report-csv`, `learning-report`, `learning-tutorials` |
-| Live | `live-columns`, `live-connection`, `live-events`, `live-export`, `live-filters`, `live-halts`, `live-header`, `live-igloos`, `live-views`, `live-workers` |
+| Live | `live-alerts`, `live-columns`, `live-connection`, `live-events`, `live-export`, `live-filters`, `live-halts`, `live-header`, `live-igloos`, `live-views`, `live-workers` |
 | Live Drawer | `live-actions`, `live-drawer`, `live-legal-hold`, `live-quarantine`, `live-support-access` |
 | Live Drawer Parts | `live-close-tunnel`, `live-drawer-data`, `live-drawer-sessions`, `live-drawer-sites`, `live-revoke-site` |
 | Live Logs | `live-logs-controls`, `live-logs` |
@@ -242,7 +245,7 @@ ids of their own that are not listed.
 | My Crossings | `profile-crossing-ask`, `profile-crossing-send`, `profile-crossings` |
 | My Data | `my-data-download`, `my-data-holds`, `my-data-locations`, `my-data-monitoring`, `my-data-notice`, `my-data-retention` |
 | My Secrets | `my-secrets-change`, `my-secrets-confirm-delete`, `my-secrets-delete`, `my-secrets-delivery`, `my-secrets-expires`, `my-secrets-list`, `my-secrets-locked`, `my-secrets-name`, `my-secrets-new`, `my-secrets-save`, `my-secrets-scope`, `my-secrets-value`, `profile-my-secrets` |
-| New Igloo | `edit-igloo-restart`, `edit-igloo-save`, `new-igloo-ai`, `new-igloo-billing`, `new-igloo-budget`, `new-igloo-capacity`, `new-igloo-cost`, `new-igloo-create`, `new-igloo-data`, `new-igloo-discard`, `new-igloo-languages`, `new-igloo-name`, `new-igloo-preset-save`, `new-igloo-presets`, `new-igloo-progress`, `new-igloo-recorded`, `new-igloo-repo`, `new-igloo-repos`, `new-igloo-reset`, `new-igloo-save-preset`, `new-igloo-start`, `new-igloo-summary`, `new-igloo-team`, `new-igloo-template-scan`, `new-igloo-templates` |
+| New Igloo | `edit-igloo-restart`, `edit-igloo-save`, `new-igloo-ai`, `new-igloo-billing`, `new-igloo-budget`, `new-igloo-capacity`, `new-igloo-cost`, `new-igloo-create`, `new-igloo-data`, `new-igloo-discard`, `new-igloo-languages`, `new-igloo-name`, `new-igloo-pr`, `new-igloo-preset-save`, `new-igloo-presets`, `new-igloo-progress`, `new-igloo-recorded`, `new-igloo-repo`, `new-igloo-repos`, `new-igloo-reset`, `new-igloo-save-preset`, `new-igloo-start`, `new-igloo-summary`, `new-igloo-team`, `new-igloo-template-scan`, `new-igloo-templates` |
 | Notifications | `mark-all-read-button`, `notification-kinds`, `notifications-list` |
 | Nudge | `profile-learning`, `profile-nudges` |
 | Onboarding | `getting-started-dismiss`, `getting-started-finish-work`, `getting-started-new-igloo`, `getting-started-open-igloo`, `getting-started`, `help-button`, `help-learn`, `help-panel`, `help-section`, `help-support`, `help-welcome`, `recommended`, `required-training`, `welcome-persona`, `welcome-skip`, `welcome-tour`, `welcome`, `whats-new-dismiss`, `whats-new` |
@@ -258,10 +261,11 @@ ids of their own that are not listed.
 | Profile | `activate-role-confirm`, `confirm-unlink-button`, `profile-account`, `profile-accounts`, `profile-eligible-roles`, `profile-export-button`, `profile-export`, `profile-import-igloo`, `profile-my-data-link`, `profile-my-data`, `profile-permissions`, `profile-sessions`, `refresh-groups-button`, `sign-out-others-button` |
 | Project Fields | `new-igloo-project-create`, `new-igloo-project`, `project-default-branch`, `project-existing-repos`, `project-name-preview`, `project-new-repo` |
 | Projects | `project-activity`, `project-add-member`, `project-add-repo`, `project-archive`, `project-change-owner`, `project-create-repo-save`, `project-create-repo`, `project-create`, `project-crossing`, `project-edit-save`, `project-edit`, `project-export`, `project-form`, `project-igloos`, `project-list`, `project-members`, `project-new-igloo`, `project-new`, `project-repos`, `project-retry`, `project-setup`, `project-start-from` |
+| Pull Request | `igloo-pr-delete`, `igloo-pr-discard`, `igloo-pr-keep`, `igloo-pr-kept`, `igloo-pr-notice`, `igloo-pr-update`, `igloo-pr` |
 | Quarantine | `ops-forensic-export`, `ops-quarantine-person`, `ops-quarantine-retry`, `ops-quarantine-stop`, `ops-quarantined-row`, `ops-quarantined`, `ops-release`, `ops-remove-hold`, `ops-view-files` |
 | Repo Catalog | `branch-protection-identity`, `naming-rule-preview`, `repo-template-upload` |
 | Repo File | `new-igloo-repo-file` |
-| Repos Page | `repos-list`, `repos-providers`, `repos-refresh`, `repos-search` |
+| Repos Page | `repo-pull-list`, `repo-pull-open`, `repo-pulls`, `repos-list`, `repos-providers`, `repos-refresh`, `repos-search` |
 | Reviews | `review-item-cost`, `review-item-gives`, `review-item-training`, `review-item`, `review-remove-confirm`, `reviews-bulk`, `reviews-filters`, `reviews-progress` |
 | Role Editor | `role-checklist`, `role-gives`, `role-graph`, `role-impact`, `role-name`, `role-parents`, `role-save` |
 | Roles | `new-role`, `role-delete`, `role-edit`, `role-facts`, `role-map-banner`, `role-permissions`, `roles-list`, `roles-tabs` |

@@ -37,8 +37,8 @@ var specPolicyFields = strings.Fields(`
 	secrets.secret_names secrets.personal secrets.max_personal`)
 
 // specDefaults are the policy fields whose default the spec names, which may
-// then grant something.
-var specDefaults = map[string]bool{"collab.max_minutes": true, "runtimes.auto_patch": true, "learning.practice_igloos": true, "learning.nudges": true, "learning.samples": true, "features.download_approval": true}
+// then grant something. defaults.pr_size only makes a suggestion smaller (§11.2).
+var specDefaults = map[string]bool{"defaults.pr_size": true, "collab.max_minutes": true, "runtimes.auto_patch": true, "learning.practice_igloos": true, "learning.nudges": true, "learning.samples": true, "features.download_approval": true}
 
 func TestTheSpecsPlainPolicyFieldsAreDeclared(t *testing.T) {
 	for _, key := range specPolicyFields {
@@ -296,6 +296,9 @@ func TestDefaultsBlockCoversTheDialogsFields(t *testing.T) {
 	d, ok := Lookup("defaults.dialog")
 	if !ok || d.Type != TypeObject || d.Merge != MergeFieldwise {
 		t.Fatalf("defaults.dialog = %+v", d)
+	}
+	if size, _ := Lookup("defaults.pr_size"); len(size.Fields) != 3 || size.Fields[0].Merge != MergePreference {
+		t.Errorf("defaults.pr_size = %+v, want the three parts of a size", size)
 	}
 	var want []string
 	for _, f := range All() {

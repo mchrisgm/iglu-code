@@ -6,8 +6,9 @@ import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, 
 import { IglooData } from './IglooData'
 import { CloneRepo } from './CloneRepo'
 import { bytesText, canClone, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
-import { badgeOf, editorPageAction, hostDown, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
+import { archiveText, badgeOf, busy, editorPageAction, hostDown, lifetimeOver, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
+import { PRBadge, PRNotice } from './PullRequest'
 import { useLoad } from './useLoad'
 import { useOwnLive } from './useOwnLive'
 import { HostingTab } from './Hosting'
@@ -71,10 +72,10 @@ function IglooDetails({ id }: { id: string }) {
       </main>
     )
   }
-  return <IglooOverview igloo={loaded.data} />
+  return <IglooOverview igloo={loaded.data} onChanged={loaded.refresh} />
 }
 
-function IglooOverview({ igloo }: { igloo: Igloo }) {
+function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => void }) {
   const me = useOutletContext<Me | undefined>()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab')
@@ -88,7 +89,18 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
   const done = () => setDeep(undefined)
   const live = useOwnLive(igloo.id)
   const status = (live.igloo?.status as Igloo['status'] | undefined) ?? igloo.status
+  // Stopping, or an update that ended, changes what Iglu knows of its pull request.
+  useEffect(() => {
+    if (igloo.pr && status !== igloo.status) onChanged()
+  }, [status])
+  // An update can be over between two live figures, which then never show it.
+  useEffect(() => {
+    if (!igloo.pr || !busy(igloo.status)) return
+    const timer = setTimeout(onChanged, 2000)
+    return () => clearTimeout(timer)
+  }, [igloo])
   const size = sizeText(igloo.settings)
+  const over = lifetimeOver(igloo.created_at, igloo.settings, new Date())
   const jobs = useWatched<IglooJobs>(`/api/igloos/${igloo.id}/jobs`, (d) => watchJobs(d.jobs))
   // Off in the person's policies hides jobs (spec §23.2), but not those saved before. An admin who may only look gets 404.
   const noJobs = jobs.error?.status === 404 || (jobs.data?.limits.jobs === 'off' && jobs.data.jobs.length === 0)
@@ -101,6 +113,7 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
       <div className="igloo-page__head">
         <h1>{igloo.name}</h1>
         <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
+        {igloo.pr && <PRBadge pr={igloo.pr} />}
         {igloo.practice && <StatusBadge tone="info">Practice</StatusBadge>}
         {igloo.crossing && (
           <span data-tour="igloo-crossing" title={`${igloo.crossing.barrier.name}: ${igloo.crossing.reason}`}>
@@ -118,6 +131,12 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
       {igloo.practice && (
         <p className="notice" data-tour="igloo-practice">
           {practiceText(igloo.practice.deletes_at, new Date())}
+        </p>
+      )}
+      <PRNotice igloo={igloo} status={status} owner={me?.id === igloo.owner_id} onChanged={onChanged} />
+      {igloo.archive && status === 'archived' && (
+        <p className="notice" data-tour="igloo-archive">
+          {archiveText(igloo.archive, over)} {me?.id === igloo.owner_id && !over && <Link to="/">Resume it on the Dashboard</Link>}
         </p>
       )}
       {igloo.host_unavailable && (
@@ -242,6 +261,7 @@ function UsageCharts({ id, timeframe }: { id: string; timeframe: Timeframe }) {
     )
   }
   if (data.points.length === 0) {
+    if (data.storageOnly) return <EmptyState title="In the archive">This igloo uses no CPU, memory or network, and no disk but its archive.</EmptyState>
     return <EmptyState title="Nothing recorded yet">Charts appear once the igloo has been running for a minute or two.</EmptyState>
   }
   const times = data.points.map((p) => p.time)

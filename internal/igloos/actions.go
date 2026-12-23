@@ -1,6 +1,7 @@
 package igloos
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -90,9 +91,18 @@ type action struct {
 	already []string
 	// check, if set, may refuse the action before anything changes.
 	check func(ctx context.Context, ig Igloo) error
+	// still, if set, may refuse it once the igloo's row is locked, for what
+	// changed since check. It must not take long.
+	still func(ctx context.Context, q *store.Queries, ig Igloo) error
 	// details join the audit record.
 	details map[string]any
-	work    func(ctx context.Context, ig Igloo, was string) error
+	// work is done in the background; nil leaves the igloo to the
+	// provisioner, which builds it again from its archive.
+	work func(ctx context.Context, ig Igloo, was string) error
+	// limit is how long the work may take, instead of StuckAfter.
+	limit time.Duration
+	// unattended: nobody asked for it, so a failure is told to the admins.
+	unattended bool
 	// ended, if set, receives the work's outcome once the igloo has moved
 	// on; started says whether act began the work at all.
 	ended   chan error
@@ -115,8 +125,14 @@ func intact(status string, err error) error {
 }
 
 // Start starts a stopped or saved igloo's container and waits for its agent (spec
-// §12.6). by says who asked, for the audit record.
+// §12.6), or has an archived one restored (§12.8). by says who asked, for the
+// audit record.
 func (s *Service) Start(ctx context.Context, id string, by audit.Event) (Igloo, error) {
+	if ig, err := s.Get(ctx, id); err != nil {
+		return ig, err
+	} else if ig.Status == "archived" {
+		return s.act(ctx, id, by, s.restoring())
+	}
 	return s.act(ctx, id, by, &action{
 		name: "start", from: []string{"stopped", "saved"}, to: "starting", detail: "Starting the container", done: "running",
 		already: []string{"starting", "running"}, check: s.startable,
@@ -161,6 +177,9 @@ func (s *Service) retryable(ctx context.Context, ig Igloo) error {
 }
 
 func (s *Service) startWork(ctx context.Context, ig Igloo) error {
+	if err := s.noteWork(ctx, ig.ID, WorkUnknown); err != nil {
+		return err
+	}
 	if err := s.resize(ctx, ig); err != nil {
 		return err
 	}
@@ -265,9 +284,13 @@ func diskMB(entry string) (int64, bool) {
 	return 0, false
 }
 
-// stopWork saves the editor settings of an igloo that is up and stops it.
+// stopWork saves the editor settings of an igloo that is up and stops it. A
+// pull request igloo's unpushed work is noted, as nobody can ask after this.
 func (s *Service) stopWork(ctx context.Context, ig Igloo) error {
 	s.saveSettings(ctx, ig)
+	if err := s.noteWork(ctx, ig.ID, s.workIn(ctx, ig)); err != nil {
+		return err
+	}
 	return s.shutDown(ctx, ig)
 }
 
@@ -315,7 +338,8 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	}
 	// Starting or resuming takes from the team's pools and the cluster, and
 	// so does a restore that starts an igloo that was not running.
-	starts := a.done == "running" || a.done == "starting" && was != "running"
+	restores := a.to == "queued" // from its archive: a build in all but name
+	starts := restores || a.done == "running" || a.done == "starting" && was != "running"
 	// A failed node's recovery brings back what was running; it is not a new
 	// start. Practice igloos never count (§29.3).
 	most := int64(-1)
@@ -339,16 +363,24 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 		} else if err != nil {
 			return err
 		}
+		if a.still != nil {
+			if err := a.still(ctx, q, ig); err != nil {
+				return err
+			}
+		}
 		if starts {
 			if most >= 0 {
 				if err := ownerRoom(ctx, q, ig, most); err != nil {
 					return err
 				}
 			}
-			size := needOf(ig.SettingsJson, ig.GpuJson, false)
+			size := needOf(ig.SettingsJson, ig.GpuJson, restores)
 			size.practice = ig.Practice
 			if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 				return err
+			}
+			if restores {
+				size.current, size.archive, size.holder = "", archiveOn(ig.ArchiveRef), ig.ArchiveNode.String
 			}
 			wt, at, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, size)
 			if err != nil {
@@ -376,10 +408,10 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 			if a.name == "recover" { // its check chose the node, away from the failed one
 				at = placement{}
 			}
-			if err := placed(ctx, q, ig.ID, at, false); err != nil {
+			if err := placed(ctx, q, ig.ID, at, restores); err != nil {
 				return err
 			}
-			if at.node != "" && at.node != ig.Node && ig.Vmid.Valid {
+			if !restores && at.node != "" && at.node != ig.Node && ig.Vmid.Valid {
 				a.work = s.movingFirst(at.node, a.work)
 			}
 		}
@@ -415,6 +447,12 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 		return Igloo{}, err
 	}
 	if waited {
+		return ig, nil
+	}
+	if a.work == nil {
+		if s.Queued != nil {
+			s.Queued()
+		}
 		return ig, nil
 	}
 	s.actions.Add(1)
@@ -465,12 +503,12 @@ func ownerRoom(ctx context.Context, q *store.Queries, ig Igloo, most int64) erro
 }
 
 // finish does an action's work and moves the igloo on. A harmless failure
-// leaves the igloo usable; any other puts it in error.
+// leaves the igloo usable; any other puts it in error, or leaves it archived.
 // It outlives the request (ctx is detached from it); a crash part way leaves
 // the igloo in its transitional status for recovery (StuckAfter) to find.
 func (s *Service) finish(ctx context.Context, ig Igloo, was string, a *action) {
 	defer s.actions.Done()
-	ctx, cancel := context.WithTimeout(ctx, StuckAfter)
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(a.limit, StuckAfter))
 	defer cancel()
 	began := time.Now()
 	err := a.work(ctx, ig, was)
@@ -498,24 +536,37 @@ func (s *Service) finish(ctx context.Context, ig Igloo, was string, a *action) {
 	reason := err.Error()
 	slog.Error("an igloo action failed", "event", "igloo.action_failed", "igloo_id", ig.ID.String(), "action", a.name, "error", reason)
 	var h harmless
-	var n int64
+	var now string // the status it ends in, empty when it moved on by itself
 	var dbErr error
 	if errors.As(err, &h) {
-		n, dbErr = q.MoveIglooStatus(ctx, store.MoveIglooStatusParams{ID: ig.ID, Status: h.status, ExpectedStatus: a.to})
+		var n int64
+		if n, dbErr = q.MoveIglooStatus(ctx, store.MoveIglooStatusParams{ID: ig.ID, Status: h.status, ExpectedStatus: a.to}); n > 0 {
+			now = h.status
+		}
 	} else {
-		n, dbErr = q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: ig.ID, Error: reason, ExpectedStatus: a.to})
+		now, dbErr = markError(ctx, q, ig.ID, reason, a.to)
 	}
-	if dbErr == nil && n > 0 {
+	if dbErr == nil && now != "" {
 		dbErr = event(ctx, q, ig.ID, "action.failed", map[string]any{"action": a.name, "error": reason})
-		if h.status == "" {
-			s.broke(ctx, ig.ID, reason)
+		if a.unattended {
+			s.archiveFailed(ctx, ig, reason)
 		} else {
-			s.unharmed(ctx, ig.ID, h.status, reason)
+			s.failed(ctx, ig.ID, now, reason)
 		}
 	}
 	if dbErr != nil {
 		slog.Error("the failed action was not recorded; recovery will catch it", "event", "igloo.action_record_failed", "igloo_id", ig.ID.String(), "error", dbErr.Error())
 	}
+}
+
+// markError puts an igloo in error, or back where it is unharmed (see
+// MarkIglooError), and says which: empty when its status had moved on.
+func markError(ctx context.Context, q *store.Queries, id pgtype.UUID, reason, was string) (string, error) {
+	now, err := q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: id, Error: reason, ExpectedStatus: was})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return now, err
 }
 
 func event(ctx context.Context, q *store.Queries, id pgtype.UUID, kind string, data map[string]any) error {

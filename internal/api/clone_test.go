@@ -20,6 +20,11 @@ func (oneRepo) Repo(_ context.Context, _, provider, fullName string) (source.Rep
 	return source.Repo{Provider: provider, Name: "app", FullName: fullName, CloneURL: "https://github.com/firm/app.git"}, nil
 }
 
+func (r oneRepo) Pull(ctx context.Context, user, provider, fullName string, number int) (source.Repo, source.PullRequest, error) {
+	repo, err := r.Repo(ctx, user, provider, fullName)
+	return repo, source.PullRequest{Number: number, State: source.Open}, err
+}
+
 func (oneRepo) Authorization(context.Context, string, string) (string, error) { return "Basic x", nil }
 
 func (oneRepo) GitToken(context.Context, string, source.Repo, bool) (source.GitToken, error) {

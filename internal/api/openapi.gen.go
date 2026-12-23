@@ -312,6 +312,237 @@ func (e AdminWarningCode) Valid() bool {
 	}
 }
 
+// Defines values for AlertActionAction.
+const (
+	AlertActionActionFreezeUser  AlertActionAction = "freeze_user"
+	AlertActionActionNotifyOwner AlertActionAction = "notify_owner"
+	AlertActionActionQuarantine  AlertActionAction = "quarantine"
+	AlertActionActionStop        AlertActionAction = "stop"
+)
+
+// Valid indicates whether the value is a known member of the AlertActionAction enum.
+func (e AlertActionAction) Valid() bool {
+	switch e {
+	case AlertActionActionFreezeUser:
+		return true
+	case AlertActionActionNotifyOwner:
+		return true
+	case AlertActionActionQuarantine:
+		return true
+	case AlertActionActionStop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AlertActionStatus.
+const (
+	AlertActionStatusCancelled AlertActionStatus = "cancelled"
+	AlertActionStatusDone      AlertActionStatus = "done"
+	AlertActionStatusFailed    AlertActionStatus = "failed"
+	AlertActionStatusPending   AlertActionStatus = "pending"
+	AlertActionStatusWaiting   AlertActionStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the AlertActionStatus enum.
+func (e AlertActionStatus) Valid() bool {
+	switch e {
+	case AlertActionStatusCancelled:
+		return true
+	case AlertActionStatusDone:
+		return true
+	case AlertActionStatusFailed:
+		return true
+	case AlertActionStatusPending:
+		return true
+	case AlertActionStatusWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AlertEvidenceUnit.
+const (
+	AlertEvidenceUnitCount   AlertEvidenceUnit = "count"
+	AlertEvidenceUnitGb      AlertEvidenceUnit = "gb"
+	AlertEvidenceUnitHours   AlertEvidenceUnit = "hours"
+	AlertEvidenceUnitPercent AlertEvidenceUnit = "percent"
+	AlertEvidenceUnitTimes   AlertEvidenceUnit = "times"
+)
+
+// Valid indicates whether the value is a known member of the AlertEvidenceUnit enum.
+func (e AlertEvidenceUnit) Valid() bool {
+	switch e {
+	case AlertEvidenceUnitCount:
+		return true
+	case AlertEvidenceUnitGb:
+		return true
+	case AlertEvidenceUnitHours:
+		return true
+	case AlertEvidenceUnitPercent:
+		return true
+	case AlertEvidenceUnitTimes:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AlertSeverity.
+const (
+	AlertSeverityCritical AlertSeverity = "critical"
+	AlertSeverityHigh     AlertSeverity = "high"
+	AlertSeverityLow      AlertSeverity = "low"
+	AlertSeverityMedium   AlertSeverity = "medium"
+)
+
+// Valid indicates whether the value is a known member of the AlertSeverity enum.
+func (e AlertSeverity) Valid() bool {
+	switch e {
+	case AlertSeverityCritical:
+		return true
+	case AlertSeverityHigh:
+		return true
+	case AlertSeverityLow:
+		return true
+	case AlertSeverityMedium:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AlertStatus.
+const (
+	AlertStatusAcknowledged  AlertStatus = "acknowledged"
+	AlertStatusFalsePositive AlertStatus = "false_positive"
+	AlertStatusOpen          AlertStatus = "open"
+	AlertStatusResolved      AlertStatus = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the AlertStatus enum.
+func (e AlertStatus) Valid() bool {
+	switch e {
+	case AlertStatusAcknowledged:
+		return true
+	case AlertStatusFalsePositive:
+		return true
+	case AlertStatusOpen:
+		return true
+	case AlertStatusResolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AnomalyConditionClassifications.
+const (
+	AnomalyConditionClassificationsConfidential AnomalyConditionClassifications = "confidential"
+	AnomalyConditionClassificationsInternal     AnomalyConditionClassifications = "internal"
+	AnomalyConditionClassificationsPublic       AnomalyConditionClassifications = "public"
+	AnomalyConditionClassificationsRestricted   AnomalyConditionClassifications = "restricted"
+)
+
+// Valid indicates whether the value is a known member of the AnomalyConditionClassifications enum.
+func (e AnomalyConditionClassifications) Valid() bool {
+	switch e {
+	case AnomalyConditionClassificationsConfidential:
+		return true
+	case AnomalyConditionClassificationsInternal:
+		return true
+	case AnomalyConditionClassificationsPublic:
+		return true
+	case AnomalyConditionClassificationsRestricted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AnomalyRuleActions.
+const (
+	AnomalyRuleActionsAlert       AnomalyRuleActions = "alert"
+	AnomalyRuleActionsFreezeUser  AnomalyRuleActions = "freeze_user"
+	AnomalyRuleActionsNotifyOwner AnomalyRuleActions = "notify_owner"
+	AnomalyRuleActionsQuarantine  AnomalyRuleActions = "quarantine"
+	AnomalyRuleActionsStop        AnomalyRuleActions = "stop"
+)
+
+// Valid indicates whether the value is a known member of the AnomalyRuleActions enum.
+func (e AnomalyRuleActions) Valid() bool {
+	switch e {
+	case AnomalyRuleActionsAlert:
+		return true
+	case AnomalyRuleActionsFreezeUser:
+		return true
+	case AnomalyRuleActionsNotifyOwner:
+		return true
+	case AnomalyRuleActionsQuarantine:
+		return true
+	case AnomalyRuleActionsStop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AnomalyRuleDraftActions.
+const (
+	AnomalyRuleDraftActionsAlert       AnomalyRuleDraftActions = "alert"
+	AnomalyRuleDraftActionsFreezeUser  AnomalyRuleDraftActions = "freeze_user"
+	AnomalyRuleDraftActionsNotifyOwner AnomalyRuleDraftActions = "notify_owner"
+	AnomalyRuleDraftActionsQuarantine  AnomalyRuleDraftActions = "quarantine"
+	AnomalyRuleDraftActionsStop        AnomalyRuleDraftActions = "stop"
+)
+
+// Valid indicates whether the value is a known member of the AnomalyRuleDraftActions enum.
+func (e AnomalyRuleDraftActions) Valid() bool {
+	switch e {
+	case AnomalyRuleDraftActionsAlert:
+		return true
+	case AnomalyRuleDraftActionsFreezeUser:
+		return true
+	case AnomalyRuleDraftActionsNotifyOwner:
+		return true
+	case AnomalyRuleDraftActionsQuarantine:
+		return true
+	case AnomalyRuleDraftActionsStop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AnomalySignalUnit.
+const (
+	AnomalySignalUnitCount   AnomalySignalUnit = "count"
+	AnomalySignalUnitGb      AnomalySignalUnit = "gb"
+	AnomalySignalUnitHours   AnomalySignalUnit = "hours"
+	AnomalySignalUnitPercent AnomalySignalUnit = "percent"
+	AnomalySignalUnitTimes   AnomalySignalUnit = "times"
+)
+
+// Valid indicates whether the value is a known member of the AnomalySignalUnit enum.
+func (e AnomalySignalUnit) Valid() bool {
+	switch e {
+	case AnomalySignalUnitCount:
+		return true
+	case AnomalySignalUnitGb:
+		return true
+	case AnomalySignalUnitHours:
+		return true
+	case AnomalySignalUnitPercent:
+		return true
+	case AnomalySignalUnitTimes:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApprovalKind.
 const (
 	ApprovalKindAccess   ApprovalKind = "access"
@@ -1504,6 +1735,7 @@ const (
 	ErasureBlockerCodeGroupOwner    ErasureBlockerCode = "group_owner"
 	ErasureBlockerCodeInvestigation ErasureBlockerCode = "investigation"
 	ErasureBlockerCodeLegalHold     ErasureBlockerCode = "legal_hold"
+	ErasureBlockerCodeOpenAlert     ErasureBlockerCode = "open_alert"
 	ErasureBlockerCodeProjectOwner  ErasureBlockerCode = "project_owner"
 )
 
@@ -1519,6 +1751,8 @@ func (e ErasureBlockerCode) Valid() bool {
 	case ErasureBlockerCodeInvestigation:
 		return true
 	case ErasureBlockerCodeLegalHold:
+		return true
+	case ErasureBlockerCodeOpenAlert:
 		return true
 	case ErasureBlockerCodeProjectOwner:
 		return true
@@ -1549,6 +1783,7 @@ func (e ExportSelectionFormat) Valid() bool {
 const (
 	ExportSelectionKindsAccessReviews            ExportSelectionKinds = "access_reviews"
 	ExportSelectionKindsAiProviders              ExportSelectionKinds = "ai_providers"
+	ExportSelectionKindsAnomalyRules             ExportSelectionKinds = "anomaly_rules"
 	ExportSelectionKindsBarriers                 ExportSelectionKinds = "barriers"
 	ExportSelectionKindsBranchProtectionProfiles ExportSelectionKinds = "branch_protection_profiles"
 	ExportSelectionKindsCaBundles                ExportSelectionKinds = "ca_bundles"
@@ -1583,6 +1818,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsAccessReviews:
 		return true
 	case ExportSelectionKindsAiProviders:
+		return true
+	case ExportSelectionKindsAnomalyRules:
 		return true
 	case ExportSelectionKindsBarriers:
 		return true
@@ -2046,6 +2283,48 @@ func (e IglooLanguageSource) Valid() bool {
 	case IglooLanguageSourceRepo:
 		return true
 	case IglooLanguageSourceUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IglooPullRequestState.
+const (
+	IglooPullRequestStateClosed IglooPullRequestState = "closed"
+	IglooPullRequestStateMerged IglooPullRequestState = "merged"
+	IglooPullRequestStateOpen   IglooPullRequestState = "open"
+)
+
+// Valid indicates whether the value is a known member of the IglooPullRequestState enum.
+func (e IglooPullRequestState) Valid() bool {
+	switch e {
+	case IglooPullRequestStateClosed:
+		return true
+	case IglooPullRequestStateMerged:
+		return true
+	case IglooPullRequestStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IglooPullRequestUnpushed.
+const (
+	UnpushedNone    IglooPullRequestUnpushed = "none"
+	UnpushedSome    IglooPullRequestUnpushed = "some"
+	UnpushedUnknown IglooPullRequestUnpushed = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the IglooPullRequestUnpushed enum.
+func (e IglooPullRequestUnpushed) Valid() bool {
+	switch e {
+	case UnpushedNone:
+		return true
+	case UnpushedSome:
+		return true
+	case UnpushedUnknown:
 		return true
 	default:
 		return false
@@ -2897,19 +3176,19 @@ func (e NewProjectRepoVisibility) Valid() bool {
 
 // Defines values for NotificationSeverity.
 const (
-	Critical NotificationSeverity = "critical"
-	Info     NotificationSeverity = "info"
-	Warning  NotificationSeverity = "warning"
+	NotificationSeverityCritical NotificationSeverity = "critical"
+	NotificationSeverityInfo     NotificationSeverity = "info"
+	NotificationSeverityWarning  NotificationSeverity = "warning"
 )
 
 // Valid indicates whether the value is a known member of the NotificationSeverity enum.
 func (e NotificationSeverity) Valid() bool {
 	switch e {
-	case Critical:
+	case NotificationSeverityCritical:
 		return true
-	case Info:
+	case NotificationSeverityInfo:
 		return true
-	case Warning:
+	case NotificationSeverityWarning:
 		return true
 	default:
 		return false
@@ -3324,6 +3603,27 @@ func (e ProvisionedIglooStatus) Valid() bool {
 	}
 }
 
+// Defines values for PullRequestChecks.
+const (
+	PullChecksFailed  PullRequestChecks = "failed"
+	PullChecksPassed  PullRequestChecks = "passed"
+	PullChecksRunning PullRequestChecks = "running"
+)
+
+// Valid indicates whether the value is a known member of the PullRequestChecks enum.
+func (e PullRequestChecks) Valid() bool {
+	switch e {
+	case PullChecksFailed:
+		return true
+	case PullChecksPassed:
+		return true
+	case PullChecksRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReadinessChecks.
 const (
 	ReadinessChecksFailing ReadinessChecks = "failing"
@@ -3644,6 +3944,7 @@ func (e SavePointKind) Valid() bool {
 
 // Defines values for SearchType.
 const (
+	SearchTypeAlert           SearchType = "alert"
 	SearchTypeChangeRequest   SearchType = "change_request"
 	SearchTypeDataSource      SearchType = "data_source"
 	SearchTypeGroup           SearchType = "group"
@@ -3665,6 +3966,8 @@ const (
 // Valid indicates whether the value is a known member of the SearchType enum.
 func (e SearchType) Valid() bool {
 	switch e {
+	case SearchTypeAlert:
+		return true
 	case SearchTypeChangeRequest:
 		return true
 	case SearchTypeDataSource:
@@ -4215,6 +4518,63 @@ func (e StatusState) Valid() bool {
 	}
 }
 
+// Defines values for StorageEncryptionItemKind.
+const (
+	StorageEncryptionItemKindArchiveStorage StorageEncryptionItemKind = "archive_storage"
+	StorageEncryptionItemKindBackupStorage  StorageEncryptionItemKind = "backup_storage"
+	StorageEncryptionItemKindDatabase       StorageEncryptionItemKind = "database"
+	StorageEncryptionItemKindDrives         StorageEncryptionItemKind = "drives"
+	StorageEncryptionItemKindFolder         StorageEncryptionItemKind = "folder"
+	StorageEncryptionItemKindIglooStorage   StorageEncryptionItemKind = "igloo_storage"
+	StorageEncryptionItemKindOther          StorageEncryptionItemKind = "other"
+)
+
+// Valid indicates whether the value is a known member of the StorageEncryptionItemKind enum.
+func (e StorageEncryptionItemKind) Valid() bool {
+	switch e {
+	case StorageEncryptionItemKindArchiveStorage:
+		return true
+	case StorageEncryptionItemKindBackupStorage:
+		return true
+	case StorageEncryptionItemKindDatabase:
+		return true
+	case StorageEncryptionItemKindDrives:
+		return true
+	case StorageEncryptionItemKindFolder:
+		return true
+	case StorageEncryptionItemKindIglooStorage:
+		return true
+	case StorageEncryptionItemKindOther:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StorageEncryptionItemState.
+const (
+	Encrypted   StorageEncryptionItemState = "encrypted"
+	Stale       StorageEncryptionItemState = "stale"
+	Unchecked   StorageEncryptionItemState = "unchecked"
+	Unencrypted StorageEncryptionItemState = "unencrypted"
+)
+
+// Valid indicates whether the value is a known member of the StorageEncryptionItemState enum.
+func (e StorageEncryptionItemState) Valid() bool {
+	switch e {
+	case Encrypted:
+		return true
+	case Stale:
+		return true
+	case Unchecked:
+		return true
+	case Unencrypted:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TemplateChoiceApps.
 const (
 	TemplateChoiceAppsDesktop    TemplateChoiceApps = "desktop"
@@ -4294,6 +4654,7 @@ const (
 	ActionFinish          TimelineEventKind = "action.finish"
 	ActionMoveOff         TimelineEventKind = "action.move_off"
 	ActionPark            TimelineEventKind = "action.park"
+	ActionPrUpdate        TimelineEventKind = "action.pr_update"
 	ActionReset           TimelineEventKind = "action.reset"
 	ActionRestart         TimelineEventKind = "action.restart"
 	ActionRestore         TimelineEventKind = "action.restore"
@@ -4303,6 +4664,7 @@ const (
 	ActionStart           TimelineEventKind = "action.start"
 	ActionStop            TimelineEventKind = "action.stop"
 	AgentEnrolled         TimelineEventKind = "agent.enrolled"
+	AlertRaised           TimelineEventKind = "alert.raised"
 	CloneDone             TimelineEventKind = "clone.done"
 	CloneFailed           TimelineEventKind = "clone.failed"
 	Created               TimelineEventKind = "created"
@@ -4342,6 +4704,8 @@ func (e TimelineEventKind) Valid() bool {
 		return true
 	case ActionPark:
 		return true
+	case ActionPrUpdate:
+		return true
 	case ActionReset:
 		return true
 	case ActionRestart:
@@ -4359,6 +4723,8 @@ func (e TimelineEventKind) Valid() bool {
 	case ActionStop:
 		return true
 	case AgentEnrolled:
+		return true
+	case AlertRaised:
 		return true
 	case CloneDone:
 		return true
@@ -4611,6 +4977,7 @@ func (e UsageScope) Valid() bool {
 // Defines values for VersionedKind.
 const (
 	VersionedKindAiProvider         VersionedKind = "ai_provider"
+	VersionedKindAnomalyRule        VersionedKind = "anomaly_rule"
 	VersionedKindBarrier            VersionedKind = "barrier"
 	VersionedKindBudget             VersionedKind = "budget"
 	VersionedKindCaBundle           VersionedKind = "ca_bundle"
@@ -4643,6 +5010,8 @@ const (
 func (e VersionedKind) Valid() bool {
 	switch e {
 	case VersionedKindAiProvider:
+		return true
+	case VersionedKindAnomalyRule:
 		return true
 	case VersionedKindBarrier:
 		return true
@@ -4749,6 +5118,78 @@ func (e ExportAIProviderParamsFormat) Valid() bool {
 	case ExportAIProviderParamsFormatJson:
 		return true
 	case ExportAIProviderParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateAnomalyRuleJSONBodyActions.
+const (
+	CreateAnomalyRuleJSONBodyActionsAlert       CreateAnomalyRuleJSONBodyActions = "alert"
+	CreateAnomalyRuleJSONBodyActionsFreezeUser  CreateAnomalyRuleJSONBodyActions = "freeze_user"
+	CreateAnomalyRuleJSONBodyActionsNotifyOwner CreateAnomalyRuleJSONBodyActions = "notify_owner"
+	CreateAnomalyRuleJSONBodyActionsQuarantine  CreateAnomalyRuleJSONBodyActions = "quarantine"
+	CreateAnomalyRuleJSONBodyActionsStop        CreateAnomalyRuleJSONBodyActions = "stop"
+)
+
+// Valid indicates whether the value is a known member of the CreateAnomalyRuleJSONBodyActions enum.
+func (e CreateAnomalyRuleJSONBodyActions) Valid() bool {
+	switch e {
+	case CreateAnomalyRuleJSONBodyActionsAlert:
+		return true
+	case CreateAnomalyRuleJSONBodyActionsFreezeUser:
+		return true
+	case CreateAnomalyRuleJSONBodyActionsNotifyOwner:
+		return true
+	case CreateAnomalyRuleJSONBodyActionsQuarantine:
+		return true
+	case CreateAnomalyRuleJSONBodyActionsStop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeAnomalyRuleJSONBodyActions.
+const (
+	ChangeAnomalyRuleJSONBodyActionsAlert       ChangeAnomalyRuleJSONBodyActions = "alert"
+	ChangeAnomalyRuleJSONBodyActionsFreezeUser  ChangeAnomalyRuleJSONBodyActions = "freeze_user"
+	ChangeAnomalyRuleJSONBodyActionsNotifyOwner ChangeAnomalyRuleJSONBodyActions = "notify_owner"
+	ChangeAnomalyRuleJSONBodyActionsQuarantine  ChangeAnomalyRuleJSONBodyActions = "quarantine"
+	ChangeAnomalyRuleJSONBodyActionsStop        ChangeAnomalyRuleJSONBodyActions = "stop"
+)
+
+// Valid indicates whether the value is a known member of the ChangeAnomalyRuleJSONBodyActions enum.
+func (e ChangeAnomalyRuleJSONBodyActions) Valid() bool {
+	switch e {
+	case ChangeAnomalyRuleJSONBodyActionsAlert:
+		return true
+	case ChangeAnomalyRuleJSONBodyActionsFreezeUser:
+		return true
+	case ChangeAnomalyRuleJSONBodyActionsNotifyOwner:
+		return true
+	case ChangeAnomalyRuleJSONBodyActionsQuarantine:
+		return true
+	case ChangeAnomalyRuleJSONBodyActionsStop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportAnomalyRuleParamsFormat.
+const (
+	ExportAnomalyRuleParamsFormatJson ExportAnomalyRuleParamsFormat = "json"
+	ExportAnomalyRuleParamsFormatYaml ExportAnomalyRuleParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportAnomalyRuleParamsFormat enum.
+func (e ExportAnomalyRuleParamsFormat) Valid() bool {
+	switch e {
+	case ExportAnomalyRuleParamsFormatJson:
+		return true
+	case ExportAnomalyRuleParamsFormatYaml:
 		return true
 	default:
 		return false
@@ -5217,6 +5658,7 @@ func (e ExportGroupParamsFormat) Valid() bool {
 // Defines values for ListObjectVersionsParamsKind.
 const (
 	ListObjectVersionsParamsKindAiProvider         ListObjectVersionsParamsKind = "ai_provider"
+	ListObjectVersionsParamsKindAnomalyRule        ListObjectVersionsParamsKind = "anomaly_rule"
 	ListObjectVersionsParamsKindBarrier            ListObjectVersionsParamsKind = "barrier"
 	ListObjectVersionsParamsKindBudget             ListObjectVersionsParamsKind = "budget"
 	ListObjectVersionsParamsKindCaBundle           ListObjectVersionsParamsKind = "ca_bundle"
@@ -5249,6 +5691,8 @@ const (
 func (e ListObjectVersionsParamsKind) Valid() bool {
 	switch e {
 	case ListObjectVersionsParamsKindAiProvider:
+		return true
+	case ListObjectVersionsParamsKindAnomalyRule:
 		return true
 	case ListObjectVersionsParamsKindBarrier:
 		return true
@@ -5310,6 +5754,7 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 // Defines values for GetObjectVersionParamsKind.
 const (
 	GetObjectVersionParamsKindAiProvider         GetObjectVersionParamsKind = "ai_provider"
+	GetObjectVersionParamsKindAnomalyRule        GetObjectVersionParamsKind = "anomaly_rule"
 	GetObjectVersionParamsKindBarrier            GetObjectVersionParamsKind = "barrier"
 	GetObjectVersionParamsKindBudget             GetObjectVersionParamsKind = "budget"
 	GetObjectVersionParamsKindCaBundle           GetObjectVersionParamsKind = "ca_bundle"
@@ -5342,6 +5787,8 @@ const (
 func (e GetObjectVersionParamsKind) Valid() bool {
 	switch e {
 	case GetObjectVersionParamsKindAiProvider:
+		return true
+	case GetObjectVersionParamsKindAnomalyRule:
 		return true
 	case GetObjectVersionParamsKindBarrier:
 		return true
@@ -5403,6 +5850,7 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 // Defines values for RollBackObjectVersionParamsKind.
 const (
 	RollBackObjectVersionParamsKindAiProvider         RollBackObjectVersionParamsKind = "ai_provider"
+	RollBackObjectVersionParamsKindAnomalyRule        RollBackObjectVersionParamsKind = "anomaly_rule"
 	RollBackObjectVersionParamsKindBarrier            RollBackObjectVersionParamsKind = "barrier"
 	RollBackObjectVersionParamsKindBudget             RollBackObjectVersionParamsKind = "budget"
 	RollBackObjectVersionParamsKindCaBundle           RollBackObjectVersionParamsKind = "ca_bundle"
@@ -5435,6 +5883,8 @@ const (
 func (e RollBackObjectVersionParamsKind) Valid() bool {
 	switch e {
 	case RollBackObjectVersionParamsKindAiProvider:
+		return true
+	case RollBackObjectVersionParamsKindAnomalyRule:
 		return true
 	case RollBackObjectVersionParamsKindBarrier:
 		return true
@@ -6336,6 +6786,30 @@ func (e ExportMyConfigurationParamsFormat) Valid() bool {
 	}
 }
 
+// Defines values for ChangeMockPullJSONBodyDo.
+const (
+	Close  ChangeMockPullJSONBodyDo = "close"
+	Merge  ChangeMockPullJSONBodyDo = "merge"
+	Push   ChangeMockPullJSONBodyDo = "push"
+	Reopen ChangeMockPullJSONBodyDo = "reopen"
+)
+
+// Valid indicates whether the value is a known member of the ChangeMockPullJSONBodyDo enum.
+func (e ChangeMockPullJSONBodyDo) Valid() bool {
+	switch e {
+	case Close:
+		return true
+	case Merge:
+		return true
+	case Push:
+		return true
+	case Reopen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetProjectChoices200JSONResponseBodyAllowedVisibility.
 const (
 	GetProjectChoices200JSONResponseBodyAllowedVisibilityInternal GetProjectChoices200JSONResponseBodyAllowedVisibility = "internal"
@@ -6939,6 +7413,281 @@ type AgentVersion struct {
 	Igloos  int    `json:"igloos"`
 	Version string `json:"version"`
 }
+
+// Alert Something an anomaly rule noticed (spec §17.3).
+type Alert struct {
+	Assignee *PersonRef `json:"assignee,omitempty"`
+
+	// Count How often the rule fired about the same thing within its cooldown.
+	Count   int                `json:"count"`
+	FirstAt time.Time          `json:"first_at"`
+	Id      openapi_types.UUID `json:"id"`
+	Igloo   *AlertIgloo        `json:"igloo,omitempty"`
+	LastAt  time.Time          `json:"last_at"`
+	Person  *PersonRef         `json:"person,omitempty"`
+
+	// Rule The rule as it was called then; it may be gone.
+	Rule struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"rule"`
+	Severity AlertSeverity `json:"severity"`
+	Status   AlertStatus   `json:"status"`
+	StatusAt time.Time     `json:"status_at"`
+
+	// Summary What happened. It names no person.
+	Summary string `json:"summary"`
+
+	// Team A group or a person, by id and name.
+	Team *NamedRef `json:"team,omitempty"`
+}
+
+// AlertAction defines model for AlertAction.
+type AlertAction struct {
+	Action AlertActionAction `json:"action"`
+	At     *time.Time        `json:"at,omitempty"`
+	DueAt  *time.Time        `json:"due_at,omitempty"`
+
+	// Note Why it failed or was cancelled.
+	Note *string `json:"note,omitempty"`
+
+	// Status `waiting` until `due_at`, while the rule keeps firing.
+	Status AlertActionStatus `json:"status"`
+}
+
+// AlertActionAction defines model for AlertAction.Action.
+type AlertActionAction string
+
+// AlertActionStatus `waiting` until `due_at`, while the rule keeps firing.
+type AlertActionStatus string
+
+// AlertCounts Alerts that are open or acknowledged, by severity.
+type AlertCounts struct {
+	Critical int `json:"critical"`
+	High     int `json:"high"`
+	Low      int `json:"low"`
+	Medium   int `json:"medium"`
+}
+
+// AlertDetail defines model for AlertDetail.
+type AlertDetail struct {
+	// Actions What the rule did about it besides raising it.
+	Actions  []AlertAction `json:"actions"`
+	Assignee *PersonRef    `json:"assignee,omitempty"`
+
+	// Count How often the rule fired about the same thing within its cooldown.
+	Count int `json:"count"`
+
+	// Evidence What the rule measured, over its window, and what was recorded behind it.
+	Evidence AlertEvidence      `json:"evidence"`
+	FirstAt  time.Time          `json:"first_at"`
+	Id       openapi_types.UUID `json:"id"`
+	Igloo    *AlertIgloo        `json:"igloo,omitempty"`
+	LastAt   time.Time          `json:"last_at"`
+
+	// Note What whoever closed it wrote.
+	Note   string     `json:"note"`
+	Person *PersonRef `json:"person,omitempty"`
+
+	// Rule The rule as it was called then; it may be gone.
+	Rule struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"rule"`
+	Severity AlertSeverity `json:"severity"`
+	Status   AlertStatus   `json:"status"`
+	StatusAt time.Time     `json:"status_at"`
+	StatusBy *PersonRef    `json:"status_by,omitempty"`
+
+	// Summary What happened. It names no person.
+	Summary string `json:"summary"`
+
+	// Team A group or a person, by id and name.
+	Team *NamedRef `json:"team,omitempty"`
+}
+
+// AlertEvidence What the rule measured, over its window, and what was recorded behind it.
+type AlertEvidence struct {
+	// Baseline What is usual in an hour, for a rule that compares with it.
+	Baseline *float64 `json:"baseline,omitempty"`
+
+	// Label What was measured.
+	Label string `json:"label"`
+
+	// Lines At most ten. Hosts, sources and counts, never a command.
+	Lines  []AlertLine  `json:"lines"`
+	Series []AlertPoint `json:"series"`
+
+	// Signal What was measured, by its id; `gpu_idle` fires under the threshold.
+	Signal string `json:"signal"`
+
+	// StepMinutes The minutes each point of the series covers; 0 without a series.
+	StepMinutes int               `json:"step_minutes"`
+	Threshold   float64           `json:"threshold"`
+	Unit        AlertEvidenceUnit `json:"unit"`
+	Value       float64           `json:"value"`
+
+	// WindowMinutes 0 for what is looked at now, such as how long a job runs.
+	WindowMinutes int `json:"window_minutes"`
+}
+
+// AlertEvidenceUnit defines model for AlertEvidence.Unit.
+type AlertEvidenceUnit string
+
+// AlertIgloo defines model for AlertIgloo.
+type AlertIgloo struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+
+	// Status Absent when the igloo is gone.
+	Status *string `json:"status,omitempty"`
+}
+
+// AlertLine defines model for AlertLine.
+type AlertLine struct {
+	At      time.Time `json:"at"`
+	Count   int64     `json:"count"`
+	Outcome string    `json:"outcome"`
+	What    string    `json:"what"`
+}
+
+// AlertPoint defines model for AlertPoint.
+type AlertPoint struct {
+	At    time.Time `json:"at"`
+	Value float64   `json:"value"`
+}
+
+// AlertSeverity defines model for AlertSeverity.
+type AlertSeverity string
+
+// AlertStatus defines model for AlertStatus.
+type AlertStatus string
+
+// AnomalyCondition What a rule asks beyond its threshold. Each signal takes only the fields it lists.
+type AnomalyCondition struct {
+	// BaselineFactor Also fires at this many times what is normal; 0 leaves it out.
+	BaselineFactor  *float64                           `json:"baseline_factor,omitempty"`
+	Classifications *[]AnomalyConditionClassifications `json:"classifications,omitempty"`
+
+	// ErrorPercent Also fires when more of a site's answers are server errors; 0 leaves it out.
+	ErrorPercent *float64 `json:"error_percent,omitempty"`
+
+	// FromHour The first hour of the night, in the time zone Iglu shows times in.
+	FromHour *int `json:"from_hour,omitempty"`
+
+	// Hosts Host names; one that begins with a dot covers every host below it too.
+	Hosts *[]string `json:"hosts,omitempty"`
+
+	// Keywords Words to find in recorded commands, whatever the case and the spacing.
+	Keywords *[]string `json:"keywords,omitempty"`
+
+	// NewPlace Also fires at a sign-in from a country, or an address range, that is new for the person.
+	NewPlace *bool `json:"new_place,omitempty"`
+
+	// NoInteractive Only while nobody used the igloo in the window.
+	NoInteractive *bool `json:"no_interactive,omitempty"`
+
+	// NoJob Only while no job ran in it.
+	NoJob *bool `json:"no_job,omitempty"`
+
+	// Patterns Ids of DLP patterns of which one hit is enough.
+	Patterns *[]string `json:"patterns,omitempty"`
+
+	// StopAfterMinutes How long the stop waits while the rule keeps firing.
+	StopAfterMinutes *int `json:"stop_after_minutes,omitempty"`
+
+	// ToHour The hour the night ends.
+	ToHour *int `json:"to_hour,omitempty"`
+}
+
+// AnomalyConditionClassifications defines model for AnomalyCondition.Classifications.
+type AnomalyConditionClassifications string
+
+// AnomalyRule A rule that raises alerts (spec §17.2), checked every minute.
+type AnomalyRule struct {
+	// Actions What it does. It always raises an alert, whether or not `alert` is listed.
+	Actions []AnomalyRuleActions `json:"actions"`
+
+	// Builtin It came with Iglu, so it can be turned off but not deleted.
+	Builtin bool `json:"builtin"`
+
+	// Condition What a rule asks beyond its threshold. Each signal takes only the fields it lists.
+	Condition AnomalyCondition `json:"condition"`
+
+	// CooldownMinutes For this long, more of the same is counted on the alert already raised.
+	CooldownMinutes int    `json:"cooldown_minutes"`
+	Description     string `json:"description"`
+	Enabled         bool   `json:"enabled"`
+
+	// ExemptGroups Never people in these groups or those below them.
+	ExemptGroups []NamedRef `json:"exempt_groups"`
+	Id           string     `json:"id"`
+	Name         string     `json:"name"`
+
+	// ScopeGroups Only people in these groups and those below them; empty is everyone.
+	ScopeGroups []NamedRef    `json:"scope_groups"`
+	Severity    AlertSeverity `json:"severity"`
+	Signal      string        `json:"signal"`
+
+	// Threshold The rule fires over this, in its signal's unit; `gpu_idle` fires under it.
+	Threshold float64   `json:"threshold"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Version   int       `json:"version"`
+
+	// WindowMinutes How far back the rule looks each minute.
+	WindowMinutes int `json:"window_minutes"`
+}
+
+// AnomalyRuleActions defines model for AnomalyRule.Actions.
+type AnomalyRuleActions string
+
+// AnomalyRuleDraft defines model for AnomalyRuleDraft.
+type AnomalyRuleDraft struct {
+	// Actions What it does. It always raises an alert, whether or not `alert` is listed.
+	Actions []AnomalyRuleDraftActions `json:"actions"`
+
+	// Condition What a rule asks beyond its threshold. Each signal takes only the fields it lists.
+	Condition *AnomalyCondition `json:"condition,omitempty"`
+
+	// CooldownMinutes For this long, more of the same is counted on the alert already raised.
+	CooldownMinutes int     `json:"cooldown_minutes"`
+	Description     *string `json:"description,omitempty"`
+	Enabled         bool    `json:"enabled"`
+
+	// ExemptGroups Never people in these groups or those below them.
+	ExemptGroups *[]openapi_types.UUID `json:"exempt_groups,omitempty"`
+	Name         string                `json:"name"`
+
+	// ScopeGroups Only people in these groups and those below them; empty is everyone.
+	ScopeGroups *[]openapi_types.UUID `json:"scope_groups,omitempty"`
+	Severity    AlertSeverity         `json:"severity"`
+
+	// Threshold The rule fires over this, in its signal's unit; `gpu_idle` fires under it.
+	Threshold float64 `json:"threshold"`
+
+	// WindowMinutes How far back the rule looks each minute.
+	WindowMinutes int `json:"window_minutes"`
+}
+
+// AnomalyRuleDraftActions defines model for AnomalyRuleDraft.Actions.
+type AnomalyRuleDraftActions string
+
+// AnomalySignal Something a rule can measure (spec §17.1).
+type AnomalySignal struct {
+	Actions []string `json:"actions"`
+
+	// Fields The condition's fields it takes; `hours` is `from_hour` and `to_hour`.
+	Fields []string `json:"fields"`
+	Id     string   `json:"id"`
+	Label  string   `json:"label"`
+
+	// MaxWindowMinutes 0 for one that looks at now, so its rules' window is not used.
+	MaxWindowMinutes int               `json:"max_window_minutes"`
+	Unit             AnomalySignalUnit `json:"unit"`
+}
+
+// AnomalySignalUnit defines model for AnomalySignal.Unit.
+type AnomalySignalUnit string
 
 // Approval defines model for Approval.
 type Approval struct {
@@ -8886,6 +9635,19 @@ type Error struct {
 	Message string `json:"message"`
 }
 
+// ExemptionSuggestion A group a rule keeps raising false alarms about (spec §17.4).
+type ExemptionSuggestion struct {
+	// Alerts All its alerts about them in that time.
+	Alerts int `json:"alerts"`
+
+	// FalseAlarms How many of its alerts about the group's members were marked as false positives in the last 90 days.
+	FalseAlarms int `json:"false_alarms"`
+
+	// Group A group or a person, by id and name.
+	Group NamedRef `json:"group"`
+	Rule  string   `json:"rule"`
+}
+
 // ExportSelection What a configuration bundle holds (spec §13.4).
 type ExportSelection struct {
 	Format *ExportSelectionFormat `json:"format,omitempty"`
@@ -9532,6 +10294,18 @@ type Igloo struct {
 	// `not_reported` until the agent answers.
 	Apps []IglooApp `json:"apps"`
 
+	// Archive An archived igloo's archive (spec §12.8), in `GET /api/igloos` and
+	// one igloo's page only. Starting the igloo restores it.
+	Archive *struct {
+		ArchivedAt time.Time `json:"archived_at"`
+
+		// DeletesAt When it is deleted with the igloo; absent while it is kept.
+		DeletesAt *time.Time `json:"deletes_at,omitempty"`
+
+		// SizeBytes What it takes on the archive storage.
+		SizeBytes int64 `json:"size_bytes"`
+	} `json:"archive,omitempty"`
+
 	// BillingGroup The team it is billed to (spec §14.2), if any.
 	BillingGroup *openapi_types.UUID `json:"billing_group,omitempty"`
 
@@ -9577,6 +10351,9 @@ type Igloo struct {
 	// igloo's last reconcile (spec §13.2), sorted by name. Empty until a
 	// running igloo is first reconciled.
 	PolicyVersions []PolicyVersionRef `json:"policy_versions"`
+
+	// Pr The pull request an igloo is for (spec §11.2).
+	Pr *IglooPullRequest `json:"pr,omitempty"`
 
 	// Practice Only on a practice igloo (spec §29.3): the tutorial it was made
 	// for and when it is deleted. Shown as a "Practice" label.
@@ -9693,6 +10470,9 @@ type IglooChoices struct {
 
 	// PackageProfiles The registry profiles the person may give an igloo, by name (spec §9.2).
 	PackageProfiles []PackageProfileChoice `json:"package_profiles"`
+
+	// Pr What opening a pull request in an igloo gives a person (spec §11.2).
+	Pr *PullRequestChoices `json:"pr,omitempty"`
 
 	// Secrets The catalogue secrets the person may give an igloo, by name: the
 	// entries their `secrets.secret_names` patterns match (spec §12.10).
@@ -9928,6 +10708,48 @@ type IglooProcesses struct {
 		User   string  `json:"user"`
 	} `json:"processes"`
 }
+
+// IglooPullRequest The pull request an igloo is for (spec §11.2).
+type IglooPullRequest struct {
+	// ClosedAt When Iglu saw that it is no longer open.
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
+
+	// DeletesAt When the igloo is deleted because of that, unless it is kept or
+	// `unpushed` is not `none`; in `GET /api/igloos` and one igloo's
+	// page only. Absent for one that Iglu does not delete, as it is on
+	// legal hold or quarantined.
+	DeletesAt *time.Time `json:"deletes_at,omitempty"`
+
+	// Fork The repository its branch is in, when that is another one.
+	Fork *string `json:"fork,omitempty"`
+
+	// HeadSha The commit the igloo checked out last; empty before the first time.
+	HeadSha string `json:"head_sha"`
+
+	// LatestSha The pull request's newest commit that Iglu knows of. "Update to latest" has something to do when it is another one than `head_sha`.
+	LatestSha    string         `json:"latest_sha"`
+	Number       int            `json:"number"`
+	Provider     SourceProvider `json:"provider"`
+	Repo         string         `json:"repo"`
+	SourceBranch string         `json:"source_branch"`
+
+	// State As Iglu last saw it.
+	State        IglooPullRequestState `json:"state"`
+	TargetBranch string                `json:"target_branch"`
+	Title        string                `json:"title"`
+
+	// Unpushed Whether the igloo holds work that is on no remote, as it last
+	// stopped; `unknown` while it runs, and when that could not be told.
+	Unpushed IglooPullRequestUnpushed `json:"unpushed"`
+	Url      string                   `json:"url"`
+}
+
+// IglooPullRequestState As Iglu last saw it.
+type IglooPullRequestState string
+
+// IglooPullRequestUnpushed Whether the igloo holds work that is on no remote, as it last
+// stopped; `unknown` while it runs, and when that could not be told.
+type IglooPullRequestUnpushed string
 
 // IglooSetup defines model for IglooSetup.
 type IglooSetup struct {
@@ -10417,6 +11239,9 @@ type LiveHaltScope string
 
 // LiveHeader defines model for LiveHeader.
 type LiveHeader struct {
+	// Alerts The unresolved alerts the caller may see; null without alerts.read.
+	Alerts *AlertCounts `json:"alerts"`
+
 	// BrowserSessions Open workspace tabs and editors.
 	BrowserSessions       int     `json:"browserSessions"`
 	EgressDeniesPerMinute float64 `json:"egressDeniesPerMinute"`
@@ -10457,6 +11282,12 @@ type LiveHistory struct {
 
 // LiveIgloo One row of the console's igloos table. Usage is null while the container is not running.
 type LiveIgloo struct {
+	// AlertSeverity The worst of them; empty for none.
+	AlertSeverity string `json:"alertSeverity"`
+
+	// Alerts Its unresolved alerts that the caller may see (spec §17).
+	Alerts int `json:"alerts"`
+
 	// Apps The workspace apps it runs (spec §12.15).
 	Apps []string `json:"apps"`
 
@@ -11030,7 +11861,8 @@ type NewIgloo struct {
 	Description *string            `json:"description,omitempty"`
 
 	// Name Unique among the person's igloos.
-	Name string `json:"name"`
+	Name string          `json:"name"`
+	Pr   *PullRequestRef `json:"pr,omitempty"`
 
 	// Project The project the igloo is for ("New igloo for this project", spec
 	// §10.1): one the person owns or collaborates on, not archived; 422
@@ -11189,6 +12021,9 @@ type Onboarding struct {
 
 	// Persona The person's persona (spec §4.2); empty asks them in the welcome.
 	Persona OnboardingPersona `json:"persona"`
+
+	// PullRequests The person may open pull requests in igloos (spec §11.2), which the Dashboard's quick start then offers.
+	PullRequests bool `json:"pull_requests"`
 
 	// Required The tutorials the person's policies require (`learning.required_tutorials`), with where they are in each (spec §29.3).
 	Required []RequiredTraining `json:"required"`
@@ -11809,6 +12644,18 @@ type ProvisionedIgloo struct {
 	// `not_reported` until the agent answers.
 	Apps []IglooApp `json:"apps"`
 
+	// Archive An archived igloo's archive (spec §12.8), in `GET /api/igloos` and
+	// one igloo's page only. Starting the igloo restores it.
+	Archive *struct {
+		ArchivedAt time.Time `json:"archived_at"`
+
+		// DeletesAt When it is deleted with the igloo; absent while it is kept.
+		DeletesAt *time.Time `json:"deletes_at,omitempty"`
+
+		// SizeBytes What it takes on the archive storage.
+		SizeBytes int64 `json:"size_bytes"`
+	} `json:"archive,omitempty"`
+
 	// BillingGroup The team it is billed to (spec §14.2), if any.
 	BillingGroup *openapi_types.UUID `json:"billing_group,omitempty"`
 
@@ -11858,6 +12705,9 @@ type ProvisionedIgloo struct {
 	// igloo's last reconcile (spec §13.2), sorted by name. Empty until a
 	// running igloo is first reconciled.
 	PolicyVersions []PolicyVersionRef `json:"policy_versions"`
+
+	// Pr The pull request an igloo is for (spec §11.2).
+	Pr *IglooPullRequest `json:"pr,omitempty"`
 
 	// Practice Only on a practice igloo (spec §29.3): the tutorial it was made
 	// for and when it is deleted. Shown as a "Practice" label.
@@ -11910,6 +12760,53 @@ type ProvisionedIgloo struct {
 
 // ProvisionedIglooStatus `waiting` is a new igloo waiting for capacity (see `waiting`).
 type ProvisionedIglooStatus string
+
+// PullRequest defines model for PullRequest.
+type PullRequest struct {
+	Author string `json:"author"`
+
+	// Checks How its checks stand; absent when it has none, or the person cannot read them.
+	Checks *PullRequestChecks `json:"checks,omitempty"`
+	Draft  bool               `json:"draft"`
+
+	// Fork The repository its branch is in when that is another one; those open in an igloo only when `forks` says so.
+	Fork         *string `json:"fork,omitempty"`
+	Number       int     `json:"number"`
+	SourceBranch string  `json:"source_branch"`
+	TargetBranch string  `json:"target_branch"`
+	Title        string  `json:"title"`
+
+	// Url Its page at the provider.
+	Url string `json:"url"`
+}
+
+// PullRequestChecks How its checks stand; absent when it has none, or the person cannot read them.
+type PullRequestChecks string
+
+// PullRequestChoices What opening a pull request in an igloo gives a person (spec §11.2).
+type PullRequestChoices struct {
+	// Forks Pull requests from another repository may be opened too.
+	Forks bool `json:"forks"`
+
+	// GraceHours How long after its pull request closed such an igloo is deleted.
+	GraceHours int `json:"grace_hours"`
+
+	// Igloos Pull request igloos they have now.
+	Igloos    int `json:"igloos"`
+	MaxIgloos int `json:"max_igloos"`
+
+	// Size The size settings such an igloo starts from, by key.
+	Size map[string]int `json:"size"`
+}
+
+// PullRequestRef defines model for PullRequestRef.
+type PullRequestRef struct {
+	Number   int            `json:"number"`
+	Provider SourceProvider `json:"provider"`
+
+	// Repo The full name of the repository the pull request is in.
+	Repo string `json:"repo"`
+}
 
 // PurgeRun defines model for PurgeRun.
 type PurgeRun struct {
@@ -13256,6 +14153,57 @@ type StatusPage struct {
 // StatusState defines model for StatusState.
 type StatusState string
 
+// StorageCheckFailure defines model for StorageCheckFailure.
+type StorageCheckFailure struct {
+	Node   string `json:"node"`
+	Reason string `json:"reason"`
+}
+
+// StorageEncryption defines model for StorageEncryption.
+type StorageEncryption struct {
+	// CheckedAt When the last check ran; absent before the first.
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
+
+	// Encrypted Whether every item was found encrypted in the last 7 days, but for those of kind `other`.
+	Encrypted bool `json:"encrypted"`
+
+	// Failed The nodes that did not answer the check just asked for.
+	Failed []StorageCheckFailure   `json:"failed"`
+	Items  []StorageEncryptionItem `json:"items"`
+
+	// Problems What keeps Iglu from starting while encryption is required, or would.
+	Problems []string `json:"problems"`
+
+	// Required Whether encrypted storage is required (`storage.require_encrypted`).
+	Required bool `json:"required"`
+}
+
+// StorageEncryptionItem defines model for StorageEncryptionItem.
+type StorageEncryptionItem struct {
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
+	Cipher    string     `json:"cipher"`
+
+	// Detail What the check looked at, or what is wrong.
+	Detail     string `json:"detail"`
+	KeysLoaded bool   `json:"keys_loaded"`
+
+	// Kind `other` is a folder that was checked and is none of Iglu's.
+	Kind StorageEncryptionItemKind `json:"kind"`
+	Name string                    `json:"name"`
+
+	// State `stale` was encrypted when last checked, more than 7 days ago.
+	State StorageEncryptionItemState `json:"state"`
+
+	// Where The node of a storage, the path of a folder of Iglu's, or the host of the database. Empty when no node has the storage.
+	Where string `json:"where"`
+}
+
+// StorageEncryptionItemKind `other` is a folder that was checked and is none of Iglu's.
+type StorageEncryptionItemKind string
+
+// StorageEncryptionItemState `stale` was encrypted when last checked, more than 7 days ago.
+type StorageEncryptionItemState string
+
 // SystemCheck defines model for SystemCheck.
 type SystemCheck struct {
 	// Error Why it fails; empty when it works.
@@ -13415,7 +14363,9 @@ type TimelineEvent struct {
 	At     time.Time `json:"at"`
 
 	// By Who asked, for an action or a settings edit.
-	By    *string `json:"by,omitempty"`
+	By *string `json:"by,omitempty"`
+
+	// Error Why something failed, or what an alert noticed.
 	Error *string `json:"error,omitempty"`
 
 	// Id Absent on the `created` entry.
@@ -13450,7 +14400,7 @@ type TimelineEvent struct {
 	// Step The name of a setup step that ended.
 	Step *string `json:"step,omitempty"`
 
-	// What What the reconcile loop put right.
+	// What What the reconcile loop put right, or the name of the rule an alert came from.
 	What *string `json:"what,omitempty"`
 }
 
@@ -13652,6 +14602,9 @@ type UnsavedRepo struct {
 
 	// Dir The repository's folder under the work folder.
 	Dir string `json:"dir"`
+
+	// Elsewhere Commits on no remote that are on other branches, and stashed changes.
+	Elsewhere int `json:"elsewhere"`
 
 	// Files The first 20 changed files, as git status names them.
 	Files []string `json:"files"`
@@ -14140,6 +15093,171 @@ type ExportAIProviderParams struct {
 
 // ExportAIProviderParamsFormat defines parameters for ExportAIProvider.
 type ExportAIProviderParamsFormat string
+
+// ListAlertsParams defines parameters for ListAlerts.
+type ListAlertsParams struct {
+	Status   *[]AlertStatus   `form:"status,omitempty" json:"status,omitempty"`
+	Severity *[]AlertSeverity `form:"severity,omitempty" json:"severity,omitempty"`
+
+	// Rule The id of an anomaly rule.
+	Rule *string `form:"rule,omitempty" json:"rule,omitempty"`
+
+	// User Alerts about this person.
+	User *openapi_types.UUID `form:"user,omitempty" json:"user,omitempty"`
+
+	// Igloo Alerts about this igloo.
+	Igloo *openapi_types.UUID `form:"igloo,omitempty" json:"igloo,omitempty"`
+
+	// Assignee Alerts given to this person.
+	Assignee *openapi_types.UUID `form:"assignee,omitempty" json:"assignee,omitempty"`
+
+	// Before Only alerts older than this one.
+	Before *openapi_types.UUID `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int                `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// AssignAlertJSONBody defines body for AssignAlert for application/json ContentType.
+type AssignAlertJSONBody struct {
+	User *openapi_types.UUID `json:"user,omitempty"`
+}
+
+// MarkAlertFalsePositiveJSONBody defines body for MarkAlertFalsePositive for application/json ContentType.
+type MarkAlertFalsePositiveJSONBody struct {
+	Note *string `json:"note,omitempty"`
+}
+
+// ResolveAlertJSONBody defines body for ResolveAlert for application/json ContentType.
+type ResolveAlertJSONBody struct {
+	// Note What it was and what was done.
+	Note string `json:"note"`
+}
+
+// CreateAnomalyRuleJSONBody defines body for CreateAnomalyRule for application/json ContentType.
+type CreateAnomalyRuleJSONBody struct {
+	// Actions What it does. It always raises an alert, whether or not `alert` is listed.
+	Actions []CreateAnomalyRuleJSONBodyActions `json:"actions"`
+
+	// Condition What a rule asks beyond its threshold. Each signal takes only the fields it lists.
+	Condition *AnomalyCondition `json:"condition,omitempty"`
+
+	// CooldownMinutes For this long, more of the same is counted on the alert already raised.
+	CooldownMinutes int     `json:"cooldown_minutes"`
+	Description     *string `json:"description,omitempty"`
+	Enabled         bool    `json:"enabled"`
+
+	// ExemptGroups Never people in these groups or those below them.
+	ExemptGroups *[]openapi_types.UUID `json:"exempt_groups,omitempty"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes.
+	Id   string `json:"id"`
+	Name string `json:"name"`
+
+	// ScopeGroups Only people in these groups and those below them; empty is everyone.
+	ScopeGroups *[]openapi_types.UUID `json:"scope_groups,omitempty"`
+	Severity    AlertSeverity         `json:"severity"`
+
+	// Signal What the rule measures, by the id of a signal. It never changes.
+	Signal string `json:"signal"`
+
+	// Threshold The rule fires over this, in its signal's unit; `gpu_idle` fires under it.
+	Threshold float64 `json:"threshold"`
+
+	// WindowMinutes How far back the rule looks each minute.
+	WindowMinutes int `json:"window_minutes"`
+}
+
+// CreateAnomalyRuleParams defines parameters for CreateAnomalyRule.
+type CreateAnomalyRuleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// CreateAnomalyRuleJSONBodyActions defines model for CreateAnomalyRuleJSONBody.Actions.
+type CreateAnomalyRuleJSONBodyActions string
+
+// DeleteAnomalyRuleParams defines parameters for DeleteAnomalyRule.
+type DeleteAnomalyRuleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeAnomalyRuleJSONBody defines body for ChangeAnomalyRule for application/json ContentType.
+type ChangeAnomalyRuleJSONBody struct {
+	// Actions What it does. It always raises an alert, whether or not `alert` is listed.
+	Actions []ChangeAnomalyRuleJSONBodyActions `json:"actions"`
+
+	// Condition What a rule asks beyond its threshold. Each signal takes only the fields it lists.
+	Condition *AnomalyCondition `json:"condition,omitempty"`
+
+	// CooldownMinutes For this long, more of the same is counted on the alert already raised.
+	CooldownMinutes int     `json:"cooldown_minutes"`
+	Description     *string `json:"description,omitempty"`
+	Enabled         bool    `json:"enabled"`
+
+	// ExemptGroups Never people in these groups or those below them.
+	ExemptGroups *[]openapi_types.UUID `json:"exempt_groups,omitempty"`
+	Name         string                `json:"name"`
+
+	// ScopeGroups Only people in these groups and those below them; empty is everyone.
+	ScopeGroups *[]openapi_types.UUID `json:"scope_groups,omitempty"`
+	Severity    AlertSeverity         `json:"severity"`
+
+	// Threshold The rule fires over this, in its signal's unit; `gpu_idle` fires under it.
+	Threshold float64 `json:"threshold"`
+
+	// Version The version when it was read.
+	Version int `json:"version"`
+
+	// WindowMinutes How far back the rule looks each minute.
+	WindowMinutes int `json:"window_minutes"`
+}
+
+// ChangeAnomalyRuleParams defines parameters for ChangeAnomalyRule.
+type ChangeAnomalyRuleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeAnomalyRuleJSONBodyActions defines model for ChangeAnomalyRuleJSONBody.Actions.
+type ChangeAnomalyRuleJSONBodyActions string
+
+// ExportAnomalyRuleParams defines parameters for ExportAnomalyRule.
+type ExportAnomalyRuleParams struct {
+	Format *ExportAnomalyRuleParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportAnomalyRuleParamsFormat defines parameters for ExportAnomalyRule.
+type ExportAnomalyRuleParamsFormat string
 
 // ListAuditEventsParams defines parameters for ListAuditEvents.
 type ListAuditEventsParams struct {
@@ -17163,6 +18281,28 @@ type PatchIglooParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// KeepIglooPrParams defines parameters for KeepIglooPr.
+type KeepIglooPrParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// UpdateIglooPrJSONBody defines body for UpdateIglooPr for application/json ContentType.
+type UpdateIglooPrJSONBody struct {
+	// Anyway Discard work in the repository that is not pushed.
+	Anyway *bool `json:"anyway,omitempty"`
+}
+
+// UpdateIglooPrParams defines parameters for UpdateIglooPr.
+type UpdateIglooPrParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // RefreshIglooSecretsParams defines parameters for RefreshIglooSecrets.
 type RefreshIglooSecretsParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
@@ -17370,10 +18510,27 @@ type AddMySshKeyJSONBody struct {
 	PublicKey string `json:"public_key"`
 }
 
+// AgeMockIglooJSONBody defines body for AgeMockIgloo for application/json ContentType.
+type AgeMockIglooJSONBody struct {
+	Days  int                `json:"days"`
+	Igloo openapi_types.UUID `json:"igloo"`
+}
+
 // ListMockPeopleParams defines parameters for ListMockPeople.
 type ListMockPeopleParams struct {
 	Provider ProviderID `form:"provider" json:"provider"`
 }
+
+// ChangeMockPullJSONBody defines body for ChangeMockPull for application/json ContentType.
+type ChangeMockPullJSONBody struct {
+	Do       ChangeMockPullJSONBodyDo `json:"do"`
+	Number   int                      `json:"number"`
+	Provider SourceProvider           `json:"provider"`
+	Repo     string                   `json:"repo"`
+}
+
+// ChangeMockPullJSONBodyDo defines model for ChangeMockPullJSONBody.Do.
+type ChangeMockPullJSONBodyDo string
 
 // ListNotificationsParams defines parameters for ListNotifications.
 type ListNotificationsParams struct {
@@ -17452,6 +18609,14 @@ type ListReposParams struct {
 
 // ListRepoBranchesParams defines parameters for ListRepoBranches.
 type ListRepoBranchesParams struct {
+	Provider SourceProvider `form:"provider" json:"provider"`
+
+	// Repo The repository's full name, as listed.
+	Repo string `form:"repo" json:"repo"`
+}
+
+// ListRepoPullsParams defines parameters for ListRepoPulls.
+type ListRepoPullsParams struct {
 	Provider SourceProvider `form:"provider" json:"provider"`
 
 	// Repo The repository's full name, as listed.
@@ -17625,6 +18790,12 @@ type OpenSiteParams struct {
 	Next *string `form:"next,omitempty" json:"next,omitempty"`
 }
 
+// GitHubWebhookParams defines parameters for GitHubWebhook.
+type GitHubWebhookParams struct {
+	XHubSignature256 *string `json:"X-Hub-Signature-256,omitempty"`
+	XGitHubEvent     *string `json:"X-GitHub-Event,omitempty"`
+}
+
 // DecideAccessRequestJSONRequestBody defines body for DecideAccessRequest for application/json ContentType.
 type DecideAccessRequestJSONRequestBody DecideAccessRequestJSONBody
 
@@ -17636,6 +18807,21 @@ type CreateAIProviderJSONRequestBody CreateAIProviderJSONBody
 
 // ChangeAIProviderJSONRequestBody defines body for ChangeAIProvider for application/json ContentType.
 type ChangeAIProviderJSONRequestBody ChangeAIProviderJSONBody
+
+// AssignAlertJSONRequestBody defines body for AssignAlert for application/json ContentType.
+type AssignAlertJSONRequestBody AssignAlertJSONBody
+
+// MarkAlertFalsePositiveJSONRequestBody defines body for MarkAlertFalsePositive for application/json ContentType.
+type MarkAlertFalsePositiveJSONRequestBody MarkAlertFalsePositiveJSONBody
+
+// ResolveAlertJSONRequestBody defines body for ResolveAlert for application/json ContentType.
+type ResolveAlertJSONRequestBody ResolveAlertJSONBody
+
+// CreateAnomalyRuleJSONRequestBody defines body for CreateAnomalyRule for application/json ContentType.
+type CreateAnomalyRuleJSONRequestBody CreateAnomalyRuleJSONBody
+
+// ChangeAnomalyRuleJSONRequestBody defines body for ChangeAnomalyRule for application/json ContentType.
+type ChangeAnomalyRuleJSONRequestBody ChangeAnomalyRuleJSONBody
 
 // CreateBarrierCrossingJSONRequestBody defines body for CreateBarrierCrossing for application/json ContentType.
 type CreateBarrierCrossingJSONRequestBody CreateBarrierCrossingJSONBody
@@ -17991,6 +19177,9 @@ type UpgradeIglooLanguageJSONRequestBody UpgradeIglooLanguageJSONBody
 // MoveIglooJSONRequestBody defines body for MoveIgloo for application/json ContentType.
 type MoveIglooJSONRequestBody MoveIglooJSONBody
 
+// UpdateIglooPrJSONRequestBody defines body for UpdateIglooPr for application/json ContentType.
+type UpdateIglooPrJSONRequestBody UpdateIglooPrJSONBody
+
 // ResetIglooJSONRequestBody defines body for ResetIgloo for application/json ContentType.
 type ResetIglooJSONRequestBody ResetIglooJSONBody
 
@@ -18053,6 +19242,12 @@ type UseMySettingsSyncJSONRequestBody UseMySettingsSyncJSONBody
 
 // AddMySshKeyJSONRequestBody defines body for AddMySshKey for application/json ContentType.
 type AddMySshKeyJSONRequestBody AddMySshKeyJSONBody
+
+// AgeMockIglooJSONRequestBody defines body for AgeMockIgloo for application/json ContentType.
+type AgeMockIglooJSONRequestBody AgeMockIglooJSONBody
+
+// ChangeMockPullJSONRequestBody defines body for ChangeMockPull for application/json ContentType.
+type ChangeMockPullJSONRequestBody ChangeMockPullJSONBody
 
 // PreviewNameJSONRequestBody defines body for PreviewName for application/json ContentType.
 type PreviewNameJSONRequestBody = NamePreviewRequest
@@ -18155,6 +19350,45 @@ type ServerInterface interface {
 	// ExportAIProvider Export an AI provider as YAML.
 	// (GET /api/admin/ai-providers/{slug}/export)
 	ExportAIProvider(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportAIProviderParams)
+	// ListAlerts List the alerts anomaly rules raised.
+	// (GET /api/admin/alerts)
+	ListAlerts(w http.ResponseWriter, r *http.Request, params ListAlertsParams)
+	// GetAlert One alert with its evidence.
+	// (GET /api/admin/alerts/{alert})
+	GetAlert(w http.ResponseWriter, r *http.Request, alert openapi_types.UUID)
+	// AcknowledgeAlert Say that you are looking at an alert.
+	// (POST /api/admin/alerts/{alert}/ack)
+	AcknowledgeAlert(w http.ResponseWriter, r *http.Request, alert openapi_types.UUID)
+	// AssignAlert Give an alert to someone.
+	// (POST /api/admin/alerts/{alert}/assign)
+	AssignAlert(w http.ResponseWriter, r *http.Request, alert openapi_types.UUID)
+	// ListAlertAssignees The people an alert can be given to.
+	// (GET /api/admin/alerts/{alert}/assignees)
+	ListAlertAssignees(w http.ResponseWriter, r *http.Request, alert openapi_types.UUID)
+	// MarkAlertFalsePositive Close an alert as a false positive.
+	// (POST /api/admin/alerts/{alert}/false-positive)
+	MarkAlertFalsePositive(w http.ResponseWriter, r *http.Request, alert openapi_types.UUID)
+	// ResolveAlert Close an alert.
+	// (POST /api/admin/alerts/{alert}/resolve)
+	ResolveAlert(w http.ResponseWriter, r *http.Request, alert openapi_types.UUID)
+	// ListAnomalyRules List the anomaly rules.
+	// (GET /api/admin/anomaly-rules)
+	ListAnomalyRules(w http.ResponseWriter, r *http.Request)
+	// CreateAnomalyRule Add an anomaly rule.
+	// (POST /api/admin/anomaly-rules)
+	CreateAnomalyRule(w http.ResponseWriter, r *http.Request, params CreateAnomalyRuleParams)
+	// DeleteAnomalyRule Delete an anomaly rule.
+	// (DELETE /api/admin/anomaly-rules/{rule})
+	DeleteAnomalyRule(w http.ResponseWriter, r *http.Request, rule string, params DeleteAnomalyRuleParams)
+	// GetAnomalyRule One anomaly rule.
+	// (GET /api/admin/anomaly-rules/{rule})
+	GetAnomalyRule(w http.ResponseWriter, r *http.Request, rule string)
+	// ChangeAnomalyRule Replace an anomaly rule.
+	// (PUT /api/admin/anomaly-rules/{rule})
+	ChangeAnomalyRule(w http.ResponseWriter, r *http.Request, rule string, params ChangeAnomalyRuleParams)
+	// ExportAnomalyRule Export an anomaly rule as YAML.
+	// (GET /api/admin/anomaly-rules/{slug}/export)
+	ExportAnomalyRule(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportAnomalyRuleParams)
 	// ListAuditEvents Search the audit log.
 	// (GET /api/admin/audit)
 	ListAuditEvents(w http.ResponseWriter, r *http.Request, params ListAuditEventsParams)
@@ -18932,6 +20166,12 @@ type ServerInterface interface {
 	// ListStatusOverrides The status page's overrides in force.
 	// (GET /api/admin/status/overrides)
 	ListStatusOverrides(w http.ResponseWriter, r *http.Request)
+	// GetStorageEncryption Whether what Iglu keeps is encrypted at rest.
+	// (GET /api/admin/storage-encryption)
+	GetStorageEncryption(w http.ResponseWriter, r *http.Request)
+	// CheckStorageEncryption Ask every node now whether its storage is encrypted.
+	// (POST /api/admin/storage-encryption/check)
+	CheckStorageEncryption(w http.ResponseWriter, r *http.Request)
 	// GetSystemStatus The platform's health, versions and background workers.
 	// (GET /api/admin/system-status)
 	GetSystemStatus(w http.ResponseWriter, r *http.Request)
@@ -19211,6 +20451,12 @@ type ServerInterface interface {
 	// ListIglooPorts The servers listening in a running igloo that could be hosted.
 	// (GET /api/igloos/{id}/ports)
 	ListIglooPorts(w http.ResponseWriter, r *http.Request, id IglooId)
+	// KeepIglooPr Keep a pull request igloo as a normal one.
+	// (POST /api/igloos/{id}/pr/keep)
+	KeepIglooPr(w http.ResponseWriter, r *http.Request, id IglooId, params KeepIglooPrParams)
+	// UpdateIglooPr Bring a pull request igloo to the pull request's newest commit.
+	// (POST /api/igloos/{id}/pr/update)
+	UpdateIglooPr(w http.ResponseWriter, r *http.Request, id IglooId, params UpdateIglooPrParams)
 	// RefreshIglooSecrets Fetch a running igloo's secrets again.
 	// (POST /api/igloos/{id}/refresh-secrets)
 	RefreshIglooSecrets(w http.ResponseWriter, r *http.Request, id IglooId, params RefreshIglooSecretsParams)
@@ -19478,9 +20724,15 @@ type ServerInterface interface {
 	// GetMyUsage What your igloos cost this month, and your team budgets.
 	// (GET /api/me/usage)
 	GetMyUsage(w http.ResponseWriter, r *http.Request)
+	// AgeMockIgloo Mock mode only. Make an igloo as old as if some days had passed.
+	// (POST /api/mock/igloo-age)
+	AgeMockIgloo(w http.ResponseWriter, r *http.Request)
 	// ListMockPeople Mock mode only. The demo people who can sign in with a provider.
 	// (GET /api/mock/people)
 	ListMockPeople(w http.ResponseWriter, r *http.Request, params ListMockPeopleParams)
+	// ChangeMockPull Mock mode only. Close, merge or push to a demo pull request.
+	// (POST /api/mock/pull-request)
+	ChangeMockPull(w http.ResponseWriter, r *http.Request)
 	// PreviewName Render and check a name.
 	// (POST /api/naming/preview)
 	PreviewName(w http.ResponseWriter, r *http.Request)
@@ -19550,6 +20802,9 @@ type ServerInterface interface {
 	// ListRepoBranches The branches of a repository the signed-in person may clone.
 	// (GET /api/repos/branches)
 	ListRepoBranches(w http.ResponseWriter, r *http.Request, params ListRepoBranchesParams)
+	// ListRepoPulls The open pull requests of a repository the signed-in person may clone.
+	// (GET /api/repos/pulls)
+	ListRepoPulls(w http.ResponseWriter, r *http.Request, params ListRepoPullsParams)
 	// DecideReviewItem Keep, remove or delegate one access review item.
 	// (POST /api/reviews/items/{id}/decide)
 	DecideReviewItem(w http.ResponseWriter, r *http.Request, id ReviewItemId)
@@ -19682,6 +20937,12 @@ type ServerInterface interface {
 	// GetStatusFeed Incidents and maintenance as an Atom feed, for monitoring and chat channels.
 	// (GET /status/feed.atom)
 	GetStatusFeed(w http.ResponseWriter, r *http.Request)
+	// AzureDevOpsWebhook Azure DevOps says that a pull request changed.
+	// (POST /webhooks/ado)
+	AzureDevOpsWebhook(w http.ResponseWriter, r *http.Request)
+	// GitHubWebhook GitHub says that a pull request changed.
+	// (POST /webhooks/github)
+	GitHubWebhook(w http.ResponseWriter, r *http.Request, params GitHubWebhookParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -20146,6 +21407,566 @@ func (siw *ServerInterfaceWrapper) ExportAIProvider(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportAIProvider(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAlerts operation middleware
+func (siw *ServerInterfaceWrapper) ListAlerts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAlertsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "severity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "severity", r.URL.Query(), &params.Severity, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "severity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "severity", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "rule" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "rule", r.URL.Query(), &params.Rule, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "rule"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "user" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "user", r.URL.Query(), &params.User, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "user"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "igloo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "igloo", r.URL.Query(), &params.Igloo, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "igloo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "assignee" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "assignee", r.URL.Query(), &params.Assignee, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "assignee"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "assignee", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAlerts(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAlert operation middleware
+func (siw *ServerInterfaceWrapper) GetAlert(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "alert" -------------
+	var alert openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "alert", r.PathValue("alert"), &alert, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alert", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAlert(w, r, alert)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcknowledgeAlert operation middleware
+func (siw *ServerInterfaceWrapper) AcknowledgeAlert(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "alert" -------------
+	var alert openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "alert", r.PathValue("alert"), &alert, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alert", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcknowledgeAlert(w, r, alert)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AssignAlert operation middleware
+func (siw *ServerInterfaceWrapper) AssignAlert(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "alert" -------------
+	var alert openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "alert", r.PathValue("alert"), &alert, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alert", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AssignAlert(w, r, alert)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAlertAssignees operation middleware
+func (siw *ServerInterfaceWrapper) ListAlertAssignees(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "alert" -------------
+	var alert openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "alert", r.PathValue("alert"), &alert, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alert", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAlertAssignees(w, r, alert)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MarkAlertFalsePositive operation middleware
+func (siw *ServerInterfaceWrapper) MarkAlertFalsePositive(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "alert" -------------
+	var alert openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "alert", r.PathValue("alert"), &alert, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alert", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MarkAlertFalsePositive(w, r, alert)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResolveAlert operation middleware
+func (siw *ServerInterfaceWrapper) ResolveAlert(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "alert" -------------
+	var alert openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "alert", r.PathValue("alert"), &alert, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alert", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResolveAlert(w, r, alert)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAnomalyRules operation middleware
+func (siw *ServerInterfaceWrapper) ListAnomalyRules(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAnomalyRules(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAnomalyRule operation middleware
+func (siw *ServerInterfaceWrapper) CreateAnomalyRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateAnomalyRuleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAnomalyRule(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAnomalyRule operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAnomalyRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteAnomalyRuleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAnomalyRule(w, r, rule, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAnomalyRule operation middleware
+func (siw *ServerInterfaceWrapper) GetAnomalyRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAnomalyRule(w, r, rule)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeAnomalyRule operation middleware
+func (siw *ServerInterfaceWrapper) ChangeAnomalyRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeAnomalyRuleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeAnomalyRule(w, r, rule, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportAnomalyRule operation middleware
+func (siw *ServerInterfaceWrapper) ExportAnomalyRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportAnomalyRuleParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportAnomalyRule(w, r, slug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -30318,6 +32139,34 @@ func (siw *ServerInterfaceWrapper) ListStatusOverrides(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// GetStorageEncryption operation middleware
+func (siw *ServerInterfaceWrapper) GetStorageEncryption(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStorageEncryption(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckStorageEncryption operation middleware
+func (siw *ServerInterfaceWrapper) CheckStorageEncryption(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckStorageEncryption(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSystemStatus operation middleware
 func (siw *ServerInterfaceWrapper) GetSystemStatus(w http.ResponseWriter, r *http.Request) {
 
@@ -33312,6 +35161,106 @@ func (siw *ServerInterfaceWrapper) ListIglooPorts(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// KeepIglooPr operation middleware
+func (siw *ServerInterfaceWrapper) KeepIglooPr(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params KeepIglooPrParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.KeepIglooPr(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateIglooPr operation middleware
+func (siw *ServerInterfaceWrapper) UpdateIglooPr(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateIglooPrParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateIglooPr(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RefreshIglooSecrets operation middleware
 func (siw *ServerInterfaceWrapper) RefreshIglooSecrets(w http.ResponseWriter, r *http.Request) {
 
@@ -35514,6 +37463,20 @@ func (siw *ServerInterfaceWrapper) GetMyUsage(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// AgeMockIgloo operation middleware
+func (siw *ServerInterfaceWrapper) AgeMockIgloo(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AgeMockIgloo(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMockPeople operation middleware
 func (siw *ServerInterfaceWrapper) ListMockPeople(w http.ResponseWriter, r *http.Request) {
 
@@ -35538,6 +37501,20 @@ func (siw *ServerInterfaceWrapper) ListMockPeople(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMockPeople(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeMockPull operation middleware
+func (siw *ServerInterfaceWrapper) ChangeMockPull(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeMockPull(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -36154,6 +38131,52 @@ func (siw *ServerInterfaceWrapper) ListRepoBranches(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListRepoBranches(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRepoPulls operation middleware
+func (siw *ServerInterfaceWrapper) ListRepoPulls(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRepoPullsParams
+
+	// ------------- Required query parameter "provider" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "provider", r.URL.Query(), &params.Provider, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "provider"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepoPulls(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -37584,6 +39607,80 @@ func (siw *ServerInterfaceWrapper) GetStatusFeed(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// AzureDevOpsWebhook operation middleware
+func (siw *ServerInterfaceWrapper) AzureDevOpsWebhook(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AzureDevOpsWebhook(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GitHubWebhook operation middleware
+func (siw *ServerInterfaceWrapper) GitHubWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GitHubWebhookParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-Hub-Signature-256" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Hub-Signature-256")]; found {
+		var XHubSignature256 string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Hub-Signature-256", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Hub-Signature-256", valueList[0], &XHubSignature256, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Hub-Signature-256", Err: err})
+			return
+		}
+
+		params.XHubSignature256 = &XHubSignature256
+
+	}
+
+	// ------------- Optional header parameter "X-GitHub-Event" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-GitHub-Event")]; found {
+		var XGitHubEvent string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-GitHub-Event", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-GitHub-Event", valueList[0], &XGitHubEvent, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-GitHub-Event", Err: err})
+			return
+		}
+
+		params.XGitHubEvent = &XGitHubEvent
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GitHubWebhook(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -37736,6 +39833,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/projects/{project}/members", wrapper.SetProjectMembers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos", wrapper.ListRepos)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos/branches", wrapper.ListRepoBranches)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos/pulls", wrapper.ListRepoPulls)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/source/{provider}/repo-config", wrapper.GetRepoConfig)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos", wrapper.ListIgloos)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos", wrapper.CreateIgloo)
@@ -37792,6 +39890,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/refresh-secrets", wrapper.RefreshIglooSecrets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/move", wrapper.MoveIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/clone", wrapper.CloneIntoIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/pr/update", wrapper.UpdateIglooPr)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/pr/keep", wrapper.KeepIglooPr)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/webhooks/github", wrapper.GitHubWebhook)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/webhooks/ado", wrapper.AzureDevOpsWebhook)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/usage", wrapper.GetUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/usage/export", wrapper.ExportUsage)
@@ -37882,6 +39984,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/export", wrapper.ExportAuditEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/export", wrapper.ExportConfig)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/import", wrapper.ImportConfig)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/storage-encryption", wrapper.GetStorageEncryption)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/storage-encryption/check", wrapper.CheckStorageEncryption)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-backups", wrapper.GetConfigBackups)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-git", wrapper.GetConfigGit)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/config-git/propose", wrapper.ProposeConfigFromGit)
@@ -37900,6 +40004,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{slug}/export", wrapper.ExportPackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{slug}/export", wrapper.ExportPackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{slug}/export", wrapper.ExportCodeQualityProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/anomaly-rules/{slug}/export", wrapper.ExportAnomalyRule)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns/{slug}/export", wrapper.ExportDLPPattern)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/naming-rules/{slug}/export", wrapper.ExportNamingRule)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/branch-protection-profiles/{slug}/export", wrapper.ExportBranchProtectionProfile)
@@ -37973,6 +40078,18 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.GetCodeQualityProfile)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.ChangeCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/downloads/report", wrapper.GetDownloadReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/alerts", wrapper.ListAlerts)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/alerts/{alert}", wrapper.GetAlert)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/alerts/{alert}/assignees", wrapper.ListAlertAssignees)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/alerts/{alert}/ack", wrapper.AcknowledgeAlert)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/alerts/{alert}/assign", wrapper.AssignAlert)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/alerts/{alert}/resolve", wrapper.ResolveAlert)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/alerts/{alert}/false-positive", wrapper.MarkAlertFalsePositive)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/anomaly-rules", wrapper.ListAnomalyRules)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/anomaly-rules", wrapper.CreateAnomalyRule)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/anomaly-rules/{rule}", wrapper.DeleteAnomalyRule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/anomaly-rules/{rule}", wrapper.GetAnomalyRule)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/anomaly-rules/{rule}", wrapper.ChangeAnomalyRule)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns", wrapper.ListDLPPatterns)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/dlp-patterns", wrapper.CreateDLPPattern)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns/{pattern}", wrapper.GetDLPPattern)
@@ -38145,6 +40262,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/registry", wrapper.GetSettingsRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/system", wrapper.GetSystemSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/pull-request", wrapper.ChangeMockPull)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/igloo-age", wrapper.AgeMockIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/overrides", wrapper.ListStatusOverrides)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/freezes", wrapper.ListFreezes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/freeze", wrapper.ListAdminFreezes)
@@ -39414,6 +41533,1156 @@ func (response ExportAIProvider404JSONResponse) VisitExportAIProviderResponse(w 
 type ExportAIProvider422JSONResponse Error
 
 func (response ExportAIProvider422JSONResponse) VisitExportAIProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAlertsRequestObject struct {
+	Params ListAlertsParams
+}
+
+type ListAlertsResponseObject interface {
+	VisitListAlertsResponse(w http.ResponseWriter) error
+}
+
+type ListAlerts200JSONResponse struct {
+	Alerts []Alert `json:"alerts"`
+
+	// NextBefore Absent on the last page.
+	NextBefore *openapi_types.UUID `json:"next_before,omitempty"`
+
+	// Unresolved Alerts that are open or acknowledged, by severity.
+	Unresolved AlertCounts `json:"unresolved"`
+}
+
+func (response ListAlerts200JSONResponse) VisitListAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAlerts400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListAlerts400JSONResponse) VisitListAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAlerts401JSONResponse Error
+
+func (response ListAlerts401JSONResponse) VisitListAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAlerts403JSONResponse Error
+
+func (response ListAlerts403JSONResponse) VisitListAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlertRequestObject struct {
+	Alert openapi_types.UUID `json:"alert"`
+}
+
+type GetAlertResponseObject interface {
+	VisitGetAlertResponse(w http.ResponseWriter) error
+}
+
+type GetAlert200JSONResponse AlertDetail
+
+func (response GetAlert200JSONResponse) VisitGetAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlert401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAlert401JSONResponse) VisitGetAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlert403JSONResponse Error
+
+func (response GetAlert403JSONResponse) VisitGetAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlert404JSONResponse Error
+
+func (response GetAlert404JSONResponse) VisitGetAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeAlertRequestObject struct {
+	Alert openapi_types.UUID `json:"alert"`
+}
+
+type AcknowledgeAlertResponseObject interface {
+	VisitAcknowledgeAlertResponse(w http.ResponseWriter) error
+}
+
+type AcknowledgeAlert200JSONResponse AlertDetail
+
+func (response AcknowledgeAlert200JSONResponse) VisitAcknowledgeAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeAlert400JSONResponse struct{ ErrorJSONResponse }
+
+func (response AcknowledgeAlert400JSONResponse) VisitAcknowledgeAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeAlert401JSONResponse Error
+
+func (response AcknowledgeAlert401JSONResponse) VisitAcknowledgeAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeAlert403JSONResponse Error
+
+func (response AcknowledgeAlert403JSONResponse) VisitAcknowledgeAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeAlert404JSONResponse Error
+
+func (response AcknowledgeAlert404JSONResponse) VisitAcknowledgeAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeAlert409JSONResponse Error
+
+func (response AcknowledgeAlert409JSONResponse) VisitAcknowledgeAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeAlert422JSONResponse Error
+
+func (response AcknowledgeAlert422JSONResponse) VisitAcknowledgeAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignAlertRequestObject struct {
+	Alert openapi_types.UUID `json:"alert"`
+	Body  *AssignAlertJSONRequestBody
+}
+
+type AssignAlertResponseObject interface {
+	VisitAssignAlertResponse(w http.ResponseWriter) error
+}
+
+type AssignAlert200JSONResponse AlertDetail
+
+func (response AssignAlert200JSONResponse) VisitAssignAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignAlert400JSONResponse struct{ ErrorJSONResponse }
+
+func (response AssignAlert400JSONResponse) VisitAssignAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignAlert401JSONResponse Error
+
+func (response AssignAlert401JSONResponse) VisitAssignAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignAlert403JSONResponse Error
+
+func (response AssignAlert403JSONResponse) VisitAssignAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignAlert404JSONResponse Error
+
+func (response AssignAlert404JSONResponse) VisitAssignAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignAlert409JSONResponse Error
+
+func (response AssignAlert409JSONResponse) VisitAssignAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignAlert422JSONResponse Error
+
+func (response AssignAlert422JSONResponse) VisitAssignAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAlertAssigneesRequestObject struct {
+	Alert openapi_types.UUID `json:"alert"`
+}
+
+type ListAlertAssigneesResponseObject interface {
+	VisitListAlertAssigneesResponse(w http.ResponseWriter) error
+}
+
+type ListAlertAssignees200JSONResponse struct {
+	People []PersonRef `json:"people"`
+}
+
+func (response ListAlertAssignees200JSONResponse) VisitListAlertAssigneesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAlertAssignees401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListAlertAssignees401JSONResponse) VisitListAlertAssigneesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAlertAssignees403JSONResponse Error
+
+func (response ListAlertAssignees403JSONResponse) VisitListAlertAssigneesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAlertAssignees404JSONResponse Error
+
+func (response ListAlertAssignees404JSONResponse) VisitListAlertAssigneesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkAlertFalsePositiveRequestObject struct {
+	Alert openapi_types.UUID `json:"alert"`
+	Body  *MarkAlertFalsePositiveJSONRequestBody
+}
+
+type MarkAlertFalsePositiveResponseObject interface {
+	VisitMarkAlertFalsePositiveResponse(w http.ResponseWriter) error
+}
+
+type MarkAlertFalsePositive200JSONResponse AlertDetail
+
+func (response MarkAlertFalsePositive200JSONResponse) VisitMarkAlertFalsePositiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkAlertFalsePositive400JSONResponse struct{ ErrorJSONResponse }
+
+func (response MarkAlertFalsePositive400JSONResponse) VisitMarkAlertFalsePositiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkAlertFalsePositive401JSONResponse Error
+
+func (response MarkAlertFalsePositive401JSONResponse) VisitMarkAlertFalsePositiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkAlertFalsePositive403JSONResponse Error
+
+func (response MarkAlertFalsePositive403JSONResponse) VisitMarkAlertFalsePositiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkAlertFalsePositive404JSONResponse Error
+
+func (response MarkAlertFalsePositive404JSONResponse) VisitMarkAlertFalsePositiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkAlertFalsePositive409JSONResponse Error
+
+func (response MarkAlertFalsePositive409JSONResponse) VisitMarkAlertFalsePositiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkAlertFalsePositive422JSONResponse Error
+
+func (response MarkAlertFalsePositive422JSONResponse) VisitMarkAlertFalsePositiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveAlertRequestObject struct {
+	Alert openapi_types.UUID `json:"alert"`
+	Body  *ResolveAlertJSONRequestBody
+}
+
+type ResolveAlertResponseObject interface {
+	VisitResolveAlertResponse(w http.ResponseWriter) error
+}
+
+type ResolveAlert200JSONResponse AlertDetail
+
+func (response ResolveAlert200JSONResponse) VisitResolveAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveAlert400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ResolveAlert400JSONResponse) VisitResolveAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveAlert401JSONResponse Error
+
+func (response ResolveAlert401JSONResponse) VisitResolveAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveAlert403JSONResponse Error
+
+func (response ResolveAlert403JSONResponse) VisitResolveAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveAlert404JSONResponse Error
+
+func (response ResolveAlert404JSONResponse) VisitResolveAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveAlert409JSONResponse Error
+
+func (response ResolveAlert409JSONResponse) VisitResolveAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveAlert422JSONResponse Error
+
+func (response ResolveAlert422JSONResponse) VisitResolveAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnomalyRulesRequestObject struct {
+}
+
+type ListAnomalyRulesResponseObject interface {
+	VisitListAnomalyRulesResponse(w http.ResponseWriter) error
+}
+
+type ListAnomalyRules200JSONResponse struct {
+	Rules       []AnomalyRule         `json:"rules"`
+	Signals     []AnomalySignal       `json:"signals"`
+	Suggestions []ExemptionSuggestion `json:"suggestions"`
+}
+
+func (response ListAnomalyRules200JSONResponse) VisitListAnomalyRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnomalyRules401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListAnomalyRules401JSONResponse) VisitListAnomalyRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnomalyRules403JSONResponse Error
+
+func (response ListAnomalyRules403JSONResponse) VisitListAnomalyRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnomalyRuleRequestObject struct {
+	Params CreateAnomalyRuleParams
+	Body   *CreateAnomalyRuleJSONRequestBody
+}
+
+type CreateAnomalyRuleResponseObject interface {
+	VisitCreateAnomalyRuleResponse(w http.ResponseWriter) error
+}
+
+type CreateAnomalyRule201JSONResponse AnomalyRule
+
+func (response CreateAnomalyRule201JSONResponse) VisitCreateAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnomalyRule202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateAnomalyRule202JSONResponse) VisitCreateAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnomalyRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateAnomalyRule401JSONResponse) VisitCreateAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnomalyRule403JSONResponse Error
+
+func (response CreateAnomalyRule403JSONResponse) VisitCreateAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnomalyRule409JSONResponse Error
+
+func (response CreateAnomalyRule409JSONResponse) VisitCreateAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnomalyRule422JSONResponse Error
+
+func (response CreateAnomalyRule422JSONResponse) VisitCreateAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnomalyRuleRequestObject struct {
+	Rule   string `json:"rule"`
+	Params DeleteAnomalyRuleParams
+}
+
+type DeleteAnomalyRuleResponseObject interface {
+	VisitDeleteAnomalyRuleResponse(w http.ResponseWriter) error
+}
+
+type DeleteAnomalyRule202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteAnomalyRule202JSONResponse) VisitDeleteAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnomalyRule204Response struct {
+}
+
+func (response DeleteAnomalyRule204Response) VisitDeleteAnomalyRuleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAnomalyRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteAnomalyRule401JSONResponse) VisitDeleteAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnomalyRule403JSONResponse Error
+
+func (response DeleteAnomalyRule403JSONResponse) VisitDeleteAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnomalyRule404JSONResponse Error
+
+func (response DeleteAnomalyRule404JSONResponse) VisitDeleteAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnomalyRule409JSONResponse Error
+
+func (response DeleteAnomalyRule409JSONResponse) VisitDeleteAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAnomalyRuleRequestObject struct {
+	Rule string `json:"rule"`
+}
+
+type GetAnomalyRuleResponseObject interface {
+	VisitGetAnomalyRuleResponse(w http.ResponseWriter) error
+}
+
+type GetAnomalyRule200JSONResponse AnomalyRule
+
+func (response GetAnomalyRule200JSONResponse) VisitGetAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAnomalyRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAnomalyRule401JSONResponse) VisitGetAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAnomalyRule403JSONResponse Error
+
+func (response GetAnomalyRule403JSONResponse) VisitGetAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAnomalyRule404JSONResponse Error
+
+func (response GetAnomalyRule404JSONResponse) VisitGetAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeAnomalyRuleRequestObject struct {
+	Rule   string `json:"rule"`
+	Params ChangeAnomalyRuleParams
+	Body   *ChangeAnomalyRuleJSONRequestBody
+}
+
+type ChangeAnomalyRuleResponseObject interface {
+	VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error
+}
+
+type ChangeAnomalyRule200JSONResponse AnomalyRule
+
+func (response ChangeAnomalyRule200JSONResponse) VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeAnomalyRule202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeAnomalyRule202JSONResponse) VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeAnomalyRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeAnomalyRule401JSONResponse) VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeAnomalyRule403JSONResponse Error
+
+func (response ChangeAnomalyRule403JSONResponse) VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeAnomalyRule404JSONResponse Error
+
+func (response ChangeAnomalyRule404JSONResponse) VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeAnomalyRule409JSONResponse Error
+
+func (response ChangeAnomalyRule409JSONResponse) VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeAnomalyRule422JSONResponse Error
+
+func (response ChangeAnomalyRule422JSONResponse) VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAnomalyRuleRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportAnomalyRuleParams
+}
+
+type ExportAnomalyRuleResponseObject interface {
+	VisitExportAnomalyRuleResponse(w http.ResponseWriter) error
+}
+
+type ExportAnomalyRule200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportAnomalyRule200JSONResponse) VisitExportAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAnomalyRule200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportAnomalyRule200ApplicationyamlResponse) VisitExportAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportAnomalyRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportAnomalyRule401JSONResponse) VisitExportAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAnomalyRule403JSONResponse Error
+
+func (response ExportAnomalyRule403JSONResponse) VisitExportAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAnomalyRule404JSONResponse Error
+
+func (response ExportAnomalyRule404JSONResponse) VisitExportAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAnomalyRule422JSONResponse Error
+
+func (response ExportAnomalyRule422JSONResponse) VisitExportAnomalyRuleResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -59867,6 +63136,132 @@ func (response ListStatusOverrides403JSONResponse) VisitListStatusOverridesRespo
 	return err
 }
 
+type GetStorageEncryptionRequestObject struct {
+}
+
+type GetStorageEncryptionResponseObject interface {
+	VisitGetStorageEncryptionResponse(w http.ResponseWriter) error
+}
+
+type GetStorageEncryption200JSONResponse StorageEncryption
+
+func (response GetStorageEncryption200JSONResponse) VisitGetStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStorageEncryption401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetStorageEncryption401JSONResponse) VisitGetStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStorageEncryption403JSONResponse Error
+
+func (response GetStorageEncryption403JSONResponse) VisitGetStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStorageEncryption404JSONResponse Error
+
+func (response GetStorageEncryption404JSONResponse) VisitGetStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckStorageEncryptionRequestObject struct {
+}
+
+type CheckStorageEncryptionResponseObject interface {
+	VisitCheckStorageEncryptionResponse(w http.ResponseWriter) error
+}
+
+type CheckStorageEncryption200JSONResponse StorageEncryption
+
+func (response CheckStorageEncryption200JSONResponse) VisitCheckStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckStorageEncryption401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CheckStorageEncryption401JSONResponse) VisitCheckStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckStorageEncryption403JSONResponse Error
+
+func (response CheckStorageEncryption403JSONResponse) VisitCheckStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckStorageEncryption404JSONResponse Error
+
+func (response CheckStorageEncryption404JSONResponse) VisitCheckStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSystemStatusRequestObject struct {
 }
 
@@ -64004,6 +67399,20 @@ func (response CreateIgloo401JSONResponse) VisitCreateIglooResponse(w http.Respo
 	return err
 }
 
+type CreateIgloo403JSONResponse Error
+
+func (response CreateIgloo403JSONResponse) VisitCreateIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateIgloo404JSONResponse Error
 
 func (response CreateIgloo404JSONResponse) VisitCreateIglooResponse(w http.ResponseWriter) error {
@@ -64042,6 +67451,20 @@ func (response CreateIgloo422JSONResponse) VisitCreateIglooResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIgloo502JSONResponse Error
+
+func (response CreateIgloo502JSONResponse) VisitCreateIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -66700,6 +70123,193 @@ func (response ListIglooPorts502JSONResponse) VisitListIglooPortsResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooPrRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params KeepIglooPrParams
+}
+
+type KeepIglooPrResponseObject interface {
+	VisitKeepIglooPrResponse(w http.ResponseWriter) error
+}
+
+type KeepIglooPr202JSONResponse Igloo
+
+func (response KeepIglooPr202JSONResponse) VisitKeepIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooPr401JSONResponse struct{ ErrorJSONResponse }
+
+func (response KeepIglooPr401JSONResponse) VisitKeepIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooPr403JSONResponse Error
+
+func (response KeepIglooPr403JSONResponse) VisitKeepIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooPr404JSONResponse Error
+
+func (response KeepIglooPr404JSONResponse) VisitKeepIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooPr409JSONResponse Error
+
+func (response KeepIglooPr409JSONResponse) VisitKeepIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooPr422JSONResponse Error
+
+func (response KeepIglooPr422JSONResponse) VisitKeepIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIglooPrRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params UpdateIglooPrParams
+	Body   *UpdateIglooPrJSONRequestBody
+}
+
+type UpdateIglooPrResponseObject interface {
+	VisitUpdateIglooPrResponse(w http.ResponseWriter) error
+}
+
+type UpdateIglooPr202JSONResponse Igloo
+
+func (response UpdateIglooPr202JSONResponse) VisitUpdateIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIglooPr401JSONResponse struct{ ErrorJSONResponse }
+
+func (response UpdateIglooPr401JSONResponse) VisitUpdateIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIglooPr403JSONResponse Error
+
+func (response UpdateIglooPr403JSONResponse) VisitUpdateIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIglooPr404JSONResponse Error
+
+func (response UpdateIglooPr404JSONResponse) VisitUpdateIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIglooPr409JSONResponse Error
+
+func (response UpdateIglooPr409JSONResponse) VisitUpdateIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIglooPr422JSONResponse Error
+
+func (response UpdateIglooPr422JSONResponse) VisitUpdateIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -72240,6 +75850,50 @@ func (response GetMyUsage401JSONResponse) VisitGetMyUsageResponse(w http.Respons
 	return err
 }
 
+type AgeMockIglooRequestObject struct {
+	Body *AgeMockIglooJSONRequestBody
+}
+
+type AgeMockIglooResponseObject interface {
+	VisitAgeMockIglooResponse(w http.ResponseWriter) error
+}
+
+type AgeMockIgloo204Response struct {
+}
+
+func (response AgeMockIgloo204Response) VisitAgeMockIglooResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AgeMockIgloo401JSONResponse struct{ ErrorJSONResponse }
+
+func (response AgeMockIgloo401JSONResponse) VisitAgeMockIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AgeMockIgloo404JSONResponse Error
+
+func (response AgeMockIgloo404JSONResponse) VisitAgeMockIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMockPeopleRequestObject struct {
 	Params ListMockPeopleParams
 }
@@ -72270,6 +75924,50 @@ func (response ListMockPeople404JSONResponse) VisitListMockPeopleResponse(w http
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMockPullRequestObject struct {
+	Body *ChangeMockPullJSONRequestBody
+}
+
+type ChangeMockPullResponseObject interface {
+	VisitChangeMockPullResponse(w http.ResponseWriter) error
+}
+
+type ChangeMockPull204Response struct {
+}
+
+func (response ChangeMockPull204Response) VisitChangeMockPullResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ChangeMockPull401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeMockPull401JSONResponse) VisitChangeMockPullResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMockPull404JSONResponse Error
+
+func (response ChangeMockPull404JSONResponse) VisitChangeMockPullResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -73941,6 +77639,77 @@ func (response ListRepoBranches404JSONResponse) VisitListRepoBranchesResponse(w 
 type ListRepoBranches502JSONResponse Error
 
 func (response ListRepoBranches502JSONResponse) VisitListRepoBranchesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoPullsRequestObject struct {
+	Params ListRepoPullsParams
+}
+
+type ListRepoPullsResponseObject interface {
+	VisitListRepoPullsResponse(w http.ResponseWriter) error
+}
+
+type ListRepoPulls200JSONResponse struct {
+	// Forks Those from another repository may be opened too (`source.allow_fork_prs`).
+	Forks bool `json:"forks"`
+
+	// MayOpen The person may open pull requests in igloos (`source.pr_environments`).
+	MayOpen bool          `json:"may_open"`
+	Pulls   []PullRequest `json:"pulls"`
+}
+
+func (response ListRepoPulls200JSONResponse) VisitListRepoPullsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoPulls401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListRepoPulls401JSONResponse) VisitListRepoPullsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoPulls404JSONResponse Error
+
+func (response ListRepoPulls404JSONResponse) VisitListRepoPullsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoPulls502JSONResponse Error
+
+func (response ListRepoPulls502JSONResponse) VisitListRepoPullsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -76326,6 +80095,181 @@ func (response GetStatusFeed401JSONResponse) VisitGetStatusFeedResponse(w http.R
 	return err
 }
 
+type AzureDevOpsWebhookRequestObject struct {
+	ContentType string
+	Body        io.Reader
+}
+
+type AzureDevOpsWebhookResponseObject interface {
+	VisitAzureDevOpsWebhookResponse(w http.ResponseWriter) error
+}
+
+type AzureDevOpsWebhook202Response struct {
+}
+
+func (response AzureDevOpsWebhook202Response) VisitAzureDevOpsWebhookResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type AzureDevOpsWebhook400JSONResponse struct{ ErrorJSONResponse }
+
+func (response AzureDevOpsWebhook400JSONResponse) VisitAzureDevOpsWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AzureDevOpsWebhook401JSONResponse Error
+
+func (response AzureDevOpsWebhook401JSONResponse) VisitAzureDevOpsWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AzureDevOpsWebhook404JSONResponse Error
+
+func (response AzureDevOpsWebhook404JSONResponse) VisitAzureDevOpsWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AzureDevOpsWebhook413JSONResponse Error
+
+func (response AzureDevOpsWebhook413JSONResponse) VisitAzureDevOpsWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AzureDevOpsWebhook503JSONResponse Error
+
+func (response AzureDevOpsWebhook503JSONResponse) VisitAzureDevOpsWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitHubWebhookRequestObject struct {
+	Params      GitHubWebhookParams
+	ContentType string
+	Body        io.Reader
+}
+
+type GitHubWebhookResponseObject interface {
+	VisitGitHubWebhookResponse(w http.ResponseWriter) error
+}
+
+type GitHubWebhook202Response struct {
+}
+
+func (response GitHubWebhook202Response) VisitGitHubWebhookResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type GitHubWebhook400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GitHubWebhook400JSONResponse) VisitGitHubWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitHubWebhook401JSONResponse Error
+
+func (response GitHubWebhook401JSONResponse) VisitGitHubWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitHubWebhook404JSONResponse Error
+
+func (response GitHubWebhook404JSONResponse) VisitGitHubWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitHubWebhook413JSONResponse Error
+
+func (response GitHubWebhook413JSONResponse) VisitGitHubWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitHubWebhook503JSONResponse Error
+
+func (response GitHubWebhook503JSONResponse) VisitGitHubWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListAccessRequestsToDecide The open requests the signed-in person may decide now.
@@ -76373,6 +80317,45 @@ type StrictServerInterface interface {
 	// ExportAIProvider Export an AI provider as YAML.
 	// (GET /api/admin/ai-providers/{slug}/export)
 	ExportAIProvider(ctx context.Context, request ExportAIProviderRequestObject) (ExportAIProviderResponseObject, error)
+	// ListAlerts List the alerts anomaly rules raised.
+	// (GET /api/admin/alerts)
+	ListAlerts(ctx context.Context, request ListAlertsRequestObject) (ListAlertsResponseObject, error)
+	// GetAlert One alert with its evidence.
+	// (GET /api/admin/alerts/{alert})
+	GetAlert(ctx context.Context, request GetAlertRequestObject) (GetAlertResponseObject, error)
+	// AcknowledgeAlert Say that you are looking at an alert.
+	// (POST /api/admin/alerts/{alert}/ack)
+	AcknowledgeAlert(ctx context.Context, request AcknowledgeAlertRequestObject) (AcknowledgeAlertResponseObject, error)
+	// AssignAlert Give an alert to someone.
+	// (POST /api/admin/alerts/{alert}/assign)
+	AssignAlert(ctx context.Context, request AssignAlertRequestObject) (AssignAlertResponseObject, error)
+	// ListAlertAssignees The people an alert can be given to.
+	// (GET /api/admin/alerts/{alert}/assignees)
+	ListAlertAssignees(ctx context.Context, request ListAlertAssigneesRequestObject) (ListAlertAssigneesResponseObject, error)
+	// MarkAlertFalsePositive Close an alert as a false positive.
+	// (POST /api/admin/alerts/{alert}/false-positive)
+	MarkAlertFalsePositive(ctx context.Context, request MarkAlertFalsePositiveRequestObject) (MarkAlertFalsePositiveResponseObject, error)
+	// ResolveAlert Close an alert.
+	// (POST /api/admin/alerts/{alert}/resolve)
+	ResolveAlert(ctx context.Context, request ResolveAlertRequestObject) (ResolveAlertResponseObject, error)
+	// ListAnomalyRules List the anomaly rules.
+	// (GET /api/admin/anomaly-rules)
+	ListAnomalyRules(ctx context.Context, request ListAnomalyRulesRequestObject) (ListAnomalyRulesResponseObject, error)
+	// CreateAnomalyRule Add an anomaly rule.
+	// (POST /api/admin/anomaly-rules)
+	CreateAnomalyRule(ctx context.Context, request CreateAnomalyRuleRequestObject) (CreateAnomalyRuleResponseObject, error)
+	// DeleteAnomalyRule Delete an anomaly rule.
+	// (DELETE /api/admin/anomaly-rules/{rule})
+	DeleteAnomalyRule(ctx context.Context, request DeleteAnomalyRuleRequestObject) (DeleteAnomalyRuleResponseObject, error)
+	// GetAnomalyRule One anomaly rule.
+	// (GET /api/admin/anomaly-rules/{rule})
+	GetAnomalyRule(ctx context.Context, request GetAnomalyRuleRequestObject) (GetAnomalyRuleResponseObject, error)
+	// ChangeAnomalyRule Replace an anomaly rule.
+	// (PUT /api/admin/anomaly-rules/{rule})
+	ChangeAnomalyRule(ctx context.Context, request ChangeAnomalyRuleRequestObject) (ChangeAnomalyRuleResponseObject, error)
+	// ExportAnomalyRule Export an anomaly rule as YAML.
+	// (GET /api/admin/anomaly-rules/{slug}/export)
+	ExportAnomalyRule(ctx context.Context, request ExportAnomalyRuleRequestObject) (ExportAnomalyRuleResponseObject, error)
 	// ListAuditEvents Search the audit log.
 	// (GET /api/admin/audit)
 	ListAuditEvents(ctx context.Context, request ListAuditEventsRequestObject) (ListAuditEventsResponseObject, error)
@@ -77150,6 +81133,12 @@ type StrictServerInterface interface {
 	// ListStatusOverrides The status page's overrides in force.
 	// (GET /api/admin/status/overrides)
 	ListStatusOverrides(ctx context.Context, request ListStatusOverridesRequestObject) (ListStatusOverridesResponseObject, error)
+	// GetStorageEncryption Whether what Iglu keeps is encrypted at rest.
+	// (GET /api/admin/storage-encryption)
+	GetStorageEncryption(ctx context.Context, request GetStorageEncryptionRequestObject) (GetStorageEncryptionResponseObject, error)
+	// CheckStorageEncryption Ask every node now whether its storage is encrypted.
+	// (POST /api/admin/storage-encryption/check)
+	CheckStorageEncryption(ctx context.Context, request CheckStorageEncryptionRequestObject) (CheckStorageEncryptionResponseObject, error)
 	// GetSystemStatus The platform's health, versions and background workers.
 	// (GET /api/admin/system-status)
 	GetSystemStatus(ctx context.Context, request GetSystemStatusRequestObject) (GetSystemStatusResponseObject, error)
@@ -77429,6 +81418,12 @@ type StrictServerInterface interface {
 	// ListIglooPorts The servers listening in a running igloo that could be hosted.
 	// (GET /api/igloos/{id}/ports)
 	ListIglooPorts(ctx context.Context, request ListIglooPortsRequestObject) (ListIglooPortsResponseObject, error)
+	// KeepIglooPr Keep a pull request igloo as a normal one.
+	// (POST /api/igloos/{id}/pr/keep)
+	KeepIglooPr(ctx context.Context, request KeepIglooPrRequestObject) (KeepIglooPrResponseObject, error)
+	// UpdateIglooPr Bring a pull request igloo to the pull request's newest commit.
+	// (POST /api/igloos/{id}/pr/update)
+	UpdateIglooPr(ctx context.Context, request UpdateIglooPrRequestObject) (UpdateIglooPrResponseObject, error)
 	// RefreshIglooSecrets Fetch a running igloo's secrets again.
 	// (POST /api/igloos/{id}/refresh-secrets)
 	RefreshIglooSecrets(ctx context.Context, request RefreshIglooSecretsRequestObject) (RefreshIglooSecretsResponseObject, error)
@@ -77696,9 +81691,15 @@ type StrictServerInterface interface {
 	// GetMyUsage What your igloos cost this month, and your team budgets.
 	// (GET /api/me/usage)
 	GetMyUsage(ctx context.Context, request GetMyUsageRequestObject) (GetMyUsageResponseObject, error)
+	// AgeMockIgloo Mock mode only. Make an igloo as old as if some days had passed.
+	// (POST /api/mock/igloo-age)
+	AgeMockIgloo(ctx context.Context, request AgeMockIglooRequestObject) (AgeMockIglooResponseObject, error)
 	// ListMockPeople Mock mode only. The demo people who can sign in with a provider.
 	// (GET /api/mock/people)
 	ListMockPeople(ctx context.Context, request ListMockPeopleRequestObject) (ListMockPeopleResponseObject, error)
+	// ChangeMockPull Mock mode only. Close, merge or push to a demo pull request.
+	// (POST /api/mock/pull-request)
+	ChangeMockPull(ctx context.Context, request ChangeMockPullRequestObject) (ChangeMockPullResponseObject, error)
 	// PreviewName Render and check a name.
 	// (POST /api/naming/preview)
 	PreviewName(ctx context.Context, request PreviewNameRequestObject) (PreviewNameResponseObject, error)
@@ -77768,6 +81769,9 @@ type StrictServerInterface interface {
 	// ListRepoBranches The branches of a repository the signed-in person may clone.
 	// (GET /api/repos/branches)
 	ListRepoBranches(ctx context.Context, request ListRepoBranchesRequestObject) (ListRepoBranchesResponseObject, error)
+	// ListRepoPulls The open pull requests of a repository the signed-in person may clone.
+	// (GET /api/repos/pulls)
+	ListRepoPulls(ctx context.Context, request ListRepoPullsRequestObject) (ListRepoPullsResponseObject, error)
 	// DecideReviewItem Keep, remove or delegate one access review item.
 	// (POST /api/reviews/items/{id}/decide)
 	DecideReviewItem(ctx context.Context, request DecideReviewItemRequestObject) (DecideReviewItemResponseObject, error)
@@ -77900,6 +81904,12 @@ type StrictServerInterface interface {
 	// GetStatusFeed Incidents and maintenance as an Atom feed, for monitoring and chat channels.
 	// (GET /status/feed.atom)
 	GetStatusFeed(ctx context.Context, request GetStatusFeedRequestObject) (GetStatusFeedResponseObject, error)
+	// AzureDevOpsWebhook Azure DevOps says that a pull request changed.
+	// (POST /webhooks/ado)
+	AzureDevOpsWebhook(ctx context.Context, request AzureDevOpsWebhookRequestObject) (AzureDevOpsWebhookResponseObject, error)
+	// GitHubWebhook GitHub says that a pull request changed.
+	// (POST /webhooks/github)
+	GitHubWebhook(ctx context.Context, request GitHubWebhookRequestObject) (GitHubWebhookResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -78349,6 +82359,380 @@ func (sh *strictHandler) ExportAIProvider(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportAIProviderResponseObject); ok {
 		if err := validResponse.VisitExportAIProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAlerts operation middleware
+func (sh *strictHandler) ListAlerts(w http.ResponseWriter, r *http.Request, params ListAlertsParams) {
+	var request ListAlertsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAlerts(ctx, request.(ListAlertsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAlerts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAlertsResponseObject); ok {
+		if err := validResponse.VisitListAlertsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAlert operation middleware
+func (sh *strictHandler) GetAlert(w http.ResponseWriter, r *http.Request, alert openapi_types.UUID) {
+	var request GetAlertRequestObject
+
+	request.Alert = alert
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAlert(ctx, request.(GetAlertRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAlert")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAlertResponseObject); ok {
+		if err := validResponse.VisitGetAlertResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AcknowledgeAlert operation middleware
+func (sh *strictHandler) AcknowledgeAlert(w http.ResponseWriter, r *http.Request, alert openapi_types.UUID) {
+	var request AcknowledgeAlertRequestObject
+
+	request.Alert = alert
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AcknowledgeAlert(ctx, request.(AcknowledgeAlertRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AcknowledgeAlert")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AcknowledgeAlertResponseObject); ok {
+		if err := validResponse.VisitAcknowledgeAlertResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AssignAlert operation middleware
+func (sh *strictHandler) AssignAlert(w http.ResponseWriter, r *http.Request, alert openapi_types.UUID) {
+	var request AssignAlertRequestObject
+
+	request.Alert = alert
+
+	var body AssignAlertJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AssignAlert(ctx, request.(AssignAlertRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AssignAlert")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AssignAlertResponseObject); ok {
+		if err := validResponse.VisitAssignAlertResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAlertAssignees operation middleware
+func (sh *strictHandler) ListAlertAssignees(w http.ResponseWriter, r *http.Request, alert openapi_types.UUID) {
+	var request ListAlertAssigneesRequestObject
+
+	request.Alert = alert
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAlertAssignees(ctx, request.(ListAlertAssigneesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAlertAssignees")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAlertAssigneesResponseObject); ok {
+		if err := validResponse.VisitListAlertAssigneesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MarkAlertFalsePositive operation middleware
+func (sh *strictHandler) MarkAlertFalsePositive(w http.ResponseWriter, r *http.Request, alert openapi_types.UUID) {
+	var request MarkAlertFalsePositiveRequestObject
+
+	request.Alert = alert
+
+	var body MarkAlertFalsePositiveJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MarkAlertFalsePositive(ctx, request.(MarkAlertFalsePositiveRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MarkAlertFalsePositive")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MarkAlertFalsePositiveResponseObject); ok {
+		if err := validResponse.VisitMarkAlertFalsePositiveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResolveAlert operation middleware
+func (sh *strictHandler) ResolveAlert(w http.ResponseWriter, r *http.Request, alert openapi_types.UUID) {
+	var request ResolveAlertRequestObject
+
+	request.Alert = alert
+
+	var body ResolveAlertJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ResolveAlert(ctx, request.(ResolveAlertRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResolveAlert")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResolveAlertResponseObject); ok {
+		if err := validResponse.VisitResolveAlertResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAnomalyRules operation middleware
+func (sh *strictHandler) ListAnomalyRules(w http.ResponseWriter, r *http.Request) {
+	var request ListAnomalyRulesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAnomalyRules(ctx, request.(ListAnomalyRulesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAnomalyRules")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAnomalyRulesResponseObject); ok {
+		if err := validResponse.VisitListAnomalyRulesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAnomalyRule operation middleware
+func (sh *strictHandler) CreateAnomalyRule(w http.ResponseWriter, r *http.Request, params CreateAnomalyRuleParams) {
+	var request CreateAnomalyRuleRequestObject
+
+	request.Params = params
+
+	var body CreateAnomalyRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateAnomalyRule(ctx, request.(CreateAnomalyRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAnomalyRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAnomalyRuleResponseObject); ok {
+		if err := validResponse.VisitCreateAnomalyRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAnomalyRule operation middleware
+func (sh *strictHandler) DeleteAnomalyRule(w http.ResponseWriter, r *http.Request, rule string, params DeleteAnomalyRuleParams) {
+	var request DeleteAnomalyRuleRequestObject
+
+	request.Rule = rule
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteAnomalyRule(ctx, request.(DeleteAnomalyRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAnomalyRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAnomalyRuleResponseObject); ok {
+		if err := validResponse.VisitDeleteAnomalyRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAnomalyRule operation middleware
+func (sh *strictHandler) GetAnomalyRule(w http.ResponseWriter, r *http.Request, rule string) {
+	var request GetAnomalyRuleRequestObject
+
+	request.Rule = rule
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAnomalyRule(ctx, request.(GetAnomalyRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAnomalyRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAnomalyRuleResponseObject); ok {
+		if err := validResponse.VisitGetAnomalyRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeAnomalyRule operation middleware
+func (sh *strictHandler) ChangeAnomalyRule(w http.ResponseWriter, r *http.Request, rule string, params ChangeAnomalyRuleParams) {
+	var request ChangeAnomalyRuleRequestObject
+
+	request.Rule = rule
+	request.Params = params
+
+	var body ChangeAnomalyRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeAnomalyRule(ctx, request.(ChangeAnomalyRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeAnomalyRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeAnomalyRuleResponseObject); ok {
+		if err := validResponse.VisitChangeAnomalyRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportAnomalyRule operation middleware
+func (sh *strictHandler) ExportAnomalyRule(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportAnomalyRuleParams) {
+	var request ExportAnomalyRuleRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportAnomalyRule(ctx, request.(ExportAnomalyRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportAnomalyRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportAnomalyRuleResponseObject); ok {
+		if err := validResponse.VisitExportAnomalyRuleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -85691,6 +90075,54 @@ func (sh *strictHandler) ListStatusOverrides(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// GetStorageEncryption operation middleware
+func (sh *strictHandler) GetStorageEncryption(w http.ResponseWriter, r *http.Request) {
+	var request GetStorageEncryptionRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetStorageEncryption(ctx, request.(GetStorageEncryptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStorageEncryption")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetStorageEncryptionResponseObject); ok {
+		if err := validResponse.VisitGetStorageEncryptionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckStorageEncryption operation middleware
+func (sh *strictHandler) CheckStorageEncryption(w http.ResponseWriter, r *http.Request) {
+	var request CheckStorageEncryptionRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CheckStorageEncryption(ctx, request.(CheckStorageEncryptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckStorageEncryption")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckStorageEncryptionResponseObject); ok {
+		if err := validResponse.VisitCheckStorageEncryptionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetSystemStatus operation middleware
 func (sh *strictHandler) GetSystemStatus(w http.ResponseWriter, r *http.Request) {
 	var request GetSystemStatusRequestObject
@@ -88307,6 +92739,70 @@ func (sh *strictHandler) ListIglooPorts(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// KeepIglooPr operation middleware
+func (sh *strictHandler) KeepIglooPr(w http.ResponseWriter, r *http.Request, id IglooId, params KeepIglooPrParams) {
+	var request KeepIglooPrRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.KeepIglooPr(ctx, request.(KeepIglooPrRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "KeepIglooPr")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(KeepIglooPrResponseObject); ok {
+		if err := validResponse.VisitKeepIglooPrResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateIglooPr operation middleware
+func (sh *strictHandler) UpdateIglooPr(w http.ResponseWriter, r *http.Request, id IglooId, params UpdateIglooPrParams) {
+	var request UpdateIglooPrRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body UpdateIglooPrJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateIglooPr(ctx, request.(UpdateIglooPrRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateIglooPr")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateIglooPrResponseObject); ok {
+		if err := validResponse.VisitUpdateIglooPrResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RefreshIglooSecrets operation middleware
 func (sh *strictHandler) RefreshIglooSecrets(w http.ResponseWriter, r *http.Request, id IglooId, params RefreshIglooSecretsParams) {
 	var request RefreshIglooSecretsRequestObject
@@ -90709,6 +95205,37 @@ func (sh *strictHandler) GetMyUsage(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// AgeMockIgloo operation middleware
+func (sh *strictHandler) AgeMockIgloo(w http.ResponseWriter, r *http.Request) {
+	var request AgeMockIglooRequestObject
+
+	var body AgeMockIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AgeMockIgloo(ctx, request.(AgeMockIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AgeMockIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AgeMockIglooResponseObject); ok {
+		if err := validResponse.VisitAgeMockIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListMockPeople operation middleware
 func (sh *strictHandler) ListMockPeople(w http.ResponseWriter, r *http.Request, params ListMockPeopleParams) {
 	var request ListMockPeopleRequestObject
@@ -90728,6 +95255,37 @@ func (sh *strictHandler) ListMockPeople(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMockPeopleResponseObject); ok {
 		if err := validResponse.VisitListMockPeopleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeMockPull operation middleware
+func (sh *strictHandler) ChangeMockPull(w http.ResponseWriter, r *http.Request) {
+	var request ChangeMockPullRequestObject
+
+	var body ChangeMockPullJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeMockPull(ctx, request.(ChangeMockPullRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeMockPull")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeMockPullResponseObject); ok {
+		if err := validResponse.VisitChangeMockPullResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -91385,6 +95943,32 @@ func (sh *strictHandler) ListRepoBranches(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListRepoBranchesResponseObject); ok {
 		if err := validResponse.VisitListRepoBranchesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepoPulls operation middleware
+func (sh *strictHandler) ListRepoPulls(w http.ResponseWriter, r *http.Request, params ListRepoPullsParams) {
+	var request ListRepoPullsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepoPulls(ctx, request.(ListRepoPullsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepoPulls")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepoPullsResponseObject); ok {
+		if err := validResponse.VisitListRepoPullsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -92562,6 +97146,63 @@ func (sh *strictHandler) GetStatusFeed(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetStatusFeedResponseObject); ok {
 		if err := validResponse.VisitGetStatusFeedResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AzureDevOpsWebhook operation middleware
+func (sh *strictHandler) AzureDevOpsWebhook(w http.ResponseWriter, r *http.Request) {
+	var request AzureDevOpsWebhookRequestObject
+
+	request.ContentType = r.Header.Get("Content-Type")
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AzureDevOpsWebhook(ctx, request.(AzureDevOpsWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AzureDevOpsWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AzureDevOpsWebhookResponseObject); ok {
+		if err := validResponse.VisitAzureDevOpsWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GitHubWebhook operation middleware
+func (sh *strictHandler) GitHubWebhook(w http.ResponseWriter, r *http.Request, params GitHubWebhookParams) {
+	var request GitHubWebhookRequestObject
+
+	request.Params = params
+	request.ContentType = r.Header.Get("Content-Type")
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GitHubWebhook(ctx, request.(GitHubWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GitHubWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GitHubWebhookResponseObject); ok {
+		if err := validResponse.VisitGitHubWebhookResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

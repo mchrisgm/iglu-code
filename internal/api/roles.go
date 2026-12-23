@@ -207,6 +207,8 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"TestWebZone":                   "settings.manage",
 	"ImportConfig":                  "config.import",
 	"GetConfigBackups":              "config.export",
+	"GetStorageEncryption":          "system.read",
+	"CheckStorageEncryption":        "settings.manage",
 	"GetConfigGit":                  "config.export",
 	"ProposeConfigFromGit":          "config.import",
 	"ExportSettingsCategory":        "config.export",
@@ -369,6 +371,19 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetDLPPattern":            "policies.read",
 	"CreateDLPPattern":         "catalog.dlp.manage",
 	"ChangeDLPPattern":         "catalog.dlp.manage",
+	"ListAlerts":               "alerts.read",
+	"GetAlert":                 "alerts.read",
+	"ListAlertAssignees":       "alerts.manage",
+	"AcknowledgeAlert":         "alerts.manage",
+	"AssignAlert":              "alerts.manage",
+	"ResolveAlert":             "alerts.manage",
+	"MarkAlertFalsePositive":   "alerts.manage",
+	"ListAnomalyRules":         "alerts.read",
+	"GetAnomalyRule":           "alerts.read",
+	"CreateAnomalyRule":        "alerts.manage",
+	"ChangeAnomalyRule":        "alerts.manage",
+	"DeleteAnomalyRule":        "alerts.manage",
+	"ExportAnomalyRule":        "config.export",
 }
 
 // reachLists are the lists that show each caller what their role reaches,
@@ -383,18 +398,20 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListDataSources": true, "GetDataSource": true,
 	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true, "ListRuntimeRollouts": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
-	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetLearningReport": true, "GetAIProvider": true, "GetAIUsage": true, "GetChargeback": true, "ListUsageRates": true, "ListBudgets": true, "ListPendingUsers": true, "GetPendingUser": true, "PreviewPendingFirstDay": true, "CreatePendingUser": true, "ChangePendingUser": true, "RevokePendingUser": true, "LookUpPendingUser": true, "ImportPendingUsers": true, "GetCodeQualityReport": true, "GetDownloadReport": true, "ListDLPPatterns": true, "GetDLPPattern": true,
+	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetLearningReport": true, "GetAIProvider": true, "GetAIUsage": true, "GetChargeback": true, "ListUsageRates": true, "ListBudgets": true, "ListPendingUsers": true, "GetPendingUser": true, "PreviewPendingFirstDay": true, "CreatePendingUser": true, "ChangePendingUser": true, "RevokePendingUser": true, "LookUpPendingUser": true, "ImportPendingUsers": true, "GetCodeQualityReport": true, "GetDownloadReport": true, "ListDLPPatterns": true, "GetDLPPattern": true, "ListAnomalyRules": true, "GetAnomalyRule": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
 	// One igloo's lines need its owner in reach; everyone's the whole organisation.
 	"ListPlatformLogs": true, "ListEgressLogs": true, "ListDataLogs": true, "ListEdgeLogs": true,
+	// Alerts show and take what the role covers.
+	"ListAlerts": true, "GetAlert": true, "ListAlertAssignees": true, "AcknowledgeAlert": true, "AssignAlert": true, "ResolveAlert": true, "MarkAlertFalsePositive": true,
 	// The drawer's row actions check the igloo's owner themselves.
 	"GetIglooLiveDetail": true, "GetIglooPorts": true, "GetIglooProcesses": true, "StreamWorkspaceLogs": true, "SendIglooMessage": true,
 	// Capacity lists only the people the role reaches; queue actions check the igloo's owner.
 	"GetCapacity": true, "CancelQueuedIgloo": true, "PromoteQueuedIgloo": true,
 	"ExportConfig":           true,
-	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportDLPPattern": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true,
+	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportDLPPattern": true, "ExportAnomalyRule": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true,
 	"ExportNamingRule": true, "ExportBranchProtectionProfile": true, "ExportRepoLocation": true, "ExportRepoTemplate": true, "ExportTutorial": true, "ExportPendingUser": true, "ListAdminSites": true}
 
 // barrierLess are the operations on a person that only contain or take away:
@@ -568,9 +585,10 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// Iglu makes (of a registry or a data source), an export a read with a
 	// selection, an import's validation a dry run, and the setup wizard's
 	// web zone test and starter set a test and a dry run; none changes anything.
+	// Checking storage encryption asks the nodes (§18).
 	// A message to an igloo's owner changes nothing of theirs (D-312).
 	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "PreviewTutorial" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
-		operation != "ExportConfig" && operation != "ValidateConfigImport" && operation != "ProposeConfigFromGit" && operation != "TestWebZone" && operation != "ValidateStarterSet" && operation != "SendIglooMessage"
+		operation != "ExportConfig" && operation != "ValidateConfigImport" && operation != "ProposeConfigFromGit" && operation != "TestWebZone" && operation != "CheckStorageEncryption" && operation != "ValidateStarterSet" && operation != "SendIglooMessage"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
 		return false

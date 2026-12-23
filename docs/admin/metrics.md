@@ -106,6 +106,7 @@ per person are in Iglu itself.
 | `iglu_external_request_duration_seconds{system,op}` | histogram | How long requests to external systems took: `entra`, `graph`, `github`, `ado`, `proxmox`, `keyvault`, `agent` (igloos’ agents), `hostd` (the nodes’ `iglu-hostd`), `runtimes` (language downloads), `registry` (package registry tests) and `sts` (keys for S3 data sources). `op` is the HTTP method in lower case. |
 | `iglu_external_errors_total{system}` | counter | Requests to those systems that got no answer or a 5xx answer. A 4xx is an answer and is not counted. |
 | `iglu_logins_total{provider,outcome}` | counter | Sign-in attempts. `provider` is `microsoft`, `github`, `breakglass` or `unknown`; `outcome` is `success`, `denied` or `failure`. |
+| `iglu_alerts_total{rule,severity}` | counter | [Alerts](alerts.md) raised, by the anomaly rule's id. One that is counted on an alert already open is not in it. |
 | `iglu_data_credentials_issued_total{type,auth_mode}` | counter | Credentials the data broker gave igloos, by source type and auth mode (`service`, `user_password`, `entra_token`, `anonymous`). |
 | `iglu_credential_issued_total{provider,mode}` | counter | Git credentials given to igloos. `provider` is `github` or `ado`; `mode` is `read`, or `write` when it may push. |
 | `iglu_secrets_fetched_total` | counter | Secret values read from the vault, for igloos and data sources. |

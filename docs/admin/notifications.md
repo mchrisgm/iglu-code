@@ -21,11 +21,14 @@ delivery are not part of Iglu.
 | `igloo.workspace_logs` | The igloo's owner | An administrator opens a session on the logs inside their igloo, with who, which service and the reason (warning, critical so it cannot be muted). Not sent for a security investigation |
 | `igloo.host_maintenance` | The owner of each running igloo on a node being drained | Their igloo will stop, move to another server and start again, in about 10 minutes or at once for an urgent drain (warning, critical so it cannot be muted) |
 | `igloo.emergency_stop` | Each owner of an igloo an emergency stop reaches | An emergency stop is saving and stopping, stopping, or cutting off their igloos (warning, critical so it cannot be muted). Names no reason |
-| `alert.group_quota` | The group's owners | A group has used 90% or more of one of its pooled limits for the last hour; once a day for each limit (warning) |
+| `alert.group_quota` | The group's owners | A group has used over 90% of one of its pooled limits for the last hour; once a day for each limit (warning). The anomaly rule **Team quota pressure** sends it |
+| `alert.raised` | The roles in **Who hears of alerts**, for high alerts and backup gaps also those in **Who also hears of urgent alerts**; whoever is given an alert | An [anomaly rule](alerts.md#who-is-told) raises an alert (warning). Never sent to the person it is about |
+| `alert.critical` | As above | An anomaly rule raises a critical alert (critical so it cannot be muted) |
+| `igloo.alert` | The igloo's owner | An anomaly rule that tells the owner fired, such as for a GPU nobody uses, with what happens next (warning) |
 | `alert.budget` | The group's owners, and everyone whose role gives `budgets.manage` for it | A group's monthly budget passes one of its alert percentages; one notice for the highest, again after a top-up or a changed budget (warning) |
 | `budget.top_up_pending` | Everyone whose role gives `budgets.manage` for the group, apart from the person who asked | A group owner asks for more budget this month, with the reason (warning) |
 | `budget.top_up_decided` | The person who asked | Their top-up is approved or rejected, with the note (info) |
-| `alert.barrier_attempts` | `barriers.manage` holders other than the person stopped | Someone was stopped by information barriers a fourth time in a day (warning) |
+| `alert.barrier_attempts` | `barriers.manage` holders other than the person stopped | Someone was stopped by information barriers a fourth time in a day (warning). The anomaly rule **Information barrier attempts** sends it |
 | `barrier.report` | `barriers.manage` holders and the barrier's owner | People are on both sides of a barrier in force, naming them, or it cuts off something shared before (warning) |
 | `barrier.suspended` | The owner of the site or project, or the owners of the data source | An information barrier newly keeps people from it (warning) |
 | `barrier.crossing_pending` | `barriers.cross_approve` holders other than the person crossing | Someone asks to cross an information barrier, with whom, for how long and why (info) |

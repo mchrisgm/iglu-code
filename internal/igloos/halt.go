@@ -32,6 +32,12 @@ var haltWait = 2 * time.Second
 // igloo in one of them to settle.
 var transitional = []string{"starting", "configuring", "cloning", "stopping", "saving", "restoring", "moving"}
 
+// Settled says whether an igloo stays in a status until someone or a rule
+// acts on it.
+func Settled(status string) bool {
+	return status != "creating" && !slices.Contains(transitional, status)
+}
+
 // Halt does one igloo's part of an emergency stop and waits for it to end
 // (spec §15.1). It reports false when there was nothing to do: a stop mode on
 // an igloo that is not running. An igloo busy with another action is waited

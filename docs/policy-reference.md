@@ -107,6 +107,10 @@ write policies in [Policies](admin/policies.md).
 | `defaults.dialog.workspace.default_app` | Default app. The app an igloo opens first, when it is one of the allowed apps. A suggestion: the person's own choice wins. | enum: vscode, jupyterlab, rstudio, terminal, desktop | `"vscode"` | the nearest group's | no effect: it is a suggestion | advisory |
 | `defaults.dialog.workspace.vm_sizes` | Virtual machine sizes. The largest virtual machine an igloo may be, apart from the container limits, since virtual machines need more memory. | object | `{}` | the nearest group's | no effect: it is a suggestion | advisory |
 | `defaults.dialog.runtimes.allowed` | Language versions. The versions of each language an igloo may use, as versions or patterns such as 3.12.*. | object | `{}` | the nearest group's | no effect: it is a suggestion | advisory |
+| `defaults.pr_size` | Size of pull request igloos. The size the dialog starts with for an igloo that reviews a pull request, where it is smaller than the person's usual size. A part left out is as usual. A suggestion: the person can change it within what they are allowed. | object | `{"igloos.cores":2,"igloos.memory_mb":4096}` | part by part, each by its own rule | part by part, each by its own rule | advisory |
+| `defaults.pr_size.igloos.cores` | Cores per igloo. The most CPU cores one igloo may have. | int | `0` | the nearest group's | no effect: it is a suggestion | advisory |
+| `defaults.pr_size.igloos.memory_mb` | Memory per igloo. The most memory one igloo may have. | int | `0` | the nearest group's | no effect: it is a suggestion | advisory |
+| `defaults.pr_size.igloos.disk_gb` | Disk per igloo. The largest disk one igloo may have. | int | `0` | the nearest group's | no effect: it is a suggestion | advisory |
 
 ## Templates
 

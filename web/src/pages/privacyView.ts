@@ -35,6 +35,8 @@ export const holdLabels: [string, string][] = [
   ['metered', 'What your igloos had and used, by day'],
   ['data_usage', 'Days of data source usage'],
   ['notifications', 'Notifications'],
+  ['alerts', 'Closed alerts about you'],
+  ['sign_in_places', 'Sign-ins of the last 90 days'],
   ['hosted_sites', 'Hosted sites'],
   ['sites_visited', 'Sites you visited'],
   ['audit_events', 'Audit log entries about you'],

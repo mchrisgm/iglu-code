@@ -1027,6 +1027,52 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/repos/pulls:
+    get:
+      operationId: listRepoPulls
+      summary: The open pull requests of a repository the signed-in person may clone.
+      description: |
+        Spec §11.2, read at the provider with the person's own access. A
+        repository outside what `GET /api/repos` lists is 404.
+      tags: [repos]
+      parameters:
+        - name: provider
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/SourceProvider"
+        - name: repo
+          in: query
+          required: true
+          description: The repository's full name, as listed.
+          schema:
+            type: string
+            maxLength: 300
+      responses:
+        "200":
+          description: The pull requests, newest first, at most 100.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [may_open, forks, pulls]
+                properties:
+                  may_open:
+                    type: boolean
+                    description: The person may open pull requests in igloos (`source.pr_environments`).
+                  forks:
+                    type: boolean
+                    description: Those from another repository may be opened too (`source.allow_fork_prs`).
+                  pulls:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PullRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/source/{provider}/repo-config:
     get:
       operationId: getRepoConfig
@@ -1137,11 +1183,15 @@ paths:
           $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+        "502":
           $ref: "#/components/responses/Error"
   /api/tutorials:
     get:
@@ -3021,6 +3071,146 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/pr/update:
+    post:
+      operationId: updateIglooPr
+      summary: Bring a pull request igloo to the pull request's newest commit.
+      description: |
+        Spec §11.2, "Update to latest": fetches the pull request and resets
+        its branch to the new commit, with the owner's own access, so only
+        the owner may. Work in the repository that is not pushed answers 409
+        `unsaved_work` with `details.repos`; send `anyway` to discard it. The
+        igloo moves to `cloning` at once and is `running` again when git is
+        done. The repository's setup steps do not run again. 409 `no_pr` for
+        an igloo without a pull request.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                anyway:
+                  type: boolean
+                  description: Discard work in the repository that is not pushed.
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/pr/keep:
+    post:
+      operationId: keepIglooPr
+      summary: Keep a pull request igloo as a normal one.
+      description: |
+        Spec §11.2, "Keep": the igloo counts against `igloos.max_igloos` from
+        now on and is never cleaned up with its pull request. 409
+        `igloo_limit` when its owner has as many igloos as they may, `no_pr`
+        when it is a normal igloo already.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /webhooks/github:
+    post:
+      operationId: gitHubWebhook
+      summary: GitHub says that a pull request changed.
+      description: |
+        Optional (spec §11.2): without it Iglu looks every 10 minutes. Needs
+        `source.github_webhook_secret_ref`; 404 without it. The body is
+        checked against `X-Hub-Signature-256` (HMAC-SHA256 with that secret).
+        A `pull_request` event makes Iglu look the pull request up at once;
+        nothing else in the body is used, and other events do nothing.
+      tags: [webhooks]
+      security: []
+      parameters:
+        - name: X-Hub-Signature-256
+          in: header
+          schema: {type: string, maxLength: 100}
+        - name: X-GitHub-Event
+          in: header
+          schema: {type: string, maxLength: 100}
+      requestBody:
+        required: true
+        content:
+          "*/*":
+            schema: {type: string, format: binary}
+      responses:
+        "202":
+          description: Taken.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /webhooks/ado:
+    post:
+      operationId: azureDevOpsWebhook
+      summary: Azure DevOps says that a pull request changed.
+      description: |
+        As `/webhooks/github`, for an Azure DevOps service hook's
+        `git.pullrequest.updated` and `git.pullrequest.merged` events. Needs
+        `source.ado_webhook_secret_ref`: the hook signs in with basic
+        authentication, as `iglu` with that secret as the password.
+      tags: [webhooks]
+      security: []
+      requestBody:
+        required: true
+        content:
+          "*/*":
+            schema: {type: string, format: binary}
+      responses:
+        "202":
+          description: Taken.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "503":
           $ref: "#/components/responses/Error"
   /api/igloos/validate-settings:
     post:
@@ -6306,6 +6496,53 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/storage-encryption:
+    get:
+      operationId: getStorageEncryption
+      summary: Whether what Iglu keeps is encrypted at rest.
+      description: |
+        Needs `system.read` for the whole organisation (spec §18). The storage
+        igloos and their backups are on, node by node, Iglu's own folders,
+        the drive folder of each node and the connection to the database,
+        each as the last check found it. A check counts for 7 days.
+      tags: [admin]
+      responses:
+        "200":
+          description: The encryption status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageEncryption"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/storage-encryption/check:
+    post:
+      operationId: checkStorageEncryption
+      summary: Ask every node now whether its storage is encrypted.
+      description: |
+        Needs `settings.manage` for the whole organisation (spec §18). Iglu
+        asks the `iglu-hostd` of every node, and answers with the status
+        after that; `failed` names the nodes that did not answer. Hosts
+        without `iglu-hostd` need `scripts/check-storage-encryption.sh` and
+        `iglu-admin storage import-check`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The encryption status after the check.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageEncryption"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/config-backups:
     get:
       operationId: getConfigBackups
@@ -6747,6 +6984,28 @@ paths:
     get:
       operationId: exportCodeQualityProfile
       summary: Export a code-quality profile as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/anomaly-rules/{slug}/export:
+    get:
+      operationId: exportAnomalyRule
+      summary: Export an anomaly rule as YAML.
       description: |
         "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
         the file a bundle would hold, by itself and unsigned.
@@ -9248,6 +9507,478 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/alerts:
+    get:
+      operationId: listAlerts
+      summary: List the alerts anomaly rules raised.
+      description: |
+        Needs `alerts.read` for any part of the organisation (spec §17.4).
+        Newest first, up to `limit`; pass the `next_before` of one page as
+        `before` to get the next. The caller sees alerts about the people and
+        teams their role reaches; one about nobody known, such as failed
+        sign-ins from an address range, needs the whole organisation. Alerts
+        about the caller, or about someone an information barrier keeps from
+        them, are left out.
+      tags: [admin]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: array
+            maxItems: 4
+            items:
+              $ref: "#/components/schemas/AlertStatus"
+        - name: severity
+          in: query
+          schema:
+            type: array
+            maxItems: 4
+            items:
+              $ref: "#/components/schemas/AlertSeverity"
+        - name: rule
+          in: query
+          description: The id of an anomaly rule.
+          schema: {type: string, maxLength: 64}
+        - name: user
+          in: query
+          description: Alerts about this person.
+          schema: {type: string, format: uuid}
+        - name: igloo
+          in: query
+          description: Alerts about this igloo.
+          schema: {type: string, format: uuid}
+        - name: assignee
+          in: query
+          description: Alerts given to this person.
+          schema: {type: string, format: uuid}
+        - name: before
+          in: query
+          description: Only alerts older than this one.
+          schema: {type: string, format: uuid}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+      responses:
+        "200":
+          description: The alerts found.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [alerts, unresolved]
+                properties:
+                  alerts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Alert"
+                  next_before:
+                    type: string
+                    format: uuid
+                    description: Absent on the last page.
+                  unresolved:
+                    $ref: "#/components/schemas/AlertCounts"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/alerts/{alert}:
+    get:
+      operationId: getAlert
+      summary: One alert with its evidence.
+      description: Needs `alerts.read` for whom it is about (spec §17.3).
+      tags: [admin]
+      parameters:
+        - name: alert
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The alert.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/alerts/{alert}/assignees:
+    get:
+      operationId: listAlertAssignees
+      summary: The people an alert can be given to.
+      description: |
+        Needs `alerts.manage`. Whoever holds it for whom the alert is about,
+        but for that person and anyone an information barrier keeps from them.
+      tags: [admin]
+      parameters:
+        - name: alert
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The people, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PersonRef"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/alerts/{alert}/ack:
+    post:
+      operationId: acknowledgeAlert
+      summary: Say that you are looking at an alert.
+      description: |
+        Needs `alerts.manage` and a recent sign-in. 409 `acknowledged` when
+        someone already did, `closed` when it is closed. Audited as
+        `alert.acknowledge`.
+      tags: [admin]
+      parameters:
+        - name: alert
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The alert as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/alerts/{alert}/assign:
+    post:
+      operationId: assignAlert
+      summary: Give an alert to someone.
+      description: |
+        Needs `alerts.manage` and a recent sign-in. The person is told. Without
+        `user` it is nobody's again. Audited as `alert.assign`.
+      tags: [admin]
+      parameters:
+        - name: alert
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                user: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The alert as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/alerts/{alert}/resolve:
+    post:
+      operationId: resolveAlert
+      summary: Close an alert.
+      description: |
+        Needs `alerts.manage` and a recent sign-in. Actions that still wait,
+        such as stopping an idle igloo, are cancelled. Audited as
+        `alert.resolve`.
+      tags: [admin]
+      parameters:
+        - name: alert
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: {type: string, minLength: 1, maxLength: 2000, description: What it was and what was done.}
+      responses:
+        "200":
+          description: The alert as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/alerts/{alert}/false-positive:
+    post:
+      operationId: markAlertFalsePositive
+      summary: Close an alert as a false positive.
+      description: |
+        Needs `alerts.manage` and a recent sign-in. Several about members of
+        one group make Iglu suggest exempting that group from the rule. Audited
+        as `alert.false_positive`.
+      tags: [admin]
+      parameters:
+        - name: alert
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: {type: string, maxLength: 2000}
+      responses:
+        "200":
+          description: The alert as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/anomaly-rules:
+    get:
+      operationId: listAnomalyRules
+      summary: List the anomaly rules.
+      description: |
+        Needs `alerts.read` for any part of the organisation (spec §17.2). By
+        name, with what a rule can measure. Someone who holds it for the whole
+        organisation also gets the groups to think of exempting: a rule's
+        alerts about their members were marked as false positives.
+      tags: [admin]
+      responses:
+        "200":
+          description: The rules.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rules, signals, suggestions]
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AnomalyRule"
+                  signals:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AnomalySignal"
+                  suggestions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ExemptionSuggestion"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createAnomalyRule
+      summary: Add an anomaly rule.
+      description: |
+        Needs `alerts.manage` for the whole organisation and a sign-in from the
+        last few minutes, and goes through change approval (spec §17.2). 422
+        `invalid` names the field in `details.field`; 409 `id_taken` or
+        `name_taken`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/AnomalyRuleDraft"
+                - type: object
+                  required: [id, signal]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes.
+                    signal:
+                      type: string
+                      description: What the rule measures, by the id of a signal. It never changes.
+      responses:
+        "201":
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnomalyRule"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/anomaly-rules/{rule}:
+    get:
+      operationId: getAnomalyRule
+      summary: One anomaly rule.
+      description: Needs `alerts.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: rule
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnomalyRule"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeAnomalyRule
+      summary: Replace an anomaly rule.
+      description: |
+        Needs `alerts.manage` for the whole organisation and a sign-in from the
+        last few minutes, and goes through change approval. The body is the
+        whole rule as it should be; `enabled: false` turns it off. 409 `stale`
+        when it changed since `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: rule
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/AnomalyRuleDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The rule after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnomalyRule"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteAnomalyRule
+      summary: Delete an anomaly rule.
+      description: |
+        Needs `alerts.manage` for the whole organisation and a sign-in from the
+        last few minutes, and goes through change approval. Its alerts stay.
+        409 `builtin` for a rule that came with Iglu, which can only be turned
+        off.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: rule
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/admin/dlp-patterns:
     get:
@@ -15112,6 +15843,66 @@ paths:
                       $ref: "#/components/schemas/MockPerson"
         "404":
           $ref: "#/components/responses/Error"
+  /api/mock/pull-request:
+    post:
+      operationId: changeMockPull
+      summary: Mock mode only. Close, merge or push to a demo pull request.
+      description: |
+        Changes the pull request at the simulated provider and has Iglu look
+        it up, as a webhook would. Answers 404 unless the server runs with
+        `IGLU_MOCK=1` (spec §30).
+      tags: [mock]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [provider, repo, number, do]
+              properties:
+                provider:
+                  $ref: "#/components/schemas/SourceProvider"
+                repo: {type: string, maxLength: 300}
+                number: {type: integer, minimum: 1, maximum: 2147483647}
+                do:
+                  type: string
+                  enum: [push, close, merge, reopen]
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/mock/igloo-age:
+    post:
+      operationId: ageMockIgloo
+      summary: Mock mode only. Make an igloo as old as if some days had passed.
+      description: |
+        Moves back when the caller's own igloo was saved, archived and last
+        warned about, then has Iglu look after its archive (spec §12.8), so
+        archiving and its warnings can be tried without the wait. Answers 404
+        unless the server runs with `IGLU_MOCK=1` (spec §30).
+      tags: [mock]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [igloo, days]
+              properties:
+                igloo: {type: string, format: uuid}
+                days: {type: integer, minimum: 1, maximum: 3650}
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/status/overrides:
     get:
       operationId: listStatusOverrides
@@ -17985,7 +18776,7 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting, barrier, dlp_pattern, tutorial, group_quota, group_policies, role_assignment, usage_rates, budget, template_version, runtime_version, status_component]
+        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting, barrier, dlp_pattern, anomaly_rule, tutorial, group_quota, group_policies, role_assignment, usage_rates, budget, template_version, runtime_version, status_component]
     VersionedObject:
       name: object
       in: path
@@ -18288,8 +19079,11 @@ components:
         completed_at: {type: string, format: date-time}
     Onboarding:
       type: object
-      required: [welcome, tour_mandatory, steps, checklist_dismissed, whats_new, persona, group_welcomes, welcome_note, path, required, nudges, nudges_off, nudges_dismissed]
+      required: [welcome, tour_mandatory, steps, checklist_dismissed, whats_new, persona, group_welcomes, welcome_note, path, required, nudges, nudges_off, nudges_dismissed, pull_requests]
       properties:
+        pull_requests:
+          type: boolean
+          description: The person may open pull requests in igloos (spec §11.2), which the Dashboard's quick start then offers.
         welcome:
           type: string
           enum: [pending, done, skipped]
@@ -18483,7 +19277,7 @@ components:
             text, never as HTML.
     SearchType:
       type: string
-      enum: [igloo, project, repo, site, site_name, data_source, job, person, help, setting, setting_category, group, policy, role, template, change_request]
+      enum: [igloo, project, repo, site, site_name, data_source, job, person, help, setting, setting_category, group, policy, role, template, change_request, alert]
     SearchRef:
       type: object
       additionalProperties: false
@@ -18965,10 +19759,10 @@ components:
         kind:
           type: string
           enum: [created, action.start, action.stop, action.restart, action.finish, action.park, action.autosave,
-            action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.delete,
+            action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.pr_update, action.delete,
             action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
             clone.done, clone.failed, recovery.error, action.runtime.upgrade, placement, moved, action.move_off,
-            settings.imported, settings.extensions, settings.not_saved, settings.failed, dotfiles.applied, dotfiles.failed,
+            settings.imported, settings.extensions, settings.not_saved, settings.failed, dotfiles.applied, dotfiles.failed, alert.raised,
             setup.step_ended, setup.done, setup.extensions]
         by:
           type: string
@@ -18978,6 +19772,7 @@ components:
           description: The action that a done or failed event ends.
         error:
           type: string
+          description: Why something failed, or what an alert noticed.
         repo:
           type: string
         keys:
@@ -18987,7 +19782,7 @@ components:
           description: The settings an edit changed.
         what:
           type: string
-          description: What the reconcile loop put right.
+          description: What the reconcile loop put right, or the name of the rule an alert came from.
         installed:
           type: array
           items: {type: string}
@@ -19223,7 +20018,7 @@ components:
     LiveHeader:
       type: object
       additionalProperties: false
-      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour, running, runningCap, browserSessions, tunnels, sshSessions, sitesUp, sitesDown, halts]
+      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour, running, runningCap, browserSessions, tunnels, sshSessions, sitesUp, sitesDown, halts, alerts]
       properties:
         nodes:
           type: array
@@ -19269,6 +20064,11 @@ components:
           description: Emergency stops still running, then the freezes in force.
           items:
             $ref: "#/components/schemas/LiveHalt"
+        alerts:
+          nullable: true
+          description: The unresolved alerts the caller may see; null without alerts.read.
+          allOf:
+            - $ref: "#/components/schemas/AlertCounts"
     LiveHalt:
       type: object
       additionalProperties: false
@@ -19362,8 +20162,14 @@ components:
       type: object
       additionalProperties: false
       description: One row of the console's igloos table. Usage is null while the container is not running.
-      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, jobs, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed, practice]
+      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, jobs, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed, practice, alerts, alertSeverity]
       properties:
+        alerts:
+          type: integer
+          description: Its unresolved alerts that the caller may see (spec §17).
+        alertSeverity:
+          type: string
+          description: The worst of them; empty for none.
         id:
           type: string
           format: uuid
@@ -19739,6 +20545,16 @@ components:
           description: Cloned when the igloo first starts. Leave out for a blank workspace.
           items:
             $ref: "#/components/schemas/CloneRequest"
+        pr:
+          description: |
+            Make it a pull request igloo (spec §11.2): one that checks this
+            pull request out, counts against `igloos.max_pr_igloos` and goes
+            when the pull request closes. Leave `repos` out then. Size
+            settings left out are the smaller ones of the choices' `pr`.
+            403 `pr_not_allowed` without `source.pr_environments`, 404 for an
+            unknown pull request, 409 `pr_closed`, `pr_fork` or
+            `pr_igloo_limit`.
+          $ref: "#/components/schemas/PullRequestRef"
         settings:
           type: object
           description: Igloo setting key → chosen value, as for validate-settings.
@@ -20403,6 +21219,9 @@ components:
               description: Running, or on the way to running.
             max_running:
               type: integer
+        pr:
+          description: Absent when the person may not open pull requests in igloos.
+          $ref: "#/components/schemas/PullRequestChoices"
         team:
           description: |
             The pooled cores quota with the least room up the group your
@@ -20940,9 +21759,110 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/UnsavedRepo"
+    PullRequestRef:
+      type: object
+      additionalProperties: false
+      required: [provider, repo, number]
+      properties:
+        provider:
+          $ref: "#/components/schemas/SourceProvider"
+        repo:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: The full name of the repository the pull request is in.
+        number:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+    PullRequest:
+      type: object
+      required: [number, title, author, source_branch, target_branch, url, draft]
+      properties:
+        number: {type: integer}
+        title: {type: string}
+        author: {type: string}
+        source_branch: {type: string}
+        target_branch: {type: string}
+        url: {type: string, description: Its page at the provider.}
+        draft: {type: boolean}
+        fork:
+          type: string
+          description: The repository its branch is in when that is another one; those open in an igloo only when `forks` says so.
+        checks:
+          type: string
+          description: How its checks stand; absent when it has none, or the person cannot read them.
+          enum: [passed, failed, running]
+          x-enum-varnames: [PullChecksPassed, PullChecksFailed, PullChecksRunning]
+    PullRequestChoices:
+      type: object
+      description: What opening a pull request in an igloo gives a person (spec §11.2).
+      required: [igloos, max_igloos, forks, grace_hours, size]
+      properties:
+        igloos:
+          type: integer
+          description: Pull request igloos they have now.
+        max_igloos:
+          type: integer
+        forks:
+          type: boolean
+          description: Pull requests from another repository may be opened too.
+        grace_hours:
+          type: integer
+          description: How long after its pull request closed such an igloo is deleted.
+        size:
+          type: object
+          description: The size settings such an igloo starts from, by key.
+          additionalProperties:
+            type: integer
+    IglooPullRequest:
+      type: object
+      description: The pull request an igloo is for (spec §11.2).
+      required: [provider, repo, number, title, url, source_branch, target_branch, state, head_sha, latest_sha, unpushed]
+      properties:
+        provider:
+          $ref: "#/components/schemas/SourceProvider"
+        repo: {type: string}
+        number: {type: integer}
+        title: {type: string}
+        url: {type: string}
+        source_branch: {type: string}
+        target_branch: {type: string}
+        fork:
+          type: string
+          description: The repository its branch is in, when that is another one.
+        state:
+          type: string
+          description: As Iglu last saw it.
+          enum: [open, closed, merged]
+        head_sha:
+          type: string
+          description: The commit the igloo checked out last; empty before the first time.
+        latest_sha:
+          type: string
+          description: The pull request's newest commit that Iglu knows of. "Update to latest" has something to do when it is another one than `head_sha`.
+        closed_at:
+          type: string
+          format: date-time
+          description: When Iglu saw that it is no longer open.
+        deletes_at:
+          type: string
+          format: date-time
+          description: |
+            When the igloo is deleted because of that, unless it is kept or
+            `unpushed` is not `none`; in `GET /api/igloos` and one igloo's
+            page only. Absent for one that Iglu does not delete, as it is on
+            legal hold or quarantined.
+        unpushed:
+          type: string
+          description: |
+            Whether the igloo holds work that is on no remote, as it last
+            stopped; `unknown` while it runs, and when that could not be told.
+          enum: [none, some, unknown]
+          x-enum-varnames: [UnpushedNone, UnpushedSome, UnpushedUnknown]
     UnsavedRepo:
       type: object
-      required: [dir, branch, changed, unpushed, files]
+      required: [dir, branch, changed, unpushed, elsewhere, files]
       properties:
         dir:
           type: string
@@ -20955,6 +21875,9 @@ components:
         unpushed:
           type: integer
           description: Commits ahead of the remote branch, or on no remote.
+        elsewhere:
+          type: integer
+          description: Commits on no remote that are on other branches, and stashed changes.
         files:
           type: array
           items:
@@ -21200,6 +22123,9 @@ components:
             deletes_at:
               type: string
               format: date-time
+        pr:
+          description: The pull request it is for; absent on a normal igloo.
+          $ref: "#/components/schemas/IglooPullRequest"
         project_id:
           type: string
           format: uuid
@@ -21281,6 +22207,24 @@ components:
           type: string
           format: date-time
           description: When a running igloo is stopped unless used; in `GET /api/igloos` only.
+        archive:
+          type: object
+          description: |
+            An archived igloo's archive (spec §12.8), in `GET /api/igloos` and
+            one igloo's page only. Starting the igloo restores it.
+          required: [archived_at, size_bytes]
+          properties:
+            archived_at:
+              type: string
+              format: date-time
+            size_bytes:
+              type: integer
+              format: int64
+              description: What it takes on the archive storage.
+            deletes_at:
+              type: string
+              format: date-time
+              description: When it is deleted with the igloo; absent while it is kept.
         jobs_running:
           type: integer
           description: How many of its jobs run or wait to; absent when none, and in `GET /api/igloos` and one igloo's page only.
@@ -21368,6 +22312,69 @@ components:
         insecure_dev:
           type: boolean
           description: True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31).
+    StorageEncryption:
+      type: object
+      required: [required, encrypted, problems, items, failed]
+      properties:
+        required:
+          type: boolean
+          description: "Whether encrypted storage is required (`storage.require_encrypted`)."
+        encrypted:
+          type: boolean
+          description: Whether every item was found encrypted in the last 7 days, but for those of kind `other`.
+        checked_at:
+          type: string
+          format: date-time
+          description: When the last check ran; absent before the first.
+        problems:
+          type: array
+          description: What keeps Iglu from starting while encryption is required, or would.
+          items:
+            type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StorageEncryptionItem"
+        failed:
+          type: array
+          description: The nodes that did not answer the check just asked for.
+          items:
+            $ref: "#/components/schemas/StorageCheckFailure"
+    StorageCheckFailure:
+      type: object
+      required: [node, reason]
+      properties:
+        node:
+          type: string
+        reason:
+          type: string
+    StorageEncryptionItem:
+      type: object
+      required: [kind, name, where, state, cipher, keys_loaded, detail]
+      properties:
+        kind:
+          type: string
+          enum: [igloo_storage, backup_storage, archive_storage, drives, folder, database, other]
+          description: "`other` is a folder that was checked and is none of Iglu's."
+        name:
+          type: string
+        where:
+          type: string
+          description: The node of a storage, the path of a folder of Iglu's, or the host of the database. Empty when no node has the storage.
+        state:
+          type: string
+          enum: [encrypted, unencrypted, stale, unchecked]
+          description: "`stale` was encrypted when last checked, more than 7 days ago."
+        cipher:
+          type: string
+        keys_loaded:
+          type: boolean
+        detail:
+          type: string
+          description: What the check looked at, or what is wrong.
+        checked_at:
+          type: string
+          format: date-time
     ConfigBackups:
       type: object
       required: [path, retention_days, backups]
@@ -21627,7 +22634,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, branch_protection_profiles, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials, projects, status_components, barriers, overrides, usage_rates]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, anomaly_rules, naming_rules, branch_protection_profiles, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials, projects, status_components, barriers, overrides, usage_rates]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.
@@ -25055,6 +26062,363 @@ components:
           description: Each approver's decision, oldest first.
           items:
             $ref: "#/components/schemas/DownloadDecision"
+    AlertStatus:
+      type: string
+      enum: [open, acknowledged, resolved, false_positive]
+    AlertCounts:
+      type: object
+      description: Alerts that are open or acknowledged, by severity.
+      required: [low, medium, high, critical]
+      properties:
+        low: {type: integer}
+        medium: {type: integer}
+        high: {type: integer}
+        critical: {type: integer}
+    Alert:
+      type: object
+      description: Something an anomaly rule noticed (spec §17.3).
+      required: [id, rule, severity, status, status_at, summary, count, first_at, last_at]
+      properties:
+        id: {type: string, format: uuid}
+        rule:
+          type: object
+          description: The rule as it was called then; it may be gone.
+          required: [id, name]
+          properties:
+            id: {type: string}
+            name: {type: string}
+        severity:
+          $ref: "#/components/schemas/AlertSeverity"
+        status:
+          $ref: "#/components/schemas/AlertStatus"
+        status_at: {type: string, format: date-time}
+        person:
+          $ref: "#/components/schemas/PersonRef"
+        igloo:
+          $ref: "#/components/schemas/AlertIgloo"
+        team:
+          $ref: "#/components/schemas/NamedRef"
+        summary:
+          type: string
+          description: What happened. It names no person.
+        count:
+          type: integer
+          description: How often the rule fired about the same thing within its cooldown.
+        first_at: {type: string, format: date-time}
+        last_at: {type: string, format: date-time}
+        assignee:
+          $ref: "#/components/schemas/PersonRef"
+    AlertDetail:
+      allOf:
+        - $ref: "#/components/schemas/Alert"
+        - type: object
+          required: [evidence, actions, note]
+          properties:
+            status_by:
+              $ref: "#/components/schemas/PersonRef"
+            note:
+              type: string
+              description: What whoever closed it wrote.
+            evidence:
+              $ref: "#/components/schemas/AlertEvidence"
+            actions:
+              type: array
+              description: What the rule did about it besides raising it.
+              items:
+                $ref: "#/components/schemas/AlertAction"
+    AlertAction:
+      type: object
+      required: [action, status]
+      properties:
+        action:
+          type: string
+          enum: [notify_owner, stop, quarantine, freeze_user]
+        status:
+          type: string
+          description: "`waiting` until `due_at`, while the rule keeps firing."
+          enum: [waiting, pending, done, failed, cancelled]
+        due_at: {type: string, format: date-time}
+        at: {type: string, format: date-time}
+        note:
+          type: string
+          description: Why it failed or was cancelled.
+    AlertEvidence:
+      type: object
+      description: What the rule measured, over its window, and what was recorded behind it.
+      required: [signal, label, unit, value, threshold, window_minutes, step_minutes, series, lines]
+      properties:
+        signal:
+          type: string
+          description: What was measured, by its id; `gpu_idle` fires under the threshold.
+        label:
+          type: string
+          description: What was measured.
+        unit:
+          type: string
+          enum: [percent, gb, count, times, hours]
+        value: {type: number, format: double}
+        threshold: {type: number, format: double}
+        baseline:
+          type: number
+          format: double
+          description: What is usual in an hour, for a rule that compares with it.
+        window_minutes:
+          type: integer
+          description: 0 for what is looked at now, such as how long a job runs.
+        step_minutes:
+          type: integer
+          description: The minutes each point of the series covers; 0 without a series.
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlertPoint"
+        lines:
+          type: array
+          description: At most ten. Hosts, sources and counts, never a command.
+          items:
+            $ref: "#/components/schemas/AlertLine"
+    AlertIgloo:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        status:
+          type: string
+          description: Absent when the igloo is gone.
+    AlertPoint:
+      type: object
+      required: [at, value]
+      properties:
+        at: {type: string, format: date-time}
+        value: {type: number, format: double}
+    AlertLine:
+      type: object
+      required: [at, what, count, outcome]
+      properties:
+        at: {type: string, format: date-time}
+        what: {type: string}
+        count: {type: integer, format: int64}
+        outcome: {type: string}
+    AlertSeverity:
+      type: string
+      enum: [low, medium, high, critical]
+    AnomalyRule:
+      type: object
+      description: A rule that raises alerts (spec §17.2), checked every minute.
+      required: [id, name, description, signal, condition, window_minutes, threshold, severity, scope_groups, exempt_groups, actions, cooldown_minutes, enabled, builtin, version, updated_at]
+      properties:
+        id:
+          type: string
+        signal:
+          type: string
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        condition:
+          $ref: "#/components/schemas/AnomalyCondition"
+        window_minutes:
+          type: integer
+          minimum: 1
+          maximum: 10080
+          description: How far back the rule looks each minute.
+        threshold:
+          type: number
+          format: double
+          minimum: 0
+          description: The rule fires over this, in its signal's unit; `gpu_idle` fires under it.
+        severity:
+          $ref: "#/components/schemas/AlertSeverity"
+        actions:
+          type: array
+          maxItems: 5
+          description: What it does. It always raises an alert, whether or not `alert` is listed.
+          items:
+            type: string
+            enum: [alert, notify_owner, stop, quarantine, freeze_user]
+        cooldown_minutes:
+          type: integer
+          minimum: 1
+          maximum: 43200
+          description: For this long, more of the same is counted on the alert already raised.
+        enabled:
+          type: boolean
+        scope_groups:
+          type: array
+          maxItems: 500
+          description: Only people in these groups and those below them; empty is everyone.
+          items:
+            $ref: "#/components/schemas/NamedRef"
+        exempt_groups:
+          type: array
+          maxItems: 500
+          description: Never people in these groups or those below them.
+          items:
+            $ref: "#/components/schemas/NamedRef"
+        builtin:
+          type: boolean
+          description: It came with Iglu, so it can be turned off but not deleted.
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    AnomalyRuleDraft:
+      type: object
+      required: [name, window_minutes, threshold, severity, actions, cooldown_minutes, enabled]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        condition:
+          $ref: "#/components/schemas/AnomalyCondition"
+        window_minutes:
+          type: integer
+          minimum: 1
+          maximum: 10080
+          description: How far back the rule looks each minute.
+        threshold:
+          type: number
+          format: double
+          minimum: 0
+          description: The rule fires over this, in its signal's unit; `gpu_idle` fires under it.
+        severity:
+          $ref: "#/components/schemas/AlertSeverity"
+        actions:
+          type: array
+          maxItems: 5
+          description: What it does. It always raises an alert, whether or not `alert` is listed.
+          items:
+            type: string
+            enum: [alert, notify_owner, stop, quarantine, freeze_user]
+        cooldown_minutes:
+          type: integer
+          minimum: 1
+          maximum: 43200
+          description: For this long, more of the same is counted on the alert already raised.
+        enabled:
+          type: boolean
+        scope_groups:
+          type: array
+          maxItems: 500
+          description: Only people in these groups and those below them; empty is everyone.
+          items:
+            type: string
+            format: uuid
+        exempt_groups:
+          type: array
+          maxItems: 500
+          description: Never people in these groups or those below them.
+          items:
+            type: string
+            format: uuid
+    AnomalyCondition:
+      type: object
+      additionalProperties: false
+      description: What a rule asks beyond its threshold. Each signal takes only the fields it lists.
+      properties:
+        no_interactive:
+          type: boolean
+          description: Only while nobody used the igloo in the window.
+        no_job:
+          type: boolean
+          description: Only while no job ran in it.
+        hosts:
+          type: array
+          maxItems: 500
+          description: Host names; one that begins with a dot covers every host below it too.
+          items:
+            type: string
+            maxLength: 255
+        baseline_factor:
+          type: number
+          format: double
+          description: Also fires at this many times what is normal; 0 leaves it out.
+        classifications:
+          type: array
+          maxItems: 4
+          items:
+            type: string
+            enum: [public, internal, confidential, restricted]
+        error_percent:
+          type: number
+          format: double
+          description: Also fires when more of a site's answers are server errors; 0 leaves it out.
+        stop_after_minutes:
+          type: integer
+          description: How long the stop waits while the rule keeps firing.
+        new_place:
+          type: boolean
+          description: Also fires at a sign-in from a country, or an address range, that is new for the person.
+        patterns:
+          type: array
+          maxItems: 500
+          description: Ids of DLP patterns of which one hit is enough.
+          items:
+            type: string
+            maxLength: 64
+        keywords:
+          type: array
+          maxItems: 500
+          description: Words to find in recorded commands, whatever the case and the spacing.
+          items:
+            type: string
+            maxLength: 200
+        from_hour:
+          type: integer
+          minimum: 0
+          maximum: 23
+          description: The first hour of the night, in the time zone Iglu shows times in.
+        to_hour:
+          type: integer
+          minimum: 0
+          maximum: 23
+          description: The hour the night ends.
+    AnomalySignal:
+      type: object
+      description: Something a rule can measure (spec §17.1).
+      required: [id, label, unit, fields, actions, max_window_minutes]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        unit:
+          type: string
+          enum: [percent, gb, count, times, hours]
+        fields:
+          type: array
+          description: The condition's fields it takes; `hours` is `from_hour` and `to_hour`.
+          items:
+            type: string
+        actions:
+          type: array
+          items:
+            type: string
+        max_window_minutes:
+          type: integer
+          description: 0 for one that looks at now, so its rules' window is not used.
+    ExemptionSuggestion:
+      type: object
+      description: A group a rule keeps raising false alarms about (spec §17.4).
+      required: [rule, group, false_alarms, alerts]
+      properties:
+        rule:
+          type: string
+        group:
+          $ref: "#/components/schemas/NamedRef"
+        false_alarms:
+          type: integer
+          description: How many of its alerts about the group's members were marked as false positives in the last 90 days.
+        alerts:
+          type: integer
+          description: All its alerts about them in that time.
     DLPPattern:
       type: object
       description: A named regular expression of the DLP library that download approval scans text with (spec §16.1).
@@ -26242,7 +27606,7 @@ components:
       properties:
         code:
           type: string
-          enum: [legal_hold, investigation, active_igloo, break_glass, group_owner, project_owner]
+          enum: [legal_hold, investigation, open_alert, active_igloo, break_glass, group_owner, project_owner]
         name:
           type: string
           description: The igloo, group or project it concerns.

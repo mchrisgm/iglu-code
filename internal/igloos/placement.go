@@ -27,6 +27,10 @@ type spot struct {
 	// drives: it has network drives attached, so only a node with
 	// iglu-hostd can take it.
 	drives bool
+	// archive is the storage an archived igloo is restored from, which its
+	// node must reach: holder, where the archive was made, or any node when
+	// the storage is shared.
+	archive, holder string
 }
 
 // placement is the node an igloo goes to and why, for its events.
@@ -42,6 +46,8 @@ type nodeLoad struct {
 	memoryMB          int64
 	// hostd: the node has an iglu-hostd to mount drives with.
 	hostd bool
+	// open: encrypted storage is required, and this node's was not found so.
+	open bool
 }
 
 // nodeLabel is a node label's form, as Admin → Cluster checks it.
@@ -51,8 +57,8 @@ var nodeLabel = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 const offlineAfter = 2 * time.Minute
 
 // place picks a node for n (spec §15.3). Hard filters: the node is active and
-// online, has the labels and free GPUs, the igloo storage, and room within
-// the overcommit ratios. Then the lowest committed share after placing,
+// online, has the labels and free GPUs, the igloo storage, encrypted if that
+// is required (spec §18), and room within the overcommit ratios. Then the lowest committed share after placing,
 // then the fewest of the owner's igloos, then the node holding the disk (a
 // new igloo's is the template's node, where it is cloned before any move).
 // On local storage the node holding the disk is kept whenever it passes,
@@ -63,6 +69,7 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 		share float64
 	}
 	var fits []fit
+	there := n.current // the node an existing igloo's disk is on
 	for _, nd := range nodes {
 		if n.current == "" && n.template != 0 && slices.Contains(nd.TemplateVmids, n.template) {
 			n.current = nd.Node
@@ -83,6 +90,12 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 			reason = "no free GPU"
 		case storage != "" && !slices.Contains(nd.StorageIds, storage):
 			reason = "no " + storage + " storage"
+		case nd.open && nd.Node != there:
+			reason = "storage not found encrypted in the last 7 days"
+		case n.archive != "" && !slices.Contains(nd.StorageIds, n.archive):
+			reason = "no " + n.archive + " storage"
+		case n.archive != "" && nd.Node != n.holder && !slices.Contains(nd.SharedStorageIds, n.archive):
+			reason = "its archive is on " + n.holder
 		case n.drives && !nd.hostd:
 			reason = "no iglu-hostd to mount its drives"
 		}

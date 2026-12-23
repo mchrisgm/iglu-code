@@ -1,6 +1,7 @@
 -- name: UsedVMIDs :many
--- Container ids igloos already hold within a range.
-SELECT vmid::int FROM igloos WHERE vmid BETWEEN @first::int AND @last::int ORDER BY vmid;
+-- Container ids igloos already hold within a range, those of archives included.
+SELECT vmid::int AS vmid FROM igloos WHERE vmid BETWEEN @first::int AND @last::int
+UNION SELECT archive_vmid FROM igloos WHERE archive_vmid BETWEEN @first::int AND @last::int ORDER BY vmid;
 
 -- name: SetIglooVMID :execrows
 -- Gives an igloo its container id, once.
@@ -21,10 +22,18 @@ WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', '
   AND status_at < @before
   AND NOT (status = 'configuring' AND status_detail = 'Waiting for the agent');
 
--- name: MarkIglooError :execrows
+-- name: MarkIglooError :one
 -- Puts an igloo in error with a readable reason, unless its status moved on.
-UPDATE igloos SET status = 'error', error = @error, status_detail = '', status_at = now()
-WHERE id = @id AND status = @expected_status;
+-- One that is its archive (a resume failed) goes back to archived, and one that
+-- was being archived, the only saving that starts from saved, back to saved:
+-- both are as good as before. The archived one's owner is warned afresh before
+-- it is deleted, as it may be past its last day by now.
+UPDATE igloos SET status = CASE WHEN archived_at IS NOT NULL THEN 'archived'
+                                WHEN status = 'saving' AND saved_at IS NOT NULL THEN 'saved' ELSE 'error' END,
+    error = @error, status_detail = '', status_at = now(),
+    archive_notice = CASE WHEN archived_at IS NULL THEN archive_notice ELSE '' END
+WHERE id = @id AND status = @expected_status
+RETURNING status;
 
 -- name: InsertIglooEvent :exec
 INSERT INTO igloo_events (igloo_id, kind, data_json) VALUES (@igloo_id, @kind, @data_json);
@@ -43,10 +52,11 @@ SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY
 -- name: InsertIgloo :one
 -- A new igloo waits in the provision queue.
 INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, project_id, restore_from,
-                    practice, practice_tutorial, scm_providers)
+                    practice, practice_tutorial, scm_providers, kind, pr_ref_json)
 VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'),
         sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id), sqlc.narg(project_id), sqlc.narg(restore_from),
-        sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial), coalesce(sqlc.narg(scm_providers)::text[], '{}'))
+        sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial), coalesce(sqlc.narg(scm_providers)::text[], '{}'),
+        CASE WHEN sqlc.narg(pr_ref_json)::jsonb IS NULL THEN 'normal' ELSE 'pr' END, coalesce(sqlc.narg(pr_ref_json)::jsonb, '{}'))
 RETURNING id;
 
 -- name: AddIglooProvider :exec
@@ -61,17 +71,22 @@ UPDATE igloos SET moved_from = NULL WHERE id = @id;
 -- name: ClaimQueuedIgloo :one
 -- Takes the igloo that has waited longest off the provision queue. SKIP
 -- LOCKED lets every Iglu instance take a different one.
--- waited_seconds is how long it was queued, for /metrics (spec §19.2).
+-- waited_seconds is how long it was queued, for /metrics (spec §19.2). An
+-- archived igloo queued to be restored has waited since then, not since it was
+-- made.
 WITH next AS (
-    SELECT id, status_at FROM igloos WHERE status = 'queued' ORDER BY created_at, id
+    SELECT id, status_at FROM igloos WHERE status = 'queued'
+    ORDER BY CASE WHEN archived_at IS NULL THEN created_at ELSE status_at END, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-UPDATE igloos i SET status = 'creating', status_detail = '', error = '', status_at = now()
+UPDATE igloos i SET status = CASE WHEN archived_at IS NULL THEN 'creating' ELSE 'restoring' END, status_detail = '', error = '', status_at = now(),
+    resumed_at = CASE WHEN archived_at IS NULL THEN resumed_at ELSE now() END
 FROM next WHERE i.id = next.id
-RETURNING i.id, extract(epoch FROM now() - next.status_at)::float8 AS waited_seconds;
+RETURNING i.id, i.status, extract(epoch FROM now() - next.status_at)::float8 AS waited_seconds;
 
 -- name: ProvisionPlan :one
 -- What provisioning needs to know about one igloo and its template.
 SELECT i.id, i.short_id, i.owner_id, i.name, i.settings_json, i.vmid, i.node, i.ip, i.mac, i.restore_from,
+       i.archived_at, i.archive_ip,
        -- The owner's sign-in name: the Microsoft UPN, else the GitHub login.
        coalesce((SELECT login FROM identities d WHERE d.user_id = i.owner_id
                  ORDER BY d.provider <> 'microsoft', d.linked_at LIMIT 1), '')::text AS upn,
@@ -92,8 +107,11 @@ UPDATE igloos SET status_detail = @detail, status_at = now() WHERE id = @id AND 
 -- name: MoveIglooStatus :execrows
 -- Moves an igloo on to its next status, unless something else moved it. An igloo
 -- that starts running starts its idle time afresh; one coming back from a save
--- (an autosave, a save point) does not, or autosaves would keep it awake.
+-- (an autosave, a save point) does not, or autosaves would keep it awake. One
+-- that runs is no longer its archive.
 UPDATE igloos SET status = @status, status_detail = @detail, status_at = now(),
+    saved_at = CASE WHEN @status = 'saved' THEN coalesce(saved_at, now()) WHEN @status IN ('running', 'stopped') THEN NULL ELSE saved_at END,
+    archived_at = CASE WHEN @status = 'running' THEN NULL ELSE archived_at END,
     last_active_at = CASE WHEN @status = 'running' AND status <> 'saving' THEN greatest(last_active_at, now()) ELSE last_active_at END
 WHERE id = @id AND status = @expected_status;
 
@@ -128,7 +146,7 @@ WHERE id = (
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
     ORDER BY status_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json, restore_from;
+RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json, restore_from, archived_at;
 
 -- name: SetIglooSettingsHash :exec
 -- Records the hash of the configuration the agent last applied, which the
@@ -276,7 +294,7 @@ SELECT blocked_at FROM templates WHERE id = @template_id AND version = @version 
 -- deleted (spec §4): not on legal hold, not busy.
 SELECT i.id FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE u.status = 'suspended' AND u.suspended_at < @before AND NOT i.legal_hold
-  AND i.status IN ('queued', 'running', 'stopped', 'saved', 'error')
+  AND i.status IN ('queued', 'running', 'stopped', 'saved', 'archived', 'error')
 ORDER BY i.id;
 
 -- name: LockOwnerIgloos :exec
@@ -290,8 +308,29 @@ SELECT pg_advisory_xact_lock(hashtextextended('igloos.create:' || @owner_id::tex
 -- A quarantined igloo still counts, unless an admin excluded it (§15.2).
 -- Practice igloos never count (§29.3).
 SELECT count(*) FILTER (WHERE kind = 'normal' AND NOT COALESCE((quarantine_json->>'quota_excluded')::boolean, false)) AS total,
+       count(*) FILTER (WHERE kind = 'pr' AND NOT COALESCE((quarantine_json->>'quota_excluded')::boolean, false)) AS prs,
        count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') OR wait_action IS NOT NULL) AS running
 FROM igloos WHERE owner_id = @owner_id AND NOT practice;
+
+-- name: PRIgloos :many
+-- The pull request igloos to look after (spec §11.2): those of one pull
+-- request, or with no provider all of them. repo is how the repository's full
+-- name ends: a webhook of Azure DevOps leaves the organisation out. A name has
+-- no case at either provider.
+SELECT id FROM igloos
+WHERE kind = 'pr' AND status <> 'deleting'
+  AND (@provider::text = '' OR (pr_ref_json->>'provider' = @provider AND right(lower(pr_ref_json->>'repo'), length(@repo::text)) = lower(@repo::text) AND (pr_ref_json->>'number')::int = @number::int))
+ORDER BY id;
+
+-- name: LockPRIgloo :one
+SELECT * FROM igloos WHERE id = @id AND kind = 'pr' FOR UPDATE;
+
+-- name: SetIglooPR :exec
+UPDATE igloos SET pr_ref_json = @pr_ref_json WHERE id = @id;
+
+-- name: KeepPRIgloo :one
+-- Makes a pull request igloo a normal one (spec §11.2, "Keep").
+UPDATE igloos SET kind = 'normal' WHERE id = @id AND kind = 'pr' AND status <> 'deleting' RETURNING *;
 
 -- name: LatestTemplates :many
 -- The version new igloos get of each template (spec §12.7): the newest one
@@ -416,9 +455,10 @@ WHERE id = @id AND status = @expected_status
 RETURNING *;
 
 -- name: ReleaseIgloo :execrows
--- Releases a quarantined igloo to saved (spec §15.2: never straight back to
--- running). Its legal hold stays until it is removed.
-UPDATE igloos SET status = 'saved', status_at = now(), status_detail = '', quarantine_json = '{}', network_cut_at = NULL
+-- Releases a quarantined igloo to saved, or to its archive when it has no
+-- container (spec §15.2: never straight back to running). Its legal hold stays until it is removed.
+UPDATE igloos SET status = CASE WHEN archived_at IS NULL THEN 'saved' ELSE 'archived' END,
+    status_at = now(), saved_at = now(), status_detail = '', quarantine_json = '{}', network_cut_at = NULL
 WHERE id = @id AND status = 'quarantined';
 
 -- name: SetQuarantineJSON :execrows

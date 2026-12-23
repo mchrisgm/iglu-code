@@ -68,7 +68,7 @@ func (s *Server) ListIgloos(ctx context.Context, _ ListIgloosRequestObject) (Lis
 		if err := s.onCard(ctx, ig, note(ig.TemplateID, ig.TemplateVersion), &o); err != nil {
 			return nil, err
 		}
-		if down[ig.Node] {
+		if down[ig.Node] && ig.Status != "archived" {
 			o.HostUnavailable = new(true)
 		}
 		out.Igloos = append(out.Igloos, o)
@@ -92,6 +92,42 @@ func (s *Server) countJobs(ctx context.Context, igs []Igloo) error {
 		}
 	}
 	return err
+}
+
+// addArchive fills in an archived igloo's archive (spec §12.8).
+func (s *Server) addArchive(ctx context.Context, ig igloos.Igloo, out *Igloo) error {
+	if ig.Status != "archived" {
+		return nil
+	}
+	ends, ok, err := s.igloos.ArchiveEnds(ctx, ig)
+	if err != nil {
+		return err
+	}
+	out.Archive = &struct {
+		ArchivedAt time.Time  `json:"archived_at"`
+		DeletesAt  *time.Time `json:"deletes_at,omitempty"`
+		SizeBytes  int64      `json:"size_bytes"`
+	}{ArchivedAt: ig.ArchivedAt.Time, SizeBytes: ig.ArchiveBytes}
+	if ok {
+		out.Archive.DeletesAt = &ends
+	}
+	return nil
+}
+
+// AgeMockIgloo lets days pass for one of the caller's igloos (spec §30).
+func (s *Server) AgeMockIgloo(ctx context.Context, request AgeMockIglooRequestObject) (AgeMockIglooResponseObject, error) {
+	if s.mockPulls == nil || request.Body == nil {
+		return AgeMockIgloo404JSONResponse{Error: "not_found", Message: "There is nothing at this address."}, nil
+	}
+	session, ok := currentSession(ctx)
+	if !ok {
+		return AgeMockIgloo401JSONResponse{unauthenticated}, nil
+	}
+	ig, err := s.igloos.Get(ctx, request.Body.Igloo.String())
+	if err != nil || ig.OwnerID.String() != session.UserID {
+		return AgeMockIgloo404JSONResponse(noIgloo.body), nil
+	}
+	return AgeMockIgloo204Response{}, s.igloos.Age(ctx, ig, request.Body.Days)
 }
 
 // hostsDown are the nodes not seen online for 2 minutes, whose igloos show
@@ -144,11 +180,15 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 		return nil, err
 	}
 	out := noted(igloo(ig), note)
+	s.prEnds(ig, &out)
+	if err := s.addArchive(ctx, ig, &out); err != nil {
+		return nil, err
+	}
 	down, err := s.hostsDown(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if down[ig.Node] {
+	if down[ig.Node] && ig.Status != "archived" {
 		out.HostUnavailable = new(true)
 	}
 	one := []Igloo{out}
@@ -412,7 +452,7 @@ func (s *Server) GetUnsavedWork(ctx context.Context, request GetUnsavedWorkReque
 func unsavedRepos(repos []agentapi.RepoStatus) []UnsavedRepo {
 	out := make([]UnsavedRepo, len(repos))
 	for i, r := range repos {
-		out[i] = UnsavedRepo{Dir: r.Dir, Branch: r.Branch, Changed: r.Changed, Unpushed: r.Unpushed, Files: append([]string{}, r.Files...)}
+		out[i] = UnsavedRepo{Dir: r.Dir, Branch: r.Branch, Changed: r.Changed, Unpushed: r.Unpushed, Elsewhere: r.Elsewhere, Files: append([]string{}, r.Files...)}
 	}
 	return out
 }
@@ -581,7 +621,7 @@ func (s *Server) startIgloo(ctx context.Context, id string, by audit.Event) (igl
 	if err != nil {
 		return ig, err
 	}
-	if (ig.Status == "stopped" || ig.Status == "saved") && !ig.WaitAction.Valid { // a waiting start was counted already
+	if slices.Contains([]string{"stopped", "saved", "archived"}, ig.Status) && !ig.WaitAction.Valid { // a waiting start was counted already
 		if err := s.roomToRun(ctx, ig); err != nil {
 			return ig, err
 		}
@@ -701,8 +741,11 @@ func (s *Server) iglooActOn(ctx context.Context, session identity.Session, id, n
 		}
 		return refusedAnswer(refused{status: status, body: Error{Error: no.Code, Message: no.Message}})
 	case errors.As(err, &unsaved):
-		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "unsaved_work",
-			Message: "Some repositories hold work that is not pushed. A save point lives only on this server and is not a backup: push it first, or save anyway."},
+		message := "Some repositories hold work that is not pushed. A save point lives only on this server and is not a backup: push it first, or save anyway."
+		if strings.HasPrefix(name, "pr_update") {
+			message = "The pull request's folder holds work that is not pushed. Push it first, or update anyway and lose it."
+		}
+		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "unsaved_work", Message: message},
 			details: map[string]any{"repos": unsavedRepos(unsaved.Repos)}})
 	case errors.As(err, &running):
 		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "jobs_running",
@@ -799,6 +842,7 @@ func igloo(ig igloos.Igloo) Igloo {
 	if ig.MovedFrom.Valid && !slices.Contains([]string{"queued", "creating", "starting", "configuring", "error"}, ig.Status) {
 		out.MovedFrom = (*openapi_types.UUID)(&ig.MovedFrom.Bytes)
 	}
+	out.Pr = iglooPR(ig)
 	return out
 }
 
@@ -869,6 +913,10 @@ func iglooApps(ig igloos.Igloo) []IglooApp {
 func (s *Server) onCard(ctx context.Context, ig igloos.Igloo, note igloos.TemplateNote, out *Igloo) error {
 	if end, ok := igloos.IdleStopAt(ig); ok {
 		out.IdleStopAt = &end
+	}
+	s.prEnds(ig, out)
+	if err := s.addArchive(ctx, ig, out); err != nil {
+		return err
 	}
 	if note.Scan != nil {
 		if c := severityCounts(note.Scan.Counts); c.Critical+c.High > 0 {

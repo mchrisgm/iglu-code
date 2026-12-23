@@ -630,7 +630,7 @@ func (s *Service) pass(ctx context.Context, now time.Time) error {
 		return fmt.Errorf("tunnel: save: %w", err)
 	}
 	if len(active) > 0 {
-		if err := q.MarkIgloosActive(ctx, store.MarkIgloosActiveParams{Ids: active, Now: at(now), Before: at(now.Add(-time.Minute))}); err != nil {
+		if err := q.MarkIgloosUsed(ctx, store.MarkIgloosUsedParams{Ids: active, Now: at(now), Before: at(now.Add(-time.Minute))}); err != nil {
 			return fmt.Errorf("tunnel: activity: %w", err)
 		}
 	}

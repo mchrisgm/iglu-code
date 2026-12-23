@@ -327,12 +327,13 @@ func startIglooTool(s *Server, ctx context.Context, _ identity.Session, in igloo
 	if err != nil {
 		return mcpPlan{}, err
 	}
-	if ig.Status != "stopped" && ig.Status != "saved" {
-		return mcpPlan{}, refuse(http.StatusConflict, "busy", "%s is %s. Only a stopped or saved igloo can be started.", ig.Name, ig.Status)
-	}
-	what := "Start " + ig.Name + "."
-	if ig.Status == "saved" {
-		what = "Resume " + ig.Name + " from its save point."
+	what := map[string]string{
+		"stopped":  "Start " + ig.Name + ".",
+		"saved":    "Resume " + ig.Name + " from its save point.",
+		"archived": "Resume " + ig.Name + " from its archive. This may take a few minutes.",
+	}[ig.Status]
+	if what == "" {
+		return mcpPlan{}, refuse(http.StatusConflict, "busy", "%s is %s. Only a stopped, saved or archived igloo can be started.", ig.Name, ig.Status)
 	}
 	return mcpPlan{
 		preview: map[string]any{"does": what, "igloo": ig},
@@ -358,10 +359,11 @@ func finishIglooTool(s *Server, ctx context.Context, session identity.Session, i
 		return mcpPlan{}, refuse(http.StatusConflict, "busy", "%s is %s. Only a running igloo can be finished.", ig.Name, ig.Status)
 	}
 	type repo struct {
-		Dir      string `json:"dir"`
-		Branch   string `json:"branch"`
-		Changed  int    `json:"changed"`
-		Unpushed int    `json:"unpushed"`
+		Dir       string `json:"dir"`
+		Branch    string `json:"branch"`
+		Changed   int    `json:"changed"`
+		Unpushed  int    `json:"unpushed"`
+		Elsewhere int    `json:"elsewhere"`
 	}
 	work, err := handled[struct {
 		Checked bool

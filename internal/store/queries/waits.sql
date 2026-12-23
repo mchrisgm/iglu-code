@@ -31,10 +31,13 @@ WHERE id = @id AND status = 'waiting';
 
 -- name: EndIglooWait :one
 -- A wait that timed out or was cancelled: a waiting create fails, a start or
--- resume stays where it was. @error says why, or is empty for a cancel.
+-- resume stays where it was. @error says why, or is empty for a cancel. An
+-- igloo in the archive may be past its last day by then, so its owner is
+-- warned afresh before it is deleted.
 UPDATE igloos SET status = CASE WHEN status = 'waiting' THEN 'error' ELSE status END,
     status_at = CASE WHEN status = 'waiting' THEN now() ELSE status_at END,
     error = CASE WHEN @error::text = '' THEN error ELSE @error::text END,
+    archive_notice = CASE WHEN archived_at IS NULL THEN archive_notice ELSE '' END,
     wait_action = NULL, wait_save_point = NULL, wait_group_id = NULL, wait_reason = '', wait_since = NULL, wait_until = NULL, wait_priority = 0
 WHERE id = @id AND wait_action IS NOT NULL
 RETURNING *;
@@ -52,12 +55,15 @@ RETURNING *;
 -- name: CountHostWaitsAhead :one
 -- Requests waiting for the cluster's capacity (no group) ahead of @id in
 -- the queue's order, or, when @id is not waiting, those a new request of
--- @priority would queue behind (spec §12.9).
+-- @priority would queue behind (spec §12.9). @past_creates leaves new igloos
+-- out: they wait for encrypted storage, and @id has its disk on another
+-- (spec §18).
 WITH me AS (SELECT w.wait_priority, w.wait_since, w.id FROM igloos w WHERE w.id = sqlc.arg(id)::uuid AND w.wait_action IS NOT NULL)
 SELECT count(*)::int FROM igloos i LEFT JOIN me ON true
 WHERE i.wait_action IS NOT NULL AND i.wait_group_id IS NULL AND i.id IS DISTINCT FROM sqlc.arg(id)::uuid
   AND CASE WHEN me.id IS NULL THEN i.wait_priority >= sqlc.arg(priority)::smallint
-           ELSE (-i.wait_priority, i.wait_since, i.id) < (-me.wait_priority, me.wait_since, me.id) END;
+           ELSE (-i.wait_priority, i.wait_since, i.id) < (-me.wait_priority, me.wait_since, me.id) END
+  AND NOT (sqlc.arg(past_creates)::boolean AND i.wait_action = 'create');
 
 -- name: TeamWaitAhead :one
 -- The group of the first request waiting for one of @groups' pooled quotas
@@ -70,9 +76,9 @@ WHERE i.wait_action IS NOT NULL AND i.wait_group_id = ANY(sqlc.arg(groups)::uuid
 ORDER BY i.wait_priority DESC, i.wait_since, i.id
 LIMIT 1;
 
--- name: InPriorityGroup :one
+-- name: InNamedGroup :one
 -- Whether a person is in one of the named groups, or a group below one
--- (capacity.priority_groups, spec §12.9).
+-- (capacity.priority_groups, spec §12.9; saving.legal_hold_groups, §12.8).
 WITH RECURSIVE up(id) AS (
     SELECT g FROM member_groups_of(sqlc.arg(person)::uuid) AS g
     UNION

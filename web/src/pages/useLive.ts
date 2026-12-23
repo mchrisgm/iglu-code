@@ -25,7 +25,7 @@ export type LogChannel = {
   listen: (fn: (news: LogNews) => void) => () => void
 }
 
-const defaultTopics = ['igloos', 'host', 'events']
+const defaultTopics = ['igloos', 'host', 'events', 'alerts']
 
 /** Events kept in the feed. */
 const eventsKept = 200

@@ -24,6 +24,7 @@ const (
 // for the others.
 var purposes = map[string]string{
 	"ai_providers":               "The AI assistants an igloo may use, and the hosts each needs",
+	"anomaly_rules":              "The rules that raise alerts",
 	"barrier_sides":              "The groups on each side of an information barrier",
 	"ca_bundles":                 "Certificate authorities igloos and package tools trust",
 	"capacity_nodes":             "The last reading of each Proxmox node",
@@ -57,6 +58,7 @@ var purposes = map[string]string{
 	"setup_progress":             "Which setup steps are done",
 	"site_health_checks":         "The last health checks of hosted sites",
 	"status_days":                "How long each component was up on each day",
+	"storage_checks":             "Which storages and folders were found encrypted at rest",
 	"templates":                  "The images igloos are made from",
 	"tutorial_images":            "Pictures in custom tutorials",
 	"goose_db_version":           "Which migrations have run",

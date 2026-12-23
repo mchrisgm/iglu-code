@@ -83,10 +83,11 @@ func MAC(iglooID pgtype.UUID) net.HardwareAddr {
 // "iglip" in ASCII.
 const ipKey int64 = 0x69676c6970
 
-// Allocate gives an igloo the lowest free address in the subnet, and its MAC,
-// and records both on the igloo. One allocation runs at a time across every
+// Allocate gives an igloo an address in the subnet, and its MAC, and records
+// both on the igloo: again, the one it had before, when that is valid and still
+// free, else the lowest free. One allocation runs at a time across every
 // Iglu instance; the unique index on active addresses backs that up.
-func Allocate(ctx context.Context, pool *pgxpool.Pool, cfg Config, iglooID pgtype.UUID) (netip.Addr, net.HardwareAddr, error) {
+func Allocate(ctx context.Context, pool *pgxpool.Pool, cfg Config, iglooID pgtype.UUID, again netip.Addr) (netip.Addr, net.HardwareAddr, error) {
 	mac := MAC(iglooID)
 	var ip netip.Addr
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -102,10 +103,13 @@ func Allocate(ctx context.Context, pool *pgxpool.Pool, cfg Config, iglooID pgtyp
 		for _, a := range busy {
 			taken[a] = true
 		}
-		for a := cfg.Subnet.Addr().Next(); cfg.Subnet.Contains(a); a = a.Next() {
-			if !taken[a] && !cfg.reserved(a) {
+		free := func(a netip.Addr) bool { return cfg.Subnet.Contains(a) && !taken[a] && !cfg.reserved(a) }
+		if free(again) {
+			ip = again
+		}
+		for a := cfg.Subnet.Addr().Next(); !ip.IsValid() && cfg.Subnet.Contains(a); a = a.Next() {
+			if free(a) {
 				ip = a
-				break
 			}
 		}
 		if !ip.IsValid() {

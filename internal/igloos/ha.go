@@ -163,7 +163,11 @@ func (s *Service) unplaceable(ctx context.Context, q *store.Queries, id, node st
 	if n.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 		return "", err
 	}
-	chosen := slices.DeleteFunc(s.loadsOf(nodes, committed), func(l nodeLoad) bool { return l.Node != node })
+	loads, err := s.loadsOf(ctx, q, nodes, committed)
+	if err != nil {
+		return "", err
+	}
+	chosen := slices.DeleteFunc(loads, func(l nodeLoad) bool { return l.Node != node })
 	storage, cpu, mem := s.placing()
 	_, why := place(chosen, n, storage, cpu, mem, s.Now())
 	why = strings.TrimPrefix(strings.TrimPrefix(why, "Waiting for capacity: "), "Waiting for a node that can take it: ")

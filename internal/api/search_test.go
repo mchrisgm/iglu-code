@@ -60,6 +60,19 @@ func TestSearchFindsOnlyWhatTheCallerMaySee(t *testing.T) {
 	if got := find(quinn, "nightly")["job"]; len(got) != 0 {
 		t.Errorf("compliance finds other people's jobs: %+v", got)
 	}
+	// Alerts are for security, and never for whom they are about.
+	harry := signIn(t, s, "microsoft", "harry")
+	if _, err := pool.Exec(ctx, `INSERT INTO alerts (rule_id, rule_name, severity, user_id, subject_key, subject_json, evidence_json, evidence_at, status_at, first_at, last_at)
+		SELECT 'storm', 'Denied-connection storm', 'medium', u::uuid, u, '{"igloo_name": "risk-other"}', '{}', now(), now(), now(), now() FROM unnest($1::text[]) AS u`,
+		[]string{peteID, daveID, userID(t, pool, "Harry Hill")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := find(harry, "storm")["alert"]; len(got) != 2 || got[0].Link == nil || *got[0].Link != "/admin/alerts/"+got[0].Id || got[0].Subtitle != "Medium alert · open · risk-other" {
+		t.Errorf("Harry's alerts for storm = %+v (not the one about Harry)", got)
+	}
+	if got := find(dave, "storm")["alert"]; len(got) != 0 {
+		t.Errorf("Dave finds alerts: %+v", got)
+	}
 	// Projects and their repos: Dave's as a member, not Pete's own.
 	var shared, own string
 	if err := pool.QueryRow(ctx, `INSERT INTO projects (name, slug, owner_id) VALUES ('Pricing engine', 'pricing-engine', $1) RETURNING id::text`, peteID).Scan(&shared); err != nil {

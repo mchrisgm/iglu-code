@@ -12,16 +12,16 @@ WITH guest AS (
 ), i AS (
     SELECT igloos.*, status NOT IN ('waiting', 'queued', 'creating', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')
            AND NOT coalesce(vmid = ANY(@stopped::int[]), false) AS running
-    FROM igloos WHERE (vmid IS NOT NULL OR status = 'archived') AND NOT practice
+    FROM igloos WHERE (vmid IS NOT NULL OR archive_ref <> '') AND NOT practice
 )
 INSERT INTO usage_samples (igloo_id, minute, user_id, billing_group_id, cost_centre, igloo_name, template_id, status, running,
-    cores, memory_mb, disk_gb, cpu_used, memory_used_mb, save_points_bytes, backups_bytes, published_bytes, gpu_model, gpus, windows)
+    cores, memory_mb, disk_gb, cpu_used, memory_used_mb, save_points_bytes, archive_bytes, backups_bytes, published_bytes, gpu_model, gpus, windows)
 SELECT i.id, @minute, i.owner_id, i.billing_group_id,
        coalesce(nullif(g.cost_centre, ''), nullif(u.cost_centre, ''), @default_cost_centre::text),
        i.name, i.template_id, i.status, i.running,
        coalesce((i.settings_json->>'igloos.cores')::int, 0), coalesce((i.settings_json->>'igloos.memory_mb')::int, 0),
        CASE WHEN i.vmid IS NULL THEN 0 ELSE coalesce((i.settings_json->>'igloos.disk_gb')::int, 0) END,
-       coalesce(guest.cpu, 0), coalesce(guest.memory_mb, 0), i.save_points_bytes, i.backups_bytes,
+       coalesce(guest.cpu, 0), coalesce(guest.memory_mb, 0), i.save_points_bytes, i.archive_bytes, i.backups_bytes,
        coalesce((SELECT sum(v.bytes) FROM site_versions v JOIN sites s ON s.id = v.site_id WHERE s.igloo_id = i.id AND s.ended_at IS NULL), 0)::bigint,
        coalesce(i.gpu_json->>'model', ''), coalesce((i.gpu_json->>'count')::int, 0), i.workspace_kind = 'vm_windows'
 FROM i JOIN users u ON u.id = i.owner_id LEFT JOIN groups g ON g.id = i.billing_group_id
@@ -118,13 +118,14 @@ DELETE FROM usage_hourly WHERE (igloo_id, hour) IN (
     LIMIT @max_rows);
 
 -- name: RecordBackupBytes :exec
--- What each igloo's backups take now; one not named has none. An igloo on a
--- node that did not answer keeps what was listed last.
-WITH sizes AS (SELECT unnest(@igloo_ids::uuid[]) AS id, unnest(@bytes::bigint[]) AS bytes)
-UPDATE igloos i SET backups_bytes = n.bytes
-FROM (SELECT igloos.id, coalesce(sizes.bytes, 0) AS bytes FROM igloos LEFT JOIN sizes ON sizes.id = igloos.id
+-- What each igloo's backups take now and, when it should have them, the time
+-- of its newest; one not named has none and needs none. An igloo on a node
+-- that did not answer keeps what was listed last.
+WITH sizes AS (SELECT unnest(@igloo_ids::uuid[]) AS id, unnest(@bytes::bigint[]) AS bytes, unnest(@since::timestamptz[]) AS since)
+UPDATE igloos i SET backups_bytes = n.bytes, backup_gap_since = n.since
+FROM (SELECT igloos.id, coalesce(sizes.bytes, 0) AS bytes, sizes.since FROM igloos LEFT JOIN sizes ON sizes.id = igloos.id
       WHERE NOT (igloos.node = ANY(@unreachable::text[]))) n
-WHERE i.id = n.id AND i.backups_bytes <> n.bytes;
+WHERE i.id = n.id AND (i.backups_bytes <> n.bytes OR i.backup_gap_since IS DISTINCT FROM n.since);
 
 -- name: InsertUsageRates :one
 INSERT INTO usage_rates (effective_from, currency, basis, per_vcpu_hour_running, per_gb_ram_hour_running, per_gb_day_disk, per_gb_day_snapshot,

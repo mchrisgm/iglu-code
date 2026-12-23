@@ -93,7 +93,7 @@ func (r *Reconciler) editor(ctx context.Context, t store.ReconcileTargetsRow, ag
 		if now := r.svc.Now(); at.After(now) { // the igloo's clock may run ahead of Iglu's
 			at = now
 		}
-		if err := store.New(r.svc.pool).MarkIglooActive(ctx, store.MarkIglooActiveParams{ID: t.ID, At: pgtype.Timestamptz{Time: at, Valid: true}}); err != nil {
+		if err := store.New(r.svc.pool).MarkIglooUsed(ctx, store.MarkIglooUsedParams{ID: t.ID, At: pgtype.Timestamptz{Time: at, Valid: true}}); err != nil {
 			return err
 		}
 		t.LastActiveAt.Time = at

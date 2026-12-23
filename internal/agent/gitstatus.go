@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -16,53 +17,72 @@ import (
 
 // maxRepos bounds how many repositories one status reports, and
 // statusTimeout how long it may spend asking git about them.
-// shortcut: past 50 repositories or 10 seconds the rest go unreported;
-// enough for the few clones an igloo holds.
+// shortcut: past 50 repositories or 10 seconds the rest are only counted as
+// unread; enough for the few clones an igloo holds.
 const (
 	maxRepos      = 50
 	statusTimeout = 10 * time.Second
 )
 
-// status reports each git repository directly under the work folder.
-// git takes no optional locks, so asking never changes a repository.
-func (g Git) status(ctx context.Context) []agentapi.RepoStatus {
-	repos := []agentapi.RepoStatus{}
+// status reports each git repository directly under the work folder, and how
+// many it could not. git takes no optional locks, so asking never changes a
+// repository.
+func (g Git) status(ctx context.Context) (repos []agentapi.RepoStatus, unread int) {
+	repos = []agentapi.RepoStatus{}
 	entries, err := os.ReadDir(g.WorkDir)
-	if err != nil {
-		return repos
+	if errors.Is(err, os.ErrNotExist) {
+		return repos, 0
+	} else if err != nil {
+		return repos, 1
 	}
 	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
 	defer cancel()
-	env := gitEnv(g.WorkDir)
+	env := append(g.env(), "GIT_OPTIONAL_LOCKS=0")
 	for _, e := range entries {
 		dir := filepath.Join(g.WorkDir, e.Name())
-		if !e.IsDir() || len(repos) == maxRepos {
+		if !e.IsDir() {
 			continue
 		}
 		if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
 			continue
 		}
-		out, err := g.Run(ctx, []string{"git", "-C", dir, "status", "--porcelain=v2", "--branch"}, env, nil)
-		if err != nil {
-			slog.Warn("git status failed", "dir", e.Name(), "error", err.Error())
+		if len(repos) == maxRepos {
+			unread++
 			continue
 		}
-		r := parseStatus(e.Name(), out)
-		if !r.Upstream {
-			// Commits that are on no remote at all; an empty repository has none.
-			if out, err := g.Run(ctx, []string{"git", "-C", dir, "rev-list", "--count", "HEAD", "--not", "--remotes"}, env, nil); err == nil {
-				r.Unpushed, _ = strconv.Atoi(strings.TrimSpace(string(out)))
-			}
+		r, err := g.statusOf(ctx, dir, env)
+		if err != nil {
+			slog.Warn("git status failed", "dir", e.Name(), "error", err.Error())
+			unread++
+			continue
 		}
 		repos = append(repos, r)
 	}
-	return repos
+	return repos, unread
 }
 
-// gitEnv is what git gets to read a repository of the work folder with.
-func gitEnv(work string) []string {
-	return []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=" + filepath.Dir(work),
-		"GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0"}
+func (g Git) statusOf(ctx context.Context, dir string, env []string) (agentapi.RepoStatus, error) {
+	out, err := g.Run(ctx, []string{"git", "-C", dir, "status", "--porcelain=v2", "--branch"}, env, nil)
+	if err != nil {
+		return agentapi.RepoStatus{}, err
+	}
+	r := parseStatus(filepath.Base(dir), out)
+	revs := []string{"--branches", "--glob=" + exactly("refs/stash")}
+	if !bytes.Contains(out, []byte("# branch.oid (initial)")) { // else it has no HEAD yet
+		revs = append(revs, "HEAD")
+	}
+	all, err := g.onNoRemote(ctx, dir, env, revs...)
+	if err != nil || all == 0 {
+		return r, err
+	}
+	// A branch whose upstream is gone has one, and no count of commits ahead.
+	if !bytes.Contains(out, []byte("# branch.ab ")) && len(revs) == 3 {
+		if r.Unpushed, err = g.onNoRemote(ctx, dir, env, "HEAD"); err != nil {
+			return r, err
+		}
+	}
+	r.Elsewhere = max(0, all-r.Unpushed)
+	return r, nil
 }
 
 // maxFiles is how many changed files a repository's status names; Changed

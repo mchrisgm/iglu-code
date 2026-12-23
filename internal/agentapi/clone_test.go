@@ -33,6 +33,39 @@ func TestCloneRequestsAreChecked(t *testing.T) {
 	}
 }
 
+func TestPullRequestClonesAreChecked(t *testing.T) {
+	ok := func() CloneRequest {
+		return CloneRequest{URL: "https://github.com/firm/app.git", Dir: "app", PR: &PullRequest{Number: 12, Ref: "refs/pull/12/head", PushTo: "deps/@types/node+#4"}}
+	}
+	if err := ok().Check(); err != nil {
+		t.Fatalf("a good request was refused: %v", err)
+	}
+	for name, change := range map[string]func(*CloneRequest){
+		"a branch beside it":  func(c *CloneRequest) { c.Branch = "main" },
+		"a shallow clone":     func(c *CloneRequest) { c.Shallow = true },
+		"no number":           func(c *CloneRequest) { c.PR.Number = 0 },
+		"a short ref":         func(c *CloneRequest) { c.PR.Ref = "main" },
+		"an option":           func(c *CloneRequest) { c.PR.Ref = "--upload-pack=x" },
+		"a refspec":           func(c *CloneRequest) { c.PR.Ref = "refs/heads/a:refs/heads/b" },
+		"a wildcard":          func(c *CloneRequest) { c.PR.Ref = "refs/heads/*" },
+		"a parent folder":     func(c *CloneRequest) { c.PR.Ref = "refs/../../x" },
+		"a hidden part":       func(c *CloneRequest) { c.PR.Ref = "refs/heads/.x" },
+		"a lock":              func(c *CloneRequest) { c.PR.Ref = "refs/heads/x.lock/y" },
+		"a reflog entry":      func(c *CloneRequest) { c.PR.PushTo = "main@{1}" },
+		"a space":             func(c *CloneRequest) { c.PR.PushTo = "a b" },
+		"a line break":        func(c *CloneRequest) { c.PR.PushTo = "a\nb" },
+		"an empty part":       func(c *CloneRequest) { c.PR.PushTo = "a//b" },
+		"a slash at the end":  func(c *CloneRequest) { c.PR.PushTo = "a/" },
+		"a slash at the head": func(c *CloneRequest) { c.PR.PushTo = "/a" },
+	} {
+		c := ok()
+		change(&c)
+		if err := c.Check(); err == nil {
+			t.Errorf("%s was accepted: %+v", name, *c.PR)
+		}
+	}
+}
+
 func TestDirForMakesAFolderName(t *testing.T) {
 	for in, want := range map[string]string{
 		"risk models": "risk-models", "app": "app", ".hidden": "hidden", "..": "repo", "Ünïcode": "n-code", "a/b": "a-b", "": "repo",

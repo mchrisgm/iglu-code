@@ -12,7 +12,8 @@ far off it is ("in 3 hours"); point at it for the full date and time.
 
 **Quick start** opens New igloo already filled in: **Python notebook** for data work, **Code
 workspace** for writing code. Your answer to "What will you mostly do?" decides which comes first,
-and, if your firm has not set one, whether your igloos open in JupyterLab or VS Code.
+and, if your firm has not set one, whether your igloos open in JupyterLab or VS Code. **Open a PR to
+review** is there if you may [open pull requests in igloos](#pull-requests).
 
 The Dashboard lists your igloos. An igloo is your own workspace: a small computer with your
 tools, your repositories and the data you may use.
@@ -34,8 +35,13 @@ tools, your repositories and the data you may use.
   the terminal, as your access allows.
 - **Finish** saves your files and installed tools and stops the igloo, so it costs nothing
   while you are away. **Resume** brings it back exactly as you left it.
+- An igloo you leave saved for a while, two weeks unless your firm chose otherwise, may move to the
+  **archive**. You are told three days before. Its files are kept, but not its save points and backups,
+  and **Resume** then takes a few minutes. Its card says when the archive is deleted, and you are
+  warned 14 days and 3 days before that. After that its files are gone.
 - A badge on each card says what the igloo is doing. A **Practice** badge marks a practice
-  igloo from a tutorial: it is deleted a day after it was made.
+  igloo from a tutorial: it is deleted a day after it was made. A **PR #12** badge marks an igloo
+  for a [pull request](#pull-requests) and links to it.
 
 ## An igloo's page
 <!-- routes: /igloos/* -->
@@ -152,6 +158,26 @@ A site that runs from your igloo needs the igloo to be running.
 - If a tab says to sign in, link that account on your profile. **Refresh** asks the providers
   again; otherwise the list is kept for five minutes.
 - **Trusted repo config** marks a repository whose own setup file Iglu uses.
+- **Pull requests** shows the open ones, with their branches and checks.
+
+### Pull requests
+
+To try out a pull request, find it under **Pull requests** and choose **Open PR in igloo**. The New
+igloo dialog opens with the pull request fixed and a smaller size than usual, which you can change.
+The igloo starts with its branch checked out as `pr-12` (for number 12). If the branch is in the same
+repository and you may push to it, `git push` adds your commits to the pull request.
+
+These igloos have a limit of their own, so they take no place among your other igloos.
+
+- When someone adds commits, the card says so. **Update to latest** brings them in. If the igloo holds
+  work of yours that is not pushed, Iglu lists it and asks before it throws any away.
+- When the pull request is merged or closed, Iglu saves and stops the igloo, sends you a notice, and
+  deletes the igloo a day later (your firm may have set another time). The card says when.
+- **Keep** makes it a normal igloo, if you have room for one more.
+- An igloo with work that is not pushed is never deleted this way. Keep it, or delete it yourself.
+
+Pull requests from another repository (a fork) are listed, and your firm decides whether they can be
+opened. Read such code before you run it.
 
 ### A repository's own setup
 
@@ -434,6 +460,14 @@ of VS Code and JupyterLab, and a line at the top of each new terminal.
   so give your igloo its **Secrets** when you make it, and keep them out of your commands.
 - Only command auditors can read them, and each time they have to give a reason, which goes in the
   audit log. Admins cannot read them.
+
+### When Iglu notices something unusual
+
+Iglu looks for things that are out of the ordinary, such as an igloo that seems to be mining,
+far more data than you usually move, or a sign-in from somewhere new. It then alerts your
+security team, who may ask you about it. For some things, such as a GPU nobody uses, it tells you
+first and says what happens next. An igloo that contacts a mining pool is cut off at once: its page
+says it is under review.
 
 ## Requests and reviews
 <!-- routes: /requests /reviews -->

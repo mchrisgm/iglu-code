@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actions, badgeOf, backupScheduleText, verifyText, backupTitle, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, editorPageAction, deletable, lifetimeText, moveName, practiceText, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText, restoredName, waitText, type Igloo } from './iglooView'
+import { actions, archiveEndsSoon, archiveText, badgeOf, backupScheduleText, verifyText, backupTitle, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, editorPageAction, deletable, lifetimeOver, lifetimeText, moveName, practiceText, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText, restoredName, waitText, type Igloo } from './iglooView'
 
 describe('status', () => {
   it('words every status and marks running warm, error red', () => {
@@ -32,6 +32,38 @@ describe('status', () => {
   it('resumes a saved igloo and starts a stopped one', () => {
     expect(startLabel('saved')).toBe('Resume')
     expect(startLabel('stopped')).toBe('Start')
+    expect(startLabel('archived')).toBe('Resume')
+  })
+})
+
+describe('an archived igloo', () => {
+  const archive = { archived_at: '2026-12-01T09:00:00Z', size_bytes: 3 * 2 ** 30, deletes_at: '2027-03-01T09:00:00Z' }
+
+  it('can only be resumed or deleted', () => {
+    expect(actions('archived')).toEqual({ edit: false, start: true, open: false, stop: false, retry: false, finish: false, savePoints: false, remove: true })
+  })
+
+  it('says what is kept, and until when', () => {
+    expect(archiveText(archive, false)).toBe('Archived on Dec 1, 2026, taking 3 GB. Resuming it takes a few minutes. It is deleted on Mar 1, 2027 unless you resume it before then.')
+    expect(archiveText({ ...archive, deletes_at: undefined }, false)).toBe('Archived on Dec 1, 2026, taking 3 GB. Resuming it takes a few minutes.')
+  })
+
+  it('does not offer a resume that would be refused', () => {
+    const settings = { 'igloos.max_lifetime_days': 30 }
+    expect(lifetimeOver('2026-11-20T09:00:00Z', settings, new Date('2026-12-20T08:59:59Z'))).toBe(false)
+    expect(lifetimeOver('2026-11-20T09:00:00Z', settings, new Date('2026-12-20T09:00:00Z'))).toBe(true)
+    expect(lifetimeOver('2020-11-20T09:00:00Z', { 'igloos.max_lifetime_days': 0 }, new Date())).toBe(false)
+    expect(archiveText(archive, true)).toBe(
+      'Archived on Dec 1, 2026, taking 3 GB. Its lifetime is over, so it can’t resume. It is deleted on Mar 1, 2027: ask an administrator before then if you still need its files.',
+    )
+    expect(blockedText('2027-01-05T09:00:00Z', new Date('2027-01-05T09:00:00Z'), true)).toContain('it can’t resume')
+    expect(blockedText('2027-01-05T09:00:00Z', new Date('2027-01-01T09:00:00Z'), true)).toContain('resume it before then')
+  })
+
+  it('stands out in its last 14 days', () => {
+    expect(archiveEndsSoon(archive, new Date('2027-02-15T08:59:59Z'))).toBe(false)
+    expect(archiveEndsSoon(archive, new Date('2027-02-15T09:00:00Z'))).toBe(true)
+    expect(archiveEndsSoon({ ...archive, deletes_at: undefined }, new Date('2030-01-01'))).toBe(false)
   })
 })
 
@@ -74,9 +106,10 @@ describe('facts', () => {
 
 describe('unsaved work', () => {
   it('says what each repository holds that is on no remote', () => {
-    expect(unsavedText({ dir: 'notes', branch: 'main', changed: 2, unpushed: 0, files: [] })).toBe('notes on main: 2 changed files')
-    expect(unsavedText({ dir: 'api', branch: 'fix', changed: 1, unpushed: 3, files: [] })).toBe('api on fix: 1 changed file, 3 commits not pushed')
-    expect(unsavedText({ dir: 'web', branch: '', changed: 0, unpushed: 1, files: [] })).toBe('web: 1 commit not pushed')
+    expect(unsavedText({ dir: 'notes', branch: 'main', changed: 2, unpushed: 0, elsewhere: 0, files: [] })).toBe('notes on main: 2 changed files')
+    expect(unsavedText({ dir: 'api', branch: 'fix', changed: 1, unpushed: 3, elsewhere: 0, files: [] })).toBe('api on fix: 1 changed file, 3 commits not pushed')
+    expect(unsavedText({ dir: 'web', branch: '', changed: 0, unpushed: 1, elsewhere: 0, files: [] })).toBe('web: 1 commit not pushed')
+    expect(unsavedText({ dir: 'web', branch: 'main', changed: 0, unpushed: 0, elsewhere: 2, files: [] })).toBe('web on main: 2 commits not pushed on other branches or stashed')
   })
 })
 

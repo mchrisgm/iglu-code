@@ -217,8 +217,11 @@ func (s *Service) Backups(ctx context.Context, ig Igloo) ([]Backup, error) {
 	}
 	// Delete removes an igloo's backups before its number is freed. This
 	// filter covers backups left from before that, or on a storage that was
-	// the backup storage earlier: those made before this igloo are not its own.
-	out = slices.DeleteFunc(out, func(b Backup) bool { return b.Time.Before(ig.CreatedAt.Time) })
+	// the backup storage earlier: those made before this igloo, or before it
+	// came back from the archive in a new container, are not its own.
+	out = slices.DeleteFunc(out, func(b Backup) bool {
+		return b.Time.Before(ig.CreatedAt.Time) || b.Time.Before(ig.ResumedAt.Time)
+	})
 	slices.SortFunc(out, func(a, b Backup) int { return b.Time.Compare(a.Time) })
 	return out, nil
 }
@@ -236,7 +239,7 @@ type Covered struct {
 	Newest            time.Time // zero when there is none
 	Verification      string    // of the newest
 	Missing           bool      // none in the last 48 hours
-	Created           time.Time // when the igloo was made
+	Created           time.Time // when the igloo was made, or came back from the archive
 }
 
 // Coverage is Admin → Backups: with no Storage, backups are off.
@@ -298,9 +301,9 @@ func (s *Service) BackupCoverage(ctx context.Context) (Coverage, error) {
 			}
 			schedules[r.OwnerID] = schedule
 		}
-		c := Covered{ID: r.ID, Name: r.Name, Owner: r.OwnerName, Node: r.Node, Schedule: schedule, Created: r.CreatedAt.Time}
+		c := Covered{ID: r.ID, Name: r.Name, Owner: r.OwnerName, Node: r.Node, Schedule: schedule, Created: r.MadeAt.Time}
 		for _, b := range byVMID[int(r.Vmid)] {
-			if b.Time.Before(r.CreatedAt.Time) { // an earlier igloo's, as in Backups
+			if b.Time.Before(r.MadeAt.Time) { // an earlier igloo's, as in Backups
 				continue
 			}
 			c.Count++
@@ -317,7 +320,8 @@ func (s *Service) BackupCoverage(ctx context.Context) (Coverage, error) {
 }
 
 // MeasureBackups records what each igloo's backups take, which metering
-// counts for its owner (spec §15.3), and remembers since when the igloo
+// counts for its owner (spec §15.3), and since when it has had no new one,
+// which an anomaly rule watches (spec §17.2). It remembers since when the igloo
 // longest without a new backup has gone without one, for
 // iglu_backup_age_seconds_max (spec §19.2). The latter counts igloos whose
 // policy asks for backups, from when they were made until their first; those
@@ -328,9 +332,9 @@ func (s *Service) MeasureBackups(ctx context.Context) error {
 		return err
 	}
 	var oldest time.Time
-	sizes := store.RecordBackupBytesParams{Unreachable: append([]string{}, cov.Unreachable...), IglooIds: []pgtype.UUID{}, Bytes: []int64{}}
+	sizes := store.RecordBackupBytesParams{Unreachable: append([]string{}, cov.Unreachable...), IglooIds: []pgtype.UUID{}, Bytes: []int64{}, Since: []pgtype.Timestamptz{}}
 	for _, c := range cov.Igloos {
-		sizes.IglooIds, sizes.Bytes = append(sizes.IglooIds, c.ID), append(sizes.Bytes, c.Size)
+		sizes.IglooIds, sizes.Bytes, sizes.Since = append(sizes.IglooIds, c.ID), append(sizes.Bytes, c.Size), append(sizes.Since, pgtype.Timestamptz{})
 		if c.Schedule == "off" || slices.Contains(cov.Unreachable, c.Node) {
 			continue
 		}
@@ -338,6 +342,7 @@ func (s *Service) MeasureBackups(ctx context.Context) error {
 		if since.IsZero() {
 			since = c.Created
 		}
+		sizes.Since[len(sizes.Since)-1] = pgtype.Timestamptz{Time: since, Valid: true}
 		if oldest.IsZero() || since.Before(oldest) {
 			oldest = since
 		}

@@ -60,6 +60,13 @@ func (s *Server) liveReach(ctx context.Context, session identity.Session) (live.
 	if reach.Barred, err = s.barred(ctx, session); err != nil {
 		return live.Reach{}, err
 	}
+	v, err := s.alertViewer(ctx, session, "alerts.read")
+	if err != nil {
+		return live.Reach{}, err
+	}
+	if v.Everywhere || len(v.CostCentres)+len(v.Groups) > 0 {
+		reach.Alerts = &v
+	}
 	return reach, nil
 }
 

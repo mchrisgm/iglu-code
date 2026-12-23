@@ -337,23 +337,30 @@ func (q *Queries) PurgeUsageSamples(ctx context.Context, arg PurgeUsageSamplesPa
 }
 
 const recordBackupBytes = `-- name: RecordBackupBytes :exec
-WITH sizes AS (SELECT unnest($2::uuid[]) AS id, unnest($3::bigint[]) AS bytes)
-UPDATE igloos i SET backups_bytes = n.bytes
-FROM (SELECT igloos.id, coalesce(sizes.bytes, 0) AS bytes FROM igloos LEFT JOIN sizes ON sizes.id = igloos.id
+WITH sizes AS (SELECT unnest($2::uuid[]) AS id, unnest($3::bigint[]) AS bytes, unnest($4::timestamptz[]) AS since)
+UPDATE igloos i SET backups_bytes = n.bytes, backup_gap_since = n.since
+FROM (SELECT igloos.id, coalesce(sizes.bytes, 0) AS bytes, sizes.since FROM igloos LEFT JOIN sizes ON sizes.id = igloos.id
       WHERE NOT (igloos.node = ANY($1::text[]))) n
-WHERE i.id = n.id AND i.backups_bytes <> n.bytes
+WHERE i.id = n.id AND (i.backups_bytes <> n.bytes OR i.backup_gap_since IS DISTINCT FROM n.since)
 `
 
 type RecordBackupBytesParams struct {
 	Unreachable []string
 	IglooIds    []pgtype.UUID
 	Bytes       []int64
+	Since       []pgtype.Timestamptz
 }
 
-// What each igloo's backups take now; one not named has none. An igloo on a
-// node that did not answer keeps what was listed last.
+// What each igloo's backups take now and, when it should have them, the time
+// of its newest; one not named has none and needs none. An igloo on a node
+// that did not answer keeps what was listed last.
 func (q *Queries) RecordBackupBytes(ctx context.Context, arg RecordBackupBytesParams) error {
-	_, err := q.db.Exec(ctx, recordBackupBytes, arg.Unreachable, arg.IglooIds, arg.Bytes)
+	_, err := q.db.Exec(ctx, recordBackupBytes,
+		arg.Unreachable,
+		arg.IglooIds,
+		arg.Bytes,
+		arg.Since,
+	)
 	return err
 }
 
@@ -361,18 +368,18 @@ const sampleUsage = `-- name: SampleUsage :exec
 WITH guest AS (
     SELECT unnest($3::int[]) AS vmid, unnest($4::real[]) AS cpu, unnest($5::int[]) AS memory_mb
 ), i AS (
-    SELECT igloos.id, igloos.owner_id, igloos.name, igloos.description, igloos.kind, igloos.workspace_kind, igloos.node, igloos.apps_json, igloos.gpu_json, igloos.pr_ref_json, igloos.template_id, igloos.template_version, igloos.vmid, igloos.ip, igloos.mac, igloos.status, igloos.status_at, igloos.status_detail, igloos.error, igloos.settings_json, igloos.settings_hash, igloos.billing_group_id, igloos.agent_token_hash, igloos.agent_cert_fingerprint, igloos.agent_version, igloos.repo_refs_json, igloos.legal_hold, igloos.quarantine_json, igloos.saved_at, igloos.archive_ref, igloos.created_at, igloos.last_active_at, igloos.expires_at, igloos.agent_control_sealed, igloos.short_id, igloos.delivered_secrets, igloos.project_id, igloos.data_files_hash, igloos.policy_versions_json, igloos.wait_action, igloos.wait_save_point, igloos.wait_group_id, igloos.wait_reason, igloos.wait_since, igloos.wait_until, igloos.wait_priority, igloos.restore_from, igloos.practice, igloos.practice_tutorial, igloos.network_cut_at, igloos.moved_from, igloos.runtimes_json, igloos.scm_providers, igloos.save_points_bytes, igloos.finish_after_jobs, igloos.backups_bytes, status NOT IN ('waiting', 'queued', 'creating', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')
+    SELECT igloos.id, igloos.owner_id, igloos.name, igloos.description, igloos.kind, igloos.workspace_kind, igloos.node, igloos.apps_json, igloos.gpu_json, igloos.pr_ref_json, igloos.template_id, igloos.template_version, igloos.vmid, igloos.ip, igloos.mac, igloos.status, igloos.status_at, igloos.status_detail, igloos.error, igloos.settings_json, igloos.settings_hash, igloos.billing_group_id, igloos.agent_token_hash, igloos.agent_cert_fingerprint, igloos.agent_version, igloos.repo_refs_json, igloos.legal_hold, igloos.quarantine_json, igloos.saved_at, igloos.archive_ref, igloos.created_at, igloos.last_active_at, igloos.expires_at, igloos.agent_control_sealed, igloos.short_id, igloos.delivered_secrets, igloos.project_id, igloos.data_files_hash, igloos.policy_versions_json, igloos.wait_action, igloos.wait_save_point, igloos.wait_group_id, igloos.wait_reason, igloos.wait_since, igloos.wait_until, igloos.wait_priority, igloos.restore_from, igloos.practice, igloos.practice_tutorial, igloos.network_cut_at, igloos.moved_from, igloos.runtimes_json, igloos.scm_providers, igloos.save_points_bytes, igloos.finish_after_jobs, igloos.backups_bytes, igloos.backup_gap_since, igloos.archived_at, igloos.archive_vmid, igloos.archive_node, igloos.archive_ip, igloos.archive_bytes, igloos.archive_notice, igloos.archive_notice_at, igloos.resumed_at, status NOT IN ('waiting', 'queued', 'creating', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')
            AND NOT coalesce(vmid = ANY($6::int[]), false) AS running
-    FROM igloos WHERE (vmid IS NOT NULL OR status = 'archived') AND NOT practice
+    FROM igloos WHERE (vmid IS NOT NULL OR archive_ref <> '') AND NOT practice
 )
 INSERT INTO usage_samples (igloo_id, minute, user_id, billing_group_id, cost_centre, igloo_name, template_id, status, running,
-    cores, memory_mb, disk_gb, cpu_used, memory_used_mb, save_points_bytes, backups_bytes, published_bytes, gpu_model, gpus, windows)
+    cores, memory_mb, disk_gb, cpu_used, memory_used_mb, save_points_bytes, archive_bytes, backups_bytes, published_bytes, gpu_model, gpus, windows)
 SELECT i.id, $1, i.owner_id, i.billing_group_id,
        coalesce(nullif(g.cost_centre, ''), nullif(u.cost_centre, ''), $2::text),
        i.name, i.template_id, i.status, i.running,
        coalesce((i.settings_json->>'igloos.cores')::int, 0), coalesce((i.settings_json->>'igloos.memory_mb')::int, 0),
        CASE WHEN i.vmid IS NULL THEN 0 ELSE coalesce((i.settings_json->>'igloos.disk_gb')::int, 0) END,
-       coalesce(guest.cpu, 0), coalesce(guest.memory_mb, 0), i.save_points_bytes, i.backups_bytes,
+       coalesce(guest.cpu, 0), coalesce(guest.memory_mb, 0), i.save_points_bytes, i.archive_bytes, i.backups_bytes,
        coalesce((SELECT sum(v.bytes) FROM site_versions v JOIN sites s ON s.id = v.site_id WHERE s.igloo_id = i.id AND s.ended_at IS NULL), 0)::bigint,
        coalesce(i.gpu_json->>'model', ''), coalesce((i.gpu_json->>'count')::int, 0), i.workspace_kind = 'vm_windows'
 FROM i JOIN users u ON u.id = i.owner_id LEFT JOIN groups g ON g.id = i.billing_group_id

@@ -29,7 +29,7 @@ func newSharing(ctx context.Context, pool *pgxpool.Pool, config *settings.Servic
 	s.Barred = func(ctx context.Context, owner, viewer, igloo string) (bool, error) {
 		return barredFor(ctx, walls, access, viewer, owner, barriers.Resource{Kind: barriers.Igloo, ID: igloo})
 	}
-	s.Blocked = siteBlocked(pool, walls, access, log, notices)
+	s.Blocked = siteBlocked(pool, walls, log)
 	s.Audit = func(ctx context.Context, e audit.Event) error {
 		e.Actor = audit.Actor{Display: "Iglu (sharing)"}
 		return log.Write(ctx, e)

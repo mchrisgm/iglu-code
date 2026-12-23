@@ -37,6 +37,13 @@ SELECT user_id, session_hash, igloo_id, expires_at, app FROM workspace_sessions 
 SELECT * FROM igloos WHERE short_id = @short_id;
 
 -- name: MarkIglooActive :exec
--- Someone used the igloo's workspace (spec §20). Each instance writes at
--- most once a minute per igloo; a later time never goes back.
+-- Counts as the igloo's last use for its idle stop, such as a job's end. A
+-- later time never goes back.
 UPDATE igloos SET last_active_at = @at WHERE id = @id AND last_active_at < @at;
+
+-- name: MarkIglooUsed :exec
+-- Someone used the igloo (spec §20). Each instance writes at most once a
+-- minute per igloo. While a rule asks for it, the hour is kept too (§17.2).
+WITH u AS (UPDATE igloos i SET last_active_at = @at WHERE i.id = @id AND i.last_active_at < @at RETURNING i.owner_id)
+INSERT INTO active_hours (user_id, hour) SELECT u.owner_id, date_trunc('hour', @at::timestamptz) FROM u
+WHERE EXISTS (SELECT 1 FROM anomaly_rules WHERE signal = 'out_of_hours' AND enabled) ON CONFLICT DO NOTHING;

@@ -1369,6 +1369,23 @@ Pre-selected dialog values. Values the new-igloo dialog starts with, such as the
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `defaults.pr_size`
+
+Size of pull request igloos. The size the dialog starts with for an igloo that reviews a pull request, where it is smaller than the person's usual size. A part left out is as usual. A suggestion: the person can change it within what they are allowed.
+
+| | |
+|---|---|
+| Type | object: igloos.cores (int, min 0, merge preference); igloos.memory_mb (int, min 0, in MB, merge preference); igloos.disk_gb (int, min 0, in GB, merge preference) |
+| Default | `{"igloos.cores":2,"igloos.memory_mb":4096}` |
+| Subcategory | Dialog defaults |
+| Scopes | global, policy, user_override |
+| Policy merge | fieldwise |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Templates
 
 ### `templates.publish_team`
@@ -1524,6 +1541,39 @@ Priority groups. Groups, by name, whose members' requests go to the front of the
 | Since | 0.1.0 |
 
 ## Saving & archive
+
+### `saving.archive_storage`
+
+Archive storage. The Proxmox storage saved igloos are moved to after a policy's Archive after. Use a Proxmox Backup Server storage with client-side encryption, for archives only, that every node can reach: on a single node's storage an igloo can resume on that node alone. Leave empty to archive nothing. Archives made before a change stay where they are.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Autosave and archive |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `PVE_ARCHIVE_STORAGE` environment variable |
+
+### `saving.legal_hold_groups`
+
+Groups on legal hold. Groups, by name, whose members' new igloos start on legal hold, so they, their save points and their archives are kept until an admin removes the hold. Members of groups below them count too. Igloos they already have do not change. Only admins see the badge, but a member who tries to delete such an igloo is told why they can't.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Legal hold |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
 
 ### `features.duplicate`
 
@@ -2262,6 +2312,72 @@ Trusted repositories. The repositories whose .iglu.yml or devcontainer.json may 
 | Sensitive | no |
 | Since | 0.1.0 |
 | First-start value from | the `TRUSTED_REPO_PATTERNS` environment variable |
+
+### `source.allow_fork_prs`
+
+Open pull requests from forks. Whether a pull request igloo may be made for a pull request that comes from another repository. Its code may be from somebody who may not write to the repository, and it runs in the igloo of whoever opens it.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Pull request igloos |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `ALLOW_FORK_PRS` environment variable |
+
+### `source.pr_igloo_grace_hours`
+
+Delete a closed pull request's igloos after. How many hours after a pull request is merged or closed its igloos are deleted. They are saved and stopped at once, and kept when their owner keeps them, when they hold work that is not pushed, and while they are on legal hold.
+
+| | |
+|---|---|
+| Type | int, min 1, max 8760, in hours |
+| Default | `24` |
+| Subcategory | Pull request igloos |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `PR_IGLOO_GRACE_HOURS` environment variable |
+
+### `source.github_webhook_secret_ref`
+
+GitHub webhook secret. The name of the Key Vault secret that GitHub signs its webhooks to /webhooks/github with. Iglu then hears at once that a pull request was merged or closed. Leave empty to turn the webhook off: Iglu still looks every 10 minutes.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Pull request igloos |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `source.ado_webhook_secret_ref`
+
+Azure DevOps webhook password. The name of the Key Vault secret holding the password that Azure DevOps service hooks send to /webhooks/ado, with the user name iglu. Leave empty to turn the webhook off: Iglu still looks every 10 minutes.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Pull request igloos |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
 
 ### `source.ado_identity_client_id`
 
@@ -3187,6 +3303,39 @@ Hide in recorded commands. Regular expressions (Go syntax) for what is hidden in
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `alerts.webhook_url`
+
+Alert webhook. The HTTPS address Iglu also sends each new alert to, as signed JSON: the firm's SIEM or a chat channel. The address may hold a token, so it is never shown again. The server must have IGLU_ALERT_WEBHOOK_SECRET, which signs what is sent. Empty sends nothing.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Anomaly rules and alerts |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | yes |
+| Since | 0.1.0 |
+| First-start value from | the `ALERT_WEBHOOK_URL` environment variable |
+
+### `alerts.webhook_from`
+
+Send to the webhook from. The lowest severity the alert webhook gets.
+
+| | |
+|---|---|
+| Type | enum (low, medium, high, critical) |
+| Default | `"low"` |
+| Subcategory | Anomaly rules and alerts |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `audit.command_audit`
 
 Command audit. Whether the commands typed in an igloo's terminals are recorded. A requirement: the strictest value among a person's policies applies.
@@ -3388,6 +3537,94 @@ Stop at the budget. Whether going over a group's budget blocks new igloo starts 
 | Needs a second approver | no |
 | Sensitive | no |
 | Since | 0.1.0 |
+
+## Notifications
+
+### `notifications.alert_roles`
+
+Who hears of alerts. The roles whose holders are notified of each new alert, but for those rules send elsewhere: barrier attempts go to whoever manages barriers, backup gaps to the roles for urgent alerts. Someone whose role covers a group or cost centre hears of its people only.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `["security"]` |
+| Subcategory | Alerts |
+| Scopes | global |
+| Policy merge | rules |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `notifications.urgent_alert_roles`
+
+Who also hears of urgent alerts. The roles whose holders are notified of high and critical alerts too, and of backup gaps.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `["admin"]` |
+| Subcategory | Alerts |
+| Scopes | global |
+| Policy merge | rules |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## Encryption & storage
+
+### `storage.require_encrypted`
+
+Require encrypted storage. Iglu makes igloos only on nodes whose igloo storage was found encrypted in the last 7 days, and does not start when that storage, the backup or archive storage or a folder of its own was not. Iglu refuses to turn this on until every one of them is.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Encryption at rest |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `REQUIRE_ENCRYPTED_STORAGE` environment variable |
+
+### `storage.check_every_hours`
+
+Check storage encryption every. How often Iglu asks the iglu-hostd on each node whether its storage is encrypted. A check counts for 7 days. Hosts without iglu-hostd, such as the one Iglu runs on, need the check script and iglu-admin storage import-check instead.
+
+| | |
+|---|---|
+| Type | int, min 1, max 168, in hours |
+| Default | `24` |
+| Subcategory | Encryption at rest |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `storage.staging_path`
+
+Download staging folder. The absolute path of the folder on the Iglu host where files wait while a download is approved. Put it on an encrypted volume, and with several Iglu servers on one they share. Empty means nobody can ask for a download, and direct ones pass through the system's temporary folder. Files waiting in the old folder do not move along.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Locations |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_DOWNLOAD_STAGING_PATH` environment variable |
 
 ## Configuration export & import
 
@@ -3725,6 +3962,22 @@ Keep command events for. How many days the commands recorded in igloos' terminal
 | Sensitive | no |
 | Since | 0.1.0 |
 | First-start value from | the `COMMAND_AUDIT_RETENTION_DAYS` environment variable |
+
+### `privacy.retention_alerts_days`
+
+Keep closed alerts for. How many days a resolved or false alert is kept after it last fired. An alert stays while it is open.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `365` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
 
 ### `privacy.retention_recordings_days`
 

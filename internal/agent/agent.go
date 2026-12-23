@@ -151,6 +151,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /data/test", s.testData)
 	mux.HandleFunc("POST /clone", s.clone)
 	mux.HandleFunc("GET /clone", s.cloneProgress)
+	mux.HandleFunc("POST /pr", s.updatePR)
 	mux.HandleFunc("POST /init-repo", s.initRepo)
 	mux.HandleFunc("POST /run-setup", s.runSetup)
 	mux.HandleFunc("GET /pins", s.pins)
@@ -203,7 +204,7 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	st := agentapi.Status{Version: s.Version, UptimeSeconds: int64(s.Now().Sub(s.Started).Seconds()), Repos: []agentapi.RepoStatus{}, PackageDrift: s.takeDrift()}
 	if s.Git.Run != nil {
-		st.Repos = s.Git.status(r.Context())
+		st.Repos, st.ReposUnread = s.Git.status(r.Context())
 	}
 	st.Apps = s.Apps.lastStates(r.Context())
 	st.KeptWorkingAt, st.EditorHash, st.HooksHash, st.HookBlocks = s.keptWorking(), s.editorHash(), s.hooksHash(), s.hookBlocks()

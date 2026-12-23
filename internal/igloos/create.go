@@ -38,8 +38,11 @@ type NewIgloo struct {
 	// BillingGroup is the group the igloo counts against for pooled quotas
 	// (spec §5.8, §14.2); empty for none.
 	BillingGroup string
-	// MaxIgloos and MaxRunning are the owner's count limits.
-	MaxIgloos, MaxRunning int
+	// MaxIgloos, MaxPRs and MaxRunning are the owner's count limits.
+	MaxIgloos, MaxPRs, MaxRunning int
+	// PR is the pull request the igloo is for, and the first of Repos checks
+	// it out (spec §11.2); nil for a normal igloo.
+	PR *PR
 	// Providers are the source-control providers of repositories already on
 	// the disk the igloo gets (a move or a restore), besides those of Repos.
 	Providers []string
@@ -141,6 +144,12 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 	if err != nil {
 		return Igloo{}, err
 	}
+	var pr []byte
+	if n.PR != nil {
+		if pr, err = json.Marshal(n.PR); err != nil {
+			return Igloo{}, err
+		}
+	}
 	providers := slices.Clone(n.Providers)
 	for _, ref := range n.Repos {
 		providers = append(providers, ref.Provider)
@@ -181,7 +190,9 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		case err != nil:
 			return err
 		case n.Practice != "": // counts against no personal quota
-		case count.Total >= int64(n.MaxIgloos):
+		case n.PR != nil && count.Prs >= int64(n.MaxPRs):
+			return &Refusal{Code: "pr_igloo_limit", Message: "You have as many pull request igloos as you may. Delete one first, or ask for more."}
+		case n.PR == nil && count.Total >= int64(n.MaxIgloos):
 			return &Refusal{Code: "igloo_limit", Message: "You have as many igloos as you may. Delete one first, or ask for more."}
 		case count.Running >= int64(n.MaxRunning):
 			return &Refusal{Code: "running_limit", Message: "You have as many running igloos as you may. Stop one first, or ask for more."}
@@ -199,6 +210,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			OwnerID: owner, Name: n.Name, Description: n.Description, TemplateID: template.ID,
 			TemplateVersion: template.Version, SettingsJson: settings, RepoRefsJson: refs, MovedFrom: movedFrom, RuntimesJson: chosen, BillingGroupID: billing,
 			ProjectID:        project,
+			PrRefJson:        pr,
 			ScmProviders:     slices.Compact(providers),
 			RestoreFrom:      pgtype.Text{String: n.RestoreFrom, Valid: n.RestoreFrom != ""},
 			PracticeTutorial: pgtype.Text{String: n.Practice, Valid: n.Practice != ""},
@@ -209,6 +221,11 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		}
 		if err != nil {
 			return err
+		}
+		if n.Practice == "" { // a tutorial's igloo holds nothing of anyone's work
+			if err := s.holdNew(ctx, tx, q, id, owner); err != nil {
+				return err
+			}
 		}
 		if movedFrom.Valid {
 			if err := q.ScopePersonalSecretsToMoved(ctx, store.ScopePersonalSecretsToMovedParams{UserID: owner, MovedFrom: movedFrom, MovedTo: id}); err != nil {
@@ -249,6 +266,9 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if n.Practice != "" {
 			by.Details["practice_for"] = n.Practice
 		}
+		if n.PR != nil {
+			by.Details["pr"] = n.PR.named()
+		}
 		if wt != nil {
 			by.Details["waiting"] = wt.reason
 		}
@@ -261,6 +281,23 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		s.Queued()
 	}
 	return ig, nil
+}
+
+// holdNew puts a new igloo on legal hold when its owner is in one of
+// saving.legal_hold_groups (spec §12.8). The record is Iglu's own, apart from
+// the owner's igloo.create, as the badge is for admins only.
+func (s *Service) holdNew(ctx context.Context, tx pgx.Tx, q *store.Queries, id, owner pgtype.UUID) error {
+	held, err := s.inGroupsOf(ctx, q, "saving.legal_hold_groups", owner)
+	if err != nil || !held {
+		return err
+	}
+	if _, err := q.SetLegalHold(ctx, store.SetLegalHoldParams{ID: id, LegalHold: true}); err != nil {
+		return err
+	}
+	return s.audit.Record(ctx, tx, audit.Event{
+		Action: "igloo.legal_hold", TargetType: "igloo", TargetID: id.String(), Outcome: audit.Success,
+		Details: map[string]any{"owner": owner.String(), "on": true, "reason": "its owner is in a group on legal hold"},
+	})
 }
 
 // template is the newest version of the template, if igloos may be made

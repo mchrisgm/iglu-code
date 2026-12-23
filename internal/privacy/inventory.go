@@ -29,11 +29,14 @@ var Tables = map[string]Table{
 	"access_review_items":      {"user ids, decisions, reasons", "Access review decisions", "Reviewers", withAccount},
 	"ado_push_links":           {"user id, Azure DevOps subject, refresh token (encrypted)", "Pushing to Azure DevOps as the person", "The person's consent", withAccount},
 	"ai_policy_acks":           {"user id, the text acknowledged", "Proof a person accepted the AI usage policy", "The person", withAccount},
+	"active_hours":             {"user id, the hours an igloo was used in", "Telling work at unusual hours, only while that anomaly rule is on", "Iglu", "30 days"},
+	"alerts":                   {"user id, igloo id and name, what was measured and what was seen (hosts, folders, never a command line); who handled it and their note", "Anomaly alerts", "Iglu's anomaly rules; security", "privacy.retention_alerts_days once closed"},
 	"audit_events":             {"user ids, name, IP and user agent (encrypted with the person's data key), UPN HMAC, roles", "The audit log", "Every action", "privacy.retention_audit_days; personal fields shredded with the data key"},
 	"barrier_crossings":        {"user ids, reasons", "Approved crossings of information barriers", "The person; approvers", withAccount},
 	"barrier_events":           {"user ids of both sides", "Crossings and blocked attempts", "Iglu", withAccount},
 	"barrier_suspensions":      {"user ids of owners and those kept out", "What a barrier cuts off that was shared before", "Iglu", "Until it no longer crosses the barrier"},
 	"barriers":                 {actorOnly + " (owner)", "Information barriers", "Compliance", withObject},
+	"baselines":                {"user ids and site ids, with what is usual for each (bytes or requests an hour)", "Telling an unusual amount from a usual one", "Iglu, from egress, data and site totals", "Worked out again each day; gone when there is nothing to work it out from"},
 	"break_glass":              {"user id, TOTP secret (encrypted), password hash", "The emergency account", "Admins", "Until break-glass is removed"},
 	"budget_topups":            {"asking and deciding ids, reasons", "Asks for more budget", "Group owners, budget managers", withObject},
 	"change_requests":          {"author and decider ids, reasons, before and after", "Change approval", "Admins", withObject},
@@ -109,6 +112,7 @@ var Tables = map[string]Table{
 	"sessions":                 {"user id, IP, user agent", "Signed-in sessions", "The person's browser", "identity.session_lifetime"},
 	"setting_ceilings":         {actorOnly, "Setting ceilings", "Admins", withObject},
 	"settings":                 {actorOnly + "; values listed below can name people", "Settings", "Admins", withObject},
+	"sign_in_events":           {"user id of who signed in (none for a failure), provider, address range (/16 or /32), country", "Telling failed sign-ins and new places", "Sign-ins", "90 days"},
 	"site_blobs":               {"linked to a site, so its owner", "Published snapshot files", "The site's owner", "Until the site is deleted"},
 	"site_names":               {actorOnly, "Web names", "Owners, admins", "hosting.name_cooldown_days after release"},
 	"site_request_hours":       {"linked to a site, so its owner", "Hourly request counts", "The hosting edge", "privacy.retention_edge_logs_days"},
@@ -145,11 +149,11 @@ var Tables = map[string]Table{
 
 // Impersonal are the tables that hold nothing about people.
 var Impersonal = []string{
-	"ai_providers", "barrier_sides", "budget_events", "ca_bundles", "capacity_nodes", "capacity_samples", "change_approval_state",
+	"ai_providers", "anomaly_rules", "barrier_sides", "budget_events", "ca_bundles", "capacity_nodes", "capacity_samples", "change_approval_state",
 	"code_quality_profiles", "config_signing_keys", "custom_tutorials", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
 	"group_parents", "group_policies", "group_quota_samples", "group_spend", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
 	"package_registries", "privacy_purge_runs", "branch_protection_profiles", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "server_keys",
-	"setup_progress", "site_health_checks", "status_days", "templates", "tutorial_images",
+	"setup_progress", "site_health_checks", "status_days", "storage_checks", "templates", "tutorial_images",
 }
 
 // Log is a log outside the database that holds personal data.

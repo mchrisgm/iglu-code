@@ -161,6 +161,9 @@ tenant. Each of those can do everything Iglu can.
   off unless policy turns it on and lets files go both ways without approval, and each igloo
   has a switch of its own. The checks are those of tunnels. Igloos take SSH from Iglu alone.
 
+- **Someone who takes more than usual** raises an [alert](admin/alerts.md): over 5 GB in an hour, or many
+  times what that person moves in a busy hour, to the outside or from confidential data. Nobody can
+  see or close an alert about themselves.
 - **Synced settings and dotfiles** ([settings sync](admin/settings-sync.md)) come from an igloo or a
   repository, so another igloo treats them as its owner's input. File names and sizes are checked on
   both sides, extensions pass the new igloo's own policy, and a dotfiles script runs as `dev`. The
@@ -204,6 +207,8 @@ tenant. Each of those can do everything Iglu can.
   checks it from the host.
 - Exporting the log, reading someone's workspace log or recorded commands, and exporting an
   igloo for an investigation each need a reason and are recorded themselves.
+- Alerts are recorded too, with each step someone takes on them, and rules change only under
+  [change approval](admin/change-approval.md).
 - When someone is erased, the key to their name in the log is destroyed. The log still verifies.
 
 ### Stopping the service
@@ -211,6 +216,7 @@ tenant. Each of those can do everything Iglu can.
 - Limits per person, per team and for the cluster keep one user from taking everything, with a
   queue when it is full ([capacity](admin/capacity.md)).
 - An igloo's connections and bandwidth through the proxy are capped.
+- Igloos that mine or reach mining pools raise an [alert](admin/alerts.md), and the latter are quarantined.
 - [Freeze and emergency stop](admin/operations.md) act in one step, and can be used from the
   host when the web app cannot.
 
@@ -257,6 +263,8 @@ A test checks that the tests named here exist.
 | An SSH connection needs a live key, its owner's own igloo, its switch and the policy, and forwards only ports policy allows | `internal/sshgate`, `internal/tunnel/ssh.go`, `internal/agent/ssh.go` | `TestWhoIsNotLetIn`, `TestAnOpenConnectionIsCut`, `TestOnlyTheIgloosOwnPortsAreForwarded`, `TestTheSSHPortOpensWithTheLocalEditor` |
 | Synced settings are encrypted, go only to their owner's igloos, and carry no other file; a dotfiles script runs as `dev` and is stopped after 5 minutes | `internal/igloos/personal.go`, `internal/agent/personal.go` | `TestExportRefusesRatherThanLeavesOut`, `TestImportWritesOnlyEditorSettings`, `TestExtensionsArePutInAsTheIgloosPolicyAllows`, `TestDotfilesStopsAScriptThatHangs`, `TestEditorSettingsOnProfile` |
 | A repository sets igloos up only where the policy and the administrator's list allow it, asks for no more than the person may have, and runs only the steps of the file the person was shown | `internal/api/reposetup.go`, `internal/repoconfig`, `internal/agent/setup.go` | `TestARepositorysFileIsCheckedAgainstWhatThePersonMayHave`, `TestAnIglooIsSetUpFromTheFileThePersonAgreedTo`, `TestASetupStepComesFromTheCloneAndOnlyFromTheFileIgluChecked`, `TestTheRepositorysVariablesReachDevsShellsAndNoOneElses` |
+| Only a pull request its reviewer can see opens in an igloo, a fork's only where the administrator allows it and never with its own setup, no git hook of its own runs while Iglu fetches it, and no work that is not pushed is deleted with it | `internal/igloos/pr.go`, `internal/api/pulls.go`, `internal/agent/pr.go` | `TestForPRSaysWhatToClone`, `TestAPullRequestOpensInASmallerIglooOfItsOwn`, `TestAStoppedPullRequestIglooIsDeletedOnlyWhenNothingIsLost`, `TestAPullRequestIsCheckedOutAndUpdated` |
+| A webhook proves itself, and only makes Iglu look a pull request up | `internal/api/webhooks.go` | `TestAWebhookProvesItselfAndOnlyNamesThePullRequest` |
 | Dependencies are pinned and checked | `go.sum`, `web/package-lock.json` | `make audit`, on every pull request |
 
 Not met yet, because the feature comes later: refusing to start without encrypted storage, signed
@@ -273,6 +281,7 @@ These risks are known and accepted, or need the firm to do something:
 | **A forwarded port trusts the whole laptop.** Any program on it can use the port, and `iglu forward` passes bytes on without reading them, as `ssh -L` does, so a web page could reach an app that ignores the host name it is asked for. `iglu up` refuses other websites' requests | Prefer `iglu up` for web apps; close the command when done |
 | **An allowed host can carry data out.** The proxy sees host names, not contents | Keep egress sets short; use mirrors; watch the traffic counts |
 | **DNS queries can carry data out** a little at a time | A resolver that answers only what igloos need |
+| **Alerts notice, and mostly do not stop.** A rule looks once a minute, and someone patient stays under its limits | Keep the hard controls; let a rule quarantine or freeze where being wrong is cheap |
 | **What people can see, they can copy**, by clipboard, typing or a phone | Limit who can open the data at all |
 | **Files are kept back from a share by name.** A password inside `notes.md` is shown to whoever the igloo is shared with | [Secret scanning](admin/secret-scanning.md); leave `sharing.share_view` off where it matters |
 | **Controls inside the igloo can be worked around** by the person in it: extensions, git hooks, the terminal switch, [command audit](admin/command-audit.md) | They are marked *advisory* in the [README](../README.md#hard-and-advisory-controls); use push protection at the git host as the hard control |
@@ -282,14 +291,15 @@ These risks are known and accepted, or need the firm to do something:
 | **An event can be lost** if Iglu stops between a change and its record | [Issue 113](https://github.com/mchrisgm/iglu-code/issues/113) |
 | **The GitHub App's private key can administer every repository the app is installed on**, and the Azure DevOps identity can change policies where it is allowed to | Install the app only where Iglu makes repositories; allow the identity *Edit policies* and *Read* only; keep both in Key Vault |
 | **Whoever can change a trusted repository can run commands in its users' igloos**, with those people's access inside them | Trust few repositories, with a protected main branch ([repository setup](admin/repo-setup.md)) |
+| **A pull request igloo runs code that nobody has reviewed yet**, with its owner's access inside the igloo; with forks allowed, that of people outside the firm | Leave `source.allow_fork_prs` off, or allow it where pull request igloos reach little. Iglu never runs a fork's setup steps ([pull request igloos](admin/pr-environments.md)) |
 | **Repository administrators can remove branch protection** at the provider, and Iglu does not put it back | Let few people administer repositories; use an organisation ruleset for what must always hold |
 | **Backups hold everything.** Whoever has the database, `IGLU_ENC_KEYS` and the backup key has it all | Keep the three apart ([platform backups](admin/platform-backups.md)) |
+| **Encryption at rest protects disks that are off.** Root on a running node reads every igloo on it, and a check trusts what the node says about itself | Keep the nodes' administrators few; bind disk keys to the TPM ([encryption at rest](admin/storage-encryption.md)) |
+| **Iglu's Proxmox token can delete or restore everything on the archive storage**, because Proxmox asks for that right once a container is gone, and an archive is an igloo's only copy | Use that storage for archives only, and sync it to a second one that the token cannot reach ([the archive](admin/archive.md)) |
 | **Iglu is one server.** While it is down nobody can sign in, and igloos lose the proxy | Monitor it, and test restoring it |
 
 ## Added with the next tier
 
 Each of these changes this model when it is built: virtual machine and Windows igloos
 (another kernel boundary, desktop passwords, clipboard limits), GPU pass-through, live
-collaboration (guests in an igloo),
-encryption-at-rest checks, anomaly alerts, pull request environments (code from outside the
-firm), igloo export, running Iglu on more than one server, and signed updates for agents.
+collaboration (guests in an igloo), igloo export, running Iglu on more than one server, and signed updates for agents.

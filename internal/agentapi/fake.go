@@ -134,6 +134,11 @@ func (f Fake) Clone(_ context.Context, req CloneRequest) (Cloned, error) {
 	return Cloned{Dir: req.Dir}, nil
 }
 
+// UpdatePR implements the agent's POST /pr: it moves nothing.
+func (f Fake) UpdatePR(_ context.Context, req PRUpdate) (Cloned, error) {
+	return Cloned{Dir: req.Dir}, nil
+}
+
 // CloneProgress implements the agent's GET /clone: a mock clone is instant.
 func (f Fake) CloneProgress(context.Context, string) (int, error) { return 0, nil }
 

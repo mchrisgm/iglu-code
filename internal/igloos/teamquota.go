@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -319,21 +320,29 @@ func (s *Service) admitPractice(ctx context.Context, q *store.Queries, self pgty
 
 // priority is 1 when owner is in one of capacity.priority_groups.
 func (s *Service) priority(ctx context.Context, q *store.Queries, owner pgtype.UUID) (int16, error) {
-	var names []string
-	if s.Settings != nil {
-		_ = s.Settings.Decode("capacity.priority_groups", &names) // the registry's default on a miss
-	}
-	if len(names) == 0 {
-		return 0, nil
-	}
-	for i := range names {
-		names[i] = strings.ToLower(names[i])
-	}
-	in, err := q.InPriorityGroup(ctx, store.InPriorityGroupParams{Person: owner, Names: names})
+	in, err := s.inGroupsOf(ctx, q, "capacity.priority_groups", owner)
 	if in {
 		return 1, err
 	}
 	return 0, err
+}
+
+// inGroupsOf says whether a person is in one of the groups a setting names,
+// or in a group below one.
+func (s *Service) inGroupsOf(ctx context.Context, q *store.Queries, setting string, person pgtype.UUID) (bool, error) {
+	var names []string
+	if s.Settings != nil {
+		if err := s.Settings.Decode(setting, &names); err != nil {
+			return false, err
+		}
+	}
+	if len(names) == 0 {
+		return false, nil
+	}
+	for i := range names {
+		names[i] = strings.ToLower(names[i])
+	}
+	return q.InNamedGroup(ctx, store.InNamedGroupParams{Person: person, Names: names})
 }
 
 // admitHost reports a wait when n would take the cluster past its limits:
@@ -347,7 +356,12 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 	if err != nil {
 		return nil, placement{}, err
 	}
-	ahead, err := q.CountHostWaitsAhead(ctx, store.CountHostWaitsAheadParams{ID: self, Priority: priority})
+	required, encrypted, err := s.encrypted(ctx, q)
+	if err != nil {
+		return nil, placement{}, err
+	}
+	ahead, err := q.CountHostWaitsAhead(ctx, store.CountHostWaitsAheadParams{ID: self, Priority: priority,
+		PastCreates: required && n.current != "" && !slices.Contains(encrypted, n.current)})
 	if err != nil {
 		return nil, placement{}, err
 	}
@@ -369,7 +383,10 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 		return &wait{reason: fmt.Sprintf("Waiting for capacity: %d of %d igloos are running.", used.RunningIgloos, running)}, placement{}, nil
 	}
 	if len(nodes) == 0 {
-		return nil, placement{}, nil
+		if !required {
+			return nil, placement{}, nil
+		}
+		return &wait{reason: "Waiting until Iglu has seen the cluster: only a node with encrypted storage may take it."}, placement{}, nil
 	}
 	var cores, memMB, diskGB int64
 	for _, nd := range nodes {
@@ -408,20 +425,39 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 			return &wait{reason: fmt.Sprintf("Waiting for capacity: the cluster has %d of %d %s committed%s.", r.used, r.limit, r.unit, why)}, placement{}, nil
 		}
 	}
+	loads, err := s.loadsOf(ctx, q, nodes, committed)
+	if err != nil {
+		return nil, placement{}, err
+	}
 	storage, _, _ := s.placing()
-	p, why := place(s.loadsOf(nodes, committed), n, storage, cpu, mem, s.Now())
+	p, why := place(loads, n, storage, cpu, mem, s.Now())
 	if why != "" {
 		return &wait{reason: why}, p, nil
 	}
 	return nil, p, nil
 }
 
-// loadsOf joins each node with what running igloos have taken of it, and
-// whether it can mount drives: any node can when drives are not set up.
-func (s *Service) loadsOf(nodes []store.CapacityNode, committed []store.NodeCommitmentsRow) []nodeLoad {
+// encrypted is Encrypted for the igloo storage.
+func (s *Service) encrypted(ctx context.Context, q *store.Queries) (required bool, nodes []string, err error) {
+	if s.Encrypted == nil {
+		return false, nil, nil
+	}
+	storage, _, _ := s.placing()
+	return s.Encrypted(ctx, q, storage)
+}
+
+// loadsOf joins each node with what running igloos have taken of it, whether
+// it can mount drives (any node can when drives are not set up), and whether
+// its storage may take a disk.
+func (s *Service) loadsOf(ctx context.Context, q *store.Queries, nodes []store.CapacityNode, committed []store.NodeCommitmentsRow) ([]nodeLoad, error) {
+	required, encrypted, err := s.encrypted(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	loads := make([]nodeLoad, len(nodes))
 	for i, nd := range nodes {
 		loads[i].CapacityNode = nd
+		loads[i].open = required && !slices.Contains(encrypted, nd.Node)
 		loads[i].hostd = s.Drives == nil
 		if !loads[i].hostd {
 			_, err := s.Drives.Hosts.For(nd.Node)
@@ -433,7 +469,7 @@ func (s *Service) loadsOf(nodes []store.CapacityNode, committed []store.NodeComm
 			}
 		}
 	}
-	return loads
+	return loads, nil
 }
 
 // placing is the igloo storage and overcommit ratios placement weighs; no

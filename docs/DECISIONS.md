@@ -10686,6 +10686,107 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **In the demo organisation, contractors are recorded** (`Contractor-Basic`). It is the likeliest place
   for a firm to begin, and it leaves other people's igloos free of the notice.
 
+## D-636: How the anomaly rules are checked (§17.1 to §17.3)
+
+- **One pass a minute, by one server.** An advisory lock keeps the other servers out. Each signal
+  reads the tables that already hold sums (usage samples, minute counts of the proxy and the
+  gateway, hourly site counts) or an indexed time range of the few event tables, over the rule's own
+  window.
+- **What a rule measures is fixed when it is made.** The 17 built-in rules cover every signal of
+  §17.1 but memory and job run time, which a new rule can use. A rule can be changed and turned off.
+  A built-in one cannot be deleted, so that an upgrade never brings back what someone removed.
+- **Usual is the 95th percentile of the hours that had any traffic**, over 14 days, or 7 for a site.
+  With less than 3 days of it only the fixed limit counts; work at night needs 7 days. A usual under
+  0.1 GB, or 10 requests, an hour counts as that much, since 10 times almost nothing is not a
+  finding.
+- **"No proxied interactive traffic" is an igloo nobody uses**, read from the same last-used time as
+  the idle stop.
+- **Local time is the firm's** (`system.display_tz`): Iglu does not know where a person is.
+- **A new country needs a database file** (`GEOIP_DATABASE_FILE`, MaxMind's format, read with
+  `oschwald/maxminddb-golang`). Without one, a new /16 or IPv6 /32 counts. Iglu keeps the range and
+  the country of a sign-in for 90 days, and never the address.
+- **The same thing again is one alert.** The same thing is the person and the igloo: someone who goes
+  on from another igloo gets a second alert, so that a quarantine of the first is not all that is
+  done. Within the cooldown it is counted on the alert, and only when there is something newer than
+  what was counted before. After someone closes an alert, the
+  cooldown runs from then. The audit log has the alert when it is raised, and not each count: a rule
+  that stays true would add 1,440 events a day.
+
+- **The hours people work come from people**: the workspace, an editor's Keep working and tunnels. A
+  job that starts an igloo at night does not count.
+
+## D-637: What a rule may do (§17.2, §17.3)
+
+- **Actions run apart from the check**, every 15 seconds, so that a slow stop does not hold up the
+  rules. Each is done at most once in a cooldown. One that fails says so on the alert and waits for
+  a person.
+- **Save and stop can wait.** The GPU rule tells the owner first and stops 2 hours later. The stop
+  is called off once the rule no longer applies, is turned off or deleted, or someone closes the
+  alert. A wait that starts again tells the owner again.
+- **Closing an alert calls off all that is not done yet.** An action that is under way is finished,
+  and the alert says so.
+- **An igloo between two states is stopped after it.** An autosave ends with the igloo running, so
+  taking it for a stop would leave the igloo on.
+- **A signal offers only the actions that make sense for it.** A team's quota has no igloo to stop,
+  and failed sign-ins have none to quarantine.
+- **Freeze is a freeze like any other** (§15.1), of that person, for new starts, until someone lifts
+  it.
+- **Team quota pressure and barrier attempts** were notices of their own (D-231, D-238). They are
+  rules now, with the same people told, so their limits can be changed and each firing is an alert.
+
+## D-638: Who sees and hears of an alert (§17.4)
+
+- **`alerts.read` and `alerts.manage` follow a role's reach**, as elsewhere. Nobody sees, handles or
+  hears of an alert about themselves, whatever their role: an admin who is mining must not be able
+  to close the alert.
+- **The audit log is whole.** Whoever holds `audit.read` can find there that an alert was raised
+  about them, or about someone behind a barrier, as with any other event. A gap would be worse: the
+  log is the evidence, and the SIEM reads it. The platform log, which more people read, names
+  neither the person nor the igloo.
+- **Information barriers hold.** An alert about someone behind a barrier is left out, and a notice
+  to people who are all behind one says only that there is an alert. An open crossing shows it.
+- **The roles that are told are settings**, `security` and, for high and critical alerts, also
+  `admin`. Changing them takes a second person, because an empty list would silence every alert.
+- **The evidence shows no names and no command lines.** The recorded lines stay behind
+  `command_audit.read` (D-634).
+- **False positives suggest, and do not act.** Two in 90 days about people of one group offer an
+  exemption for it, as a change to the rule that someone has to save and, with change approval,
+  another person approve.
+- **In the live console** the counts follow `alerts.read`, which `helpdesk` does not have. An
+  igloo's owner sees an alert on the timeline only when the rule told them.
+- **The forensic bundle has every alert about the igloo**, since its exporter investigates that
+  igloo.
+
+## D-639: The alert webhook (§17.4)
+
+- **The address is a setting** (`alerts.webhook_url`, first set from `ALERT_WEBHOOK_URL`), and
+  sensitive, because chat channels put a token in it. **The signing secret is an environment
+  variable** (`IGLU_ALERT_WEBHOOK_SECRET`), as the settings never hold one. Without it nothing is
+  sent, and the server says so in its log.
+- **The signature covers the time and the body:** `Iglu-Signature: t=<time>,v1=<HMAC-SHA256>`. A
+  receiver can refuse an old message that is sent again.
+- **No name is in it**, only IDs, the numbers and a link. A chat channel is read by people who may
+  not see the alert, and an igloo's or a team's name can give away what a barrier hides.
+- **Internal addresses are allowed.** The spec names Splunk, which usually is on the firm's own
+  network, and only an admin can set the address. Iglu follows no redirect and shows nothing of the
+  answer.
+- **It is tried for about a day**, with a wait that doubles up to an hour, and may arrive twice.
+
+## D-640: Alerts in privacy and configuration (§21.1, §13.4)
+
+- **Closed alerts are kept for a year** (`privacy.retention_alerts_days`), counted from when they
+  last fired. §21.1 names no period. Open ones stay.
+- **An open alert blocks an erasure**, as an investigation does. An export of someone's data has
+  their closed alerts only, so that it does not warn someone who is being looked into.
+- **Out-of-hours activity is off** until someone turns it on, as §17.2 says. Only while it is on
+  does Iglu keep the hours people work, for 30 days.
+- **Rules are in bundles as `anomaly-rules/`**, with groups by name. An import refuses a rule that
+  names a group the target does not have, because leaving it out would widen the rule. A group that
+  a rule names cannot be deleted.
+- **The connection pool holds at least 20 connections.** Background passes hold one for their lock
+  and use another to work. The driver's default of one for each core was less than the passes that
+  can run at once on a small host, and they waited for each other.
+
 ## D-800: The iglu command signs in with the OAuth device flow (§24.7, §15.4)
 
 - **RFC 8628, word for word.** `POST /api/device/code`, `/token` and `/revoke` take and give
@@ -10971,6 +11072,69 @@ flags of an unprivileged container; and a container takes new flags only when it
   not tried against the real GitHub or Azure DevOps. Mock mode has a repository in memory,
   where a colleague edits a group after Iglu's first commit.
 
+## D-700: How storage encryption is checked, and what counts (§18)
+
+- **The script runs as root where the disk is**, so Iglu never looks itself. iglu-hostd carries the same
+  script inside its program (`storage_encryption_check`), and people run it by hand or from cron on hosts
+  without one. Both send the same JSON.
+- **Encrypted means every layer below is.** A ZFS dataset with native encryption and no open dataset
+  under it, or a volume group, pool or file system whose every disk is an open LUKS device. A
+  Proxmox Backup Server storage counts when it has a client-side key.
+- **What cannot be looked at counts as not encrypted:** btrfs, Ceph, NFS and SMB. Ceph's own
+  encryption is set per disk on other nodes and Proxmox reports it nowhere a node's script can trust.
+- **A result counts for 7 days** (spec) and is listed for 30, so a host that was taken away leaves
+  the card by itself.
+- **iglu-hostd is asked every 24 hours**, on the schedule §5.7's table asks for
+  (`storage.check_every_hours`). A node that does not answer is asked again ten minutes later.
+- **One forced SSH command for both reports.** `import-scan-ssh.sh` also takes `storage-check`, and no
+  other word, so a node needs one key. The key's line in `authorized_keys` names the node, and Iglu
+  takes a check of that node only: one node cannot call another one encrypted.
+- **The archive storage** (`saving.archive_storage`, §12.8) is on the card like the backup storage. An
+  archive is an igloo's only copy, and whichever node the igloo was on writes it.
+
+## D-701: How Iglu knows its own folders (§18)
+
+- **A marker, as the spec asks.** Iglu writes 32 random hex digits to `.iglu-volume` in each folder,
+  and a check reports what it read there. Paths alone prove little: a container and its host, or a
+  server and its file server, name one folder differently.
+- **The folders are** download staging, forensic bundles, configuration backups, the runtime store and the
+  audit archive. The spec names the first two; the others hold the same kinds of data. Folders
+  that are not set are left out, but for staging (D-702).
+- **Published sites and uploaded starters are not among them.** They are sealed in the database, so
+  §5.7's "site storage location" has nothing to name, and there is no such setting.
+- **`IGLU_DOWNLOAD_STAGING_PATH` is a first value now** of the setting `storage.staging_path`, because
+  §5.7 lists the staging location among the settings. An existing install keeps its folder: the
+  value is taken over at the first start of this version.
+- **The network drives' folder** is on the card and stops nothing: it holds mount points, and the
+  files are on the firm's file servers.
+- **The database** is judged by its connection only, since nothing on Iglu's side can see the
+  disk it writes to. The guide asks for an encrypted one.
+
+## D-702: What requiring encrypted storage does (§18, §31)
+
+- **New igloos and moves wait** until a node with the igloo storage was found encrypted in the last 7
+  days. An igloo already on another node keeps starting there: its data is on that disk in any
+  case, and refusing would only lock its owner out. New igloos that wait are not ahead of it in the
+  queue, since they can never have the room on its node.
+- **A new igloo may be cloned on its template's node** and moved from there before its first start.
+  The clone holds the template and nothing of a person.
+- **Iglu does not start** (§31) when the igloo storage was found encrypted on no node, when the backup
+  or archive storage was not on some node that has it, or when one of its own folders was not. For
+  igloos one encrypted node is enough, since placement keeps them off the others. Every node makes
+  backups and archives, so for those each must pass. A node that is off counts only when its last
+  check found the storage open: it writes nothing there, and nobody can check it. Iglu asks the nodes once more before it gives up, or a
+  server that was off for a week could not come back by itself.
+- **`IGLU_ALLOW_INSECURE_DEV` starts it anyway** with a warning, like the other checks of §31. Mock mode
+  does not stop either.
+- **A setting that would keep Iglu from starting is refused**, in the page, in an import and in a
+  rollback: turning the requirement on while something is open, or pointing a folder at a place
+  nobody checked. What was already missing does not block unrelated changes.
+- **No staging folder counts as a problem** while encryption is required, since direct downloads
+  then pass through the system's temporary folder. The folder a running Iglu still uses after the setting
+  changed is judged too, until the restart.
+- **The setting needs a second person** (four eyes), and so does the staging folder, because turning either
+  around weakens where data rests.
+
 ## D-703: Who an igloo is shared with, and for how long (§12.14)
 
 - **Policies let nobody share until one says so**, as for every other way data moves. `share_max_days` has
@@ -11093,3 +11257,145 @@ flags of an unprivileged container; and a container takes new flags only when it
   each other and the server never became ready.
 - **A lower `pool_max_conns` in the URL is raised to 20**, and a higher one is kept. Postgres allows 100
   connections by default.
+
+## D-818: Which pull requests open in an igloo, and how they are checked out (§11.2)
+
+- **The igloo keeps its pull request in `pr_ref_json`**, a column that has been there since the first
+  igloos, so this needs no migration. Next to the spec's five fields it holds what the card shows
+  and what the clean-up needs: title, address, newest known commit, state, when it closed.
+- **Iglu asks the provider as the igloo's owner**, for the list, for opening one and for every later look.
+  Nobody learns of a pull request they could not open at the provider.
+- **It is checked out on a branch of its own, `pr-12`**, so the igloo can also hold the repository's branches.
+  GitHub gives `refs/pull/12/head`; Azure DevOps gives the source branch. When the branch is in the
+  same repository, a push from `pr-12` goes to it.
+- **Pull requests from forks are off by default and stay limited when on.** Their settings file and setup
+  steps are never used, because D-814 trusts a repository's own branches only. GitHub serves a fork's
+  commits through the main repository. Azure DevOps does not, so there Iglu clones the fork, if the
+  person may.
+- **Fetching and updating run no git hooks.** A repository can point git at hooks in its own files, and an
+  update would then run the pull request's new one, with the reviewer's token at hand, before they
+  looked at it.
+- **`defaults.pr_size` only makes the igloo smaller.** Each part is the lower of the person's usual size
+  and the policy's value, 2 cores and 4 GB when nobody set it. The person can change it in the dialog
+  within their policy.
+- **One repository per igloo.** Create refuses `repos` next to `pr`.
+
+## D-819: What happens to the igloo when its pull request closes (§11.2)
+
+- **Each closing stops the igloo once.** An owner who starts it again keeps it running until it is
+  deleted. Opening the pull request again clears the clock.
+- **Work that is on no remote keeps the igloo, and so does not knowing.** The agent looks at every
+  repository in the work folder, at commits on every branch and at stashes, and Iglu notes the answer
+  each time the igloo stops. The owner is told once, and can delete the igloo in the usual way, by
+  typing its name. That is the spec's explicit confirmation.
+- **Merged is final** at both providers, so Iglu stops asking about a merged one. A closed one is asked about again before
+  the deletion, and a provider that does not answer puts the deletion off.
+- **The last look is under the igloo's own lock.** The igloo stays when its owner chose **Keep**, or the pull
+  request was opened again, a moment earlier.
+- **Losing access says nothing about the pull request.** An igloo whose owner can no longer read the
+  repository is left alone while its pull request was open when last seen. One already known to be
+  closed is still cleaned up.
+- **A copy of the igloo is a normal one**: a restored backup, or a move to a newer template.
+- **Keep needs room under `igloos.max_igloos`** and changes the kind from `pr` to `normal`. The badge goes too.
+
+## D-820: "Update to latest" (§11.2)
+
+- **Only the owner may do it**, since Iglu fetches with the owner's own access. Admins with
+  `igloos.control` may still stop the igloo or keep it.
+- **It lists what would be lost and does nothing until the person agrees.** The agent checks again just
+  before the reset, so work saved between the question and the update is safe. An agreed update deletes
+  changed files and unpushed commits of the pull request's branch. Other branches and stashes stay,
+  so they alone do not make it ask.
+- **Setup steps do not run again.** They may have changed what the person set up since; **Retry setup** and
+  the terminal are there for that.
+
+## D-821: Webhooks only say where to look (§11.2, §28)
+
+- **An event names a pull request, and Iglu looks it up itself.** Its state in the payload is not used. An
+  event that is forged, old or sent twice costs one lookup.
+- **GitHub signs with HMAC-SHA256, Azure DevOps sends a user name and password**
+  ([GitHub](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries),
+  [Azure DevOps](https://learn.microsoft.com/en-us/azure/devops/service-hooks/services/webhooks)).
+  The user name is always `iglu`. Both secrets are in Key Vault, and Iglu keeps a value it read for one
+  minute. Without a secret the address answers 404.
+- **The Azure DevOps organisation is left out of the match**, because events carry it only inside addresses that
+  come in several forms. A project and repository of the same name in another organisation is then
+  looked up for nothing.
+- **Answer first, look after.** Iglu answers 202 and looks the pull request up in the background, four at a time and for two
+  minutes at most. What it misses, the look every ten minutes finds.
+
+## D-822: What the archive holds (§12.8)
+
+- **An archive is one vzdump of the stopped disk**, made with the API's `vzdump` call, mode `stop`,
+  compression `zstd` ([Proxmox VE API](https://pve.proxmox.com/pve-docs/api-viewer/)), with `remove=0`, so the
+  token needs no right to prune. It leaves out the agent's credentials, as igloo backups do, so a resumed
+  igloo enrols again.
+- **Save points and scheduled backups do not survive it.** vzdump copies the current disk only, and backups are
+  filed under a container id that no longer has a container. The owner is told three days before (or for as
+  long as **Archive after**, when that is shorter), and the audit record lists the save points that went.
+- **What must be kept is not archived**: igloos with forensic snapshots, with a snapshot made in
+  Proxmox, or on legal hold, and one whose backup another igloo is about to be restored from. Practice
+  igloos go after a day anyway.
+- **The container id stays reserved while an archive exists.** A Proxmox Backup Server groups backups by id, so
+  another igloo with that id would share the group.
+- **After a resume, `base` is the disk as it was resumed.** The first one went with the old container.
+- **Sites are kept but do not wake an archived igloo.** The visitor would wait minutes for a page, and
+  anyone who can open a site could undo the archiving.
+
+## D-823: A failure never loses an archived igloo (§12.8)
+
+- **The backup is recorded before the container goes.** Until then a failure leaves the igloo saved. From then
+  on (`archived_at` is set) the backup is the igloo, and every failure, a restart of Iglu in between
+  included, leaves it `archived` with the reason on its card. When the database fails at that moment, the backup
+  stays, and what the record says then decides.
+- **A container is removed only when its archive was just seen on the storage**, and never while the igloo is on
+  legal hold or the container has a forensic snapshot. That holds for the container of an earlier, failed
+  resume too: the next resume then fails and names the administrator, where it would otherwise clear it away.
+- **The archive is deleted only after the resumed igloo has run.** A worker removes it then, so a failed resume can
+  be tried again.
+- **One igloo at a time, and a failed one waits a day**, so that a full storage is not asked for the same
+  again every minute. A backup or restore may take four hours.
+- **Failures of this unattended work go to the admins**, once a day for each igloo. The owner can do nothing
+  about them, and their igloo is as it was.
+- **Resuming goes through the provisioner**, as a restored backup does, so it is placed, admitted and queued like
+  a new igloo. It takes its old address when nobody else has it, and needs no template.
+- **An archive on one node's own storage resumes on that node only.** With that node gone or full, the resume
+  waits and says so.
+- **A resumed igloo's backups start at its resume.** Its container has a new number, and Proxmox files backups by
+  number, so an older one there is an earlier igloo's and may hold somebody else's files.
+
+## D-824: When an archive is deleted (§12.8)
+
+- **Never less than three days after the last warning.** The spec's warnings are 14 and 3 days before. A policy
+  that shortens the retention, or a server that was down, would otherwise delete an igloo whose owner
+  heard nothing.
+- **The warnings start again after a legal hold, and after a resume that failed or waited in vain.** Someone who
+  tries on the last day gets three more.
+- **An igloo whose lifetime is over, or whose template is blocked past its grace period, cannot resume**, as when
+  it is saved. Its card and its warnings say so and name the administrator, where they would
+  otherwise tell its owner to resume it.
+
+## D-825: Legal hold on igloos and "legal hold defaults" (§12.8, §13)
+
+- **A hold stops the archiving as well as the deletion**, because archiving deletes save points.
+- **"Legal hold defaults" is a list of groups** (`saving.legal_hold_groups`) whose members' new igloos start on
+  hold. A policy field would have shown it to the people it covers: everyone can read their own
+  entitlements, and only admins may see the hold.
+- **The record of such a hold is Iglu's own**, without the owner as actor. An owner who tries to delete a held
+  igloo is still told why, as before: a refusal without a reason would be reported as a fault.
+- **It covers igloos made from then on.** Existing ones are put on hold one by one, each with a reason.
+
+## D-826: Rights on the archive storage (§12.8, §31)
+
+- **The token gets `Datastore.Allocate` on the archive storage**, in a role of its own. Proxmox checks
+  `VM.Backup` on the guest for its backups, and an archived igloo has no guest; without one it asks for this
+  privilege to list, restore or delete the backup. It covers every backup on that storage, so
+  the guide asks for one that holds archives only. Changing the storage's configuration needs the privilege on
+  `/storage` itself, which the token does not get.
+- **`archive_storage` may be the backup storage.** Iglu tells archives apart by the volume id it recorded and by a note
+  with the igloo's id. The guide advises against it, for the reason above.
+- **When the setting changes, old archives stay where they are** and resume from there: the volume id names
+  the storage.
+- **`POST /api/mock/igloo-age` exists in mock mode only.** It makes the caller's own igloo older and runs the
+  worker, because the feature is otherwise two weeks of waiting.
+

@@ -55,7 +55,10 @@ const actions: Record<string, string> = {
   restore: 'Restore',
   reset: 'Reset',
   clone: 'Clone',
+  pr_update: 'Update from the pull request',
   delete: 'Delete',
+  archive: 'Archive',
+  archive_tidy: 'Cleaning up after a failed resume',
   'runtime.upgrade': 'Language upgrade',
   move_off: 'Move to another server',
 }
@@ -100,6 +103,8 @@ export function eventText(e: TimelineEvent): string {
       return `Applied dotfiles from ${e.repo ?? 'a repository'}: ${e.script ? `ran ${e.script}` : e.linked?.length ? `linked ${e.linked.join(', ')}` : 'nothing to link'}`
     case 'dotfiles.failed':
       return `Couldn’t apply dotfiles${e.repo ? ` from ${e.repo}` : ''}${why}`
+    case 'alert.raised':
+      return `Alert: ${e.what ?? 'something unusual'}${why}`
     case 'setup.step_ended':
       return stepText(e, why)
     case 'setup.done':
@@ -130,7 +135,7 @@ function extensionsText(e: TimelineEvent): string {
 }
 
 /** Failures stand out in the list. */
-export const eventFailed = (e: TimelineEvent) => e.kind.endsWith('failed') || e.kind === 'recovery.error' || e.kind === 'settings.not_saved' || !!e.not_installed?.length || (e.kind === 'setup.step_ended' && e.result !== 'succeeded')
+export const eventFailed = (e: TimelineEvent) => e.kind.endsWith('failed') || e.kind === 'recovery.error' || e.kind === 'alert.raised' || e.kind === 'settings.not_saved' || !!e.not_installed?.length || (e.kind === 'setup.step_ended' && e.result !== 'succeeded')
 
 /** The "clean up" hint of spec §19.3: name the biggest folder, say what to do. */
 export function cleanupHint(usage: DiskUsage): string {

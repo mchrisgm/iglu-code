@@ -63,6 +63,7 @@ var mockPolicies = []struct {
 		"sharing.share_view": true, "sharing.share_scope": "any_user", "sharing.share_max_days": 30,
 		"features.extensions": "allowlist", "features.extension_allowlist": []string{"charliermarsh.ruff", "ms-python.python", "redhat.vscode-yaml"},
 		"source.providers": []string{"github", "azure_devops"}, "source.git_push": true, "source.repo_config": "trusted_only",
+		"source.pr_environments": true, "igloos.max_pr_igloos": 2,
 		"runtimes.allowed":  map[string][]string{"python": {"3.12.*", "3.13.*"}, "node": {"22", "20"}, "ruff": {"0.8.*"}},
 		"runtimes.defaults": map[string]string{"python": "3.12", "node": "22", "ruff": "0.8"}, "secrets.personal": true,
 		"data.data_access": []map[string]any{
@@ -183,7 +184,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			for _, e := range existing {
 				ids[e.Name] = e.ID
 			}
-			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockCommands(ctx, pool), seedMockUsage(ctx, pool, ids))
+			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockCommands(ctx, pool), seedMockUsage(ctx, pool, ids), seedMockAlerts(ctx, pool, ids))
 		}
 	}
 	// Analysts' lighter code-quality profile (spec §30): notebooks stripped and
@@ -298,7 +299,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock group %s link: %w", t.Name, err)
 		}
 	}
-	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockCommands(ctx, pool), seedMockUsage(ctx, pool, groupIDs))
+	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockCommands(ctx, pool), seedMockUsage(ctx, pool, groupIDs), seedMockAlerts(ctx, pool, groupIDs))
 }
 
 // seedMockInvitations is spec §30's pending people: Sam, found in the
@@ -418,12 +419,12 @@ func mockPerson(ctx context.Context, pool *pgxpool.Pool, code string) (string, e
 	return id, err
 }
 
-// seedMockBackups points igloo backups at the Fake's backup storage and labels its second node (spec
-// §15.3, §30), once: after that both are the admin's.
+// seedMockBackups points igloo backups and archives at the Fake's backup
+// storages and labels its second node (spec §15.3, §12.8, §30), once: after that both are the admin's.
 func seedMockBackups(ctx context.Context, pool *pgxpool.Pool) error {
 	// The fake's second node carries labels and a GPU (spec §15.3); the
 	// capacity sampler fills in the rest a minute later.
-	_, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('backup.storage', '"pbs-mock"') ON CONFLICT (key) DO NOTHING;
+	_, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('backup.storage', '"pbs-mock"'), ('saving.archive_storage', '"pbs-archive"') ON CONFLICT (key) DO NOTHING;
 		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, labels, gpus)
 		VALUES ('pve-mock-2', true, 16, 65536, 2048, 100, now(), '{gpu,fast-disk}', 1) ON CONFLICT (node) DO NOTHING`)
 	return err

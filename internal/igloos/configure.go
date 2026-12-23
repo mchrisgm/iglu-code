@@ -33,6 +33,8 @@ type Agent interface {
 	Sync(ctx context.Context) error
 	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
 	CloneProgress(ctx context.Context, dir string) (int, error)
+	// UpdatePR brings a pull request's clone to its newest commit (spec §11.2).
+	UpdatePR(ctx context.Context, req agentapi.PRUpdate) (agentapi.Cloned, error)
 	InitRepo(ctx context.Context, req agentapi.InitRepoRequest) error
 	ApplySecrets(ctx context.Context, s agentapi.Secrets) error
 	// ApplyData writes the attached data sources' connection files (spec §8.6).
@@ -211,6 +213,9 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 		if err != nil {
 			return err
 		}
+	}
+	if err := svc.noteWork(ctx, row.ID, WorkUnknown); err != nil {
+		return err
 	}
 	if err := b.move(ctx, "running"); err != nil {
 		return err

@@ -161,7 +161,7 @@ func (q *Queries) InsertCodeQualityProfile(ctx context.Context, arg InsertCodeQu
 
 const noteSecretScanEvent = `-- name: NoteSecretScanEvent :one
 WITH ins AS (
-    INSERT INTO secret_scan_events (igloo_id, event_id) VALUES ($1, $2)
+    INSERT INTO secret_scan_events (igloo_id, event_id, blocked) VALUES ($1, $2, $3)
     ON CONFLICT DO NOTHING RETURNING 1
 )
 SELECT EXISTS (SELECT 1 FROM ins) AS new
@@ -170,11 +170,12 @@ SELECT EXISTS (SELECT 1 FROM ins) AS new
 type NoteSecretScanEventParams struct {
 	IglooID pgtype.UUID
 	EventID string
+	Blocked bool
 }
 
 // Whether this finding is new: true once, on the first report.
 func (q *Queries) NoteSecretScanEvent(ctx context.Context, arg NoteSecretScanEventParams) (bool, error) {
-	row := q.db.QueryRow(ctx, noteSecretScanEvent, arg.IglooID, arg.EventID)
+	row := q.db.QueryRow(ctx, noteSecretScanEvent, arg.IglooID, arg.EventID, arg.Blocked)
 	var new bool
 	err := row.Scan(&new)
 	return new, err

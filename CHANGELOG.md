@@ -17,6 +17,25 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Support access (§20): helpdesk and admins can look at the files of an igloo to help its owner, with a
   reason and for two hours at most. The owner is told. An admin can open the workspace once a second admin
   approves. Read [Sharing and support access](docs/admin/sharing.md).
+- Encryption at rest (§18): **Admin → Encryption status** shows whether the storage of igloos,
+  backups and archives and Iglu's own folders are encrypted. Nodes with iglu-hostd are asked every day;
+  `scripts/check-storage-encryption.sh` and `iglu-admin storage import-check` cover the other hosts.
+  **Require encrypted storage** keeps new igloos off storage that was not found encrypted in the last
+  7 days, and Iglu from starting without it. Read
+  [Encryption at rest](docs/admin/storage-encryption.md) before turning it on, and upgrade iglu-hostd
+  on every node. The README has a register of every key.
+- The archive (§12.8): igloos saved for two weeks move to a storage you name, and leave the
+  cluster. Their owners are told first, resume them when they like, and are warned before an
+  archive is deleted after 90 days. It is off until you set **Archive storage**; run
+  `scripts/create-proxmox-role.sh` again with that storage as the fifth argument first. A legal
+  hold keeps an igloo out of the archive, and an archive from being deleted. **Groups on legal
+  hold** puts the new igloos of whole groups on hold. Read [The archive](docs/admin/archive.md).
+- Alerts (§17): 17 rules look every minute for what is out of the ordinary, such as crypto mining,
+  a person moving far more data than usual or a sign-in from a new country. **Admin → Alerts**
+  shows each with its evidence. A rule can also tell the owner, stop or quarantine the igloo, or
+  freeze the person. Security is told in Iglu, and a signed webhook can tell a SIEM or a chat
+  channel. Mining pool access quarantines the igloo, so read [Alerts](docs/admin/alerts.md)
+  before you upgrade.
 - Command audit (§12.13): a policy can have the commands typed in igloos' terminals recorded, with
   secrets hidden. The person sees that it is on wherever they work. Only command auditors can
   read them, with a reason that goes in the audit log. The audit log also says how long each
@@ -871,6 +890,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Changed
 
+- **`IGLU_DOWNLOAD_STAGING_PATH` is only read at the first start.** After that the folder is the
+  setting **Download staging folder** (`storage.staging_path`), and changing it needs a second
+  person. An install that has the variable keeps its folder.
 - **Run `iglu-admin rotate-keys` once more before you remove an old encryption key.** Until now
   it left audit keys, personal secrets, data credentials, uploaded starters, the export
   signing key and published files on the old key. Removing that key would have lost them.
@@ -1000,6 +1022,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- A command over the SSH gateway that ends at once, such as `ssh <igloo>@<gateway> true`, no longer
+  fails now and then with a closed channel (#395).
 - Iglu kept a connection open to every running igloo's agent, and opened another each minute.
   Unused connections now close.
 - A removal from an access review that the database could not make is tried again.

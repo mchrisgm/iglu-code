@@ -205,3 +205,29 @@ func TestTheFakeKeepsContainersOnTheirNodeAndMigratesThem(t *testing.T) {
 		t.Errorf("resources: %+v %+v", nodes, vms)
 	}
 }
+
+func TestTheFakeBacksUpOneContainerAndRestoresItUnderAnotherId(t *testing.T) {
+	ctx := context.Background()
+	f := NewFake(9000)
+	if _, err := f.Backup(ctx, BackupRequest{Node: FakeNode, VMID: 9000, Storage: "pbs", Mode: "stop"}); err == nil {
+		t.Error("a backup on a storage that does not exist was made")
+	}
+	f.AddBackupStorage("pbs", true)
+	upid, err := f.Backup(ctx, BackupRequest{Node: FakeNode, VMID: 9000, Storage: "pbs", Mode: "stop", Notes: "kept"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Wait(ctx, upid); err != nil {
+		t.Fatal(err)
+	}
+	all, err := f.Backups(ctx, FakeNode, "pbs", 9000)
+	if err != nil || len(all) != 1 || all[0].Notes != "kept" {
+		t.Fatalf("%+v, %v", all, err)
+	}
+	if _, err := f.Restore(ctx, RestoreRequest{Node: FakeNode, VMID: 101, Volid: all[0].Volid}); err != nil {
+		t.Fatal(err)
+	}
+	if c, ok := f.Container(101); !ok || c.Disks["rootfs"] != "8G" {
+		t.Errorf("restored %+v", c)
+	}
+}

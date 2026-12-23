@@ -132,6 +132,7 @@ func TestAPolicysFieldsAreCheckedAgainstTheRegistryAndItsKind(t *testing.T) {
 		{"rules in a restrict", Draft{Name: "a", Kind: Restrict, Fields: fields("data.data_access", "[]")}, "wrong_kind"},
 		{"preference in a restrict", Draft{Name: "a", Kind: Restrict, Fields: fields("workspace.default_app", `"vscode"`)}, "wrong_kind"},
 		{"defaults in a restrict", Draft{Name: "a", Kind: Restrict, Fields: fields("defaults.dialog", "{}")}, "wrong_kind"},
+		{"a size for pull requests in a restrict", Draft{Name: "a", Kind: Restrict, Fields: fields("defaults.pr_size", "{}")}, "wrong_kind"},
 		{"built-in name", Draft{Name: "No-Access", Kind: Grant}, "name_taken"},
 	} {
 		if _, err := s.Create(ctx, c.d); err == nil || code(t, err) != c.want {

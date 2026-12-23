@@ -26,6 +26,7 @@ type Blocker struct {
 var blockerText = map[string]string{
 	"legal_hold":    "An igloo of theirs is on legal hold. A second admin must remove the hold first.",
 	"investigation": "An igloo of theirs is quarantined for an investigation. Close it and destroy the igloo first.",
+	"open_alert":    "An alert about them is still open. Resolve it, or mark it as false, on the Alerts page first.",
 	"active_igloo":  "An igloo of theirs is in use. Its owner or an admin saves, transfers or stops it first.",
 	"break_glass":   "This is the break-glass account. Remove it from break-glass first.",
 	"group_owner":   "They own a group. Give the group another owner first.",
@@ -128,7 +129,7 @@ func (s *Service) finish(ctx context.Context, row store.PrivacyErasure) (Erasure
 		return out, fmt.Errorf("privacy: igloos to erase: %w", err)
 	}
 	for _, ig := range igloos {
-		if ig.LegalHold || s.DeleteIgloo == nil || !slices.Contains([]string{"queued", "running", "stopped", "saved", "error"}, ig.Status) {
+		if ig.LegalHold || s.DeleteIgloo == nil || !slices.Contains([]string{"queued", "running", "stopped", "saved", "archived", "error"}, ig.Status) {
 			continue // deleting already, or held since; the next pass looks again
 		}
 		if err := s.DeleteIgloo(ctx, ig.ID.String(), audit.Event{Details: map[string]any{"reason": "the owner's data is being erased"}}); err != nil {

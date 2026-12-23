@@ -43,10 +43,12 @@ SELECT x.id, x.why::text AS why FROM (
     WHERE t.id = ANY(@ids::uuid[])) x
 WHERE x.why <> '';
 
--- name: MarkIgloosActive :exec
+-- name: MarkIgloosUsed :exec
 -- Bytes through a tunnel are someone at work (spec §24.7). At most one write
--- a minute for each igloo.
-UPDATE igloos SET last_active_at = @now::timestamptz WHERE id = ANY(@ids::uuid[]) AND last_active_at < @before::timestamptz;
+-- a minute for each igloo. As MarkIglooUsed, it keeps the hour for a rule.
+WITH u AS (UPDATE igloos i SET last_active_at = @now::timestamptz WHERE i.id = ANY(@ids::uuid[]) AND i.last_active_at < @before::timestamptz RETURNING i.owner_id)
+INSERT INTO active_hours (user_id, hour) SELECT DISTINCT u.owner_id, date_trunc('hour', @now::timestamptz) FROM u
+WHERE EXISTS (SELECT 1 FROM anomaly_rules WHERE signal = 'out_of_hours' AND enabled) ON CONFLICT DO NOTHING;
 
 -- name: OpenTunnel :one
 SELECT * FROM tunnels WHERE id = @id AND closed_at IS NULL;

@@ -182,6 +182,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Secrets](admin/secrets.md) | Key Vault secrets and people's own secrets |
 | [Data sources](admin/data-sources.md) | The catalogue, access, credentials, network drives |
 | [Repository setup](admin/repo-setup.md) | Trusted repositories, `.iglu.yml`, setup steps |
+| [Pull request igloos](admin/pr-environments.md) | Reviewing in an igloo, forks, cleaning up, webhooks |
 | [Projects](admin/projects.md) | Projects, new repositories, naming rules |
 | [Git credentials](admin/git-credentials.md) | How igloos clone and push |
 | [Code quality](admin/code-quality.md) | Hooks and the firm's checks |
@@ -226,8 +227,11 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Workspaces](admin/workspaces.md) | The workspace domain |
 | [Operations](admin/operations.md) | Freezes, emergency stop, quarantine |
 | [Igloo backups](admin/backups.md) and [platform backups](admin/platform-backups.md) | Backing up igloos, and Iglu itself |
-| [Encryption keys](admin/encryption-keys.md) | The key register and rotation |
+| [The archive](admin/archive.md) | Moving igloos saved for long to cheaper storage, resuming them, legal hold |
+| [Encryption at rest](admin/storage-encryption.md) | What Iglu checks on the nodes, backups and its own folders, and how to set each up |
+| [Encryption keys](admin/encryption-keys.md) and the [key register](../README.md#key-register) | Iglu's own keys and their rotation; who holds every key |
 | [Live console](admin/live-console.md) and [platform logs](admin/logs.md) | What is happening now |
-| [Metrics](admin/metrics.md) | Prometheus, Grafana, alerts |
+| [Alerts](admin/alerts.md) | What the anomaly rules notice, and dealing with it |
+| [Metrics](admin/metrics.md) | Prometheus, Grafana and their alerts |
 | [Status page](admin/status-page.md) | Telling people what is down or planned |
 | [Installable app](admin/installable-app.md) | Iglu as an app from Chrome or Edge |

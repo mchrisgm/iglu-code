@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"slices"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/alerts"
 )
 
 // Igloo is one row of the console's igloos table. The usage fields are nil
@@ -53,6 +55,10 @@ type Igloo struct {
 	UpdateAvailable bool `json:"updateAvailable"`
 	TemplateBlocked bool `json:"templateBlocked"`
 	SetupFailed     bool `json:"setupFailed"`
+	// Alerts counts its open and acknowledged alerts that the viewer may
+	// see, AlertSeverity the worst of them (spec §17); set per viewer by For.
+	Alerts        int    `json:"alerts"`
+	AlertSeverity string `json:"alertSeverity"`
 	// Practice marks a tutorial's short-lived igloo (spec §29.3).
 	Practice bool `json:"practice"`
 }
@@ -179,6 +185,9 @@ type Header struct {
 	SitesUp         int    `json:"sitesUp"`
 	SitesDown       int    `json:"sitesDown"`
 	Halts           []Halt `json:"halts"`
+	// Alerts counts the open and acknowledged alerts the viewer may see; nil
+	// for one who may not read alerts. Set per viewer by For.
+	Alerts *alerts.Counts `json:"alerts"`
 }
 
 // Snapshot is everything a console shows at one moment.
@@ -204,6 +213,17 @@ func (s Snapshot) Only(owner func(id string) bool) Snapshot {
 		}
 	}
 	return out
+}
+
+// withAlerts is the snapshot with a viewer's alerts on it.
+func (s Snapshot) withAlerts(open alerts.Unresolved) Snapshot {
+	s.Header.Alerts = &open.All
+	s.Igloos = slices.Clone(s.Igloos)
+	for i := range s.Igloos {
+		c := open.Igloos[s.Igloos[i].ID]
+		s.Igloos[i].Alerts, s.Igloos[i].AlertSeverity = c.Total(), c.Worst()
+	}
+	return s
 }
 
 // Own is the owners' live view of the snapshot: only their igloos, without

@@ -337,7 +337,7 @@ func TestABackupThatCannotBeRemovedKeepsTheIglooUntilDeletedAgain(t *testing.T) 
 		t.Fatal(err)
 	}
 	f.actions.Wait()
-	if status, reason := f.statusOf(t, id); status != "error" || !strings.HasPrefix(reason, "a backup could not be removed, so the igloo was not deleted: ") {
+	if status, reason := f.statusOf(t, id); status != "error" || !strings.HasPrefix(reason, "a backup could not be removed, so the container was not deleted: ") {
 		t.Errorf("after a protected backup: %s (%s)", status, reason)
 	}
 	if _, ok := f.fake.Container(vmid); !ok {
@@ -470,8 +470,19 @@ func TestBackupCoverageFlagsIgloosWithNoRecentBackup(t *testing.T) {
 	if err := f.pool.QueryRow(ctx, `SELECT string_agg(name || ' ' || (backups_bytes >> 30), ', ' ORDER BY name) FROM igloos WHERE name IN ('fresh', 'stale', 'never')`).Scan(&sizes); err != nil || sizes != "fresh 2, never 0, stale 2" {
 		t.Errorf("backup sizes = %q, %v", sizes, err)
 	}
+	// Since when each has had no new one, for an anomaly rule (spec §17.2).
+	gaps := func() (out string) {
+		t.Helper()
+		if err := f.pool.QueryRow(ctx, `SELECT coalesce(string_agg(name || ' ' || round(extract(epoch FROM $1 - backup_gap_since) / 3600), ', ' ORDER BY name), '') FROM igloos WHERE backup_gap_since IS NOT NULL`, f.Now()).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got := gaps(); got != "fresh 1, never 720, stale 72" {
+		t.Errorf("hours without a backup = %q", got)
+	}
 	f.Entitlements = ents{"backup.schedule": `"off"`}
-	if err := f.MeasureBackups(ctx); err != nil || !f.OldestBackup().IsZero() {
-		t.Errorf("with backups off: %v %v, want none", f.OldestBackup(), err)
+	if err := f.MeasureBackups(ctx); err != nil || !f.OldestBackup().IsZero() || gaps() != "" {
+		t.Errorf("with backups off: %v %q %v, want none", f.OldestBackup(), gaps(), err)
 	}
 }

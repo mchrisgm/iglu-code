@@ -6,7 +6,11 @@ audience: [developer]
 duration_min: 5
 requires: "source.pr_environments && igloos.max_pr_igloos > 0"
 steps:
-  - title: Start a PR igloo
-    body: "From a pull request link, choose **Review in Iglu**. A short-lived igloo opens with the branch checked out."
+  - title: Find the pull request
+    body: "Open **Repos** and choose **Pull requests** under the repository. The list shows each open one with its branches and checks."
+  - title: Open it in an igloo
+    body: "Choose **Open PR in igloo**, then **Create igloo**. It is smaller than your usual one and starts with the pull request's branch checked out."
   - title: Try it and comment
-    body: "Run the tests, open the app, then comment on the pull request as usual. The PR igloo is deleted when the pull request closes."
+    body: "Run the tests, open the app, then comment on the pull request as usual. When someone adds commits, **Update to latest** on the igloo's card brings them in."
+  - title: Leave it to Iglu
+    body: "When the pull request is merged or closed, Iglu saves and stops the igloo and deletes it a day later. Choose **Keep** if you still need it, and push any work of your own first."

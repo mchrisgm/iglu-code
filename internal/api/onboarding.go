@@ -125,6 +125,10 @@ func (s *Server) onboardingOf(ctx context.Context, session identity.Session) (On
 	var allowed bool
 	_ = json.Unmarshal(facts.Entitlements["learning.nudges"], &allowed)
 	out.Nudges = allowed && !row.NudgesOff
+	var prs int
+	_ = json.Unmarshal(facts.Entitlements["source.pr_environments"], &out.PullRequests)
+	_ = json.Unmarshal(facts.Entitlements["igloos.max_pr_igloos"], &prs)
+	out.PullRequests = out.PullRequests && prs > 0
 	out.Required = []RequiredTraining{}
 	if err := s.firstDayInto(ctx, session, facts, &out); err != nil {
 		return Onboarding{}, err

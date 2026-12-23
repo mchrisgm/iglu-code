@@ -12,7 +12,7 @@ Iglu takes none of these backups for you, apart from the configuration bundle.
 | Forensic bundles | `IGLU_FORENSIC_EXPORT_PATH` | Copy with the firm's file backup; they are evidence |
 | The server's environment and certificates | The Iglu host | Copy with the firm's configuration backup |
 
-Files waiting in `IGLU_DOWNLOAD_STAGING_PATH` are short-lived and are left out; their
+Files waiting in the download staging folder are short-lived and are left out; their
 records are in the database. Credentials people keep for one session only are in an
 unlogged table, so no backup holds them.
 
@@ -76,11 +76,12 @@ secret values.
 ## Key custody
 
 Keep these outside the cluster and apart from the database backups. Write down who holds
-each and where.
+each and where. The [key register](../../README.md#key-register) has every other key too.
 
 | Key | What is lost without it | Keep |
 |---|---|---|
 | `IGLU_ENC_KEYS` ([Encryption keys](encryption-keys.md)) | Every sealed secret: sign-ins, the internal CA key, agent tokens | The firm's vault, with every key still listed |
 | Configuration and forensic signing key ([Configuration export](config-export.md#the-signing-key)) | New bundles are signed by a new key | In Key Vault if `configio.signing_key_ref` is set; otherwise sealed in the database, so covered by both rows above |
 | Backup encryption key ([Encryption keys](encryption-keys.md#the-backup-encryption-key)) | Every igloo backup | The firm's vault and an offline copy |
+| Disk keys of ZFS and LUKS ([Encryption at rest](storage-encryption.md#where-the-key-is)) | Everything on those disks | The firm's vault |
 | `iglu-hostd` CA (`ca.key`, from `scripts/install-hostd.sh`) | Certificates for new nodes; make a new CA and reinstall | Offline |

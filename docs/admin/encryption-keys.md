@@ -2,7 +2,9 @@
 
 Iglu encrypts the secrets it stores, such as the refresh tokens Microsoft and GitHub
 issue at sign-in, with AES-256-GCM before they reach the database. The keys come from
-`IGLU_ENC_KEYS` and never enter the database.
+`IGLU_ENC_KEYS` and never enter the database. The keys of disks are another matter:
+[Encryption at rest](storage-encryption.md). The [key register](../../README.md#key-register) lists
+every key Iglu works with.
 
 ## The format
 
@@ -32,6 +34,9 @@ Proxmox Backup Server storage (`/etc/pve/priv/storage/<storage>.enc` on the clus
 Iglu never sees it. Keep a copy outside the cluster, such as in the firm's vault or
 printed in a safe: a cluster that is lost takes its own copy with it, and no backup can be
 read without the key. See [Igloo backups](backups.md).
+
+Keep the key of the archive storage in the same way. [An archive](archive.md) is its igloo's only
+copy, so without the key the igloo is lost.
 
 ## Rotating a key
 

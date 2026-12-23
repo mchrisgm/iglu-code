@@ -67,7 +67,7 @@ func (s *Server) sharedLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	repo := "--git-dir=" + filepath.Join(s.Work.Dir, dir, ".git")
-	env := gitEnv(s.Work.Dir)
+	env := append(s.Git.env(), "GIT_OPTIONAL_LOCKS=0")
 	if _, err := s.Git.Run(r.Context(), []string{"git", repo, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"}, env, nil); err != nil {
 		answerView(w, agentapi.Log{Commits: []agentapi.Commit{}}, nil) // no commit yet
 		return

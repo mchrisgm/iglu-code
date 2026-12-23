@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/mchrisgm/iglu-code/internal/alerts"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -17,6 +18,30 @@ func TestAReachLeavesOutBarredOwners(t *testing.T) {
 	got, err := s.For(t.Context(), Reach{Everywhere: true, Barred: map[string]bool{"pete": true}})
 	if err != nil || len(got.Igloos) != 1 || got.Igloos[0].OwnerID != "dave" {
 		t.Errorf("igloos = %+v, %v", got.Igloos, err)
+	}
+}
+
+func TestAlertsAreForThoseWhoReadThem(t *testing.T) {
+	a, b := row(uuid.New(), 1, "running"), row(uuid.New(), 2, "running")
+	src := (&fakeSources{now: time.Unix(100, 0), rows: []store.LiveIgloosRow{a, b}}).sources()
+	src.Alerts = func(_ context.Context, v alerts.Viewer) (alerts.Unresolved, error) {
+		return alerts.Unresolved{All: alerts.Counts{Low: 1, High: 2}, Igloos: map[string]alerts.Counts{b.ID.String(): {Low: 1, High: 1}}}, nil
+	}
+	s := NewSampler(src)
+	ctx := context.Background()
+	seen, err := s.For(ctx, Reach{Everywhere: true, Alerts: &alerts.Viewer{Everywhere: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := seen.Header.Alerts; h == nil || h.High != 2 || h.Low != 1 {
+		t.Errorf("header = %+v", h)
+	}
+	if ig := seen.Igloos[1]; ig.Alerts != 2 || ig.AlertSeverity != "high" || seen.Igloos[0].Alerts != 0 {
+		t.Errorf("igloos = %+v", seen.Igloos)
+	}
+	// The snapshot is everyone's: a console without alerts.read has none.
+	if plain, err := s.For(ctx, Reach{Everywhere: true}); err != nil || plain.Header.Alerts != nil || plain.Igloos[1].Alerts != 0 {
+		t.Errorf("without alerts.read = %+v, %v", plain, err)
 	}
 }
 

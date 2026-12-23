@@ -203,3 +203,23 @@ func TestGitTokensActAsThePerson(t *testing.T) {
 		t.Errorf("signed out = %v", err)
 	}
 }
+
+// failing is a provider whose lists cannot be read just now.
+type failing struct{ Provider }
+
+func (failing) Repos(context.Context, string) ([]Repo, error) { return nil, errors.New("502") }
+
+func TestARepositoryIsNotMissingBecauseItsProviderDoesNotAnswer(t *testing.T) {
+	ctx := context.Background()
+	s := New(map[string]Provider{GitHub: failing{}, AzureDevOps: MockProvider{Name: AzureDevOps, Prefix: "mock-azure_devops"}}, tokens,
+		ents{"source.providers": `["github"]`, "source.repo_allow_patterns": `["*"]`})
+	if _, err := s.Repo(ctx, "alice", GitHub, "firm/risk-dashboard"); err == nil || errors.Is(err, ErrNoRepo) {
+		t.Errorf("while GitHub does not answer: %v", err)
+	}
+	if _, _, err := s.Pull(ctx, "nobody", GitHub, "firm/risk-dashboard", 12); !errors.Is(err, ErrSignIn) {
+		t.Errorf("for someone who is not signed in there: %v", err)
+	}
+	if _, err := s.Repo(ctx, "alice", AzureDevOps, "firm/platform/api"); !errors.Is(err, ErrNoRepo) {
+		t.Errorf("at a provider that is not theirs: %v", err)
+	}
+}
