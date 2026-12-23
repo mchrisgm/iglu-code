@@ -418,12 +418,12 @@ func mockPerson(ctx context.Context, pool *pgxpool.Pool, code string) (string, e
 	return id, err
 }
 
-// seedMockBackups points igloo backups at the Fake's backup storage and labels its second node (spec
-// §15.3, §30), once: after that both are the admin's.
+// seedMockBackups points igloo backups and archives at the Fake's backup
+// storages and labels its second node (spec §15.3, §12.8, §30), once: after that both are the admin's.
 func seedMockBackups(ctx context.Context, pool *pgxpool.Pool) error {
 	// The fake's second node carries labels and a GPU (spec §15.3); the
 	// capacity sampler fills in the rest a minute later.
-	_, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('backup.storage', '"pbs-mock"') ON CONFLICT (key) DO NOTHING;
+	_, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('backup.storage', '"pbs-mock"'), ('saving.archive_storage', '"pbs-archive"') ON CONFLICT (key) DO NOTHING;
 		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, labels, gpus)
 		VALUES ('pve-mock-2', true, 16, 65536, 2048, 100, now(), '{gpu,fast-disk}', 1) ON CONFLICT (node) DO NOTHING`)
 	return err

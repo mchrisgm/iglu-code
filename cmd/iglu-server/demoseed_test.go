@@ -56,6 +56,7 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 	must(err)
 	must(seedMockOrganisation(ctx, pool, keys))
 	must(store.New(pool).SeedSetting(ctx, store.SeedSettingParams{Key: "hosting.web_zone", ValueJson: []byte(`"apps.localhost"`)}))
+	must(store.New(pool).SeedSetting(ctx, store.SeedSettingParams{Key: "saving.archive_storage", ValueJson: []byte(`"pbs-archive"`)}))
 	config := settings.New(pool)
 	must(config.Load(ctx))
 	must(registerMockTemplate(ctx, pool))
@@ -70,10 +71,11 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 
 	fake.ShareStorage()
 	fake.AddNode("pve-mock-2", 16, 64)
+	fake.AddBackupStorage("pbs-archive", true)
 	must(capacity.New(pool).Sample(ctx, fake.Resources, proxmox.FakeStorage, time.Now()))
-	publish, err := seedDemo(ctx, d)
+	finish, err := seedDemo(ctx, d)
 	must(err)
-	if publish == nil {
+	if finish == nil {
 		t.Fatal("the first run seeds")
 	}
 	subnet := network.Config{
@@ -81,12 +83,12 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 		Internal: netip.MustParseAddr("10.77.0.2"), DNS: netip.MustParseAddr("10.77.0.1"),
 	}
 	p := igloos.NewProvisioner(svc, subnet, "", "")
-	for range 12 { // old-python and the three, each in two halves
+	for range 12 { // old-python and the four, each in two halves
 		_, err := p.Next(ctx)
 		must(err)
 		must(bootMockAgents(ctx, pool, svc))
 	}
-	must(publish(ctx))
+	must(finish(ctx))
 
 	count := func(query string) (n int) {
 		t.Helper()
@@ -95,6 +97,7 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 	}
 	for query, want := range map[string]int{
 		`SELECT count(*) FROM igloos WHERE status = 'running'`:                            4,
+		`SELECT count(*) FROM igloos WHERE status = 'archived' AND archive_ref <> ''`:     1,
 		`SELECT count(*) FROM sites WHERE ended_at IS NULL`:                               3,
 		`SELECT count(*) FROM sites WHERE name = 'ops-docs' AND state = 'live'`:           1,
 		`SELECT count(*) FROM site_names WHERE name = 'old-report' AND kind = 'cooldown'`: 1,
@@ -149,7 +152,7 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 	must(packages.NewProfiles(pool).Delete(ctx, "firm-web"))
 	again, err := seedDemo(ctx, d)
 	must(err)
-	if again != nil || count(`SELECT count(*) FROM package_profiles`) != 1 || count(`SELECT count(*) FROM igloos`) != 4 {
+	if again != nil || count(`SELECT count(*) FROM package_profiles`) != 1 || count(`SELECT count(*) FROM igloos`) != 5 {
 		t.Error("a second start seeded again")
 	}
 
