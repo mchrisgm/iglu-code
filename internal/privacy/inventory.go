@@ -133,12 +133,14 @@ var Tables = map[string]Table{
 	"sites":                    {"owner id, audience", "Hosted sites", "The person", withAccount},
 	"shares":                   {"owner and viewer ids, the owner's message, when they last looked", "Igloos shared read only", "The igloo's owner", "Until the share ends"},
 	"support_sessions":         {"user id, reason", "Support access to an igloo", "Support staff", "2 hours at most; the audit log keeps what happened"},
+	"problem_reports":          {"user id, what they wrote, the igloo's name and diagnostics (its settings, events, log lines and refused connections, the browser), who closed it and their note", "Report a problem", "The person, Iglu", "A draft 1 day; the diagnostics privacy.retention_platform_logs_days; the rest privacy.retention_downloads_days once closed"},
 	"onboarding_progress":      {"user id, welcome, checklist and What's new state, nudge choices", "First-run onboarding", "The person", withAccount},
 	"search_index":             {"people's names, emails and departments, owner ids of igloos and other objects", "Global search", "Iglu, from the objects themselves", "Until the object or person is deleted"},
 	"search_pins":              {"user id, pinned results", "Pinned search results", "The person", withAccount},
 	"search_recent":            {"user id, recently opened results", "Recent search results", "The person", withAccount},
 	"ssh_keys":                 {"user id, label, public key", "SSH keys for the person's own editor", "The person", "Until the person removes it"},
 	"training_due":             {"user id, tutorials due and when", "Required training", "Policies", withAccount},
+	"ticket_links":             {"the approver's user id, or their name in the ticketing tool; linked to a request, so its requester", "The tickets of requests in ServiceNow or Jira", "Iglu, the ticketing tool", "privacy.retention_downloads_days once closed, or until the request is gone"},
 	"tunnels":                  {"user id, igloo id, port, bytes", "Connections into igloos from the person's computer: the iglu command's tunnels and SSH", "The iglu command and the person's SSH client", "privacy.retention_usage_months"},
 	"igloo_exports":            {"user ids of the owner and the admin, the admin's reason, the igloo's name and settings", "Full exports of igloos on the export storage", "Admins", "Until an admin deletes the export; it stops the owner's erasure"},
 	"templates":                {"for a team template: who published it, the groups they were in, their note", "What igloos are made from", "Admins, the person", "The row stays for the igloos made from it; erasing the person empties their name"},
@@ -168,7 +170,7 @@ var Impersonal = []string{
 	"code_quality_profiles", "config_signing_keys", "custom_tutorials", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
 	"gpus", "group_parents", "group_policies", "group_quota_samples", "group_spend", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
 	"package_registries", "privacy_purge_runs", "branch_protection_profiles", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "server_keys",
-	"setup_progress", "site_health_checks", "status_days", "storage_checks", "team_template_groups", "tutorial_images", "upgrade_checks", "upgrades",
+	"setup_progress", "site_health_checks", "status_days", "storage_checks", "team_template_groups", "ticket_integrations", "ticket_mappings", "tutorial_images", "upgrade_checks", "upgrades",
 }
 
 // Log is a log outside the database that holds personal data.

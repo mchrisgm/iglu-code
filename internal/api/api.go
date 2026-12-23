@@ -51,6 +51,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/privacy"
+	"github.com/mchrisgm/iglu-code/internal/problems"
 	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -64,6 +65,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/sshgate"
 	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 	"github.com/mchrisgm/iglu-code/internal/tunnel"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 	"github.com/mchrisgm/iglu-code/internal/workspace"
@@ -192,6 +194,10 @@ type Config struct {
 	DLPPatterns *downloads.Patterns
 	// Downloads runs download requests (§16.2).
 	Downloads *downloads.Service
+	// Tickets carries requests into ServiceNow and Jira (§13.5).
+	Tickets *ticketing.Service
+	// Problems keeps what people report with Report a problem (§13.5).
+	Problems *problems.Service
 	// AIProviders reads and changes the AI provider catalogue (§12.11).
 	AIProviders *aiproviders.Providers
 	// Learning keeps tutorial progress (spec §29.3).
@@ -244,6 +250,9 @@ type Config struct {
 	// MockPulls changes the simulated providers' pull requests (spec §30);
 	// nil outside mock mode.
 	MockPulls *source.MockPulls
+	// MockTickets is the simulated ServiceNow and Jira (spec §30); nil outside
+	// mock mode.
+	MockTickets *ticketing.Fake
 	// PushApp is the Azure DevOps push app (D-169, 5c); nil when it is not
 	// configured.
 	PushApp PushApp
@@ -345,6 +354,8 @@ type Server struct {
 	dlpPatterns    *downloads.Patterns
 	downloads      *downloads.Service
 	aiProviders    *aiproviders.Providers
+	tickets        *ticketing.Service
+	problems       *problems.Service
 	learning       *learning.Progress
 	search         *search.Service
 	runtimes       *runtimes.Service
@@ -392,6 +403,7 @@ type Server struct {
 	// webhook being looked into.
 	webhookSecret func(ctx context.Context, provider string) (string, error)
 	mockPulls     *source.MockPulls
+	mockTickets   *ticketing.Fake
 	lookups       chan struct{}
 	mux           *http.ServeMux
 	handler       http.Handler // mux behind the standard middleware
@@ -457,6 +469,8 @@ func New(cfg Config) *Server {
 		dlpPatterns:    cfg.DLPPatterns,
 		downloads:      cfg.Downloads,
 		aiProviders:    cfg.AIProviders,
+		tickets:        cfg.Tickets,
+		problems:       cfg.Problems,
 		learning:       cfg.Learning,
 		search:         cfg.Search,
 		runtimes:       cfg.Runtimes,
@@ -498,6 +512,7 @@ func New(cfg Config) *Server {
 		insecureDev:    cfg.InsecureDev,
 		webhookSecret:  cfg.WebhookSecret,
 		mockPulls:      cfg.MockPulls,
+		mockTickets:    cfg.MockTickets,
 		lookups:        make(chan struct{}, 4),
 		mux:            http.NewServeMux(),
 	}

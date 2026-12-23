@@ -110,6 +110,14 @@ critical alert each day. Reviewing records that a second person looked; to undo 
 change, roll it back. A configuration import and the removal of a legal hold
 cannot be emergency changes: they wait for a second approver.
 
+With `change_requests.require_ticket_ref` on, an emergency change also needs the number
+of an open change in ServiceNow, such as `CHG0030001` (the `Iglu-Change-Ticket` header).
+Iglu looks the number up through the [ServiceNow connection](ticketing.md) and keeps it
+with the change. When ServiceNow does not have it, has closed it or cannot be reached,
+the change does not apply as an emergency, and a second approver can still approve it
+the usual way. Changes to the ticketing connections and mappings need no number, so that
+a broken connection can always be repaired.
+
 ## Warnings
 
 The admin pages warn while change approval is switched off, while Iglu is in

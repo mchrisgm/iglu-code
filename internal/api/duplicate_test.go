@@ -50,7 +50,7 @@ func copyIgloo(t *testing.T, s *Server, pool *pgxpool.Pool, level string) (id st
 		t.Fatal(err)
 	}
 	s.downloads = downloads.New(pool, t.TempDir(), func() time.Duration { return 72 * time.Hour })
-	s.downloads.Notify = notify.New(pool)
+	s.downloads.Notify = s.notify
 	s.downloads.Policy = func(_ context.Context, _, field string) (downloads.Rules, []string, error) {
 		if field != "features.duplicate" {
 			t.Errorf("the rules were read for %s", field)

@@ -61,7 +61,7 @@ export function activate(context: vscode.ExtensionContext) {
     'iglu.learn': new Panel(() => (info ? learnRows(info) : none())),
     'iglu.help': new Panel(() => [
       { label: 'Keyboard shortcuts', command: { id: 'iglu.shortcuts' }, icon: 'keyboard' },
-      ...(info ? [{ label: 'Help', command: { id: 'iglu.help' }, icon: 'question' }, { label: 'Open the igloo in Iglu', command: { id: 'iglu.openIgloo' }, icon: 'link-external' }] : []),
+      ...(info ? [{ label: 'Help', command: { id: 'iglu.help' }, icon: 'question' }, ...(info.links.report ? [{ label: 'Report a problem', command: { id: 'iglu.reportProblem' }, icon: 'report' }] : []), { label: 'Open the igloo in Iglu', command: { id: 'iglu.openIgloo' }, icon: 'link-external' }] : []),
     ]),
   }
   const views = Object.entries(panels).map(([id, panel]) => vscode.window.createTreeView(id, { treeDataProvider: panel }))
@@ -163,6 +163,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('iglu.finish', open((i) => i.links.finish)),
     vscode.commands.registerCommand('iglu.openIgloo', open((i) => i.links.igloo)),
     vscode.commands.registerCommand('iglu.help', open((i) => i.links.help)),
+    vscode.commands.registerCommand('iglu.reportProblem', open((i) => i.links.report ?? i.links.help)),
     vscode.commands.registerCommand('iglu.settings', open((i) => i.links.settings)),
     vscode.commands.registerCommand('iglu.savePoints', open((i) => i.links.save_points)),
     vscode.commands.registerCommand('iglu.downloads', () =>

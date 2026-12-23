@@ -366,6 +366,7 @@ type ChangeRequest struct {
 	ReviewedBy      pgtype.UUID
 	ReviewedAt      pgtype.Timestamptz
 	ReviewComment   string
+	TicketRef       string
 	GitCommit       string
 }
 
@@ -1380,6 +1381,21 @@ type PrivacyPurgeRun struct {
 	ReportJson []byte
 }
 
+type ProblemReport struct {
+	ID          pgtype.UUID
+	UserID      pgtype.UUID
+	IglooID     pgtype.UUID
+	IglooName   string
+	Diagnostics string
+	Description string
+	Status      string
+	CreatedAt   pgtype.Timestamptz
+	SentAt      pgtype.Timestamptz
+	ClosedAt    pgtype.Timestamptz
+	ClosedBy    pgtype.UUID
+	ClosedNote  string
+}
+
 type Project struct {
 	ID          pgtype.UUID
 	Name        string
@@ -1977,6 +1993,85 @@ type TemplatePublishGroup struct {
 	DecidedBy pgtype.UUID
 	DecidedAt pgtype.Timestamptz
 	Reason    string
+}
+
+type TicketIntegration struct {
+	ID               string
+	Name             string
+	Provider         string
+	BaseUrl          string
+	Auth             string
+	Username         string
+	CloudID          string
+	SecretRef        string
+	WebhookSecretRef string
+	WebhookIps       []netip.Prefix
+	Enabled          bool
+	Version          int32
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+type TicketLink struct {
+	ID           pgtype.UUID
+	ObjectType   string
+	ObjectID     pgtype.UUID
+	ConnectionID string
+	Provider     string
+	Target       string
+	TicketID     string
+	Number       string
+	Url          string
+	State        string
+	SyncedAt     pgtype.Timestamptz
+	Attached     bool
+	Comment      string
+	Closing      bool
+	Decision     string
+	DeciderID    pgtype.UUID
+	DecidedBy    string
+	Refused      string
+	Problem      string
+	Tries        int32
+	NextAt       pgtype.Timestamptz
+	LastError    string
+	CreatedAt    pgtype.Timestamptz
+	DoneAt       pgtype.Timestamptz
+}
+
+type TicketMapping struct {
+	Kind           string
+	CreateTicket   bool
+	IntegrationID  string
+	Target         string
+	Category       string
+	Fields         []byte
+	ApprovalSource string
+	StateField     string
+	ApprovedStates []string
+	RejectedStates []string
+	ClosedState    string
+	CloseFields    []byte
+	Version        int32
+	UpdatedAt      pgtype.Timestamptz
+}
+
+type TicketRequest struct {
+	Kind           string
+	ID             pgtype.UUID
+	RequesterID    pgtype.UUID
+	Parties        []pgtype.UUID
+	IglooName      string
+	Detail         []byte
+	Justification  string
+	SourceName     string
+	Classification string
+	Open           bool
+	Settled        bool
+	Outcome        string
+	DecidedBy      string
+	Note           string
+	CreatedAt      pgtype.Timestamptz
 }
 
 type TrainingDue struct {

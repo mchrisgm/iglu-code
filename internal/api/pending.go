@@ -157,6 +157,9 @@ func (r refused) VisitCreatePendingUserResponse(w http.ResponseWriter) error { r
 func (r refused) VisitChangePendingUserResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitRevokePendingUserResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitLookUpPendingUserResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitMessagePendingUserTicketResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
 
 // pendingDraft is an invitation from a request body.
 func pendingDraft(b PendingUserDraft) pending.Draft {
@@ -286,7 +289,62 @@ func (s *Server) GetPendingUser(ctx context.Context, request GetPendingUserReque
 	if err != nil {
 		return nil, err
 	}
-	return GetPendingUser200JSONResponse(pendingRow(p, covered)), nil
+	out := pendingRow(p, covered)
+	if p.Status == pending.Pending {
+		message := s.inviteMessage(p)
+		connected, err := s.tickets.Connected(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out.InviteMessage, out.TakesTicket = &message, &connected
+	}
+	return GetPendingUser200JSONResponse(out), nil
+}
+
+// inviteMessage is the note for a person invited before their first sign-in
+// (spec §4.2): where Iglu is, how to sign in, and the welcome note.
+func (s *Server) inviteMessage(p pending.Person) string {
+	text := "Hello,\n\nYou have been set up on Iglu, the firm's development environment: " + s.baseURL + "\n\n"
+	if p.GitHubLogin != "" {
+		text += "Sign in with GitHub as " + p.GitHubLogin + "."
+	} else {
+		text += "Sign in with your firm Microsoft account, " + p.Email + "."
+	}
+	if p.ActiveFrom != nil {
+		text += "\nYour access starts on " + p.ActiveFrom.Format("2 January 2006") + "."
+	}
+	if p.WelcomeNote != "" {
+		text += "\n\n" + p.WelcomeNote
+	}
+	return text
+}
+
+// MessagePendingUserTicket adds an open invitation's message to a ticket that
+// the onboarding already has (spec §4.2, §13.5).
+func (s *Server) MessagePendingUserTicket(ctx context.Context, request MessagePendingUserTicketRequestObject) (MessagePendingUserTicketResponseObject, error) {
+	p, _, covered, err := s.seenPending(ctx, request.Pending.String())
+	if err == nil && !covered {
+		err = errBeyond
+	}
+	if err == nil && p.Status != pending.Pending {
+		err = pending.ErrStale
+	}
+	if r, ok := pendingRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	ticket, in, err := s.tickets.CommentOn(ctx, request.Body.Number, s.inviteMessage(p))
+	if r, ok := ticketRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "pending_user.message_ticket", TargetType: "pending_user", TargetID: p.ID, Outcome: audit.Success,
+		Details: map[string]any{"connection": in.ID, "ticket": ticket.Number}})
+	return MessagePendingUserTicket200JSONResponse{ConnectionName: in.Name, Number: ticket.Number, Url: ticket.URL}, nil
 }
 
 // CreatePendingUser sets someone up before their first sign-in and looks

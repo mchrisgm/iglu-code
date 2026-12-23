@@ -5,6 +5,7 @@ import { Dialog, Icon } from '../components'
 import { AskForData } from './AskForData'
 import type { MySource } from './iglooDataView'
 import type { Igloo } from './iglooView'
+import { reportEvent } from './problemView'
 import { countText, groupName, matches, resultOptions, staticOptions, type Option, type SearchResults } from './searchView'
 import { emitTutorialEvent } from './tutorialBus'
 import './search.css'
@@ -70,6 +71,8 @@ export function Palette({ me }: { me: Me }) {
         return askFor(a.source).then((got) => (typeof got === 'string' ? setSaid(got) : setAsking(got)))
       case 'finish-all':
         return setSaid(await finishAll())
+      case 'report-problem':
+        return window.dispatchEvent(new CustomEvent(reportEvent))
     }
   }
 

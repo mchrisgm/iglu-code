@@ -1748,6 +1748,7 @@ Change approval.
 | `reviewed_by` | `uuid` | yes |  |
 | `reviewed_at` | `timestamp with time zone` | yes |  |
 | `review_comment` | `text` | no | `''::text` |
+| `ticket_ref` | `text` | no | `''::text` |
 | `git_commit` | `text` | no | `''::text` |
 
 - `PRIMARY KEY (id)`
@@ -3459,6 +3460,35 @@ What each daily purge deleted.
 
 - `PRIMARY KEY (day)`
 
+### Table `problem_reports`
+
+Report a problem.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `user_id` | `uuid` | no |  |
+| `igloo_id` | `uuid` | yes |  |
+| `igloo_name` | `text` | no | `''::text` |
+| `diagnostics` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `status` | `text` | no | `'draft'::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `sent_at` | `timestamp with time zone` | yes |  |
+| `closed_at` | `timestamp with time zone` | yes |  |
+| `closed_by` | `uuid` | yes |  |
+| `closed_note` | `text` | no | `''::text` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (closed_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE SET NULL`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `problem_reports_closed_by`: `(closed_by) WHERE (closed_by IS NOT NULL)`
+- Index `problem_reports_igloo`: `(igloo_id) WHERE (igloo_id IS NOT NULL)`
+- Index `problem_reports_status`: `(status, sent_at DESC)`
+- Index `problem_reports_user`: `(user_id, sent_at DESC)`
+- Unique index `problem_reports_draft`: `(user_id) WHERE (status = 'draft'::text)`
+
 ### Table `project_members`
 
 Project collaborators.
@@ -4473,6 +4503,94 @@ What igloos are made from.
 - `FOREIGN KEY (owner_group_id) REFERENCES groups(id) ON DELETE SET NULL`
 - Index `templates_author`: `(author_id) WHERE (scope = 'team'::text)`
 - Index `templates_owner_group`: `(owner_group_id) WHERE (scope = 'team'::text)`
+
+### Table `ticket_integrations`
+
+The connections to ServiceNow and Jira, with the names of their secrets.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `provider` | `text` | no |  |
+| `base_url` | `text` | no |  |
+| `auth` | `text` | no |  |
+| `username` | `text` | no | `''::text` |
+| `cloud_id` | `text` | no | `''::text` |
+| `secret_ref` | `text` | no |  |
+| `webhook_secret_ref` | `text` | no | `''::text` |
+| `webhook_ips` | `cidr[]` | no | `'{}'::cidr[]` |
+| `enabled` | `boolean` | no |  |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `ticket_integrations_name`: `(lower(name))`
+
+### Table `ticket_links`
+
+The tickets of requests in ServiceNow or Jira.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `object_type` | `text` | no |  |
+| `object_id` | `uuid` | no |  |
+| `connection_id` | `text` | no |  |
+| `provider` | `text` | no |  |
+| `target` | `text` | no | `''::text` |
+| `ticket_id` | `text` | no | `''::text` |
+| `number` | `text` | no | `''::text` |
+| `url` | `text` | no | `''::text` |
+| `state` | `text` | no | `''::text` |
+| `synced_at` | `timestamp with time zone` | yes |  |
+| `attached` | `boolean` | no | `false` |
+| `comment` | `text` | no | `''::text` |
+| `closing` | `boolean` | no | `false` |
+| `decision` | `text` | no | `''::text` |
+| `decider_id` | `uuid` | yes |  |
+| `decided_by` | `text` | no | `''::text` |
+| `refused` | `text` | no | `''::text` |
+| `problem` | `text` | no | `''::text` |
+| `tries` | `integer` | no | `0` |
+| `next_at` | `timestamp with time zone` | no | `now()` |
+| `last_error` | `text` | no | `''::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `done_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (connection_id) REFERENCES ticket_integrations(id)`
+- `FOREIGN KEY (decider_id) REFERENCES users(id) ON DELETE SET NULL`
+- Index `ticket_links_decider`: `(decider_id) WHERE (decider_id IS NOT NULL)`
+- Index `ticket_links_due`: `(connection_id, next_at) WHERE (done_at IS NULL)`
+- Index `ticket_links_ticket`: `(connection_id, ticket_id) WHERE (done_at IS NULL)`
+- Unique index `ticket_links_object_type_object_id_key`: `(object_type, object_id)`
+
+### Table `ticket_mappings`
+
+What each kind of request becomes in a ticketing tool.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `kind` | `text` | no |  |
+| `create_ticket` | `boolean` | no |  |
+| `integration_id` | `text` | no |  |
+| `target` | `text` | no |  |
+| `category` | `text` | no | `''::text` |
+| `fields` | `jsonb` | no |  |
+| `approval_source` | `text` | no | `'iglu'::text` |
+| `state_field` | `text` | no | `''::text` |
+| `approved_states` | `text[]` | no | `'{}'::text[]` |
+| `rejected_states` | `text[]` | no | `'{}'::text[]` |
+| `closed_state` | `text` | no | `''::text` |
+| `close_fields` | `jsonb` | no | `'{}'::jsonb` |
+| `version` | `integer` | no | `1` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (kind)`
+- `FOREIGN KEY (integration_id) REFERENCES ticket_integrations(id)`
+- Index `ticket_mappings_integration`: `(integration_id)`
 
 ### Table `training_due`
 

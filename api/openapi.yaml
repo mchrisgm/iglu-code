@@ -3968,6 +3968,73 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /webhooks/jira:
+    post:
+      operationId: jiraWebhook
+      summary: Jira says that an issue changed.
+      description: |
+        Optional (spec §13.5): without it Iglu reads a ticket that decides
+        every 2 minutes. Needs a Jira connection with a webhook secret; 404
+        without one. The body is checked against `X-Hub-Signature`
+        (HMAC-SHA256 with that secret). Iglu then reads the ticket at once;
+        nothing the event says of it is believed.
+      tags: [webhooks]
+      security: []
+      parameters:
+        - name: X-Hub-Signature
+          in: header
+          schema: {type: string, maxLength: 100}
+      requestBody:
+        required: true
+        content:
+          "*/*":
+            schema: {type: string, format: binary}
+      responses:
+        "202":
+          description: Taken.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /webhooks/servicenow:
+    post:
+      operationId: serviceNowWebhook
+      summary: ServiceNow says that a record changed.
+      description: |
+        As `/webhooks/jira`, for an outbound REST message of ServiceNow, which
+        signs nothing: it sends the connection's webhook secret in
+        `X-Iglu-Webhook-Secret`, from one of the addresses the connection
+        lists. The body is JSON with the record's `sys_id` or `number`.
+      tags: [webhooks]
+      security: []
+      parameters:
+        - name: X-Iglu-Webhook-Secret
+          in: header
+          schema: {type: string, maxLength: 1000}
+      requestBody:
+        required: true
+        content:
+          "*/*":
+            schema: {type: string, format: binary}
+      responses:
+        "202":
+          description: Taken.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /api/igloos/validate-settings:
     post:
       operationId: validateSettings
@@ -5177,6 +5244,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -5240,6 +5308,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: id
           in: path
           required: true
@@ -5282,6 +5351,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: id
           in: path
           required: true
@@ -5389,6 +5459,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -5481,6 +5552,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: id
           in: path
           required: true
@@ -6292,6 +6364,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -6396,6 +6469,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: tutorial
           in: path
           required: true
@@ -6441,6 +6515,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: tutorial
           in: path
           required: true
@@ -7846,6 +7921,50 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/ticket-integrations/{slug}/export:
+    get:
+      operationId: exportTicketConnection
+      summary: Export a ticketing connection as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/ticket-mappings/{slug}/export:
+    get:
+      operationId: exportTicketMapping
+      summary: Export what a kind of request becomes as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/dlp-patterns/{slug}/export:
     get:
       operationId: exportDLPPattern
@@ -8160,6 +8279,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -8226,6 +8346,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -8295,6 +8416,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -8336,6 +8458,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -8406,6 +8529,7 @@ paths:
         - $ref: "#/components/parameters/PendingID"
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -8483,6 +8607,56 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/{pending}/ticket:
+    post:
+      operationId: messagePendingUserTicket
+      summary: Add an open invitation's message to an onboarding ticket.
+      description: |
+        As changing it. The message becomes a comment on a ticket that the
+        firm's ticketing tool already has (spec §4.2, §13.5). 409 `stale` when
+        the invitation is no longer open; 422 `invalid` when no connected tool
+        has the ticket, or it can't be asked.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [number]
+              properties:
+                number:
+                  type: string
+                  maxLength: 120
+                  description: Such as RITM0010009 in ServiceNow or OPS-12 in Jira.
+      responses:
+        "200":
+          description: Where the message is.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connection_name, number, url]
+                properties:
+                  connection_name:
+                    type: string
+                  number:
+                    type: string
+                  url:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/admin/pending-users/{pending}/first-day:
     get:
@@ -8641,6 +8815,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -8705,6 +8880,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -8748,6 +8924,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -9483,6 +9660,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -9620,6 +9798,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -9665,6 +9844,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -9769,6 +9949,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -9832,6 +10013,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -9897,6 +10079,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -9997,6 +10180,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -10040,6 +10224,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -10079,6 +10264,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -10138,6 +10324,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -10204,6 +10391,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: profile
           in: path
           required: true
@@ -10251,6 +10439,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: profile
           in: path
           required: true
@@ -10371,6 +10560,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -10437,6 +10627,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: profile
           in: path
           required: true
@@ -10839,6 +11030,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -10909,6 +11101,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: rule
           in: path
           required: true
@@ -10958,6 +11151,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: rule
           in: path
           required: true
@@ -11013,6 +11207,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -11079,6 +11274,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: pattern
           in: path
           required: true
@@ -11152,6 +11348,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -11259,6 +11456,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: provider
           in: path
           required: true
@@ -11296,6 +11494,475 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/problem-reports:
+    get:
+      operationId: listProblemReports
+      summary: The problems people reported.
+      description: |
+        Needs `igloos.support_access`, and lists the reports of the people it
+        is held for, newest first, up to 200 and without their diagnostics
+        (spec §13.5). Reports from across an information barrier are left out.
+      tags: [admin]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, closed]
+            default: open
+      responses:
+        "200":
+          description: The reports.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reports]
+                properties:
+                  reports:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ProblemReport"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/problem-reports/{report}:
+    get:
+      operationId: getProblemReport
+      summary: One problem report, with its diagnostics.
+      description: |
+        Needs `igloos.support_access` for the person who sent it. Each look is
+        in the audit log. 404 `not_found` for a report the caller may not see.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ProblemReportId"
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemReport"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/problem-reports/{report}/close:
+    post:
+      operationId: closeProblemReport
+      summary: Close a problem report.
+      description: |
+        Needs `igloos.support_access` for the person who sent it, who is told,
+        with the note. Its ticket is closed too, if it has one. 409 `closed`
+        when it is not open any more.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ProblemReportId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 1000
+                  description: What was found or done, for the person who sent it.
+      responses:
+        "200":
+          description: The report, closed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemReport"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing:
+    get:
+      operationId: listTicketConnections
+      summary: List the connections to ticketing tools.
+      description: |
+        Needs `integrations.manage` (spec §13.5). By name. Secrets are named by
+        their Key Vault names, never shown.
+      tags: [admin]
+      responses:
+        "200":
+          description: The connections.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connections]
+                properties:
+                  connections:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TicketConnection"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createTicketConnection
+      summary: Add a connection to ServiceNow or Jira.
+      description: |
+        Needs `integrations.manage` and a sign-in from the last few minutes,
+        and goes through change approval, which for ticketing itself always
+        happens in Iglu. 422 `invalid` names the field in `details.field`; 409
+        `id_taken` or `name_taken`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TicketConnectionDraft"
+                - type: object
+                  required: [id, provider]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes.
+                    provider:
+                      $ref: "#/components/schemas/TicketProvider"
+      responses:
+        "201":
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketConnection"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing/mappings:
+    get:
+      operationId: listTicketMappings
+      summary: What each kind of request becomes in a ticketing tool.
+      description: |
+        Needs `integrations.manage` (spec §13.5). Every kind is there; one that
+        nobody has mapped yet has version 0 and makes no tickets.
+      tags: [admin]
+      responses:
+        "200":
+          description: The mappings, and what their templates can name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mappings, placeholders]
+                properties:
+                  mappings:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TicketMapping"
+                  placeholders:
+                    type: array
+                    description: What a template can name between braces, such as `requester.upn`.
+                    items:
+                      type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing/mappings/preview:
+    post:
+      operationId: previewTicketMapping
+      summary: The ticket a sample request would become.
+      description: |
+        Needs `integrations.manage`. Checks a mapping as saving does, saves
+        nothing, and asks no ticketing tool.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TicketMappingDraft"
+                - type: object
+                  required: [kind]
+                  properties:
+                    kind:
+                      $ref: "#/components/schemas/TicketKind"
+      responses:
+        "200":
+          description: The ticket.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketPreview"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing/mappings/{kind}:
+    get:
+      operationId: getTicketMapping
+      summary: One kind's mapping.
+      description: Needs `integrations.manage`.
+      tags: [admin]
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TicketKind"
+      responses:
+        "200":
+          description: The mapping.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketMapping"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: putTicketMapping
+      summary: Say what a kind of request becomes in a ticketing tool.
+      description: |
+        Needs `integrations.manage` and a sign-in from the last few minutes,
+        and goes through change approval, which for ticketing itself always
+        happens in Iglu. Open requests of the kind get their tickets too. 409
+        `stale` when it changed since `version` was read; 422 `invalid` names
+        the field in `details.field`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
+        - name: kind
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TicketKind"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TicketMappingDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read; 0 for one nobody has written.
+      responses:
+        "200":
+          description: The mapping after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketMapping"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing/retry-queue:
+    get:
+      operationId: listTicketRetryQueue
+      summary: List the tickets that have not reached the ticketing tools.
+      description: |
+        Needs `integrations.manage` (spec §13.5). Tickets still to be made, and
+        those whose last step failed, the oldest first, up to 200. They say
+        nothing about the request itself, which not every admin may read.
+      tags: [admin]
+      responses:
+        "200":
+          description: The retry queue.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tickets, total]
+                properties:
+                  tickets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WaitingTicket"
+                  total:
+                    type: integer
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing/retry-queue/{ticket}/retry:
+    post:
+      operationId: retryTicket
+      summary: Try a waiting ticket again now.
+      description: |
+        Needs `integrations.manage`; no recent sign-in, because Iglu would try
+        by itself within ten minutes. Audited as `ticket.retry`.
+      tags: [admin]
+      parameters:
+        - name: ticket
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: It is tried within seconds.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing/{connection}:
+    get:
+      operationId: getTicketConnection
+      summary: One connection to a ticketing tool.
+      description: Needs `integrations.manage`.
+      tags: [admin]
+      parameters:
+        - name: connection
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketConnection"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: changeTicketConnection
+      summary: Replace a connection to a ticketing tool.
+      description: |
+        Needs `integrations.manage` and a sign-in from the last few minutes,
+        and goes through change approval, which for ticketing itself always
+        happens in Iglu. Its provider stays. Turned off, no tickets are made or
+        read, and the requests mapped to it are decided in Iglu. 409 `stale`
+        when it changed since `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
+        - name: connection
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TicketConnectionDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The connection after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketConnection"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing/{connection}/test:
+    post:
+      operationId: testTicketConnection
+      summary: Sign in to a ticketing tool and read something.
+      description: |
+        Needs `integrations.manage`; no recent sign-in, because it changes
+        nothing. ServiceNow is asked for one task, Jira for the account Iglu
+        signs in with. Audited as `ticket_integration.test`.
+      tags: [admin]
+      parameters:
+        - name: connection
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: What the test found; a failed test is still a 200.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, message]
+                properties:
+                  ok:
+                    type: boolean
+                  message:
+                    type: string
+                    description: Whom Iglu is signed in as, or what went wrong.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/ca-bundles:
     get:
       operationId: listCABundles
@@ -11332,6 +11999,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -11398,6 +12066,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: bundle
           in: path
           required: true
@@ -11445,6 +12114,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: bundle
           in: path
           required: true
@@ -11501,6 +12171,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -11567,6 +12238,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: secret
           in: path
           required: true
@@ -11615,6 +12287,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: secret
           in: path
           required: true
@@ -11670,6 +12343,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -11766,6 +12440,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: registry
           in: path
           required: true
@@ -11813,6 +12488,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: registry
           in: path
           required: true
@@ -12129,6 +12805,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -12339,6 +13016,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -12373,6 +13051,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: id
           in: path
           required: true
@@ -12430,6 +13109,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -12492,6 +13172,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: id
           in: path
           required: true
@@ -12690,6 +13371,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -12804,6 +13486,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: source
           in: path
           required: true
@@ -12851,6 +13534,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: source
           in: path
           required: true
@@ -12905,6 +13589,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -12971,6 +13656,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: set
           in: path
           required: true
@@ -13018,6 +13704,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: set
           in: path
           required: true
@@ -13072,6 +13759,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -13138,6 +13826,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: rule
           in: path
           required: true
@@ -13185,6 +13874,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: rule
           in: path
           required: true
@@ -13287,6 +13977,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -13353,6 +14044,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: profile
           in: path
           required: true
@@ -13400,6 +14092,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: profile
           in: path
           required: true
@@ -13454,6 +14147,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -13520,6 +14214,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: location
           in: path
           required: true
@@ -13567,6 +14262,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: location
           in: path
           required: true
@@ -13624,6 +14320,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -13737,6 +14434,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: template
           in: path
           required: true
@@ -13785,6 +14483,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: template
           in: path
           required: true
@@ -13842,6 +14541,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -13923,6 +14623,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: policy
           in: path
           required: true
@@ -13972,6 +14673,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: policy
           in: path
           required: true
@@ -14518,6 +15220,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -14792,6 +15495,101 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/me/problem-reports:
+    get:
+      operationId: listMyProblemReports
+      summary: The problems the signed-in person reported.
+      description: Newest first, up to 50, closed ones included and without their diagnostics (spec §13.5).
+      tags: [me]
+      responses:
+        "200":
+          description: The reports.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reports]
+                properties:
+                  reports:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ProblemReport"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: startProblemReport
+      summary: Gather the diagnostics of a problem report.
+      description: |
+        Report a problem (spec §13.5), step one: the answer holds the
+        diagnostics, for the person to read before they send them. About one of
+        their own igloos these are its status, settings and events, the last
+        200 lines of its agent's log with secrets masked, and what the network
+        proxy lately refused it; in every case the browser and Iglu's version.
+        Never file contents, secrets or typed commands. A person has one draft:
+        this replaces it, and one that is not sent is deleted after a day. 404
+        `not_found` for an igloo that is not theirs. 409 `too_many` with 20
+        reports open.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                igloo_id:
+                  type: string
+                  format: uuid
+                  description: The igloo it is about, if it is about one.
+      responses:
+        "201":
+          description: The draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemReport"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/me/problem-reports/{report}/send:
+    post:
+      operationId: sendProblemReport
+      summary: Send one's draft of a problem report.
+      description: |
+        Step two: sends the draft with the person's own words. It becomes a
+        ticket where the firm's ticketing tool takes problem reports, and waits
+        for helpdesk in Iglu in every case. 404 `not_found` when the caller has
+        no such draft any more. 422 `invalid` without a description.
+      tags: [me]
+      parameters:
+        - $ref: "#/components/parameters/ProblemReportId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description]
+              properties:
+                description:
+                  type: string
+                  maxLength: 4000
+      responses:
+        "200":
+          description: The report, open.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemReport"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/me/igloo-presets:
     get:
@@ -16334,6 +17132,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: lang
           in: path
           required: true
@@ -16389,6 +17188,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: template
           in: path
           required: true
@@ -16440,6 +17240,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - $ref: "#/components/parameters/TeamTemplateId"
         - $ref: "#/components/parameters/TemplateVersionName"
       responses:
@@ -16767,6 +17568,7 @@ paths:
         - $ref: "#/components/parameters/VersionNumber"
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       responses:
         "200":
           description: The object after the change, as its change route returns it.
@@ -16831,6 +17633,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: user
           in: path
           required: true
@@ -16887,6 +17690,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: user
           in: path
           required: true
@@ -16952,6 +17756,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - $ref: "#/components/parameters/SettingKey"
       requestBody:
         required: true
@@ -17092,6 +17897,68 @@ paths:
                 do:
                   type: string
                   enum: [push, close, merge, reopen]
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/mock/tickets:
+    get:
+      operationId: listMockTickets
+      summary: Mock mode only. The tickets in the simulated ServiceNow and Jira.
+      description: |
+        Newest first, since the server started. Answers 404 unless the server
+        runs with `IGLU_MOCK=1` (spec §30).
+      tags: [mock]
+      responses:
+        "200":
+          description: The tickets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tickets]
+                properties:
+                  tickets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MockTicket"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/mock/tickets/{number}:
+    post:
+      operationId: changeMockTicket
+      summary: Mock mode only. Approve, reject or close a simulated ticket.
+      description: |
+        Does what a person does there, and tells Iglu that the ticket changed,
+        as a webhook would. Answers 404 for a number that is not there, and
+        unless the server runs with `IGLU_MOCK=1` (spec §30).
+      tags: [mock]
+      parameters:
+        - name: number
+          in: path
+          required: true
+          schema: {type: string, maxLength: 100}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [do]
+              properties:
+                do:
+                  type: string
+                  enum: [approve, reject, close]
+                by:
+                  type: string
+                  maxLength: 100
+                  description: The code of the demo person who does it. Without one it is someone whom Iglu does not know.
       responses:
         "204":
           description: Done.
@@ -18153,6 +19020,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: igloo
           in: path
           required: true
@@ -18277,6 +19145,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - $ref: "#/components/parameters/StatusComponentId"
       requestBody:
         required: true
@@ -18307,6 +19176,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - $ref: "#/components/parameters/StatusComponentId"
       responses:
         "204":
@@ -20250,6 +21120,25 @@ components:
       schema:
         type: boolean
         default: false
+    ChangeTicket:
+      name: Iglu-Change-Ticket
+      in: header
+      description: |
+        The number of the ServiceNow change an emergency is made under, such
+        as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+        on (spec §13.5), except for changes to ticketing itself. 422
+        `change_number` when ServiceNow does not have it as an open change, or
+        cannot be asked.
+      schema:
+        type: string
+        maxLength: 40
+    ProblemReportId:
+      name: report
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     UsageScope:
       name: scope
       in: query
@@ -20534,6 +21423,325 @@ components:
               change_request:
                 $ref: "#/components/schemas/ChangeRequest"
   schemas:
+    RequestTicket:
+      type: object
+      description: |
+        The ticket of a request in the firm's ticketing tool (spec §13.5).
+        Missing when requests of its kind make no tickets.
+      required: [provider, pending, decides]
+      properties:
+        provider:
+          $ref: "#/components/schemas/TicketProvider"
+        number:
+          type: string
+          description: What people call it, such as REQ0010003 or OPS-12.
+        url:
+          type: string
+          description: Where it opens in the ticketing tool.
+        state:
+          type: string
+          description: Its state there when Iglu last looked.
+        synced_at:
+          type: string
+          format: date-time
+        pending:
+          type: boolean
+          description: The ticketing tool does not have it yet; Iglu goes on trying.
+        decides:
+          type: boolean
+          description: The request is decided in the ticket, and nowhere else.
+        decision:
+          type: string
+          enum: [approved, rejected]
+          description: The decision that Iglu took from the ticket.
+        decided_by:
+          type: string
+          description: Who made that decision in the ticketing tool.
+        problem:
+          type: string
+          description: What is wrong with the ticket, for the people on the request.
+    WaitingTicket:
+      type: object
+      description: A ticket that has not reached the ticketing tool yet, or whose last step failed.
+      required: [id, kind, connection, connection_name, provider, tries, next_at, created_at, error]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/TicketKind"
+        connection:
+          type: string
+        connection_name:
+          type: string
+        provider:
+          $ref: "#/components/schemas/TicketProvider"
+        number:
+          type: string
+        url:
+          type: string
+        tries:
+          type: integer
+        next_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        error:
+          type: string
+          description: What went wrong at the last try; empty before the first.
+    TicketConnection:
+      type: object
+      description: A connection to a ticketing tool (spec §13.5).
+      required: [id, provider, name, base_url, auth, username, cloud_id, secret_ref, webhook_secret_ref, webhook_ips, enabled, version, updated_at]
+      properties:
+        id:
+          type: string
+        provider:
+          $ref: "#/components/schemas/TicketProvider"
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        base_url:
+          type: string
+          description: Where people open the tool, such as `https://firm.service-now.com`. An https address.
+        auth:
+          type: string
+          enum: [oauth, basic, token]
+          description: |
+            `oauth` client credentials (ServiceNow, Jira Cloud), `basic` an
+            account with a password or an API token, `token` a personal access
+            token (Jira Data Center).
+        username:
+          type: string
+          description: The client id with `oauth`, the account with `basic`; empty with `token`.
+        cloud_id:
+          type: string
+          description: Jira Cloud's id of the site, needed with `oauth`; empty otherwise.
+        secret_ref:
+          type: string
+          description: The Key Vault name of the client secret, password or token.
+        webhook_secret_ref:
+          type: string
+          description: The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks.
+        webhook_ips:
+          type: array
+          description: Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing.
+          items:
+            type: string
+        enabled:
+          type: boolean
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    TicketConnectionDraft:
+      type: object
+      required: [name, base_url, auth, secret_ref, enabled]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        base_url:
+          type: string
+          description: Where people open the tool, such as `https://firm.service-now.com`. An https address.
+        auth:
+          type: string
+          enum: [oauth, basic, token]
+          description: |
+            `oauth` client credentials (ServiceNow, Jira Cloud), `basic` an
+            account with a password or an API token, `token` a personal access
+            token (Jira Data Center).
+        username:
+          type: string
+          description: The client id with `oauth`, the account with `basic`; empty with `token`.
+        cloud_id:
+          type: string
+          description: Jira Cloud's id of the site, needed with `oauth`; empty otherwise.
+        secret_ref:
+          type: string
+          description: The Key Vault name of the client secret, password or token.
+        webhook_secret_ref:
+          type: string
+          description: The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks.
+        webhook_ips:
+          type: array
+          description: Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing.
+          items:
+            type: string
+        enabled:
+          type: boolean
+    ProblemReport:
+      type: object
+      description: A problem someone reported (spec §13.5).
+      required: [id, user, igloo_name, description, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user:
+          description: Who sent it.
+          allOf:
+            - $ref: "#/components/schemas/NamedRef"
+        igloo_id:
+          type: string
+          format: uuid
+          description: The igloo it is about, while that exists.
+        igloo_name:
+          type: string
+          description: Empty when it is not about an igloo.
+        description:
+          type: string
+          description: What the person wrote; empty in a draft.
+        diagnostics:
+          type: string
+          description: |
+            What Iglu gathered, as plain text, in a draft and in one report.
+            Missing in lists, and once it is past its retention.
+        status:
+          type: string
+          enum: [draft, open, closed]
+        created_at:
+          type: string
+          format: date-time
+          description: When it was sent, or a draft was made.
+        closed_at:
+          type: string
+          format: date-time
+        closed_by:
+          type: string
+          description: Who closed it; missing when its ticket did.
+        closed_note:
+          type: string
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
+    TicketKind:
+      type: string
+      description: A kind of request that can become tickets.
+      enum: [access_request, data_access_request, download_request, transfer, change_request, template_publish, barrier_crossing, problem_report]
+    TicketMapping:
+      type: object
+      description: What one kind of request becomes in a ticketing tool (spec §13.5).
+      required: [kind, create_ticket, connection, target, category, fields, approval_source, state_field, approved_states, rejected_states, closed_state, close_fields, version]
+      properties:
+        kind:
+          $ref: "#/components/schemas/TicketKind"
+        create_ticket:
+          type: boolean
+        connection:
+          type: string
+          description: The connection's id.
+        target:
+          type: string
+          description: The ServiceNow table, such as `sc_request`, or the key of the Jira project.
+        category:
+          type: string
+          description: The ServiceNow category, which may be empty, or the Jira issue type.
+        fields:
+          type: object
+          description: |
+            Each field of the tool with the template of its value, such as
+            `{request.type}: {request.summary}`. A value that is a JSON object
+            or list is sent as one.
+          additionalProperties:
+            type: string
+        approval_source:
+          type: string
+          enum: [iglu, ticket, either]
+          description: Where requests of this kind are decided. With `either` the first decision wins.
+        state_field:
+          type: string
+          description: The ServiceNow field that holds the decision, such as `approval`; empty for Jira, whose status does.
+        approved_states:
+          type: array
+          items:
+            type: string
+        rejected_states:
+          type: array
+          items:
+            type: string
+        closed_state:
+          type: string
+          description: What a ticket becomes once its request is over; empty leaves it to people. A problem report ends when its ticket is there.
+        close_fields:
+          type: object
+          description: What else is set then; `{outcome}`, `{decided_by}` and `{comment}` can be named too.
+          additionalProperties:
+            type: string
+        version:
+          type: integer
+          description: 0 for one nobody has written.
+        updated_at:
+          type: string
+          format: date-time
+    TicketMappingDraft:
+      type: object
+      required: [create_ticket, connection, target, fields, approval_source]
+      properties:
+        create_ticket:
+          type: boolean
+        connection:
+          type: string
+          description: The connection's id.
+        target:
+          type: string
+          description: The ServiceNow table, such as `sc_request`, or the key of the Jira project.
+        category:
+          type: string
+          description: The ServiceNow category, which may be empty, or the Jira issue type.
+        fields:
+          type: object
+          description: |
+            Each field of the tool with the template of its value, such as
+            `{request.type}: {request.summary}`. A value that is a JSON object
+            or list is sent as one.
+          additionalProperties:
+            type: string
+        approval_source:
+          type: string
+          enum: [iglu, ticket, either]
+          description: Where requests of this kind are decided. With `either` the first decision wins.
+        state_field:
+          type: string
+          description: The ServiceNow field that holds the decision, such as `approval`; empty for Jira, whose status does.
+        approved_states:
+          type: array
+          items:
+            type: string
+        rejected_states:
+          type: array
+          items:
+            type: string
+        closed_state:
+          type: string
+          description: What a ticket becomes once its request is over; empty leaves it to people. A problem report ends when its ticket is there.
+        close_fields:
+          type: object
+          description: What else is set then; `{outcome}`, `{decided_by}` and `{comment}` can be named too.
+          additionalProperties:
+            type: string
+    TicketPreview:
+      type: object
+      required: [connection, provider, target, category, fields]
+      properties:
+        connection:
+          type: string
+          description: The connection's name.
+        provider:
+          $ref: "#/components/schemas/TicketProvider"
+        target:
+          type: string
+        category:
+          type: string
+        fields:
+          type: object
+          description: The fields as the tool would get them.
+          additionalProperties: true
+    TicketProvider:
+      type: string
+      enum: [servicenow, jira_cloud, jira_dc]
     TutorialSummary:
       type: object
       required: [id, version, title, audience, duration_min, prerequisites, practice, steps, quizzes]
@@ -22514,6 +23722,8 @@ components:
       additionalProperties: false
       required: [id, igloo_id, igloo_name, from, to, by, message, status, created_at, expires_at, may_withdraw]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         id: {type: string, format: uuid}
         igloo_id: {type: string, format: uuid}
         igloo_name: {type: string}
@@ -23485,6 +24695,8 @@ components:
       description: The making of one version of a team template (spec §12.16).
       required: [id, template, name, description, note, next_version, status, status_at, created_at, author, igloo, keep_work, based_on, groups, may_decide, may_withdraw]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         id:
           type: string
           format: uuid
@@ -25332,7 +26544,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, anomaly_rules, naming_rules, branch_protection_profiles, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials, projects, status_components, barriers, overrides, usage_rates]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, anomaly_rules, naming_rules, branch_protection_profiles, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials, projects, status_components, barriers, overrides, usage_rates, ticket_integrations, ticket_mappings]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.
@@ -25794,6 +27006,14 @@ components:
           description: |
             Whether you may edit or revoke it. A helper limited to some groups
             may not when it also gives a role or a group outside theirs.
+        invite_message:
+          type: string
+          description: |
+            What to send the person: where Iglu is, how to sign in, and the
+            welcome note. Only when reading one open invitation.
+        takes_ticket:
+          type: boolean
+          description: Whether a ticketing tool is connected, to put the message on a ticket. Only when reading one open invitation.
         last_lookup_at:
           type: string
           format: date-time
@@ -26621,6 +27841,8 @@ components:
       type: object
       required: [id, field, value, justification, days, status, note, created_at, decided_by]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         id:
           type: string
           format: uuid
@@ -26656,6 +27878,8 @@ components:
       type: object
       required: [id, user_id, user, field, value, justification, days, created_at, escalated]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         id:
           type: string
           format: uuid
@@ -26995,6 +28219,8 @@ components:
       required: [id, kind, target_id, operation, method, path, reason, status, mode, stale, stale_reason, created_at, expires_at,
                  decision_comment, can_decide, can_withdraw, needs_review, can_review, review_comment]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         id:
           type: string
           format: uuid
@@ -27023,6 +28249,9 @@ components:
           description: The object with the change. Missing when the change deletes it.
         reason:
           type: string
+        ticket_ref:
+          type: string
+          description: The ServiceNow change an emergency was made under, if a number was asked for.
         status:
           $ref: "#/components/schemas/ChangeRequestStatus"
         mode:
@@ -28635,6 +29864,8 @@ components:
       type: object
       required: [id, requester, source, source_name, mode, auth_mode, subpaths, justification, days, igloos, approval, rule, status, note, created_at]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         id: {type: string, format: uuid}
         requester: {$ref: "#/components/schemas/PersonRef"}
         source: {type: string}
@@ -28832,6 +30063,8 @@ components:
       required: [id, kind, igloo_id, igloo_name, requester_id, requester_name, justification, status, files, file_count, total_bytes, findings, approvals_needed,
         auto_approved, created_at, expires_at]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         kind:
           type: string
           enum: [files, duplicate, work]
@@ -29733,6 +30966,8 @@ components:
       description: A time-boxed crossing of an information barrier between two people, or by one to a resource of the other's (spec §5.9).
       required: [id, barrier, user, counterpart, reason, status, days, created_at, note]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         id:
           type: string
           format: uuid
@@ -30263,6 +31498,34 @@ components:
           description: >-
             Whether an assignment can limit it to part of the organisation. If
             not, it counts only in a global assignment.
+    MockTicket:
+      type: object
+      description: A ticket in the simulated ServiceNow or Jira (spec §30).
+      required: [provider, target, number, state, fields, comments, files]
+      properties:
+        provider:
+          $ref: "#/components/schemas/TicketProvider"
+        target:
+          type: string
+          description: The table, or the project's key.
+        number:
+          type: string
+        state:
+          type: string
+        fields:
+          type: object
+          description: What Iglu filled in, as text.
+          additionalProperties:
+            type: string
+        comments:
+          type: array
+          items:
+            type: string
+        files:
+          type: array
+          description: The names of what is attached.
+          items:
+            type: string
     MockPerson:
       type: object
       required: [code, name, login, note]

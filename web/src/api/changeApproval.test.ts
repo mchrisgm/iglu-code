@@ -31,7 +31,23 @@ describe('change approval in the API client', () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer(422, { error: 'reason_required', message: 'A reason', details: { emergency } })))
       await sendJSON('POST', '/x', {}).catch(() => {})
     }
-    expect(ask.mock.calls).toEqual([[true], [false]])
+    expect(ask.mock.calls).toEqual([[{ emergency: true, changeNumber: false }], [{ emergency: false, changeNumber: false }]])
+    undo()
+  })
+
+  it('asks again when ServiceNow does not know the change number of an emergency', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(answer(422, { error: 'reason_required', message: 'A reason', details: { emergency: true, change_number: true } }))
+      .mockResolvedValueOnce(answer(422, { error: 'change_number', message: 'ServiceNow has no change CHG1.' }))
+      .mockResolvedValueOnce(answer(200, { id: 'p1' }))
+    vi.stubGlobal('fetch', fetch)
+    const first = { reason: 'Outage', emergency: true, changeNumber: 'CHG1' }
+    const ask = vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce({ ...first, changeNumber: 'CHG0030001' })
+    const undo = handleChangeApproval(ask, () => {})
+    await expect(sendJSON('POST', '/x', {})).resolves.toEqual({ id: 'p1' })
+    expect(ask.mock.calls).toEqual([[{ emergency: true, changeNumber: true }], [{ emergency: true, changeNumber: true, refused: { why: 'ServiceNow has no change CHG1.', given: first } }]])
+    expect(fetch.mock.calls.map((c) => (c[1].headers as Record<string, string>)['Iglu-Change-Ticket'])).toEqual([undefined, 'CHG1', 'CHG0030001'])
     undo()
   })
 

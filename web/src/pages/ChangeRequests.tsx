@@ -5,6 +5,7 @@ import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextFiel
 import { changeTitle, counted, diffOf, queueFrom, queuesFor, reach, shown, type ChangeImpact, type ChangeRequest, type Queue } from './changeView'
 import './shell.css'
 import { StepUp } from './StepUp'
+import { Ticket } from './Ticket'
 import { useLoad } from './useLoad'
 import { dateFormat } from '../time'
 
@@ -218,6 +219,7 @@ function ChangeRequestView({ cr, done, onChanged }: { cr: ChangeRequest; done?: 
     )
   }
   const rows = diffOf(cr.before, cr.after)
+  const decides = cr.can_decide && !cr.ticket?.decides
   const action = acting && actions[acting]
   return (
     <main className="page">
@@ -226,8 +228,8 @@ function ChangeRequestView({ cr, done, onChanged }: { cr: ChangeRequest; done?: 
         <h1>{changeTitle(cr)}</h1>
         <div className="settings__actions" data-tour="change-actions">
           {cr.can_withdraw && <Button onClick={() => open('withdraw')}>Withdraw</Button>}
-          {cr.can_decide && <Button onClick={() => open('reject')}>Reject</Button>}
-          {cr.can_decide && (
+          {decides && <Button onClick={() => open('reject')}>Reject</Button>}
+          {decides && (
             <Button variant="primary" onClick={() => open('approve')} data-tour="change-approve">
               Approve
             </Button>
@@ -255,6 +257,20 @@ function ChangeRequestView({ cr, done, onChanged }: { cr: ChangeRequest; done?: 
         <dd>{at(cr.created_at)}</dd>
         <dt>Reason</dt>
         <dd>{cr.reason || 'No reason given.'}</dd>
+        {cr.ticket_ref && (
+          <>
+            <dt>ServiceNow change</dt>
+            <dd>{cr.ticket_ref}</dd>
+          </>
+        )}
+        {cr.ticket && (
+          <>
+            <dt>Ticket</dt>
+            <dd>
+              <Ticket ticket={cr.ticket} />
+            </dd>
+          </>
+        )}
         {cr.status === 'pending' && (
           <>
             <dt>Expires</dt>

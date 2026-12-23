@@ -1,6 +1,7 @@
 package igloos
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -523,8 +524,28 @@ func (s *Service) DecidePublishing(ctx context.Context, id string, approve bool,
 	if err != nil {
 		return x, err
 	}
+	return s.decidePublishing(ctx, x, x.AnswerFor(by.Actor.UserID, manager), approve, reason, by)
+}
+
+// DecidePublishingByTicket records the decision a ticket holds (spec §13.5),
+// for every group that has not answered: the ticketing tool chooses who makes
+// it.
+func (s *Service) DecidePublishingByTicket(ctx context.Context, id string, approve bool, reason string, by audit.Event) (Publishing, error) {
+	x, err := s.Publishing(ctx, id)
+	if err != nil {
+		return x, err
+	}
+	var open []pgtype.UUID
+	for _, g := range x.Groups {
+		if g.Decision == "" {
+			open = append(open, g.GroupID)
+		}
+	}
+	return s.decidePublishing(ctx, x, open, approve, reason, by)
+}
+
+func (s *Service) decidePublishing(ctx context.Context, x Publishing, mine []pgtype.UUID, approve bool, reason string, by audit.Event) (Publishing, error) {
 	reason = strings.TrimSpace(reason)
-	mine := x.AnswerFor(by.Actor.UserID, manager)
 	switch {
 	case x.Status != "waiting":
 		return x, &Refusal{"decided", "This is not waiting for an answer any more."}
@@ -535,7 +556,7 @@ func (s *Service) DecidePublishing(ctx context.Context, id string, approve bool,
 	case utf8.RuneCountInString(reason) > 500:
 		return x, &Refusal{"too_long", "Keep the reason under 500 characters."}
 	}
-	if s.Barriers != nil {
+	if s.Barriers != nil && by.Actor.UserID != "" {
 		stop, err := s.Barriers.Check(ctx, by.Actor.UserID, x.RequestedBy.String())
 		if err != nil {
 			return x, err
@@ -590,7 +611,7 @@ func (s *Service) DecidePublishing(ctx context.Context, id string, approve bool,
 	if err != nil {
 		return x, err
 	}
-	if x, err = s.Publishing(ctx, id); err != nil {
+	if x, err = s.Publishing(ctx, x.ID.String()); err != nil {
 		return x, err
 	}
 	s.wakePublishes() // what did not become a template goes from the cluster
@@ -756,7 +777,7 @@ func (s *Service) tellOutcome(ctx context.Context, x Publishing) {
 		reason := ""
 		for _, g := range x.Groups {
 			if g.Decision == "denied" {
-				reason = g.DecidedByName + " denied it for " + g.Name + ": " + g.Reason
+				reason = cmp.Or(g.DecidedByName, "Someone in the ticket") + " denied it for " + g.Name + ": " + g.Reason
 			}
 		}
 		s.tellPublish(ctx, x, []string{x.RequestedBy.String()}, notify.TeamTemplateDecided, "warning", x.Name+" was not approved", reason)
@@ -800,7 +821,11 @@ func (s *Service) tellPublish(ctx context.Context, x Publishing, users []string,
 	if s.Notices == nil || len(users) == 0 {
 		return
 	}
-	if _, err := s.Notices.Send(ctx, users, notify.Notice{Kind: kind, Severity: severity, Title: title, Body: body, Link: "/team-templates?publish=" + x.ID.String()}); err != nil {
+	n := notify.Notice{Kind: kind, Severity: severity, Title: title, Body: body, Link: "/team-templates?publish=" + x.ID.String()}
+	if kind == notify.TeamTemplateApproval {
+		n.Asks = "template_publish"
+	}
+	if _, err := s.Notices.Send(ctx, users, n); err != nil {
 		slog.ErrorContext(ctx, "a notice about a team template was not sent", "event", "team_template.notice_failed", "publish_id", x.ID.String(), "error", err.Error())
 	}
 }

@@ -1,5 +1,5 @@
 import { FirstDayPreview } from './FirstDay'
-import { Fragment, useState } from 'react'
+import { Fragment, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Group, type Me, type PendingUser, type Role } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
@@ -7,7 +7,7 @@ import { scopeText } from './assignmentView'
 import { ScopeGroups } from './GiveRole'
 import { ExportLinks } from './History'
 import { ImportInvitations } from './PendingImport'
-import { dayText, directoryBadge, flaggedText, inviteBodyOf, personaText, inviteDraftOf, inviteMessage, statusText, type InviteDraft } from './pendingView'
+import { dayText, directoryBadge, flaggedText, inviteBodyOf, personaText, inviteDraftOf, statusText, type InviteDraft } from './pendingView'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
@@ -186,7 +186,7 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
       onSaved()
     }, failed)
   }
-  const message = invite ? inviteMessage(invite, window.location.origin) : ''
+  const message = invite?.invite_message ?? ''
   const copy = () => {
     navigator.clipboard.writeText(message).then(
       () => setNotice('Invite message copied.'),
@@ -395,8 +395,9 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
               <>
                 <section aria-labelledby="message-heading">
                   <h2 id="message-heading">Invite message</h2>
-                  <p className="page__hint">Iglu sends no email. Paste this into your own message or the onboarding ticket.</p>
+                  <p className="page__hint">Iglu sends no email. {invite.takes_ticket && invite.can_change ? 'Paste this into your own message, or add it to the onboarding ticket below.' : 'Paste this into your own message or the onboarding ticket.'}</p>
                   <textarea className="field__input field__input--area" readOnly rows={7} value={message} aria-labelledby="message-heading" />
+                  {invite.takes_ticket && invite.can_change && <AddToTicket invite={invite.id} />}
                 </section>
                 <div className="page__actions">
                   <Button loading={busy} onClick={() => act('lookup')} data-tour="pending-lookup">
@@ -430,5 +431,48 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
       )}
       <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
     </main>
+  )
+}
+
+/** Adds the invite message to a ticket the onboarding already has (spec §4.2, §13.5). */
+function AddToTicket({ invite }: { invite: string }) {
+  const [number, setNumber] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const [added, setAdded] = useState<{ number: string; url: string; connection_name: string }>()
+  const add = (e: FormEvent) => {
+    e.preventDefault()
+    setAdded(undefined)
+    if (!number.trim()) return setProblem('Enter the ticket’s number.')
+    setBusy(true)
+    setProblem('')
+    sendJSON<{ number: string; url: string; connection_name: string }>('POST', `${path}/${invite}/ticket`, { number: number.trim() })
+      .then(
+        (to) => {
+          setAdded(to)
+          setNumber('')
+        },
+        (err: unknown) => setProblem((err instanceof ApiError && err.detail) || 'Unable to add the message. Check your connection and try again.'),
+      )
+      .finally(() => setBusy(false))
+  }
+  return (
+    <form className="page__form" onSubmit={add} noValidate data-tour="pending-ticket">
+      <TextField label="Onboarding ticket" help="The number of a ticket you already have, such as RITM0010009 or HR-12. The message becomes a comment on it." value={number} error={problem || undefined} maxLength={120} autoComplete="off" onChange={(e) => setNumber(e.target.value)} />
+      <div>
+        <Button type="submit" loading={busy}>
+          Add to ticket
+        </Button>
+      </div>
+      {added && (
+        <p className="notice" role="status">
+          Added to{' '}
+          <a href={added.url} target="_blank" rel="noreferrer">
+            {added.number}
+          </a>{' '}
+          in {added.connection_name}.
+        </p>
+      )}
+    </form>
   )
 }

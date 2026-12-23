@@ -327,12 +327,15 @@ func TestEveryAdminChangeIsGovernedOrExplained(t *testing.T) {
 	}
 }
 
-func emergency(s *Server, method, target, body, reason string, who *http.Cookie) *httptest.ResponseRecorder {
+func emergency(s *Server, method, target, body, reason string, who *http.Cookie, ticket ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
 	req.Host = "iglu.firm.example"
 	req.Header.Set("Origin", origin)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Iglu-Change-Emergency", "true")
+	for _, number := range ticket {
+		req.Header.Set("Iglu-Change-Ticket", number)
+	}
 	if reason != "" {
 		req.Header.Set("Iglu-Change-Reason", url.PathEscape(reason))
 	}

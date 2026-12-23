@@ -146,5 +146,5 @@ func (s *Server) approvals(ctx context.Context, session identity.Session) ([]App
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Approval) int { return cmp.Compare(a.CreatedAt.Unix(), b.CreatedAt.Unix()) })
-	return out, nil
+	return s.decidedHere(ctx, out)
 }

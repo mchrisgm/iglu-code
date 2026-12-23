@@ -77,6 +77,10 @@ type Decider struct {
 	// Across, if set, says whether an information barrier stands between
 	// them and the requester (spec §5.9): such a request is never theirs.
 	Across func(ctx context.Context, requesterID string) (bool, error)
+	// Ticket says that it was decided in a ticketing tool, which chooses who
+	// may (spec §13.5), so nothing above but UserID counts. UserID is "" for
+	// someone Iglu does not know.
+	Ticket bool
 }
 
 // Problem is a refusal the caller can show: a code for programs, a sentence
@@ -279,7 +283,7 @@ func (s *Service) Decide(ctx context.Context, id string, d Decider, approve bool
 	if request.Scan(id) != nil {
 		return Request{}, errNotFound
 	}
-	if err := decider.Scan(d.UserID); err != nil {
+	if err := decider.Scan(d.UserID); err != nil && !d.Ticket {
 		return Request{}, fmt.Errorf("accessrequests: decider id: %w", err)
 	}
 	note = strings.TrimSpace(note)
@@ -335,6 +339,8 @@ func (s *Service) mayDecide(ctx context.Context, q *store.Queries, tx pgx.Tx, re
 		return errDecided
 	case requester.String() == d.UserID:
 		return errOwn // separation of duties (spec §33)
+	case d.Ticket:
+		return nil
 	}
 	open, err := s.pending(ctx, q, d, request)
 	if err != nil {

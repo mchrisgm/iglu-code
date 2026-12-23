@@ -318,7 +318,7 @@ func (s *Service) tellApprovers(ctx context.Context, req Request, approvers []pg
 	case req.SiteID != "":
 		title = req.RequesterName + " asks to publish the site " + req.SiteName
 	}
-	if _, err := s.Notify.Send(ctx, to, notify.Notice{Kind: notify.DownloadPending, Title: title, Body: body, Link: "/approvals/downloads/" + req.ID}); err != nil {
+	if _, err := s.Notify.Send(ctx, to, notify.Notice{Kind: notify.DownloadPending, Asks: "download_request", Title: title, Body: body, Link: "/approvals/downloads/" + req.ID}); err != nil {
 		slog.WarnContext(ctx, "approvers were not told of a download request", "event", "downloads.notify_failed", "error", err.Error())
 	}
 }

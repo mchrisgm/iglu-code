@@ -59,6 +59,8 @@ var versionedKinds = map[string]versionedKind{
 	"role":                      {path: under("/api/admin/roles/"), method: http.MethodPatch, body: rollbackAs[ChangeRoleJSONRequestBody]("parents")},
 	"group":                     {path: under("/api/admin/groups/"), method: http.MethodPatch, body: rollbackAs[ChangeGroupJSONRequestBody]("parents", "owners")},
 	"override":                  {path: under("/api/admin/overrides/"), method: http.MethodPut, body: rollbackAs[PutOverrideJSONRequestBody]()},
+	"ticket_integration":        {path: under("/api/admin/integrations/ticketing/"), method: http.MethodPatch, body: rollbackAs[ChangeTicketConnectionJSONRequestBody]()},
+	"ticket_mapping":            {path: under("/api/admin/integrations/ticketing/mappings/"), method: http.MethodPut, body: rollbackAs[PutTicketMappingJSONRequestBody]()},
 	"secret":                    {path: under("/api/admin/secrets/"), method: http.MethodPut, body: rollbackAs[ChangeCatalogSecretJSONRequestBody]()},
 	"data_source":               {path: under("/api/admin/data-sources/"), method: http.MethodPut, body: rollbackAs[ChangeDataSourceJSONRequestBody]()},
 	"tutorial":                  {path: under("/api/admin/tutorials/"), method: http.MethodPut, body: tutorialRollback},

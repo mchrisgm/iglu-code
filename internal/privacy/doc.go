@@ -65,8 +65,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 	}
 	b.WriteString(`
 Session recordings have their setting now; their store comes with session recording
-(P2), and the links from downloads to tickets with ticketing (P2). Until then the purge
-report lists them as ` + "`not stored yet`" + `.
+(P2). Until then the purge report lists them as ` + "`not stored yet`" + `.
 
 ## DPIA template
 

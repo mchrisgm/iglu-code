@@ -74,7 +74,8 @@ type EditorLinks struct {
 	// Downloads opens the Downloads panel (§16.2); empty when files may not
 	// leave the igloo.
 	Downloads string `json:"downloads,omitempty"`
-	// Report a problem (§13.5) joins when that feature lands.
+	// Report opens Report a problem about this igloo (§13.5).
+	Report string `json:"report"`
 }
 
 // EditorSource is an attached data source: metadata and snippets only.

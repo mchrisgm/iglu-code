@@ -8,8 +8,10 @@ import { contextLines, modeText } from './iglooDataView'
 import { stepUp } from './roleDraft'
 import { showValue } from './settingsView'
 import { StepUp } from './StepUp'
+import { Ticket } from './Ticket'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
+import { MyProblems } from './Problems'
 import { dateFormat } from '../time'
 
 const dateTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' })
@@ -90,6 +92,7 @@ export function Decide() {
           <MyDataRequests requests={load.data[2].mine} onWithdrawn={load.retry} />
         </>
       )}
+      <MyProblems />
     </main>
   )
 }
@@ -137,15 +140,18 @@ function DataQueue({ requests, deciding, restored, onDecide, onDone }: Omit<Queu
                   {r.rule && `, under ${r.rule.policy}`}
                 </span>
               </div>
+              <Ticket ticket={r.ticket} />
             </div>
-            <div className="settings__actions">
-              <Button aria-label={`Approve ${r.requester.name}’s request for ${r.source_name}`} onClick={() => onDecide({ id: r.id, approve: true, note: '' })}>
-                Approve
-              </Button>
-              <Button aria-label={`Deny ${r.requester.name}’s request for ${r.source_name}`} onClick={() => onDecide({ id: r.id, approve: false, note: '' })}>
-                Deny
-              </Button>
-            </div>
+            {!r.ticket?.decides && (
+              <div className="settings__actions">
+                <Button aria-label={`Approve ${r.requester.name}’s request for ${r.source_name}`} onClick={() => onDecide({ id: r.id, approve: true, note: '' })}>
+                  Approve
+                </Button>
+                <Button aria-label={`Deny ${r.requester.name}’s request for ${r.source_name}`} onClick={() => onDecide({ id: r.id, approve: false, note: '' })}>
+                  Deny
+                </Button>
+              </div>
+            )}
           </li>
         ))}
       </ul>
@@ -201,6 +207,7 @@ function MyDataRequests({ requests, onWithdrawn }: { requests: DataRequest[]; on
                   Asked <Time at={r.created_at}>{dateTime.format(new Date(r.created_at))}</Time>
                 </span>
               </div>
+              <Ticket ticket={r.ticket} />
             </div>
             {r.status === 'pending' && (
               <div className="settings__actions">
@@ -252,15 +259,18 @@ function Queue({ requests, defs, deciding, restored, onDecide, onDone }: QueuePr
                     Asked <Time at={r.created_at}>{dateTime.format(new Date(r.created_at))}</Time>
                   </span>
                 </div>
+                <Ticket ticket={r.ticket} />
               </div>
-              <div className="settings__actions">
-                <Button aria-label={`Approve ${r.user}’s request for ${label}`} onClick={() => onDecide({ id: r.id, approve: true, note: '' })}>
-                  Approve
-                </Button>
-                <Button aria-label={`Deny ${r.user}’s request for ${label}`} onClick={() => onDecide({ id: r.id, approve: false, note: '' })}>
-                  Deny
-                </Button>
-              </div>
+              {!r.ticket?.decides && (
+                <div className="settings__actions">
+                  <Button aria-label={`Approve ${r.user}’s request for ${label}`} onClick={() => onDecide({ id: r.id, approve: true, note: '' })}>
+                    Approve
+                  </Button>
+                  <Button aria-label={`Deny ${r.user}’s request for ${label}`} onClick={() => onDecide({ id: r.id, approve: false, note: '' })}>
+                    Deny
+                  </Button>
+                </div>
+              )}
             </li>
           )
         })}

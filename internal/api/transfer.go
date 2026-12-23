@@ -20,6 +20,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/source"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 // transferring is what a session may do about giving an igloo away (spec
@@ -70,8 +71,10 @@ func (s *Server) transferStop(ctx context.Context, session identity.Session, ig 
 		other = owner
 	}
 	on := barriers.Resource{Kind: barriers.Igloo, ID: ig.ID.String()}
-	if stop, err := s.barrierStop(ctx, session, other, barriers.Transfer, on); err != nil || stop != nil {
-		return stop, err
+	if session.UserID != "" { // else the ticketing tool decided, and names someone Iglu does not know
+		if stop, err := s.barrierStop(ctx, session, other, barriers.Transfer, on); err != nil || stop != nil {
+			return stop, err
+		}
 	}
 	stop, err := s.barriers.Check(ctx, owner, to, on)
 	if err != nil || stop == nil {
@@ -206,14 +209,15 @@ func (s *Server) settingsFor(ctx context.Context, user string, ents map[string]e
 
 // leftBehind notes what of an igloo does not go to its new owner, and returns
 // the slugs of its data sources. Someone other than its owner reads those
-// they can find in the catalogue, and how many more there are.
+// they can find in the catalogue, and how many more there are. Someone Iglu
+// does not know, who decided in a ticket, finds none.
 func (s *Server) leftBehind(ctx context.Context, session identity.Session, ig igloos.Igloo, c *TransferCheck) ([]string, error) {
 	attached, err := s.dataAccess.Attachments(ctx, ig.ID.String())
 	if err != nil {
 		return nil, err
 	}
 	all, mine, found := []string{}, ig.OwnerID.String() == session.UserID, map[string]bool{}
-	if len(attached) > 0 && !mine {
+	if len(attached) > 0 && !mine && session.UserID != "" {
 		v, err := s.dataCheck.View(ctx, session.UserID)
 		if err != nil {
 			return nil, err
@@ -515,7 +519,10 @@ func (s *Server) ListTransfers(ctx context.Context, _ ListTransfersRequestObject
 	for _, o := range all {
 		out.Offers = append(out.Offers, transferOffer(o, session, false))
 	}
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	return out, withTickets(ctx, s, ticketing.Transfer, out.Offers, func(r *TransferOffer) (openapi_types.UUID, **RequestTicket) { return r.Id, &r.Ticket })
 }
 
 // offerFor is an offer the session may see, with its igloo, or a refusal.
@@ -592,11 +599,23 @@ func (s *Server) AcceptTransfer(ctx context.Context, request AcceptTransferReque
 	} else if no != nil {
 		return *no, nil
 	}
-	r, c, err := s.checkTransfer(ctx, session, ig, session.UserID)
+	if no, err := s.inTicket(ctx, ticketing.Transfer, request.Id.String()); no != nil || err != nil {
+		return no, err
+	}
+	if no, err := s.handOver(ctx, session, o, ig); no != nil || err != nil {
+		return no, err
+	}
+	o, err = s.igloos.Offer(ctx, request.Id.String())
+	return AcceptTransfer202JSONResponse(transferOffer(o, session, false)), err
+}
+
+// handOver gives an offered igloo to whom it is offered.
+func (s *Server) handOver(ctx context.Context, session identity.Session, o igloos.Offer, ig igloos.Igloo) (*refused, error) {
+	r, c, err := s.checkTransfer(ctx, session, ig, o.TransferOffer.ToUserID.String())
 	if err != nil {
 		return nil, err
 	} else if !c.Ok {
-		return *notTaken(c), nil
+		return notTaken(c), nil
 	}
 	by := s.adminEvent(ctx)
 	_, err = s.igloos.AcceptOffer(ctx, o, r, func(ctx context.Context) error {
@@ -606,12 +625,9 @@ func (s *Server) AcceptTransfer(ctx context.Context, request AcceptTransferReque
 		return s.jobs.CancelAll(ctx, by.Actor, ig.ID, "Cancelled because the igloo goes to someone else.")
 	}, by)
 	if no, ok := transferRefusal(err); ok {
-		return no, nil
+		return &no, nil
 	}
-	if err == nil {
-		o, err = s.igloos.Offer(ctx, request.Id.String())
-	}
-	return AcceptTransfer202JSONResponse(transferOffer(o, session, false)), err
+	return nil, err
 }
 
 // DeclineTransfer turns an offer down.

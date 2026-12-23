@@ -37,6 +37,9 @@ invitation keeps the dates already set. Each ticked role has a scope (the whole
 organisation, some groups or some cost centres), shown on the invitation and kept when
 it is edited.
 
+When a [ticketing tool](ticketing.md) is connected, **Add to ticket** on the
+person's page puts the same message as a comment on a ticket you already have, by its number.
+
 ## Importing a CSV file
 
 **Import CSV** on the Invitations page (`POST /api/admin/pending-users/import`) takes a

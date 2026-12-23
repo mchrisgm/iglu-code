@@ -4,6 +4,8 @@ import { getJSON, sendJSON } from '../api/client'
 import { Button, Card, Dialog, ErrorState, Icon, Skeleton, StatusBadge } from '../components'
 import { checklistShown, doneText, firstSection, helpAsked, paragraphs, stepText, stepTutorial, welcomeDue, type Help, type Onboarding } from './onboardingView'
 import { helpEvent } from './Palette'
+import { reportEvent } from './problemView'
+import { ReportProblem } from './ReportProblem'
 import { InlineText, useTutorialPlayer, Markdown } from './TutorialPlayer'
 import { emitTutorialEvent } from './tutorialBus'
 import { useLoad } from './useLoad'
@@ -317,6 +319,7 @@ export function Recommended({ path, limit }: { path: Onboarding['path']; limit: 
  */
 export function HelpButton({ pathname, onWelcome }: { pathname: string; onWelcome: () => void }) {
   const [open, setOpen] = useState(false)
+  const [reporting, setReporting] = useState(false)
   const [section, setSection] = useState<string>()
   const [params, setParams] = useSearchParams()
   useEffect(() => {
@@ -335,8 +338,13 @@ export function HelpButton({ pathname, onWelcome }: { pathname: string; onWelcom
       setSection((e as CustomEvent<string>).detail)
       setOpen(true)
     }
+    const report = () => setReporting(true)
     window.addEventListener(helpEvent, asked)
-    return () => window.removeEventListener(helpEvent, asked)
+    window.addEventListener(reportEvent, report)
+    return () => {
+      window.removeEventListener(helpEvent, asked)
+      window.removeEventListener(reportEvent, report)
+    }
   }, [])
   useEffect(() => {
     // "?" opens help from anywhere but a field being typed in (the guide's keyboard shortcuts).
@@ -363,12 +371,24 @@ export function HelpButton({ pathname, onWelcome }: { pathname: string; onWelcom
         }}
         data-tour="help-button"
       />
-      {open && <HelpPanel pathname={pathname} section={section} onClose={() => setOpen(false)} onWelcome={onWelcome} />}
+      {open && (
+        <HelpPanel
+          pathname={pathname}
+          section={section}
+          onClose={() => setOpen(false)}
+          onWelcome={onWelcome}
+          onReport={() => {
+            setOpen(false)
+            setReporting(true)
+          }}
+        />
+      )}
+      {reporting && <ReportProblem igloo={pathname.match(/^\/igloos\/([^/]+)$/)?.[1]} onClose={() => setReporting(false)} />}
     </>
   )
 }
 
-function HelpPanel({ pathname, section, onClose, onWelcome }: { pathname: string; section?: string; onClose: () => void; onWelcome: () => void }) {
+function HelpPanel({ pathname, section, onClose, onWelcome, onReport }: { pathname: string; section?: string; onClose: () => void; onWelcome: () => void; onReport: () => void }) {
   const help = useLoad(() => getJSON<Help>(`/api/help?route=${encodeURIComponent(pathname)}`))
   const first = help.status === 'ready' ? (help.data.sections.find((s) => s.id === section) ?? firstSection(help.data)) : undefined
   return (
@@ -409,6 +429,11 @@ function HelpPanel({ pathname, section, onClose, onWelcome }: { pathname: string
                   <Link to="/learn" onClick={onClose} data-tour="help-learn">
                     Tutorials in Learn
                   </Link>
+                </li>
+                <li>
+                  <button type="button" className="link-button" onClick={onReport} data-tour="help-report">
+                    Report a problem
+                  </button>
                 </li>
                 {help.data.support_url && (
                   <li>

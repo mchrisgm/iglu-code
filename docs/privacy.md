@@ -96,6 +96,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `policies` | values of settings listed below can name people | Policies | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `privacy_erasures` | user ids, certificate | Erasure requests and certificates | Privacy officers | Kept as the record of erasure |
 | `privacy_exports` | user ids of the person and of who asked | Personal data exports waiting to be downloaded | Privacy officers, the person | 24 hours, or until downloaded |
+| `problem_reports` | user id, what they wrote, the igloo's name and diagnostics (its settings, events, log lines and refused connections, the browser), who closed it and their note | Report a problem | The person, Iglu | A draft 1 day; the diagnostics `privacy.retention_platform_logs_days`; the rest `privacy.retention_downloads_days` once closed |
 | `project_members` | user ids | Project collaborators | Project owners | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `project_repos` | a user id: who made or changed it (who added it) | Repositories linked to projects | Project owners | Until the object is deleted; the id stays a bare id once the person is gone |
 | `project_setups` | linked to a project, so its owner | New-project setup steps | Iglu | Kept with the project |
@@ -135,6 +136,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `template_publish_groups` | user id of who answered, their reason | The group owners' answers | Group owners | With the request |
 | `template_publishes` | user id, the igloo's name, their note, counts of what was cleaned | Team templates being made from an igloo | The person | 90 days if it was not published; else Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `templates` | for a team template: who published it, the groups they were in, their note | What igloos are made from | Admins, the person | The row stays for the igloos made from it; erasing the person empties their name |
+| `ticket_links` | the approver's user id, or their name in the ticketing tool; linked to a request, so its requester | The tickets of requests in ServiceNow or Jira | Iglu, the ticketing tool | `privacy.retention_downloads_days` once closed, or until the request is gone |
 | `training_due` | user id, tutorials due and when | Required training | Policies | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `transfer_offers` | user ids of the owner, the recipient and who offered it, message | Offers to hand an igloo to someone else | The person, admins | 30 days after the answer |
 | `tunnels` | user id, igloo id, port, bytes | Connections into igloos from the person's computer: the iglu command's tunnels and SSH | The iglu command and the person's SSH client | `privacy.retention_usage_months` |
@@ -151,7 +153,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `workspace_sessions` | user id, IP address, browser | Open workspace sessions | The person's browser | 8 hours |
 | `workspace_tickets` | user id | Workspace sign-in tickets | Iglu | Minutes; expired rows are dropped |
 
-Tables with no personal data: `ai_providers`, `anomaly_rules`, `barrier_sides`, `budget_events`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `gpus`, `group_parents`, `group_policies`, `group_quota_samples`, `group_spend`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `branch_protection_profiles`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `storage_checks`, `team_template_groups`, `tutorial_images`, `upgrade_checks`, `upgrades`.
+Tables with no personal data: `ai_providers`, `anomaly_rules`, `barrier_sides`, `budget_events`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `gpus`, `group_parents`, `group_policies`, `group_quota_samples`, `group_spend`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `branch_protection_profiles`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `storage_checks`, `team_template_groups`, `ticket_integrations`, `ticket_mappings`, `tutorial_images`, `upgrade_checks`, `upgrades`.
 
 ## Settings whose values can name people
 
@@ -190,8 +192,7 @@ The last two columns are for the firm's own regulatory references and its confir
 | suspended_users | `privacy.pseudonymise_delay_days` | 30 days | | |
 
 Session recordings have their setting now; their store comes with session recording
-(P2), and the links from downloads to tickets with ticketing (P2). Until then the purge
-report lists them as `not stored yet`.
+(P2). Until then the purge report lists them as `not stored yet`.
 
 ## DPIA template
 

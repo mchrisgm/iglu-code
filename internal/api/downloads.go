@@ -24,6 +24,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 var (
@@ -181,7 +182,7 @@ func (s *Server) ListMyDownloads(ctx context.Context, _ ListMyDownloadsRequestOb
 	for _, r := range all {
 		out.Requests = append(out.Requests, downloadRow(r))
 	}
-	return out, nil
+	return out, withTickets(ctx, s, ticketing.DownloadRequest, out.Requests, downloadTicket)
 }
 
 // ListDownloadApprovals lists the requests the caller may decide.
@@ -207,7 +208,7 @@ func (s *Server) ListDownloadApprovals(ctx context.Context, _ ListDownloadApprov
 		row.DecidedByMe = &a.DecidedByMe
 		out.Requests = append(out.Requests, row)
 	}
-	return out, nil
+	return out, withTickets(ctx, s, ticketing.DownloadRequest, out.Requests, downloadTicket)
 }
 
 // GetDownloadRequest returns one request to its requester or an approver.
@@ -240,7 +241,8 @@ func (s *Server) GetDownloadRequest(ctx context.Context, request GetDownloadRequ
 			return nil, err
 		}
 	}
-	return GetDownloadRequest200JSONResponse(row), nil
+	row, err = withTicket(ctx, s, ticketing.DownloadRequest, row, downloadTicket)
+	return GetDownloadRequest200JSONResponse(row), err
 }
 
 // withDecisions is a request with its approvers' decisions.
@@ -271,6 +273,9 @@ func (s *Server) DecideDownloadRequest(ctx context.Context, request DecideDownlo
 	if err != nil {
 		return nil, err
 	}
+	if no, err := s.inTicket(ctx, ticketing.DownloadRequest, request.Download.String()); no != nil || err != nil {
+		return no, err
+	}
 	b := request.Body
 	req, err := s.downloads.Decide(ctx, request.Download.String(), by, b.Approve, deref(b.Comment))
 	if r, ok := downloadRefusal(err); ok {
@@ -279,6 +284,15 @@ func (s *Server) DecideDownloadRequest(ctx context.Context, request DecideDownlo
 	if err != nil {
 		return nil, err
 	}
+	s.downloadDecided(ctx, req, b.Approve, deref(b.Comment))
+	row, err := s.withDecisions(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return DecideDownloadRequest200JSONResponse(row), nil
+}
+
+func (s *Server) downloadDecided(ctx context.Context, req downloads.Request, approve bool, comment string) {
 	actions := [2]string{"download.reject", "download.approve"}
 	switch req.Kind {
 	case downloads.Duplicate:
@@ -287,17 +301,12 @@ func (s *Server) DecideDownloadRequest(ctx context.Context, request DecideDownlo
 		actions = [2]string{"export.reject", "export.approve"}
 	}
 	action := actions[0]
-	if b.Approve {
+	if approve {
 		action = actions[1]
 	}
 	e := downloadEvent(action, req)
-	e.Details["comment"] = deref(b.Comment)
+	e.Details["comment"] = comment
 	s.record(ctx, e)
-	row, err := s.withDecisions(ctx, req)
-	if err != nil {
-		return nil, err
-	}
-	return DecideDownloadRequest200JSONResponse(row), nil
 }
 
 // PreviewDownloadFile previews one file for the requester or an approver.

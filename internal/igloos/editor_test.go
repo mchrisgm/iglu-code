@@ -40,6 +40,9 @@ func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
 	if got.Links.Help != "https://iglu.example/?help=1&source=editor" {
 		t.Errorf("help link %s", got.Links.Help)
 	}
+	if want := "https://iglu.example/igloos/" + got.IglooID + "?action=report-problem&source=editor"; got.Links.Report != want {
+		t.Errorf("report link %s, want %s", got.Links.Report, want)
+	}
 	for _, link := range []string{got.Links.Settings, got.Links.SavePoints} {
 		if !strings.HasPrefix(link, page+"?action=") || !strings.HasSuffix(link, "&source=editor") {
 			t.Errorf("link %s", link)

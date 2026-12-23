@@ -65,7 +65,7 @@ var uploads = map[string]string{"ValidateConfigImport": "application/zip", "Impo
 
 // webhookOperations are called by the providers, which send no Origin. They
 // read no cookie: each request proves itself (webhooks.go).
-var webhookOperations = map[string]bool{"GitHubWebhook": true, "AzureDevOpsWebhook": true}
+var webhookOperations = map[string]bool{"GitHubWebhook": true, "AzureDevOpsWebhook": true, "JiraWebhook": true, "ServiceNowWebhook": true}
 
 // deviceOperations are the iglu command's sign-in (spec §24.7), in OAuth's
 // own form encoding. A page of another site could send them, and would gain

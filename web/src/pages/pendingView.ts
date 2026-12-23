@@ -34,18 +34,6 @@ export const statusText: Record<PendingUser['status'], string> = {
   revoked: 'Revoked',
 }
 
-/**
- * The ready-to-paste note for a person invited before their first sign-in
- * (spec §4.2): where Iglu is, how to sign in, and the welcome note.
- */
-export function inviteMessage(p: Pick<PendingUser, 'email' | 'github_login' | 'welcome_note' | 'active_from'>, address: string): string {
-  const lines = ['Hello,', '', `You have been set up on Iglu, the firm's development environment: ${address}`, '']
-  lines.push(p.github_login ? `Sign in with GitHub as ${p.github_login}.` : `Sign in with your firm Microsoft account, ${p.email}.`)
-  if (p.active_from) lines.push(`Your access starts on ${dayText(p.active_from)}.`)
-  if (p.welcome_note) lines.push('', p.welcome_note)
-  return lines.join('\n')
-}
-
 /** An invitation form's fields, as text. */
 export type InviteDraft = {
   email: string

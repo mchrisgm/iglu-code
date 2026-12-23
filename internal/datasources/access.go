@@ -301,6 +301,17 @@ func (a *Access) Mine(ctx context.Context, userID string) ([]Request, error) {
 // approval it needs is in. One person who is both owner and manager decides
 // as both.
 func (a *Access) Decide(ctx context.Context, id, decider string, approve bool, note string) (Request, *Grant, error) {
+	return a.decide(ctx, id, decider, approve, note, false)
+}
+
+// DecideByTicket records the decision a ticket holds (spec §13.5). It is the
+// whole decision, as the ticketing tool chooses who makes it. decider is "" for
+// someone Iglu does not know.
+func (a *Access) DecideByTicket(ctx context.Context, id, decider string, approve bool) (Request, *Grant, error) {
+	return a.decide(ctx, id, decider, approve, "", true)
+}
+
+func (a *Access) decide(ctx context.Context, id, decider string, approve bool, note string, ticket bool) (Request, *Grant, error) {
 	note = strings.TrimSpace(note)
 	if len(note) > 500 {
 		return Request{}, nil, invalid("note", "Keep the note to 500 characters.")
@@ -310,7 +321,7 @@ func (a *Access) Decide(ctx context.Context, id, decider string, approve bool, n
 	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		var key, who pgtype.UUID
-		if key.Scan(id) != nil || who.Scan(decider) != nil {
+		if key.Scan(id) != nil || who.Scan(decider) != nil && !ticket {
 			return errNoRequest
 		}
 		r, err := q.LockDataRequest(ctx, key)
@@ -327,7 +338,7 @@ func (a *Access) Decide(ctx context.Context, id, decider string, approve bool, n
 		if err != nil || len(srcs) == 0 {
 			return errors.Join(err, errNoRequest)
 		}
-		asOwner := slices.Contains(srcs[0].OwnerUserIds, who) && !r.OwnerDecidedBy.Valid
+		asOwner := ticket || slices.Contains(srcs[0].OwnerUserIds, who) && !r.OwnerDecidedBy.Valid
 		asManager := r.ManagerID == who && !r.ManagerDecidedBy.Valid
 		if r.UserID == who || (!asOwner && !asManager) {
 			return &Problem{Code: "forbidden", Message: "Only the source's owners, and the requester's manager where the rule asks for both, decide this request."}
@@ -339,7 +350,7 @@ func (a *Access) Decide(ctx context.Context, id, decider string, approve bool, n
 		if asManager {
 			p.ManagerDecidedBy = who
 		}
-		done := p.OwnerDecidedBy.Valid && (r.Approval == "owner" || p.ManagerDecidedBy.Valid)
+		done := ticket || p.OwnerDecidedBy.Valid && (r.Approval == "owner" || p.ManagerDecidedBy.Valid)
 		switch {
 		case !approve:
 			p.Status = "denied"
@@ -368,7 +379,10 @@ func (a *Access) Decide(ctx context.Context, id, decider string, approve bool, n
 		if p.Status != "approved" {
 			return nil
 		}
-		approvers := []pgtype.UUID{p.OwnerDecidedBy}
+		approvers := []pgtype.UUID{}
+		if p.OwnerDecidedBy.Valid { // a ticket may name someone Iglu does not know
+			approvers = append(approvers, p.OwnerDecidedBy)
+		}
 		if p.ManagerDecidedBy.Valid && p.ManagerDecidedBy != p.OwnerDecidedBy {
 			approvers = append(approvers, p.ManagerDecidedBy)
 		}

@@ -21,7 +21,7 @@ import (
 func giveIgloo(t *testing.T, s *Server, pool *pgxpool.Pool, level string) (id string) {
 	t.Helper()
 	id = copyIgloo(t, s, pool, "off")
-	s.igloos.Notices = notify.New(pool)
+	s.igloos.Notices = s.notify
 	if _, err := pool.Exec(t.Context(), `UPDATE policies SET fields = fields || jsonb_build_object('features.transfer', $1::text) WHERE name = 'All'`, level); err != nil {
 		t.Fatal(err)
 	}

@@ -71,6 +71,8 @@ type State struct {
 	OldestBackup time.Time
 	// Drill says how the last restore drill went; nil before the first.
 	Drill *bool
+	// Tickets are those that ServiceNow or Jira still has to take.
+	Tickets int
 	// Leads is set on the server that does the work that is done once.
 	Leads bool
 }
@@ -117,6 +119,7 @@ var (
 	backupAgeDesc = prometheus.NewDesc("iglu_backup_age_seconds_max",
 		"The longest any igloo that should be backed up has gone without a new backup, in seconds (spec §15.3).", nil, nil)
 	drillDesc  = prometheus.NewDesc("iglu_restore_drill_success", "1 when the last restore drill passed, 0 when it failed (spec §15.3).", nil, nil)
+	ticketDesc = prometheus.NewDesc("iglu_ticket_queue_length", "Tickets that wait to reach ServiceNow or Jira (spec §13.5).", nil, nil)
 	leaderDesc = prometheus.NewDesc("iglu_leader", "1 on the Iglu server that does the work that is done once, 0 on the others (spec §15.3).", nil, nil)
 )
 
@@ -126,7 +129,7 @@ type stateCollector struct {
 
 func (stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	for _, d := range []*prometheus.Desc{igloosDesc, templatesDesc, agentsDesc, queueDesc, workersDesc, readyDesc, groupQuotaDesc, committedDesc, hostUsageDesc,
-		changesDesc, drivesDesc, sitesDesc, nodeStateDesc, gpuDesc, backupAgeDesc, drillDesc, leaderDesc} {
+		changesDesc, drivesDesc, sitesDesc, nodeStateDesc, gpuDesc, backupAgeDesc, drillDesc, ticketDesc, leaderDesc} {
 		ch <- d
 	}
 }
@@ -197,6 +200,7 @@ func (c stateCollector) Collect(ch chan<- prometheus.Metric) {
 	if s.Drill != nil {
 		gauge(drillDesc, one(*s.Drill))
 	}
+	gauge(ticketDesc, float64(s.Tickets))
 	gauge(leaderDesc, one(s.Leads))
 }
 

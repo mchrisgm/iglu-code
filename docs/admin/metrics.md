@@ -100,6 +100,7 @@ per person are in Iglu itself.
 | `iglu_gpu_utilisation_ratio{model}` | gauge | How busy the graphics cards that running igloos hold are, 0 to 1, averaged by model, from the last minute. A MIG slice has no figure ([#409](https://github.com/mchrisgm/iglu-code/issues/409)). |
 | `iglu_backup_age_seconds_max` | gauge | The longest any igloo whose policy asks for backups has gone without a new one, counted from when it was made until its first. Read from the backup storage every 10 minutes; no series before that, when no igloo should have backups, or on a server that does not lead. |
 | `iglu_restore_drill_success` | gauge | 1 when the last [restore drill](backups.md#restore-drills) passed, 0 when it failed. No series before the first. |
+| `iglu_ticket_queue_length` | gauge | Tickets that wait to reach ServiceNow or Jira (spec §13.5): those still to be made, and those whose last step failed. |
 | `iglu_live_consoles` | gauge | Live operations consoles open on this Iglu server. Owners watching their own igloos are not counted. |
 | `iglu_queue_wait_seconds` | histogram | How long igloos waited in the provisioning queue before a worker took them. |
 | `iglu_provision_duration_seconds{step}` | histogram | How long each provisioning step took: `address`, `clone`, `configure`, `resize`, `firewall`, `start`, then `agent`, `settings` and `snapshot` once the igloo has checked in. |
@@ -107,7 +108,7 @@ per person are in Iglu itself.
 | `iglu_egress_bytes_total{direction}` | counter | Bytes through the egress proxy: `out` from igloos to destinations, `in` back from them. |
 | `iglu_reconcile_corrections_total{kind}` | counter | What the reconcile loop put right: `firewall`, `settings`, `agent_config`, `restart_needed`. |
 | `iglu_reconcile_duration_seconds` | histogram | How long each reconcile pass over the running igloos took. |
-| `iglu_external_request_duration_seconds{system,op}` | histogram | How long requests to external systems took: `entra`, `graph`, `github`, `ado`, `proxmox`, `keyvault`, `agent` (igloos’ agents), `hostd` (the nodes’ `iglu-hostd`), `runtimes` (language downloads), `registry` (package registry tests) and `sts` (keys for S3 data sources). `op` is the HTTP method in lower case. |
+| `iglu_external_request_duration_seconds{system,op}` | histogram | How long requests to external systems took: `entra`, `graph`, `github`, `ado`, `proxmox`, `keyvault`, `agent` (igloos’ agents), `hostd` (the nodes’ `iglu-hostd`), `runtimes` (language downloads), `registry` (package registry tests), `sts` (keys for S3 data sources) and `ticketing` (ServiceNow and Jira). `op` is the HTTP method in lower case. |
 | `iglu_external_errors_total{system}` | counter | Requests to those systems that got no answer or a 5xx answer. A 4xx is an answer and is not counted. |
 | `iglu_logins_total{provider,outcome}` | counter | Sign-in attempts. `provider` is `microsoft`, `github`, `breakglass` or `unknown`; `outcome` is `success`, `denied` or `failure`. |
 | `iglu_alerts_total{rule,severity}` | counter | [Alerts](alerts.md) raised, by the anomaly rule's id. One that is counted on an alert already open is not in it. |

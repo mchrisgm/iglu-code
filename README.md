@@ -91,6 +91,7 @@ In this order. Each guide names what it needs from the one before.
 | Igloos that are virtual machines: allowing them, saving running programs, what differs | [Virtual machine igloos](docs/admin/vm-igloos.md) |
 | Igloos with a graphics card: preparing the nodes, sharing or splitting cards, policies, driver updates | [Graphics cards](docs/admin/gpu.md) |
 | Letting people share the igloos they set up as templates | [Team templates](docs/admin/team-templates.md) |
+| Making tickets of requests and problem reports, and deciding on them there | [Ticketing](docs/admin/ticketing.md) |
 | Every environment variable | [Environment](#environment), below |
 | Running behind the firm's reverse proxy | [Installing](docs/admin/installing.md#behind-the-firms-reverse-proxy) |
 | Backing up and restoring Iglu: database, `IGLU_ENC_KEYS`, the backup encryption key | [Platform backups](docs/admin/platform-backups.md) |
@@ -170,7 +171,8 @@ Alice's own `OPENAI_API_KEY` under Profile → My secrets. It also adds igloos f
 Bob and Kim, Alice's hosted sites and projects, package mirrors and egress sets, the
 `team_lead` role (Maya's) and `data_steward`, a data-handling tutorial that opens trades
 PROD, Bob's progress through it all, a status page with an incident and planned
-maintenance, and a bundle in [deploy/demo](deploy/demo/README.md) to try the import
+maintenance, a simulated ServiceNow and Jira whose [tickets](docs/admin/ticketing.md#trying-it) you can
+decide at `/mock/tickets`, and a bundle in [deploy/demo](deploy/demo/README.md) to try the import
 wizard with. The running igloos send a few made-up requests through the egress proxy, so
 the live console and their Network tabs have something to show. All of this is written
 once: after that it is yours to change, and what you delete stays deleted. To start
@@ -661,9 +663,8 @@ Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-**Scale and convenience (P2), not built yet:** GPU workspaces (§12.17),
-Windows workspaces (§12.18), live collaboration (§12.19) and
-ticketing (§13.5).
+**Scale and convenience (P2), not built yet:** Windows workspaces (§12.18) and live
+collaboration (§12.19).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote
 MCP endpoint (§26.4), which an AI assistant would reach over HTTPS and sign in to with OAuth:
 `iglu mcp` runs on the person's own computer.
