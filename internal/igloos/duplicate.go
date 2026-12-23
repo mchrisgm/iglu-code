@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -97,6 +98,8 @@ func Copyable(ig Igloo, done string) error {
 		return &Refusal{"archived", "This igloo is in the archive, so it can't be " + done + ". Resume it first."}
 	case !slices.Contains(copyable, ig.Status):
 		return &Busy{Status: ig.Status}
+	case ig.AgentVersion != "" && ig.AgentProtocol < agentapi.ProtocolCopy:
+		return &Refusal{"old_agent", "The Iglu agent in this igloo is too old for a copy of it to connect, so it can't be " + done + ". Move the igloo to a newer template version first."}
 	}
 	return nil
 }

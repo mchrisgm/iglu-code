@@ -267,6 +267,15 @@ func TestWhatCannotBeDuplicatedSaysWhy(t *testing.T) {
 	if code := f.refusedCopy(t, id, "", false); code != "practice" {
 		t.Errorf("a practice igloo: %s", code)
 	}
+	// Its agent would take the copy for the igloo it came from.
+	f.exec(t, `UPDATE igloos SET practice = false, practice_tutorial = NULL, agent_version = 'v1.0.0', agent_protocol = 0 WHERE id = $1`, id)
+	if code := f.refusedCopy(t, id, "", false); code != "old_agent" {
+		t.Errorf("one with an old agent: %s", code)
+	}
+	f.exec(t, `UPDATE igloos SET agent_protocol = 1 WHERE id = $1`, id)
+	if _, err := f.Duplicate(ctx, f.get(t, id), "", false); err != nil {
+		t.Errorf("one with a current agent = %v", err)
+	}
 }
 
 func TestAnApprovalMakesOneDuplicate(t *testing.T) {

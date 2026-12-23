@@ -47,9 +47,10 @@ notebook. Iglu cannot know what those are.
 - An igloo in quarantine or in the archive, one cut off from the network by an emergency stop, a practice igloo,
   and one that is busy with something else cannot be copied.
 
-The original must run an agent from a template version built with this version of Iglu or later. The copy of one
-with an older agent does not connect and ends in **Error**: move the original to a newer template version
-first, then copy it.
+The original needs an agent that notices it was copied (protocol 1, see
+[Which versions work together](../compatibility.md)). Iglu refuses to copy an igloo with an older one: move it
+to a newer template version first. A save point from before the igloo got its newer agent still has the old one,
+so its copy does not connect and ends in **Error**.
 
 ## Records
 

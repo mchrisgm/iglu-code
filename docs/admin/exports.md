@@ -136,8 +136,9 @@ import it, say which template it was made from. Iglu starts nothing that has ext
 cards, raw LXC options, or a larger disk than you allowed. It does not judge what is on the disk, and that
 runs as the new owner, so import only files whose origin you know.
 
-The igloo must have been made from a template version built with this version of Iglu or later. One with an older
-agent does not connect and ends in **Error**.
+The igloo needs an agent that notices it was copied (protocol 1, see
+[Which versions work together](../compatibility.md)). Iglu refuses to export an igloo with an older one. An igloo
+from elsewhere that has one does not connect and ends in **Error**.
 
 ### Keeping and deleting
 
