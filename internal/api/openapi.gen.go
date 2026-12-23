@@ -776,21 +776,24 @@ func (e BarrierDraftMode) Valid() bool {
 
 // Defines values for BarrierEventPurpose.
 const (
-	BarrierEventPurposeApprove    BarrierEventPurpose = "approve"
-	BarrierEventPurposeFind       BarrierEventPurpose = "find"
-	BarrierEventPurposeInspect    BarrierEventPurpose = "inspect"
-	BarrierEventPurposeMembership BarrierEventPurpose = "membership"
-	BarrierEventPurposeShare      BarrierEventPurpose = "share"
-	BarrierEventPurposeShareView  BarrierEventPurpose = "share_view"
-	BarrierEventPurposeSiteShare  BarrierEventPurpose = "site_share"
-	BarrierEventPurposeSiteView   BarrierEventPurpose = "site_view"
-	BarrierEventPurposeTransfer   BarrierEventPurpose = "transfer"
+	BarrierEventPurposeApprove     BarrierEventPurpose = "approve"
+	BarrierEventPurposeCollaborate BarrierEventPurpose = "collaborate"
+	BarrierEventPurposeFind        BarrierEventPurpose = "find"
+	BarrierEventPurposeInspect     BarrierEventPurpose = "inspect"
+	BarrierEventPurposeMembership  BarrierEventPurpose = "membership"
+	BarrierEventPurposeShare       BarrierEventPurpose = "share"
+	BarrierEventPurposeShareView   BarrierEventPurpose = "share_view"
+	BarrierEventPurposeSiteShare   BarrierEventPurpose = "site_share"
+	BarrierEventPurposeSiteView    BarrierEventPurpose = "site_view"
+	BarrierEventPurposeTransfer    BarrierEventPurpose = "transfer"
 )
 
 // Valid indicates whether the value is a known member of the BarrierEventPurpose enum.
 func (e BarrierEventPurpose) Valid() bool {
 	switch e {
 	case BarrierEventPurposeApprove:
+		return true
+	case BarrierEventPurposeCollaborate:
 		return true
 	case BarrierEventPurposeFind:
 		return true
@@ -1080,6 +1083,63 @@ func (e ClusterNodeState) Valid() bool {
 	case ClusterNodeStateMaintenance:
 		return true
 	case ClusterNodeStateOffline:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CollabGuestRole.
+const (
+	CollabGuestRoleOff   CollabGuestRole = "off"
+	CollabGuestRolePair  CollabGuestRole = "pair"
+	CollabGuestRoleWatch CollabGuestRole = "watch"
+)
+
+// Valid indicates whether the value is a known member of the CollabGuestRole enum.
+func (e CollabGuestRole) Valid() bool {
+	switch e {
+	case CollabGuestRoleOff:
+		return true
+	case CollabGuestRolePair:
+		return true
+	case CollabGuestRoleWatch:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CollabRequestStatus.
+const (
+	CollabRequestStatusApproved CollabRequestStatus = "approved"
+	CollabRequestStatusPending  CollabRequestStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the CollabRequestStatus enum.
+func (e CollabRequestStatus) Valid() bool {
+	switch e {
+	case CollabRequestStatusApproved:
+		return true
+	case CollabRequestStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CollabRole.
+const (
+	CollabRolePair  CollabRole = "pair"
+	CollabRoleWatch CollabRole = "watch"
+)
+
+// Valid indicates whether the value is a known member of the CollabRole enum.
+func (e CollabRole) Valid() bool {
+	switch e {
+	case CollabRolePair:
+		return true
+	case CollabRoleWatch:
 		return true
 	default:
 		return false
@@ -2532,6 +2592,45 @@ func (e IglooBackupVerification) Valid() bool {
 	}
 }
 
+// Defines values for IglooCollabAudience.
+const (
+	IglooCollabAudienceAnyUser   IglooCollabAudience = "any_user"
+	IglooCollabAudienceSameGroup IglooCollabAudience = "same_group"
+)
+
+// Valid indicates whether the value is a known member of the IglooCollabAudience enum.
+func (e IglooCollabAudience) Valid() bool {
+	switch e {
+	case IglooCollabAudienceAnyUser:
+		return true
+	case IglooCollabAudienceSameGroup:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IglooCollabMode.
+const (
+	IglooCollabModeOff   IglooCollabMode = "off"
+	IglooCollabModePair  IglooCollabMode = "pair"
+	IglooCollabModeWatch IglooCollabMode = "watch"
+)
+
+// Valid indicates whether the value is a known member of the IglooCollabMode enum.
+func (e IglooCollabMode) Valid() bool {
+	switch e {
+	case IglooCollabModeOff:
+		return true
+	case IglooCollabModePair:
+		return true
+	case IglooCollabModeWatch:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IglooDataAttachmentMode.
 const (
 	IglooDataAttachmentModeRead      IglooDataAttachmentMode = "read"
@@ -2816,16 +2915,16 @@ func (e IglooSetupStepState) Valid() bool {
 
 // Defines values for IglooSharesScope.
 const (
-	AnyUser   IglooSharesScope = "any_user"
-	SameGroup IglooSharesScope = "same_group"
+	IglooSharesScopeAnyUser   IglooSharesScope = "any_user"
+	IglooSharesScopeSameGroup IglooSharesScope = "same_group"
 )
 
 // Valid indicates whether the value is a known member of the IglooSharesScope enum.
 func (e IglooSharesScope) Valid() bool {
 	switch e {
-	case AnyUser:
+	case IglooSharesScopeAnyUser:
 		return true
-	case SameGroup:
+	case IglooSharesScopeSameGroup:
 		return true
 	default:
 		return false
@@ -9929,6 +10028,72 @@ type CodeQualityProfileDraft struct {
 	RuffToml   *string `json:"ruff_toml,omitempty"`
 }
 
+// CollabGuest defines model for CollabGuest.
+type CollabGuest struct {
+	// Blocked The owner's policies or an information barrier keep them out now.
+	Blocked bool      `json:"blocked"`
+	EndsAt  time.Time `json:"ends_at"`
+
+	// InvitedRole Watch only, or work in the igloo too (spec §12.19).
+	InvitedRole CollabRole `json:"invited_role"`
+	Joined      bool       `json:"joined"`
+	Name        string     `json:"name"`
+
+	// Role What they may do now: the role they were invited in, held to the
+	// owner's policies.
+	Role CollabGuestRole `json:"role"`
+
+	// Terminal Whether they may open terminals (`collab.pair_terminal`).
+	Terminal bool               `json:"terminal"`
+	UserId   openapi_types.UUID `json:"user_id"`
+}
+
+// CollabGuestRole What they may do now: the role they were invited in, held to the
+// owner's policies.
+type CollabGuestRole string
+
+// CollabRequest An invitation to someone in none of the owner's groups, which a ticket decides (spec §13.5).
+type CollabRequest struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Minutes   int                `json:"minutes"`
+	Name      string             `json:"name"`
+	Reason    string             `json:"reason"`
+
+	// Role Watch only, or work in the igloo too (spec §12.19).
+	Role   CollabRole          `json:"role"`
+	Status CollabRequestStatus `json:"status"`
+
+	// Ticket The ticket of a request in the firm's ticketing tool (spec §13.5).
+	// Missing when requests of its kind make no tickets.
+	Ticket *RequestTicket     `json:"ticket,omitempty"`
+	UserId openapi_types.UUID `json:"user_id"`
+}
+
+// CollabRequestStatus defines model for CollabRequest.Status.
+type CollabRequestStatus string
+
+// CollabRole Watch only, or work in the igloo too (spec §12.19).
+type CollabRole string
+
+// CollabSession An igloo others are invited into (spec §12.19). A guest sees the others
+// who have joined; the owner sees everyone invited.
+type CollabSession struct {
+	EndsAt    time.Time          `json:"ends_at"`
+	Guests    []CollabGuest      `json:"guests"`
+	Id        openapi_types.UUID `json:"id"`
+	IglooId   openapi_types.UUID `json:"igloo_id"`
+	IglooName string             `json:"igloo_name"`
+
+	// Mine Whether the caller owns the igloo.
+	Mine bool `json:"mine"`
+
+	// Owner A group or a person, by id and name.
+	Owner     NamedRef     `json:"owner"`
+	StartedAt time.Time    `json:"started_at"`
+	You       *CollabGuest `json:"you,omitempty"`
+}
+
 // CommandEvent defines model for CommandEvent.
 type CommandEvent struct {
 	At time.Time `json:"at"`
@@ -12206,6 +12371,36 @@ type IglooChoices struct {
 	} `json:"team,omitempty"`
 	Templates []TemplateChoice `json:"templates"`
 }
+
+// IglooCollab defines model for IglooCollab.
+type IglooCollab struct {
+	// Approval Invitations outside the owner's groups wait for a ticket.
+	Approval bool                `json:"approval"`
+	Audience IglooCollabAudience `json:"audience"`
+
+	// LockedTutorials Tutorials still to pass before inviting anyone (`collab.require_tutorials`, spec §29.3).
+	LockedTutorials []GateTutorial  `json:"locked_tutorials"`
+	MaxGuests       int             `json:"max_guests"`
+	MaxMinutes      int             `json:"max_minutes"`
+	Mode            IglooCollabMode `json:"mode"`
+	Requests        []CollabRequest `json:"requests"`
+
+	// Session An igloo others are invited into (spec §12.19). A guest sees the others
+	// who have joined; the owner sees everyone invited.
+	Session *CollabSession `json:"session,omitempty"`
+
+	// Terminals Guests who work in the igloo may open terminals.
+	Terminals bool `json:"terminals"`
+
+	// Why Why nobody can be invited, when `mode` is off.
+	Why *string `json:"why,omitempty"`
+}
+
+// IglooCollabAudience defines model for IglooCollab.Audience.
+type IglooCollabAudience string
+
+// IglooCollabMode defines model for IglooCollab.Mode.
+type IglooCollabMode string
 
 // IglooDataAttachment defines model for IglooDataAttachment.
 type IglooDataAttachment struct {
@@ -17529,6 +17724,12 @@ type ChangeRequestId = openapi_types.UUID
 // ChangeTicket defines model for ChangeTicket.
 type ChangeTicket = string
 
+// CollabGuestId defines model for CollabGuestId.
+type CollabGuestId = openapi_types.UUID
+
+// CollabSessionId defines model for CollabSessionId.
+type CollabSessionId = openapi_types.UUID
+
 // DownloadId defines model for DownloadId.
 type DownloadId = openapi_types.UUID
 
@@ -21576,6 +21777,12 @@ type GetCapacityEstimateParams struct {
 	BillingGroup *openapi_types.UUID `form:"billing_group,omitempty" json:"billing_group,omitempty"`
 }
 
+// SetCollabRoleJSONBody defines body for SetCollabRole for application/json ContentType.
+type SetCollabRoleJSONBody struct {
+	// Role Watch only, or work in the igloo too (spec §12.19).
+	Role CollabRole `json:"role"`
+}
+
 // DecideDataAccessRequestJSONBody defines body for DecideDataAccessRequest for application/json ContentType.
 type DecideDataAccessRequestJSONBody struct {
 	Approve bool `json:"approve"`
@@ -21784,6 +21991,21 @@ type CloneIntoIglooParams struct {
 	// the person means. For 24 hours, the same key from the same person
 	// returns the first answer instead of acting again (spec §12.1).
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// InviteToIglooJSONBody defines body for InviteToIgloo for application/json ContentType.
+type InviteToIglooJSONBody struct {
+	Minutes int     `json:"minutes"`
+	Reason  *string `json:"reason,omitempty"`
+
+	// Role Watch only, or work in the igloo too (spec §12.19).
+	Role    CollabRole           `json:"role"`
+	UserIds []openapi_types.UUID `json:"user_ids"`
+}
+
+// ListCollabPeopleParams defines parameters for ListCollabPeople.
+type ListCollabPeopleParams struct {
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
 }
 
 // CreateDownloadRequestJSONBody defines body for CreateDownloadRequest for application/json ContentType.
@@ -22898,6 +23120,9 @@ type MergeUserJSONRequestBody = MergeUser
 // QuarantineUserIgloosJSONRequestBody defines body for QuarantineUserIgloos for application/json ContentType.
 type QuarantineUserIgloosJSONRequestBody = QuarantineRequest
 
+// SetCollabRoleJSONRequestBody defines body for SetCollabRole for application/json ContentType.
+type SetCollabRoleJSONRequestBody SetCollabRoleJSONBody
+
 // CreateDataAccessRequestJSONRequestBody defines body for CreateDataAccessRequest for application/json ContentType.
 type CreateDataAccessRequestJSONRequestBody = DataAccessRequestDraft
 
@@ -22939,6 +23164,9 @@ type RestoreIglooBackupAsNewJSONRequestBody RestoreIglooBackupAsNewJSONBody
 
 // CloneIntoIglooJSONRequestBody defines body for CloneIntoIgloo for application/json ContentType.
 type CloneIntoIglooJSONRequestBody = CloneRequest
+
+// InviteToIglooJSONRequestBody defines body for InviteToIgloo for application/json ContentType.
+type InviteToIglooJSONRequestBody InviteToIglooJSONBody
 
 // AttachIglooDataJSONRequestBody defines body for AttachIglooData for application/json ContentType.
 type AttachIglooDataJSONRequestBody = IglooDataChoice
@@ -24202,6 +24430,24 @@ type ServerInterface interface {
 	// ListCliIgloos The person's igloos and sites, as the iglu command needs them.
 	// (GET /api/cli/igloos)
 	ListCliIgloos(w http.ResponseWriter, r *http.Request)
+	// ListCollabSessions The sessions the caller is invited into, in other people's igloos.
+	// (GET /api/collab-sessions)
+	ListCollabSessions(w http.ResponseWriter, r *http.Request)
+	// GetCollabSession One session, for the igloo's owner and its guests.
+	// (GET /api/collab-sessions/{session})
+	GetCollabSession(w http.ResponseWriter, r *http.Request, session CollabSessionId)
+	// EndCollabSession End a session for everyone.
+	// (POST /api/collab-sessions/{session}/end)
+	EndCollabSession(w http.ResponseWriter, r *http.Request, session CollabSessionId)
+	// JoinCollabSession Join a session as one of its guests.
+	// (POST /api/collab-sessions/{session}/join)
+	JoinCollabSession(w http.ResponseWriter, r *http.Request, session CollabSessionId)
+	// RemoveCollabGuest Take a guest out of a session, or leave it.
+	// (DELETE /api/collab-sessions/{session}/participants/{user})
+	RemoveCollabGuest(w http.ResponseWriter, r *http.Request, session CollabSessionId, user CollabGuestId)
+	// SetCollabRole Change what a guest may do.
+	// (PUT /api/collab-sessions/{session}/participants/{user})
+	SetCollabRole(w http.ResponseWriter, r *http.Request, session CollabSessionId, user CollabGuestId)
 	// ListDataAccessRequests The signed-in person's data requests, and those waiting for them.
 	// (GET /api/data-access-requests)
 	ListDataAccessRequests(w http.ResponseWriter, r *http.Request)
@@ -24325,6 +24571,18 @@ type ServerInterface interface {
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params CloneIntoIglooParams)
+	// WithdrawCollabRequest Take back an invitation that waits for its ticket.
+	// (DELETE /api/igloos/{id}/collab-requests/{invitation})
+	WithdrawCollabRequest(w http.ResponseWriter, r *http.Request, id IglooId, invitation openapi_types.UUID)
+	// GetIglooCollab Who works or watches in an igloo with its owner, and what the owner may invite to.
+	// (GET /api/igloos/{id}/collab-sessions)
+	GetIglooCollab(w http.ResponseWriter, r *http.Request, id IglooId)
+	// InviteToIgloo Invite people into a running igloo, to watch or to work in it.
+	// (POST /api/igloos/{id}/collab-sessions)
+	InviteToIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
+	// ListCollabPeople The people an igloo's owner may invite into it, by name.
+	// (GET /api/igloos/{id}/collab-sessions/people)
+	ListCollabPeople(w http.ResponseWriter, r *http.Request, id IglooId, params ListCollabPeopleParams)
 	// ListIglooData The data sources attached to an igloo, and those asked for it.
 	// (GET /api/igloos/{id}/data)
 	ListIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -40078,6 +40336,168 @@ func (siw *ServerInterfaceWrapper) ListCliIgloos(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListCollabSessions operation middleware
+func (siw *ServerInterfaceWrapper) ListCollabSessions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCollabSessions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCollabSession operation middleware
+func (siw *ServerInterfaceWrapper) GetCollabSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session" -------------
+	var session CollabSessionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session", r.PathValue("session"), &session, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCollabSession(w, r, session)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EndCollabSession operation middleware
+func (siw *ServerInterfaceWrapper) EndCollabSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session" -------------
+	var session CollabSessionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session", r.PathValue("session"), &session, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndCollabSession(w, r, session)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// JoinCollabSession operation middleware
+func (siw *ServerInterfaceWrapper) JoinCollabSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session" -------------
+	var session CollabSessionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session", r.PathValue("session"), &session, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JoinCollabSession(w, r, session)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveCollabGuest operation middleware
+func (siw *ServerInterfaceWrapper) RemoveCollabGuest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session" -------------
+	var session CollabSessionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session", r.PathValue("session"), &session, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user" -------------
+	var user CollabGuestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveCollabGuest(w, r, session, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetCollabRole operation middleware
+func (siw *ServerInterfaceWrapper) SetCollabRole(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session" -------------
+	var session CollabSessionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session", r.PathValue("session"), &session, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user" -------------
+	var user CollabGuestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetCollabRole(w, r, session, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListDataAccessRequests operation middleware
 func (siw *ServerInterfaceWrapper) ListDataAccessRequests(w http.ResponseWriter, r *http.Request) {
 
@@ -41345,6 +41765,135 @@ func (siw *ServerInterfaceWrapper) CloneIntoIgloo(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CloneIntoIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WithdrawCollabRequest operation middleware
+func (siw *ServerInterfaceWrapper) WithdrawCollabRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "invitation" -------------
+	var invitation openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "invitation", r.PathValue("invitation"), &invitation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invitation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WithdrawCollabRequest(w, r, id, invitation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIglooCollab operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooCollab(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooCollab(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// InviteToIgloo operation middleware
+func (siw *ServerInterfaceWrapper) InviteToIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.InviteToIgloo(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCollabPeople operation middleware
+func (siw *ServerInterfaceWrapper) ListCollabPeople(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCollabPeopleParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCollabPeople(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -48171,6 +48720,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/shares", wrapper.ShareIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/shares/people", wrapper.ListSharePeople)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}/shares/{share}", wrapper.EndIglooShare)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/collab-sessions", wrapper.GetIglooCollab)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/collab-sessions", wrapper.InviteToIgloo)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/collab-sessions/people", wrapper.ListCollabPeople)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}/collab-requests/{invitation}", wrapper.WithdrawCollabRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/collab-sessions", wrapper.ListCollabSessions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/collab-sessions/{session}", wrapper.GetCollabSession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/collab-sessions/{session}/join", wrapper.JoinCollabSession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/collab-sessions/{session}/end", wrapper.EndCollabSession)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/collab-sessions/{session}/participants/{user}", wrapper.RemoveCollabGuest)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/collab-sessions/{session}/participants/{user}", wrapper.SetCollabRole)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/shared-with-me", wrapper.ListSharedWithMe)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/shared-with-me/{view}", wrapper.EndSupportAccess)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/shared-with-me/{view}", wrapper.GetSharedView)
@@ -76627,6 +77186,354 @@ func (response ListCliIgloos401JSONResponse) VisitListCliIgloosResponse(w http.R
 	return err
 }
 
+type ListCollabSessionsRequestObject struct {
+}
+
+type ListCollabSessionsResponseObject interface {
+	VisitListCollabSessionsResponse(w http.ResponseWriter) error
+}
+
+type ListCollabSessions200JSONResponse struct {
+	Sessions []CollabSession `json:"sessions"`
+}
+
+func (response ListCollabSessions200JSONResponse) VisitListCollabSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCollabSessions401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListCollabSessions401JSONResponse) VisitListCollabSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCollabSessionRequestObject struct {
+	Session CollabSessionId `json:"session"`
+}
+
+type GetCollabSessionResponseObject interface {
+	VisitGetCollabSessionResponse(w http.ResponseWriter) error
+}
+
+type GetCollabSession200JSONResponse CollabSession
+
+func (response GetCollabSession200JSONResponse) VisitGetCollabSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCollabSession401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetCollabSession401JSONResponse) VisitGetCollabSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCollabSession404JSONResponse Error
+
+func (response GetCollabSession404JSONResponse) VisitGetCollabSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndCollabSessionRequestObject struct {
+	Session CollabSessionId `json:"session"`
+}
+
+type EndCollabSessionResponseObject interface {
+	VisitEndCollabSessionResponse(w http.ResponseWriter) error
+}
+
+type EndCollabSession204Response struct {
+}
+
+func (response EndCollabSession204Response) VisitEndCollabSessionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type EndCollabSession401JSONResponse struct{ ErrorJSONResponse }
+
+func (response EndCollabSession401JSONResponse) VisitEndCollabSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndCollabSession403JSONResponse Error
+
+func (response EndCollabSession403JSONResponse) VisitEndCollabSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndCollabSession404JSONResponse Error
+
+func (response EndCollabSession404JSONResponse) VisitEndCollabSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinCollabSessionRequestObject struct {
+	Session CollabSessionId `json:"session"`
+}
+
+type JoinCollabSessionResponseObject interface {
+	VisitJoinCollabSessionResponse(w http.ResponseWriter) error
+}
+
+type JoinCollabSession200JSONResponse CollabSession
+
+func (response JoinCollabSession200JSONResponse) VisitJoinCollabSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinCollabSession401JSONResponse struct{ ErrorJSONResponse }
+
+func (response JoinCollabSession401JSONResponse) VisitJoinCollabSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinCollabSession404JSONResponse Error
+
+func (response JoinCollabSession404JSONResponse) VisitJoinCollabSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveCollabGuestRequestObject struct {
+	Session CollabSessionId `json:"session"`
+	User    CollabGuestId   `json:"user"`
+}
+
+type RemoveCollabGuestResponseObject interface {
+	VisitRemoveCollabGuestResponse(w http.ResponseWriter) error
+}
+
+type RemoveCollabGuest204Response struct {
+}
+
+func (response RemoveCollabGuest204Response) VisitRemoveCollabGuestResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveCollabGuest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RemoveCollabGuest401JSONResponse) VisitRemoveCollabGuestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveCollabGuest403JSONResponse Error
+
+func (response RemoveCollabGuest403JSONResponse) VisitRemoveCollabGuestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveCollabGuest404JSONResponse Error
+
+func (response RemoveCollabGuest404JSONResponse) VisitRemoveCollabGuestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetCollabRoleRequestObject struct {
+	Session CollabSessionId `json:"session"`
+	User    CollabGuestId   `json:"user"`
+	Body    *SetCollabRoleJSONRequestBody
+}
+
+type SetCollabRoleResponseObject interface {
+	VisitSetCollabRoleResponse(w http.ResponseWriter) error
+}
+
+type SetCollabRole200JSONResponse CollabSession
+
+func (response SetCollabRole200JSONResponse) VisitSetCollabRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetCollabRole400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetCollabRole400JSONResponse) VisitSetCollabRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetCollabRole401JSONResponse Error
+
+func (response SetCollabRole401JSONResponse) VisitSetCollabRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetCollabRole403JSONResponse Error
+
+func (response SetCollabRole403JSONResponse) VisitSetCollabRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetCollabRole404JSONResponse Error
+
+func (response SetCollabRole404JSONResponse) VisitSetCollabRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetCollabRole422JSONResponse Error
+
+func (response SetCollabRole422JSONResponse) VisitSetCollabRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListDataAccessRequestsRequestObject struct {
 }
 
@@ -79473,6 +80380,251 @@ func (response CloneIntoIgloo422JSONResponse) VisitCloneIntoIglooResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawCollabRequestRequestObject struct {
+	Id         IglooId            `json:"id"`
+	Invitation openapi_types.UUID `json:"invitation"`
+}
+
+type WithdrawCollabRequestResponseObject interface {
+	VisitWithdrawCollabRequestResponse(w http.ResponseWriter) error
+}
+
+type WithdrawCollabRequest204Response struct {
+}
+
+func (response WithdrawCollabRequest204Response) VisitWithdrawCollabRequestResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type WithdrawCollabRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response WithdrawCollabRequest401JSONResponse) VisitWithdrawCollabRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawCollabRequest404JSONResponse Error
+
+func (response WithdrawCollabRequest404JSONResponse) VisitWithdrawCollabRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooCollabRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type GetIglooCollabResponseObject interface {
+	VisitGetIglooCollabResponse(w http.ResponseWriter) error
+}
+
+type GetIglooCollab200JSONResponse IglooCollab
+
+func (response GetIglooCollab200JSONResponse) VisitGetIglooCollabResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooCollab401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooCollab401JSONResponse) VisitGetIglooCollabResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooCollab404JSONResponse Error
+
+func (response GetIglooCollab404JSONResponse) VisitGetIglooCollabResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteToIglooRequestObject struct {
+	Id   IglooId `json:"id"`
+	Body *InviteToIglooJSONRequestBody
+}
+
+type InviteToIglooResponseObject interface {
+	VisitInviteToIglooResponse(w http.ResponseWriter) error
+}
+
+type InviteToIgloo201JSONResponse IglooCollab
+
+func (response InviteToIgloo201JSONResponse) VisitInviteToIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteToIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response InviteToIgloo400JSONResponse) VisitInviteToIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteToIgloo401JSONResponse Error
+
+func (response InviteToIgloo401JSONResponse) VisitInviteToIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteToIgloo403JSONResponse Error
+
+func (response InviteToIgloo403JSONResponse) VisitInviteToIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteToIgloo404JSONResponse Error
+
+func (response InviteToIgloo404JSONResponse) VisitInviteToIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteToIgloo422JSONResponse Error
+
+func (response InviteToIgloo422JSONResponse) VisitInviteToIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCollabPeopleRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params ListCollabPeopleParams
+}
+
+type ListCollabPeopleResponseObject interface {
+	VisitListCollabPeopleResponse(w http.ResponseWriter) error
+}
+
+type ListCollabPeople200JSONResponse struct {
+	People []struct {
+		Id      openapi_types.UUID `json:"id"`
+		Name    string             `json:"name"`
+		Outside bool               `json:"outside"`
+	} `json:"people"`
+}
+
+func (response ListCollabPeople200JSONResponse) VisitListCollabPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCollabPeople401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListCollabPeople401JSONResponse) VisitListCollabPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCollabPeople404JSONResponse Error
+
+func (response ListCollabPeople404JSONResponse) VisitListCollabPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -94474,6 +95626,24 @@ type StrictServerInterface interface {
 	// ListCliIgloos The person's igloos and sites, as the iglu command needs them.
 	// (GET /api/cli/igloos)
 	ListCliIgloos(ctx context.Context, request ListCliIgloosRequestObject) (ListCliIgloosResponseObject, error)
+	// ListCollabSessions The sessions the caller is invited into, in other people's igloos.
+	// (GET /api/collab-sessions)
+	ListCollabSessions(ctx context.Context, request ListCollabSessionsRequestObject) (ListCollabSessionsResponseObject, error)
+	// GetCollabSession One session, for the igloo's owner and its guests.
+	// (GET /api/collab-sessions/{session})
+	GetCollabSession(ctx context.Context, request GetCollabSessionRequestObject) (GetCollabSessionResponseObject, error)
+	// EndCollabSession End a session for everyone.
+	// (POST /api/collab-sessions/{session}/end)
+	EndCollabSession(ctx context.Context, request EndCollabSessionRequestObject) (EndCollabSessionResponseObject, error)
+	// JoinCollabSession Join a session as one of its guests.
+	// (POST /api/collab-sessions/{session}/join)
+	JoinCollabSession(ctx context.Context, request JoinCollabSessionRequestObject) (JoinCollabSessionResponseObject, error)
+	// RemoveCollabGuest Take a guest out of a session, or leave it.
+	// (DELETE /api/collab-sessions/{session}/participants/{user})
+	RemoveCollabGuest(ctx context.Context, request RemoveCollabGuestRequestObject) (RemoveCollabGuestResponseObject, error)
+	// SetCollabRole Change what a guest may do.
+	// (PUT /api/collab-sessions/{session}/participants/{user})
+	SetCollabRole(ctx context.Context, request SetCollabRoleRequestObject) (SetCollabRoleResponseObject, error)
 	// ListDataAccessRequests The signed-in person's data requests, and those waiting for them.
 	// (GET /api/data-access-requests)
 	ListDataAccessRequests(ctx context.Context, request ListDataAccessRequestsRequestObject) (ListDataAccessRequestsResponseObject, error)
@@ -94597,6 +95767,18 @@ type StrictServerInterface interface {
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(ctx context.Context, request CloneIntoIglooRequestObject) (CloneIntoIglooResponseObject, error)
+	// WithdrawCollabRequest Take back an invitation that waits for its ticket.
+	// (DELETE /api/igloos/{id}/collab-requests/{invitation})
+	WithdrawCollabRequest(ctx context.Context, request WithdrawCollabRequestRequestObject) (WithdrawCollabRequestResponseObject, error)
+	// GetIglooCollab Who works or watches in an igloo with its owner, and what the owner may invite to.
+	// (GET /api/igloos/{id}/collab-sessions)
+	GetIglooCollab(ctx context.Context, request GetIglooCollabRequestObject) (GetIglooCollabResponseObject, error)
+	// InviteToIgloo Invite people into a running igloo, to watch or to work in it.
+	// (POST /api/igloos/{id}/collab-sessions)
+	InviteToIgloo(ctx context.Context, request InviteToIglooRequestObject) (InviteToIglooResponseObject, error)
+	// ListCollabPeople The people an igloo's owner may invite into it, by name.
+	// (GET /api/igloos/{id}/collab-sessions/people)
+	ListCollabPeople(ctx context.Context, request ListCollabPeopleRequestObject) (ListCollabPeopleResponseObject, error)
 	// ListIglooData The data sources attached to an igloo, and those asked for it.
 	// (GET /api/igloos/{id}/data)
 	ListIglooData(ctx context.Context, request ListIglooDataRequestObject) (ListIglooDataResponseObject, error)
@@ -105447,6 +106629,169 @@ func (sh *strictHandler) ListCliIgloos(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListCollabSessions operation middleware
+func (sh *strictHandler) ListCollabSessions(w http.ResponseWriter, r *http.Request) {
+	var request ListCollabSessionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCollabSessions(ctx, request.(ListCollabSessionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCollabSessions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCollabSessionsResponseObject); ok {
+		if err := validResponse.VisitListCollabSessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCollabSession operation middleware
+func (sh *strictHandler) GetCollabSession(w http.ResponseWriter, r *http.Request, session CollabSessionId) {
+	var request GetCollabSessionRequestObject
+
+	request.Session = session
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCollabSession(ctx, request.(GetCollabSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCollabSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCollabSessionResponseObject); ok {
+		if err := validResponse.VisitGetCollabSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EndCollabSession operation middleware
+func (sh *strictHandler) EndCollabSession(w http.ResponseWriter, r *http.Request, session CollabSessionId) {
+	var request EndCollabSessionRequestObject
+
+	request.Session = session
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.EndCollabSession(ctx, request.(EndCollabSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EndCollabSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EndCollabSessionResponseObject); ok {
+		if err := validResponse.VisitEndCollabSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// JoinCollabSession operation middleware
+func (sh *strictHandler) JoinCollabSession(w http.ResponseWriter, r *http.Request, session CollabSessionId) {
+	var request JoinCollabSessionRequestObject
+
+	request.Session = session
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.JoinCollabSession(ctx, request.(JoinCollabSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "JoinCollabSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(JoinCollabSessionResponseObject); ok {
+		if err := validResponse.VisitJoinCollabSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveCollabGuest operation middleware
+func (sh *strictHandler) RemoveCollabGuest(w http.ResponseWriter, r *http.Request, session CollabSessionId, user CollabGuestId) {
+	var request RemoveCollabGuestRequestObject
+
+	request.Session = session
+	request.User = user
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveCollabGuest(ctx, request.(RemoveCollabGuestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveCollabGuest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveCollabGuestResponseObject); ok {
+		if err := validResponse.VisitRemoveCollabGuestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetCollabRole operation middleware
+func (sh *strictHandler) SetCollabRole(w http.ResponseWriter, r *http.Request, session CollabSessionId, user CollabGuestId) {
+	var request SetCollabRoleRequestObject
+
+	request.Session = session
+	request.User = user
+
+	var body SetCollabRoleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetCollabRole(ctx, request.(SetCollabRoleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetCollabRole")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetCollabRoleResponseObject); ok {
+		if err := validResponse.VisitSetCollabRoleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListDataAccessRequests operation middleware
 func (sh *strictHandler) ListDataAccessRequests(w http.ResponseWriter, r *http.Request) {
 	var request ListDataAccessRequestsRequestObject
@@ -106600,6 +107945,119 @@ func (sh *strictHandler) CloneIntoIgloo(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CloneIntoIglooResponseObject); ok {
 		if err := validResponse.VisitCloneIntoIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WithdrawCollabRequest operation middleware
+func (sh *strictHandler) WithdrawCollabRequest(w http.ResponseWriter, r *http.Request, id IglooId, invitation openapi_types.UUID) {
+	var request WithdrawCollabRequestRequestObject
+
+	request.Id = id
+	request.Invitation = invitation
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.WithdrawCollabRequest(ctx, request.(WithdrawCollabRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WithdrawCollabRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WithdrawCollabRequestResponseObject); ok {
+		if err := validResponse.VisitWithdrawCollabRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIglooCollab operation middleware
+func (sh *strictHandler) GetIglooCollab(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request GetIglooCollabRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooCollab(ctx, request.(GetIglooCollabRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooCollab")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooCollabResponseObject); ok {
+		if err := validResponse.VisitGetIglooCollabResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// InviteToIgloo operation middleware
+func (sh *strictHandler) InviteToIgloo(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request InviteToIglooRequestObject
+
+	request.Id = id
+
+	var body InviteToIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.InviteToIgloo(ctx, request.(InviteToIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "InviteToIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(InviteToIglooResponseObject); ok {
+		if err := validResponse.VisitInviteToIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCollabPeople operation middleware
+func (sh *strictHandler) ListCollabPeople(w http.ResponseWriter, r *http.Request, id IglooId, params ListCollabPeopleParams) {
+	var request ListCollabPeopleRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCollabPeople(ctx, request.(ListCollabPeopleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCollabPeople")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCollabPeopleResponseObject); ok {
+		if err := validResponse.VisitListCollabPeopleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

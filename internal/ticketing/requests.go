@@ -27,6 +27,7 @@ type detail struct {
 	Site    string          `json:"site"`
 	From    string          `json:"from"`
 	To      string          `json:"to"`
+	Minutes int             `json:"minutes"`
 	Method  string          `json:"method"`
 	Target  string          `json:"target"`
 	Name    string          `json:"name"`
@@ -92,6 +93,14 @@ func sumChange(_ store.TicketRequestRow, d detail) string {
 
 func sumTemplate(_ store.TicketRequestRow, d detail) string {
 	return d.Name + ", for " + d.Groups
+}
+
+func sumCollab(r store.TicketRequestRow, d detail) string {
+	does := "to work in "
+	if d.Mode == "watch" {
+		does = "to watch in "
+	}
+	return fmt.Sprintf("%s, %s%s, for %d minutes", d.To, does, r.IglooName, d.Minutes)
 }
 
 func sumCrossing(_ store.TicketRequestRow, d detail) string { return d.Barrier + d.term() }

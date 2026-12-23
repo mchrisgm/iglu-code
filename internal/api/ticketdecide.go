@@ -13,6 +13,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/collab"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -159,6 +160,15 @@ func (s *Server) applyTicket(ctx context.Context, by identity.Session, d ticketi
 	case ticketing.TeamTemplate:
 		_, err := s.igloos.DecidePublishingByTicket(ctx, d.ID, d.Approve, why, s.adminEvent(ctx))
 		return refusal(teamTemplateRefusal, err)
+	case ticketing.CollabInvite:
+		r, err := s.collab.Decide(ctx, d.ID, d.UserID, d.Approve)
+		if errors.Is(err, collab.ErrNotFound) {
+			return &refused{body: Error{Error: "decided", Message: "The invitation has been decided or taken back already."}}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return nil, s.collabDecided(ctx, r, d.Ticket)
 	case ticketing.BarrierCrossing:
 		c, err := s.barriers.Decide(ctx, d.ID, d.UserID, d.Approve, "")
 		if err != nil {

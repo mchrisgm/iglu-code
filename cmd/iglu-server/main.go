@@ -1578,6 +1578,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return err
 	}
 	shares := newSharing(ctx, pool, config, ents, barrierSvc, access, auditLog, notices, monitor)
+	guests := newCollab(ctx, pool, ents, shares, barrierSvc, access, tickets, auditLog, monitor)
 	app := api.New(api.Config{
 		Status:      statusNow,
 		StatusStore: statusStore,
@@ -1680,6 +1681,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Workspace:     workspaces,
 		Hosting:       sites,
 		Sharing:       shares,
+		Collab:        guests,
 		Jobs:          jobsSvc,
 		Commands:      commands,
 		Metering:      meter,

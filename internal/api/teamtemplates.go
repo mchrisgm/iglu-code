@@ -90,11 +90,9 @@ func (s *Server) publishingOf(ctx context.Context, ig igloos.Igloo) (p publishin
 	if p.mode = entitled[string](p.ents, "templates.publish_team"); p.mode != "owner_approval" && p.mode != "auto" {
 		p.mode = "off"
 	}
-	gates, err := s.gateTutorials(ctx, owner, entitled[[]string](p.ents, "templates.require_tutorials"))
-	if err != nil {
+	if p.locked, err = s.lockedTutorials(ctx, owner, entitled[[]string](p.ents, "templates.require_tutorials")); err != nil {
 		return p, err
 	}
-	p.locked = slices.DeleteFunc(gates, func(t GateTutorial) bool { return t.Passed })
 	if s.dataAccess != nil {
 		attached, err := s.dataAccess.Attachments(ctx, ig.ID.String())
 		if err != nil {
