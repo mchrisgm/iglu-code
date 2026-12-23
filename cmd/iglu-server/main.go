@@ -946,6 +946,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
+		iglooRecords.Updates = updates(cfg.mock, server)
 		iglooRecords.BaseURL = cfg.baseURL
 		liveConsole = liveSampler(pool, pve, monitor, server, livePlatform(room, config, controls), func(name string) string { return sites.Address(name) }, func() map[string][]live.Session { return browserSessions(workspaces.OpenSessions()) }, relay)
 		iglooRecords.Internal, iglooRecords.Servers = iglooNet.Internal, iglooNet.Servers
@@ -964,6 +965,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if cfg.hosts != nil {
 			iglooRecords.Drives = &datasources.Drives{Hosts: cfg.hosts, Broker: dataBroker}
 			if fake, ok := pve.(*proxmox.Fake); ok && cfg.hostFake != nil {
+				cfg.hostFake.Versions = map[string]string{proxmox.FakeNode: mockOldRelease, "pve-mock-2": mockOldRelease}
 				cfg.hostFake.OnBind = mockBinds(fake)
 				cfg.hostFake.OnDocker = func(d hostapi.Docker) error { return fake.SetDocker(d.VMID, d.On) }
 				cfg.hostFake.OnAdopt = func(node string, a hostapi.Adopt) error { return fake.Adopt(a.VMID, node) }
@@ -1001,6 +1003,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}
 			return runtimeStore.Artifact(ctx, dir, sha256)
 		}
+		internalSrv.Release = releaseProgram(iglooRecords.Updates)
 		jobsSvc = newJobs(pool, config, iglooRecords, ents, auditLog, notices)
 		internalSrv.Job = jobReport(iglooRecords, jobsSvc)
 		commands.Igloos = iglooRecords
@@ -1134,6 +1137,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go monitor.OnLeader(ctx, "backup-jobs", backups, nil, func(ctx context.Context) error {
 					return errors.Join(iglooRecords.SyncBackupJobs(ctx), iglooRecords.MeasureBackups(ctx))
 				})
+				// Igloos and nodes get the agent and iglu-hostd that came with this
+				// Iglu, in stages (spec §15.4).
+				go monitor.OnLeader(ctx, "updates", igloos.UpdatesEvery, nil, iglooRecords.TendUpdates)
 				// Backups picked at random are restored apart from everything else,
 				// to see that they work (spec §15.3).
 				go monitor.OnLeader(ctx, "restore-drills", igloos.DrillEvery, iglooRecords.DrillWoken(), provisioner.TendDrills)
