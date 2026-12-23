@@ -71,8 +71,10 @@ func (s *Server) transferStop(ctx context.Context, session identity.Session, ig 
 		other = owner
 	}
 	on := barriers.Resource{Kind: barriers.Igloo, ID: ig.ID.String()}
-	if stop, err := s.barrierStop(ctx, session, other, barriers.Transfer, on); err != nil || stop != nil {
-		return stop, err
+	if session.UserID != "" { // else the ticketing tool decided, and names someone Iglu does not know
+		if stop, err := s.barrierStop(ctx, session, other, barriers.Transfer, on); err != nil || stop != nil {
+			return stop, err
+		}
 	}
 	stop, err := s.barriers.Check(ctx, owner, to, on)
 	if err != nil || stop == nil {
@@ -207,14 +209,15 @@ func (s *Server) settingsFor(ctx context.Context, user string, ents map[string]e
 
 // leftBehind notes what of an igloo does not go to its new owner, and returns
 // the slugs of its data sources. Someone other than its owner reads those
-// they can find in the catalogue, and how many more there are.
+// they can find in the catalogue, and how many more there are. Someone Iglu
+// does not know, who decided in a ticket, finds none.
 func (s *Server) leftBehind(ctx context.Context, session identity.Session, ig igloos.Igloo, c *TransferCheck) ([]string, error) {
 	attached, err := s.dataAccess.Attachments(ctx, ig.ID.String())
 	if err != nil {
 		return nil, err
 	}
 	all, mine, found := []string{}, ig.OwnerID.String() == session.UserID, map[string]bool{}
-	if len(attached) > 0 && !mine {
+	if len(attached) > 0 && !mine && session.UserID != "" {
 		v, err := s.dataCheck.View(ctx, session.UserID)
 		if err != nil {
 			return nil, err

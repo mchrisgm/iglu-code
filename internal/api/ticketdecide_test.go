@@ -15,6 +15,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
@@ -79,6 +81,7 @@ func TestATicketDecidesForEveryKindOfRequest(t *testing.T) {
 	a := askEverything(t, s, pool)
 	s.igloos = kept // the one with groups
 	run(t, pool, `INSERT INTO igloos (owner_id, name, status, template_id, template_version, settings_json) SELECT id, 'beta', 'archived', 'base', '1', '{}' FROM users WHERE display_name = 'Alice Adams'`)
+	run(t, pool, `INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode) SELECT i.id, d.id, 'read', 'service' FROM igloos i, data_sources d WHERE i.name = 'beta'`)
 	ids := map[string]string{
 		"access_request":      one(t, pool, `SELECT id::text FROM access_requests`),
 		"data_access_request": one(t, pool, `SELECT id::text FROM data_access_requests`),
@@ -131,7 +134,7 @@ func TestATicketDecidesForEveryKindOfRequest(t *testing.T) {
 	lucy := ticketing.Person{Name: "Lucy", Logins: []string{one(t, pool, `SELECT login FROM identities i JOIN users u ON u.id = i.user_id WHERE u.display_name LIKE 'Lucy%'`)}}
 	for _, kind := range kinds {
 		by := lucy
-		if kind == "data_access_request" || kind == "download_request" {
+		if kind == "data_access_request" || kind == "download_request" || kind == "transfer" {
 			by = ticketing.Person{Name: "Alex Smith", Logins: []string{"alex@partner.example"}}
 		}
 		if err := fake.Decide(ticketOf(t, pool, ids[kind]), by, "approved"); err != nil {
@@ -201,6 +204,28 @@ func TestTheFirstDecisionCounts(t *testing.T) {
 	rec := send(s, http.MethodPost, "/api/access-requests/"+there+"/decision", `{"approve":false}`, jane)
 	if rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "decided" {
 		t.Errorf("deciding it again in Iglu = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A transfer that its recipient accepted is decided, whatever its ticket says
+// while the igloo is on its way.
+func TestATicketDoesNotStopAnIglooOnItsWay(t *testing.T) {
+	s, _, pool := ticketServer(t)
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	signIn(t, s, "microsoft", "bob")
+	signIn(t, s, "microsoft", "dave")
+	run(t, pool, `INSERT INTO igloos (owner_id, name, status, status_detail, template_id, template_version, settings_json)
+		SELECT id, 'beta', 'saving', 'Being handed over to Dave Diaz', 'base', '1', '{}' FROM users WHERE display_name = 'Bob Brown'`)
+	id := one(t, pool, `INSERT INTO transfer_offers (igloo_id, from_user_id, to_user_id, offered_by, expires_at)
+		SELECT i.id, i.owner_id, u.id, i.owner_id, now() + interval '1 day' FROM igloos i, users u WHERE i.name = 'beta' AND u.display_name = 'Dave Diaz' RETURNING id::text`)
+	no := ticketing.Decision{Kind: ticketing.Transfer, ID: id, Name: "Alex Smith", Ticket: "REQ1"}
+	var p *ticketing.Problem
+	if err := s.DecideByTicket(t.Context(), no); !errors.As(err, &p) || p.Code != "decided" || one(t, pool, `SELECT status FROM transfer_offers`) != "open" {
+		t.Errorf("on its way: %v, and the offer is %s", err, one(t, pool, `SELECT status FROM transfer_offers`))
+	}
+	run(t, pool, `UPDATE igloos SET status = 'stopped', status_detail = ''`) // it did not get there
+	if err := s.DecideByTicket(t.Context(), no); err != nil || one(t, pool, `SELECT status FROM transfer_offers`) != "declined" {
+		t.Errorf("back with its owner: %v, and the offer is %s", err, one(t, pool, `SELECT status FROM transfer_offers`))
 	}
 }
 

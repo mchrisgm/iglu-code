@@ -15,6 +15,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
@@ -136,6 +137,9 @@ func (s *Server) applyTicket(ctx context.Context, by identity.Session, d ticketi
 		o, err := s.igloos.Offer(ctx, d.ID)
 		if err != nil {
 			return refusal(transferRefusal, err)
+		}
+		if !d.Approve && igloos.HandingOver(o) { // it counts if the igloo does not get there
+			return &refused{body: Error{Error: "decided", Message: o.ToName + " has accepted the igloo, which is on its way."}}, nil
 		}
 		if !d.Approve {
 			return refusal(transferRefusal, s.igloos.DeclineOffer(ctx, o, s.adminEvent(ctx)))
