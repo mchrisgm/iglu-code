@@ -15777,6 +15777,73 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/support-access:
+    post:
+      operationId: startSupportAccess
+      summary: Look into someone's igloo to help them, for at most 2 hours.
+      description: |
+        Needs `igloos.support_access` for the owner's part of the organisation
+        and a recent sign-in (spec §20). `view` shows the igloo's files, read
+        only, in the same viewer as a share. `workspace` opens its apps too: it
+        needs the admin role for the whole organisation and always waits for a
+        second admin, even where change approval is off, so the answer is 202
+        with the change request and the time starts when it is approved. The
+        owner is told who and why, unless `security_investigation` is set,
+        which needs `forensics.export`. Asking again starts the access anew.
+        Audited as `support_access.start`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [level, reason, minutes]
+              properties:
+                level:
+                  type: string
+                  enum: [view, workspace]
+                reason:
+                  type: string
+                  minLength: 10
+                  maxLength: 500
+                minutes:
+                  type: integer
+                  minimum: 5
+                  maximum: 120
+                security_investigation:
+                  type: boolean
+                  default: false
+      responses:
+        "201":
+          description: Started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedView"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/{igloo}/legal-hold:
     put:
       operationId: setLegalHold
@@ -16307,6 +16374,301 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "410":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/shares:
+    get:
+      operationId: listIglooShares
+      summary: Who an igloo's files are shared with, and what its owner may share.
+      description: |
+        Only for the igloo's owner (spec §12.14); anyone else gets 404.
+        `allowed` is their `sharing.share_view`, `max_days` the longest share
+        their policies allow.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The shares in force.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooShares"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: shareIgloo
+      summary: Let another person see an igloo's files, read only.
+      description: |
+        Only for the igloo's owner (spec §12.14). The other person must be
+        within `sharing.share_scope`, active, and not across an information
+        barrier. `days` is at most `sharing.share_max_days`, and 7 when it is
+        left out (or fewer, where that is the most). Sharing again with the
+        same person starts their share anew. They are told. 422 says why it
+        cannot be shared. Audited as `share.create`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [user_id]
+              properties:
+                user_id:
+                  type: string
+                  format: uuid
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 3650
+                message:
+                  type: string
+                  maxLength: 500
+      responses:
+        "201":
+          description: Shared.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooShare"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/shares/people:
+    get:
+      operationId: listSharePeople
+      summary: The people an igloo's owner may share it with, by name.
+      description: |
+        Only for the igloo's owner: people of the owner's own groups with
+        `same_group`, anyone who uses Iglu with `any_user` (spec §12.14), 20 at
+        most. People across an information barrier are left out.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: The people.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/shares/{share}:
+    delete:
+      operationId: endIglooShare
+      summary: Stop sharing an igloo with someone.
+      description: Only for the igloo's owner. It ends at once. Audited as `share.revoke`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: share
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Ended.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/shared-with-me:
+    get:
+      operationId: listSharedWithMe
+      summary: The igloos other people share with me, and my support access.
+      description: |
+        Being signed in is enough (spec §12.14). A share is left out while its
+        owner's policies, their suspension or an information barrier do not
+        allow it; support access (spec §20) while the person may not give it.
+      tags: [igloos]
+      responses:
+        "200":
+          description: Shares first, then support access.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [views]
+                properties:
+                  views:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SharedView"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/shared-with-me/{view}:
+    get:
+      operationId: getSharedView
+      summary: One of the igloos I may look into.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/SharedViewId"
+      responses:
+        "200":
+          description: The share or support access.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedView"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: endSupportAccess
+      summary: End my support access early.
+      description: A share is its owner's to end, so it answers 404. Audited as `support_access.end`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/SharedViewId"
+      responses:
+        "204":
+          description: Ended.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/shared-with-me/{view}/open:
+    post:
+      operationId: openSharedView
+      summary: Get ready to look into an igloo, starting it where that is allowed.
+      description: |
+        When the igloo is saved and `sharing.share_starts_igloo` is on, opening
+        a share starts it, within its owner's limits (spec §12.14); 409
+        `not_started` when it cannot start now. Otherwise it only says what the
+        igloo is doing.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/SharedViewId"
+      responses:
+        "200":
+          description: The share or support access.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedView"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/shared-with-me/{view}/files:
+    get:
+      operationId: listSharedFiles
+      summary: A folder of the igloo's work folder, read only.
+      description: |
+        Links are listed, never followed. Names that are never shared are left
+        out: `.git`, `.env` files, and what `sharing.deny_globs` matches.
+        409 `saved`, `starting` or `unavailable` when the igloo does not
+        run.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/SharedViewId"
+        - $ref: "#/components/parameters/WorkPath"
+      responses:
+        "200":
+          description: What was asked for.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooFolder"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/shared-with-me/{view}/file:
+    get:
+      operationId: readSharedFile
+      summary: The start of one file of the igloo's work folder, read only.
+      description: |
+        At most 2 MB, as text; of a binary file only what it is. Each file
+        opened is audited as `share.view` or `support_access.view`.
+        409 `saved`, `starting` or `unavailable` when the igloo does not
+        run.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/SharedViewId"
+        - $ref: "#/components/parameters/WorkPath"
+      responses:
+        "200":
+          description: What was asked for.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooFile"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/shared-with-me/{view}/log:
+    get:
+      operationId: listSharedCommits
+      summary: The last 20 commits of the repository a folder is in.
+      description: |
+        404 when the folder is not a repository.
+        409 `saved`, `starting` or `unavailable` when the igloo does not
+        run.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/SharedViewId"
+        - $ref: "#/components/parameters/WorkPath"
+      responses:
+        "200":
+          description: What was asked for.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedLog"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/igloos/{id}/jobs:
     get:
@@ -17677,6 +18039,22 @@ components:
       schema:
         type: string
         format: uuid
+    SharedViewId:
+      name: view
+      in: path
+      required: true
+      description: The id of a share with me, or of my support access.
+      schema:
+        type: string
+        format: uuid
+    WorkPath:
+      name: path
+      in: query
+      required: false
+      description: Relative to the igloo's work folder; empty for the folder itself.
+      schema:
+        type: string
+        maxLength: 4096
     IglooId:
       name: id
       in: path
@@ -25123,7 +25501,7 @@ components:
           $ref: "#/components/schemas/NamedRef"
         purpose:
           type: string
-          enum: [inspect, approve, find, membership, site_view, site_share]
+          enum: [inspect, approve, find, membership, site_view, site_share, share, share_view]
         at:
           type: string
           format: date-time
@@ -25217,7 +25595,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [site, project, data_source]
+          enum: [site, project, data_source, igloo]
         id:
           type: string
           format: uuid
@@ -26203,6 +26581,105 @@ components:
           type: boolean
         text:
           type: string
+    IglooShare:
+      type: object
+      description: Someone an igloo's files are shared with (spec §12.14).
+      required: [id, user_id, user_name, message, created_at, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        user_name:
+          type: string
+        message:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        last_viewed_at:
+          type: string
+          format: date-time
+          description: When they last opened a file.
+    IglooShares:
+      type: object
+      required: [allowed, scope, default_days, max_days, shares]
+      properties:
+        allowed:
+          type: boolean
+        scope:
+          type: string
+          enum: [same_group, any_user]
+        default_days:
+          type: integer
+        max_days:
+          type: integer
+        shares:
+          type: array
+          items:
+            $ref: "#/components/schemas/IglooShare"
+    SharedView:
+      type: object
+      description: An igloo someone else owns that the caller may look into.
+      required: [id, kind, level, igloo_name, owner_name, note, state, starts, created_at, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [share, support]
+        level:
+          type: string
+          enum: [view, workspace]
+          description: view shows files; workspace, for support, opens the igloo's apps too.
+        igloo_id:
+          type: string
+          format: uuid
+          description: Only with support access.
+        igloo_name:
+          type: string
+        owner_name:
+          type: string
+        note:
+          type: string
+          description: The owner's message, or the reason for the support access.
+        state:
+          type: string
+          enum: [ready, starting, saved, unavailable]
+        starts:
+          type: boolean
+          description: Opening it starts the saved igloo.
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+    SharedLog:
+      type: object
+      required: [commits]
+      properties:
+        commits:
+          type: array
+          items:
+            type: object
+            required: [hash, author, at, subject]
+            properties:
+              hash:
+                type: string
+              author:
+                type: string
+              at:
+                type: string
+                format: date-time
+              subject:
+                type: string
     ReasonBody:
       type: object
       required: [reason]

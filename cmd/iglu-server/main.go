@@ -1391,6 +1391,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	if err != nil {
 		return err
 	}
+	shares := newSharing(ctx, pool, config, ents, barrierSvc, access, auditLog, notices, monitor)
 	app := api.New(api.Config{
 		Status:         statusNow,
 		StatusStore:    statusStore,
@@ -1477,6 +1478,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		},
 		Workspace:   workspaces,
 		Hosting:     sites,
+		Sharing:     shares,
 		Jobs:        jobsSvc,
 		Commands:    commands,
 		Metering:    meter,
@@ -1546,7 +1548,7 @@ func barredFor(ctx context.Context, b *barriers.Service, access *roles.Service, 
 	return stop != nil, err
 }
 
-// siteBlocked records an attempt a barrier stopped at a hosted site, as the
+// siteBlocked records an attempt a barrier stopped at a hosted site or a share, as the
 // API records its own: an event, an audit record and, on the fourth in a day,
 // an alert to compliance (spec §5.9, §17). A failure is logged: the attempt
 // is refused either way.
