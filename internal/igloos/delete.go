@@ -62,7 +62,18 @@ func (s *Service) deleteWork(ctx context.Context, ig Igloo, _ string) error {
 	if err := s.removeContainer(ctx, ig, s.stopWork); err != nil {
 		return err
 	}
-	if ig.ArchiveRef != "" {
+	switch {
+	case ig.ArchiveIsBackup:
+		node, _, err := s.archiveVia(ctx, ig)
+		if err != nil {
+			return err
+		}
+		all := ig
+		all.Vmid, all.Node, all.ArchiveRef = ig.ArchiveVmid, node, ""
+		if err := s.removeBackups(ctx, all); err != nil {
+			return err
+		}
+	case ig.ArchiveRef != "":
 		if err := s.removeArchive(ctx, ig); err != nil {
 			return err
 		}
@@ -113,8 +124,12 @@ func (s *Service) removeContainer(ctx context.Context, ig Igloo, stop func(conte
 		}
 		// Before the container: the API token may only touch a backup while
 		// the container it belongs to exists.
-		if err := s.removeBackups(ctx, ig); err != nil {
-			return err
+		// An igloo brought back at another site has its backups under this
+		// number too, and keeps them for the next try.
+		if !ig.ArchiveIsBackup {
+			if err := s.removeBackups(ctx, ig); err != nil {
+				return err
+			}
 		}
 		if here {
 			if err := s.task(ctx, func() (string, error) { return s.pve.Delete(ctx, ig.Node, vmid) }); err != nil {

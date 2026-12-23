@@ -228,7 +228,9 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Capacity](admin/capacity.md) | How much is admitted, and the queue |
 | [Workspaces](admin/workspaces.md) | The workspace domain |
 | [Operations](admin/operations.md) | Freezes, emergency stop, quarantine |
+| [High availability](admin/high-availability.md) | Two or more Iglu servers, and what they share |
 | [Igloo backups](admin/backups.md) and [platform backups](admin/platform-backups.md) | Backing up igloos, and Iglu itself |
+| [Disaster recovery runbook](dr-runbook.md) | Bringing Iglu and its igloos back at a second site |
 | [The archive](admin/archive.md) | Moving igloos saved for long to cheaper storage, resuming them, legal hold |
 | [Encryption at rest](admin/storage-encryption.md) | What Iglu checks on the nodes, backups and its own folders, and how to set each up |
 | [Encryption keys](admin/encryption-keys.md) and the [key register](../README.md#key-register) | Iglu's own keys and their rotation; who holds every key |

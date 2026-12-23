@@ -63,8 +63,8 @@ func TestARuleIsMadeChangedAndDeleted(t *testing.T) {
 func TestTheBuiltInRulesAreValid(t *testing.T) {
 	f := newFixture(t)
 	all, err := f.svc.Rules(t.Context())
-	if err != nil || len(all) != 17 {
-		t.Fatalf("%d rules, %v; the spec has 17", len(all), err)
+	if err != nil || len(all) != 18 {
+		t.Fatalf("%d rules, %v; the spec has 17, and the alert of a failed restore drill", len(all), err)
 	}
 	for _, r := range all {
 		if !r.Builtin {

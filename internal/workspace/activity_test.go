@@ -220,9 +220,15 @@ func TestWebSocketMessagesMarkTheIglooActiveButHeartbeatsDoNot(t *testing.T) {
 	}
 }
 
+// Recheck closes it at once; without one, the next check does.
 func TestAnOpenWebSocketClosesWhenTheSessionEnds(t *testing.T) {
+	t.Run("at the next check", func(t *testing.T) { webSocketClosesAfter(t, 50*time.Millisecond, func(*fixture) {}) })
+	t.Run("when told", func(t *testing.T) { webSocketClosesAfter(t, time.Hour, func(f *fixture) { f.Recheck() }) })
+}
+
+func webSocketClosesAfter(t *testing.T, every time.Duration, tell func(*fixture)) {
 	f := newFixture(t, Config{Domain: "ws.example", BaseURL: "https://iglu.example"})
-	f.liveRecheck = 50 * time.Millisecond
+	f.liveRecheck = every
 	ada, id, short := f.person(t, "Ada")
 	cookie := f.enter(t, ada, id)
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -265,6 +271,7 @@ func TestAnOpenWebSocketClosesWhenTheSessionEnds(t *testing.T) {
 	}
 	// Signed out: it is closed within a re-check, and no longer listed.
 	f.sessions.end(ada.Key)
+	tell(f)
 	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if _, err := rd.ReadByte(); !errors.Is(err, io.EOF) {
 		t.Errorf("after sign-out: %v, want the connection closed", err)

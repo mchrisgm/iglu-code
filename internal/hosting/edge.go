@@ -74,8 +74,12 @@ type seen struct {
 	updated    time.Time // the site as it was checked
 }
 
-// rebuildEvery catches changes made by other Iglu instances.
+// rebuildEvery catches a change whose notice was lost.
 const rebuildEvery = 15 * time.Second
+
+// burst is how long changes may go on, as when the directory is synced,
+// before open connections are checked once for all of them.
+const burst = 250 * time.Millisecond
 
 // table returns the route table, rebuilt if a change happened since.
 func (e *Edge) table(ctx context.Context) (*routes, error) {
@@ -486,7 +490,7 @@ func (e *Edge) visitor(r *http.Request, site store.Site, gen int64) (*seen, stri
 	e.mu.Lock()
 	v := e.known[key]
 	e.mu.Unlock()
-	// updated_at moves with a change made on any instance; gen only with ours.
+	// updated_at moves with every change of the site; gen needs its notice.
 	// Only a newer site than the one checked counts: the route table can be the older.
 	if v == nil || v.gen != gen || v.site == site.ID && site.UpdatedAt.Time.After(v.updated) || now.Sub(v.checked) >= recheck {
 		if v, err = e.check(r.Context(), []byte(key), gen); err != nil {
@@ -575,20 +579,28 @@ func truncate(s string, n int) string {
 	return s[:n]
 }
 
-// Run re-checks open WebSockets and unfinished answers every minute, so one whose viewer no longer
+// Run re-checks open WebSockets and unfinished answers every minute and at
+// each Touch, so one whose viewer no longer
 // qualifies closes (spec §24.6, step 3), until ctx ends.
 func (e *Edge) Run(ctx context.Context) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	for {
+		changed := e.Sites.touched.Heard()
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick.C:
-			if _, err := e.table(ctx); err != nil {
-				slog.ErrorContext(ctx, "the edge's routes could not be rebuilt", "event", "hosting.routes_failed", "error", err.Error())
+		case <-changed: // the new table has the connections checked, once for a burst of changes
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(burst):
 			}
+		case <-tick.C:
 			e.recheckConns(ctx)
+		}
+		if _, err := e.table(ctx); err != nil {
+			slog.ErrorContext(ctx, "the edge's routes could not be rebuilt", "event", "hosting.routes_failed", "error", err.Error())
 		}
 	}
 }

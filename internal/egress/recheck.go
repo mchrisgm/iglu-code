@@ -47,17 +47,16 @@ func (o *openConns) list() []*open {
 	return out
 }
 
-// OpenTo counts the igloo's open connections to its proxied data sources, by
+// OpenData counts the open connections to proxied data sources, by igloo and
 // the source's slug (the live console's drawer, §19.5).
-// shortcut: this server's own proxy only; add up every server's if Iglu ever runs more than one.
-func (p *Proxy) OpenTo(igloo string) map[string]int {
-	out := map[string]int{}
+func (p *Proxy) OpenData() map[string]map[string]int {
+	out := map[string]map[string]int{}
 	for _, c := range p.open.list() {
-		if c.ig.ID != igloo {
-			continue
-		}
 		if slug := c.ig.Rules.Source(c.host, c.port); slug != "" {
-			out[slug]++
+			if out[c.ig.ID] == nil {
+				out[c.ig.ID] = map[string]int{}
+			}
+			out[c.ig.ID][slug]++
 		}
 	}
 	return out

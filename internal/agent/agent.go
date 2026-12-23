@@ -19,7 +19,6 @@ import (
 	"log/slog"
 	"math/big"
 	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"sync"
@@ -34,8 +33,8 @@ import (
 type Server struct {
 	// patching counts the upgrades running now, for the editors' status bar.
 	patching atomic.Int32
-	// Iglu is the only address calls are accepted from.
-	Iglu netip.Addr
+	// Iglu holds the only addresses calls are accepted from.
+	Iglu *Callers
 	// ControlHash is the hash of the control token Iglu was given at
 	// enrolment, until POST /rotate replaces it.
 	ControlHash []byte
@@ -114,11 +113,11 @@ func (s *Server) authorize(r *http.Request) string {
 	s.control.RLock()
 	hash, prev := s.ControlHash, s.prevHash
 	s.control.RUnlock()
-	reason := agentapi.Authorize(r, s.Iglu, hash, s.Now())
+	reason := agentapi.Authorize(r, s.Iglu.Has, hash, s.Now())
 	switch {
 	case prev == nil:
 	case reason != "":
-		if agentapi.Authorize(r, s.Iglu, prev, s.Now()) == "" {
+		if agentapi.Authorize(r, s.Iglu.Has, prev, s.Now()) == "" {
 			return ""
 		}
 	default:

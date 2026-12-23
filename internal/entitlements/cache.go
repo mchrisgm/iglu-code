@@ -7,10 +7,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // channel is where the triggers of migration 00019 announce changes.
 const channel = "iglu_entitlements"
+
+// changes is where the triggers of migration 00902 announce what is not an
+// entitlement, and where servers wake each other's workers.
+const changes = "iglu_changes"
 
 // maxAge bounds how long an entry lives even when no notice arrives, in case
 // one is lost between a dropped connection and the next LISTEN.
@@ -91,20 +96,28 @@ func (s *Service) listen(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
-	if _, err := conn.Exec(ctx, "LISTEN "+channel); err != nil {
+	if _, err := conn.Exec(ctx, "LISTEN "+channel+"; LISTEN "+changes); err != nil {
 		return err
 	}
-	s.cache.flush(true)
 	if s.Listening != nil {
 		s.Listening(true)
 	}
+	n := &pgconn.Notification{Channel: channel} // whatever changed before it listened
 	for {
-		if _, err := conn.WaitForNotification(ctx); err != nil {
-			return err
+		if n.Payload == "" || n.Payload == "settings" {
+			// Set on another server, a value must be here before anything is worked out from it.
+			if err := s.settings.Load(ctx); err != nil {
+				return err
+			}
 		}
-		s.cache.flush(true)
+		if n.Channel == channel {
+			s.cache.flush(true)
+		}
 		if s.Changed != nil {
-			s.Changed()
+			s.Changed(n.Payload)
+		}
+		if n, err = conn.WaitForNotification(ctx); err != nil {
+			return err
 		}
 	}
 }

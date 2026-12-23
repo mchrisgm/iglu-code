@@ -50,7 +50,7 @@ func (q *Queries) BackupCandidates(ctx context.Context) ([]BackupCandidatesRow, 
 }
 
 const backupCoverage = `-- name: BackupCoverage :many
-SELECT i.id, i.owner_id, i.name, u.display_name AS owner_name, i.node, i.vmid::int AS vmid, greatest(i.created_at, i.resumed_at)::timestamptz AS made_at
+SELECT i.id, i.owner_id, i.name, u.display_name AS owner_name, i.node, i.vmid::int AS vmid, i.vmid_at
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.vmid IS NOT NULL AND i.node <> '' AND NOT i.practice
   AND i.status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving')
@@ -64,11 +64,11 @@ type BackupCoverageRow struct {
 	OwnerName string
 	Node      string
 	Vmid      int32
-	MadeAt    pgtype.Timestamptz
+	VmidAt    pgtype.Timestamptz
 }
 
 // Admin → Backups (spec §15.3): the igloos a backup job may name, with whose
-// they are, and since when its container has been its own. Keep the filter in
+// they are, and since when the container id has been its own. Keep the filter in
 // step with BackupCandidates.
 func (q *Queries) BackupCoverage(ctx context.Context) ([]BackupCoverageRow, error) {
 	rows, err := q.db.Query(ctx, backupCoverage)
@@ -86,7 +86,7 @@ func (q *Queries) BackupCoverage(ctx context.Context) ([]BackupCoverageRow, erro
 			&i.OwnerName,
 			&i.Node,
 			&i.Vmid,
-			&i.MadeAt,
+			&i.VmidAt,
 		); err != nil {
 			return nil, err
 		}

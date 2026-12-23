@@ -8,13 +8,12 @@ import (
 	"encoding/base64"
 	"errors"
 	"log/slog"
-	"math"
 	"mime"
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -22,6 +21,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/servers"
 )
 
 const (
@@ -133,6 +133,9 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 		if (strings.HasPrefix(r.URL.Path, "/api/admin/") || strings.HasPrefix(r.URL.Path, "/api/groups/")) && !s.admit(ctx, w, r, operation) {
 			return nil, nil
 		}
+		if !replaying && !s.withinPersonLimit(ctx, w, operation) {
+			return nil, nil
+		}
 		if g, governed := governedOperations[operation]; governed && !replaying && s.changes != nil && s.govern(ctx, w, r, operation, g, request) {
 			return nil, nil
 		}
@@ -230,10 +233,13 @@ var (
 // every route that sends Iglu to a provider shares. When the client is over
 // it, it sets Retry-After and reports true.
 func (s *Server) signInLimited(ctx context.Context) bool {
-	ok, retry := s.loginLimiter.allow(ClientIP(ctx))
+	ok, retry, err := servers.Allow(ctx, s.export.Pool, "login:"+limiterKey(ClientIP(ctx)).String(), loginRatePerMinute)
+	if err != nil { // no sign-in works without the database either
+		slog.ErrorContext(ctx, "the sign-in limit could not be read", "event", "http.limit_failed", "limit", "login", "error", err.Error())
+		retry = time.Second
+	}
 	if !ok {
-		x := ctx.Value(exchangeKey{}).(exchange)
-		x.w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retry.Seconds()))))
+		retryAfter(ctx.Value(exchangeKey{}).(exchange).w, retry)
 	}
 	return !ok
 }

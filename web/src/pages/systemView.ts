@@ -22,5 +22,14 @@ const workers: Record<string, string> = {
   'token-refresh': 'Sign-in account checks',
 }
 
+/** What an Iglu server does among those that share the database (spec §15.3). */
+export const serverRole = {
+  leader: { tone: 'info', label: 'Leads' },
+  standby: { tone: 'neutral', label: 'Standing by' },
+  lost: { tone: 'danger', label: 'Silent' },
+} as const
+
+export const databaseRole = { primary: 'Primary', replica: 'Replica: nothing can be saved', unreachable: 'It does not answer' } as const
+
 export const checkName = (name: string) => checks[name] ?? name
 export const workerName = (name: string) => workers[name] ?? name

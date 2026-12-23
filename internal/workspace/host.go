@@ -74,7 +74,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ctx := context.WithoutCancel(r.Context())
 		w = hijackWatch{ResponseWriter: w, active: func() { s.touch(ctx, ig) }, still: func() bool {
 			return s.stillOpen(ctx, key)
-		}, every: s.liveRecheck, open: func(c *watched) func() {
+		}, every: s.liveRecheck, changed: s.changed.Heard, open: func(c *watched) func() {
 			return s.opened(c, OpenSession{IglooID: ig.ID.String(), App: app, UserID: v.userID.String(), User: v.user, Since: s.Now()})
 		}}
 	case !polls(rest):
@@ -85,7 +85,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithCancel(r.Context())
 		defer cancel()
 		check := context.WithoutCancel(ctx)
-		go keepChecking(ctx.Done(), s.liveRecheck, func() bool { return s.stillOpen(check, key) }, cancel)
+		go keepChecking(ctx.Done(), s.liveRecheck, s.changed.Heard, func() bool { return s.stillOpen(check, key) }, cancel)
 		r = r.WithContext(ctx)
 		w = &kept{ResponseWriter: w, own: h.Clone()}
 	}
@@ -284,6 +284,15 @@ func (s *Service) sweep(now time.Time) {
 			delete(s.active, id)
 		}
 	}
+}
+
+// Recheck checks everyone's cookie again: open connections now, others at
+// their next request. Call it when somebody may have lost their access.
+func (s *Service) Recheck() {
+	s.mu.Lock()
+	clear(s.known)
+	s.mu.Unlock()
+	s.changed.Ring()
 }
 
 // check looks a workspace cookie up, and asks whether the session it came

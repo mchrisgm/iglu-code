@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -56,11 +57,13 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/search"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
+	"github.com/mchrisgm/iglu-code/internal/servers"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/sharing"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/sshgate"
 	"github.com/mchrisgm/iglu-code/internal/status"
+	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/tunnel"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 	"github.com/mchrisgm/iglu-code/internal/workspace"
@@ -87,6 +90,12 @@ type Config struct {
 	Checks map[string]Check
 	// Workers holds the background workers' heartbeats, for System status.
 	Workers *workers.Monitor
+	// Servers are the Iglu servers that share the database, this one among
+	// them (spec §15.3); nil is this one alone.
+	Servers *servers.Server
+	// ServerCount is how many of them the load balancer spreads requests
+	// over, which share the global limit per address; nil is one.
+	ServerCount func() int
 	// Metrics serves the Prometheus metrics to callers MetricsAccess admits
 	// (spec §19.2). Nil serves none.
 	Metrics       http.Handler
@@ -238,6 +247,10 @@ type Config struct {
 	// Environment says which bootstrap values the server was started with
 	// (see Environment). Their values never reach this package.
 	Environment map[string]bool
+	// AccessChanged gives a channel that closes when somebody may have lost
+	// access, so open live consoles are checked at once; nil leaves it to
+	// their check every minute.
+	AccessChanged func() <-chan struct{}
 	// StepUpWindow returns the identity.step_up_window setting: how long
 	// after a sign-in an admin may still change things (spec §4). Nil means
 	// 10 minutes.
@@ -278,6 +291,7 @@ type Config struct {
 type Server struct {
 	checks         map[string]Check
 	workers        *workers.Monitor
+	servers        *servers.Server
 	metrics        http.Handler
 	status         *status.Page
 	statusStore    *status.Store
@@ -289,7 +303,6 @@ type Server struct {
 	identity       *identity.Service
 	cliTokens      *clitoken.Service
 	keys           *keyring.Keyring
-	mcpLimiter     *rateLimiter
 	sshKeys        *sshgate.Keys
 	sshGateway     *sshgate.Address
 	tunnels        *tunnel.Service
@@ -364,13 +377,13 @@ type Server struct {
 	liveDone       <-chan struct{}
 	liveEvery      time.Duration // zero is live.DeltaEvery; tests shorten it
 	liveRecheck    time.Duration // zero is a minute; tests shorten it
+	accessChanged  func() <-chan struct{}
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
 	insecureDev    bool
 	// webZoneProbe tests the web zone's DNS and TLS (setup wizard); nil is the real lookup.
 	webZoneProbe func(ctx context.Context, zone string) (ok bool, message string)
-	loginLimiter *rateLimiter
 	// webhookSecret and mockPulls are Config's; lookups holds a place for each
 	// webhook being looked into.
 	webhookSecret func(ctx context.Context, provider string) (string, error)
@@ -384,7 +397,7 @@ type Server struct {
 // New builds the API server.
 func New(cfg Config) *Server {
 	if cfg.Export != nil && cfg.Export.Version == "" {
-		cfg.Export.Version = version() // the manifest names the Iglu that wrote it
+		cfg.Export.Version = Version() // the manifest names the Iglu that wrote it
 	}
 	if cfg.StepUpWindow == nil {
 		cfg.StepUpWindow = func() time.Duration { return 10 * time.Minute }
@@ -392,6 +405,7 @@ func New(cfg Config) *Server {
 	s := &Server{
 		checks:         cfg.Checks,
 		workers:        cfg.Workers,
+		servers:        cfg.Servers,
 		trustedProxies: cfg.TrustedProxies,
 		limiter:        newRateLimiter(globalRatePerMinute),
 		ui:             cfg.UI,
@@ -403,7 +417,6 @@ func New(cfg Config) *Server {
 		identity:       cfg.Identity,
 		cliTokens:      cfg.CLITokens,
 		keys:           cfg.Keys,
-		mcpLimiter:     newRateLimiter(0), // each call brings the setting's limit
 		sshKeys:        cfg.SSHKeys,
 		sshGateway:     cfg.SSHGateway,
 		tunnels:        cfg.Tunnels,
@@ -471,18 +484,19 @@ func New(cfg Config) *Server {
 		liveSeats:      live.Seats{Open: metrics.LiveConsoles},
 		ownSeats:       live.Seats{Total: live.MaxOwnTotal},
 		liveDone:       cfg.Done,
+		accessChanged:  cfg.AccessChanged,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,
 		allowed:        cfg.AllowedProviders,
 		mock:           cfg.Mock,
 		insecureDev:    cfg.InsecureDev,
-		loginLimiter:   newRateLimiter(loginRatePerMinute),
 		webhookSecret:  cfg.WebhookSecret,
 		mockPulls:      cfg.MockPulls,
 		lookups:        make(chan struct{}, 4),
 		mux:            http.NewServeMux(),
 	}
+	s.limiter.servers = cfg.ServerCount
 	strict := NewStrictHandlerWithOptions(s, []StrictMiddlewareFunc{s.guard}, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			WriteError(w, http.StatusBadRequest, "bad_request", "The request could not be read.", nil)
@@ -500,7 +514,7 @@ func New(cfg Config) *Server {
 	})
 	s.mux.HandleFunc("/", s.fallback)
 	if cfg.Igloos != nil && cfg.Export != nil {
-		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, Dir: cfg.ForensicDir, Version: version(), Now: time.Now}
+		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, Dir: cfg.ForensicDir, Version: Version(), Now: time.Now}
 	}
 	s.handler = s.chain(s.mux)
 	if s.dataAccess != nil {
@@ -571,9 +585,22 @@ func (s *Server) GetHealthz(context.Context, GetHealthzRequestObject) (GetHealth
 
 // GetReadyz runs every readiness check and names the failing ones with a 503
 // (spec §19.1). Causes go to the log, never to this unauthenticated response.
-func (s *Server) GetReadyz(ctx context.Context, _ GetReadyzRequestObject) (GetReadyzResponseObject, error) {
+func (s *Server) GetReadyz(ctx context.Context, request GetReadyzRequestObject) (GetReadyzResponseObject, error) {
 	result := Readiness{Status: ReadinessStatusOk, Checks: make(map[string]ReadinessChecks, len(s.checks))}
-	for name, err := range s.runChecks(ctx) {
+	run := s.checks
+	if request.Params.Check != nil {
+		check, known := s.checks[*request.Params.Check]
+		if !known {
+			return GetReadyz503JSONResponse{Status: ReadinessStatusFailing, Checks: map[string]ReadinessChecks{"unknown": ReadinessChecksFailing}}, nil
+		}
+		run = map[string]Check{*request.Params.Check: check}
+	}
+	checks := RunChecks(ctx, run)
+	if err, checked := checks["database"]; checked {
+		role := ReadinessDatabaseRole(databaseRole(err))
+		result.DatabaseRole = &role
+	}
+	for name, err := range checks {
 		if err != nil {
 			slog.WarnContext(ctx, "readiness check failing", "event", "health.check_failing", "check", name, "error", err.Error())
 			result.Checks[name] = ReadinessChecksFailing
@@ -586,6 +613,18 @@ func (s *Server) GetReadyz(ctx context.Context, _ GetReadyzRequestObject) (GetRe
 		return GetReadyz503JSONResponse(result), nil
 	}
 	return GetReadyz200JSONResponse(result), nil
+}
+
+// databaseRole is what the database is to this server, from what its check
+// found (spec §15.3): primary, replica, or unreachable.
+func databaseRole(check error) string {
+	switch {
+	case check == nil:
+		return "primary"
+	case errors.Is(check, store.ErrReplica):
+		return "replica"
+	}
+	return "unreachable"
 }
 
 func (s *Server) runChecks(ctx context.Context) map[string]error { return RunChecks(ctx, s.checks) }

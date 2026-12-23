@@ -52,7 +52,7 @@ var openProxmox = func(read func(key string, into any) error, getenv func(string
 		}
 	}
 	if cfg.URL == "" {
-		return nil, fmt.Errorf("cluster.pve_url is empty, so there is no Proxmox to stop igloos on")
+		return nil, fmt.Errorf("cluster.pve_url is empty, so there is no Proxmox to reach")
 	}
 	if cfg.Secret = getenv("IGLU_PVE_TOKEN_SECRET"); cfg.Secret == "" {
 		return nil, fmt.Errorf("IGLU_PVE_TOKEN_SECRET is not set (the secret of the Proxmox API token)")
@@ -128,6 +128,10 @@ func emergencyStop(ctx context.Context, args []string, getenv func(string) strin
 	records := igloos.New(pool, pve, log, keys, first, last)
 	if records.Internal, err = netip.ParseAddr(internal); err != nil {
 		say(stderr, "network.iglu_internal_ip: %v", err)
+		return 1
+	}
+	if err := config.Decode("network.iglu_server_ips", &records.Servers); err != nil {
+		say(stderr, "network.iglu_server_ips: %v", err)
 		return 1
 	}
 	// With the server's iglu-hostd settings, a stop also ends open connections

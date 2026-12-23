@@ -155,6 +155,7 @@ func TestRecoveryReportsOrphansAndFailsWhatIsBroken(t *testing.T) {
 	stuck := f.igloo(t, "stuck", "starting", 0, 25*time.Minute)
 	busy := f.igloo(t, "busy", "starting", 0, 5*time.Minute)
 	queued := f.igloo(t, "queued", "queued", 0, time.Hour)
+	going := f.igloo(t, "going", "deleting", 20006, time.Minute) // by another server, which just removed the container
 
 	r, err := f.Recover(ctx)
 	if err != nil {
@@ -172,6 +173,7 @@ func TestRecoveryReportsOrphansAndFailsWhatIsBroken(t *testing.T) {
 		stuck:   {"error", "stuck starting for over 15 minutes"},
 		busy:    {"starting", ""},
 		queued:  {"queued", ""},
+		going:   {"deleting", ""},
 	} {
 		if s, reason := f.statusOf(t, id); s != want[0] || reason != want[1] {
 			t.Errorf("%s: %s %q, want %v", id, s, reason, want)

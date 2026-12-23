@@ -79,6 +79,9 @@ type Service struct {
 	Now  func() time.Time
 	// Audit records emergency stops.
 	Audit *audit.Log
+	// ServerID is this server's among those that run (spec §15.3), for a stop
+	// it works; empty in the host tool.
+	ServerID string
 	// Halt does one igloo's part of an emergency stop and waits for it
 	// (igloos.Service.Halt); false means there was nothing to do.
 	Halt func(ctx context.Context, id, mode string, by audit.Event) (bool, error)

@@ -5,7 +5,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,7 +17,7 @@ import (
 func TestTheSocketRelaysDataCredentialRequestsToIglu(t *testing.T) {
 	ctx := context.Background()
 	var asked agentapi.DataCredentialRequest
-	s := &Server{Iglu: netip.MustParseAddr("127.0.0.1"), Now: time.Now,
+	s := &Server{Iglu: mustLoopback(), Now: time.Now,
 		Broker: func(_ context.Context, r agentapi.DataCredentialRequest) (int, []byte, error) {
 			asked = r
 			if r.Source == "gone" {
@@ -71,7 +70,7 @@ func TestTheSocketRelaysDataCredentialRequestsToIglu(t *testing.T) {
 func TestTheSocketRelaysTutorialStepsToIglu(t *testing.T) {
 	ctx := context.Background()
 	var got []agentapi.TutorialEvent
-	s := &Server{Iglu: netip.MustParseAddr("127.0.0.1"), Now: time.Now,
+	s := &Server{Iglu: mustLoopback(), Now: time.Now,
 		Tutorials: func(_ context.Context, e agentapi.TutorialEvent) (int, []byte, error) {
 			got = append(got, e)
 			if e.Step == "nope" {

@@ -453,6 +453,12 @@ type ConfigSigningKey struct {
 	RetiredAt        pgtype.Timestamptz
 }
 
+type ConsoleLine struct {
+	ID     int64
+	Source string
+	Line   string
+}
+
 type CustomTutorial struct {
 	ID        string
 	Document  []byte
@@ -919,7 +925,8 @@ type Igloo struct {
 	ArchiveBytes         int64
 	ArchiveNotice        string
 	ArchiveNoticeAt      pgtype.Timestamptz
-	ResumedAt            pgtype.Timestamptz
+	ArchiveIsBackup      bool
+	VmidAt               pgtype.Timestamptz
 }
 
 type IglooDefinition struct {
@@ -1083,6 +1090,14 @@ type JobRun struct {
 	SettledAt       pgtype.Timestamptz
 }
 
+type LiveRelay struct {
+	ID        int32
+	WantedAt  pgtype.Timestamptz
+	SampledAt pgtype.Timestamptz
+	Snapshot  []byte
+	Failure   string
+}
+
 type NamingRule struct {
 	ID             string
 	Name           string
@@ -1171,6 +1186,7 @@ type OpsStop struct {
 	CreatedBy  pgtype.UUID
 	CreatedAt  pgtype.Timestamptz
 	FinishedAt pgtype.Timestamptz
+	ServerID   pgtype.UUID
 }
 
 type OpsStopItem struct {
@@ -1355,6 +1371,13 @@ type ProjectSetup struct {
 	ProtectCheckedAt    pgtype.Timestamptz
 }
 
+type RateLimit struct {
+	Key     string
+	Tokens  float64
+	Allowed bool
+	At      pgtype.Timestamptz
+}
+
 type RepoLocation struct {
 	ID                        string
 	Name                      string
@@ -1394,6 +1417,38 @@ type RepoTemplateArchive struct {
 	Files      int32
 	UploadedBy pgtype.UUID
 	CreatedAt  pgtype.Timestamptz
+}
+
+type RestoreDrill struct {
+	ID          pgtype.UUID
+	At          pgtype.Timestamptz
+	Scheduled   bool
+	RequestedBy pgtype.UUID
+	FinishedAt  pgtype.Timestamptz
+	Result      string
+	Detail      string
+}
+
+type RestoreDrillSample struct {
+	ID              pgtype.UUID
+	DrillID         pgtype.UUID
+	Position        int16
+	IglooID         pgtype.UUID
+	IglooName       string
+	Backup          string
+	BackupAt        pgtype.Timestamptz
+	Tries           int16
+	StartedAt       pgtype.Timestamptz
+	FinishedAt      pgtype.Timestamptz
+	Result          string
+	Detail          string
+	Node            string
+	Vmid            pgtype.Int4
+	Ip              *netip.Addr
+	Mac             net.HardwareAddr
+	BootedAt        pgtype.Timestamptz
+	CertFingerprint string
+	ControlSealed   []byte
 }
 
 type Role struct {
@@ -1518,6 +1573,16 @@ type SecretsCatalog struct {
 	Version            int32
 	CreatedAt          pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz
+}
+
+type ServerInstance struct {
+	ID         pgtype.UUID
+	Host       string
+	Version    string
+	StartedAt  pgtype.Timestamptz
+	SeenAt     pgtype.Timestamptz
+	Leads      bool
+	ReportJson []byte
 }
 
 type ServerKey struct {

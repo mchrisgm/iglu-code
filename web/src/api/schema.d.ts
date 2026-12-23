@@ -28,7 +28,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Readiness. Every dependency Iglu needs is working. */
+        /**
+         * Readiness. Every dependency Iglu needs is working.
+         * @description A load balancer in front of several Iglu servers asks for
+         *     `?check=database`: a dependency that is down for all of them, such as
+         *     Proxmox, would otherwise take every server out of service.
+         */
         get: operations["getReadyz"];
         put?: never;
         post?: never;
@@ -3411,6 +3416,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The addresses Iglu's servers call igloos from.
+         * @description Served only on the internal listener. With several servers (spec
+         *     §15.3) each calls an igloo from its own address, and an agent takes
+         *     calls from these addresses alone. It needs no token: the agent of a
+         *     restore drill's copy has none that works, and every igloo sees these
+         *     addresses in the calls it gets.
+         */
+        get: operations["getServerAddresses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/git-credential": {
         parameters: {
             query?: never;
@@ -4240,8 +4269,9 @@ export interface paths {
          *     now, with the cause of each failure; Iglu's version; the agent
          *     versions its igloos run, with how many run each; the code-server
          *     version of each template, where its package manifest names one; and
-         *     each background worker of the instance that answers, with its last
-         *     heartbeat and its last successful run.
+         *     each background worker, with its last heartbeat and its last successful
+         *     run, from the instance that answers or, for work that is done once, from
+         *     the one that leads; and the Iglu servers that share the database.
          */
         get: operations["getSystemStatus"];
         put?: never;
@@ -5578,10 +5608,63 @@ export interface paths {
          * Which igloos have a recent backup, and what backups take.
          * @description Every igloo a backup job may name, with its newest backup on the backup
          *     storage; `missing` marks one with none in the last 48 hours (spec §15.3).
-         *     Needs `backups.manage`.
+         *     With the latest restore drills, newest first, and how the recovery targets
+         *     are met. Needs `backups.manage`.
          */
         get: operations["getBackupCoverage"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/backups/drill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a restore drill now.
+         * @description Restores the newest backups of three igloos picked at random, apart from
+         *     everything else, to see that they start and can be read, and deletes them
+         *     again (spec §15.3). It begins within a minute and can take hours; `GET
+         *     /api/admin/backups` says how it goes. Refused with 409 while another drill
+         *     runs, when backups are off and when no igloo has one. Needs
+         *     `backups.manage`. Recorded as `backup.drill.start`.
+         */
+        post: operations["startRestoreDrill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/dr-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The recovery targets, and what is measured against them.
+         * @description How much work losing the cluster may cost and how soon an igloo must work
+         *     again (spec §15.3), with the age of the newest backup and the time of the
+         *     last drill's slowest restore. Needs `backups.manage`.
+         */
+        get: operations["getDrTargets"];
+        /**
+         * Change the recovery targets.
+         * @description Changes the settings `dr.rpo_hours` and `dr.rto_hours`, and is recorded as
+         *     a change of settings. Needs `settings.manage`.
+         */
+        put: operations["setDrTargets"];
         post?: never;
         delete?: never;
         options?: never;
@@ -12236,8 +12319,11 @@ export interface components {
         };
         LiveWorker: {
             name: string;
-            /** @enum {string} */
-            state: "ok" | "failing" | "silent";
+            /**
+             * @description standby while another Iglu server is about to take over its work.
+             * @enum {string}
+             */
+            state: "ok" | "failing" | "silent" | "standby";
         };
         LiveHistory: {
             cpu: number[] | null;
@@ -13694,6 +13780,49 @@ export interface components {
              */
             verification?: "ok" | "failed";
         };
+        RestoreDrill: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** @description Whether dr.restore_drill began it and not a person. */
+            scheduled: boolean;
+            requested_by_name?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            result: components["schemas"]["RestoreDrillResult"];
+            /** @description Why it could not try any backup. */
+            detail: string;
+            samples: components["schemas"]["RestoreDrillSample"][];
+        };
+        RestoreDrillSample: {
+            igloo_name: string;
+            /** Format: date-time */
+            backup_at: string;
+            result: components["schemas"]["RestoreDrillResult"];
+            /** @description What was wrong with it. */
+            detail: string;
+            /** @description How long it took from the start of the restore until its work folder was read. */
+            seconds?: number;
+        };
+        /** @enum {string} */
+        RestoreDrillResult: "running" | "passed" | "failed";
+        DrTargets: {
+            rpo_hours: number;
+            rto_hours: number;
+            /**
+             * Format: int64
+             * @description How long the igloo longest without a new backup has gone without one, among those whose policy asks for backups. Absent when none does.
+             */
+            backup_age_seconds?: number;
+            /**
+             * Format: int64
+             * @description How long the slowest restore of the last finished drill took. Absent when no backup passed in it.
+             */
+            restore_seconds?: number;
+            rpo_missed: boolean;
+            rto_missed: boolean;
+        };
         SavePoint: {
             name: string;
             note: string;
@@ -14803,12 +14932,39 @@ export interface components {
             saved_definitions: number;
         };
         SystemStatus: {
+            /**
+             * @description What the database is in a high-availability Postgres.
+             * @enum {string}
+             */
+            database_role: "primary" | "replica" | "unreachable";
+            /** @description The Iglu servers that share the database, the longest running first. One that stopped without saying so is listed for a day. */
+            servers: components["schemas"]["SystemServer"][];
             /** @description Iglu's version, as built. */
             version: string;
             checks: components["schemas"]["SystemCheck"][];
             workers: components["schemas"]["SystemWorker"][];
             agents: components["schemas"]["AgentVersion"][];
             templates: components["schemas"]["TemplateCodeServer"][];
+        };
+        SystemServer: {
+            host: string;
+            version: string;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description When it last said that it runs; every 5 seconds while it does.
+             */
+            seen_at: string;
+            /**
+             * @description The leader does the work that must be done once. When it goes silent for 15 seconds, a server standing by takes over.
+             * @enum {string}
+             */
+            role: "leader" | "standby" | "lost";
+            /** @description Set for the server that answers. */
+            here: boolean;
+            /** @description Its own background workers that are silent or whose last run failed. */
+            failing: string[];
         };
         SystemCheck: {
             name: string;
@@ -17839,6 +17995,11 @@ export interface components {
             checks: {
                 [key: string]: "ok" | "failing";
             };
+            /**
+             * @description What the database this instance uses is in a high-availability Postgres. Only a primary takes writes, so anything else fails the `database` check.
+             * @enum {string}
+             */
+            database_role?: "primary" | "replica" | "unreachable";
         };
         /** @description A job as its owner wants it (spec §23.1). Concurrency is skip, after_run return_to_previous and notify_on failure when left out. */
         JobDraft: {
@@ -18475,7 +18636,10 @@ export interface operations {
     };
     getReadyz: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Runs this check only. A name Iglu does not know fails. */
+                check?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -23131,6 +23295,30 @@ export interface operations {
             429: components["responses"]["Error"];
         };
     };
+    getServerAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The addresses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description `network.iglu_internal_ip`, then `network.iglu_server_ips`. */
+                        addresses: string[];
+                    };
+                };
+            };
+            429: components["responses"]["Error"];
+        };
+    };
     gitCredential: {
         parameters: {
             query?: never;
@@ -24395,6 +24583,7 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     exportAuditEvents: {
@@ -26024,11 +26213,91 @@ export interface operations {
                         /** Format: int64 */
                         total_bytes: number;
                         unreachable_nodes: string[];
+                        /**
+                         * Format: date-time
+                         * @description When the last verify job on the backup storage began. Absent when none has looked at these backups.
+                         */
+                        verified_at?: string;
+                        drills: components["schemas"]["RestoreDrill"][];
+                        targets: components["schemas"]["DrTargets"];
                     };
                 };
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    startRestoreDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The drill is asked for. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getDrTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The targets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrTargets"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    setDrTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    rpo_hours: number;
+                    rto_hours: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The targets as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrTargets"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listClusterNodes: {
@@ -28919,6 +29188,7 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     listBarrierEvents: {
@@ -29154,6 +29424,7 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     getMyUsage: {
@@ -32138,6 +32409,7 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     getDataSourceAccess: {
@@ -32350,6 +32622,7 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     listMyReviews: {
@@ -33004,6 +33277,7 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     rejectChangeRequest: {
@@ -33037,6 +33311,7 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     reviewChangeRequest: {
@@ -33070,6 +33345,7 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     withdrawChangeRequest: {
@@ -34667,6 +34943,7 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
             502: components["responses"]["Error"];
         };
     };
@@ -34795,6 +35072,7 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     previewDownloadFile: {
@@ -34885,6 +35163,7 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             410: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     listIglooShares: {

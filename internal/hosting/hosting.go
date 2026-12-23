@@ -22,6 +22,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/workers"
 )
 
 // Settings reads global settings.
@@ -90,9 +91,11 @@ type Service struct {
 	// Health asks a live site's health path; nil uses HealthCheck.
 	Health  func(ctx context.Context, site store.Site, ig store.Igloo) error
 	checked time.Time
-	// Changed, when set, hears every change too (other instances, through
-	// the database, are caught by the edge's periodic rebuild).
-	Changed func()
+	touched workers.Bell
+	// Everywhere reads a site's last n requests to any server, newest first
+	// (spec §15.3); false while this one is alone and has them in memory. Nil
+	// is alone for good.
+	Everywhere func(ctx context.Context, site pgtype.UUID, n int) ([]Request, bool, error)
 }
 
 // New returns a Service over pool.
@@ -266,7 +269,7 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, iglooID pgtype.UUI
 			"port": created.Port.Int32, "folder": created.Folder.String, "exposure": created.Exposure, "expires_at": created.ExpiresAt})
 	})
 	if err == nil {
-		s.bump()
+		s.Touch()
 	}
 	return out, err
 }
@@ -352,7 +355,7 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, d Draft
 		return s.record(ctx, tx, by, action, updated, details)
 	})
 	if err == nil {
-		s.bump()
+		s.Touch()
 	}
 	return out, err
 }
@@ -380,7 +383,7 @@ func (s *Service) Pause(ctx context.Context, by audit.Actor, id string, paused b
 		return s.record(ctx, tx, by, action, row, nil)
 	})
 	if err == nil {
-		s.bump()
+		s.Touch()
 	}
 	return out, err
 }
@@ -392,7 +395,7 @@ func (s *Service) Revoke(ctx context.Context, by audit.Actor, id, reason string)
 		return s.end(ctx, q, tx, by, old, "revoked", reason, "site.revoke")
 	})
 	if err == nil {
-		s.bump()
+		s.Touch()
 	}
 	return err
 }
@@ -670,15 +673,11 @@ func changes(a, b store.Site) map[string]any {
 }
 
 // Touch has the edge check every viewer again at its next request, for a
-// change that alters no site row: a group, a policy, a sign-out (spec §24.6).
-func (s *Service) Touch() { s.generation.Add(1) }
-
-// bump tells the edge its routes are out of date.
-func (s *Service) bump() {
+// change of a site, or of what decides who may open one: a group, a policy, a
+// sign-out (spec §24.6).
+func (s *Service) Touch() {
 	s.generation.Add(1)
-	if s.Changed != nil {
-		s.Changed()
-	}
+	s.touched.Ring()
 }
 
 func at(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }

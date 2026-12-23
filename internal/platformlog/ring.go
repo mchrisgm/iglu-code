@@ -39,6 +39,7 @@ type Ring struct {
 	start   int    // index of the oldest line
 	next    int64  // Seq of the next line
 	partial []byte
+	shared  *shared // set by Share, before the first line is read
 }
 
 // New returns a ring keeping size lines.
@@ -133,7 +134,7 @@ func (r *Ring) Since(after int64, max int) (lines []Line, last int64, skipped in
 	defer r.mu.Unlock()
 	last = r.next - 1
 	if len(r.lines) == 0 || after >= last {
-		return nil, max64(after, last), 0
+		return nil, last, 0
 	}
 	oldest := r.at(0).Seq
 	if after < oldest-1 {
@@ -177,13 +178,6 @@ func (r *Ring) Before(before int64, max int, keep func(Line) bool) []Line {
 	return out
 }
 
-func max64(a, b int64) int64 {
-	if a > b {
-		return a
-	}
-	return b
-}
-
 // Filter is what the viewer's history asks for: one of Levels (any when
 // empty), with Text anywhere in the line in any case, an event starting with
 // Event, and only the lines about Igloo (an id) when it is set.
@@ -206,17 +200,34 @@ func (f Filter) Keep() func(Line) bool {
 const ProvisionEvents = "provision."
 
 // Source is the ring as a live console's log source, with only the lines
-// Keep accepts when it is set.
+// Keep accepts when it is set. While other servers run, it has their lines
+// too (Share).
 type Source struct {
 	*Ring
 	Keep func(Line) bool
 }
 
 // Last is the Seq of the newest line.
-func (s Source) Last(context.Context) (int64, error) { return s.Ring.Last(), nil }
+func (s Source) Last(ctx context.Context) (int64, error) {
+	if s.shared.on() {
+		return s.shared.last(ctx)
+	}
+	return s.Ring.Last(), nil
+}
+
+// Before is Ring.Before, of the lines Keep accepts.
+func (s Source) Before(ctx context.Context, before int64, max int) ([]Line, error) {
+	if s.shared.on() {
+		return s.shared.before(ctx, before, max, s.Keep)
+	}
+	return s.Ring.Before(before, max, s.Keep), nil
+}
 
 // Since is Ring.Since, of the lines Keep accepts.
-func (s Source) Since(_ context.Context, after int64, max int) ([]Line, int64, int, error) {
+func (s Source) Since(ctx context.Context, after int64, max int) ([]Line, int64, int, error) {
+	if s.shared.on() {
+		return s.shared.since(ctx, after, max, s.Keep)
+	}
 	if s.Keep == nil {
 		lines, last, skipped := s.Ring.Since(after, max)
 		return lines, last, skipped, nil

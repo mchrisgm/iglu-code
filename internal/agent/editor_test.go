@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,7 +20,7 @@ import (
 func TestEditorsReadWhatIgluSentOnTheSocketAndKeepWorkingCounts(t *testing.T) {
 	ctx := context.Background()
 	now := time.Unix(1_800_000_000, 0).UTC()
-	s := &Server{Iglu: netip.MustParseAddr("127.0.0.1"), Now: func() time.Time { return now }}
+	s := &Server{Iglu: mustLoopback(), Now: func() time.Time { return now }}
 
 	path := filepath.Join(t.TempDir(), "run", "agent.sock")
 	l, err := ListenSocket(path, os.Getgid())
@@ -85,7 +84,7 @@ func TestEditorsReadWhatIgluSentOnTheSocketAndKeepWorkingCounts(t *testing.T) {
 
 func TestIgluSendsTheEditorInfo(t *testing.T) {
 	ctx := context.Background()
-	addr, pin, _ := serve(t, netip.MustParseAddr("127.0.0.1"))
+	addr, pin, _ := serve(t, mustLoopback())
 	c := agentapi.NewClient(addr, pin, control)
 	if err := c.SetEditor(ctx, agentapi.EditorInfo{Name: "risk-model", Apps: []string{"vscode"}}); err != nil {
 		t.Fatal(err)

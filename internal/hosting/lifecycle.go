@@ -63,7 +63,7 @@ func (s *Service) Tend(ctx context.Context) error {
 		}
 	}
 	if changed {
-		s.bump()
+		s.Touch()
 	}
 	return errors.Join(errs...)
 }
@@ -196,7 +196,7 @@ func (s *Service) EndIgloo(ctx context.Context, iglooID pgtype.UUID, why string)
 		s.tell(ctx, r.OwnerID.String(), Notice{Kind: NoticeChanged, Title: r.Name + " was taken offline", Body: why})
 	}
 	if len(rows) > 0 {
-		s.bump()
+		s.Touch()
 	}
 	return nil
 }
@@ -234,7 +234,7 @@ func (s *Service) waking(ctx context.Context, site store.Site) {
 	if err != nil {
 		slog.WarnContext(ctx, "a site could not be marked waking", "event", "hosting.waking_failed", "site_id", site.ID.String(), "error", err.Error())
 	} else if n > 0 {
-		s.bump()
+		s.Touch()
 	}
 }
 
@@ -320,7 +320,7 @@ func (s *Service) CheckHealth(ctx context.Context) error {
 	}
 	wg.Wait()
 	if changed {
-		s.bump()
+		s.Touch()
 	}
 	return errors.Join(errs...)
 }

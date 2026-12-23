@@ -69,6 +69,9 @@ type Service struct {
 	// Internal is Iglu's address on the igloo network, where igloos reach the
 	// egress proxy; unset, agents are given no proxy.
 	Internal netip.Addr
+	// Servers are the Iglu servers' own addresses there, when several share
+	// Internal (spec §15.3).
+	Servers []netip.Addr
 	// Settings, if set, gives global settings; unset, their defaults apply.
 	Settings interface {
 		Decode(key string, into any) error
@@ -123,6 +126,8 @@ type Service struct {
 	// this server began to look after them.
 	setupWake  chan struct{}
 	setupBegan time.Time
+	// drillWake says that someone asked for a restore drill.
+	drillWake chan struct{}
 	// graphs keeps containers' statistics for a minute, disk the work
 	// folders' usage for ten (spec §19.3).
 	graphs expiring[graphKey, []proxmox.RRDPoint]
@@ -136,7 +141,7 @@ type Service struct {
 func New(pool *pgxpool.Pool, pve proxmox.API, log *audit.Log, keys *keyring.Keyring, first, last int) *Service {
 	return &Service{
 		pool: pool, pve: pve, audit: log, keys: keys, First: first, Last: last, Now: time.Now,
-		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second, setupWake: make(chan struct{}, 1),
+		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second, setupWake: make(chan struct{}, 1), drillWake: make(chan struct{}, 1),
 	}
 }
 
@@ -145,6 +150,17 @@ func New(pool *pgxpool.Pool, pve proxmox.API, log *audit.Log, keys *keyring.Keyr
 // across every Iglu instance, and the cluster is asked inside that lock, so
 // two igloos never get the same id (spec §12.1).
 func (s *Service) AllocateVMID(ctx context.Context, iglooID pgtype.UUID) (int, error) {
+	return s.holdVMID(ctx, func(q *store.Queries, vmid int32) error {
+		n, err := q.SetIglooVMID(ctx, store.SetIglooVMIDParams{ID: iglooID, Vmid: vmid})
+		if err == nil && n == 0 {
+			err = fmt.Errorf("igloo %s already has a container id, or does not exist", iglooID.String())
+		}
+		return err
+	})
+}
+
+// holdVMID finds the lowest free container id and has record keep it.
+func (s *Service) holdVMID(ctx context.Context, record func(q *store.Queries, vmid int32) error) (int, error) {
 	var vmid int
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", vmidKey); err != nil {
@@ -175,14 +191,7 @@ func (s *Service) AllocateVMID(ctx context.Context, iglooID pgtype.UUID) (int, e
 		if vmid == 0 {
 			return ErrNoVMID
 		}
-		n, err := q.SetIglooVMID(ctx, store.SetIglooVMIDParams{ID: iglooID, Vmid: int32(vmid)}) //nolint:gosec // within the range above
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return fmt.Errorf("igloo %s already has a container id, or does not exist", iglooID.String())
-		}
-		return nil
+		return record(q, int32(vmid)) //nolint:gosec // within the range above
 	})
 	if err != nil {
 		return 0, err
@@ -247,7 +256,7 @@ func (s *Service) Recover(ctx context.Context) (Report, error) {
 		if onCluster[int(ig.Vmid)] {
 			continue
 		}
-		ok, err := s.fail(ctx, ig.ID, ig.Status, "container missing", "container_missing")
+		ok, err := s.fail(ctx, ig.ID, ig.Status, containerMissing, "container_missing")
 		if err != nil {
 			return r, err
 		}

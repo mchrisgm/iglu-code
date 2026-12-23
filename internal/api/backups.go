@@ -5,6 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -140,9 +144,11 @@ func (a answer) VisitRestoreIglooBackupAsNewResponse(w http.ResponseWriter) erro
 
 // GetBackupCoverage is Admin → Backups (spec §15.3).
 func (s *Server) GetBackupCoverage(ctx context.Context, _ GetBackupCoverageRequestObject) (GetBackupCoverageResponseObject, error) {
-	out := GetBackupCoverage200JSONResponse{Igloos: []BackupCoverageIgloo{}, UnreachableNodes: []string{}}
+	out := GetBackupCoverage200JSONResponse{Igloos: []BackupCoverageIgloo{}, UnreachableNodes: []string{}, Drills: []RestoreDrill{}}
 	if s.igloos == nil {
-		return out, nil
+		var err error
+		out.Targets, err = s.drTargets(igloos.Coverage{}, nil)
+		return out, err
 	}
 	got, err := s.igloos.BackupCoverage(ctx)
 	if err != nil {
@@ -159,5 +165,126 @@ func (s *Server) GetBackupCoverage(ctx context.Context, _ GetBackupCoverageReque
 		}
 		out.Igloos = append(out.Igloos, e)
 	}
+	if !got.Verified.IsZero() {
+		out.VerifiedAt = &got.Verified
+	}
+	drills, err := s.igloos.Drills(ctx, drillsShown)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range drills {
+		out.Drills = append(out.Drills, restoreDrill(d))
+	}
+	out.Targets, err = s.drTargets(got, drills)
+	return out, err
+}
+
+// drillsShown is how many of the latest restore drills Admin → Backups lists.
+const drillsShown = 5
+
+func restoreDrill(d igloos.Drill) RestoreDrill {
+	out := RestoreDrill{Id: d.ID.Bytes, At: d.At.Time, Scheduled: d.Scheduled, Detail: d.Detail, Result: RestoreDrillResult(d.Result), Samples: []RestoreDrillSample{}}
+	if d.By != "" {
+		out.RequestedByName = &d.By
+	}
+	if d.FinishedAt.Valid {
+		out.FinishedAt = &d.FinishedAt.Time
+	} else {
+		out.Result = RestoreDrillRunning
+	}
+	for _, x := range d.Samples {
+		e := RestoreDrillSample{IglooName: x.IglooName, BackupAt: x.BackupAt.Time, Detail: x.Detail, Result: RestoreDrillResult(x.Result)}
+		switch {
+		case x.FinishedAt.Valid:
+			e.Seconds = new(int(x.FinishedAt.Time.Sub(x.StartedAt.Time).Seconds()))
+		case x.Result == "":
+			e.Result = RestoreDrillRunning
+		}
+		out.Samples = append(out.Samples, e)
+	}
+	return out
+}
+
+// drTargets compares the recovery targets with what is measured: since when the
+// igloo longest without a new backup has gone without one, and the slowest
+// restore of the last finished drill (spec §15.3).
+func (s *Server) drTargets(cov igloos.Coverage, drills []igloos.Drill) (DrTargets, error) {
+	var out DrTargets
+	if err := errors.Join(s.settings.Decode("dr.rpo_hours", &out.RpoHours), s.settings.Decode("dr.rto_hours", &out.RtoHours)); err != nil {
+		return out, err
+	}
+	if oldest := cov.Oldest(); !oldest.IsZero() {
+		age := time.Since(oldest)
+		out.BackupAgeSeconds, out.RpoMissed = new(int64(age.Seconds())), age > time.Duration(out.RpoHours)*time.Hour
+	}
+	i := slices.IndexFunc(drills, func(d igloos.Drill) bool { return d.FinishedAt.Valid })
+	if i < 0 {
+		return out, nil
+	}
+	if slowest := drills[i].Slowest(); slowest > 0 {
+		out.RestoreSeconds, out.RtoMissed = new(int64(slowest.Seconds())), slowest > time.Duration(out.RtoHours)*time.Hour
+	}
 	return out, nil
+}
+
+// StartRestoreDrill asks for a restore drill now (spec §15.3).
+func (s *Server) StartRestoreDrill(ctx context.Context, _ StartRestoreDrillRequestObject) (StartRestoreDrillResponseObject, error) {
+	if s.igloos == nil {
+		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "backups_off", Message: "Iglu is not connected to Proxmox, so there is nothing to restore."}})
+	}
+	session, _ := currentSession(ctx)
+	var by pgtype.UUID
+	if err := by.Scan(session.UserID); err != nil {
+		return nil, err
+	}
+	id, err := s.igloos.StartDrill(ctx, by)
+	var no *igloos.Refusal
+	if errors.As(err, &no) {
+		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: no.Code, Message: no.Message}})
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "backup.drill.start", TargetType: "restore_drill", TargetID: id.String(), Outcome: audit.Success, Details: map[string]any{"scheduled": false}})
+	return StartRestoreDrill204Response{}, nil
+}
+
+func (a answer) VisitStartRestoreDrillResponse(w http.ResponseWriter) error { return a.write(w) }
+
+// GetDrTargets is the recovery targets and how they are met (spec §15.3).
+func (s *Server) GetDrTargets(ctx context.Context, _ GetDrTargetsRequestObject) (GetDrTargetsResponseObject, error) {
+	out, err := s.measuredTargets(ctx)
+	return GetDrTargets200JSONResponse(out), err
+}
+
+func (s *Server) measuredTargets(ctx context.Context) (DrTargets, error) {
+	if s.igloos == nil {
+		return s.drTargets(igloos.Coverage{}, nil)
+	}
+	cov, err := s.igloos.BackupCoverage(ctx)
+	if err != nil {
+		return DrTargets{}, err
+	}
+	drills, err := s.igloos.Drills(ctx, drillsShown)
+	if err != nil {
+		return DrTargets{}, err
+	}
+	return s.drTargets(cov, drills)
+}
+
+// SetDrTargets changes the two settings behind the targets.
+func (s *Server) SetDrTargets(ctx context.Context, request SetDrTargetsRequestObject) (SetDrTargetsResponseObject, error) {
+	if request.Body == nil {
+		return refusals["invalid"], nil
+	}
+	did, err := s.ChangeSettings(ctx, ChangeSettingsRequestObject{Body: &ChangeSettingsJSONRequestBody{Changes: []SettingChange{
+		{Key: "dr.rpo_hours", Value: request.Body.RpoHours}, {Key: "dr.rto_hours", Value: request.Body.RtoHours}}}})
+	if err != nil {
+		return nil, err
+	}
+	if no, ok := did.(refused); ok {
+		return no, nil
+	}
+	out, err := s.measuredTargets(ctx)
+	return SetDrTargets200JSONResponse(out), err
 }

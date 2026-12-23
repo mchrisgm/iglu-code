@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -106,6 +107,108 @@ func TestAWorkerBeatsDuringALongPassButNotForEver(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if !m.List()[0].BeatAt.Equal(last) {
 		t.Error("a stuck pass still beats")
+	}
+	cancel()
+	<-done
+}
+
+type fakeLeader struct {
+	mu      sync.Mutex
+	term    context.Context
+	end     context.CancelFunc
+	changed chan struct{}
+	woken   chan string
+}
+
+func (f *fakeLeader) Wake(_ context.Context, name string) { f.woken <- name }
+
+func (f *fakeLeader) Term() (context.Context, <-chan struct{}) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.term, f.changed
+}
+
+func (f *fakeLeader) lead(ctx context.Context, leads bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if leads {
+		f.term, f.end = context.WithCancel(ctx)
+	} else {
+		f.term = nil
+		f.end()
+	}
+	close(f.changed)
+	f.changed = make(chan struct{})
+}
+
+// Work that is done once waits until its server leads, starts at once then,
+// and stops in the middle when it no longer does.
+func TestWorkOnTheLeaderFollowsTheLead(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	leader := &fakeLeader{changed: make(chan struct{})}
+	m := New()
+	m.Leader = leader
+	started, ended, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		m.OnLeader(ctx, "drain", time.Hour, nil, func(ctx context.Context) error {
+			started <- struct{}{}
+			<-ctx.Done()
+			ended <- struct{}{}
+			return ctx.Err()
+		})
+	}()
+	state := func(want string) {
+		t.Helper()
+		for until := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+			if w := m.List(); len(w) == 1 && w[0].State(time.Now()) == want && w[0].Error == "" {
+				return
+			} else if time.Now().After(until) {
+				t.Fatalf("the worker is %+v, want %s", w, want)
+			}
+		}
+	}
+	state("standby")
+	if err := m.Check(ctx); err != nil {
+		t.Errorf("a server that stands by is not ready: %v", err)
+	}
+	for range 2 {
+		leader.lead(ctx, true)
+		<-started
+		state("ok")
+		leader.lead(ctx, false)
+		<-ended
+		state("standby")
+	}
+	cancel()
+	<-done
+}
+
+// A change made on a server that stands by wakes the work where it is done.
+func TestAWakeReachesTheServerThatLeads(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	leader := &fakeLeader{changed: make(chan struct{}), woken: make(chan string, 1)}
+	m := New()
+	m.Leader = leader
+	ran, wake, done := make(chan struct{}, 10), make(chan struct{}, 1), make(chan struct{})
+	go func() {
+		defer close(done)
+		m.OnLeader(ctx, "drain", time.Hour, wake, func(context.Context) error { ran <- struct{}{}; return nil })
+	}()
+	wake <- struct{}{}
+	if name := <-leader.woken; name != "drain" {
+		t.Errorf("the leader was asked to run %q", name)
+	}
+	if len(ran) != 0 {
+		t.Error("the work was done on the server that stands by")
+	}
+	leader.lead(ctx, true)
+	<-ran           // at once
+	m.Wake("drain") // as another server's wake arrives here
+	select {
+	case <-ran:
+	case <-time.After(5 * time.Second):
+		t.Error("another server's wake did not run the pass")
 	}
 	cancel()
 	<-done

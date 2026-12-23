@@ -1,7 +1,7 @@
 import { getJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { ErrorState, Skeleton, StatusBadge, Time } from '../components'
-import { checkName, workerName } from './systemView'
+import { checkName, databaseRole, serverRole, workerName } from './systemView'
 import './shell.css'
 import { useLoad } from './useLoad'
 import { dateFormat } from '../time'
@@ -20,7 +20,7 @@ export function SystemStatus() {
       <div className="page__section-header">
         <h1>System status</h1>
       </div>
-      <p className="page__hint">The checks behind /readyz, run now, and the background workers of the Iglu instance that answered.</p>
+      <p className="page__hint">The checks behind /readyz, run now by the Iglu server that answered, the servers that share its database, and the background workers.</p>
       <p>
         {/* A page of the server's, not of the app, so a plain link. */}
         <a href="/api/docs">API reference</a>
@@ -50,6 +50,27 @@ export function SystemStatus() {
               </li>
             ))}
           </ul>
+          <h2>Iglu servers</h2>
+          <p className="page__hint">The server that leads does the work that must be done once. When it stops or goes silent, one that stands by takes over within 20 seconds.</p>
+          <ul className="rows" aria-label="Iglu servers" data-tour="system-servers">
+            {loaded.data.servers.map((s) => (
+              <li key={`${s.host} ${s.started_at}`} className="rows__split">
+                <div className="rows__grow">
+                  <div className="rows__title">
+                    <span>{s.host}</span>
+                  </div>
+                  <div className="rows__meta">
+                    {s.here && <span>Answered this page</span>}
+                    <span>{s.version}</span>
+                    <span>Running since: {when(s.started_at)}</span>
+                    {s.role === 'lost' && <span>Last heard from: {when(s.seen_at)}</span>}
+                    {s.failing.length > 0 && <span>Workers with a problem: {s.failing.map(workerName).join(', ')}</span>}
+                  </div>
+                </div>
+                <StatusBadge tone={serverRole[s.role].tone}>{serverRole[s.role].label}</StatusBadge>
+              </li>
+            ))}
+          </ul>
           <h2>Background workers</h2>
           <ul className="rows" aria-label="Background workers" data-tour="system-workers">
             {loaded.data.workers.map((w) => (
@@ -72,6 +93,8 @@ export function SystemStatus() {
           <dl className="facts" data-tour="system-versions">
             <dt>Iglu</dt>
             <dd>{loaded.data.version}</dd>
+            <dt>Database role</dt>
+            <dd>{databaseRole[loaded.data.database_role]}</dd>
             <dt>Igloo agents</dt>
             <dd>
               {loaded.data.agents.length === 0

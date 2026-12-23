@@ -27,7 +27,7 @@ func sharing(t *testing.T) (work string, c *agentapi.Client) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Iglu: netip.MustParseAddr("127.0.0.1"), ControlHash: agentapi.Hash(control), Now: time.Now, Git: Git{WorkDir: work, Run: localGit}, Work: Work{Dir: work}}
+	s := &Server{Iglu: mustLoopback(), ControlHash: agentapi.Hash(control), Now: time.Now, Git: Git{WorkDir: work, Run: localGit}, Work: Work{Dir: work}}
 	ts := httptest.NewUnstartedServer(s.Handler())
 	ts.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}}
 	ts.StartTLS()

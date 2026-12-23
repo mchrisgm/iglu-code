@@ -420,6 +420,9 @@ type ServerInterface interface {
 	// GetRuntimeArtifact An igloo's agent downloads a runtime artifact from the runtime store.
 	// (GET /internal/runtimes/{sha256})
 	GetRuntimeArtifact(w http.ResponseWriter, r *http.Request, sha256 string)
+	// GetServerAddresses The addresses Iglu's servers call igloos from.
+	// (GET /internal/servers)
+	GetServerAddresses(w http.ResponseWriter, r *http.Request)
 	// GetStarter An igloo's agent downloads the starter its project's new repository waits for.
 	// (GET /internal/starter)
 	GetStarter(w http.ResponseWriter, r *http.Request)
@@ -555,6 +558,20 @@ func (siw *ServerInterfaceWrapper) GetRuntimeArtifact(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetRuntimeArtifact(w, r, sha256)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetServerAddresses operation middleware
+func (siw *ServerInterfaceWrapper) GetServerAddresses(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetServerAddresses(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -713,6 +730,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/enrol", wrapper.EnrolIgloo)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/internal/servers", wrapper.GetServerAddresses)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/git-credential", wrapper.GitCredential)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/data-credential", wrapper.IssueDataCredential)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/job-events", wrapper.ReportJobEvent)
@@ -1167,6 +1185,44 @@ func (response GetRuntimeArtifact429JSONResponse) VisitGetRuntimeArtifactRespons
 	return err
 }
 
+type GetServerAddressesRequestObject struct {
+}
+
+type GetServerAddressesResponseObject interface {
+	VisitGetServerAddressesResponse(w http.ResponseWriter) error
+}
+
+type GetServerAddresses200JSONResponse struct {
+	// Addresses `network.iglu_internal_ip`, then `network.iglu_server_ips`.
+	Addresses []string `json:"addresses"`
+}
+
+func (response GetServerAddresses200JSONResponse) VisitGetServerAddressesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetServerAddresses429JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetServerAddresses429JSONResponse) VisitGetServerAddressesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetStarterRequestObject struct {
 }
 
@@ -1286,6 +1342,9 @@ type StrictServerInterface interface {
 	// GetRuntimeArtifact An igloo's agent downloads a runtime artifact from the runtime store.
 	// (GET /internal/runtimes/{sha256})
 	GetRuntimeArtifact(ctx context.Context, request GetRuntimeArtifactRequestObject) (GetRuntimeArtifactResponseObject, error)
+	// GetServerAddresses The addresses Iglu's servers call igloos from.
+	// (GET /internal/servers)
+	GetServerAddresses(ctx context.Context, request GetServerAddressesRequestObject) (GetServerAddressesResponseObject, error)
 	// GetStarter An igloo's agent downloads the starter its project's new repository waits for.
 	// (GET /internal/starter)
 	GetStarter(ctx context.Context, request GetStarterRequestObject) (GetStarterResponseObject, error)
@@ -1512,6 +1571,30 @@ func (sh *strictHandler) GetRuntimeArtifact(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRuntimeArtifactResponseObject); ok {
 		if err := validResponse.VisitGetRuntimeArtifactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetServerAddresses operation middleware
+func (sh *strictHandler) GetServerAddresses(w http.ResponseWriter, r *http.Request) {
+	var request GetServerAddressesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetServerAddresses(ctx, request.(GetServerAddressesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetServerAddresses")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetServerAddressesResponseObject); ok {
+		if err := validResponse.VisitGetServerAddressesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

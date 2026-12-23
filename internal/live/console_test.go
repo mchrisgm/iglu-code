@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/workers"
+
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -126,6 +128,33 @@ func TestConsoleEndsWhenTheViewerIsLost(t *testing.T) {
 		}}
 	if err := c.Run(context.Background(), nil); !errors.Is(err, ErrLost) || asked != 3 {
 		t.Fatalf("Run = %v after %d checks, want ErrLost after 3", err, asked)
+	}
+}
+
+func TestConsoleAsksAgainAtOnceWhenAccessChanges(t *testing.T) {
+	f := &fakeSources{now: time.Unix(1000, 0)}
+	rec := &recorder{got: make(chan sent, 10)}
+	var bell workers.Bell
+	lost := false
+	c := Console{Sampler: NewSampler(f.sources()), Send: rec.send, Recheck: time.Hour, Every: time.Hour, Changed: bell.Heard,
+		Reach: func(context.Context) (Reach, error) {
+			if lost {
+				return Reach{}, ErrLost
+			}
+			return Reach{Everywhere: true}, nil
+		}}
+	ended := make(chan error, 1)
+	go func() { ended <- c.Run(context.Background(), nil) }()
+	rec.wait(t, "snapshot")
+	lost = true
+	bell.Ring()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, ErrLost) {
+			t.Errorf("Run = %v, want ErrLost", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the console stayed open")
 	}
 }
 

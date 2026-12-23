@@ -34,7 +34,7 @@ func newSharing(ctx context.Context, pool *pgxpool.Pool, config *settings.Servic
 		e.Actor = audit.Actor{Display: "Iglu (sharing)"}
 		return log.Write(ctx, e)
 	}
-	go monitor.Every(ctx, "shares", time.Minute, nil, s.Sweep)
+	go monitor.OnLeader(ctx, "shares", time.Minute, nil, s.Sweep)
 	return s
 }
 

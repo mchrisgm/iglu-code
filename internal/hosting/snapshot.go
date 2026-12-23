@@ -108,7 +108,7 @@ func (s *Service) Publish(ctx context.Context, by audit.Actor, id, reason string
 		return out, nil, err
 	}
 	if waiting == nil {
-		s.bump()
+		s.Touch()
 	}
 	return out, waiting, nil
 }
@@ -163,7 +163,7 @@ func (s *Service) PublishApproved(ctx context.Context, req downloads.Request, fi
 	case err != nil:
 		return "", err
 	}
-	s.bump()
+	s.Touch()
 	return "", nil
 }
 
@@ -210,7 +210,7 @@ func (s *Service) Rollback(ctx context.Context, by audit.Actor, id string, numbe
 		return s.record(ctx, tx, by, "site.rollback", row, map[string]any{"version": v.Number, "from": old.LiveVersion.Int32})
 	})
 	if err == nil {
-		s.bump()
+		s.Touch()
 	}
 	return out, err
 }

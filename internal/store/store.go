@@ -52,6 +52,23 @@ func Open(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
+// ErrReplica is Primary's answer for a database that only answers reads.
+var ErrReplica = errors.New("store: the database is a replica, so nothing can be saved")
+
+// Primary checks that the database answers and takes writes. With a
+// high-availability Postgres, a server may be left on the side that was demoted
+// (spec §15.3). It is the "database" readiness check (spec §19.1).
+func Primary(ctx context.Context, pool *pgxpool.Pool) error {
+	var replica bool
+	if err := pool.QueryRow(ctx, "SELECT pg_is_in_recovery()").Scan(&replica); err != nil {
+		return fmt.Errorf("store: %w", err)
+	}
+	if replica {
+		return ErrReplica
+	}
+	return nil
+}
+
 // Prepare brings the schema up to date with the migrations embedded in this
 // binary. If the system.auto_migrate setting is off it applies nothing, and
 // returns an error when the schema is behind. It is safe to call from several
