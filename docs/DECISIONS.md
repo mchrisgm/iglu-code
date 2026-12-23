@@ -11037,6 +11037,107 @@ flags of an unprivileged container; and a container takes new flags only when it
   is clean.
 - **A configuration export leaves them out**: they are disks that exist on one cluster.
 
+## D-715: What becomes a ticket, and what never does (§13.5)
+
+- **Connections and mappings are governed changes**, with a history, an export and the permission
+  `integrations.manage`. They have no delete, because tickets point to them: a connection is switched off.
+- **Changes to ticketing itself get no ticket**, are always decided in Iglu and need no change number. Otherwise a
+  broken connection could keep admins from repairing it.
+- **Eight of the nine kinds are here.** The collaboration invite joins with live collaboration (P2 row 22), which adds an entry in
+  `internal/ticketing/mappings.go`, its rows in the view `ticket_requests` and what decides it.
+- **A kind that is not mapped, or whose connection is off, is decided in Iglu.** So is a request whose ticket somebody
+  deleted.
+- **Tickets are plain text.** ServiceNow and Jira show no Markdown in a description, so the preview shows the text as
+  the tool gets it. What a person wrote cannot become markup, a journal tag or a link; only Iglu's own addresses
+  are links.
+
+## D-716: The APIs of ServiceNow and Jira (§13.5)
+
+Checked in the makers' documentation in December 2026. Nothing here was tried against a real instance: the tests and mock mode use a
+simulated tool that follows these pages.
+
+| What | Source |
+|---|---|
+| ServiceNow records: `/api/now/table/<table>`, `sysparm_query`, `sysparm_fields`, `sysparm_display_value` | servicenow.com/docs, Table API |
+| ServiceNow attachments: `/api/now/attachment/file` | servicenow.com/docs, Attachment API |
+| ServiceNow client credentials: `/oauth_token.do`, since Washington DC, with `glide.oauth.inbound.client.credential.grant_type.enabled` | servicenow.com/docs, OAuth client credentials |
+| Jira Cloud, version 3 | [OpenAPI file](https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json) |
+| Jira Data Center, version 2 | [OpenAPI file](https://developer.atlassian.com/server/jira/platform/jira_software_dc_11003_swagger.v3.json) |
+| Text in Jira Cloud | [Atlassian Document Format](https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/) |
+| Jira webhooks, signed in `X-Hub-Signature` | [Webhooks](https://developer.atlassian.com/cloud/jira/platform/webhooks/) |
+| Client credentials of an Atlassian service account | [OAuth 2.0 credentials](https://support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts/) |
+| Personal access tokens | [Data Center](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) |
+
+- **ServiceNow leaves out the parts of a query that it does not understand.** Iglu compares what comes back with what it asked for.
+- **The states that mean yes, no and closed are the admin's to give.** The documentation does not list the stored values of
+  every approval and state field, and firms change them. They match by value or by the words people see.
+- **OAuth on Jira Cloud goes through `api.atlassian.com`** and needs the site's cloud ID, a field of its own in the
+  connection. Data Center takes a personal access token where Cloud takes client credentials.
+
+## D-717: Tickets are made in the background (§13.5)
+
+- **The database notes which requests need a ticket**, so a request never waits and none is forgotten when a server
+  stops. One server at a time works through them, every 10 seconds, one connection beside the other.
+- **Waits grow from 30 seconds to 10 minutes and never end.** A tool that is down stops the work on its own connection
+  only.
+- **A lost answer makes no second record in ServiceNow**, which carries Iglu's id. Jira has no field that every project
+  lets Iglu set and search by, so there a second issue is possible.
+- **The retry queue shows no request content**, only the kind and the ticket's number, because not every admin may read every
+  kind of request.
+- **A request that was over before its ticket was made gets none**, unless somebody decided it: then the firm's record
+  is complete.
+- **Links are kept as long as download records**, `privacy.retention_downloads_days` after they close, and are part of a
+  person's data.
+
+## D-718: Decisions from tickets (§13.5, §33)
+
+- **The ticketing tool chooses who may decide. Iglu enforces separation of duties**: nobody who is part of the request,
+  nobody across an information barrier, nobody whose account is suspended, and nobody who goes by the requester's name under an
+  address Iglu does not know.
+- **An approval needs a person whose address or sign-in name the tool shows.** Without one Iglu cannot rule out the
+  requester. A rejection is taken without one, since it gives nothing away.
+- **One accepted approver is enough**, and the ticket's decision is the whole decision, also where Iglu asks for two people
+  or for owners of several groups. The number of approvers is the tool's to require.
+- **An approver without an Iglu account is recorded by name** on the ticket's link. Audit events carry
+  `source: ticket` and the ticket's number.
+- **A refused decision is answered once** with a comment, and counts again after the ticket was set back or somebody else
+  decided.
+- **Under `ticket` the decide calls answer 409 `decided_in_ticket`**, for approving and rejecting alike. Withdrawing a
+  request, declining an igloo and revoking a crossing stay possible: they are not the approval.
+- **Webhooks are believed in nothing.** They only make the next look at a ticket due now, and Iglu reads the ticket itself.
+  A stolen webhook secret therefore decides nothing. ServiceNow's needs the allowed addresses too, or it is refused.
+
+## D-719: Change numbers (§13.5, §13.1)
+
+- **`change_requests.require_ticket_ref` asks for one only where a change would skip the second person**: an emergency while
+  change approval is on.
+- **The number has to be an open record of `change_request`** in a ServiceNow connection that is on. When none can be asked,
+  the emergency is refused, and a second approver can still approve the change.
+- **Switching the setting off is not exempt.** Repairing the connection is (D-715), so nobody is locked out.
+
+## D-720: Report a problem (§13.5)
+
+- **Two steps.** The server gathers the diagnostics and keeps them as a draft; the person reads them and sends. What
+  they saw is what helpdesk and the ticket get, because the browser never sends it back.
+- **The spec's "never includes" is met by what is gathered**: status, settings, events, the agent's own log and refused
+  connections. Every line from an igloo is masked like the live log, shortened, and kept to one line.
+- **Only about one's own igloo, or Iglu itself.** One draft per person, at most 20 open reports.
+- **Helpdesk is whoever has `igloos.support_access` over the person**, on their side of any barrier. They are notified
+  only when no ticket is made. Helpdesk's page lists all reports either way.
+- **Closing goes both ways**: the ticket's closed state closes the report, and closing the report closes the ticket. The
+  person is told in both cases.
+- **Drafts are deleted after a day**, diagnostics with the platform logs and closed reports with the download records.
+- **RStudio gets no entry.** The spec asks for two addins there, and Report a problem is one click away on the igloo's page.
+
+## D-721: The invite message on a ticket, and simulated tools (§4.2, §13.5, §30)
+
+- **Iglu comments on an onboarding ticket that exists already**, by its number, and makes none: HR's process starts it.
+  The server writes the message, so no free text of a request goes along. A number that two tools have is refused.
+- **Links to simulated tickets lead to `/mock/tickets`**, because the simulated tools have no address of their own. The page and its two
+  calls answer 404 outside mock mode.
+- **Simulated tickets live in memory.** After a restart Iglu finds them gone, and their requests are decided in Iglu.
+  That is what happens with a deleted ticket in a real tool too.
+
 ## D-800: The iglu command signs in with the OAuth device flow (§24.7, §15.4)
 
 - **RFC 8628, word for word.** `POST /api/device/code`, `/token` and `/revoke` take and give

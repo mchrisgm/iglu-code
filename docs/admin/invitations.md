@@ -37,7 +37,7 @@ invitation keeps the dates already set. Each ticked role has a scope (the whole
 organisation, some groups or some cost centres), shown on the invitation and kept when
 it is edited.
 
-Iglu sends no email. When a ticketing tool is connected ([ticketing](ticketing.md)), **Add to ticket** on the
+When a [ticketing tool](ticketing.md) is connected, **Add to ticket** on the
 person's page puts the same message as a comment on a ticket you already have, by its number.
 
 ## Importing a CSV file

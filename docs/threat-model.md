@@ -212,6 +212,7 @@ tenant. Each of those can do everything Iglu can.
   igloo for an investigation each need a reason and are recorded themselves.
 - Alerts are recorded too, with each step someone takes on them, and rules change only under
   [change approval](admin/change-approval.md).
+- A decision taken from a [ticket](admin/ticketing.md) is recorded as that person's, with the ticket's number.
 - When someone is erased, the key to their name in the log is destroyed. The log still verifies.
 
 ### Stopping the service
@@ -274,6 +275,9 @@ A test checks that the tests named here exist.
 | A repository sets igloos up only where the policy and the administrator's list allow it, asks for no more than the person may have, and runs only the steps of the file the person was shown | `internal/api/reposetup.go`, `internal/repoconfig`, `internal/agent/setup.go` | `TestARepositorysFileIsCheckedAgainstWhatThePersonMayHave`, `TestAnIglooIsSetUpFromTheFileThePersonAgreedTo`, `TestASetupStepComesFromTheCloneAndOnlyFromTheFileIgluChecked`, `TestTheRepositorysVariablesReachDevsShellsAndNoOneElses` |
 | Only a pull request its reviewer can see opens in an igloo, a fork's only where the administrator allows it and never with its own setup, no git hook of its own runs while Iglu fetches it, and no work that is not pushed is deleted with it | `internal/igloos/pr.go`, `internal/api/pulls.go`, `internal/agent/pr.go` | `TestForPRSaysWhatToClone`, `TestAPullRequestOpensInASmallerIglooOfItsOwn`, `TestAStoppedPullRequestIglooIsDeletedOnlyWhenNothingIsLost`, `TestAPullRequestIsCheckedOutAndUpdated` |
 | A webhook proves itself, and only makes Iglu look a pull request up | `internal/api/webhooks.go` | `TestAWebhookProvesItselfAndOnlyNamesThePullRequest` |
+| A ticket's decision is refused when it comes from the people in the request, across a barrier or from nobody the tool names, and a ticketing webhook only makes Iglu read the ticket sooner | `internal/ticketing/decide.go`, `internal/api/ticketdecide.go` | `TestNobodyDecidesTheirOwnRequestInItsTicket`, `TestWhoseDecisionInATicketCounts`, `TestWhatRulesOutAnApproverRulesThemOutInTickets`, `TestTicketingWebhooksProveThemselves` |
+| Nothing in a request adds to a ticket's template or becomes markup there | `internal/ticketing/mappings.go`, `internal/ticketing/tools.go` | `TestTemplatesAreFilledWithoutLettingARequestAddToThem`, `TestTextBecomesWhatTheAPITakes` |
+| A problem report holds only what its sender was shown, about their own igloo, and helpdesk across a barrier does not see it | `internal/problems`, `internal/api/problems.go` | `TestAProblemReportShowsWhatItSends`, `TestALineOfDiagnosticsStaysOneLine`, `TestABarrierHidesProblemReports` |
 | Dependencies are pinned and checked | `go.sum`, `web/package-lock.json` | `make audit`, on every pull request |
 
 Not met yet, because the feature comes later: Windows desktop passwords.
@@ -310,6 +314,8 @@ These risks are known and accepted, or need the firm to do something:
 | **Repository administrators can remove branch protection** at the provider, and Iglu does not put it back | Let few people administer repositories; use an organisation ruleset for what must always hold |
 | **Backups hold everything.** Whoever has the database, `IGLU_ENC_KEYS` and the backup key has it all | Keep the three apart ([platform backups](admin/platform-backups.md)) |
 | **Encryption at rest protects disks that are off.** Root on a running node reads every igloo on it, and a check trusts what the node says about itself | Keep the nodes' administrators few; bind disk keys to the TPM ([encryption at rest](admin/storage-encryption.md)) |
+| **Where tickets decide, the ticketing tool's admins can approve anything there.** Iglu refuses the people in a request, but believes the tool about who approved | Let few people administer it; keep the kinds of request that matter most decided in Iglu ([ticketing](admin/ticketing.md#who-decides)) |
+| **Tickets leave Iglu.** Reasons and names of data sources go into a tool with its own readers and its own retention | Map only the fields the process needs; restrict who reads the table or the project |
 | **Iglu's Proxmox token can delete or restore everything on the archive storage and the export storage**, because Proxmox asks for that right once a container is gone, and an archive is an igloo's only copy | Use each for nothing else, and sync them to a second storage that the token cannot reach ([the archive](admin/archive.md), [exports](admin/exports.md#set-up-the-storage)) |
 | **While Iglu is down nobody can sign in, and igloos lose the proxy** | Run [two or more servers](admin/high-availability.md), monitor them, and test restoring them |
 
