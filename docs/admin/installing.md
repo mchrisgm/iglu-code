@@ -1,9 +1,8 @@
-# Installing and upgrading Iglu
+# Installing Iglu
 
 Iglu is one program, `iglu-server`, and a Postgres 18 database. It runs on a host of its
 own, next to the Proxmox cluster, either in containers or as a systemd service. This page
-takes that host from empty to the first sign-in, puts it behind the firm's reverse proxy
-and says how to upgrade it.
+takes that host from empty to the first sign-in and puts it behind the firm's reverse proxy.
 
 ## Before you start
 
@@ -231,37 +230,4 @@ the firm's Alertmanager to `deploy/prometheus/prometheus.yml`. More in
 
 ## Upgrading
 
-One Iglu server upgrades in a few minutes. Running igloos keep running, but people cannot
-reach them, and igloos have no internet or data sources, until the new version is up. Post
-the time on the [status page](status-page.md) first.
-
-1. **Read [CHANGELOG.md](../../CHANGELOG.md)** from your version to the new one, above all
-   what it says to do when upgrading.
-2. **Back up.** Take a base backup of the database
-   ([Platform backups](platform-backups.md#postgres)) and note the time. Run
-   `iglu-admin verify-audit`, so that you know the audit log was whole before.
-3. **Build** the new version, with `make build` or the container image.
-4. **Upgrade `iglu-hostd` first**, on every Proxmox node: copy the new binary over and
-   restart it, as in [Installing on a node](iglu-hostd.md#installing-on-a-node). An older
-   server works with a newer `iglu-hostd`, but not always the other way round.
-5. **Replace the server.** With Compose, run the `up -d --build iglu` line again. With
-   systemd, install the two programs over the old ones and run
-   `systemctl restart iglu-server`. The database is brought up to date as Iglu starts.
-   Always run the `iglu-admin` that came with the server.
-6. **Check** that `curl localhost:8787/readyz` answers 200, that Admin → System status shows
-   the new version and every worker running, and that you can open an igloo.
-7. **Rebuild the templates** when the changelog says the agent changed. New igloos get the
-   new agent with the new template. Igloos that exist keep the agent they were made with
-   until their owners move them to the new template version
-   ([Template versions](templates.md)).
-
-### Going back
-
-An older Iglu may not understand a database that a newer one has changed. To go back, stop
-Iglu, restore the database to the moment before the upgrade
-([Restore](platform-backups.md#restore)), and start the old version. Everything done since is
-lost from Iglu's records: igloos made in between are listed as containers without an igloo in
-Admin → Cluster and by `iglu-admin orphans`, for you to keep or remove.
-
-Upgrading several servers one at a time, and moving the agent in running igloos, are not
-built yet (spec §15.4, see [Not implemented](../../README.md#not-implemented)).
+[Upgrading Iglu](upgrading.md) moves a server to a new release, and back when it does not work.

@@ -53,6 +53,7 @@ its owner was told, and in a quarantined igloo's [evidence bundle](operations.md
 | Team quota pressure | A team uses over 90% of a pooled quota for 1 hour | tells the team's owners (low) |
 | Backup coverage gap | An igloo that should be backed up has no good backup for 48 hours | alert (medium), to admins |
 | Restore drill failed | A backup did not come back in the last [restore drill](backups.md#restore-drills), or there was none to restore | alert (high), to admins |
+| Agent rollout paused | New [agents](upgrading.md#agents) did not work in more than 2% of the igloos they reached | alert (high), to admins |
 | Credential broker spike | An igloo asks for over 30 Git credentials in 10 minutes | alert (medium) |
 | Login anomalies | Over 5 failed sign-ins in 15 minutes, or a sign-in from a new country | alert (medium) |
 | Download pressure | A person asks for over 10 downloads in 1 hour, or a file matches a restricted pattern | alert (high) |

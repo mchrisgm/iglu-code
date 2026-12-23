@@ -177,7 +177,6 @@ When a server fails:
 - an emergency stop it was carrying out is taken over by another within half a minute;
 - an upload in progress has to be started again.
 
-Upgrading the servers one at a time is not built yet (spec §15.4). Until then, stop all of them,
-upgrade all, and start them, as in [Upgrading](installing.md#upgrading).
+Upgrade the servers one at a time, as in [Upgrading](upgrading.md#several-servers).
 
 If the whole site is lost, see the [disaster recovery runbook](../dr-runbook.md).

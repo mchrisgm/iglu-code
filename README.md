@@ -47,7 +47,7 @@ git and data, and the [threat model](docs/threat-model.md) says what each bounda
 In this order. Each guide names what it needs from the one before.
 
 1. **Install Iglu** on a host with Postgres, in containers or under systemd, behind the firm's
-   TLS reverse proxy: [Installing and upgrading](docs/admin/installing.md). It covers DNS and
+   TLS reverse proxy: [Installing](docs/admin/installing.md). It covers DNS and
    certificates for Iglu's own address, the workspace domain and the hosting web zone; more on
    those is in [Workspaces](docs/admin/workspaces.md) and
    [Hosted sites](docs/admin/hosting.md), short names included.
@@ -93,7 +93,7 @@ In this order. Each guide names what it needs from the one before.
 | Backing up and restoring Iglu: database, `IGLU_ENC_KEYS`, the backup encryption key | [Platform backups](docs/admin/platform-backups.md) |
 | Backing up and restoring igloos | [Igloo backups](docs/admin/backups.md) |
 | Moving igloos saved for long to cheaper storage | [The archive](docs/admin/archive.md) |
-| Upgrading Iglu, and going back | [Installing](docs/admin/installing.md#upgrading) |
+| Upgrading Iglu, and going back | [Upgrading](docs/admin/upgrading.md) |
 | When someone leaves | [Offboarding](docs/admin/offboarding.md) |
 | Incidents: freeze, emergency stop, quarantine, forensic export | [Operations](docs/admin/operations.md), [Break-glass account](docs/admin/break-glass.md) |
 | Encrypting disks and backups, and the Encryption status card | [Encryption at rest](docs/admin/storage-encryption.md) |
@@ -282,7 +282,8 @@ wins. A value that is not valid stops the server from starting.
 
 `make build` also builds `bin/iglu-agent`, the agent that runs inside every igloo
 ([Proxmox](docs/admin/proxmox.md#the-agent)), `bin/iglu-hostd`, `bin/iglu-data` for the
-templates, and `bin/iglu-admin`, the tool for the Iglu host. `iglu-admin` reads
+templates, and `bin/iglu-admin`, the tool for the Iglu host. With `RELEASE_KEY=<file>` it signs
+the agent and `iglu-hostd` too, so that Iglu can [update them](docs/admin/upgrading.md). `iglu-admin` reads
 `IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` like the server:
 
 | Command | What it does |
@@ -291,6 +292,7 @@ templates, and `bin/iglu-admin`, the tool for the Iglu host. `iglu-admin` reads
 | `rotate-keys` | Seals stored secrets with the newest [encryption key](docs/admin/encryption-keys.md) |
 | `emergency-stop` | Stops igloos when the web app cannot ([Operations](docs/admin/operations.md#from-the-host)) |
 | `verify-audit`, `verify-audit-archive FILE...` | Checks the [audit log](docs/admin/audit.md) in the database, or in archive files |
+| `upgrade check`, `run`, `rollback` | Moves this server to [a new release](docs/admin/upgrading.md), and back |
 | `orphans` | Lists [containers without an igloo](docs/admin/proxmox.md#at-startup) |
 | `template register`, `template import-scan` | Registers a [template build](docs/admin/proxmox.md#templates-and-enrolment), and stores its [scan](docs/admin/templates.md#vulnerability-scans) |
 | `internal-ca` | Prints the certificate authority that templates must trust |
@@ -649,7 +651,7 @@ built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.m
 with its decision or issue.
 
 **Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), duplicate,
-transfer and export (§25), rolling upgrades (§15.4), team templates (§12.16), GPU
+transfer and export (§25), team templates (§12.16), GPU
 workspaces (§12.17), VM and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote
 MCP endpoint (§26.4), which an AI assistant would reach over HTTPS and sign in to with OAuth:
