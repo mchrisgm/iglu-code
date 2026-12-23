@@ -22,16 +22,16 @@ func Statfs(path string) (uint64, error) {
 	return st.Bavail * uint64(st.Bsize), nil //nolint:gosec // G115: a block size is positive
 }
 
-// probes runs one probe per path at a time: a drive whose server is gone can
+// Probes runs one probe per path at a time: a drive whose server is gone can
 // hang a call for minutes, and such a path stays stale until it returns
 // rather than piling up more calls behind it.
-type probes struct {
+type Probes struct {
 	mu      sync.Mutex
 	pending map[string]bool
 }
 
-// stale marks each mount whose probe fails or takes longer than wait.
-func (p *probes) stale(probe func(string) (uint64, error), mounts []hostapi.Mount, wait time.Duration) {
+// Stale marks each mount whose probe fails or takes longer than wait.
+func (p *Probes) Stale(probe func(string) (uint64, error), mounts []hostapi.Mount, wait time.Duration) {
 	type answer struct {
 		i    int
 		free uint64

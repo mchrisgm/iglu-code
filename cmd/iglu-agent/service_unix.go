@@ -61,6 +61,7 @@ func equip(ctx context.Context, srv *agent.Server, iglu string, callers *agent.C
 	srv.Apps = agent.DefaultApps()
 	srv.CodeQuality, srv.HooksSpool = agentapi.CodeQualityDir, agentapi.HooksSpool
 	srv.Sites = agent.DefaultSites(callers)
+	srv.Drives = agent.DefaultDrives(state, srv.Broker)
 	srv.SSH = agent.DefaultSSH(state)
 	srv.Guests = agent.DefaultGuests()
 	srv.Dev, srv.StopDev = agent.AsDev, agent.StopDev
@@ -81,8 +82,12 @@ func resume(ctx context.Context, srv *agent.Server) {
 	}
 }
 
-// recheck looks at the locked package settings (spec §9.3).
-func recheck(_ context.Context, srv *agent.Server) { srv.RecheckLocks() }
+// recheck looks at the locked package settings (spec §9.3), and at network drives
+// that could not be mounted.
+func recheck(ctx context.Context, srv *agent.Server) {
+	srv.RecheckLocks()
+	go srv.Drives.Bring(ctx) // it waits for file servers
+}
 
 func stop(ctx context.Context, srv *agent.Server) { srv.Commands.Close(ctx) }
 

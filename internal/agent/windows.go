@@ -736,24 +736,11 @@ func (w *Windows) signIns(ctx context.Context, sources []agentapi.DataSource, le
 		if len(list) == 0 {
 			continue
 		}
-		code, body, err := w.Broker(ctx, agentapi.DataCredentialRequest{Source: s.Slug, Purpose: agentapi.DriveMountPurpose})
-		var got struct {
-			Username string `json:"username"`
-			Password string `json:"password"`
-			Message  string `json:"message"`
-		}
-		if err == nil {
-			err = json.Unmarshal(body, &got)
-		}
-		switch {
-		case err != nil:
-			problems[s.Slug] = "Iglu cannot be reached for its sign-in."
-			continue
-		case code != http.StatusOK:
-			problems[s.Slug] = cmp.Or(got.Message, "Iglu gave no sign-in for it.")
+		user, password, problem := driveSignIn(ctx, w.Broker, s.Slug)
+		if problem != "" {
+			problems[s.Slug] = problem
 			continue
 		}
-		user := got.Username
 		if d := s.Settings["domain"]; d != "" && !strings.ContainsAny(user, `\@`) {
 			user = d + `\` + user
 		}
@@ -762,7 +749,7 @@ func (w *Windows) signIns(ctx context.Context, sources []agentapi.DataSource, le
 				problems[s.Slug] = "There is no drive letter left. Detach another network drive."
 				continue
 			}
-			drives[s.Slug] = append(drives[s.Slug], Drive{Letter: letters[share.key], Share: share.path, User: user, Password: got.Password, Encrypt: s.Settings["seal"] == "true"})
+			drives[s.Slug] = append(drives[s.Slug], Drive{Letter: letters[share.key], Share: share.path, User: user, Password: password, Encrypt: s.Settings["seal"] == "true"})
 		}
 	}
 	return drives, problems

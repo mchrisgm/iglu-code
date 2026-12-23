@@ -53,7 +53,7 @@ type Server struct {
 	Addr   string
 	Leave  func()
 
-	probes probes
+	probes Probes
 
 	mu sync.Mutex
 	// scanning is held while a template is scanned.
@@ -112,14 +112,14 @@ func (s *Server) listMounts(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &struct{}{}) {
 		return
 	}
-	mounts, err := ReadMounts(s.MountInfo)
+	mounts, err := ReadMounts(s.MountInfo, hostapi.DrivesRoot)
 	if err != nil {
 		slog.Error("the mount table cannot be read", "error", err.Error())
 		http.Error(w, "the mount table cannot be read", http.StatusInternalServerError)
 		return
 	}
 	if s.Probe != nil {
-		s.probes.stale(s.Probe, mounts, ProbeTimeout)
+		s.probes.Stale(s.Probe, mounts, ProbeTimeout)
 	}
 	done(r, "mounts", len(mounts))
 	w.Header().Set("Content-Type", "application/json")
@@ -190,10 +190,10 @@ func write(name string, data []byte) error {
 	return os.Rename(tmp, name)
 }
 
-// ReadMounts lists the mounts under hostapi.DrivesRoot from a mountinfo file
+// ReadMounts lists the mounts below root from a mountinfo file
 // (proc(5)): mount point is field 5, then after the "-" separator come the
 // file system type and the source.
-func ReadMounts(file string) ([]hostapi.Mount, error) {
+func ReadMounts(file, root string) ([]hostapi.Mount, error) {
 	f, err := os.Open(file) //nolint:gosec // /proc/self/mountinfo outside tests
 	if err != nil {
 		return nil, err
@@ -215,7 +215,7 @@ func ReadMounts(file string) ([]hostapi.Mount, error) {
 			continue
 		}
 		path := unescape(fields[4])
-		if !strings.HasPrefix(path, hostapi.DrivesRoot+"/") {
+		if !strings.HasPrefix(path, root+"/") {
 			continue
 		}
 		ro := false

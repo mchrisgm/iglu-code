@@ -145,19 +145,6 @@ func mounts(iglooID string, src Source, use Use) []mount {
 	return out
 }
 
-// credentialFile is an SMB credentials file; a value holding a line break
-// would add lines of its own, so it is refused.
-func credentialFile(user, password, domain string) (string, error) {
-	if strings.ContainsAny(user+password+domain, "\r\n\x00") {
-		return "", errors.New("the sign-in holds a line break, which a credentials file cannot")
-	}
-	f := "username=" + user + "\npassword=" + password + "\n"
-	if domain != "" {
-		f += "domain=" + domain + "\n"
-	}
-	return f, nil
-}
-
 // Prepare mounts on the igloo's node what its attached drives need and
 // binds them into the stopped container, before Proxmox starts it. A drive
 // that cannot be mounted is left out, so the igloo still starts, and its
@@ -371,7 +358,7 @@ func (d *Drives) mount(ctx context.Context, host hostapi.Host, t DriveTarget, sr
 		if err != nil {
 			return nil, err
 		}
-		if file, err = credentialFile(c.Username, c.Password, src.Config.Domain); err != nil {
+		if file, err = hostapi.CredentialFile(c.Username, c.Password, src.Config.Domain); err != nil {
 			return nil, err
 		}
 	}

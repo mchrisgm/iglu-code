@@ -76,6 +76,14 @@ func (s *Server) applyData(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the data sources were not applied", http.StatusInternalServerError)
 		return
 	}
+	if s.Drives != nil {
+		if err := s.Drives.Set(d.Sources); err != nil {
+			slog.Error("the network drives were not noted", "error", err.Error())
+			http.Error(w, "the network drives were not noted", http.StatusInternalServerError)
+			return
+		}
+		go s.Drives.Bring(context.WithoutCancel(r.Context())) // which waits for file servers
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -449,7 +457,11 @@ func readme(sources []agentapi.DataSource) string {
 		case "http_api":
 			fmt.Fprintf(&b, "- Base URL: `$IGLU_DATA_%s_URL`\n\n```sh\niglu-data env %s -- curl \"$IGLU_DATA_%s_URL\"\n```\n", name, s.Slug, name)
 		case "smb", "nfs":
-			fmt.Fprintf(&b, "- Drive: `/mnt/drives/%s`, also `~/drives/%s`, after the igloo's next restart\n", s.Slug, s.Slug)
+			when := ", after the igloo's next restart"
+			if len(s.Shares) > 0 { // the agent mounts it now
+				when = ""
+			}
+			fmt.Fprintf(&b, "- Drive: `/mnt/drives/%s`, also `~/drives/%s`%s\n", s.Slug, s.Slug, when)
 		}
 	}
 	return b.String()
