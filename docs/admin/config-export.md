@@ -212,7 +212,9 @@ warnings and what it would create, update or delete (unchanged objects are
 hidden unless asked for). They fill in each reference Iglu cannot find (or
 leave it out), any redacted settings, the conflict strategy and mirror mode,
 untick objects to leave out, and propose the import; the change request page
-opens, as for any change needing a second admin.
+opens, as for any change needing a second admin. With a configuration repository
+set, the page also shows its state and **Propose from git** (see
+[Configuration as code](#configuration-as-code)).
 
 ## Import: the dry run
 
@@ -358,6 +360,71 @@ with `POST /api/igloos/import-settings` (the YAML or JSON file as the body,
 `Content-Type: application/yaml`), whoever the file names as owner.
 Redacted values are left out, and a file with fields Iglu does not know is
 refused.
+
+## Configuration as code
+
+Iglu can keep its configuration in a git repository, so that a team can read its history,
+review a change in a pull request and still approve it in Iglu.
+
+### Set it up
+
+1. Make a **private** repository for it alone. It can be empty; if it is not, the branch must
+   exist. The files name hosts, groups and people.
+2. Make an access token that may read and write that repository's contents, and nothing else. On
+   GitHub that is a fine-grained personal access token with **Contents: Read and write**, or on
+   Azure DevOps a token with **Code: Read & write**. Use a service account rather than a person's:
+   a person's token stops when they leave.
+3. Put the token in Key Vault.
+4. In Admin → Settings → Configuration export & import, set **Configuration repository** to the
+   repository's https address, **Configuration branch**, and **Configuration repository token** to
+   the secret's name.
+
+If the branch is protected, let the token's account push past the rule that asks for a pull
+request. Everyone else can keep that rule.
+
+Iglu signs in to git as `x-access-token` with the token as the password, over https. It follows no
+redirect, so give the repository's own address.
+
+### What Iglu commits
+
+Within a minute of a change being applied, Iglu commits the files that changed. The message names
+the change request, or each of them when several applied in that time. A change that needed no
+request, such as an upgrade of Iglu adding a setting, is picked up within ten minutes.
+
+The files are those of a [bundle](#what-is-in-a-bundle), with its signed `manifest.yaml`: every
+settings category and every kind of object except invitations, igloo configurations, presets and
+projects. Groups come without the members added by hand, and starters without their archives. Those are
+people's own work and details, and a git history keeps what it is given. Role assignments, owners
+and overrides do name people by sign-in name. If someone must be erased from Iglu, their name
+stays in the repository's history until you rewrite it.
+
+Other files in the repository, such as a README or a pipeline, are left alone.
+
+### Edits made in the repository
+
+Iglu never writes over a file someone edited, added or removed there. The admin page lists those
+files under **Edited in the repository**. While a file is listed, later changes to it in Iglu are
+not committed.
+
+- To take the edits, choose **Propose from git**. Iglu reads the branch as it is now and shows what
+  importing it would change, as for an uploaded bundle. It counts as not signed, because anyone who
+  may push there could have written it, so you confirm that you trust it. Then propose the import;
+  a second admin approves it as usual.
+- To drop them, revert them in the repository. Iglu then commits its own later changes.
+
+Iglu looks at the repository after every applied change and every ten minutes. **Propose from git**
+always looks first, so after merging a pull request you can use it at once.
+
+### When it goes wrong
+
+The page says what is wrong, for example a token that was refused, a branch that does not exist or
+a rule that stops the push. Iglu tries again every ten minutes and after each change, and nothing
+is lost meanwhile: the next commit carries everything that changed. The repository's newest commit
+can hold up to 256 MB.
+
+`GET /api/admin/config-git` (needs `config.export`) gives the same status, and
+`POST /api/admin/config-git/propose` (needs `config.import`) the dry run. Commits are in the audit
+log as `config.git_commit`, and edits as `config.git_drift`.
 
 ## Nightly backups
 

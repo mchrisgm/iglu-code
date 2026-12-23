@@ -237,6 +237,7 @@ A test checks that the tests named here exist.
 | Accounts are never matched by e-mail or name | `internal/identity`, `internal/pending/claim.go` | `TestSignInNeverLinksAccountsByEmail`, `TestTheFirstSignInClaimsTheInvitation` |
 | Nobody gives more than they hold, and the last admins stay | `internal/roles` | `TestAssignRefusesWhatTheSpecRefuses`, `TestNobodyCanAssignBeyondTheirOwnScope`, `TestAnAdminTakesARoleAwayButNotFromTheLastAdmins`, `TestAGroupChangeCannotTakeTheAdminRoleFromTheLastAdmins` |
 | Hosted sites answer only their audience, on the internal listener | `internal/hosting/edge.go` | `TestTheEdgeLetsInOnlyTheAudience` |
+| An edit in the configuration repository reaches Iglu only as an import two people approve, and its token goes nowhere else | `internal/configio/git.go`, `internal/configio/githost.go` | `TestAnEditInGitComesBackAsAnApprovedImport`, `TestCompareNeverWritesOverAnEdit`, `TestARepositoryIgluCannotUseSaysWhy` |
 | Configuration bundles hold no secrets, are signed, and are imported by two people | `internal/configio` | `TestCataloguesExportByIDWithoutSecretsOrDisks`, `TestAnExportIsASignedBundleOfOneFilePerObject`, `TestAnImportIsOneChangeRequestThatPutsTheBundleBack` |
 | Every check on another person also checks barriers | `internal/barriers`, `internal/api` | `TestEveryCheckOnAnotherPersonAlsoChecksBarriers`, `TestSearchFindsOnlyWhatTheCallerMaySee` |
 | Destroying a person's key hides them in the audit log and leaves the chain whole | `internal/audit` | `TestShreddingKeepsTheChainButHidesThePerson` |

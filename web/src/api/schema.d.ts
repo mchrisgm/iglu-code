@@ -3982,6 +3982,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/config-git": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where configuration as code stands.
+         * @description Needs `config.export` (spec §13.4). The repository Iglu commits its
+         *     configuration to (`configio.git_repo`, empty when there is none), the
+         *     last commit it made, what is wrong with it if anything is, and the
+         *     files edited there since Iglu and it last agreed, as of `checked_at`.
+         *     Iglu looks after every applied change and every ten minutes, and never
+         *     writes over an edited file.
+         */
+        get: operations["getConfigGit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/config-git/propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the repository's configuration for import.
+         * @description Needs `config.import`, which is global-only (spec §13.4, "propose from
+         *     git"). Reads the YAML in the repository now as an unsigned bundle and
+         *     checks it as `POST /api/admin/import/validate` does, changing no
+         *     configuration; `POST /api/admin/import` with the answer's `id` opens
+         *     the change request. Iglu first commits its own changes that are not
+         *     there yet, so a proposal does not undo them. `409` when the repository
+         *     cannot be read, saying why.
+         */
+        post: operations["proposeConfigFromGit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/setup": {
         parameters: {
             query?: never;
@@ -12413,6 +12464,28 @@ export interface components {
                 created_at: string;
                 /** @description Whether the file is still there. */
                 present: boolean;
+            }[];
+        };
+        ConfigGit: {
+            /** @description The repository's address; empty when there is none. */
+            repo: string;
+            branch: string;
+            /** @description The last commit Iglu made there; empty before the first. */
+            commit: string;
+            /** Format: date-time */
+            committed_at?: string;
+            /**
+             * Format: date-time
+             * @description When Iglu last looked; absent when it has not since the settings changed.
+             */
+            checked_at?: string;
+            /** @description Why Iglu could not read or write it, for an admin; empty when it could. */
+            problem: string;
+            /** @description The files edited in the repository, which Iglu leaves as they are. */
+            drift: {
+                path: string;
+                /** @enum {string} */
+                change: "edited" | "added" | "removed";
             }[];
         };
         /** @description What to apply of a validated bundle (spec §13.4). */
@@ -22067,6 +22140,51 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getConfigGit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repository. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigGit"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    proposeConfigFromGit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What importing the repository's configuration would do. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportValidation"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getSetup: {

@@ -43,7 +43,7 @@ func (q *Queries) ChangeAuthor(ctx context.Context, id pgtype.UUID) (ChangeAutho
 }
 
 const changeRequest = `-- name: ChangeRequest :one
-SELECT c.id, c.author_id, c.author_provider, c.kind, c.target_id, c.operation, c.method, c.path, c.body, c.before_json, c.after_json, c.reason, c.impact_json, c.status, c.mode, c.stale_reason, c.created_at, c.expires_at, c.decided_by, c.decided_at, c.decision_comment, c.applied_at, c.reviewed_by, c.reviewed_at, c.review_comment, coalesce(a.display_name, '')::text AS author_name, coalesce(d.display_name, '')::text AS decider_name,
+SELECT c.id, c.author_id, c.author_provider, c.kind, c.target_id, c.operation, c.method, c.path, c.body, c.before_json, c.after_json, c.reason, c.impact_json, c.status, c.mode, c.stale_reason, c.created_at, c.expires_at, c.decided_by, c.decided_at, c.decision_comment, c.applied_at, c.reviewed_by, c.reviewed_at, c.review_comment, c.git_commit, coalesce(a.display_name, '')::text AS author_name, coalesce(d.display_name, '')::text AS decider_name,
        coalesce(r.display_name, '')::text AS reviewer_name
 FROM change_requests c
 LEFT JOIN users a ON a.id = c.author_id
@@ -88,6 +88,7 @@ func (q *Queries) ChangeRequest(ctx context.Context, id pgtype.UUID) (ChangeRequ
 		&i.ChangeRequest.ReviewedBy,
 		&i.ChangeRequest.ReviewedAt,
 		&i.ChangeRequest.ReviewComment,
+		&i.ChangeRequest.GitCommit,
 		&i.AuthorName,
 		&i.DeciderName,
 		&i.ReviewerName,
@@ -96,7 +97,7 @@ func (q *Queries) ChangeRequest(ctx context.Context, id pgtype.UUID) (ChangeRequ
 }
 
 const changeRequests = `-- name: ChangeRequests :many
-SELECT c.id, c.author_id, c.author_provider, c.kind, c.target_id, c.operation, c.method, c.path, c.body, c.before_json, c.after_json, c.reason, c.impact_json, c.status, c.mode, c.stale_reason, c.created_at, c.expires_at, c.decided_by, c.decided_at, c.decision_comment, c.applied_at, c.reviewed_by, c.reviewed_at, c.review_comment, coalesce(a.display_name, '')::text AS author_name, coalesce(d.display_name, '')::text AS decider_name,
+SELECT c.id, c.author_id, c.author_provider, c.kind, c.target_id, c.operation, c.method, c.path, c.body, c.before_json, c.after_json, c.reason, c.impact_json, c.status, c.mode, c.stale_reason, c.created_at, c.expires_at, c.decided_by, c.decided_at, c.decision_comment, c.applied_at, c.reviewed_by, c.reviewed_at, c.review_comment, c.git_commit, coalesce(a.display_name, '')::text AS author_name, coalesce(d.display_name, '')::text AS decider_name,
        coalesce(r.display_name, '')::text AS reviewer_name
 FROM change_requests c
 LEFT JOIN users a ON a.id = c.author_id
@@ -171,6 +172,7 @@ func (q *Queries) ChangeRequests(ctx context.Context, arg ChangeRequestsParams) 
 			&i.ChangeRequest.ReviewedBy,
 			&i.ChangeRequest.ReviewedAt,
 			&i.ChangeRequest.ReviewComment,
+			&i.ChangeRequest.GitCommit,
 			&i.AuthorName,
 			&i.DeciderName,
 			&i.ReviewerName,
@@ -447,7 +449,7 @@ func (q *Queries) InsertObjectVersion(ctx context.Context, arg InsertObjectVersi
 }
 
 const lockChangeRequest = `-- name: LockChangeRequest :one
-SELECT id, author_id, author_provider, kind, target_id, operation, method, path, body, before_json, after_json, reason, impact_json, status, mode, stale_reason, created_at, expires_at, decided_by, decided_at, decision_comment, applied_at, reviewed_by, reviewed_at, review_comment FROM change_requests WHERE id = $1 FOR UPDATE
+SELECT id, author_id, author_provider, kind, target_id, operation, method, path, body, before_json, after_json, reason, impact_json, status, mode, stale_reason, created_at, expires_at, decided_by, decided_at, decision_comment, applied_at, reviewed_by, reviewed_at, review_comment, git_commit FROM change_requests WHERE id = $1 FOR UPDATE
 `
 
 // The row as it stands, held until the transaction ends, so two decisions
@@ -481,6 +483,7 @@ func (q *Queries) LockChangeRequest(ctx context.Context, id pgtype.UUID) (Change
 		&i.ReviewedBy,
 		&i.ReviewedAt,
 		&i.ReviewComment,
+		&i.GitCommit,
 	)
 	return i, err
 }

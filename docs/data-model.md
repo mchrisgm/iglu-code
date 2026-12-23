@@ -1694,12 +1694,14 @@ Change approval.
 | `reviewed_by` | `uuid` | yes |  |
 | `reviewed_at` | `timestamp with time zone` | yes |  |
 | `review_comment` | `text` | no | `''::text` |
+| `git_commit` | `text` | no | `''::text` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE SET NULL`
 - `FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL`
 - `FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL`
 - Index `change_requests_author`: `(author_id, created_at DESC)`
+- Index `change_requests_for_git`: `(applied_at) WHERE ((status = 'applied'::text) AND (git_commit = ''::text))`
 - Index `change_requests_queue`: `(status, created_at DESC)`
 - Index `change_requests_target`: `(kind, target_id) WHERE (status = 'pending'::text)`
 - Index `change_requests_unreviewed`: `(applied_at) WHERE ((status = 'applied'::text) AND (mode = ANY (ARRAY['emergency'::text, 'bootstrap'::text])) AND (reviewed_at IS NULL))`
@@ -1833,6 +1835,24 @@ Configuration exports.
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
 - Index `config_exports_created_at`: `(created_at DESC)`
+
+### Table `config_git`
+
+The state of the configuration repository.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `one` | `boolean` | no | `true` |
+| `repo` | `text` | no | `''::text` |
+| `branch` | `text` | no | `''::text` |
+| `commit_sha` | `text` | no | `''::text` |
+| `committed_at` | `timestamp with time zone` | yes |  |
+| `agreed_json` | `jsonb` | no | `'{}'::jsonb` |
+| `drift_json` | `jsonb` | no | `'[]'::jsonb` |
+| `problem` | `text` | no | `''::text` |
+| `checked_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (one)`
 
 ### Table `config_imports`
 

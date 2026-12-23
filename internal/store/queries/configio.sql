@@ -111,3 +111,30 @@ DELETE FROM igloo_definitions WHERE id = @id AND owner_id = @owner_id;
 -- name: ConfigBackups :many
 -- The scheduled backups made, newest first.
 SELECT id, sha256, path, created_at FROM config_exports WHERE path <> '' ORDER BY created_at DESC LIMIT 200;
+
+-- name: ConfigGit :one
+SELECT * FROM config_git;
+
+-- name: LockConfigGit :one
+-- The server that holds the row is the one that talks to the repository.
+SELECT * FROM config_git FOR UPDATE;
+
+-- name: ClaimConfigGit :one
+-- LockConfigGit for the background pass: no row when another server holds
+-- it, or when nothing is due. A change that began before the last check may
+-- have applied after it, hence the minute.
+SELECT * FROM config_git g
+WHERE g.repo <> @repo OR g.branch <> @branch OR g.checked_at IS NULL OR g.checked_at < now() - make_interval(secs => @every_seconds::int)
+   OR EXISTS (SELECT 1 FROM change_requests c WHERE c.status = 'applied' AND c.git_commit = '' AND c.applied_at > g.checked_at - interval '1 minute')
+FOR UPDATE SKIP LOCKED;
+
+-- name: SaveConfigGit :exec
+UPDATE config_git SET repo = @repo, branch = @branch, commit_sha = @commit_sha, committed_at = @committed_at, agreed_json = @agreed_json,
+    drift_json = @drift_json, problem = @problem, checked_at = now();
+
+-- name: ChangesForGit :many
+-- The applied changes no commit carries yet, oldest first.
+SELECT id FROM change_requests WHERE status = 'applied' AND git_commit = '' ORDER BY applied_at, id;
+
+-- name: SetGitCommit :exec
+UPDATE change_requests SET git_commit = @git_commit WHERE id = ANY(@ids::uuid[]);

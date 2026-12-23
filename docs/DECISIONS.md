@@ -11034,3 +11034,40 @@ flags of an unprivileged container; and a container takes new flags only when it
   administrator adds the code-quality pipeline by hand once it is there.
 - **Not tested against the real services.** The requests follow the pages above and are tested against
   a local server that checks them. Mock mode has both providers.
+
+## D-812: What goes to the configuration repository, and when (§13.4)
+
+- **What:** every settings category and every kind of object except invitations, igloo
+  configurations with presets, and projects, and without hand-added group members or starters'
+  archives. The spec says "the YAML export"; those kinds are people's own work and details, and a
+  git history cannot forget them (§21.1). Nightly backups still hold them.
+- **When:** a background task looks every 30 seconds whether a change request was applied that no commit
+  carries (`change_requests.git_commit`), and reads the repository every ten minutes in any case.
+  Changes applied within one pass share a commit that names each. Iglu exports its configuration
+  as it is now, so it could not say what each one alone changed.
+- **One server at a time** holds the row in `config_git` while it talks to the repository. Another
+  one passes it over. A push that finds a newer commit is made again on top of it.
+- **An edit is never written over.** For each file Iglu keeps the hash both sides last agreed on.
+  A file that still has it takes Iglu's change, and any other is drift. Files are compared as
+  values, so layout and comments do not count. The spec asks only to show drift; overwriting it
+  would lose a reviewed change that nobody has proposed yet.
+- **Drift is settled with git or with an import.** There is no "overwrite the repository" button: a revert
+  does that and keeps who did it.
+- **Propose from git is an unsigned import.** Signing it with Iglu's key would say Iglu wrote it. It
+  gets the warning and the extra confirmation the spec asks for on unsigned bundles, then four eyes.
+  Iglu first commits what it has not committed yet, or the proposal would take that back.
+
+## D-813: go-git for the configuration repository (§3, §13.4)
+
+- **`github.com/go-git/go-git/v5` v5.19.5** is a library beyond §3's list. The server's image is distroless
+  and has no git program, and the providers' own APIs would tie this to GitHub and Azure DevOps.
+  Writing the protocol by hand is a pack parser more to maintain.
+- **Only https, no redirects, no working tree.** Everything is in memory: the newest commit of one
+  branch, up to 256 MB, counted before an object is unpacked. Links and submodules are passed over,
+  so nothing in the repository becomes a path on the server.
+- **Azure DevOps** needs a capability go-git supports for a fresh clone only
+  ([its own example](https://github.com/go-git/go-git/blob/v5.19.5/_examples/azure_devops/main.go)). Iglu
+  makes a fresh, shallow one each time.
+- **Tested against git's own HTTP server**, which checks what Iglu wrote with `git fsck --strict`. It was
+  not tried against the real GitHub or Azure DevOps. Mock mode has a repository in memory,
+  where a colleague edits a group after Iglu's first commit.

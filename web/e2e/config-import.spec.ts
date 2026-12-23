@@ -36,3 +36,26 @@ test('an admin downloads a bundle and checks it before importing', async ({ page
   expect(await overflow(page)).toBe(0)
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/config-import-${project}.png`, fullPage: true })
 })
+
+test('an edit in the configuration repository is shown and proposed', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
+  await page.goto('/admin/settings/config_export_import')
+  const git = page.getByRole('region', { name: 'Configuration as code' })
+  await expect(git).toContainText('https://git.mock.invalid/platform/iglu-config')
+
+  // The mock's colleague edited a group after Iglu's first commit (spec §30).
+  await git.getByRole('button', { name: 'Propose from git' }).click()
+  await expect(git.getByText('Not signed', { exact: true })).toBeVisible()
+  await expect(git.getByRole('list', { name: 'Edited in the repository' }).getByRole('listitem')).toHaveText('groups/research.yamlEdited')
+  await expect(git.getByRole('list', { name: 'Objects' }).getByRole('listitem')).toHaveCount(1)
+  await expect(git.getByRole('checkbox', { name: 'Research' })).toBeChecked()
+  await expect(git.getByRole('button', { name: 'Propose the import' })).toBeDisabled()
+  await settled(page)
+  if (process.env.IGLU_SCREENSHOTS === '1') await git.screenshot({ path: `../docs/screenshots/config-as-code-${project}.png` })
+  await git.getByRole('checkbox', { name: 'I know where this bundle came from and trust it' }).check()
+  await expect(git.getByRole('button', { name: 'Propose the import' })).toBeEnabled()
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+})
