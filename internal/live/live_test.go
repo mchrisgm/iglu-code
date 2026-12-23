@@ -173,6 +173,24 @@ func TestFreshSamplesOncePerTick(t *testing.T) {
 	}
 }
 
+// Support access may be a security investigation, which its owner is not told
+// of (spec §20).
+func TestAnOwnerIsNotShownWhoElseIsInTheirIgloo(t *testing.T) {
+	ctx := context.Background()
+	r := row(uuid.New(), 101, "running")
+	f := &fakeSources{now: time.Unix(1060, 0), rows: []store.LiveIgloosRow{r}, sessions: map[string][]Session{
+		r.ID.String(): {{Kind: "browser", App: "code"}, {Kind: "browser", UserID: "harry", User: "Harry Hill", App: "code"}}}}
+	s := NewSampler(f.sources())
+	owner := r.OwnerID.String()
+	for want, reaches := range map[int][]Reach{1: {{Owner: owner}, {Everywhere: true, Viewer: owner}}, 2: {{Everywhere: true, Viewer: "carol"}}} {
+		for _, reach := range reaches {
+			if got, err := s.For(ctx, reach); err != nil || len(got.Igloos) != 1 || len(got.Igloos[0].Sessions) != want {
+				t.Errorf("%+v sees %+v, %v, want %d sessions", reach, got.Igloos, err, want)
+			}
+		}
+	}
+}
+
 func TestOnlyKeepsOwnersInReach(t *testing.T) {
 	snap := Snapshot{Igloos: []Igloo{{ID: "1", OwnerID: "a"}, {ID: "2", OwnerID: "b"}},
 		History: map[string]History{"1": {}, "2": {}}, Header: Header{Queue: 3}}

@@ -214,7 +214,19 @@ func (s Snapshot) Own(owner string) Snapshot {
 	for i := range out.Igloos {
 		out.Igloos[i].Node, out.Igloos[i].IP = "", ""
 	}
-	return out
+	return out.alone(owner)
+}
+
+// alone leaves other people's sessions out of owner's igloos: support access
+// that is a security investigation is kept from them (spec §20).
+func (s Snapshot) alone(owner string) Snapshot {
+	s.Igloos = slices.Clone(s.Igloos)
+	for i, ig := range s.Igloos {
+		if ig.OwnerID == owner {
+			s.Igloos[i].Sessions = slices.DeleteFunc(slices.Clone(ig.Sessions), func(p Session) bool { return p.UserID != owner })
+		}
+	}
+	return s
 }
 
 // Delta is what changed between two snapshots a console saw: only the
