@@ -14,6 +14,9 @@ type GPUs struct {
 	// uses it.
 	Driver string `json:"driver"`
 	Cards  []GPU  `json:"cards"`
+	// Problem is why the cards could not be asked, such as an nvidia-smi that
+	// does not answer; they are listed all the same.
+	Problem string `json:"problem,omitempty"`
 }
 
 // GPU is one NVIDIA card.

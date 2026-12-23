@@ -37,18 +37,18 @@ func (s *Server) readGPUs(w http.ResponseWriter, r *http.Request) {
 	}
 	found, _, err := s.gpus(r.Context())
 	if err != nil {
-		refuse(w, r, http.StatusBadGateway, err.Error())
-		return
+		found.Problem = err.Error()
 	}
-	done(r, "cards", len(found.Cards))
+	done(r, "cards", len(found.Cards), "problem", found.Problem)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(found)
 }
 
 // gpus reads the node's NVIDIA cards: which there are and what holds each from
 // sysfs, and the rest from nvidia-smi. A card that vfio-pci holds has only the
-// name of the PCI ID list, as no NVIDIA driver can ask it. minors are the
-// numbers of the cards' device nodes, by address.
+// name of the PCI ID list, as no NVIDIA driver can ask it, and so does every
+// card when nvidia-smi fails, which err then says. minors are the numbers of
+// the cards' device nodes, by address.
 func (s *Server) gpus(ctx context.Context) (found hostapi.GPUs, minors map[string]string, err error) {
 	found.Cards = []hostapi.GPU{}
 	devices, err := filepath.Glob(s.FS + "/sys/bus/pci/devices/*")
@@ -69,13 +69,12 @@ func (s *Server) gpus(ctx context.Context) (found hostapi.GPUs, minors map[strin
 	}
 	said := map[string]nvidia.GPU{}
 	if asks {
-		out, err := s.smi(ctx, "-q", "-x")
-		if err != nil {
-			return found, nil, fmt.Errorf("nvidia-smi does not answer: %w", err)
-		}
-		log, err := nvidia.Parse(out)
-		if err != nil {
-			return found, nil, err
+		var log nvidia.Log
+		out, failed := s.smi(ctx, "-q", "-x")
+		if failed != nil {
+			err = fmt.Errorf("nvidia-smi does not answer: %w", failed)
+		} else {
+			log, err = nvidia.Parse(out)
 		}
 		found.Driver = log.Driver
 		for _, g := range log.GPUs {
@@ -93,11 +92,11 @@ func (s *Server) gpus(ctx context.Context) (found hostapi.GPUs, minors map[strin
 		c.Model, minors[c.PCI] = g.Model(), g.Minor
 		c.MemoryMB, _ = nvidia.Number(g.Memory.Total)
 		c.Users = s.users(g.Processes)
-		if err := s.sliced(ctx, c, g); err != nil {
-			return found, nil, err
+		if failed := s.sliced(ctx, c, g); failed != nil {
+			err = failed
 		}
 	}
-	return found, minors, nil
+	return found, minors, err
 }
 
 // sliced reads how a card is split, if it can be.
@@ -342,7 +341,7 @@ func (s *Server) setGPUs(w http.ResponseWriter, r *http.Request) {
 		key = "dev"
 		want, err = s.nodes(r.Context(), g.GPUs)
 	} else {
-		want, err = s.functions(r.Context(), g.GPUs, strings.Contains(have["machine"], "q35"))
+		want, err = s.mappings(r.Context(), g.GPUs, strings.Contains(have["machine"], "q35"))
 	}
 	if err != nil {
 		refuse(w, r, http.StatusConflict, err.Error())
@@ -468,10 +467,12 @@ func (s *Server) nodes(ctx context.Context, refs []hostapi.GPURef) (want []strin
 	return want, nil
 }
 
-// functions are the hostpciN values that give a virtual machine whole cards,
-// with every function of each, such as its sound device. Proxmox needs the q35
-// machine for PCI Express.
-func (s *Server) functions(ctx context.Context, refs []hostapi.GPURef, q35 bool) (want []string, err error) {
+// mappings are the hostpciN values that give a virtual machine whole cards,
+// with every function of each, such as its sound device. They go through a
+// Proxmox resource mapping, which it makes: a VM that names the card's address
+// could not be copied or restored from its backup with Iglu's API token, which
+// Proxmox allows only root@pam. Proxmox needs the q35 machine for PCI Express.
+func (s *Server) mappings(ctx context.Context, refs []hostapi.GPURef, q35 bool) (want []string, err error) {
 	if len(refs) == 0 {
 		return nil, nil
 	}
@@ -479,6 +480,11 @@ func (s *Server) functions(ctx context.Context, refs []hostapi.GPURef, q35 bool)
 	if err != nil {
 		return nil, err
 	}
+	local, err := os.Readlink(filepath.Join(cmp.Or(s.PVE, "/etc/pve"), "local"))
+	if err != nil {
+		return nil, fmt.Errorf("the node's name cannot be read: %w", err)
+	}
+	node := filepath.Base(local)
 	for _, ref := range refs {
 		i := slices.IndexFunc(found.Cards, func(c hostapi.GPU) bool { return c.PCI == ref.PCI })
 		switch {
@@ -489,11 +495,28 @@ func (s *Server) functions(ctx context.Context, refs []hostapi.GPURef, q35 bool)
 		case found.Cards[i].Bound != "vfio-pci":
 			return nil, errors.New("the card " + ref.PCI + " is not kept for virtual machines: vfio-pci must hold it")
 		}
-		slot, _, _ := strings.Cut(ref.PCI, ".")
-		if q35 {
-			slot += ",pcie=1"
+		// What Proxmox compares with the card at each start of the VM.
+		dir := s.FS + "/sys/bus/pci/devices/" + ref.PCI
+		group, err := os.Readlink(dir + "/iommu_group")
+		if err != nil {
+			return nil, errors.New("the node's IOMMU is off, so no virtual machine can have a card")
 		}
-		want = append(want, slot)
+		id := func(vendor, device string) string {
+			return strings.TrimPrefix(s.read(dir, vendor), "0x") + ":" + strings.TrimPrefix(s.read(dir, device), "0x")
+		}
+		slot, _, _ := strings.Cut(ref.PCI, ".")
+		name := "iglu-" + node + "-" + strings.ReplaceAll(slot, ":", "-")
+		is := fmt.Sprintf("node=%s,path=%s,id=%s,subsystem-id=%s,iommugroup=%s", node, slot,
+			id("vendor", "device"), id("subsystem_vendor", "subsystem_device"), filepath.Base(group))
+		if s.Run(ctx, "pvesh", "set", "/cluster/mapping/pci/"+name, "--map", is) != nil { // there is none yet
+			if err := s.Run(ctx, "pvesh", "create", "/cluster/mapping/pci", "--id", name, "--map", is); err != nil {
+				return nil, fmt.Errorf("the mapping for the card %s could not be made: %w", ref.PCI, err)
+			}
+		}
+		if q35 {
+			name += ",pcie=1"
+		}
+		want = append(want, "mapping="+name)
 	}
 	return want, nil
 }

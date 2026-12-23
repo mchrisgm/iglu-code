@@ -3,6 +3,7 @@ package hostd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -25,6 +26,7 @@ type gpuNode struct {
 	vm        string
 	instances string // what nvidia-smi mig -lgi prints; empty ends with 6
 	log       string // what nvidia-smi -q -x prints
+	unmapped  bool   // the cluster has no mapping for the A10 yet
 }
 
 const (
@@ -58,13 +60,22 @@ func newGPUNode(t *testing.T) *gpuNode {
 			t.Fatal(err)
 		}
 	}
+	card := filepath.Join(fs, "sys/bus/pci/devices/0000:d8:00.0")
+	write(card+"/device", "0x2236\n")
+	write(card+"/subsystem_vendor", "0x10de\n")
+	write(card+"/subsystem_device", "0x1482\n")
+	for link, to := range map[string]string{card + "/iommu_group": "../../../../kernel/iommu_groups/42", pve + "/local": "nodes/pve2"} {
+		if err := os.Symlink(to, link); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, dev := range []string{"nvidia0", "nvidia1", "nvidiactl", "nvidia-uvm", "nvidia-uvm-tools", "nvidia-caps/nvidia-cap21"} {
 		write(filepath.Join(fs, "dev", dev), "")
 	}
 	write(fs+"/proc/5762/cgroup", "0::/lxc/101/ns/user.slice\n")
 	write(fs+"/proc/driver/nvidia/capabilities/gpu1/mig/gi2/access", "DeviceFileMinor: 21\nDeviceFileMode: 292\nDeviceFileModify: 1\n")
 	write(fs+"/proc/driver/nvidia/capabilities/gpu1/mig/gi2/ci0/access", "DeviceFileMinor: 22\nDeviceFileMode: 292\n")
-	write(pve+"/local/qemu-server/102.conf", "")
+	write(pve+"/nodes/pve2/qemu-server/102.conf", "")
 	log, err := os.ReadFile("../nvidia/testdata/node.xml")
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +113,9 @@ func newGPUNode(t *testing.T) *gpuNode {
 			if name == "nvidia-modprobe" {
 				write(filepath.Join(fs, "dev/nvidia-caps/nvidia-cap22"), "")
 			}
+			if n.unmapped && name == "pvesh" && args[0] == "set" {
+				return errors.New("exit status 255: pci ID does not exist")
+			}
 			return nil
 		}}
 	return n
@@ -122,6 +136,14 @@ func TestGPUsAreReadFromTheNode(t *testing.T) {
 	}}
 	if g, w := fmt.Sprintf("%+v", got), fmt.Sprintf("%+v", want); g != w {
 		t.Errorf("gpus\n%s, want\n%s", g, w)
+	}
+
+	// A driver that does not answer hides no card.
+	broken := newGPUNode(t)
+	broken.log = "Failed to initialize NVML: Driver/library version mismatch"
+	got = hostapi.GPUs{}
+	if err := json.Unmarshal(post(t, broken.s.Handler(), "gpus", struct{}{}).Body.Bytes(), &got); err != nil || len(got.Cards) != 3 || got.Problem == "" || got.Cards[0].Model != "A10" {
+		t.Errorf("broken driver: %v %+v", err, got)
 	}
 
 	// A node with no NVIDIA card runs nothing.
@@ -175,6 +197,10 @@ func TestSetMIGSplitsACardIntoEqualSlices(t *testing.T) {
 }
 
 func TestSetGPUsGivesAGuestExactlyItsCards(t *testing.T) {
+	const (
+		mapped = "--map node=pve2,path=0000:d8:00,id=10de:2236,subsystem-id=10de:1482,iommugroup=42"
+		update = "pvesh set /cluster/mapping/pci/iglu-pve2-0000-d8-00 " + mapped
+	)
 	const common = "/dev/nvidiactl,mode=0666 --dev3 /dev/nvidia-uvm,mode=0666 --dev4 /dev/nvidia-uvm-tools,mode=0666"
 	t4, slice, a10 := hostapi.GPURef{PCI: "0000:3b:00.0"}, hostapi.GPURef{PCI: "0000:af:00.0", Slice: "2"}, hostapi.GPURef{PCI: "0000:d8:00.0"}
 	for name, c := range map[string]struct {
@@ -191,12 +217,14 @@ func TestSetGPUsGivesAGuestExactlyItsCards(t *testing.T) {
 		"another card than before": {func(n *gpuNode) {
 			n.container += "dev1: /dev/nvidia1,mode=0666\ndev2: /dev/nvidiactl,mode=0666\ndev3: /dev/nvidia-uvm,mode=0666\ndev4: /dev/nvidia-uvm-tools,mode=0666\ndev5: /dev/nvidia-caps/nvidia-cap30,mode=0444\n"
 		}, 101, []hostapi.GPURef{t4}, http.StatusNoContent, []string{"pct set 101 --dev6 /dev/nvidia0,mode=0666 --delete dev1,dev5"}},
-		"none":                     {func(n *gpuNode) { n.container += "dev1: /dev/nvidia0,mode=0666\n" }, 101, nil, http.StatusNoContent, []string{"pct set 101 --delete dev1"}},
-		"none, and it has none":    {nil, 101, nil, http.StatusNoContent, nil},
-		"a whole card for a VM":    {nil, 102, []hostapi.GPURef{a10}, http.StatusNoContent, []string{"qm set 102 --hostpci0 0000:d8:00,pcie=1"}},
-		"a VM that has its card":   {func(n *gpuNode) { n.vm += "hostpci0: 0000:d8:00,pcie=1\n" }, 102, []hostapi.GPURef{a10}, http.StatusNoContent, nil},
+		"none":                  {func(n *gpuNode) { n.container += "dev1: /dev/nvidia0,mode=0666\n" }, 101, nil, http.StatusNoContent, []string{"pct set 101 --delete dev1"}},
+		"none, and it has none": {nil, 101, nil, http.StatusNoContent, nil},
+		"a whole card for a VM": {nil, 102, []hostapi.GPURef{a10}, http.StatusNoContent, []string{update, "qm set 102 --hostpci0 mapping=iglu-pve2-0000-d8-00,pcie=1"}},
+		"a card given for the first time": {func(n *gpuNode) { n.unmapped = true }, 102, []hostapi.GPURef{a10}, http.StatusNoContent, []string{update,
+			"pvesh create /cluster/mapping/pci --id iglu-pve2-0000-d8-00 " + mapped, "qm set 102 --hostpci0 mapping=iglu-pve2-0000-d8-00,pcie=1"}},
+		"a VM that has its card":   {func(n *gpuNode) { n.vm += "hostpci0: mapping=iglu-pve2-0000-d8-00,pcie=1\n" }, 102, []hostapi.GPURef{a10}, http.StatusNoContent, []string{update}},
 		"a VM loses its card":      {func(n *gpuNode) { n.vm += "hostpci0: 0000:d8:00,pcie=1\n" }, 102, nil, http.StatusNoContent, []string{"qm set 102 --delete hostpci0"}},
-		"a VM without PCI Express": {func(n *gpuNode) { n.vm = "tags: iglu\n" }, 102, []hostapi.GPURef{a10}, http.StatusNoContent, []string{"qm set 102 --hostpci0 0000:d8:00"}},
+		"a VM without PCI Express": {func(n *gpuNode) { n.vm = "tags: iglu\n" }, 102, []hostapi.GPURef{a10}, http.StatusNoContent, []string{update, "qm set 102 --hostpci0 mapping=iglu-pve2-0000-d8-00"}},
 
 		"another guest":                       {func(n *gpuNode) { n.container = "tags: igluish\nunprivileged: 1\n" }, 101, []hostapi.GPURef{t4}, http.StatusConflict, nil},
 		"a privileged container":              {func(n *gpuNode) { n.container = "tags: iglu\n" }, 101, []hostapi.GPURef{t4}, http.StatusConflict, nil},
