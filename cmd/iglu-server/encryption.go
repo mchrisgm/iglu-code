@@ -23,12 +23,16 @@ import (
 func checkEncryption(ctx context.Context, cfg config, pool *pgxpool.Pool, decode atrest.Decode, log *audit.Log) (*atrest.Service, error) {
 	s := atrest.New(pool, decode)
 	s.Hosts, s.Audit = cfg.hosts, log
-	s.Folders = func(decode atrest.Decode) ([]atrest.Folder, error) { return ownFolders(cfg, decode, os.Getenv) }
+	inUse, err := stagingDir(cfg.mock, decode)
+	if err != nil {
+		return nil, err
+	}
+	s.Folders = func(decode atrest.Decode) ([]atrest.Folder, error) { return ownFolders(cfg, decode, os.Getenv, inUse) }
 	if cfg.mock {
 		s.Storage = proxmox.FakeStorage
 		return s, nil
 	}
-	err := s.MayStart(ctx)
+	err = s.MayStart(ctx)
 	if err != nil && cfg.insecureDev {
 		slog.Warn("IGLU_ALLOW_INSECURE_DEV is set: Iglu starts on storage that is not known to be encrypted. Never run this with real users or data.",
 			"event", "server.storage_not_encrypted", "error", err.Error())
@@ -39,9 +43,14 @@ func checkEncryption(ctx context.Context, cfg config, pool *pgxpool.Pool, decode
 
 // ownFolders are the folders Iglu keeps data in. Published sites and
 // uploaded starters are not among them: they are sealed in the database.
-func ownFolders(cfg config, decode atrest.Decode, getenv func(string) string) ([]atrest.Folder, error) {
+// inUse is the staging folder this server started with, which it uses until
+// it restarts.
+func ownFolders(cfg config, decode atrest.Decode, getenv func(string) string, inUse string) ([]atrest.Folder, error) {
 	staging, err := stagingDir(cfg.mock, decode)
 	folders := []atrest.Folder{{Name: "Download staging", Path: staging, Setting: "storage.staging_path"}}
+	if staging != inUse {
+		folders = append(folders, atrest.Folder{Name: "Download staging until Iglu restarts", Path: inUse, Setting: "storage.staging_path"})
+	}
 	var backups, runtimes string
 	err = errors.Join(err, decode("configio.backup_path", &backups), decode("runtimes.store_dir", &runtimes))
 	for _, f := range []atrest.Folder{{Name: "Forensic bundles", Path: forensicDir(cfg.mock, getenv)}, {Name: "Configuration backups", Path: backups},

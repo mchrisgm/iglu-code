@@ -529,5 +529,6 @@ func (c *Client) call(ctx context.Context, action string, in, out any) error {
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	// The longest answer is a folder of 2,000 entries.
+	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(out)
 }

@@ -156,10 +156,11 @@ It changes nothing and prints JSON.
 
 **Nodes without it** run the script from cron and send the result over SSH. Give the node's root key
 the forced command that [template scans](templates.md#nightly-rescan) use, which also takes this
-report and nothing else. In `~iglu-scans/.ssh/authorized_keys` on the Iglu host:
+report and nothing else. The name after the script is the node's own, as Proxmox has it, and a
+report on any other node is refused. In `~iglu-scans/.ssh/authorized_keys` on the Iglu host:
 
 ```text
-command="/opt/iglu/scripts/import-scan-ssh.sh",restrict ssh-ed25519 AAAA... root@pve1
+command="/opt/iglu/scripts/import-scan-ssh.sh pve1",restrict ssh-ed25519 AAAA... root@pve1
 ```
 
 On the node:
@@ -173,7 +174,7 @@ On the node:
 
 ```sh
 # /etc/cron.d/iglu-storage-check
-15 3 * * * root set -a; . /etc/iglu/admin.env; /opt/iglu/scripts/check-storage-encryption.sh --path /var/lib/iglu/downloads --path /var/lib/iglu/forensics --path /var/lib/iglu/runtimes --path /var/lib/iglu/audit | iglu-admin storage import-check
+15 3 * * * root set -a; . /etc/iglu/admin.env; /opt/iglu/scripts/check-storage-encryption.sh --path /var/lib/iglu/downloads --path /var/lib/iglu/forensics --path /var/lib/iglu/runtimes --path /var/lib/iglu/audit | /usr/local/bin/iglu-admin storage import-check
 ```
 
 **A folder on a file server** is checked on that server, with the path it has there. The
@@ -194,11 +195,16 @@ first set by `REQUIRE_ENCRYPTED_STORAGE`) needs a second person's approval. Whil
 - A new igloo goes only on a node whose igloo storage was found encrypted in the last 7 days. With
   no such node it waits, and says why. The same holds for an igloo that moves.
 - Igloos already on a node stay there and keep starting.
-- Iglu does not start when the igloo storage was found encrypted on no node, or when the backup storage
-  or one of its own folders was not found encrypted. It asks the nodes once more first, then names
+- Iglu does not start when the igloo storage was found encrypted on no node, when the backup storage
+  was not found encrypted on some node that has it, or when one of its own folders was not. A node
+  that is off does not count, unless its last check found the backup storage open. Iglu asks the nodes once more first, then names
   what is missing in its log.
 - Iglu refuses a setting that would keep it from starting next time, such as a staging folder
-  that was never checked. Create the folder, check it, then change the setting.
+  that was never checked. To move a folder, create the new one and change the setting. Iglu refuses it
+  and puts `.iglu-volume` in the folder. Run the check with the new path, then change the setting
+  again.
+- A new staging folder is used after a restart. Until then the card lists the old one too, and
+  both are checked.
 - The staging folder must be set. Without one, direct downloads pass through the system's temporary
   folder, which nobody checks.
 

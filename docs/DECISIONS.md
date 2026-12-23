@@ -10986,7 +10986,8 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **iglu-hostd is asked every 24 hours**, on the schedule §5.7's table asks for
   (`storage.check_every_hours`). A node that does not answer is asked again ten minutes later.
 - **One forced SSH command for both reports.** `import-scan-ssh.sh` also takes `storage-check`, and no
-  other word, so a node needs one key.
+  other word, so a node needs one key. The key's line in `authorized_keys` names the node, and Iglu
+  takes a check of that node only: one node cannot call another one encrypted.
 - **The archive storage** (`PVE_ARCHIVE_STORAGE`) has no setting before cold archive (§12.8). The script
   checks it by name already; the row that adds the setting adds it to the card.
 
@@ -11012,19 +11013,23 @@ flags of an unprivileged container; and a container takes new flags only when it
 
 - **New igloos and moves wait** until a node with the igloo storage was found encrypted in the last 7
   days. An igloo already on another node keeps starting there: its data is on that disk in any
-  case, and refusing would only lock its owner out.
+  case, and refusing would only lock its owner out. New igloos that wait are not ahead of it in the
+  queue, since they can never have the room on its node.
 - **A new igloo may be cloned on its template's node** and moved from there before its first start.
   The clone holds the template and nothing of a person.
-- **Iglu does not start** (§31) when the igloo storage was found encrypted on no node, or the backup storage
-  or one of its own folders was not. One encrypted node is enough to start, since placement
-  keeps igloos off the others. Iglu asks the nodes once more before it gives up, or a server that was
-  off for a week could not come back by itself.
+- **Iglu does not start** (§31) when the igloo storage was found encrypted on no node, when the backup
+  storage was not on some node that has it, or when one of its own folders was not. For igloos one
+  encrypted node is enough, since placement keeps them off the others. Every node makes backups, so for
+  those each must pass. A node that is off counts only when its last check found the storage open:
+  it makes no backups, and nobody can check it. Iglu asks the nodes once more before it gives up, or a
+  server that was off for a week could not come back by itself.
 - **`IGLU_ALLOW_INSECURE_DEV` starts it anyway** with a warning, like the other checks of §31. Mock mode
   does not stop either.
 - **A setting that would keep Iglu from starting is refused**, in the page, in an import and in a
   rollback: turning the requirement on while something is open, or pointing a folder at a place
   nobody checked. What was already missing does not block unrelated changes.
 - **No staging folder counts as a problem** while encryption is required, since direct downloads
-  then pass through the system's temporary folder.
+  then pass through the system's temporary folder. The folder a running Iglu still uses after the setting
+  changed is judged too, until the restart.
 - **The setting needs a second person** (four eyes), and so does the staging folder, because turning either
   around weakens where data rests.
