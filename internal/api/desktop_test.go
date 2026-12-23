@@ -84,6 +84,12 @@ func TestADesktopOpensForItsOwnerAndPlaysForAnAuditor(t *testing.T) {
 			t.Errorf("%s: %d, want %d", c.name, code, c.want)
 		}
 	}
+	// A page whose socket did not open asks again without one, and hears why.
+	for want, who := range map[int]*http.Cookie{http.StatusNotFound: bob, http.StatusForbidden: alice} {
+		if rec := call(s, http.MethodGet, "/api/desktop/"+igloo, who); rec.Code != want {
+			t.Errorf("without a socket = %d, want %d", rec.Code, want)
+		}
+	}
 	// reads returns the first instruction with an opcode.
 	reads := func(conn *websocket.Conn, opcode string) []string {
 		for {

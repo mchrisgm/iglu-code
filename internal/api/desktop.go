@@ -29,9 +29,6 @@ func (s *Server) OpenDesktop(ctx context.Context, request OpenDesktopRequestObje
 	if !ok {
 		return OpenDesktop401JSONResponse{ErrorJSONResponse(unauthenticated)}, nil
 	}
-	if !sameOrigin(x.r) { // as in GetLiveSocket
-		return OpenDesktop403JSONResponse{Error: "bad_origin", Message: "This request did not come from Iglu's own pages."}, nil
-	}
 	if s.desktops == nil {
 		return OpenDesktop503JSONResponse(noDesktops), nil
 	}
@@ -41,6 +38,11 @@ func (s *Server) OpenDesktop(ctx context.Context, request OpenDesktopRequestObje
 	}
 	if err != nil {
 		return nil, err
+	}
+	// As in GetLiveSocket, but last: a page whose socket did not open cannot see
+	// why, and reads the answers above with a plain GET.
+	if !sameOrigin(x.r) {
+		return OpenDesktop403JSONResponse{Error: "bad_origin", Message: "This request did not come from Iglu's own pages."}, nil
 	}
 	conn, err := websocket.Accept(x.w, x.r, &websocket.AcceptOptions{Subprotocols: []string{"guacamole"}})
 	if err != nil {

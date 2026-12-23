@@ -246,7 +246,14 @@ func TestAnIgloosPageSaysThatItsCommandsAreRecorded(t *testing.T) {
 	if got := kept(); got == nil || *got != 180 {
 		t.Errorf("command audit is on, and the page has %v", got)
 	}
-	if got := decode[IglooChoices](t, call(s, http.MethodGet, "/api/igloos/choices", alice)).CommandsKeptDays; got != 180 {
-		t.Errorf("the dialog has %d days", got)
+	if got := decode[IglooChoices](t, call(s, http.MethodGet, "/api/igloos/choices", alice)); got.CommandsKeptDays != 180 || got.RecordingsKeptDays != 180 {
+		t.Errorf("the dialog has %d and %d days", got.CommandsKeptDays, got.RecordingsKeptDays)
+	}
+	// In Windows it is the desktop that is recorded in their place (spec §12.18).
+	if _, err := pool.Exec(t.Context(), `UPDATE igloos SET workspace_kind = 'vm_windows'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[Igloo](t, call(s, http.MethodGet, "/api/igloos/"+id, alice)); got.CommandsKeptDays != nil || got.RecordingsKeptDays == nil || *got.RecordingsKeptDays != 180 {
+		t.Errorf("a recorded Windows igloo's page has %v and %v", got.CommandsKeptDays, got.RecordingsKeptDays)
 	}
 }

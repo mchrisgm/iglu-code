@@ -13,6 +13,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
 
 // dataUse is everything an attachment check needs about a person and an
@@ -79,7 +80,7 @@ func (s *Server) ListIglooData(ctx context.Context, request ListIglooDataRequest
 		if err != nil {
 			return nil, err
 		}
-		row := attachmentRow(src, at, use, no)
+		row := attachmentRow(u.Igloo.Kind, src, at, use, no)
 		if (src.Type == "smb" || src.Type == "nfs") && row.Status == "attached" {
 			if free == nil {
 				free = s.igloos.DriveFree(ctx, ig)
@@ -102,8 +103,10 @@ func (s *Server) ListIglooData(ctx context.Context, request ListIglooDataRequest
 }
 
 // attachmentRow is at as checked now: still standing on a rule or grant, or
-// blocked, outside its hours, or expired.
-func attachmentRow(src datasources.Source, at datasources.Attachment, use datasources.Use, no *datasources.Refusal) IglooDataAttachment {
+// blocked, outside its hours, or expired. The ways to use it on a command line
+// are for the shell of a Linux igloo (kind); Windows has its own in the igloo's
+// data/README.md.
+func attachmentRow(kind string, src datasources.Source, at datasources.Attachment, use datasources.Use, no *datasources.Refusal) IglooDataAttachment {
 	row := IglooDataAttachment{Source: at.Source, Name: cmpOr(src.Name, at.Source), Type: DataSourceType(src.Type), Environment: src.Environment,
 		Mode: IglooDataAttachmentMode(at.Mode), AuthMode: DataAuthMode(at.AuthMode), Via: "rule", Status: "attached", AttachedAt: at.AttachedAt}
 	if no == nil {
@@ -122,6 +125,9 @@ func attachmentRow(src datasources.Source, at datasources.Attachment, use dataso
 	row.Status, row.Reason = IglooDataAttachmentStatus(status), reason
 	row.Snippets = []IglooDataSnippet{}
 	for _, x := range datasources.Snippets(src.Type, at.Source, string(row.AuthMode)) {
+		if kind == igloos.KindWindowsVM && (x.Lang == "cli" || x.Lang == "sql") {
+			continue
+		}
 		row.Snippets = append(row.Snippets, IglooDataSnippet{Label: x.Label, Code: x.Code})
 	}
 	if r := cmpRule(use, at); r != nil {
@@ -198,7 +204,7 @@ func (s *Server) attach(ctx context.Context, u dataUse, slug, mode string) (Iglo
 		details["rule"] = use.Rule
 	}
 	s.record(ctx, audit.Event{Action: "data.attach", TargetType: "igloo", TargetID: u.IglooID, Outcome: audit.Success, Details: details})
-	return attachmentRow(src, at, use, nil), nil
+	return attachmentRow(u.Igloo.Kind, src, at, use, nil), nil
 }
 
 // TestIglooData tries an attached source from inside the running igloo
@@ -239,7 +245,7 @@ func (s *Server) TestIglooData(ctx context.Context, request TestIglooDataRequest
 	if err != nil {
 		return nil, err
 	}
-	if row := attachmentRow(src, attached[i], use, no); row.Status != "attached" {
+	if row := attachmentRow(u.Igloo.Kind, src, attached[i], use, no); row.Status != "attached" {
 		return dataRefused(http.StatusConflict, "not_attached", cmpOr(row.Reason, "That source is not attached now."), ""), nil
 	}
 	res, err := s.igloos.TestData(ctx, ig, request.Source)

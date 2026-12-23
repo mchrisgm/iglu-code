@@ -3361,9 +3361,12 @@ export interface paths {
          *
          *     All of it is checked again while the desktop is open. Iglu adds one
          *     opcode of its own, `iglu`, from the server only:
-         *     `iglu,ended,<code>,<message>` before it closes the connection or
-         *     refuses the desktop, `iglu,file-refused,<name>,<why>` and
-         *     `iglu,file-failed,<name>` for a file that did not come out. Audited as
+         *     `iglu,opened,<igloo's name>` first, followed by what applies of
+         *     `copy`, `paste`, `files` and `recorded`, `iglu,ended,<code>,<message>`
+         *     before it closes the connection or refuses the desktop,
+         *     `iglu,file-refused,<name>,<why>` and `iglu,file-failed,<name>` for a
+         *     file that did not come out. A page whose socket did not open can ask
+         *     why with a plain GET, which never answers 101. Audited as
          *     `desktop_session.open` and `desktop_session.close`.
          */
         get: operations["openDesktop"];
@@ -14227,6 +14230,8 @@ export interface components {
             ai_ack_text: string;
             /** @description How long the commands typed in an igloo with command audit are kept, for the dialog's notice (spec §12.13). */
             commands_kept_days: number;
+            /** @description How long recordings of a Windows igloo's desktop are kept, for the dialog's notice (spec §12.18). */
+            recordings_kept_days: number;
             /** @description The languages and versions the person may give an igloo (spec §12.22), in catalogue order. */
             languages: components["schemas"]["LanguageChoice"][];
             /**
@@ -15030,6 +15035,12 @@ export interface components {
              *     policies, and kept this many days. Absent when they are not.
              */
             commands_kept_days?: number;
+            /**
+             * @description On one igloo's page only: what its desktop shows is recorded (spec
+             *     §12.18), by its own setting or its owner's policies, and kept this
+             *     many days. Absent when it is not.
+             */
+            recordings_kept_days?: number;
             /** @description A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none. */
             template_update?: string;
             /** @description Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated. */

@@ -11701,6 +11701,11 @@ type Igloo struct {
 	// ProjectId The project the igloo was made for, if any (spec §10.1).
 	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
 
+	// RecordingsKeptDays On one igloo's page only: what its desktop shows is recorded (spec
+	// §12.18), by its own setting or its owner's policies, and kept this
+	// many days. Absent when it is not.
+	RecordingsKeptDays *int `json:"recordings_kept_days,omitempty"`
+
 	// Repos The repositories it was made with, cloned at its first start.
 	Repos []CloneRequest `json:"repos"`
 
@@ -11813,6 +11818,9 @@ type IglooChoices struct {
 
 	// Pr What opening a pull request in an igloo gives a person (spec §11.2).
 	Pr *PullRequestChoices `json:"pr,omitempty"`
+
+	// RecordingsKeptDays How long recordings of a Windows igloo's desktop are kept, for the dialog's notice (spec §12.18).
+	RecordingsKeptDays int `json:"recordings_kept_days"`
 
 	// Secrets The catalogue secrets the person may give an igloo, by name: the
 	// entries their `secrets.secret_names` patterns match (spec §12.10).
@@ -14196,6 +14204,11 @@ type ProvisionedIgloo struct {
 
 	// ProjectId The project the igloo was made for, if any (spec §10.1).
 	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
+
+	// RecordingsKeptDays On one igloo's page only: what its desktop shows is recorded (spec
+	// §12.18), by its own setting or its owner's policies, and kept this
+	// many days. Absent when it is not.
+	RecordingsKeptDays *int `json:"recordings_kept_days,omitempty"`
 
 	// Repos The repositories it was made with, cloned at its first start.
 	Repos []CloneRequest `json:"repos"`

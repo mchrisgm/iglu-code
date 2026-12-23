@@ -5099,9 +5099,12 @@ paths:
 
         All of it is checked again while the desktop is open. Iglu adds one
         opcode of its own, `iglu`, from the server only:
-        `iglu,ended,<code>,<message>` before it closes the connection or
-        refuses the desktop, `iglu,file-refused,<name>,<why>` and
-        `iglu,file-failed,<name>` for a file that did not come out. Audited as
+        `iglu,opened,<igloo's name>` first, followed by what applies of
+        `copy`, `paste`, `files` and `recorded`, `iglu,ended,<code>,<message>`
+        before it closes the connection or refuses the desktop,
+        `iglu,file-refused,<name>,<why>` and `iglu,file-failed,<name>` for a
+        file that did not come out. A page whose socket did not open can ask
+        why with a plain GET, which never answers 101. Audited as
         `desktop_session.open` and `desktop_session.close`.
       tags: [igloos]
       parameters:
@@ -23963,7 +23966,7 @@ components:
           additionalProperties: true
     IglooChoices:
       type: object
-      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, commands_kept_days, counts]
+      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, commands_kept_days, recordings_kept_days, counts]
       properties:
         naming_rule:
           $ref: "#/components/schemas/NamingRule"
@@ -23981,6 +23984,9 @@ components:
         commands_kept_days:
           type: integer
           description: How long the commands typed in an igloo with command audit are kept, for the dialog's notice (spec §12.13).
+        recordings_kept_days:
+          type: integer
+          description: How long recordings of a Windows igloo's desktop are kept, for the dialog's notice (spec §12.18).
         languages:
           type: array
           description: The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
@@ -25119,6 +25125,12 @@ components:
             On one igloo's page only: the commands typed in its terminals are
             recorded (spec §12.13), by its own setting or its owner's
             policies, and kept this many days. Absent when they are not.
+        recordings_kept_days:
+          type: integer
+          description: |
+            On one igloo's page only: what its desktop shows is recorded (spec
+            §12.18), by its own setting or its owner's policies, and kept this
+            many days. Absent when it is not.
         template_update:
           type: string
           description: A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
