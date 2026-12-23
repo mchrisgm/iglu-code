@@ -157,9 +157,9 @@ FROM (SELECT node, settings_json, gpu_json, owner_id,
 GROUP BY node;
 
 -- name: TemplatePlacement :one
--- The labels a node needs for igloos of this template version, and its
--- container, for placement (spec §15.3).
-SELECT node_labels, vmid FROM templates WHERE id = @id AND version = @version;
+-- The labels a node needs for igloos of this template version, what they are,
+-- and its number on Proxmox, for placement (spec §15.3).
+SELECT node_labels, kind, vmid FROM templates WHERE id = @id AND version = @version;
 
 -- name: DrainNode :one
 -- Starts draining a node (spec §15.3): igloos move off it, running ones not

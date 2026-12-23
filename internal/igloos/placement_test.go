@@ -76,6 +76,15 @@ func TestPlacementFiltersThenPrefersTheEmptiestNode(t *testing.T) {
 		t.Errorf("drives = %+v", p)
 	}
 
+	// A virtual machine keeps off a node labelled as unable to run one.
+	old := []nodeLoad{node("a", 16, 0, func(n *nodeLoad) { n.Labels = []string{"no-vms"} }), node("b", 16, 10, nil)}
+	if p, _ := place(old, need{cores: 1, spot: spot{vm: true}}, "tank", 3, 1, now); p.node != "b" || !strings.Contains(p.why, "a (takes no virtual machines)") {
+		t.Errorf("a virtual machine = %+v", p)
+	}
+	if p, _ := place(old, need{cores: 1}, "tank", 3, 1, now); p.node != "a" {
+		t.Errorf("a container = %+v", p)
+	}
+
 	// While encryption is required, a node whose storage was not found
 	// encrypted takes no new igloo and no moved one; what is there may stay.
 	open := []nodeLoad{node("a", 16, 0, func(n *nodeLoad) { n.open, n.TemplateVmids = true, []int32{9000} }), node("b", 16, 30, nil)}

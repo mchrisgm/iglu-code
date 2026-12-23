@@ -326,7 +326,7 @@ func (p *Provisioner) drillNode(ctx context.Context, x store.RestoreDrillSample)
 	if err != nil {
 		return "", err
 	}
-	n := need{cores: drillCores, memoryMB: drillMemoryMB, spot: spot{archive: archiveOn(x.Backup), holder: x.Node}}
+	n := need{cores: drillCores, memoryMB: drillMemoryMB, spot: spot{vm: proxmox.VMBackup(x.Backup), archive: archiveOn(x.Backup), holder: x.Node}}
 	storage, cpu, mem := p.svc.placing()
 	to, wait := place(loads, n, storage, cpu, mem, p.svc.Now())
 	if wait != "" {

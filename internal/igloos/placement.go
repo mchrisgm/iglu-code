@@ -24,6 +24,8 @@ type spot struct {
 	labels   []string
 	template int32
 	current  string
+	// vm: it is a virtual machine, which a node labelled noVMs cannot run.
+	vm bool
 	// drives: it has network drives attached, so only a node with
 	// iglu-hostd can take it.
 	drives bool
@@ -49,6 +51,11 @@ type nodeLoad struct {
 	// open: encrypted storage is required, and this node's was not found so.
 	open bool
 }
+
+// noVMs is the label of a node that cannot run virtual machines, such as one
+// without hardware virtualisation. Proxmox does not say so itself unless Iglu
+// may audit the node.
+const noVMs = "no-vms"
 
 // nodeLabel is a node label's form, as Admin → Cluster checks it.
 var nodeLabel = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
@@ -86,6 +93,8 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 			reason = nd.State
 		case missing(nd.Labels, n.labels) != "":
 			reason = "no " + missing(nd.Labels, n.labels) + " label"
+		case n.vm && slices.Contains(nd.Labels, noVMs):
+			reason = "takes no virtual machines"
 		case n.gpus > 0 && int(nd.Gpus)-nd.gpus < n.gpus:
 			reason = "no free GPU"
 		case storage != "" && !slices.Contains(nd.StorageIds, storage):
@@ -167,8 +176,8 @@ func boolRank(b bool) int {
 }
 
 // spotOf is where igloo id of this template version may go: the template's
-// labels, whether it has drives, and its container for a new igloo or
-// current for an existing one. A template Iglu does not know places with no
+// labels, whether it is a VM or has drives, and its number on Proxmox for a
+// new igloo or current for an existing one. A template Iglu does not know places with no
 // labels.
 // shortcut: a brand-new igloo's data is attached after it is placed, so the
 // drive filter reaches it from its first start or wait on; until then its
@@ -185,7 +194,7 @@ func spotOf(ctx context.Context, q *store.Queries, id pgtype.UUID, template, ver
 	if errors.Is(err, pgx.ErrNoRows) {
 		return spot{current: current, drives: drives}, nil
 	}
-	sp := spot{labels: t.NodeLabels, current: current, drives: drives}
+	sp := spot{labels: t.NodeLabels, vm: IsVM(t.Kind), current: current, drives: drives}
 	if current == "" {
 		sp.template = t.Vmid
 	}

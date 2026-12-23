@@ -140,7 +140,8 @@ Every new igloo, start and resume picks a node (spec §15.3), in the same step t
 checks capacity, so two requests cannot both take a node's last room.
 
 1. **Hard filters.** The node is active and online, carries every label the template
-   asks for (`template register --node-labels`), has a free GPU if the igloo needs one,
+   asks for (`template register --node-labels`), is not labelled `no-vms` if the igloo is a
+   [virtual machine](vm-igloos.md), has a free GPU if the igloo needs one,
    has the igloo storage (`cluster.pve_storage`), and has room for the igloo within the
    overcommit ratios (`capacity.cpu_overcommit`, `capacity.mem_overcommit`) on its own.
 2. **Scoring.** The lowest share of the node committed once the igloo is on it, then the

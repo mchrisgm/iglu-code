@@ -391,7 +391,7 @@ function EditLabels({ node, onClose, onSaved }: { node: ClusterNode; onClose: ()
       )}
       <TextField
         label="Labels"
-        help="Separate them with commas, such as gpu, fast-disk."
+        help="Separate them with commas, such as gpu, fast-disk. no-vms keeps virtual machines off the node."
         value={text}
         error={'error' in parsed ? parsed.error : undefined}
         onChange={(e) => setText(e.target.value)}
