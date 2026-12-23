@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -964,6 +965,9 @@ func (s *Server) onCard(ctx context.Context, ig igloos.Igloo, note igloos.Templa
 		return nil
 	}
 	sites, _, err := s.hosting.Of(ctx, ig.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // deleted since the list was read
+	}
 	if err != nil {
 		return err
 	}
