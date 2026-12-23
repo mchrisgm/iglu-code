@@ -19,9 +19,9 @@ if ($in.password) {
 }
 
 function Set-Member([string]$group, [bool]$in_it) {
-    $sid = (Get-LocalUser -Name $in.user).SID
+    $sid = (Get-LocalUser -Name $in.user).SID.Value
     $members = @(([ADSI]"WinNT://./$((Get-LocalGroup -SID $group).Name),group").Invoke('Members') |
-        ForEach-Object { New-Object Security.Principal.SecurityIdentifier ($_.GetType().InvokeMember('objectSid', 'GetProperty', $null, $_, $null), 0) })
+        ForEach-Object { (New-Object Security.Principal.SecurityIdentifier ($_.GetType().InvokeMember('objectSid', 'GetProperty', $null, $_, $null), 0)).Value })
     if ($in_it -and $members -notcontains $sid) { Add-LocalGroupMember -SID $group -Member $sid }
     if (-not $in_it -and $members -contains $sid) { Remove-LocalGroupMember -SID $group -Member $sid }
 }

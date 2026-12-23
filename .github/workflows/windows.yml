@@ -40,15 +40,3 @@ jobs:
       - name: Try the agent as LocalSystem, and sign in to its desktop
         shell: pwsh
         run: ./internal/agent/windowstest/run.ps1
-      - name: PROBE
-        if: always()
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Continue'
-          foreach ($admin in 'true','false') {
-            '{"user":"probe","password":"Xy12-Probe-Password-9","admin":' + $admin + '}' | powershell.exe -NoProfile -NonInteractive -OutputFormat Text -File internal/agent/windows/account.ps1
-            "exit $LASTEXITCODE"; net localgroup Administrators; net localgroup "Remote Desktop Users"
-          }
-          $t = Get-Date; '{}' | powershell.exe -NoProfile -NonInteractive -OutputFormat Text -File internal/agent/windows/updates.ps1
-          "updates exit $LASTEXITCODE after $((Get-Date) - $t)"
-          exit 0
