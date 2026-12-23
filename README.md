@@ -98,7 +98,7 @@ In this order. Each guide names what it needs from the one before.
 | The encryption key register, and rotating keys | [Encryption keys](docs/admin/encryption-keys.md) |
 | Setting up a cluster: network, shared storage, gateway pair, node labels | [Cluster](docs/admin/cluster.md), [More than one node](docs/admin/network.md#more-than-one-node) |
 | Draining and patching nodes, and a node that fails | [Cluster](docs/admin/cluster.md) |
-| Monitoring and alerts | [Metrics](docs/admin/metrics.md), [Live console](docs/admin/live-console.md), [Status page](docs/admin/status-page.md) |
+| Monitoring and alerts | [Alerts](docs/admin/alerts.md), [Metrics](docs/admin/metrics.md), [Live console](docs/admin/live-console.md), [Status page](docs/admin/status-page.md) |
 | Personal data, retention, and requests from people about theirs | [Privacy pack](docs/privacy.md), [Privacy and records](docs/admin/privacy.md) |
 | The audit log and its event names | [Audit log](docs/admin/audit.md), [audit events](docs/audit-events.md) |
 
@@ -198,6 +198,8 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `METRICS_TOKEN` | none | Lets a caller that sends `Authorization: Bearer <token>` read `/metrics`. At least 32 characters (`openssl rand -hex 32`). With neither this nor `METRICS_ALLOW_CIDRS` set, `/metrics` answers 404. See [Metrics](docs/admin/metrics.md). |
 | `METRICS_ALLOW_CIDRS` | none (this machine, in mock mode) | Address ranges that may read `/metrics` without a token, comma-separated, such as `10.0.5.12/32`. |
 | `AUDIT_ARCHIVE_DIR` | none | An absolute path to an existing folder for audit archive files. Unset, old audit events are kept forever. Back this folder up: it is the only copy of purged events. See [Audit log](docs/admin/audit.md). |
+| `IGLU_ALERT_WEBHOOK_SECRET` | none | Signs the alerts Iglu sends to the alert webhook, set in **Settings → Security & monitoring**. At least 32 characters (`openssl rand -hex 32`). Without it nothing is sent. See [Alerts](docs/admin/alerts.md#the-webhook). |
+| `GEOIP_DATABASE_FILE` | none | The path of a country database in `.mmdb` format, such as the free GeoLite2 Country or DB-IP Country Lite. With it, a sign-in from a new country raises an alert; without it, one from a new address range does. Read at start. |
 | `IGLU_WORKSPACE_DOMAIN` | none (required, except in mock mode and with `IGLU_ALLOW_INSECURE_DEV`) | The domain igloos' workspaces are served under, such as `ws.iglu.firm.example`: each igloo opens at `https://<short id>.ws.iglu.firm.example/`. It needs a wildcard DNS record (`*.ws.iglu.firm.example`) pointing at Iglu's reverse proxy and a wildcard TLS certificate for it. Keep it off the main address's cookie scope: not a parent of `IGLU_BASE_URL`'s host. See [Workspaces](docs/admin/workspaces.md). |
 | `IGLU_ALLOW_PATH_WORKSPACES` | off | `1` serves workspaces at `/w/<short id>/` on Iglu's own address instead. Only with `IGLU_MOCK=1` or `IGLU_ALLOW_INSECURE_DEV=1`: a workspace on the main origin runs its JavaScript next to Iglu's, so it could call Iglu's API as you. Never with real users or data. |
 | `IGLU_SHORT_NAME_ADDR` | none | Where Iglu listens on plain HTTP for bare site names, such as `:80` on the internal interface. It only redirects `http://myriskapp/` to `https://myriskapp.<web zone>/`. Unset, short names are not served. See [Hosted sites](docs/admin/hosting.md#short-names). |
@@ -236,6 +238,7 @@ wins. A value that is not valid stops the server from starting.
 | `MIGRATE_MAX_GB` | `20` | `igloos.migrate_max_gb`: "Move to new template" copies the igloo's work folder to the new igloo. A folder larger than this is refused before anything is made; its owner can make it smaller first. |
 | `RUNTIME_STORE_DIR` | `""` | `runtimes.store_dir`: The folder on the Iglu host where imported language and tool versions are kept, by checksum, and served to igloos. Put it on encrypted storage. Empty means nothing can be imported. |
 | `DEFAULT_COST_CENTRE` | `"UNALLOCATED"` | `usage.default_cost_centre`: Who pays for an igloo whose billing group has no cost centre and whose owner has none in the directory. A change counts from the next hour. |
+| `ALERT_WEBHOOK_URL` | `""` | `alerts.webhook_url`: The HTTPS address Iglu also sends each new alert to, as signed JSON: the firm's SIEM or a chat channel. The address may hold a token, so it is never shown again. The server must have IGLU_ALERT_WEBHOOK_SECRET, which signs what is sent. Empty sends nothing. |
 | `AI_GATEWAY_URL` | `""` | `ai.gateway_url`: The address of the firm's AI gateway, such as https://ai.firm.example. With it set and gateway-only mode on, igloos reach AI providers only through the gateway. |
 | `VULN_BLOCK_SEVERITY` | `"critical"` | `templates.vuln_block_severity`: When a vulnerability scan finds something of this severity or worse that has a fix available, the template version is marked deprecated and admins are told. People can still make igloos from a deprecated version; blocking it stays an admin's decision. Choose none to switch this off. |
 | `ADMIN_UPN_PATTERN` | `""` | `admins.admin_upn_pattern`: A regular expression, such as ^adm-.*@firm\.com$. When set, roles count only for a Microsoft account whose sign-in name (UPN) matches it, whatever its letter case, so admins use a separate privileged account for administration. Roles assigned to other accounts stay in place but are inactive. Leave empty to let roles count for every account. |
@@ -572,14 +575,22 @@ investigation, and is no guarantee. It is also monitoring of staff: review it wi
 before you turn it on. [Command audit](docs/admin/command-audit.md) says what is recorded, who can
 read it and what it misses.
 
+## Alerts
+
+Iglu checks 17 rules every minute, and tells the security team when one fires: possible crypto
+mining, far more data than usual, a sign-in from a new country. One of them acts by itself: an
+igloo that contacts a mining pool is quarantined. Change the limits, or turn a rule off, in
+**Admin → Alerts → Rules**. [Alerts](docs/admin/alerts.md) lists the rules and says how to send
+alerts to a SIEM or a chat channel.
+
 ## Not implemented
 
 Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1) are
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-**Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), anomaly alerts
-(§17), encryption-at-rest checks (§18), duplicate,
+**Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), encryption-at-rest checks
+(§18), duplicate,
 transfer and export (§25), read-only sharing and support access (§12.14), cold archive, server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).

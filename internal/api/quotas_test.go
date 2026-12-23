@@ -59,7 +59,7 @@ func TestPooledQuotasAreSetAndCountTheGroupsBelow(t *testing.T) {
 		t.Errorf("list = %+v", list)
 	}
 
-	if err := s.quotas.Sample(ctx, time.Now(), nil); err != nil {
+	if err := s.quotas.Sample(ctx, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if rec := call(s, http.MethodGet, techPath+"/history", dave); rec.Code != http.StatusForbidden {

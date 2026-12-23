@@ -369,9 +369,13 @@ func TestBarrierStopsAreListedAlertedAndBothSidesReported(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Three stopped attempts in a day are quiet; the fourth alerts compliance.
+	// Three stopped attempts in a day are quiet; at the fourth the anomaly
+	// rule about them alerts compliance.
 	for i := 1; i <= 4; i++ {
 		call(s, http.MethodGet, "/api/igloos/"+igloo, erin)
+		if err := s.alerts.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
 		if want := map[bool]int{true: 1, false: 0}[i == 4]; notices("alert.barrier_attempts") != want {
 			t.Errorf("after %d attempts: alerts = %d, want %d", i, notices("alert.barrier_attempts"), want)
 		}

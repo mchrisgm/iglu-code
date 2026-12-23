@@ -76,7 +76,7 @@ func TestMetricsIgnoresForgedForwardedAddress(t *testing.T) {
 // A refused sign-in's provider comes from the address: it must not become a
 // label value, or anyone could grow the metrics without limit.
 func TestLoginsCountUnknownProvidersTogether(t *testing.T) {
-	s, _ := authServer(t)
+	s, pool := authServer(t)
 	before := metricstest.Total(metrics.Logins, "provider", "unknown")
 	call(s, http.MethodGet, "/auth/callback/made-up-by-a-stranger?code=x&state=y")
 	if metricstest.Total(metrics.Logins, "provider", "made-up-by-a-stranger") != 0 {
@@ -84,5 +84,12 @@ func TestLoginsCountUnknownProvidersTogether(t *testing.T) {
 	}
 	if got := metricstest.Total(metrics.Logins, "provider", "unknown"); got < before+1 {
 		t.Errorf("unknown = %v, was %v: the refused sign-in was not counted", got, before)
+	}
+	// The anomaly rule about sign-ins hears of it too, and who signed in after.
+	signIn(t, s, "microsoft", "alice")
+	var seen string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(concat_ws(' ', e.provider, e.outcome, u.display_name), ', ' ORDER BY e.id) FROM sign_in_events e LEFT JOIN users u ON u.id = e.user_id`).Scan(&seen); err != nil ||
+		seen != "unknown failure, microsoft success Alice Adams" {
+		t.Errorf("sign-ins = %q, %v", seen, err)
 	}
 }

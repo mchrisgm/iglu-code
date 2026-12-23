@@ -10,6 +10,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
+	"github.com/mchrisgm/iglu-code/internal/alerts"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
@@ -94,6 +95,24 @@ type dlpPatternFile struct {
 	Name        string `json:"name" yaml:"name"`
 	Description string `json:"description,omitempty" yaml:"description,omitempty"`
 	Regex       string `json:"regex" yaml:"regex"`
+}
+
+// anomalyRuleFile is one anomaly rule (spec §17.2), naming its groups by slug.
+type anomalyRuleFile struct {
+	ID              string           `json:"id" yaml:"id"`
+	Name            string           `json:"name" yaml:"name"`
+	Description     string           `json:"description,omitempty" yaml:"description,omitempty"`
+	Signal          string           `json:"signal" yaml:"signal"`
+	Condition       alerts.Condition `json:"condition" yaml:"condition"`
+	WindowMinutes   int              `json:"window_minutes" yaml:"window_minutes"`
+	Threshold       float64          `json:"threshold" yaml:"threshold"`
+	Severity        string           `json:"severity" yaml:"severity"`
+	Scope           []string         `json:"scope_groups,omitempty" yaml:"scope_groups,omitempty"`
+	Exempt          []string         `json:"exempt_groups,omitempty" yaml:"exempt_groups,omitempty"`
+	Actions         []string         `json:"actions" yaml:"actions"`
+	CooldownMinutes int              `json:"cooldown_minutes" yaml:"cooldown_minutes"`
+	Enabled         bool             `json:"enabled" yaml:"enabled"`
+	Builtin         bool             `json:"builtin,omitempty" yaml:"builtin,omitempty"`
 }
 
 type aiProviderFile struct {
@@ -343,6 +362,41 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 				continue
 			}
 			add("dlp-patterns", p.ID, &dlpPatternFile{ID: p.ID, Name: p.Name, Description: p.Description, Regex: p.Regex})
+		}
+	case "anomaly_rules":
+		list, err := alerts.New(e.Pool, nil).Rules(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range list {
+			if skip(a.ID) {
+				continue
+			}
+			// As with access reviews, a rule about everyone is the whole
+			// organisation's.
+			named := slices.Concat(a.Scope, a.Exempt)
+			in := r.within == nil || len(a.Scope) > 0
+			for _, g := range named {
+				if !in {
+					break
+				}
+				if in, err = r.covers(ctx, e, g, r.centres[g]); err != nil {
+					return nil, err
+				}
+			}
+			if !in {
+				continue
+			}
+			slugs := func(ids []string) (out []string) {
+				for _, id := range ids {
+					out = append(out, r.groups[id])
+				}
+				slices.Sort(out)
+				return out
+			}
+			add("anomaly-rules", a.ID, &anomalyRuleFile{ID: a.ID, Name: a.Name, Description: a.Description, Signal: a.Signal, Condition: a.Condition,
+				WindowMinutes: a.WindowMinutes, Threshold: a.Threshold, Severity: a.Severity, Scope: slugs(a.Scope), Exempt: slugs(a.Exempt),
+				Actions: a.Actions, CooldownMinutes: a.CooldownMinutes, Enabled: a.Enabled, Builtin: a.Builtin})
 		}
 	case "templates":
 		rows, err := store.New(e.Pool).TemplateMetadata(ctx)

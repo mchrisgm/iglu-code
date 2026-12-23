@@ -20,8 +20,8 @@ people inside them.
 - **Igloos**: a table of every igloo you can reach, with each owner's primary group
   under their name. Sort by any column (click its header), search by name, owner or
   address, app or site name, and filter by status, group (any of the owner's groups),
-  owner, template and node, or to igloos over 80% CPU, idle for more than 2 hours, or
-  hosting a site the whole firm can open. Only the rows on screen
+  owner, template and node, or to igloos over 80% CPU, idle for more than 2 hours, hosting a
+  site the whole firm can open, or with [alerts](alerts.md). Only the rows on screen
   are drawn, so a few thousand igloos scroll smoothly. On a phone the table scrolls
   sideways.
 - **Details**: each row's **Details** button opens the igloo in a panel: its owner and
@@ -48,8 +48,8 @@ people inside them.
   site's last requests show only what one server has seen.
 - **Events**: what happens while the page is open, newest first, each linked to its
   object: igloos changing status, new igloos, hosted sites going up or down, made, ended or
-  expired, decided access, data and download requests, change requests, freezes, emergency
-  stops, quarantines and legal holds. A role limited to some cost centres or groups sees
+  expired, alerts, decided access, data and download requests, change requests, freezes,
+  emergency stops, quarantines and legal holds. A role limited to some cost centres or groups sees
   the events about its own people, and freezes and emergency stops; change requests are
   for a role over everyone. The feed does not say who did it: that is in the audit log.
 - The line under the title says how the page is connected (live, streaming or polling)
@@ -84,8 +84,12 @@ people's [own editors and terminals](local-editor.md) in the same way. **Close t
 
 **Running jobs** counts an igloo's jobs that run now; point at it for their names.
 
+With `alerts.read`, the strip counts the [alerts](alerts.md) that are not closed by severity, and
+an igloo's badge says how many it has, in the colour of the worst. Both open the list. The counts
+follow what you may see on the Alerts page. Without `alerts.read` there is no trace of them.
+
 Not shown yet, because the features behind them are not built: desktop
-and collaboration sessions (and killing them), alerts, GPU utilisation and
+and collaboration sessions (and killing them), GPU utilisation and
 support access ([#322](https://github.com/mchrisgm/iglu-code/issues/322)).
 
 ## How it is sampled
@@ -105,8 +109,8 @@ The console keeps one live connection per tab:
   snapshot, then only what changed every 2 seconds (every 15 seconds while the tab is
   hidden), and an event when an igloo or a site changes state or something is approved,
   frozen, stopped or quarantined (read from the audit log every 2 seconds). The page
-  subscribes to the topics `igloos`, `host` and `events`; alerts arrive with their
-  feature. A client may also subscribe to the log topics (below).
+  subscribes to the topics `igloos`, `host` and `events`, and with `alerts.read` to `alerts`. A
+  client may also subscribe to the log topics (below).
 - **Server-Sent Events** `/api/admin/live/stream`, when a proxy blocks WebSockets.
 - **Polling** `GET /api/admin/live/snapshot` every 5 seconds, when neither works.
 

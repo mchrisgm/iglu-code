@@ -172,7 +172,7 @@ func (s *Service) touch(ctx context.Context, ig store.Igloo) {
 	}
 	s.active[ig.ID] = now
 	s.mu.Unlock()
-	if err := store.New(s.pool).MarkIglooActive(ctx, store.MarkIglooActiveParams{ID: ig.ID, At: at(now)}); err != nil {
+	if err := store.New(s.pool).MarkIglooUsed(ctx, store.MarkIglooUsedParams{ID: ig.ID, At: at(now)}); err != nil {
 		slog.ErrorContext(ctx, "an igloo's activity was not recorded", "event", "workspace.activity_failed", "igloo_id", ig.ID.String(), "error", err.Error())
 	}
 }

@@ -29,8 +29,10 @@ FROM (
            OR (s.object_type = 'site' AND s.object_id = ANY(@shared_ids::text[]))
            OR s.object_type = ANY(@admin_all::text[])
            OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))
-      -- Another person's site is not there across a barrier (spec §5.9).
-      AND NOT (s.object_type = 'site' AND coalesce(s.owner_id::text = ANY(@barred::text[]), false))
+      -- Another person's site, or an alert about them, is not there across a
+      -- barrier (spec §5.9), and nobody finds an alert about themselves.
+      AND NOT (s.object_type IN ('site', 'alert') AND coalesce(s.owner_id::text = ANY(@barred::text[]), false))
+      AND NOT (s.object_type = 'alert' AND coalesce(s.owner_id = @me, false))
 ) hits
 WHERE n <= @per_type::int
 ORDER BY object_type, n;
@@ -60,8 +62,10 @@ FROM (
            OR (s.object_type = 'site' AND s.object_id = ANY(@shared_ids::text[]))
            OR s.object_type = ANY(@admin_all::text[])
            OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))
-      -- Another person's site is not there across a barrier (spec §5.9).
-      AND NOT (s.object_type = 'site' AND coalesce(s.owner_id::text = ANY(@barred::text[]), false))
+      -- Another person's site, or an alert about them, is not there across a
+      -- barrier (spec §5.9), and nobody finds an alert about themselves.
+      AND NOT (s.object_type IN ('site', 'alert') AND coalesce(s.owner_id::text = ANY(@barred::text[]), false))
+      AND NOT (s.object_type = 'alert' AND coalesce(s.owner_id = @me, false))
 ) hits
 WHERE n <= @per_type::int
 ORDER BY object_type, n;
@@ -92,8 +96,10 @@ WHERE (s.object_type = 'help'
            OR (s.object_type = 'site' AND s.object_id = ANY(@shared_ids::text[]))
            OR s.object_type = ANY(@admin_all::text[])
            OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))
-      -- Another person's site is not there across a barrier (spec §5.9).
-      AND NOT (s.object_type = 'site' AND coalesce(s.owner_id::text = ANY(@barred::text[]), false))
+      -- Another person's site, or an alert about them, is not there across a
+      -- barrier (spec §5.9), and nobody finds an alert about themselves.
+      AND NOT (s.object_type IN ('site', 'alert') AND coalesce(s.owner_id::text = ANY(@barred::text[]), false))
+      AND NOT (s.object_type = 'alert' AND coalesce(s.owner_id = @me, false))
 ORDER BY m.pinned DESC, m.at DESC
 LIMIT 12;
 

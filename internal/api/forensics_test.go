@@ -79,6 +79,10 @@ func TestSecurityWritesASignedForensicBundleOfAQuarantinedIgloo(t *testing.T) {
 		SELECT id, owner_id, 'evil.example', 443, 'not_allowed', '2026-12-21T10:00:00Z', 3 FROM igloos WHERE id::text = $1`, id); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(ctx, `INSERT INTO alerts (rule_id, rule_name, severity, user_id, igloo_id, subject_key, subject_json, evidence_json, evidence_at, status_at, first_at, last_at)
+		SELECT 'egress_denied', 'Denied-connection storm', 'medium', owner_id, id, id::text, '{}', '{"summary": "80 refused connections"}', now(), now(), now(), now() FROM igloos WHERE id::text = $1`, id); err != nil {
+		t.Fatal(err)
+	}
 	// Two runs of a job, one with its log still in the igloo.
 	const kept, lost = "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"
 	if _, err := pool.Exec(ctx, `WITH j AS (INSERT INTO jobs (igloo_id, owner_id, name, type, argv_json, workdir, timeout_minutes)
@@ -139,13 +143,16 @@ func TestSecurityWritesASignedForensicBundleOfAQuarantinedIgloo(t *testing.T) {
 			t.Errorf("%s does not match its hash", f.Path)
 		}
 	}
-	for _, want := range []string{"igloo.json", "save-points.json", "events.json", "audit.json", "egress.json", "connections.json", "jobs.json", "job-logs/" + kept + ".log"} {
+	for _, want := range []string{"igloo.json", "save-points.json", "events.json", "audit.json", "egress.json", "connections.json", "jobs.json", "alerts.json", "job-logs/" + kept + ".log"} {
 		if _, ok := files[want]; !ok {
 			t.Errorf("no %s", want)
 		}
 	}
 	if !strings.Contains(string(files["audit.json"]), "igloo.quarantine") || !strings.Contains(string(files["save-points.json"]), "forensic-") {
 		t.Error("the quarantine's audit event or forensic save point is missing")
+	}
+	if a := string(files["alerts.json"]); !strings.Contains(a, "Denied-connection storm") || !strings.Contains(a, "80 refused connections") {
+		t.Errorf("alerts.json %s", a)
 	}
 	if j := string(files["jobs.json"]); !strings.Contains(j, "nav.py") || !strings.Contains(j, lost) || !strings.Contains(string(files["audit.json"]), "job.delete") {
 		t.Errorf("the jobs, their runs or their events are missing: %s", j)

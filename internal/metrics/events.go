@@ -57,6 +57,10 @@ var (
 	DataCredentialsIssued = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "iglu_data_credentials_issued_total", Help: "Credentials the data broker gave igloos, by source type and auth mode.",
 	}, []string{"type", "auth_mode"})
+	// Alerts counts the alerts anomaly rules raise (spec §17).
+	Alerts = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "iglu_alerts_total", Help: "Alerts raised, by anomaly rule and severity.",
+	}, []string{"rule", "severity"})
 	// Logins counts sign-in attempts by provider and outcome.
 	Logins = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "iglu_logins_total", Help: "Sign-in attempts by provider and outcome (success, denied, failure).",
@@ -108,7 +112,7 @@ var (
 
 func events() []prometheus.Collector {
 	return []prometheus.Collector{ProvisionDuration, QueueWait, EgressRequests, egressBytes, ReconcileCorrections,
-		ReconcileDuration, externalDuration, externalErrors, Logins, DataCredentialsIssued,
+		ReconcileDuration, externalDuration, externalErrors, Logins, Alerts, DataCredentialsIssued,
 		CredentialsIssued, SecretsFetched, Downloads, SiteRequests, SearchLatency, LiveConsoles, TunnelsActive, SSHSessionsActive}
 }
 

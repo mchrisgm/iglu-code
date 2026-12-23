@@ -39,12 +39,12 @@ const (
 )
 
 // Topics a console may subscribe to now, each log topic also for one igloo
-// as logs:<source>:<igloo id>. Alerts arrive with their feature; until then
-// subscribing to them is refused, not silently empty.
-var topics = []string{"igloos", "host", "events", "activity", "logs:platform", "logs:audit", "logs:egress", "logs:provisioning", "logs:data", "logs:edge"}
+// as logs:<source>:<igloo id>. The alerts topic is their counts, in the
+// header and on each igloo; what is raised is in the events.
+var topics = []string{"igloos", "host", "events", "alerts", "activity", "logs:platform", "logs:audit", "logs:egress", "logs:provisioning", "logs:data", "logs:edge"}
 
 // DefaultTopics are what a console gets before it asks for any.
-var DefaultTopics = []string{"igloos", "host", "events"}
+var DefaultTopics = []string{"igloos", "host", "events", "alerts"}
 
 // OwnerTopics are an owner's live view's topics, and its default: their
 // igloos' stats, and the events of igloos and sites. Job logs arrive with jobs.
@@ -398,13 +398,30 @@ func (c Console) unavailable(ctx context.Context) error {
 
 // filter keeps the parts of a delta the console subscribed to.
 func (c Console) filter(d Delta) Delta {
-	if !slices.Contains(c.Topics, "igloos") {
-		d.Igloos, d.Added, d.Removed = nil, nil, nil
+	igloos, host, alerts := slices.Contains(c.Topics, "igloos"), slices.Contains(c.Topics, "host"), slices.Contains(c.Topics, "alerts")
+	if !igloos {
+		d.Added, d.Removed = nil, nil
 	}
-	if !slices.Contains(c.Topics, "host") {
-		d.Header = nil
+	changed := map[string]map[string]any{}
+	for id, fields := range d.Igloos {
+		if kept := keep(fields, igloos, alerts); len(kept) > 0 {
+			changed[id] = kept
+		}
 	}
+	d.Igloos, d.Header = changed, keep(d.Header, host, alerts)
 	return d
+}
+
+// keep is the fields of an igloo or the header that are about alerts, the
+// rest of them, or both.
+func keep[T any](fields map[string]T, rest, alerts bool) map[string]T {
+	out := map[string]T{}
+	for name, v := range fields {
+		if about := name == "alerts" || name == "alertSeverity"; about && alerts || !about && rest {
+			out[name] = v
+		}
+	}
+	return out
 }
 
 // ErrTooMany is returned when the viewer, or everyone, has too many

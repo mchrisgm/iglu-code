@@ -37,6 +37,11 @@ var mergedColumns = map[string]string{
 	"jobs.owner_id":                           "moved with their igloos",
 	"job_runs.owner_id":                       "moved with their igloos",
 	"command_events.user_id":                  "moved",
+	"alerts.user_id":                          "moved",
+	"alerts.status_by":                        "kept",
+	"alerts.assignee_id":                      "moved, except to an alert about the user kept",
+	"sign_in_events.user_id":                  "moved",
+	"active_hours.user_id":                    "moved; an hour both have is kept once",
 	"command_export_requests.subject_id":      "deleted: a yes covers the commands of one of the two; the officer asks again",
 	"command_export_requests.requested_by":    "deleted: the user kept asks again",
 	"command_export_requests.decided_by":      "kept",
@@ -155,6 +160,11 @@ var mergeMoves = []string{
 	"UPDATE jobs SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE job_runs SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE command_events SET user_id = $2 WHERE user_id = $1",
+	"UPDATE alerts SET user_id = $2 WHERE user_id = $1",
+	"UPDATE alerts SET assignee_id = CASE WHEN user_id = $2 THEN NULL ELSE $2 END WHERE assignee_id IN ($1, $2)",
+	"UPDATE sign_in_events SET user_id = $2 WHERE user_id = $1",
+	"INSERT INTO active_hours (user_id, hour) SELECT $2, hour FROM active_hours WHERE user_id = $1 ON CONFLICT DO NOTHING",
+	"DELETE FROM active_hours WHERE user_id = $1",
 	"UPDATE sites SET owner_id = $2 WHERE owner_id = $1",
 	// Connection counts and metering name a user with no foreign key: they
 	// outlive one.

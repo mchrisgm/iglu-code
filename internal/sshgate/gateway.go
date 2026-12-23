@@ -461,8 +461,13 @@ func session(ch ssh.NewChannel, in *joined, terminals *terminals) {
 	errs := &errorStream{ch: outer}
 	defer terminals.add(errs)()
 
+	// answering is held from passing a request on until the person's side has
+	// its answer. A quick command is over before that, and closing its channel
+	// then would leave the request without one.
+	var answering sync.Mutex
 	go func() {
 		for r := range asks {
+			answering.Lock()
 			ok := false
 			if slices.Contains(passed, r.Type) {
 				ok, _ = inner.SendRequest(r.Type, r.WantReply, r.Payload)
@@ -470,6 +475,7 @@ func session(ch ssh.NewChannel, in *joined, terminals *terminals) {
 			if r.WantReply {
 				_ = r.Reply(ok, nil)
 			}
+			answering.Unlock()
 		}
 		_ = inner.Close() // the person's side is closed
 	}()
@@ -489,6 +495,8 @@ func session(ch ssh.NewChannel, in *joined, terminals *terminals) {
 		}
 	}
 	output.Wait()
+	answering.Lock()
+	defer answering.Unlock()
 	errs.end()
 }
 

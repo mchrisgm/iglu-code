@@ -125,10 +125,6 @@ WHERE e.created_at >= @since AND (sqlc.narg(barrier)::uuid IS NULL OR e.barrier_
 ORDER BY e.created_at DESC, e.id DESC
 LIMIT 500;
 
--- name: CountBarrierEventsBy :one
--- How many attempts of one person barriers stopped since a time.
-SELECT count(*) FROM barrier_events WHERE actor_id = @actor_id AND created_at >= @since;
-
 -- name: SitesSharedBy :many
 -- The hosted sites these people share with anyone.
 SELECT id, name, owner_id, exposure, audience_json FROM sites

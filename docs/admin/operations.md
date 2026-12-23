@@ -153,8 +153,8 @@ igloo's jobs and every run of them, and `job-logs/<run>.log` each run's log, the
 200 MB of them, with secrets masked. The logs are kept only in the igloo, so they are
 read through its agent: from a stopped igloo they are missing here, and are in the
 forensic save points under `/home/dev/.iglu/jobs`. The manifest's `not_included` names
-each log that could not be read, and what the spec lists that this Iglu cannot add
-yet: alerts. `command-events.json` holds the commands recorded in the igloo
+each log that could not be read. `alerts.json` holds the [alerts](alerts.md) about the
+igloo, with their evidence and what became of them. `command-events.json` holds the commands recorded in the igloo
 ([command audit](command-audit.md)), only when the person exporting is also a command
 auditor (`command_audit.read`); the read is audited as `command_audit.read`. In
 anyone else's bundle `not_included` says that it is missing and why. To check a bundle, verify `manifest.sig`

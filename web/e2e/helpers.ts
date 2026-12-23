@@ -2,10 +2,14 @@ import { createHash } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
 
-/** A stable made-up client address for a name, in 10.0.0.0/8. */
+/**
+ * A stable made-up client address for a name, all in one network: a person
+ * who signs in from another one raises a "Login anomalies" alert (spec §17),
+ * which stands in the way of erasing them.
+ */
 export function clientAddress(name: string): string {
-  const [a, b, c] = createHash('sha256').update(name).digest()
-  return `10.${a}.${b}.${c}`
+  const [a, b] = createHash('sha256').update(name).digest()
+  return `10.90.${a}.${b}`
 }
 
 const skipOnboarding = (page: Page) =>

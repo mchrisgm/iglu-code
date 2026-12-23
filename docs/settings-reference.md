@@ -3236,6 +3236,39 @@ Hide in recorded commands. Regular expressions (Go syntax) for what is hidden in
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `alerts.webhook_url`
+
+Alert webhook. The HTTPS address Iglu also sends each new alert to, as signed JSON: the firm's SIEM or a chat channel. The address may hold a token, so it is never shown again. The server must have IGLU_ALERT_WEBHOOK_SECRET, which signs what is sent. Empty sends nothing.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Anomaly rules and alerts |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | yes |
+| Since | 0.1.0 |
+| First-start value from | the `ALERT_WEBHOOK_URL` environment variable |
+
+### `alerts.webhook_from`
+
+Send to the webhook from. The lowest severity the alert webhook gets.
+
+| | |
+|---|---|
+| Type | enum (low, medium, high, critical) |
+| Default | `"low"` |
+| Subcategory | Anomaly rules and alerts |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `audit.command_audit`
 
 Command audit. Whether the commands typed in an igloo's terminals are recorded. A requirement: the strictest value among a person's policies applies.
@@ -3435,6 +3468,42 @@ Stop at the budget. Whether going over a group's budget blocks new igloo starts 
 | Control | hard |
 | Restart needed | none |
 | Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## Notifications
+
+### `notifications.alert_roles`
+
+Who hears of alerts. The roles whose holders are notified of each new alert, but for those rules send elsewhere: barrier attempts go to whoever manages barriers, backup gaps to the roles for urgent alerts. Someone whose role covers a group or cost centre hears of its people only.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `["security"]` |
+| Subcategory | Alerts |
+| Scopes | global |
+| Policy merge | rules |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `notifications.urgent_alert_roles`
+
+Who also hears of urgent alerts. The roles whose holders are notified of high and critical alerts too, and of backup gaps.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `["admin"]` |
+| Subcategory | Alerts |
+| Scopes | global |
+| Policy merge | rules |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
 | Sensitive | no |
 | Since | 0.1.0 |
 
@@ -3774,6 +3843,22 @@ Keep command events for. How many days the commands recorded in igloos' terminal
 | Sensitive | no |
 | Since | 0.1.0 |
 | First-start value from | the `COMMAND_AUDIT_RETENTION_DAYS` environment variable |
+
+### `privacy.retention_alerts_days`
+
+Keep closed alerts for. How many days a resolved or false alert is kept after it last fired. An alert stays while it is open.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `365` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
 
 ### `privacy.retention_recordings_days`
 
