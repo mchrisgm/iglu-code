@@ -3,13 +3,16 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/learning"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -28,7 +31,25 @@ func (s *Server) GetMyOnboarding(ctx context.Context, _ GetMyOnboardingRequestOb
 	if err != nil {
 		return nil, err
 	}
+	s.tellWhatsNew(ctx, session.UserID, out.WhatsNew)
 	return GetMyOnboarding200JSONResponse(out), nil
+}
+
+// tellWhatsNew puts what an upgrade brought someone in their notifications,
+// once for each version (spec §22).
+func (s *Server) tellWhatsNew(ctx context.Context, user string, notes []ReleaseNote) {
+	if len(notes) == 0 || s.notify == nil {
+		return
+	}
+	titles := make([]string, len(notes))
+	for i, n := range notes {
+		titles[i] = n.Title
+	}
+	if _, err := s.notify.SendOnce(ctx, "whats_new:"+notes[0].Version+":"+user, []string{user}, notify.Notice{
+		Kind: notify.WhatsNew, Severity: "info", Title: "What's new in Iglu " + notes[0].Version,
+		Body: strings.Join(titles, ". ") + ". Your dashboard says more about each.", Link: "/?whats-new"}); err != nil {
+		slog.ErrorContext(ctx, "nobody was told what is new", "event", "notify.whats_new_failed", "error", err.Error())
+	}
 }
 
 // SaveMyOnboarding records the person's answer to the welcome, the

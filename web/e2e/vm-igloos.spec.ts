@@ -42,7 +42,13 @@ test('a virtual machine is chosen, saved with its programs running, and resumed'
   await expect(memory).toHaveAttribute('max', '32768')
   await expect(keep).toBeChecked()
   await expect(share).toBeDisabled()
-  await expect(dialog.getByText('Not in a Linux virtual machine yet, only in a container or in Windows.')).toBeVisible()
+  // The machine signs in to a drive itself, so its shared account and
+  // administrator rights do not go together.
+  await dialog.getByRole('checkbox', { name: 'Build share' }).check()
+  await expect(dialog.getByText('It signs in with a shared account, whose password an administrator of a virtual machine could read.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Turn off administrator rights' }).click()
+  await expect(dialog.getByText('It signs in with a shared account')).toHaveCount(0)
+  await expect(dialog.getByText('A virtual machine cannot use NFS drives, only a container can.')).toBeVisible()
 
   await dialog.getByRole('spinbutton', { name: 'Cores per igloo' }).fill('2')
   await memory.fill('8192')
@@ -57,6 +63,15 @@ test('a virtual machine is chosen, saved with its programs running, and resumed'
   // Finish keeps the programs, and says so before and after.
   const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name }) })
   await expect(card).toContainText('Linux virtual machine')
+
+  // The machine connects its drive itself, so it waits for no restart.
+  await card.getByRole('link', { name, exact: true }).click()
+  const drive = page.getByRole('list', { name: 'Attached data' }).getByRole('listitem').filter({ hasText: 'Build share' })
+  await expect(drive).toContainText('/mnt/drives/build-share')
+  await expect(drive.getByRole('button', { name: /Restart now/ })).toHaveCount(0)
+  await checked(page, 'vm-drive', project)
+  await page.goto('/')
+
   await card.getByRole('button', { name: 'Finish work' }).click()
   const finish = page.getByRole('dialog', { name: `Finish work on ${name}?` })
   await expect(finish).toContainText('Your files, installed tools and running programs are saved.')

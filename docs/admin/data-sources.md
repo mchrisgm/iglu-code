@@ -302,7 +302,7 @@ confidential and restricted sources: Iglu sees bytes, not queries.
 
 ## Network drives
 
-Igloos cannot mount SMB or NFS drives themselves, so the Proxmox node does it
+A container cannot mount SMB or NFS drives itself, so the Proxmox node does it
 through [iglu-hostd](iglu-hostd.md), and Proxmox binds the mount into the
 igloo at `/mnt/drives/<slug>` (spec §8.5). Before each start Iglu:
 
@@ -333,6 +333,11 @@ Data section; after 10 minutes the source's owners get an
 `alert.drive_unavailable` notice, once per outage. A host mount no running
 igloo has bound for 5 minutes is unmounted, unless an igloo that attaches the
 drive is starting on that node; the next start mounts it again.
+
+[Virtual machine igloos](vm-igloos.md#what-else-is-different) mount SMB drives
+themselves, from the igloo's own address, so there the igloo's firewall opens port 445 of
+the file server and the nodes play no part. They have no NFS. [Windows igloos](windows-igloos.md#data)
+connect SMB drives as `Z:`, `Y:` and so on.
 
 Files copied from a drive into the igloo leave it through the download
 workflow and its checks like any other file: the download level is the control

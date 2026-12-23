@@ -3,6 +3,8 @@ import { expect, test } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/design-system')
+  // The page's script loads after the shell; a scan before that would check an empty page.
+  await expect(page.getByRole('heading', { name: 'Design system', level: 1 })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
 })
 

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ApiError, sendOnce } from '../api/client'
 import { Button, Dialog } from '../components'
 import type { Igloo } from './iglooView'
-import { Repositories, useRepos, type Row } from './NewIgloo'
+import { Repositories, useRepos, type Row } from './Repositories'
 
 const none: Row = { id: 0, provider: 'github', repo: '' }
 

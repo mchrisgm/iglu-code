@@ -315,3 +315,41 @@ func TestTheRepositorysExtensionsStayOffThePersonsList(t *testing.T) {
 		t.Errorf("the extension was asked for again: %v", d.own.asked)
 	}
 }
+
+// Iglu may have stopped trusting the repository since the igloo was made
+// (spec §11.1), and Windows igloos run no steps: both say so, and nothing runs.
+func TestStepsThatMayNotRunEndTheSetup(t *testing.T) {
+	trusted := ents{"source.repo_config": `"trusted_only"`}
+	for name, c := range map[string]struct {
+		ents     ents
+		patterns string
+		kind     string
+		why      string
+	}{
+		"trusted":           {trusted, `["firm/*"]`, KindContainer, ""},
+		"no longer listed":  {trusted, `["firm/other"]`, KindContainer, "no longer uses the settings file of firm/app"},
+		"off in the policy": {ents{"source.repo_config": `"off"`}, `["firm/*"]`, KindContainer, "no longer uses the settings file of firm/app"},
+		"on Windows":        {trusted, `["firm/*"]`, KindWindowsVM, "for Linux igloos"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, 20000, 20099)
+			d := &dialled{}
+			id, _ := f.setUp(t, d)
+			f.Entitlements, f.Settings = c.ents, settingsMap{"source.trusted_repo_patterns": json.RawMessage(c.patterns)}
+			f.exec(t, `UPDATE igloos SET workspace_kind = $2 WHERE id = $1`, id, c.kind)
+			if err := f.TendSetup(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			v := f.setupOf(t, id)
+			if c.why == "" {
+				if v.State != "running" || len(d.setups) != 1 {
+					t.Fatalf("it is %s, after %d steps", v.State, len(d.setups))
+				}
+				return
+			}
+			if v.State != "failed" || len(d.setups) != 0 || len(v.Results) != 1 || !strings.Contains(v.Results[0].Reason, c.why) {
+				t.Fatalf("it is %s, after %d steps, with %+v", v.State, len(d.setups), v.Results)
+			}
+		})
+	}
+}

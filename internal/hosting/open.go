@@ -91,7 +91,7 @@ func (s *Service) Open(ctx context.Context, by audit.Actor, sessionKey []byte, u
 		return "", err
 	}
 	if inspect != nil && !inspect.Security {
-		s.tell(ctx, site.OwnerID.String(), Notice{Kind: NoticeInspect, Title: by.Display + " opened " + site.Name + " as an administrator", Body: inspect.Reason})
+		s.tell(ctx, site.OwnerID.String(), Notice{Kind: NoticeInspect, Title: by.Display + " opened " + site.Name + " as an administrator", Body: inspect.Reason, Link: sitePage(site.ID.String())})
 	}
 	return s.origin(site.Name, s.zone()) + authPath + "?ticket=" + url.QueryEscape(ticket), nil
 }

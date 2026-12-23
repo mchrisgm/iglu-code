@@ -11,6 +11,11 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Network drives in Linux virtual machine igloos (§8.5, §12.18): they mount SMB drives themselves, while they run. One with a service account is
+  not offered to people with administrator rights in the machine, or who once had them; every virtual machine made before this release counts as one. NFS stays with
+  containers. **Build your virtual machine templates again**: older ones lack a program that this needs.
+- A notice to the owner when their igloo is put back from a backup, and one to everybody about what a new release brought (§22). **What's new** also
+  covers live collaboration, Windows, virtual machines, graphics cards and sharing.
 - Live collaboration (§12.19): an owner whose policy allows it invites colleagues into a running igloo, to watch or to work in it, for a
   limited time. They open VS Code, JupyterLab, the files or a Windows desktop under their own names, and with **Guest terminals** a
   terminal of their own. Every app shows who is there. The live console lists guests and can take one out. Invitations of people outside the
@@ -1084,6 +1089,23 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- **Owners of hosted sites get their notices.** None had ever arrived: not that a site was suspended, narrowed, down or about to expire, nor that an
+  administrator had opened it.
+- An Iglu server that reaches the igloos through the gateway can open connections to them. The gateway's firewall had dropped
+  them all, so workspaces, SSH, desktops and hosted sites could not work there. **Load the new rules on the gateway** ([Network](docs/admin/network.md)) (#386).
+- Two filters changed at the same moment on Usage or Alerts both count (#397).
+- A repository's setup steps run again after a reset only if an administrator still trusts the repository.
+- A setup that may not run in a Windows igloo ends with the reason. It had stayed "pending".
+- The new owner of an igloo is warned before its archive is deleted, as the old one would have been.
+- Someone whose GPU access is withdrawn a second time gets the warning and the half hour again, instead of being stopped at once.
+- An igloo that went back to an older disk gets the current agent again from the running rollout.
+- The first page loads less: large dialogs come when they are first opened.
+- The tab of an igloo that stopped keeps saying so, with **Start it?**. After a few minutes it had said "Nothing to open here".
+- A tutorial's quiz counts an answer that was slow to save, or could not be saved the first time.
+- An igloo no longer waits a minute and a half for a JupyterLab that hangs while it stops.
+- A dialog that is opened again right after it closed stays open.
+- Hosted sites and the editors of guests no longer fail to start because an outgoing connection of the igloo holds their port. This
+  comes with the next build of your templates.
 - A notebook that changes on the disk while it is open no longer runs scripts in results that JupyterLab doesn't trust.
 - JupyterLab works for igloo owners behind Iglu's proxy: notebooks run and are saved. Its own cross-site check refused everything
   that changes something, because Iglu keeps its cookies back.
@@ -1182,6 +1204,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Security
 
+- What someone deletes, or has erased, no longer takes what a legal hold protects with it: the runs of a job, recordings of a desktop and commands in somebody
+  else's igloo.
+- A team template leaves out what a local editor keeps in the igloo, which includes copies of the files edited. One that waits for approval ends when
+  its igloo is quarantined.
+- Accepting an igloo that is handed over asks again whether its owner may still give it away.
+- **My data** no longer counts reads of an igloo's logs in a security investigation, and an igloo's programs no longer say that support staff opened them (#398).
 - MySQL and PostgreSQL sources are now reached with the encryption their settings ask for.
   Before, a MySQL connection from ODBC or Python was never encrypted, whatever `tls_mode`
   said, the `mysql` command refused to start, and PostgreSQL with `verify-full` could not

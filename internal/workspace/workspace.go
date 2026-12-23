@@ -207,6 +207,7 @@ type visit struct {
 	Visitor
 	iglooID pgtype.UUID
 	as      Guest // what a guest may do; nothing for others
+	ended   bool  // the igloo stopped since, so the cookie only shows that it did
 	checked time.Time
 }
 

@@ -46,6 +46,10 @@ WHERE o.user_id <> @user_id::uuid AND o.group_id IN (SELECT member_groups_of(@us
 -- Records that a timed notice is being sent; 0 rows means it was sent before.
 INSERT INTO notification_reminders (key) VALUES ($1) ON CONFLICT DO NOTHING;
 
+-- name: ForgetReminder :exec
+-- What the notice warned of does not come: it is sent again when it does.
+DELETE FROM notification_reminders WHERE key = $1;
+
 -- name: ReminderSentAt :one
 SELECT sent_at FROM notification_reminders WHERE key = $1;
 

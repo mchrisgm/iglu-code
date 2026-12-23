@@ -11996,7 +11996,7 @@ simulated tool that follows these pages.
 
 ## D-915: No network drives and no file viewer in virtual machines yet (§8.5, §15.2)
 
-- `iglu-hostd` mounts a drive on the node and binds it into a container, which a virtual machine cannot use.
+- *Replaced by D-943: SMB drives work now.* `iglu-hostd` mounts a drive on the node and binds it into a container, which a virtual machine cannot use.
   virtiofs needs an administrator per folder, cannot be read-only there, and stops live migration and
   memory snapshots. Mounting inside the machine would show its owner the service account's password. Iglu
   refuses with a reason ([#406](https://github.com/mchrisgm/iglu-code/issues/406)).
@@ -12369,3 +12369,67 @@ Checked on 2026-12-23 against the published packages, and tried with real editor
   waits for it before it asks an extension for files. Forbidding that left browser extensions switched off, and a guest's list of
   files empty for ever.
 - **That one path answers with `frame-ancestors 'self'`.** Only the same igloo's editor can frame it. Every other page keeps `'none'`.
+
+## D-943: Network drives in Linux virtual machines (§8.5, §12.18, [#406](https://github.com/mchrisgm/iglu-code/issues/406))
+
+Replaces the first point of D-915. Windows igloos are under D-931.
+
+- **The machine's agent mounts the drive** with the same options as `iglu-hostd` and with a sign-in it gets from the broker for the purpose
+  `mount`, which programs of the person cannot ask for. A folder of the node, shared by virtiofs, would end live migration and saved memory.
+- **A service account's drive is refused where the person has, or once had, administrator rights** (`features.sudo`), because root in the machine
+  reads what the agent mounted with. A person's own sign-in has no such rule. Docker does not count: its setting does nothing in a virtual
+  machine. Iglu cannot tell which virtual machines had such rights before this release, so it takes it that all of them did.
+- **SMB only.** An NFS server believes what a machine says about who is asking. A container's node says it truthfully; a machine's owner need not.
+- **Drives come and go while the igloo runs.** What was detached, or is outside its hours, is unmounted, and the agent looks every five minutes
+  for a mount that fell off. A changed password of a service account arrives when the igloo next starts, or the drive is attached again (`shortcut:` in
+  `internal/agent/drives.go`).
+- **The firewall opens port 445 of that server** for this igloo alone. A DFS link to another server is not followed.
+- **Older VM templates lack `cifs-utils`.** The Data section then says that the drive could not be mounted, until the template is built again.
+- Tried against a simulated `mount`: the build environment's kernel has no SMB client.
+
+## D-944: Findings of the P2 audit that changed a rule
+
+Each has a test.
+
+- **A legal hold keeps jobs** (§15.2, §23, adds to D-627). A person whose igloo is on hold cannot delete a job, as its runs would go with it.
+- **An erasure waits for a hold on somebody else's igloo** (§21.1) when it would delete recordings or commands of this person in it. The
+  person's check names that igloo.
+- **Trust in a repository is asked again before each setup step** (§11.1). A reset had run the steps that were kept, also after an
+  administrator took the repository off the list.
+- **An offer to transfer an igloo needs the owner's right to give it at the moment it is accepted** (§25.2). An offer that an admin made stands.
+- **A team template ends when its igloo is quarantined** (§12.16, §15.2), if it still waits for approval.
+- **A new owner is warned from the start before their igloo's archive goes** (§12.8, §25.2).
+- **Access to a GPU that is taken away twice is announced twice** (§12.17).
+- **An igloo that goes back to an older disk joins the agent rollout again** (§15.4).
+- **Units in an igloo do not say that support staff opened them** (§20). The owner can still see that an editor or a terminal
+  runs. The support form tells staff so before a security investigation, and names the way that leaves nothing to see.
+
+## D-945: Two notices that were missing (§22)
+
+- **Restored from a backup** goes to the igloo's owner, because what changed since the backup is gone.
+- **What's new** goes to each person once per release, the first time they open Iglu after it. Sending it to everybody at the upgrade would
+  write to people who never come back, and would need their entitlements worked out all at once.
+- **A notice's link is checked where the notice is made.** Notices about hosted sites linked to `/`, which the table refuses, so none was ever
+  stored, and the error only reached the log. Tests now send such notices for real.
+
+## D-946: Large dialogs load when first opened (§29)
+
+The first script had grown from 179 kB at the P1 close to 226 kB (gzip). New igloo, Duplicate, Save as team template and three pages have
+scripts of their own now, and it is 185 kB. The dialog appears a moment after the first click on it.
+
+Small modules that several pages share travel in one file (`codeSplitting` in `web/vite.config.ts`, 50 kB gzip). Left to itself, the bundler
+gave each its own file once the dialogs were split: the live console asked for 31 and Profile for 25, and every file counts towards the 300
+requests a minute that one address may make (§31, D-020). Now no page asks for more than 9, and a check in `web/e2e/profile.spec.ts` keeps it low.
+
+## D-947: What the first test run on `main` after row 22 showed (§12.15, §12.19, §24.1, §29.3)
+
+- **An app session whose igloo stopped keeps its row until it expires** (`ended_at`). It is audited as before and never opens the igloo again,
+  but the workspace host still knows whose tab it is, so it can say that the igloo stopped. The row was deleted before, and the tab then said
+  "Nothing to open here" as soon as the cookie was checked again. Without the row the host must not say more, as it would tell strangers which igloos exist.
+- **Templates keep ports 40000 to 41999 from outgoing connections** (`net.ipv4.ip_local_reserved_ports`). They lie in the range that Linux
+  takes such ports from. Igloos of older templates try again, as they did.
+- **JupyterLab gets 15 seconds to stop** (`TimeoutStopSec`), then systemd ends it. Told to stop while it saves a shared notebook, it finishes the save
+  and can then wait for ever for an idle thread of AnyIO, a library it uses (one stop in several hundred). With systemd's own 90 seconds, an igloo or a changed setting
+  waited that long.
+- **A tutorial sends its saves one after the other**, each with every answer so far, because the server keeps the last one.
+- **The Go tests may take 30 minutes and a CI job 40** (20 and 25 before). On a slow CI machine `internal/api` needed 19 minutes and 56 seconds.

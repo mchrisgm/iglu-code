@@ -11,4 +11,4 @@ const (
 )
 
 // IsVM says whether an igloo of a kind is a virtual machine.
-func IsVM(kind string) bool { return kind == KindLinuxVM || kind == KindWindowsVM }
+func IsVM(kind string) bool { return entitlements.IsVM(kind) }

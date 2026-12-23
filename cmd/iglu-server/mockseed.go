@@ -92,7 +92,8 @@ var mockPolicies = []struct {
 		"hosting.wake_on_request": true, "hosting.local_forward": true}},
 	{"VM-Workspaces", "Linux virtual machines, saved with their programs running.", policies.Grant, map[string]any{
 		"workspace.kinds": []string{"lxc", "vm_linux"}, "workspace.vm_sizes": map[string]int{"cores": 8, "memory_mb": 32768, "disk_gb": 200},
-		"igloos.allowed_templates": []string{"linux-vm"}, "saving.vm_ram_snapshots": true}},
+		"igloos.allowed_templates": []string{"linux-vm"}, "saving.vm_ram_snapshots": true,
+		"data.data_access": []map[string]any{{"source": "slug:build-share", "mode": "read", "auth_mode": "service"}}}},
 	{"GPU-Workspaces", "A graphics card of any kind, for 12 hours at a time.", policies.Grant, map[string]any{
 		"gpu.mode": "dedicated", "gpu.models": []string{"*"}, "gpu.max_per_igloo": 1, "gpu.max_running_hours": 12,
 		"workspace.kinds": []string{"lxc", "vm_linux"}, "workspace.apps": []string{"jupyterlab"},
@@ -146,7 +147,7 @@ var mockAIProviders = []struct {
 //nolint:gosec // G101: mock mode's published fake values
 var mockVault = secrets.Fake{"demo-market-data-reader": "mock-demo-reader", "market-data-api-key": "mock-market-data-key", "market-news-api-key": "mock-market-news-key", "trades-uat-password": "mock-trades-uat",
 	"research-drive-reader": `{"username":"svc_research","password":"mock-research-drive"}`, "trades-uat-reader": `{"username":"svc_trades_uat","password":"mock-trades-uat-reader"}`,
-	"refdata-reader": `{"username":"svc_refdata","password":"mock-refdata"}`, "config-repo-token": "mock-config-repo",
+	"build-share-reader": `{"username":"svc_builds","password":"mock-builds"}`, "refdata-reader": `{"username":"svc_refdata","password":"mock-refdata"}`, "config-repo-token": "mock-config-repo",
 	"ticketing-secret": "mock-ticketing", "ticketing-webhooks": "mock-ticketing-webhooks"}
 
 // mockCatalogue is the seed secrets catalogue.
@@ -169,6 +170,8 @@ var mockSources = []struct {
 		Config: datasources.Config{UNC: `\\files.firm.example\research`, Domain: "FIRM"}, AuthModes: []string{"service"}, Secrets: datasources.SecretRefs{Read: "research-drive-reader"}, Tags: []string{"research"}}},
 	{"team-share", "carol", datasources.Draft{Name: "Team share", Description: "Technology's working files.", Type: "nfs", Environment: "dev", Classification: "internal",
 		Config: datasources.Config{Server: "nfs.firm.example", Export: "/exports/technology"}, AuthModes: []string{"service"}}},
+	{"build-share", "carol", datasources.Draft{Name: "Build share", Description: "Kernels and drivers, as built each night.", Type: "smb", Environment: "dev", Classification: "internal",
+		Config: datasources.Config{UNC: `\\files.firm.example\builds`, Domain: "FIRM"}, AuthModes: []string{"service"}, Secrets: datasources.SecretRefs{Read: "build-share-reader"}}},
 	{"trades-uat", "fiona", datasources.Draft{Name: "Trades UAT", Description: "The test copy of the trade store.", Type: "mssql", Environment: "uat", Classification: "internal",
 		Config: datasources.Config{Host: "trades-uat.firm.example", Port: 1433, Database: "Trades", ReadOnlyIntent: true}, AuthModes: []string{"service"}, Secrets: datasources.SecretRefs{Read: "trades-uat-reader"}, Tags: []string{"trades"}}},
 	{"trades-prod", "fiona", datasources.Draft{Name: "Trades PROD", Description: "The live trade store. Owner approval, your own sign-in.", Type: "mssql", Environment: "prod", Classification: "restricted",

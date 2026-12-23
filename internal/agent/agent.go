@@ -66,6 +66,8 @@ type Server struct {
 	// Broker relays a data credential request to Iglu with the agent's
 	// token, returning Iglu's status and body (spec §8.6).
 	Broker func(ctx context.Context, r agentapi.DataCredentialRequest) (status int, body []byte, err error)
+	// Drives mounts the network drives of a Linux virtual machine (spec §12.18).
+	Drives *Drives
 	// Tutorials relays an in-workspace tutorial step to Iglu with the
 	// agent's token, returning Iglu's status and body (spec §29.3).
 	Tutorials func(ctx context.Context, e agentapi.TutorialEvent) (status int, body []byte, err error)
@@ -260,6 +262,9 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	st.SecretEvents, st.CollabHash = s.secretEvents(), s.Guests.Hash()
 	if s.Jobs != nil {
 		st.Jobs = s.Jobs.going()
+	}
+	if s.Drives != nil {
+		st.Drives = s.Drives.Problems()
 	}
 	st.DiskTotal, st.DiskUsed = diskSpace(s.Root)
 	w.Header().Set("Content-Type", "application/json")

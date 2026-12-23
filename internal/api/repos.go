@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/source"
 )
 
@@ -30,7 +31,7 @@ func (s *Server) ListRepos(ctx context.Context, request ListReposRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	trusts, err := s.trustsRepos(ents)
+	trusts, err := igloos.TrustsRepos(ents, s.settings)
 	if err != nil {
 		return nil, err
 	}

@@ -490,6 +490,69 @@ func (q *Queries) NextTeamTemplateVersion(ctx context.Context, id string) (int32
 	return version, err
 }
 
+const openPublishesOf = `-- name: OpenPublishesOf :many
+SELECT id, created_at, requested_by, igloo_id, igloo_name, template_id, next_version, version, name, description, version_note, keep_work, owner_group_id, based_on_template_id, based_on_version, mode, status, status_at, detail, ended_at, tries, node, copy_vmid, ip, mac, booted_at, cert_fingerprint, control_sealed, template_vmid, enrol_key_hash, disk_gb, clean_json, manifest_json, sbom_json, vuln_summary_json, scan_problem, scanned_at FROM template_publishes WHERE igloo_id = $1 AND ended_at IS NULL FOR UPDATE
+`
+
+// What is being made, or waits for an answer, from an igloo.
+func (q *Queries) OpenPublishesOf(ctx context.Context, iglooID pgtype.UUID) ([]TemplatePublish, error) {
+	rows, err := q.db.Query(ctx, openPublishesOf, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TemplatePublish
+	for rows.Next() {
+		var i TemplatePublish
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.RequestedBy,
+			&i.IglooID,
+			&i.IglooName,
+			&i.TemplateID,
+			&i.NextVersion,
+			&i.Version,
+			&i.Name,
+			&i.Description,
+			&i.VersionNote,
+			&i.KeepWork,
+			&i.OwnerGroupID,
+			&i.BasedOnTemplateID,
+			&i.BasedOnVersion,
+			&i.Mode,
+			&i.Status,
+			&i.StatusAt,
+			&i.Detail,
+			&i.EndedAt,
+			&i.Tries,
+			&i.Node,
+			&i.CopyVmid,
+			&i.Ip,
+			&i.Mac,
+			&i.BootedAt,
+			&i.CertFingerprint,
+			&i.ControlSealed,
+			&i.TemplateVmid,
+			&i.EnrolKeyHash,
+			&i.DiskGb,
+			&i.CleanJson,
+			&i.ManifestJson,
+			&i.SbomJson,
+			&i.VulnSummaryJson,
+			&i.ScanProblem,
+			&i.ScannedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const publish = `-- name: Publish :one
 SELECT p.id, p.created_at, p.requested_by, p.igloo_id, p.igloo_name, p.template_id, p.next_version, p.version, p.name, p.description, p.version_note, p.keep_work, p.owner_group_id, p.based_on_template_id, p.based_on_version, p.mode, p.status, p.status_at, p.detail, p.ended_at, p.tries, p.node, p.copy_vmid, p.ip, p.mac, p.booted_at, p.cert_fingerprint, p.control_sealed, p.template_vmid, p.enrol_key_hash, p.disk_gb, p.clean_json, p.manifest_json, p.sbom_json, p.vuln_summary_json, p.scan_problem, p.scanned_at, u.display_name AS requested_by_name, coalesce(g.name, '')::text AS owner_group_name
 FROM template_publishes p JOIN users u ON u.id = p.requested_by LEFT JOIN groups g ON g.id = p.owner_group_id

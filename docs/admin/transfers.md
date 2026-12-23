@@ -30,6 +30,7 @@ To transfer someone's igloo, open **Admin → Live**, choose the igloo and then 
 
 Iglu checks when the offer is made and again when it is accepted, and shows both sides the same list:
 
+- **The owner** may still transfer igloos, when the offer is theirs. An admin's offer stands.
 - **The recipient** is active and has room: their number of igloos, their team's pooled limits, and a disk no
   larger than they may have, because a disk cannot be made smaller. They must be allowed the igloo's template.
 - **Information barriers.** An igloo never crosses one between its owner and the recipient, also when an

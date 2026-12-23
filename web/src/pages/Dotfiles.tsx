@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, TextField } from '../components'
-import { providerName, repoKey, useRepos } from './NewIgloo'
+import { providerName, repoKey, useRepos } from './Repositories'
 import { useLoad } from './useLoad'
 
 type Choice = components['schemas']['Dotfiles']

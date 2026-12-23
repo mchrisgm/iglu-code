@@ -39,6 +39,21 @@ type DataSource struct {
 	Settings map[string]string `json:"settings,omitempty"`
 	// URLs are an HTTP API's base URLs.
 	URLs []string `json:"urls,omitempty"`
+	// Shares are the folders of a network drive for the agent to mount, in an
+	// igloo that is a Linux virtual machine (spec §8.5, §12.18).
+	Shares []DriveShare `json:"shares,omitempty"`
+}
+
+// DriveShare is one folder of a file server that the agent mounts at
+// /mnt/drives/<slug>, or at Sub below it.
+type DriveShare struct {
+	Sub    string `json:"sub,omitempty"`
+	Remote string `json:"remote"` // //server/share[/folder]
+	// Version is the oldest SMB version allowed, Seal asks for encryption, and
+	// NoDFS keeps to the server named.
+	Version string `json:"version"`
+	Seal    bool   `json:"seal,omitempty"`
+	NoDFS   bool   `json:"no_dfs,omitempty"`
 }
 
 // DataTypes are the source types the agent writes files for (§8.1).
@@ -76,6 +91,11 @@ func (s DataSource) Problem() string {
 	for k, v := range s.Settings {
 		if !dataKey.MatchString(k) || !dataValue.MatchString(v) {
 			return s.Slug + ": the setting " + k + " holds characters files cannot carry"
+		}
+	}
+	for _, f := range s.Shares { // the agent makes folders of these names; hostd.MountArgs checks the rest
+		if s.Type != "smb" || f.Sub != "" && !dataSlug.MatchString(f.Sub) {
+			return s.Slug + ": " + f.Sub + " is not the name of a folder of a drive"
 		}
 	}
 	for _, u := range s.URLs {
@@ -146,7 +166,7 @@ type DataCredentialRequest struct {
 	Purpose string `json:"purpose"`
 }
 
-// DriveMountPurpose is what the agent of a Windows igloo gives when it asks for the
+// DriveMountPurpose is what the agent of a virtual machine gives when it asks for the
 // sign-in of a network drive it connects itself (spec §12.18). The user's own
 // programs may not give it: the sign-in may be the firm's service account.
 const DriveMountPurpose = "mount"

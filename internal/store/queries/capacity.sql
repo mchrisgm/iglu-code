@@ -197,10 +197,10 @@ WHERE i.node = @node AND i.status NOT IN ('archived', 'deleting') AND NOT (i.sta
 ORDER BY i.status = 'running', i.created_at, i.id;
 
 -- name: IglooHasDrives :one
--- Whether an igloo has network drives attached, which only nodes with
--- iglu-hostd can mount (spec §15.3 placement).
-SELECT EXISTS (SELECT 1 FROM data_attachments a JOIN data_sources s ON s.id = a.source_id
-               WHERE a.igloo_id = @id AND s.type IN ('smb', 'nfs'))::bool;
+-- Whether an igloo has network drives attached that only nodes with
+-- iglu-hostd can mount (spec §15.3 placement). A virtual machine mounts its own.
+SELECT EXISTS (SELECT 1 FROM data_attachments a JOIN data_sources s ON s.id = a.source_id JOIN igloos i ON i.id = a.igloo_id
+               WHERE i.id = @id AND i.workspace_kind = 'lxc' AND s.type IN ('smb', 'nfs'))::bool;
 
 -- name: RecoverNode :one
 -- An admin confirmed a failed node is powered off (spec §15.3): its igloos

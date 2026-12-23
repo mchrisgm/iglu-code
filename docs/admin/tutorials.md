@@ -88,7 +88,8 @@ Onboarding**:
 The help panel shows `docs/user-guide.md`, built into Iglu, opening at the section about
 the page the person is on. "What's new" comes from the release notes built into each
 release (`releasenotes/notes.yaml`): after an upgrade, each person sees the notes for
-features they are entitled to, once.
+features they are entitled to, once, and gets one [notification](notifications.md) that
+names them.
 
 Two guided samples, **Analyst sample** and **Developer sample**, are built-in repository
 starters with a README walkthrough. Making a project from one ticks "Run a sample" on the

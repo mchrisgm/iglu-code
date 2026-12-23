@@ -66,6 +66,12 @@ func (s *Server) runDataTest(ctx context.Context, slug string) agentapi.DataTest
 		}
 		argv, env = []string{"python", "-I", "-c", testDataScript, agentapi.WindowsPrograms + `\python`, slug}, s.Windows.sessionEnv()
 	}
+	if s.Drives != nil { // the script then opens it as the person
+		s.Drives.Bring(ctx)
+		if p := s.Drives.Problems()[slug]; p != "" {
+			return agentapi.DataTest{Detail: p, LatencyMS: time.Since(start).Milliseconds()}
+		}
+	}
 	out, err := s.Git.Run(ctx, argv, env, nil)
 	if errors.Is(err, exec.ErrNotFound) {
 		return agentapi.DataTest{Detail: "This template has no Python, which Iglu tests a source with. Try the source with your own client."}

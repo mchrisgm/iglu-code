@@ -25,6 +25,7 @@ type Blocker struct {
 
 var blockerText = map[string]string{
 	"legal_hold":       "An igloo of theirs is on legal hold. A second admin must remove the hold first.",
+	"held_record":      "What they did in this igloo was recorded, and a legal hold on an igloo of its owner keeps the record. A second admin must remove the hold first.",
 	"investigation":    "An igloo of theirs is quarantined for an investigation. Close it and destroy the igloo first.",
 	"open_alert":       "An alert about them is still open. Resolve it, or mark it as false, on the Alerts page first.",
 	"igloo_export":     "Admin → Exports lists a full export of an igloo of theirs. An admin deletes it there first.",

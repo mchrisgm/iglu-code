@@ -37,6 +37,13 @@ func guestsIn(t *testing.T) (g *Guests, ran *[]string, fails *string) {
 	g = &Guests{
 		Dir: filepath.Join(dir, "guests"), Proxy: filepath.Join(dir, "proxy.env"), Rules: filepath.Join(dir, "collab.json"),
 		Own: func(string, int, int) error { return nil }, Dev: func() (int, int, error) { return 1000, 1000, nil },
+		// A template keeps the guests' ports free; this machine may be using one.
+		Listen: func(port int) (net.Listener, error) {
+			if port != agentapi.CollabPort {
+				port = 0
+			}
+			return loopback(port)
+		},
 		Run: func(_ context.Context, name string, args ...string) ([]byte, error) {
 			line := strings.Join(append([]string{name}, args...), " ")
 			if *fails != "" && strings.Contains(line, *fails) {
@@ -415,6 +422,15 @@ func TestAPersonsPortClosesWithWhatIsOpen(t *testing.T) {
 	}
 	if _, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
 		t.Error("the port is still open")
+	}
+
+	// A new token closes the port and opens it again at once, sometimes
+	// before the server has begun to accept.
+	for range 200 {
+		if err := relay.serve(port, "signed-anna", false); err != nil {
+			t.Fatal(err)
+		}
+		relay.drop(port)
 	}
 }
 

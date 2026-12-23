@@ -869,6 +869,20 @@ func TestAJobWithARunGoingIsNotDeleted(t *testing.T) {
 	}
 }
 
+func TestALegalHoldKeepsItsOwnersJobs(t *testing.T) {
+	f := newFixture(t)
+	j := f.create(t, program("a"))
+	held := f.newIgloo(t, "held", "stopped")
+	f.exec(t, `UPDATE igloos SET legal_hold = true WHERE id = $1`, held)
+	if err := f.svc.Delete(t.Context(), by, j.ID, f.igloo.OwnerID); code(err) != "legal_hold" {
+		t.Errorf("deleted while its owner has an igloo on hold: %v", err)
+	}
+	f.exec(t, `UPDATE igloos SET legal_hold = false WHERE id = $1`, held)
+	if err := f.svc.Delete(t.Context(), by, j.ID, f.igloo.OwnerID); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestOldRunsAreForgottenUnlessTheirOwnerIsOnLegalHold(t *testing.T) {
 	f := newFixture(t)
 	r := f.start(t, f.create(t, program("train")))

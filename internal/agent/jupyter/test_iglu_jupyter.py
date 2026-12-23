@@ -163,8 +163,8 @@ class ServerTest(unittest.TestCase):
                 print(log.read_text())
                 raise
             finally:
-                server.terminate()
-                server.wait(20)
+                server.kill()  # asked to stop in the middle of a save, Jupyter can hang (TimeoutStopSec in apps.go)
+                server.wait()
 
     async def talk(self, url):
         async def join(**guarded):

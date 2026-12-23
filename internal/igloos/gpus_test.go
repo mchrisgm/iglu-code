@@ -445,8 +445,16 @@ func TestThePolicyDecidesAboutAGPUAtEachStart(t *testing.T) {
 	if got := f.told(t, notify.IglooGPUSoon); len(got) != 1 || f.get(t, id).Status != "running" {
 		t.Fatalf("when the policy changed: told %v, %s", got, f.get(t, id).Status)
 	}
+	// Given back and taken away again, it is warned again.
+	may["gpu.models"] = `["Tesla*"]`
+	pass()
 	now = now.Add(31 * time.Minute)
 	f.exec(t, `UPDATE capacity_nodes SET last_seen = now() + interval '1 day'`)
+	may["gpu.models"] = `["A100*"]`
+	pass()
+	if got := f.told(t, notify.IglooGPUSoon); len(got) != 2 || f.get(t, id).Status != "running" {
+		t.Fatalf("when the policy changed again: told %v, %s", got, f.get(t, id).Status)
+	}
 	pass()
 	f.done(t, id, nil, "saved")
 	if got := f.told(t, notify.IglooGPUStopped); len(got) != 1 {

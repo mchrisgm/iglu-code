@@ -28,7 +28,8 @@ main branch is [protected](projects.md) and whose writers you know. A person can
 branch, and then that branch's file counts.
 
 For any other repository the dialog says the file was "found but not trusted", and Iglu does
-nothing with it.
+nothing with it. Iglu asks again before each setup step. When you take a repository off the list, an
+igloo made from it before runs no more of its steps either, not even after a reset.
 
 Only the file on a branch or a tag counts. A commit or a pull request can come from a fork, whose
 owner needs no access to your repository.

@@ -131,7 +131,7 @@ func (a *Access) kind(ctx context.Context, template string) (string, error) {
 	return kinds[0], nil
 }
 
-// hadAdmin says whether the user of a Windows igloo was an administrator of it before.
+// hadAdmin says whether the user of a virtual machine was an administrator of it before.
 func (a *Access) hadAdmin(ctx context.Context, iglooID string) (bool, error) {
 	var id pgtype.UUID
 	if err := id.Scan(iglooID); err != nil {

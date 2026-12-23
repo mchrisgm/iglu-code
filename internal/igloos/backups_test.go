@@ -12,6 +12,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -80,11 +81,16 @@ func testBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T,
 		t.Errorf("restoring a backup of another guest = %v", err)
 	}
 
+	f.Notices = notify.New(f.pool)
 	ig, err = f.RestoreBackup(ctx, id.String(), volid, by)
 	if err != nil || ig.Status != "restoring" {
 		t.Fatalf("RestoreBackup = %s, %v", ig.Status, err)
 	}
 	f.actions.Wait()
+	var told, body string
+	if err := f.pool.QueryRow(ctx, "SELECT kind, body FROM notifications WHERE user_id = $1", ig.OwnerID).Scan(&told, &body); err != nil || told != notify.IglooRestored || !strings.Contains(body, backups[0].Time.UTC().Format(noticeTime)) {
+		t.Errorf("the owner of a restored igloo hears %s: %q (%v)", told, body, err)
+	}
 	var status, restored string
 	var hashed bool
 	if err := f.pool.QueryRow(ctx, "SELECT status, restore_from, agent_token_hash IS NOT NULL FROM igloos WHERE id = $1", id).Scan(&status, &restored, &hashed); err != nil {

@@ -28,19 +28,6 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/source"
 )
 
-// trustsRepos says which repositories' settings files count for a person
-// (spec §11.1): their policy allows it, and an administrator listed the
-// repository.
-func (s *Server) trustsRepos(ents map[string]entitlements.Field) (func(source.Repo) bool, error) {
-	var patterns []string
-	if entitled[string](ents, "source.repo_config") == "trusted_only" {
-		if err := s.settings.Decode("source.trusted_repo_patterns", &patterns); err != nil {
-			return nil, err
-		}
-	}
-	return func(r source.Repo) bool { return source.Matches(patterns, r) }, nil
-}
-
 // commitID is what git may read as a commit, whole or shortened.
 var commitID = regexp.MustCompile(`^[0-9a-fA-F]{4,40}$`)
 
@@ -60,7 +47,7 @@ func (s *Server) lookAtRepo(ctx context.Context, user string, ents map[string]en
 	if s.source == nil {
 		return v, read, false, source.ErrNoRepo
 	}
-	trusts, err := s.trustsRepos(ents)
+	trusts, err := igloos.TrustsRepos(ents, s.settings)
 	if err != nil {
 		return v, read, false, err
 	}

@@ -145,6 +145,18 @@ func TestAnOwnerGivesAnIglooToSomeoneWhoAccepts(t *testing.T) {
 		t.Errorf("Dave withdrawing = %d %s", rec.Code, rec.Body)
 	}
 
+	// Whoever offered it must still be allowed to when it is accepted.
+	may := func(level string) {
+		if _, err := pool.Exec(t.Context(), `UPDATE policies SET fields = fields || jsonb_build_object('features.transfer', $1::text) WHERE name = 'All'`, level); err != nil {
+			t.Fatal(err)
+		}
+	}
+	may("off")
+	if rec := send(s, http.MethodPost, one+"/accept", "", dave); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "transfer_off" {
+		t.Errorf("accepting what Alice may not give away any more = %d %s", rec.Code, rec.Body)
+	}
+	may("approval")
+
 	rec = send(s, http.MethodPost, one+"/accept", "", dave)
 	if got := decode[TransferOffer](t, rec); rec.Code != http.StatusAccepted || got.Status != "handing_over" && got.Status != "accepted" {
 		t.Fatalf("accept = %d %s", rec.Code, rec.Body)

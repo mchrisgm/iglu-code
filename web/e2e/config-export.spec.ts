@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, signInAs, test } from './helpers'
+import { expect, scan, signInAs, test } from './helpers'
 
 // A POST from the page's own origin, as the browser sends it.
 const exportBundle = (page: Page, data: object) => page.request.post('/api/admin/export', { data, headers: { Origin: new URL(page.url()).origin } })
@@ -28,6 +28,7 @@ test('an auditor exports one group, with its entitlements, and a settings catego
   await page.getByRole('link', { name: 'Everyone' }).first().click()
   const exportLink = page.getByRole('link', { name: 'Export as YAML' })
   await expect(exportLink).toBeVisible()
+  expect((await scan(page)).violations).toEqual([])
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/export-group-${project.name}.png` })
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Export with entitlements' }).click()])
   expect(download.suggestedFilename()).toBe('everyone.yaml')
@@ -40,6 +41,7 @@ test('an auditor exports one group, with its entitlements, and a settings catego
   await expect(page.getByRole('heading', { name: 'Configuration export & import' })).toBeVisible()
   const settings = page.getByRole('link', { name: 'Export as YAML' })
   await expect(settings).toHaveAttribute('href', '/api/admin/settings/config_export_import/export')
+  expect((await scan(page)).violations).toEqual([])
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/export-settings-category-${project.name}.png` })
   expect((await page.request.get('/api/admin/settings/config_export_import/export')).status()).toBe(200)
 })
@@ -50,6 +52,7 @@ test('a person exports their own configuration from Profile', async ({ page }, {
   const button = page.getByRole('link', { name: 'Export my configuration' })
   await button.scrollIntoViewIfNeeded()
   await expect(button).toBeVisible()
+  expect((await scan(page)).violations).toEqual([])
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/export-my-configuration-${project.name}.png` })
   const bundle = await page.request.get('/api/me/export')
   expect(bundle.status()).toBe(200)

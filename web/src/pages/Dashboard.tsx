@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { Suspense, useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import { ApiError, deleteJSON, getJSON, postJSON, sendOnce, tagSource, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Icon, Time, Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { MonthSoFar } from './MonthSoFar'
-import { NewIgloo, type PickedRepo } from './NewIgloo'
-import { Duplicate } from './Duplicate'
+import type { PickedRepo } from './Repositories'
+import { page } from '../page'
 import { ExportIgloo } from './Export'
 import { OfferDialog, Offers, Transfer } from './Transfer'
 import type { PickedPR } from './prView'
@@ -13,7 +13,6 @@ import { PRBadge, PRNotice } from './PullRequest'
 import { GettingStarted } from './Onboarding'
 import { byProject, type Project } from './projectView'
 import { SavedDefinitions } from './SavedDefinitions'
-import { SaveAsTemplate } from './SaveAsTemplate'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
 import { archiveEndsSoon, archiveText, chipReach, pendingItems, sectionsOf, vulnText, actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, hostDown, keepsPrograms, kindName, lifetimeOver, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo, pollEvery } from './iglooView'
 import { decidable, type ReviewItem } from './reviewView'
@@ -27,6 +26,11 @@ import { keptAwake, type Site } from './hostingView'
 import { going, type Job } from './jobsView'
 import { quickStarts, stepIgloos, type QuickStart } from './onboardingView'
 import { dateFormat } from '../time'
+
+// Large dialogs load when first opened, as pages do.
+const Duplicate = page(() => import('./Duplicate'), 'Duplicate')
+const NewIgloo = page(() => import('./NewIgloo'), 'NewIgloo')
+const SaveAsTemplate = page(() => import('./SaveAsTemplate'), 'SaveAsTemplate')
 
 const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 const clock = dateFormat({ timeStyle: 'short' })
@@ -237,8 +241,10 @@ export function Dashboard() {
         </div>
       )}
       <SavedDefinitions onProvisioned={load} />
-      {making && <NewIgloo start={making === true ? undefined : making} taken={igloos?.map((i) => i.name) ?? []} repo={picked?.repo} pr={picked?.pr} onClose={() => (setMaking(undefined), setPicked(undefined))} onCreated={() => load()} />}
-      {copying && <Duplicate igloo={copying} taken={igloos?.map((i) => i.name)} onClose={() => setCopying(undefined)} onCreated={() => load()} />}
+      <Suspense fallback={null}>
+        {making && <NewIgloo start={making === true ? undefined : making} taken={igloos?.map((i) => i.name) ?? []} repo={picked?.repo} pr={picked?.pr} onClose={() => (setMaking(undefined), setPicked(undefined))} onCreated={() => load()} />}
+        {copying && <Duplicate igloo={copying} taken={igloos?.map((i) => i.name)} onClose={() => setCopying(undefined)} onCreated={() => load()} />}
+      </Suspense>
       {giving && <Transfer igloo={giving} onClose={() => setGiving(undefined)} onChanged={offersChanged} />}
       {offer && <OfferDialog key={offer} id={offer} me={me.id} onClose={() => setOffer(undefined)} onChanged={offersChanged} />}
     </main>
@@ -625,18 +631,20 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, o
           </details>
         )}
       </div>
-      {editing && (
-        <NewIgloo
-          editing={igloo}
-          onClose={() => setEditing(false)}
-          onSaved={(i, restart) => {
-            setWaiting(restart)
-            onChanged(i)
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {editing && (
+          <NewIgloo
+            editing={igloo}
+            onClose={() => setEditing(false)}
+            onSaved={(i, restart) => {
+              setWaiting(restart)
+              onChanged(i)
+            }}
+          />
+        )}
+        {publishing && <SaveAsTemplate igloo={igloo} onClose={() => setPublishing(false)} />}
+      </Suspense>
       {exporting && <ExportIgloo igloo={igloo} onClose={() => setExporting(false)} />}
-      {publishing && <SaveAsTemplate igloo={igloo} onClose={() => setPublishing(false)} />}
       {points && (
         <SavePoints
           igloo={igloo}

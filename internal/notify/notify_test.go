@@ -2,6 +2,10 @@ package notify
 
 import (
 	"context"
+	"maps"
+	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -126,7 +130,7 @@ func TestSuspendedPeopleAndBadNoticesGetNothing(t *testing.T) {
 	if sent, err := s.Send(ctx, []string{ann}, Notice{Kind: AccessRequestPending, Title: "Waits"}); err != nil || sent != 0 {
 		t.Fatalf("send to suspended = %d %v", sent, err)
 	}
-	for _, bad := range []Notice{{Kind: "made.up", Title: "x"}, {Kind: AccessRequestPending}, {Kind: AccessRequestPending, Title: "x", Link: "https://evil.example"}} {
+	for _, bad := range []Notice{{Kind: "made.up", Title: "x"}, {Kind: AccessRequestPending}, {Kind: AccessRequestPending, Title: "x", Link: "https://evil.example"}, {Kind: AccessRequestPending, Title: "x", Link: "/"}} {
 		if _, err := s.Send(ctx, []string{ann}, bad); err == nil {
 			t.Errorf("sent %+v", bad)
 		}
@@ -171,5 +175,26 @@ func TestALongNoticeIsCutNotRefused(t *testing.T) {
 	}
 	if utf8.RuneCountInString(got[0].Title) != 200 || utf8.RuneCountInString(got[0].Body) != 2000 || !strings.HasSuffix(got[0].Body, "é…") {
 		t.Errorf("title %d, body %d characters", utf8.RuneCountInString(got[0].Title), utf8.RuneCountInString(got[0].Body))
+	}
+}
+
+// The administrator's guide lists every kind, and none that is gone.
+func TestTheGuideListsEveryKind(t *testing.T) {
+	guide, err := os.ReadFile("../../docs/admin/notifications.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]bool{}
+	for _, m := range regexp.MustCompile("(?m)^\\| `([a-z_.]+)` \\|").FindAllStringSubmatch(string(guide), -1) {
+		listed[m[1]] = true
+	}
+	for _, k := range Kinds {
+		if !listed[k.ID] {
+			t.Errorf("docs/admin/notifications.md does not list %s", k.ID)
+		}
+		delete(listed, k.ID)
+	}
+	if len(listed) != 0 {
+		t.Errorf("docs/admin/notifications.md lists kinds that do not exist: %v", slices.Collect(maps.Keys(listed)))
 	}
 }

@@ -9,8 +9,8 @@ own, with its own kernel. It is for work that a container cannot do:
 - programs that must still run after **Finish** and **Resume**;
 - code you want further away from the Proxmox node than a shared kernel allows.
 
-It costs more. It takes longer to start, holds all its memory from the moment it starts, and cannot
-have network drives yet. Containers are right for most people.
+It costs more. It takes longer to start and holds all its memory from the moment it starts. Containers
+are right for most people.
 
 This page covers Linux. [Windows igloos](windows-igloos.md) are virtual machines too, with a page of their own.
 
@@ -70,9 +70,18 @@ containers.
 administrator rights in a virtual machine can install Docker. What they can reach from it is still
 limited by the network, as for everything in the igloo.
 
-**Network drives** (SMB and NFS) are folders of the node that a container is given. A virtual machine
-does not see the node's folders, so Iglu refuses to attach one
-([#406](https://github.com/mchrisgm/iglu-code/issues/406)). Databases, object storage and APIs work.
+**Network drives** (SMB) are mounted by the machine itself, at the same `/mnt/drives/<slug>`. It gets the
+sign-in from Iglu when it mounts, and the igloo's firewall opens port 445 of that file server for it. Three
+things follow:
+
+- A drive with a **service account** is not attached while the person has administrator rights
+  (`features.sudo`) or once had them, because an administrator of the machine could read the account's
+  password. With each person's own sign-in there is no such limit.
+- **NFS** is not offered: an NFS server believes what the machine says about who is asking.
+- A drive attached to a running igloo appears within moments, without a restart.
+
+A template built before Iglu had this lacks `cifs-utils`. Build it again. Until then the igloo's Data section says
+that the drive could not be mounted. Databases, object storage and APIs work as in a container.
 
 **Draining a node** moves a running virtual machine while its programs run (`qm migrate --online`).
 Proxmox cannot do that when its disk is on the node's own storage and has save points. Iglu then stops it,

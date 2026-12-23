@@ -56,13 +56,18 @@ func (q *Queries) CountSchedulesOf(ctx context.Context, arg CountSchedulesOfPara
 	return count, err
 }
 
-const deleteJob = `-- name: DeleteJob :exec
-DELETE FROM jobs WHERE id = $1
+const deleteJob = `-- name: DeleteJob :execrows
+DELETE FROM jobs j WHERE j.id = $1 AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.owner_id = j.owner_id AND h.legal_hold)
 `
 
-func (q *Queries) DeleteJob(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteJob, id)
-	return err
+// Its runs go with it, so 0 rows means that a legal hold on one of its owner's
+// igloos keeps them.
+func (q *Queries) DeleteJob(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteJob, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const dueJobs = `-- name: DueJobs :many

@@ -28,6 +28,7 @@ import (
 type collabRelay struct {
 	server *url.URL
 	via    *http.Transport
+	listen func(port int) (net.Listener, error)
 
 	mu   sync.Mutex
 	room string         // the owner's
@@ -40,7 +41,7 @@ func newCollabRelay(server, proxyFile string) (*collabRelay, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &collabRelay{server: u, on: map[int]func(){},
+	return &collabRelay{server: u, on: map[int]func(){}, listen: loopback,
 		via: &http.Transport{DialContext: throughProxy(proxyFile), TLSHandshakeTimeout: 10 * time.Second, IdleConnTimeout: time.Minute}}, nil
 }
 
@@ -90,16 +91,21 @@ func throughProxy(file string) func(ctx context.Context, network, addr string) (
 	}
 }
 
+func loopback(port int) (net.Listener, error) {
+	return net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+}
+
 // serve opens port on the loopback for one person's editor.
 func (c *collabRelay) serve(port int, token string, owner bool) error {
-	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	ln, err := c.listen(port)
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithCancel(context.Background()) // ends a WebSocket, which Close does not
 	hs := &http.Server{Handler: c.handler(token, owner), ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
 	c.mu.Lock()
-	c.on[port] = func() { cancel(); _ = hs.Close() }
+	// Close does not know the listener before Serve has begun, so it is closed too.
+	c.on[port] = func() { cancel(); _ = hs.Close(); _ = ln.Close() }
 	c.mu.Unlock()
 	go func() {
 		if err := hs.Serve(ln); !errors.Is(err, http.ErrServerClosed) {

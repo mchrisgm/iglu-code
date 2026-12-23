@@ -120,6 +120,16 @@ func (q *Queries) ExpiringAssignments(ctx context.Context, arg ExpiringAssignmen
 	return items, nil
 }
 
+const forgetReminder = `-- name: ForgetReminder :exec
+DELETE FROM notification_reminders WHERE key = $1
+`
+
+// What the notice warned of does not come: it is sent again when it does.
+func (q *Queries) ForgetReminder(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, forgetReminder, key)
+	return err
+}
+
 const insertNotifications = `-- name: InsertNotifications :execrows
 INSERT INTO notifications (user_id, kind, title, body, link, severity)
 SELECT u.id, $1, $2, $3, $4, $5

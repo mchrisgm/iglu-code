@@ -37,7 +37,8 @@ template and say which of their groups it belongs to and which others may use it
    answers for a template of their own. When nobody else owns a group, someone with
    `catalog.templates.manage` answers for it.
 
-An unanswered one is withdrawn after 30 days. The author can withdraw it before. If an Iglu server
+An unanswered one is withdrawn after 30 days. The author can withdraw it before. A
+[quarantine](operations.md) of the igloo ends it at once. If an Iglu server
 stops in the middle, the work begins again, three times at most. If it stops during the first copy, the igloo
 shows an error after about 20 minutes: its owner chooses **Retry** on its card and publishes again.
 
@@ -47,7 +48,7 @@ shows an error after about 20 minutes: its owner chooses **Retry** on its card a
 |---|---|
 | History | Shell, Python, R, database and editor history |
 | Keys and sign-ins | `~/.ssh`, git's stored credentials and identity, `~/.aws`, `~/.azure`, `~/.kube`, `~/.docker`, `.netrc`, `.pgpass`, `.npmrc`, `.Renviron`, the GitHub command, AI assistants |
-| Settings of the person | Dotfiles and the links into them, VS Code's settings and state |
+| Settings of the person | Dotfiles and the links into them, VS Code's settings and state, and what an editor on the person's own computer keeps in the igloo |
 | Iglu's own | Secrets, the agent's token and certificate, the internal CA (replaced with the current one), data connections, sites, SSH keys, scheduled commands |
 | Temporary files | `/tmp`, `/var/tmp`, `~/.cache`, the system journal |
 | Containers | Everything that Docker or Podman keeps: images, containers and volumes. Counted with the temporary files |

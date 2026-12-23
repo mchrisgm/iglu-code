@@ -1,6 +1,4 @@
 import { UpdateToast } from './components'
-import { ReposPage } from './pages/ReposPage'
-import { SharedPage } from './pages/SharedPage'
 import '@fontsource-variable/ibm-plex-sans'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -10,7 +8,6 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Route, Routes } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { ErrorState, Skeleton } from './components'
-import { DesignSystem } from './pages/DesignSystem'
 import { MockSignIn } from './pages/MockSignIn'
 import { BreakGlass } from './pages/BreakGlass'
 import { NotFound } from './pages/NotFound'
@@ -20,6 +17,9 @@ import { Shell } from './pages/Shell'
 import { SignIn } from './pages/SignIn'
 
 // Pages load when first opened, so the first visit fetches only the shell.
+const DesignSystem = page(() => import('./pages/DesignSystem'), 'DesignSystem')
+const ReposPage = page(() => import('./pages/ReposPage'), 'ReposPage')
+const SharedPage = page(() => import('./pages/SharedPage'), 'SharedPage')
 const UserFirstDayPage = page(() => import('./pages/FirstDay'), 'UserFirstDayPage')
 const Admins = page(() => import('./pages/Admins'), 'Admins')
 const Assignments = page(() => import('./pages/Assignments'), 'Assignments')
@@ -141,7 +141,7 @@ function App() {
       <Route path="/sign-in" element={<SignIn />} />
       <Route path="/mock/sign-in" element={<MockSignIn />} />
       <Route path="/break-glass" element={<BreakGlass />} />
-      <Route path="/design-system" element={<DesignSystem />} />
+      <Route path="/design-system" element={<Suspense fallback={<Skeleton label="Opening the design system" />}><DesignSystem /></Suspense>} />
       <Route path="/sites/not-found" element={<SiteNotFound />} />
       <Route path="/desktop/:id" element={<Suspense fallback={<Skeleton label="Opening the desktop" />}><Desktop /></Suspense>} />
       <Route element={<Shell />}>

@@ -640,19 +640,21 @@ var errPublishEnded = errors.New("the publishing has ended")
 
 // endPublish ends x as withdrawn or failed.
 func (s *Service) endPublish(ctx context.Context, x store.TemplatePublish, status, detail string, by audit.Event) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		n, err := store.New(tx).MovePublish(ctx, store.MovePublishParams{ID: x.ID, Status: status, Detail: detail})
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return errPublishEnded
-		}
-		if status == "failed" {
-			return s.recordPublish(ctx, tx, by, "fail", x, audit.Failure, map[string]any{"error": detail})
-		}
-		return s.recordPublish(ctx, tx, by, "withdraw", x, audit.Success, nil)
-	})
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return s.endPublishIn(ctx, tx, x, status, detail, by) })
+}
+
+func (s *Service) endPublishIn(ctx context.Context, tx pgx.Tx, x store.TemplatePublish, status, detail string, by audit.Event) error {
+	n, err := store.New(tx).MovePublish(ctx, store.MovePublishParams{ID: x.ID, Status: status, Detail: detail})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return errPublishEnded
+	}
+	if status == "failed" {
+		return s.recordPublish(ctx, tx, by, "fail", x, audit.Failure, map[string]any{"error": detail})
+	}
+	return s.recordPublish(ctx, tx, by, "withdraw", x, audit.Success, nil)
 }
 
 // ready is what publishVersion needs and is read outside its transaction, as it

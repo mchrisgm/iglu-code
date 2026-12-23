@@ -536,12 +536,12 @@ func (q *Queries) IdleRunningIgloos(ctx context.Context, arg IdleRunningIgloosPa
 }
 
 const iglooHasDrives = `-- name: IglooHasDrives :one
-SELECT EXISTS (SELECT 1 FROM data_attachments a JOIN data_sources s ON s.id = a.source_id
-               WHERE a.igloo_id = $1 AND s.type IN ('smb', 'nfs'))::bool
+SELECT EXISTS (SELECT 1 FROM data_attachments a JOIN data_sources s ON s.id = a.source_id JOIN igloos i ON i.id = a.igloo_id
+               WHERE i.id = $1 AND i.workspace_kind = 'lxc' AND s.type IN ('smb', 'nfs'))::bool
 `
 
-// Whether an igloo has network drives attached, which only nodes with
-// iglu-hostd can mount (spec §15.3 placement).
+// Whether an igloo has network drives attached that only nodes with
+// iglu-hostd can mount (spec §15.3 placement). A virtual machine mounts its own.
 func (q *Queries) IglooHasDrives(ctx context.Context, id pgtype.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, iglooHasDrives, id)
 	var column_1 bool

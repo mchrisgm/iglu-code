@@ -40,10 +40,12 @@ export function askBody(s: MySource, { folders, justification, ...ask }: Ask) {
 /**
  * Whether Iglu enforces a combination's access or the source's own permissions
  * decide it (spec §8.6); null where write access leaves nothing to enforce.
- * A Windows igloo connects its drives itself, so there the account decides.
+ * A virtual machine connects its drives itself, so there the account decides,
+ * unless it is one whose password nobody in a Linux igloo can read.
  */
 export function modeStrength(type: MySource['type'], auth: Attachment['auth_mode'], mode: Mode, kind: WorkspaceKind = 'lxc'): string | null {
-  if (kind === 'vm_windows' && kindOf(type) === 'Drives') return mode === 'read' ? 'Advisory: the account it signs in with decides what you can do.' : null
+  const connects = kind === 'vm_windows' || (kind === 'vm_linux' && auth !== 'service')
+  if (connects && kindOf(type) === 'Drives') return mode === 'read' ? 'Advisory: the account it signs in with decides what you can do.' : null
   const enforced = kindOf(type) === 'Drives' || kindOf(type) === 'Storage' || auth === 'service'
   if (!enforced) return 'Advisory: your own permissions in the source decide what you can do.'
   return mode === 'read' ? 'Read only is enforced.' : null
@@ -119,8 +121,7 @@ const networks = ['none', 'allowlist', 'open']
 
 /** Why an igloo of this kind can never have a source, as the server refuses it (spec §8.5, §12.18). */
 export function neverIn(type: MySource['type'], kind: WorkspaceKind): string | undefined {
-  if (kind === 'vm_linux' && kindOf(type) === 'Drives') return 'Not in a Linux virtual machine yet, only in a container or in Windows.'
-  if (kind === 'vm_windows' && type === 'nfs') return 'Windows cannot use NFS drives.'
+  if (kind !== 'lxc' && type === 'nfs') return 'A virtual machine cannot use NFS drives, only a container can.'
   return undefined
 }
 
@@ -132,11 +133,15 @@ export type Making = { template: string; kind: WorkspaceKind; recorded: boolean;
  * worked out as the server does for the settings the dialog sets; the rest
  * are said in words. The server checks them all again on Create.
  */
-export function unmetBy({ conditions, auth_mode, subpaths }: Pick<Option, 'conditions' | 'auth_mode' | 'subpaths'>, { template, kind, recorded, settings }: Making): Unmet[] {
+export function unmetBy(
+  { conditions, auth_mode, subpaths }: Pick<Option, 'conditions' | 'auth_mode' | 'subpaths'>,
+  type: MySource['type'],
+  { template, kind, recorded, settings }: Making,
+): Unmet[] {
   const out: Unmet[] = []
-  if (kind === 'vm_windows' && auth_mode === 'service' && settings['features.sudo'] === true) {
+  if ((kind === 'vm_windows' || (kind === 'vm_linux' && type === 'smb')) && auth_mode === 'service' && settings['features.sudo'] === true) {
     out.push({
-      text: 'It signs in with a shared account, which an administrator of a Windows igloo could read.',
+      text: 'It signs in with a shared account, whose password an administrator of a virtual machine could read.',
       fix: { key: 'features.sudo', value: false, label: 'Turn off administrator rights' },
     })
   }
@@ -207,9 +212,9 @@ export function contextLines({ groups, igloos, conditions }: RequestContext): st
 /** datasources.DrivePending, as the server words it. */
 const drivePending = 'It appears in /mnt/drives when the igloo next starts.'
 
-/** Whether a drive on a running igloo only appears after a restart (spec §8.4). Windows connects it at once. */
+/** Whether a drive on a running igloo only appears after a restart (spec §8.4). A virtual machine connects it at once. */
 export function waitsForRestart(a: Attachment, sources: MySource[], justAttached: string, kind: WorkspaceKind): boolean {
-  if (kind === 'vm_windows') return false
+  if (kind !== 'lxc') return false
   if (a.reason === drivePending) return true
   return a.source === justAttached && a.status === 'attached' && sources.some((s) => s.slug === a.source && kindOf(s.type) === 'Drives')
 }

@@ -61,6 +61,7 @@ func lived(t *testing.T) (*personal, *[]string) {
 		".local/share/code-server/User/settings.json":     "{}",
 		".local/share/code-server/User/History/1/a.py":    "secret = 1",
 		".local/share/code-server/extensions/x/pack.json": "{}",
+		".vscode-server/data/User/History/1/b.py":         "secret = 2", // VS Code on the person's own computer keeps its copies here
 		"work/notes.md": "private", ".local/share/docker/volumes/db/a": "rows", ".local/share/containers/storage/a": "x",
 	} {
 		p.write(t, name, text, 0o600)
@@ -136,7 +137,7 @@ func TestSanitiseRemovesThePersonAndWritesTheNewKey(t *testing.T) {
 		t.Error("dev's programs were not stopped first")
 	}
 	for _, gone := range []string{".bash_history", ".python_history", ".zsh_history", ".ssh", ".git-credentials", ".gitconfig", ".netrc", ".aws",
-		".config/gh", ".cache", ".dotfiles", ".local/share/code-server/User", ".local/share/docker", ".local/share/containers", "work/notes.md", "projects/tool"} {
+		".config/gh", ".cache", ".dotfiles", ".local/share/code-server/User", ".vscode-server", ".local/share/docker", ".local/share/containers", "work/notes.md", "projects/tool"} {
 		if p.there(gone) {
 			t.Errorf("~/%s is still there", gone)
 		}

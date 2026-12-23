@@ -4,18 +4,29 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
+// told collects what the service sends, as the server does: each notice has to
+// arrive in the person's notifications.
 func (f *fixture) told(t *testing.T) *[]Notice {
 	t.Helper()
 	var notes []Notice
-	f.svc.Notify = func(_ context.Context, _ []string, n Notice) { notes = append(notes, n) }
+	notices := notify.New(f.pool)
+	f.svc.Notify = func(ctx context.Context, users []string, n Notice) {
+		notes = append(notes, n)
+		if sent, err := notices.Send(ctx, users, notify.Notice{Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link}); err != nil || sent != len(users) {
+			t.Errorf("%q reached %d of %d people: %v", n.Title, sent, len(users), err)
+		}
+	}
 	return &notes
 }
 
@@ -373,4 +384,39 @@ func TestAlwaysOnNeedsABudget(t *testing.T) {
 	}
 	usedUp = ""
 	want("always_on", false)
+}
+
+// What an administrator does to a site reaches its owner (spec §24.8),
+// except a security investigation.
+func TestTheOwnerHearsWhatAnAdminDoes(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	notes := f.told(t)
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myriskapp", Type: "live_port", Port: 8501, Exposure: "iglu_users"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, bob := site.ID.String(), audit.Actor{UserID: f.other, Display: "Bob"}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO sessions (id_hash, user_id, auth_provider, user_agent, created_at, last_seen_at, expires_at)
+		VALUES ('bob', $1, 'microsoft', '', now(), now(), now() + interval '1 hour')`, f.other); err != nil {
+		t.Fatal(err)
+	}
+	for _, security := range []bool{true, false} {
+		if _, err := f.svc.Open(ctx, bob, []byte("bob"), browser, "myriskapp", "/", &Inspect{Reason: "a complaint", Security: security}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(f.svc.Narrow(ctx, bob, id, "private", nil, "too wide"), f.svc.AdminRevoke(ctx, bob, id, "not for this")); err != nil {
+		t.Fatal(err)
+	}
+	var titles, links []string
+	for _, n := range *notes {
+		titles, links = append(titles, n.Title), append(links, n.Link)
+	}
+	if want := []string{"Bob opened myriskapp as an administrator", "myriskapp was narrowed by an admin", "myriskapp was taken offline by an admin"}; !slices.Equal(titles, want) {
+		t.Errorf("told %q", titles)
+	}
+	if !slices.Equal(links, []string{"/sites/" + id, "/sites/" + id, ""}) {
+		t.Errorf("links %q", links)
+	}
 }

@@ -1,7 +1,8 @@
 #!/bin/sh
 # What an igloo that is a virtual machine needs beside what
 # deploy/template/provision.sh installs (spec §12.18): cloud-init, which gives
-# a clone its name, address and disk size, and a clock that follows the host's.
+# a clone its name, address and disk size, a clock that follows the host's, and
+# what mounts a network drive, which a container's node does.
 # Packer runs it in the build VM before provision.sh.
 set -eu
 export DEBIAN_FRONTEND=noninteractive
@@ -9,7 +10,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 # resolvconf: cloud-init writes the DNS server into the interface's
 # configuration, and Debian's ifupdown needs it to pass that on.
-apt-get install -y --no-install-recommends cloud-init cloud-guest-utils resolvconf chrony
+apt-get install -y --no-install-recommends cloud-init cloud-guest-utils resolvconf chrony cifs-utils
 
 # cloud-init reads only the drive Proxmox makes, and does only this. It makes
 # no user, writes no SSH key and installs nothing: the agent does the rest.

@@ -6,11 +6,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/netip"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
@@ -112,19 +112,38 @@ func TestDrivesAreMountedOnTheNodeBeforeAStartAndTheirOwnReleasedAfterAStop(t *t
 		t.Errorf("after the stop %+v", mounts)
 	}
 
-	// A virtual machine has no mount points: its node is not asked, and the
-	// attachment says why.
+	// A virtual machine mounts its drives itself: its node is not asked, at a
+	// start or before a move, and need not have iglu-hostd.
 	f.exec(t, "UPDATE templates SET kind = 'vm_linux'")
+	f.exec(t, "UPDATE igloos SET workspace_kind = 'vm_linux'")
 	prepare()
+	if err := f.reachDrives(ctx, ig, "pve9"); err != nil {
+		t.Errorf("a move asked for %v", err)
+	}
 	if n := len(node.Bound(vmid)); n != 2 {
 		t.Errorf("%d drives after a virtual machine's start, want the 2 from before", n)
 	}
-	ch, err := broker.Checker.For(ctx, f.owner, igloo, ig.TemplateID, nil)
-	if err != nil {
-		t.Fatal(err)
+	if has, err := store.New(f.pool).IglooHasDrives(ctx, ig.ID); err != nil || has {
+		t.Errorf("placement looks for a node with iglu-hostd: %t, %v", has, err)
 	}
-	if _, _, no, err := broker.Checker.Choose(ctx, ch, "research", "read"); err != nil || no == nil || !slices.Equal(no.Unmet, []string{datasources.NoMachineDrives}) {
-		t.Errorf("a drive in a virtual machine: %+v, %v", no, err)
+}
+
+func TestTheAgentOfAVirtualMachineSaysWhatIsWrongWithItsDrives(t *testing.T) {
+	r := &Reconciler{}
+	for kind, st := range map[string]agentapi.Status{
+		KindLinuxVM:   {Drives: map[string]string{"research": "Permission denied"}},
+		KindWindowsVM: {Desktop: &agentapi.DesktopState{Drives: map[string]string{"research": "Permission denied"}}},
+	} {
+		vm := store.ReconcileTargetsRow{WorkspaceKind: kind}
+		if got := r.driveStates(vm, nil, driveProblems(st)); len(got) != 1 || got["research"].Problem != "Permission denied" || got["research"].Bound {
+			t.Errorf("%s: %+v", kind, got)
+		}
+		if got := r.driveStates(vm, nil, driveProblems(agentapi.Status{})); got == nil || len(got) != 0 {
+			t.Errorf("%s with nothing wrong: %+v", kind, got)
+		}
+		if got := r.driveStates(vm, nil, nil); got != nil {
+			t.Errorf("%s without an answer: %+v", kind, got)
+		}
 	}
 }
 

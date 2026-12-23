@@ -5,6 +5,33 @@
 # what they can use, and an optional `tutorial` about the feature, offered
 # when the person may take it. Newest release first.
 - version: 0.1.0
+  id: collaboration
+  title: Work in one igloo together
+  body: Choose **Invite to session** on your igloo's page to let colleagues watch, or work with you, for a while. Everyone is there under their own name.
+  requires: "collab.collaboration != 'off'"
+  tutorial: pair-with-colleague
+- version: 0.1.0
+  id: windows-igloos
+  title: A Windows desktop in your browser
+  body: A new igloo can be a Windows computer. Its desktop opens in the browser, and you need no password for it.
+  requires: "'vm_windows' in workspace.kinds"
+  tutorial: windows-desktop
+- version: 0.1.0
+  id: virtual-machines
+  title: An igloo with a Linux kernel of its own
+  body: Choose **Linux virtual machine** in a new igloo for kernel modules, or for Docker without limits. It takes longer to start than a container.
+  requires: "'vm_linux' in workspace.kinds"
+- version: 0.1.0
+  id: graphics-cards
+  title: Graphics cards for your igloos
+  body: Pick a GPU when you make an igloo. If none is free, the igloo waits its turn.
+  requires: "gpu.mode != 'none'"
+- version: 0.1.0
+  id: sharing
+  title: Let a colleague read your files
+  body: Choose **Share** on your igloo's page to show its work folder to someone for a few days. They can change nothing in it.
+  requires: "sharing.share_view"
+- version: 0.1.0
   id: team-templates
   title: Share the igloo you set up with your team
   body: Stop or save an igloo and choose **Save as team template** under **More**. Iglu removes what is personal, and an owner of your group checks it.

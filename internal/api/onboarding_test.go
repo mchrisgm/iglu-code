@@ -88,6 +88,13 @@ func TestOnboardingFollowsThePersonsOwnActions(t *testing.T) {
 			t.Errorf("the hosting note links its tutorial: %+v", n)
 		}
 	}
+	// One notice says so, however often the page asks (spec §22).
+	decode[Onboarding](t, send(s, http.MethodGet, "/api/me/onboarding", "", dave))
+	var told int
+	var body string
+	if err := pool.QueryRow(ctx, `SELECT count(*), max(body) FROM notifications WHERE kind = 'iglu.whats_new'`).Scan(&told, &body); err != nil || told != 1 || !strings.Contains(body, got.WhatsNew[0].Title) {
+		t.Errorf("%d notices of what is new: %q (%v)", told, body, err)
+	}
 	got = decode[Onboarding](t, send(s, http.MethodPut, "/api/me/onboarding", `{"whats_new_seen":true,"checklist_dismissed":true}`, dave))
 	if len(got.WhatsNew) != 0 || !got.ChecklistDismissed {
 		t.Errorf("after seen and dismissed = %+v", got)

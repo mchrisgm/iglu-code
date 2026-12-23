@@ -163,6 +163,8 @@ UPDATE igloos SET agent_token_hash = @token_hash, agent_control_sealed = @contro
 WHERE id = @id AND status IN ('starting', 'restoring') AND agent_rolled_back;
 
 -- name: AgentRolledBack :exec
+-- An update of its agent that has not been heard of yet goes with the disk.
+WITH unheard AS (DELETE FROM agent_rollout_igloos d WHERE d.igloo_id = @id AND d.ok IS NULL)
 UPDATE igloos SET agent_rolled_back = true WHERE id = @id;
 
 -- name: ClaimEnrolledIgloo :one

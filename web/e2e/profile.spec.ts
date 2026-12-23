@@ -170,3 +170,16 @@ test('the permissions section says when it could not load', async ({ page }) => 
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.locator('[data-tour="profile-permissions"] summary').first()).toBeVisible()
 })
+
+test('a page asks for few files, since each counts towards what one address may request', async ({ page }) => {
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  for (const [path, heading] of [['/profile', 'Profile'], ['/admin/live', 'Live']]) {
+    const files: string[] = []
+    const count = (r: { url: () => string }) => r.url().includes('/assets/') && files.push(r.url())
+    page.on('request', count)
+    await page.goto(path)
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible()
+    page.off('request', count)
+    expect(files.length, files.join('\n')).toBeLessThanOrEqual(16)
+  }
+})

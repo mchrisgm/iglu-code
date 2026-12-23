@@ -1819,7 +1819,8 @@ export interface paths {
         /**
          * Accept an igloo.
          * @description For the recipient of an open offer. Iglu checks everything again (409
-         *     with the codes of `TransferCheck`), ends the igloo's jobs, saves and
+         *     with the codes of `TransferCheck`, and `transfer_off` when the owner who
+         *     offered it may no longer transfer igloos), ends the igloo's jobs, saves and
          *     stops it, and then gives it to the caller: with their billing group,
          *     its settings cut back to what they may have, and without its secrets,
          *     data sources, jobs, shares and sites (spec §25.2). The previous owner
@@ -12204,7 +12205,8 @@ export interface paths {
         /**
          * Delete a job and its run history.
          * @description Only the igloo's owner. Logs and output files stay in the igloo. 409
-         *     `running` while a run is going. Audited as `job.delete`.
+         *     `running` while a run is going, and `legal_hold` while the owner has an
+         *     igloo on legal hold. Audited as `job.delete`.
          */
         delete: operations["deleteJob"];
         options?: never;
@@ -19511,7 +19513,7 @@ export interface components {
             command_audit: string;
             /** @description `off` or `on`. */
             session_recording: string;
-            /** @description How many times an admin opened this igloo's workspace logs. */
+            /** @description How many times the person was told of an admin opening this igloo's workspace logs. */
             log_reads: number;
         };
         PersonalDataExport: {
@@ -19537,7 +19539,7 @@ export interface components {
         /** @description Something that stops an erasure until someone deals with it. */
         ErasureBlocker: {
             /** @enum {string} */
-            code: "legal_hold" | "investigation" | "open_alert" | "igloo_export" | "template_publish" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
+            code: "legal_hold" | "held_record" | "investigation" | "open_alert" | "igloo_export" | "template_publish" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
             /** @description The igloo, group or project it concerns. */
             name?: string;
             message: string;

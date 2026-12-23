@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -67,15 +68,15 @@ func (r *Reconciler) readMounts(ctx context.Context, targets []store.ReconcileTa
 
 // driveStates says, for each source the container binds, whether it is
 // bound and whether a host mount behind it has stopped answering, and notes
-// those mounts as in use. A Windows igloo connects its drives itself, so its
+// those mounts as in use. A virtual machine connects its drives itself, so its
 // agent says what is wrong with them: nil when it did not answer.
-func (r *Reconciler) driveStates(t store.ReconcileTargetsRow, have map[string]string, desktop *agentapi.DesktopState) map[string]datasources.DriveState {
+func (r *Reconciler) driveStates(t store.ReconcileTargetsRow, have, problems map[string]string) map[string]datasources.DriveState {
 	states := map[string]datasources.DriveState{}
-	if t.WorkspaceKind == KindWindowsVM {
-		if desktop == nil {
+	if IsVM(t.WorkspaceKind) {
+		if problems == nil {
 			return nil
 		}
-		for slug, problem := range desktop.Drives {
+		for slug, problem := range problems {
 			states[slug] = datasources.DriveState{Problem: lastRunes(problem, 300)}
 		}
 		return states
@@ -110,6 +111,17 @@ func (r *Reconciler) driveStates(t store.ReconcileTargetsRow, have map[string]st
 		}
 	}
 	return states
+}
+
+// driveProblems is what an agent that answered says is wrong with the drives it
+// connects itself, never nil.
+func driveProblems(st agentapi.Status) map[string]string {
+	out := map[string]string{}
+	maps.Copy(out, st.Drives)
+	if st.Desktop != nil {
+		maps.Copy(out, st.Desktop.Drives)
+	}
+	return out
 }
 
 // driveUpkeep alerts a drive's owners once it has not answered for

@@ -74,9 +74,9 @@ export function NewIglooData({ making, fixable, picks, onPicks, onFix, onAsked, 
                 const a = now.get(s.slug)
                 const mode = picks[s.slug]
                 const tutorials = loaded.data.tutorials ?? []
-                const option = mode && optionFor(s, mode, (o) => unmetBy(o, making).length === 0 && lockedBy(o.conditions, tutorials).length === 0)
+                const option = mode && optionFor(s, mode, (o) => unmetBy(o, s.type, making).length === 0 && lockedBy(o.conditions, tutorials).length === 0)
                 const auth = option?.auth_mode ?? s.grant?.auth_mode
-                const unmet = mode && auth ? unmetBy({ conditions: option?.conditions ?? [], auth_mode: auth, subpaths: (option ?? s.grant)?.subpaths ?? [] }, making) : []
+                const unmet = mode && auth ? unmetBy({ conditions: option?.conditions ?? [], auth_mode: auth, subpaths: (option ?? s.grant)?.subpaths ?? [] }, s.type, making) : []
                 const strength = mode && auth ? modeStrength(s.type, auth, mode, making.kind) : null
                 return (
                   <li key={s.slug} className="data-list__item">

@@ -44,6 +44,10 @@ UPDATE template_publish_groups t SET decision = @decision, decided_by = @decided
 FROM template_publishes p
 WHERE p.id = t.publish_id AND p.status = 'waiting' AND t.publish_id = @publish_id AND t.group_id = ANY(@group_ids::uuid[]) AND t.decision = '';
 
+-- name: OpenPublishesOf :many
+-- What is being made, or waits for an answer, from an igloo.
+SELECT * FROM template_publishes WHERE igloo_id = @igloo_id AND ended_at IS NULL FOR UPDATE;
+
 -- name: LockPublish :one
 SELECT * FROM template_publishes WHERE id = @id FOR UPDATE;
 

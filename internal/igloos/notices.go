@@ -3,6 +3,7 @@ package igloos
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -18,6 +19,15 @@ func (s *Service) ready(ctx context.Context, id pgtype.UUID, restored bool) {
 			return notify.Notice{Kind: notify.IglooReady, Severity: "info", Title: name + " is back", Body: "Your igloo is restored from its archive and running. Open it from its card."}
 		}
 		return notify.Notice{Kind: notify.IglooReady, Severity: "info", Title: name + " is ready", Body: "Your new igloo has finished building. Open it from its card."}
+	})
+}
+
+// restored tells the owner their igloo was put back from a backup, on request
+// or because its node failed, and what that lost (spec §22).
+func (s *Service) restored(ctx context.Context, id pgtype.UUID, taken time.Time) {
+	s.tell(ctx, id, func(name string) notify.Notice {
+		return notify.Notice{Kind: notify.IglooRestored, Severity: "info", Title: name + " was restored from a backup",
+			Body: "It is back as it was on " + taken.UTC().Format(noticeTime) + ". What changed in it after that is gone, apart from what you pushed."}
 	})
 }
 

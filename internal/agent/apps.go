@@ -104,7 +104,9 @@ func appFiles(req agentapi.AppsRequest) []appFile {
 		{app: "jupyterlab", path: "etc/iglu/jupyter/iglu_jupyter.py", content: jupyterHook},
 		{app: "jupyterlab", path: "etc/jupyter/labconfig/page_config.json", content: append(pageConfig, '\n')},
 		{app: "jupyterlab", path: "etc/systemd/system/iglu-jupyterlab.service", content: unit("JupyterLab for the dev user",
-			"/usr/local/bin/jupyter lab --config=/etc/iglu/jupyter/jupyter_server_config.json", "Environment=PYTHONPATH=/etc/iglu/jupyter")},
+			"/usr/local/bin/jupyter lab --config=/etc/iglu/jupyter/jupyter_server_config.json", "Environment=PYTHONPATH=/etc/iglu/jupyter",
+			// Told to stop while it saves a shared notebook, it finishes the save and can then wait for ever for a thread of its own.
+			"TimeoutStopSec=15")},
 		{app: "rstudio", path: "etc/rstudio/rserver.conf", content: []byte(fmt.Sprintf("# Written by iglu-agent (spec §12.15).\nwww-port=%d\nwww-address=0.0.0.0\nauth-none=1\nserver-user=dev\n"+
 			// shortcut: R through the runtime wrapper (D-430) is untested with rsession; check it on the first real data-plus build.
 			"rsession-which-r=/opt/iglu/runtimes/.wrappers/R\nrsession-path=/etc/rstudio/iglu-rsession.sh\n", agentapi.AppPorts["rstudio"]))},

@@ -832,7 +832,7 @@ const iglooHadAdmin = `-- name: IglooHadAdmin :one
 SELECT had_admin FROM igloos WHERE id = $1
 `
 
-// Whether the user of a Windows igloo was an administrator of it before.
+// Whether the user of a virtual machine was an administrator of it before.
 func (q *Queries) IglooHadAdmin(ctx context.Context, id pgtype.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, iglooHadAdmin, id)
 	var had_admin bool

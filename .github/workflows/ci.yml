@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   # The gate, `make lint test audit`, in parts that run side by side. One after
-  # the other they no longer fit in 25 minutes.
+  # the other they no longer fit in one job.
   part:
     strategy:
       fail-fast: false # one push shows every failure
@@ -22,7 +22,7 @@ jobs:
         targets: [lint audit, test-go, test-web]
     name: make ${{ matrix.targets }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40 # the longest took 24
     steps:
       # Actions are pinned by commit; the comment names the release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

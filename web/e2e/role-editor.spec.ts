@@ -97,7 +97,13 @@ test('leaving with unsaved changes asks first', async ({ page }) => {
   await leave.getByRole('button', { name: 'Stay here' }).click()
   await expect(leave).toHaveCount(0)
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('half_done')
+  // Back again at once: the dialog that just closed does not close this one.
   await page.goBack()
+  await expect(leave).toBeVisible()
+  await leave.getByRole('button', { name: 'Stay here' }).evaluate((stay: HTMLElement) => {
+    stay.click()
+    history.back()
+  })
   await leave.getByRole('button', { name: 'Leave' }).click()
   await expect(page.getByRole('heading', { name: 'Roles & admins', level: 1 })).toBeVisible()
   // Nothing typed, nothing asked.

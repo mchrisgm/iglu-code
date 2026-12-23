@@ -43,6 +43,9 @@ table inet iglu_gateway {
 		ct state established,related accept
 		iifname "vmbr1" ip saddr 10.77.0.0/22 ip daddr @iglu_infra accept
 		iifname "vmbr1" ip saddr 10.77.0.0/22 ip daddr @iglu_services accept
+		# Iglu opens connections to its agents, the workspace apps, SSH,
+		# desktops and hosted sites. Each igloo's own firewall holds the ports.
+		oifname "vmbr1" ip saddr @iglu_infra ip daddr 10.77.0.0/22 meta l4proto tcp accept
 		# Everything else from or to the igloos' bridge is dropped,
 		# including traffic between igloos when the bridge is routed.
 		iifname "vmbr1" counter drop

@@ -34,6 +34,22 @@ export default defineConfig({
   // The server binary embeds the build from here (internal/webui).
   // `npm run dev` serves the pages; the API comes from a server started with `make demo`.
   server: { proxy: { '/api': 'http://localhost:8787', '/auth': 'http://localhost:8787' } },
-  build: { outDir: '../internal/webui/dist', emptyOutDir: true },
+  build: {
+    outDir: '../internal/webui/dist',
+    emptyOutDir: true,
+    // Small modules that several pages share travel in one file. Each on its own
+    // made some pages ask for 30 files, and every file counts towards the
+    // 300 requests a minute that one address may make (spec §31).
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'app', tags: ['$initial'], priority: 1 },
+            { name: 'shared', minShareCount: 2, maxModuleSize: 8_000 },
+          ],
+        },
+      },
+    },
+  },
   test: { include: ['src/**/*.test.{ts,tsx}'] },
 })

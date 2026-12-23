@@ -121,9 +121,9 @@ func (b *Broker) issue(ctx context.Context, r Requester, slug, purpose string) (
 		_, reason := StatusOf(no)
 		return Issue{}, &Problem{Code: "refused", Message: reason}
 	}
-	// The node signs in to a drive, or the agent of a Windows igloo: nobody
+	// The node signs in to a drive, or the agent of a virtual machine: nobody
 	// else needs the password of what may be a shared account.
-	if IsDrive(src.Type) && (ch.Igloo.Kind != entitlements.KindWindowsVM || purpose != agentapi.DriveMountPurpose) {
+	if IsDrive(src.Type) && (!entitlements.IsVM(ch.Igloo.Kind) || purpose != agentapi.DriveMountPurpose) {
 		return Issue{}, errDrive
 	}
 	var ig, sid, owner pgtype.UUID

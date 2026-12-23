@@ -80,6 +80,14 @@ func TestAnErasureListsEveryBlocker(t *testing.T) {
 	row(t, pool, `INSERT INTO template_publishes (requested_by, igloo_name, template_id, next_version, name, keep_work, based_on_template_id, based_on_version, mode, status, ended_at, template_vmid) VALUES
 		($1, 'held', 'team-a', false, 'asked', false, 'base', '1', 'owner_approval', 'waiting', NULL, 900), ($1, 'held', 'team-b', false, 'failed', false, 'base', '1', 'auto', 'failed', now(), 901),
 		($1, 'held', 'team-c', false, 'done', false, 'base', '1', 'auto', 'published', now(), 902), ($1, 'held', 'team-d', false, 'gone', false, 'base', '1', 'auto', 'denied', now(), NULL) RETURNING id::text`, ana)
+	// She helped Ben with a desktop that was recorded, and handed him an igloo:
+	// what was recorded there goes with her, and Ben's igloos are on hold.
+	ben := row(t, pool, `INSERT INTO users (display_name) VALUES ('Ben') RETURNING id::text`)
+	bens := row(t, pool, `INSERT INTO igloos (owner_id, name, status, legal_hold) VALUES ($1, 'desk', 'stopped', true) RETURNING id::text`, ben)
+	row(t, pool, `INSERT INTO desktop_sessions (id, igloo_id, igloo_name, owner_id, user_id, started_at, file) VALUES
+		(gen_random_uuid(), $1, 'desk', $2, $3, now(), '/r/1'), (gen_random_uuid(), $1, 'desk', $2, $3, now(), '/r/2') RETURNING id::text`, bens, ben, ana)
+	row(t, pool, `INSERT INTO command_events (id, igloo_id, igloo_name, user_id, at, received_at, tty, cwd, exit_code, command) VALUES
+		(gen_random_uuid(), $1, 'as it was', $2, now(), now(), '', '/', 0, 'ls') RETURNING id::text`, bens, ana)
 	got, err := New(pool, log, defaults{}).Blockers(ctx, ana)
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +99,7 @@ func TestAnErasureListsEveryBlocker(t *testing.T) {
 		}
 		codes = append(codes, b.Code+":"+b.Name)
 	}
-	if strings.Join(codes, ",") != "group_owner:Quants,igloo_export:never,igloo_export:old,investigation:probe,legal_hold:held,open_alert:Odd hours,project_owner:Alpha,template_publish:asked,template_publish:failed" {
+	if strings.Join(codes, ",") != "group_owner:Quants,held_record:as it was,held_record:desk,igloo_export:never,igloo_export:old,investigation:probe,legal_hold:held,open_alert:Odd hours,project_owner:Alpha,template_publish:asked,template_publish:failed" {
 		t.Errorf("blockers = %v", codes)
 	}
 }
