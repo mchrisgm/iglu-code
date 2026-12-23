@@ -30,9 +30,11 @@ func (s *Service) tell(ctx context.Context) error {
 		if err == nil {
 			err = q.MarkAlertTold(ctx, store.MarkAlertToldParams{ID: a.ID, At: at(s.Now().UTC())})
 		}
-		if err == nil { // once for each alert, whichever server raised it
+		// Once for each alert, whichever server raised it. The log names nobody:
+		// whom it is about may read it (D-638).
+		if err == nil {
 			metrics.Alerts.WithLabelValues(a.RuleID, a.Severity).Inc()
-			slog.WarnContext(ctx, "an anomaly rule raised an alert", "event", "alerts.raised", "alert", a.ID.String(), "rule", a.RuleID, "severity", a.Severity, "user_id", a.UserID.String(), "igloo_id", a.IglooID.String())
+			slog.WarnContext(ctx, "an anomaly rule raised an alert", "event", "alerts.raised", "alert", a.ID.String(), "rule", a.RuleID, "severity", a.Severity)
 		}
 		if err != nil {
 			problems = append(problems, fmt.Errorf("alerts: tell of %s: %w", a.ID, err))

@@ -160,20 +160,22 @@ func (q *Queries) LiveCLISignIns(ctx context.Context, arg LiveCLISignInsParams) 
 	return items, nil
 }
 
-const markIgloosActive = `-- name: MarkIgloosActive :exec
-UPDATE igloos SET last_active_at = $1::timestamptz WHERE id = ANY($2::uuid[]) AND last_active_at < $3::timestamptz
+const markIgloosUsed = `-- name: MarkIgloosUsed :exec
+WITH u AS (UPDATE igloos i SET last_active_at = $1::timestamptz WHERE i.id = ANY($2::uuid[]) AND i.last_active_at < $3::timestamptz RETURNING i.owner_id)
+INSERT INTO active_hours (user_id, hour) SELECT DISTINCT u.owner_id, date_trunc('hour', $1::timestamptz) FROM u
+WHERE EXISTS (SELECT 1 FROM anomaly_rules WHERE signal = 'out_of_hours' AND enabled) ON CONFLICT DO NOTHING
 `
 
-type MarkIgloosActiveParams struct {
+type MarkIgloosUsedParams struct {
 	Now    pgtype.Timestamptz
 	Ids    []pgtype.UUID
 	Before pgtype.Timestamptz
 }
 
 // Bytes through a tunnel are someone at work (spec §24.7). At most one write
-// a minute for each igloo.
-func (q *Queries) MarkIgloosActive(ctx context.Context, arg MarkIgloosActiveParams) error {
-	_, err := q.db.Exec(ctx, markIgloosActive, arg.Now, arg.Ids, arg.Before)
+// a minute for each igloo. As MarkIglooUsed, it keeps the hour for a rule.
+func (q *Queries) MarkIgloosUsed(ctx context.Context, arg MarkIgloosUsedParams) error {
+	_, err := q.db.Exec(ctx, markIgloosUsed, arg.Now, arg.Ids, arg.Before)
 	return err
 }
 

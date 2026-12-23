@@ -19,12 +19,13 @@ DELETE FROM anomaly_rules WHERE id = @id AND NOT builtin;
 
 -- name: FalseAlarmsByGroup :many
 -- Groups with at least @least false alarms of a rule about their own members,
--- or about the group itself, and all its alerts of the rule. Everyone is no
--- group to exempt.
+-- or about the group itself, and all its alerts of the rule, of those the
+-- viewer may see. Everyone is no group to exempt.
 WITH a AS (
     SELECT t.rule_id, t.user_id, nullif(t.subject_json->>'group_id', '')::uuid AS group_id,
         count(*) FILTER (WHERE t.status = 'false_positive') AS false_alarms, count(*) AS alerts
     FROM alerts t WHERE t.first_at > @since AND t.rule_id IN (SELECT x.rule_id FROM alerts x WHERE x.status = 'false_positive' AND x.first_at > @since)
+        AND alert_shown(t.user_id, t.igloo_id, t.subject_json, @viewer::uuid, @everywhere::bool, @cost_centres::text[], @groups::uuid[], @barred::uuid[], @opened::uuid[])
     GROUP BY 1, 2, 3
 ), g AS (
     SELECT a.rule_id, m.id AS group_id, a.false_alarms, a.alerts FROM a CROSS JOIN LATERAL member_groups_of(a.user_id) AS m(id) WHERE a.user_id IS NOT NULL
@@ -94,13 +95,13 @@ GROUP BY 1, 2 HAVING sum(d.count) > @threshold::float8;
 WITH p AS (
     SELECT @now::timestamptz AS now, @since::timestamptz AS since, @threshold::float8 AS threshold, @factor::float8 AS factor, @hours::float8 AS hours, @floor::float8 AS floor
 ), w AS (
-    SELECT d.user_id, d.source_id, d.igloo_id, d.hour, (d.bytes_up + d.bytes_down)::float8 / 1073741824
+    SELECT d.user_id, d.source_id, d.igloo_id, d.updated_at, (d.bytes_up + d.bytes_down)::float8 / 1073741824
                * greatest(0, extract(epoch FROM least(d.hour + interval '1 hour', p.now) - greatest(d.hour, p.since)))
                / greatest(1, extract(epoch FROM least(d.hour + interval '1 hour', p.now) - d.hour)) AS gb
     FROM p CROSS JOIN data_usage d JOIN data_sources s ON s.id = d.source_id
     WHERE d.hour > p.since - interval '1 hour' AND s.classification = ANY(@classifications::text[])
 ), t AS (
-    SELECT w.user_id, w.source_id, (array_agg(w.igloo_id ORDER BY w.gb DESC))[1] AS igloo_id, sum(w.gb) AS gb, max(w.hour) AS last FROM w GROUP BY 1, 2
+    SELECT w.user_id, w.source_id, (array_agg(w.igloo_id ORDER BY w.gb DESC))[1] AS igloo_id, sum(w.gb) AS gb, max(w.updated_at) AS last FROM w GROUP BY 1, 2
 )
 SELECT t.user_id, t.source_id, s.name AS source_name, t.igloo_id::uuid AS igloo_id, t.gb::float8 AS value, t.last::timestamptz AS last, coalesce(b.p95, 0)::float8 AS baseline
 FROM p CROSS JOIN t JOIN data_sources s ON s.id = t.source_id
@@ -121,11 +122,11 @@ WITH p AS (
     SELECT @now::timestamptz AS now, @since::timestamptz AS since, @threshold::float8 AS threshold, @hours::float8 AS hours, @floor::float8 AS floor,
            @error_percent::float8 AS error_percent, @min_requests::float8 AS min_requests
 ), w AS (
-    SELECT h.site_id, h.hour, h.requests, h.errors, greatest(0, extract(epoch FROM least(h.hour + interval '1 hour', p.now) - greatest(h.hour, p.since)))
+    SELECT h.site_id, h.updated_at, h.requests, h.errors, greatest(0, extract(epoch FROM least(h.hour + interval '1 hour', p.now) - greatest(h.hour, p.since)))
                / greatest(1, extract(epoch FROM least(h.hour + interval '1 hour', p.now) - h.hour)) AS part
     FROM p CROSS JOIN site_request_hours h WHERE h.hour > p.since - interval '1 hour'
 ), t AS (
-    SELECT w.site_id, sum(w.requests * w.part) AS requests, sum(w.errors * w.part) AS errors, max(w.hour) AS last FROM w GROUP BY 1
+    SELECT w.site_id, sum(w.requests * w.part) AS requests, sum(w.errors * w.part) AS errors, max(w.updated_at) AS last FROM w GROUP BY 1
 )
 SELECT s.id AS site_id, s.name AS site_name, s.igloo_id, s.owner_id AS user_id, t.requests::float8 AS value, t.errors::float8 AS errors, t.last::timestamptz AS last, coalesce(b.p95, 0)::float8 AS baseline
 FROM p CROSS JOIN t JOIN sites s ON s.id = t.site_id LEFT JOIN baselines b ON b.signal = 'site_traffic' AND b.subject = s.id::text
@@ -192,25 +193,21 @@ WHERE r.ended_at IS NULL AND date_part('epoch', p.now - r.started_at) > 3600 * p
 -- name: NightWork :many
 -- People active in the hours of the rule, in the zone the firm reads times
 -- in, who in the days before were never active in them. Someone with too few
--- days to know by is left out.
+-- days to know by is left out. An hour is in the rule's when it is less far
+-- from their start than their end is, going round midnight.
 WITH p AS (
     SELECT @zone::text AS zone, @from_hour::int AS from_hour, @to_hour::int AS to_hour, @since::timestamptz AS since, @min_days::int AS min_days, @threshold::float8 AS threshold
-), a AS (
-    SELECT h.user_id, h.hour, (h.hour AT TIME ZONE p.zone)::date AS day, date_part('hour', h.hour AT TIME ZONE p.zone) AS o FROM p CROSS JOIN active_hours h
 ), n AS (
-    SELECT a.user_id, a.hour, a.day, CASE WHEN p.from_hour < p.to_hour THEN a.o >= p.from_hour AND a.o < p.to_hour ELSE a.o >= p.from_hour OR a.o < p.to_hour END AS night FROM p CROSS JOIN a
+    SELECT h.user_id, min(h.hour) AS first, max(h.hour) AS last, count(*)::float8 AS value
+    FROM p CROSS JOIN active_hours h
+    WHERE h.hour > p.since - interval '1 hour' AND (date_part('hour', h.hour AT TIME ZONE p.zone)::int - p.from_hour + 24) % 24 < (p.to_hour - p.from_hour + 24) % 24
+    GROUP BY h.user_id, p.threshold HAVING count(*) > p.threshold
 )
-SELECT n.user_id, max(n.hour)::timestamptz AS last, count(*)::float8 AS value
-FROM p CROSS JOIN n
-WHERE n.night AND n.hour > p.since - interval '1 hour'
-  AND (SELECT count(DISTINCT b.day) FROM n b WHERE b.user_id = n.user_id AND b.hour < n.hour - interval '12 hours') >= p.min_days
-  AND NOT EXISTS (SELECT 1 FROM n b WHERE b.user_id = n.user_id AND b.night AND b.hour < n.hour - interval '12 hours')
-GROUP BY n.user_id, p.threshold HAVING count(*) > p.threshold;
-
--- name: RecordActiveHours :exec
-INSERT INTO active_hours (user_id, hour)
-SELECT DISTINCT i.owner_id, date_trunc('hour', i.last_active_at) FROM igloos i WHERE i.last_active_at > @since AND i.status = 'running'
-ON CONFLICT DO NOTHING;
+SELECT n.user_id, n.last::timestamptz AS last, n.value::float8 AS value
+FROM p CROSS JOIN n CROSS JOIN LATERAL (
+    SELECT count(DISTINCT (h.hour AT TIME ZONE p.zone)::date) AS days, count(*) FILTER (WHERE (date_part('hour', h.hour AT TIME ZONE p.zone)::int - p.from_hour + 24) % 24 < (p.to_hour - p.from_hour + 24) % 24) AS nights
+    FROM active_hours h WHERE h.user_id = n.user_id AND h.hour < n.first - interval '12 hours') b
+WHERE b.days >= p.min_days AND b.nights = 0;
 
 -- name: RecordSignIn :exec
 INSERT INTO sign_in_events (at, user_id, provider, outcome, network, country) VALUES (@at, @user_id, @provider, @outcome, @network, @country);
@@ -284,8 +281,9 @@ SELECT e.at::timestamptz AS at, e.n::bigint AS n, e.what::text AS what, e.outcom
 SELECT * FROM alerts WHERE rule_id = @rule_id AND subject_key = @subject_key ORDER BY first_at DESC LIMIT 1 FOR UPDATE;
 
 -- name: InsertAlert :one
+-- Someone erased since is nobody, as after an erasure.
 INSERT INTO alerts (rule_id, rule_name, severity, user_id, igloo_id, subject_key, subject_json, evidence_json, evidence_at, status_at, first_at, last_at, actions_json, webhook_due_at)
-VALUES (@rule_id, @rule_name, @severity, @user_id, @igloo_id, @subject_key, @subject_json, @evidence_json, @evidence_at, @at, @at, @at, @actions_json, @webhook_due_at)
+VALUES (@rule_id, @rule_name, @severity, (SELECT u.id FROM users u WHERE u.id = @user_id), @igloo_id, @subject_key, @subject_json, @evidence_json, @evidence_at, @at, @at, @at, @actions_json, @webhook_due_at)
 RETURNING *;
 
 -- name: MergeAlert :exec
@@ -295,22 +293,27 @@ UPDATE alerts SET count = count + 1, last_at = @at, evidence_at = @evidence_at, 
 SELECT id, rule_id, subject_key, actions_json FROM alerts WHERE actions_json @> '[{"status": "waiting"}]';
 
 -- name: SetAlertAction :exec
--- Moves one action on, leaving the others as they are now.
+-- Moves one action on from any of some statuses, leaving the others as they
+-- are now.
 UPDATE alerts SET actions_json = (
-    SELECT coalesce(jsonb_agg(CASE WHEN x.a->>'action' = @action::text AND x.a->>'status' = @was::text THEN @becomes::jsonb ELSE x.a END ORDER BY x.n), '[]')
+    SELECT coalesce(jsonb_agg(CASE WHEN x.a->>'action' = @action::text AND x.a->>'status' = ANY(@was::text[]) THEN @becomes::jsonb ELSE x.a END ORDER BY x.n), '[]')
     FROM jsonb_array_elements(actions_json) WITH ORDINALITY AS x(a, n))
 WHERE id = @id;
 
+-- name: ActionPending :one
+SELECT EXISTS (SELECT 1 FROM alerts a, jsonb_array_elements(a.actions_json) AS x WHERE a.id = @id AND x->>'action' = @action::text AND x->>'status' = 'pending');
+
 -- name: EndActing :exec
-UPDATE alerts SET acting_until = NULL WHERE id = @id;
+-- What is left to do is not tried before @until.
+UPDATE alerts SET acting_until = sqlc.narg('until') WHERE id = @id;
 
 -- name: IglooNameByID :one
 SELECT name FROM igloos WHERE id = @id;
 
--- name: ClaimAlertsToAct :many
--- Alerts with something to do, each for one server at a time.
-UPDATE alerts SET acting_until = @until WHERE id IN (
-    SELECT a.id FROM alerts a WHERE a.actions_json @> '[{"status": "pending"}]' AND (a.acting_until IS NULL OR a.acting_until < @now) ORDER BY a.first_at LIMIT 20 FOR UPDATE SKIP LOCKED)
+-- name: ClaimAlertToAct :one
+-- The next alert with something to do, for one server at a time.
+UPDATE alerts SET acting_until = @until WHERE id = (
+    SELECT a.id FROM alerts a WHERE a.actions_json @> '[{"status": "pending"}]' AND (a.acting_until IS NULL OR a.acting_until < @now) ORDER BY a.first_at LIMIT 1 FOR UPDATE SKIP LOCKED)
 RETURNING *;
 
 -- name: AlertsToTell :many

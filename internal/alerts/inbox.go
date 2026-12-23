@@ -210,13 +210,13 @@ func (s *Service) SetStatus(ctx context.Context, v Viewer, id, status, note stri
 		now := s.Now().UTC()
 		p := store.SetAlertStatusParams{ID: a.ID, Status: status, At: at(now), By: uuid(v.ID), Note: note, ActionsJson: a.ActionsJson}
 		if status != "acknowledged" {
-			// What still waits is off: a person has decided.
+			// What Iglu has not done yet is off: a person has decided.
 			var actions []Action
 			if err := json.Unmarshal(a.ActionsJson, &actions); err != nil {
 				return err
 			}
 			for i, x := range actions {
-				if x.Status == "waiting" {
+				if x.Status == "waiting" || x.Status == "pending" {
 					actions[i] = Action{Action: x.Action, Status: "cancelled", At: &now, Note: "Someone closed the alert first."}
 				}
 			}

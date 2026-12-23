@@ -12,7 +12,7 @@ import (
 )
 
 // TestTheWebhookGetsEachAlertSigned: an alert reaches the webhook once, signed
-// and without the person's name; one it did not take is tried again, later each
+// and without a name; one it did not take is tried again, later each
 // time, and never sent on to where it redirects.
 func TestTheWebhookGetsEachAlertSigned(t *testing.T) {
 	f := newFixture(t)
@@ -34,7 +34,10 @@ func TestTheWebhookGetsEachAlertSigned(t *testing.T) {
 	f.svc.BaseURL = "https://iglu.firm.example"
 	f.settings["alerts.webhook_url"] = strconv.Quote(hook.URL + "/hook?token=s3cret")
 	f.busy(t, 30, 3.9)
-	if err := f.svc.Pass(t.Context()); err == nil || !strings.Contains(err.Error(), "IGLU_ALERT_WEBHOOK_SECRET") || len(got) != 0 {
+	if err := f.svc.Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Send(t.Context()); err == nil || !strings.Contains(err.Error(), "IGLU_ALERT_WEBHOOK_SECRET") || len(got) != 0 {
 		t.Fatalf("without a secret: %v, %d sent", err, len(got))
 	}
 	f.svc.WebhookSecret = "a webhook secret"
@@ -67,8 +70,8 @@ func TestTheWebhookGetsEachAlertSigned(t *testing.T) {
 	if err := json.Unmarshal(bodies[2], &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Type != "alert.raised" || m.RuleID != "crypto-mining" || m.Severity != "high" || m.UserID != f.owner || m.IglooID != f.igloo || m.Igloo != "risk" ||
-		m.URL != "https://iglu.firm.example/admin/alerts/"+m.ID || !strings.HasPrefix(m.Text, "High alert: Possible crypto mining. Igloo risk. ") || strings.Contains(string(bodies[2]), "Alice") {
+	if m.Type != "alert.raised" || m.RuleID != "crypto-mining" || m.Severity != "high" || m.UserID != f.owner || m.IglooID != f.igloo ||
+		m.URL != "https://iglu.firm.example/admin/alerts/"+m.ID || m.Text != "High alert: Possible crypto mining. "+m.URL || strings.Contains(string(bodies[2]), "Alice") || strings.Contains(string(bodies[2]), `"risk"`) {
 		t.Errorf("message %s", bodies[2])
 	}
 }

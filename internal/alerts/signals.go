@@ -42,7 +42,9 @@ const (
 
 // finding is one thing over a rule's threshold.
 type finding struct {
-	// key names the subject within the rule: what a cooldown compares.
+	// key names the subject within the rule: what a cooldown compares. It has
+	// the igloo wherever there is one, so that what is done to one igloo does
+	// not count for the person's next.
 	key string
 	// Each is empty when the finding is not about one.
 	user, igloo, group string
@@ -202,7 +204,7 @@ func egressBytes(ctx context.Context, r *reading) ([]finding, error) {
 	rows, err := r.q.EgressByPerson(ctx, store.EgressByPersonParams{Threshold: r.rule.Threshold, Factor: r.rule.Condition.BaselineFactor, Hours: r.hours(), Floor: floorGB, Since: at(r.since())})
 	out := make([]finding, len(rows))
 	for i, x := range rows {
-		out[i] = finding{key: "user:" + x.UserID.String(), user: x.UserID.String(), igloo: x.IglooID.String(), value: x.Value, baseline: x.Baseline, last: x.Last.Time,
+		out[i] = finding{key: "user:" + x.UserID.String() + "/igloo:" + x.IglooID.String(), user: x.UserID.String(), igloo: x.IglooID.String(), value: x.Value, baseline: x.Baseline, last: x.Last.Time,
 			summary: r.moved(x.Value, x.Baseline, "the outside") + " Most of it went through this igloo."}
 	}
 	return out, err
@@ -255,7 +257,7 @@ func dataBytes(ctx context.Context, r *reading) ([]finding, error) {
 	rows, err := r.q.DataByPerson(ctx, store.DataByPersonParams{Now: at(r.now), Since: at(r.since()), Threshold: r.rule.Threshold, Factor: c.BaselineFactor, Hours: r.hours(), Floor: floorGB, Classifications: c.Classifications})
 	out := make([]finding, len(rows))
 	for i, x := range rows {
-		out[i] = finding{key: "user:" + x.UserID.String() + "/source:" + x.SourceID.String(), user: x.UserID.String(), igloo: x.IglooID.String(), thing: x.SourceName, thingID: x.SourceID.String(),
+		out[i] = finding{key: "user:" + x.UserID.String() + "/igloo:" + x.IglooID.String() + "/source:" + x.SourceID.String(), user: x.UserID.String(), igloo: x.IglooID.String(), thing: x.SourceName, thingID: x.SourceID.String(),
 			value: x.Value, baseline: x.Baseline, last: x.Last.Time, step: time.Hour,
 			summary: r.moved(x.Value, x.Baseline, "the data source "+x.SourceName)}
 	}
@@ -343,7 +345,7 @@ func downloadRequests(ctx context.Context, r *reading) ([]finding, error) {
 	rows, err := r.q.DownloadPressure(ctx, store.DownloadPressureParams{Since: at(r.since()), Rules: rules, Threshold: r.rule.Threshold})
 	out := make([]finding, len(rows))
 	for i, x := range rows {
-		out[i] = finding{key: "user:" + x.UserID.String(), user: x.UserID.String(), igloo: x.IglooID.String(), value: x.Value, last: x.Last.Time,
+		out[i] = finding{key: "user:" + x.UserID.String() + "/igloo:" + x.IglooID.String(), user: x.UserID.String(), igloo: x.IglooID.String(), value: x.Value, last: x.Last.Time,
 			summary: "Asked for downloads " + times(x.Value) + r.within() + "."}
 		if x.Hits > 0 {
 			out[i].summary = "Asked for downloads " + times(x.Value) + r.within() + ". Files of " + num(float64(x.Hits)) + " of them held something a listed DLP pattern looks for."
@@ -365,17 +367,24 @@ func secretScans(ctx context.Context, r *reading) ([]finding, error) {
 var (
 	spaces = regexp.MustCompile(`\s+`)
 	pipes  = regexp.MustCompile(` ?\| ?`)
-	wordy  = regexp.MustCompile(`^[a-z0-9_]`)
+	starts = regexp.MustCompile(`^[a-z0-9_]`)
+	ends   = regexp.MustCompile(`[ |].*[a-z0-9_]$`)
 )
 
 // keyword is the expression that finds a keyword in a command, whatever the
-// case and the spacing. It must start a word: rsync -e is not nc -e.
+// case and the spacing. It must start a word: rsync -e is not nc -e. One of
+// several parts must end one too: | sha256sum is not | sh. A single word also
+// finds the longer ones it begins, such as xmrigDaemon.
 func keyword(s string) string {
-	s = regexp.QuoteMeta(pipes.ReplaceAllString(spaces.ReplaceAllString(strings.ToLower(strings.TrimSpace(s)), " "), "|"))
-	if wordy.MatchString(s) {
-		return `(^|[^a-z0-9_])` + s
+	s = pipes.ReplaceAllString(spaces.ReplaceAllString(strings.ToLower(strings.TrimSpace(s)), " "), "|")
+	out := regexp.QuoteMeta(s)
+	if starts.MatchString(s) {
+		out = `(^|[^a-z0-9_])` + out
 	}
-	return s
+	if ends.MatchString(s) {
+		out += `($|[^a-z0-9_])`
+	}
+	return out
 }
 
 func commands(ctx context.Context, r *reading) ([]finding, error) {

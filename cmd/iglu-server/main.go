@@ -1391,6 +1391,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	alertSvc := newAlerts(cfg, pool, config, auditLog, notices, access, barrierSvc, pools, controls, iglooRecords)
 	go monitor.Every(ctx, "anomaly-rules", time.Minute, nil, alertSvc.Pass)
 	go monitor.Every(ctx, "anomaly-actions", 15*time.Second, nil, alertSvc.Act)
+	go monitor.Every(ctx, "alert-webhook", 15*time.Second, nil, alertSvc.Send)
 	sshAddress, sshStopped, err := startSSHGateway(ctx, cfg, pool, tunnels, iglooRecords, auditLog, monitor)
 	if err != nil {
 		return err

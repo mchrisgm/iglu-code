@@ -63,7 +63,7 @@ func (f *fixture) at(minutes int) time.Time { return f.now.Add(-time.Duration(mi
 
 func (f *fixture) pass(t *testing.T) {
 	t.Helper()
-	if err := errors.Join(f.svc.Pass(t.Context()), f.svc.Act(t.Context())); err != nil {
+	if err := errors.Join(f.svc.Pass(t.Context()), f.svc.Act(t.Context()), f.svc.Send(t.Context())); err != nil {
 		t.Fatal(err)
 	}
 }

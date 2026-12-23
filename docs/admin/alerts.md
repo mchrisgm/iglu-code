@@ -9,7 +9,8 @@ somewhere new. **Admin → Alerts** lists them with what was measured, and lets 
 Reading alerts and rules needs `alerts.read`; handling them and changing rules needs
 `alerts.manage`. The roles `admin` and `security` have both. Someone whose role covers a group or
 cost centre sees the alerts about its people only. You never see an alert about yourself, and
-none about a person an [information barrier](barriers.md) keeps you from.
+none about a person an [information barrier](barriers.md) keeps you from. The audit log is the
+exception: whoever may read it sees that an alert was raised, about anyone.
 
 ## Dealing with an alert
 
@@ -27,7 +28,11 @@ address ranges. It never shows a typed command. For those, see [Command audit](c
   same group, the rule offers to exempt that group. Nothing changes until you save it.
 
 An alert that fires again within the rule's cooldown is counted on the same alert. After you
-close one, the same thing raises no new alert until the cooldown has passed.
+close one, the same thing raises no new alert until the cooldown has passed. Another igloo of the
+same person is not the same thing: it gets its own alert, and what the rule does is done to it too.
+
+Closing an alert also calls off what the rule still had to do, such as a stop that waits. What is
+under way when you close it is finished.
 
 Alerts also show in the [live console](live-console.md), in search, on the igloo's timeline once
 its owner was told, and in a quarantined igloo's [evidence bundle](operations.md).
@@ -60,7 +65,9 @@ Things to know about them:
   days (7 for sites), worked out once a day. It takes 3 days of use, and 7 for nights. Until
   then only the fixed limits count, and nights not at all.
 - **GPU idle** has nothing to measure until igloos can have GPUs (§12.17).
-- **Suspicious command** sees only igloos with [command audit](command-audit.md) on.
+- **Suspicious command** sees only igloos with [command audit](command-audit.md) on. A keyword
+  must start a word, and one of several parts must also end one: `| sh` does not find
+  `| sha256sum`. A single word finds longer ones too: `xmrig` finds `xmrigDaemon`.
 - **Out-of-hours activity** records the hours people work. The night is in the time zone of the
   setting `system.display_tz`, the same for everyone. Settle it with HR before you turn it on, as
   you would command audit.
@@ -84,7 +91,9 @@ such as memory or how long a job has been running.
 - A rule acts at most once in each cooldown. If that fails, the alert says why, and someone has
   to look: Iglu tries again only when the rule fires after the cooldown.
 - When a rule stops an igloo after a wait, as for an idle GPU, the stop is called off once the
-  igloo is in use again, the rule is turned off or someone closes the alert.
+  igloo is in use again, the rule is turned off or someone closes the alert. If the wait starts
+  again, the owner is told again.
+- An igloo that is saving or starting is stopped once that is over.
 
 Rules go through [change approval](change-approval.md), keep their history and can be rolled back,
 and are part of [configuration bundles](config-export.md) as `anomaly-rules/`.
@@ -124,21 +133,19 @@ Each alert is one `POST` with a JSON body:
   "rule_id": "egress-spike",
   "rule_name": "Egress volume spike",
   "severity": "high",
-  "summary": "Moved 6.4 GB to and from the outside in 1 hour. A busy time for this person is 0.4 GB.",
   "value": 6.4,
   "threshold": 5,
   "unit": "gb",
   "user_id": "6a1f0c52-0000-4000-8000-000000000001",
   "igloo_id": "3e0c1a52-0000-4000-8000-000000000001",
-  "igloo_name": "risk-dashboard",
   "url": "https://iglu.example.com/admin/alerts/0f8c3f0e-7f0e-4a0c-9d57-3f1f7a1c2b11",
-  "text": "High alert: Egress volume spike. Igloo risk-dashboard. Moved 6.4 GB to and from the outside in 1 hour. …"
+  "text": "High alert: Egress volume spike. https://iglu.example.com/admin/alerts/0f8c3f0e-7f0e-4a0c-9d57-3f1f7a1c2b11"
 }
 ```
 
-It holds no person's name, because the other end may be a chat channel. The link shows who it is
-about to those who may see it. `group_id` and `thing` (a site, a data source, a quota) are there
-when the alert is about one. A Teams workflow can post `text`.
+It holds IDs and no names, neither of a person nor of an igloo, a data source or a team, because
+the other end may be a chat channel. The link shows what it is about to those who may see it.
+`group_id` is there when the alert is about a team. A Teams workflow can post `text`.
 
 **Check the signature** before you trust a message. The header is
 `Iglu-Signature: t=<time>,v1=<signature>`, where the signature is the HMAC-SHA256 of the time, a

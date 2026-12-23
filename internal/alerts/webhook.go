@@ -30,8 +30,9 @@ const (
 	webhookWait  = 10 * time.Second
 )
 
-// message is what the webhook sends (spec §17.4). It leaves the person's name
-// out: the receiver may be a chat channel, and Iglu shows it to who may see it.
+// message is what the webhook sends (spec §17.4). It names nothing, neither a
+// person nor an igloo, a source or a team: the receiver may be a chat channel,
+// and a barrier may hide them from those who read it.
 type message struct {
 	Type     string    `json:"type"`
 	ID       string    `json:"id"`
@@ -39,15 +40,12 @@ type message struct {
 	RuleID   string    `json:"rule_id"`
 	RuleName string    `json:"rule_name"`
 	Severity string    `json:"severity"`
-	Summary  string    `json:"summary"`
 	Value    float64   `json:"value"`
 	Limit    float64   `json:"threshold"`
 	Unit     string    `json:"unit"`
 	UserID   string    `json:"user_id,omitempty"`
 	IglooID  string    `json:"igloo_id,omitempty"`
-	Igloo    string    `json:"igloo_name,omitempty"`
 	GroupID  string    `json:"group_id,omitempty"`
-	Thing    string    `json:"thing,omitempty"`
 	URL      string    `json:"url"`
 	// Text is one line for receivers that show a message as it is.
 	Text string `json:"text"`
@@ -65,9 +63,9 @@ func (s *Service) webhook(severity string) (string, error) {
 	return url, nil
 }
 
-// send posts the alerts that are due to the webhook, and again later those
+// Send posts the alerts that are due to the webhook, and again later those
 // it did not take.
-func (s *Service) send(ctx context.Context) error {
+func (s *Service) Send(ctx context.Context) error {
 	url, err := s.webhook("critical")
 	if err != nil {
 		return err
@@ -107,15 +105,15 @@ func (s *Service) post(ctx context.Context, url string, a store.Alert) error {
 	if err := errors.Join(json.Unmarshal(a.EvidenceJson, &e), json.Unmarshal(a.SubjectJson, &on)); err != nil {
 		return err
 	}
-	m := message{Type: "alert.raised", ID: a.ID.String(), At: a.FirstAt.Time.UTC(), RuleID: a.RuleID, RuleName: a.RuleName, Severity: a.Severity, Summary: e.Summary,
-		Value: e.Value, Limit: e.Threshold, Unit: e.Unit, Igloo: on.IglooName, GroupID: on.Group, Thing: on.Thing, URL: s.BaseURL + "/admin/alerts/" + a.ID.String()}
+	m := message{Type: "alert.raised", ID: a.ID.String(), At: a.FirstAt.Time.UTC(), RuleID: a.RuleID, RuleName: a.RuleName, Severity: a.Severity,
+		Value: e.Value, Limit: e.Threshold, Unit: e.Unit, GroupID: on.Group, URL: s.BaseURL + "/admin/alerts/" + a.ID.String()}
 	if a.UserID.Valid {
 		m.UserID = a.UserID.String()
 	}
 	if a.IglooID.Valid {
 		m.IglooID = a.IglooID.String()
 	}
-	m.Text = severityWords[a.Severity] + ": " + a.RuleName + ". " + about("", on.IglooName) + " " + e.Summary + " " + m.URL
+	m.Text = severityWords[a.Severity] + ": " + a.RuleName + ". " + m.URL
 	body, err := json.Marshal(m)
 	if err != nil {
 		return err

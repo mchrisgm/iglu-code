@@ -36,7 +36,11 @@ func (s *Server) ListAnomalyRules(ctx context.Context, _ ListAnomalyRulesRequest
 	if err != nil || !held.Authorize("alerts.read", roles.Resource{}).Allowed {
 		return out, err
 	}
-	suggested, err := s.alerts.Suggestions(ctx)
+	v, err := s.alertViewer(ctx, session, "alerts.read")
+	if err != nil {
+		return nil, err
+	}
+	suggested, err := s.alerts.Suggestions(ctx, v)
 	if err != nil {
 		return nil, err
 	}

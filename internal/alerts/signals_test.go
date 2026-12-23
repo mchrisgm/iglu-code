@@ -25,8 +25,8 @@ func (f *fixture) source(t *testing.T, class string) string {
 
 func (f *fixture) data(t *testing.T, source string, when time.Time, bytes int64) {
 	t.Helper()
-	f.exec(t, `INSERT INTO data_usage (igloo_id, user_id, source_id, hour, connections, bytes_down) VALUES ($1, $2, $3, date_trunc('hour', $4::timestamptz), 1, $5)
-		ON CONFLICT (igloo_id, source_id, hour) DO UPDATE SET bytes_down = excluded.bytes_down`, f.igloo, f.owner, source, when, bytes)
+	f.exec(t, `INSERT INTO data_usage (igloo_id, user_id, source_id, hour, connections, bytes_down, updated_at) VALUES ($1, $2, $3, date_trunc('hour', $4::timestamptz), 1, $5, $4)
+		ON CONFLICT (igloo_id, source_id, hour) DO UPDATE SET bytes_down = excluded.bytes_down, updated_at = excluded.updated_at`, f.igloo, f.owner, source, when, bytes)
 }
 
 func (f *fixture) site(t *testing.T) string {
@@ -36,8 +36,8 @@ func (f *fixture) site(t *testing.T) string {
 
 func (f *fixture) requests(t *testing.T, site string, when time.Time, requests, bad int) {
 	t.Helper()
-	f.exec(t, `INSERT INTO site_request_hours (site_id, hour, requests, errors) VALUES ($1, date_trunc('hour', $2::timestamptz), $3, $4)
-		ON CONFLICT (site_id, hour) DO UPDATE SET requests = excluded.requests, errors = excluded.errors`, site, when, requests, bad)
+	f.exec(t, `INSERT INTO site_request_hours (site_id, hour, requests, errors, updated_at) VALUES ($1, date_trunc('hour', $2::timestamptz), $3, $4, $2)
+		ON CONFLICT (site_id, hour) DO UPDATE SET requests = excluded.requests, errors = excluded.errors, updated_at = excluded.updated_at`, site, when, requests, bad)
 }
 
 func (f *fixture) signIn(t *testing.T, who any, when time.Time, outcome, network, country string) {
@@ -131,7 +131,7 @@ func TestEachBuiltInRule(t *testing.T) {
 			for day := 1; day <= 6; day++ {
 				f.exec(t, `INSERT INTO active_hours VALUES ($1, $2)`, f.owner, time.Date(2026, 12, 22-day, 10, 0, 0, 0, time.UTC))
 			}
-			f.exec(t, `UPDATE igloos SET last_active_at = $1`, f.at(3))
+			f.exec(t, `INSERT INTO active_hours VALUES ($1, '2026-12-22 02:00Z')`, f.owner)
 		}, func(t *testing.T, f *fixture) {
 			f.exec(t, `INSERT INTO active_hours VALUES ($1, '2026-12-10 10:00Z')`, f.owner)
 		}, "Used an igloo between 00:00 and 05:00, as this person never did in the last weeks."},

@@ -192,7 +192,8 @@ JOIN data_sources s ON s.slug = u.slug
 ON CONFLICT (igloo_id, source_id, hour) DO UPDATE SET
     connections = data_usage.connections + excluded.connections,
     bytes_up = data_usage.bytes_up + excluded.bytes_up,
-    bytes_down = data_usage.bytes_down + excluded.bytes_down;
+    bytes_down = data_usage.bytes_down + excluded.bytes_down,
+    updated_at = now();
 
 -- name: DataHolderFacts :many
 -- Per source and person, for Who has access and the report: the igloos it is

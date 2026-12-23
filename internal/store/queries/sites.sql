@@ -119,7 +119,7 @@ WITH v AS (
 INSERT INTO site_request_hours (site_id, hour, requests, errors, bytes)
 VALUES (@site_id, date_trunc('hour', @at::timestamptz), @requests, @errors, @bytes)
 ON CONFLICT (site_id, hour) DO UPDATE SET requests = site_request_hours.requests + EXCLUDED.requests,
-    errors = site_request_hours.errors + EXCLUDED.errors, bytes = site_request_hours.bytes + EXCLUDED.bytes;
+    errors = site_request_hours.errors + EXCLUDED.errors, bytes = site_request_hours.bytes + EXCLUDED.bytes, updated_at = now();
 
 -- name: SiteViewers :many
 SELECT v.user_id, u.display_name, v.first_seen, v.last_seen, v.requests

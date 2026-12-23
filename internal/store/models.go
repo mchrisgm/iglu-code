@@ -567,6 +567,7 @@ type DataUsage struct {
 	Connections int64
 	BytesUp     int64
 	BytesDown   int64
+	UpdatedAt   pgtype.Timestamptz
 }
 
 type DeviceCode struct {
@@ -1564,11 +1565,12 @@ type SiteName struct {
 }
 
 type SiteRequestHour struct {
-	SiteID   pgtype.UUID
-	Hour     pgtype.Timestamptz
-	Requests int64
-	Errors   int64
-	Bytes    int64
+	SiteID    pgtype.UUID
+	Hour      pgtype.Timestamptz
+	Requests  int64
+	Errors    int64
+	Bytes     int64
+	UpdatedAt pgtype.Timestamptz
 }
 
 type SiteSession struct {

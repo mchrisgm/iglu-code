@@ -283,9 +283,10 @@ type Suggestion struct {
 // Suggestions lists, by rule, the groups to think of exempting: their own
 // members' alerts were marked as false positives, and no exemption covers
 // them yet.
-func (s *Service) Suggestions(ctx context.Context) (map[string][]Suggestion, error) {
+func (s *Service) Suggestions(ctx context.Context, v Viewer) (map[string][]Suggestion, error) {
 	q := store.New(s.db)
-	rows, err := q.FalseAlarmsByGroup(ctx, store.FalseAlarmsByGroupParams{Since: at(s.Now().UTC().AddDate(0, 0, -suggestDays)), Least: suggestAfter})
+	rows, err := q.FalseAlarmsByGroup(ctx, store.FalseAlarmsByGroupParams{Since: at(s.Now().UTC().AddDate(0, 0, -suggestDays)), Least: suggestAfter,
+		Viewer: uuid(v.ID), Everywhere: v.Everywhere, CostCentres: append([]string{}, v.CostCentres...), Groups: uuids(v.Groups), Barred: uuids(v.Barred), Opened: uuids(v.Opened)})
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}

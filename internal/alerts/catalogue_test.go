@@ -146,17 +146,25 @@ func TestFalseAlarmsSuggestAnExemption(t *testing.T) {
 		f.exec(t, `INSERT INTO alerts (rule_id, rule_name, severity, user_id, subject_key, subject_json, evidence_json, evidence_at, status, status_at, first_at, last_at)
 			VALUES ('crypto-mining', 'x', 'high', $1, 'k', '{}', '{}', $3, $2, $3, $3, $3)`, user, status, f.now.AddDate(0, 0, -days))
 	}
+	everyone := Viewer{ID: f.person(t, "Harry", ""), Everywhere: true}
 	alert(f.owner, "false_positive", 1)
 	alert(f.owner, "false_positive", 100) // too long ago to count
-	if got, err := f.svc.Suggestions(ctx); err != nil || len(got) != 0 {
+	if got, err := f.svc.Suggestions(ctx, everyone); err != nil || len(got) != 0 {
 		t.Fatalf("one false alarm suggests %+v, %v", got, err)
 	}
 	alert(f.owner, "false_positive", 2)
 	alert(f.owner, "resolved", 2)
 	alert(bob, "false_positive", 3)
-	got, err := f.svc.Suggestions(ctx)
+	got, err := f.svc.Suggestions(ctx, everyone)
 	if want := []Suggestion{{Group: below, Name: "Rates research", FalseAlarms: 2, Alerts: 3}}; err != nil || !slices.Equal(got["crypto-mining"], want) {
 		t.Fatalf("suggestions = %+v, %v, want %+v", got, err, want)
+	}
+	// Nobody learns here of alerts about themselves, or across a barrier.
+	if got, err := f.svc.Suggestions(ctx, Viewer{ID: f.owner, Everywhere: true}); err != nil || len(got) != 0 {
+		t.Errorf("the person they are about sees %+v, %v", got, err)
+	}
+	if got, err := f.svc.Suggestions(ctx, Viewer{ID: everyone.ID, Everywhere: true, Barred: []string{f.owner}}); err != nil || len(got) != 0 {
+		t.Errorf("across a barrier = %+v, %v", got, err)
 	}
 	// Exempting a group above it settles the suggestion.
 	r, err := f.svc.Rule(ctx, "crypto-mining")
@@ -167,7 +175,7 @@ func TestFalseAlarmsSuggestAnExemption(t *testing.T) {
 	if _, err := f.svc.ChangeRule(ctx, r.ID, r.Version, r.Draft); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := f.svc.Suggestions(ctx); err != nil || len(got["crypto-mining"]) != 0 {
+	if got, err := f.svc.Suggestions(ctx, everyone); err != nil || len(got["crypto-mining"]) != 0 {
 		t.Errorf("suggestions of an exempt group = %+v, %v", got, err)
 	}
 }

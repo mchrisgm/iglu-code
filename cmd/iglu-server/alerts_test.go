@@ -2,14 +2,18 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/alerts"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -76,6 +80,34 @@ func TestLoadConfigChecksTheAlertSecretAndTheGeoIPFile(t *testing.T) {
 		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_MOCK": "1", tc.key: tc.value}
 		if _, problems := loadConfig(func(k string) string { return env[k] }); (len(problems) > 0) != tc.problem || tc.problem && !strings.Contains(problems[0], tc.key) {
 			t.Errorf("%s: problems %q", tc.name, problems)
+		}
+	}
+}
+
+type oneIgloo struct {
+	status string
+	parked bool
+}
+
+func (o *oneIgloo) Get(context.Context, string) (ig igloos.Igloo, err error) {
+	ig.Status = o.status
+	return ig, nil
+}
+
+func (o *oneIgloo) Park(context.Context, string, string) (igloos.Igloo, error) {
+	o.parked = true
+	return igloos.Igloo{}, nil
+}
+
+// A rule's stop is done when the igloo does not run any more, and not while
+// an autosave, which ends with it running, is under way.
+func TestARulesStop(t *testing.T) {
+	for _, status := range []string{"queued", "creating", "starting", "running", "saving", "moving", "stopped", "saved", "archived", "quarantined"} {
+		o := &oneIgloo{status: status}
+		err := saveAndStop(t.Context(), o, "igloo", "why")
+		later := slices.Contains([]string{"creating", "starting", "saving", "moving"}, status)
+		if errors.Is(err, alerts.ErrLater) != later || !later && err != nil || o.parked != (status == "running") {
+			t.Errorf("%s: %v, parked %v", status, err, o.parked)
 		}
 	}
 }

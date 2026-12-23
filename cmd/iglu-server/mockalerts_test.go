@@ -55,7 +55,7 @@ func TestTheMockOrganisationHasAlerts(t *testing.T) {
 	if len(states) != 4 {
 		t.Errorf("states = %v, want all four", states)
 	}
-	suggested, err := s.Suggestions(ctx)
+	suggested, err := s.Suggestions(ctx, alerts.Viewer{ID: "00000000-0000-4000-8000-000000000001", Everywhere: true})
 	if err != nil || len(suggested["team-quota-pressure"]) != 1 || suggested["team-quota-pressure"][0].Name != "Developers" {
 		t.Errorf("suggestions = %+v, %v", suggested, err)
 	}

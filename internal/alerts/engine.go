@@ -143,10 +143,10 @@ func New(pool *pgxpool.Pool, settings Settings) *Service {
 }
 
 // Pass runs every rule that is on and tells of the alerts they raise (spec
-// §17.3, §17.4). One instance at a time checks; any may tell. What a rule
-// does beyond that is for Act, which can take minutes.
+// §17.3, §17.4). One instance at a time checks; any may tell. What can take
+// minutes has workers of its own: Act, and Send for the webhook.
 func (s *Service) Pass(ctx context.Context) error {
-	return errors.Join(s.check(ctx), s.tell(ctx), s.send(ctx))
+	return errors.Join(s.check(ctx), s.tell(ctx))
 }
 
 func (s *Service) check(ctx context.Context) error {
@@ -165,7 +165,7 @@ func (s *Service) check(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := s.prepare(ctx, q, rows, now); err != nil {
+		if err := s.prepare(ctx, q, now); err != nil {
 			return err
 		}
 		for _, row := range rows {
@@ -196,14 +196,8 @@ func (s *Service) check(ctx context.Context) error {
 	})
 }
 
-// prepare records the hours people work, while a rule asks, and works out
-// what is normal once a day.
-func (s *Service) prepare(ctx context.Context, q *store.Queries, rules []store.AnomalyRule, now time.Time) error {
-	if slices.ContainsFunc(rules, func(r store.AnomalyRule) bool { return r.Enabled && r.Signal == "out_of_hours" }) {
-		if err := q.RecordActiveHours(ctx, at(now.Add(-time.Hour))); err != nil {
-			return fmt.Errorf("alerts: active hours: %w", err)
-		}
-	}
+// prepare works out what is normal once a day.
+func (s *Service) prepare(ctx context.Context, q *store.Queries, now time.Time) error {
 	today := now.Format(time.DateOnly)
 	if s.baselined == today {
 		return nil
@@ -372,8 +366,10 @@ func plan(rule Rule, f finding, now time.Time) []Action {
 }
 
 // replan does again what was done a cooldown ago, since the rule still
-// fires, and starts again a wait that ended when it had stopped firing.
+// fires, and starts again a wait that ended when it had stopped firing. The
+// owner was told when that one would end, so they are told again.
 func replan(rule Rule, before []Action, f finding, now time.Time) []Action {
+	waits := false
 	for _, next := range plan(rule, f, now) {
 		i := slices.IndexFunc(before, func(a Action) bool { return a.Action == next.Action })
 		if i < 0 { // the rule was given it since
@@ -383,7 +379,11 @@ func replan(rule Rule, before []Action, f finding, now time.Time) []Action {
 		ended := before[i].At != nil && !now.Before(before[i].At.Add(rule.cooldown()))
 		if before[i].Status == "cancelled" || ended {
 			before[i] = next
+			waits = waits || next.Status == "waiting"
 		}
+	}
+	if i := slices.IndexFunc(before, func(a Action) bool { return a.Action == ActNotifyOwner }); waits && i >= 0 {
+		before[i] = Action{Action: ActNotifyOwner, Status: "pending"}
 	}
 	return before
 }
@@ -420,7 +420,7 @@ func (s *Service) settle(ctx context.Context, q *store.Queries, waits []store.Al
 			default:
 				continue
 			}
-			if err := move(ctx, q, w.ID, a, next); err != nil {
+			if err := move(ctx, q, w.ID, next, a.Status); err != nil {
 				return err
 			}
 		}
@@ -428,10 +428,11 @@ func (s *Service) settle(ctx context.Context, q *store.Queries, waits []store.Al
 	return nil
 }
 
-// move changes one action of an alert, unless something else did.
-func move(ctx context.Context, q *store.Queries, alert pgtype.UUID, was, next Action) error {
+// move changes one action of an alert, unless it is no longer in one of the
+// statuses from.
+func move(ctx context.Context, q *store.Queries, alert pgtype.UUID, next Action, from ...string) error {
 	b, _ := json.Marshal(next)
-	if err := q.SetAlertAction(ctx, store.SetAlertActionParams{ID: alert, Action: was.Action, Was: was.Status, Becomes: b}); err != nil {
+	if err := q.SetAlertAction(ctx, store.SetAlertActionParams{ID: alert, Action: next.Action, Was: from, Becomes: b}); err != nil {
 		return fmt.Errorf("alerts: actions of %s: %w", alert, err)
 	}
 	return nil

@@ -11,6 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const actionPending = `-- name: ActionPending :one
+SELECT EXISTS (SELECT 1 FROM alerts a, jsonb_array_elements(a.actions_json) AS x WHERE a.id = $1 AND x->>'action' = $2::text AND x->>'status' = 'pending')
+`
+
+type ActionPendingParams struct {
+	ID     pgtype.UUID
+	Action string
+}
+
+func (q *Queries) ActionPending(ctx context.Context, arg ActionPendingParams) (bool, error) {
+	row := q.db.QueryRow(ctx, actionPending, arg.ID, arg.Action)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const alertEvidence = `-- name: AlertEvidence :one
 SELECT coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'rule_id', a.rule_id, 'rule', a.rule_name, 'severity', a.severity, 'user_id', a.user_id,
     'first_at', a.first_at, 'last_at', a.last_at, 'count', a.count, 'status', a.status, 'status_at', a.status_at, 'status_by', a.status_by, 'assignee_id', a.assignee_id,
@@ -513,6 +529,49 @@ func (q *Queries) BusyIgloos(ctx context.Context, arg BusyIgloosParams) ([]BusyI
 	return items, nil
 }
 
+const claimAlertToAct = `-- name: ClaimAlertToAct :one
+UPDATE alerts SET acting_until = $1 WHERE id = (
+    SELECT a.id FROM alerts a WHERE a.actions_json @> '[{"status": "pending"}]' AND (a.acting_until IS NULL OR a.acting_until < $2) ORDER BY a.first_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+RETURNING id, rule_id, rule_name, severity, user_id, igloo_id, subject_key, subject_json, evidence_json, evidence_at, status, status_at, status_by, assignee_id, count, first_at, last_at, resolution_note, actions_json, acting_until, told_at, webhook_due_at, webhook_tries
+`
+
+type ClaimAlertToActParams struct {
+	Until pgtype.Timestamptz
+	Now   pgtype.Timestamptz
+}
+
+// The next alert with something to do, for one server at a time.
+func (q *Queries) ClaimAlertToAct(ctx context.Context, arg ClaimAlertToActParams) (Alert, error) {
+	row := q.db.QueryRow(ctx, claimAlertToAct, arg.Until, arg.Now)
+	var i Alert
+	err := row.Scan(
+		&i.ID,
+		&i.RuleID,
+		&i.RuleName,
+		&i.Severity,
+		&i.UserID,
+		&i.IglooID,
+		&i.SubjectKey,
+		&i.SubjectJson,
+		&i.EvidenceJson,
+		&i.EvidenceAt,
+		&i.Status,
+		&i.StatusAt,
+		&i.StatusBy,
+		&i.AssigneeID,
+		&i.Count,
+		&i.FirstAt,
+		&i.LastAt,
+		&i.ResolutionNote,
+		&i.ActionsJson,
+		&i.ActingUntil,
+		&i.ToldAt,
+		&i.WebhookDueAt,
+		&i.WebhookTries,
+	)
+	return i, err
+}
+
 const claimAlertWebhooks = `-- name: ClaimAlertWebhooks :many
 WITH p AS (SELECT $1::timestamptz AS now, $2::integer AS most)
 UPDATE alerts SET webhook_tries = webhook_tries + 1,
@@ -530,62 +589,6 @@ type ClaimAlertWebhooksParams struct {
 // so that no other server sends it now. The last try has no next one.
 func (q *Queries) ClaimAlertWebhooks(ctx context.Context, arg ClaimAlertWebhooksParams) ([]Alert, error) {
 	rows, err := q.db.Query(ctx, claimAlertWebhooks, arg.Now, arg.MaxTries)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Alert
-	for rows.Next() {
-		var i Alert
-		if err := rows.Scan(
-			&i.ID,
-			&i.RuleID,
-			&i.RuleName,
-			&i.Severity,
-			&i.UserID,
-			&i.IglooID,
-			&i.SubjectKey,
-			&i.SubjectJson,
-			&i.EvidenceJson,
-			&i.EvidenceAt,
-			&i.Status,
-			&i.StatusAt,
-			&i.StatusBy,
-			&i.AssigneeID,
-			&i.Count,
-			&i.FirstAt,
-			&i.LastAt,
-			&i.ResolutionNote,
-			&i.ActionsJson,
-			&i.ActingUntil,
-			&i.ToldAt,
-			&i.WebhookDueAt,
-			&i.WebhookTries,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const claimAlertsToAct = `-- name: ClaimAlertsToAct :many
-UPDATE alerts SET acting_until = $1 WHERE id IN (
-    SELECT a.id FROM alerts a WHERE a.actions_json @> '[{"status": "pending"}]' AND (a.acting_until IS NULL OR a.acting_until < $2) ORDER BY a.first_at LIMIT 20 FOR UPDATE SKIP LOCKED)
-RETURNING id, rule_id, rule_name, severity, user_id, igloo_id, subject_key, subject_json, evidence_json, evidence_at, status, status_at, status_by, assignee_id, count, first_at, last_at, resolution_note, actions_json, acting_until, told_at, webhook_due_at, webhook_tries
-`
-
-type ClaimAlertsToActParams struct {
-	Until pgtype.Timestamptz
-	Now   pgtype.Timestamptz
-}
-
-// Alerts with something to do, each for one server at a time.
-func (q *Queries) ClaimAlertsToAct(ctx context.Context, arg ClaimAlertsToActParams) ([]Alert, error) {
-	rows, err := q.db.Query(ctx, claimAlertsToAct, arg.Until, arg.Now)
 	if err != nil {
 		return nil, err
 	}
@@ -673,13 +676,13 @@ const dataByPerson = `-- name: DataByPerson :many
 WITH p AS (
     SELECT $1::timestamptz AS now, $2::timestamptz AS since, $3::float8 AS threshold, $4::float8 AS factor, $5::float8 AS hours, $6::float8 AS floor
 ), w AS (
-    SELECT d.user_id, d.source_id, d.igloo_id, d.hour, (d.bytes_up + d.bytes_down)::float8 / 1073741824
+    SELECT d.user_id, d.source_id, d.igloo_id, d.updated_at, (d.bytes_up + d.bytes_down)::float8 / 1073741824
                * greatest(0, extract(epoch FROM least(d.hour + interval '1 hour', p.now) - greatest(d.hour, p.since)))
                / greatest(1, extract(epoch FROM least(d.hour + interval '1 hour', p.now) - d.hour)) AS gb
     FROM p CROSS JOIN data_usage d JOIN data_sources s ON s.id = d.source_id
     WHERE d.hour > p.since - interval '1 hour' AND s.classification = ANY($7::text[])
 ), t AS (
-    SELECT w.user_id, w.source_id, (array_agg(w.igloo_id ORDER BY w.gb DESC))[1] AS igloo_id, sum(w.gb) AS gb, max(w.hour) AS last FROM w GROUP BY 1, 2
+    SELECT w.user_id, w.source_id, (array_agg(w.igloo_id ORDER BY w.gb DESC))[1] AS igloo_id, sum(w.gb) AS gb, max(w.updated_at) AS last FROM w GROUP BY 1, 2
 )
 SELECT t.user_id, t.source_id, s.name AS source_name, t.igloo_id::uuid AS igloo_id, t.gb::float8 AS value, t.last::timestamptz AS last, coalesce(b.p95, 0)::float8 AS baseline
 FROM p CROSS JOIN t JOIN data_sources s ON s.id = t.source_id
@@ -1014,11 +1017,17 @@ func (q *Queries) EgressToHosts(ctx context.Context, arg EgressToHostsParams) ([
 }
 
 const endActing = `-- name: EndActing :exec
-UPDATE alerts SET acting_until = NULL WHERE id = $1
+UPDATE alerts SET acting_until = $1 WHERE id = $2
 `
 
-func (q *Queries) EndActing(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, endActing, id)
+type EndActingParams struct {
+	Until pgtype.Timestamptz
+	ID    pgtype.UUID
+}
+
+// What is left to do is not tried before @until.
+func (q *Queries) EndActing(ctx context.Context, arg EndActingParams) error {
+	_, err := q.db.Exec(ctx, endActing, arg.Until, arg.ID)
 	return err
 }
 
@@ -1096,6 +1105,7 @@ WITH a AS (
     SELECT t.rule_id, t.user_id, nullif(t.subject_json->>'group_id', '')::uuid AS group_id,
         count(*) FILTER (WHERE t.status = 'false_positive') AS false_alarms, count(*) AS alerts
     FROM alerts t WHERE t.first_at > $2 AND t.rule_id IN (SELECT x.rule_id FROM alerts x WHERE x.status = 'false_positive' AND x.first_at > $2)
+        AND alert_shown(t.user_id, t.igloo_id, t.subject_json, $3::uuid, $4::bool, $5::text[], $6::uuid[], $7::uuid[], $8::uuid[])
     GROUP BY 1, 2, 3
 ), g AS (
     SELECT a.rule_id, m.id AS group_id, a.false_alarms, a.alerts FROM a CROSS JOIN LATERAL member_groups_of(a.user_id) AS m(id) WHERE a.user_id IS NOT NULL
@@ -1109,8 +1119,14 @@ ORDER BY 1, 4 DESC, 5, lower(groups.name)
 `
 
 type FalseAlarmsByGroupParams struct {
-	Least int32
-	Since pgtype.Timestamptz
+	Least       int32
+	Since       pgtype.Timestamptz
+	Viewer      pgtype.UUID
+	Everywhere  bool
+	CostCentres []string
+	Groups      []pgtype.UUID
+	Barred      []pgtype.UUID
+	Opened      []pgtype.UUID
 }
 
 type FalseAlarmsByGroupRow struct {
@@ -1122,10 +1138,19 @@ type FalseAlarmsByGroupRow struct {
 }
 
 // Groups with at least @least false alarms of a rule about their own members,
-// or about the group itself, and all its alerts of the rule. Everyone is no
-// group to exempt.
+// or about the group itself, and all its alerts of the rule, of those the
+// viewer may see. Everyone is no group to exempt.
 func (q *Queries) FalseAlarmsByGroup(ctx context.Context, arg FalseAlarmsByGroupParams) ([]FalseAlarmsByGroupRow, error) {
-	rows, err := q.db.Query(ctx, falseAlarmsByGroup, arg.Least, arg.Since)
+	rows, err := q.db.Query(ctx, falseAlarmsByGroup,
+		arg.Least,
+		arg.Since,
+		arg.Viewer,
+		arg.Everywhere,
+		arg.CostCentres,
+		arg.Groups,
+		arg.Barred,
+		arg.Opened,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1205,7 +1230,7 @@ func (q *Queries) IglooNameByID(ctx context.Context, id pgtype.UUID) (string, er
 
 const insertAlert = `-- name: InsertAlert :one
 INSERT INTO alerts (rule_id, rule_name, severity, user_id, igloo_id, subject_key, subject_json, evidence_json, evidence_at, status_at, first_at, last_at, actions_json, webhook_due_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $10, $11, $12)
+VALUES ($1, $2, $3, (SELECT u.id FROM users u WHERE u.id = $4), $5, $6, $7, $8, $9, $10, $10, $10, $11, $12)
 RETURNING id, rule_id, rule_name, severity, user_id, igloo_id, subject_key, subject_json, evidence_json, evidence_at, status, status_at, status_by, assignee_id, count, first_at, last_at, resolution_note, actions_json, acting_until, told_at, webhook_due_at, webhook_tries
 `
 
@@ -1224,6 +1249,7 @@ type InsertAlertParams struct {
 	WebhookDueAt pgtype.Timestamptz
 }
 
+// Someone erased since is nobody, as after an erasure.
 func (q *Queries) InsertAlert(ctx context.Context, arg InsertAlertParams) (Alert, error) {
 	row := q.db.QueryRow(ctx, insertAlert,
 		arg.RuleID,
@@ -1596,17 +1622,17 @@ func (q *Queries) NewSignInPlaces(ctx context.Context, since pgtype.Timestamptz)
 const nightWork = `-- name: NightWork :many
 WITH p AS (
     SELECT $1::text AS zone, $2::int AS from_hour, $3::int AS to_hour, $4::timestamptz AS since, $5::int AS min_days, $6::float8 AS threshold
-), a AS (
-    SELECT h.user_id, h.hour, (h.hour AT TIME ZONE p.zone)::date AS day, date_part('hour', h.hour AT TIME ZONE p.zone) AS o FROM p CROSS JOIN active_hours h
 ), n AS (
-    SELECT a.user_id, a.hour, a.day, CASE WHEN p.from_hour < p.to_hour THEN a.o >= p.from_hour AND a.o < p.to_hour ELSE a.o >= p.from_hour OR a.o < p.to_hour END AS night FROM p CROSS JOIN a
+    SELECT h.user_id, min(h.hour) AS first, max(h.hour) AS last, count(*)::float8 AS value
+    FROM p CROSS JOIN active_hours h
+    WHERE h.hour > p.since - interval '1 hour' AND (date_part('hour', h.hour AT TIME ZONE p.zone)::int - p.from_hour + 24) % 24 < (p.to_hour - p.from_hour + 24) % 24
+    GROUP BY h.user_id, p.threshold HAVING count(*) > p.threshold
 )
-SELECT n.user_id, max(n.hour)::timestamptz AS last, count(*)::float8 AS value
-FROM p CROSS JOIN n
-WHERE n.night AND n.hour > p.since - interval '1 hour'
-  AND (SELECT count(DISTINCT b.day) FROM n b WHERE b.user_id = n.user_id AND b.hour < n.hour - interval '12 hours') >= p.min_days
-  AND NOT EXISTS (SELECT 1 FROM n b WHERE b.user_id = n.user_id AND b.night AND b.hour < n.hour - interval '12 hours')
-GROUP BY n.user_id, p.threshold HAVING count(*) > p.threshold
+SELECT n.user_id, n.last::timestamptz AS last, n.value::float8 AS value
+FROM p CROSS JOIN n CROSS JOIN LATERAL (
+    SELECT count(DISTINCT (h.hour AT TIME ZONE p.zone)::date) AS days, count(*) FILTER (WHERE (date_part('hour', h.hour AT TIME ZONE p.zone)::int - p.from_hour + 24) % 24 < (p.to_hour - p.from_hour + 24) % 24) AS nights
+    FROM active_hours h WHERE h.user_id = n.user_id AND h.hour < n.first - interval '12 hours') b
+WHERE b.days >= p.min_days AND b.nights = 0
 `
 
 type NightWorkParams struct {
@@ -1626,7 +1652,8 @@ type NightWorkRow struct {
 
 // People active in the hours of the rule, in the zone the firm reads times
 // in, who in the days before were never active in them. Someone with too few
-// days to know by is left out.
+// days to know by is left out. An hour is in the rule's when it is less far
+// from their start than their end is, going round midnight.
 func (q *Queries) NightWork(ctx context.Context, arg NightWorkParams) ([]NightWorkRow, error) {
 	rows, err := q.db.Query(ctx, nightWork,
 		arg.Zone,
@@ -1781,17 +1808,6 @@ func (q *Queries) PurgeAlerts(ctx context.Context, arg PurgeAlertsParams) (int64
 	return result.RowsAffected(), nil
 }
 
-const recordActiveHours = `-- name: RecordActiveHours :exec
-INSERT INTO active_hours (user_id, hour)
-SELECT DISTINCT i.owner_id, date_trunc('hour', i.last_active_at) FROM igloos i WHERE i.last_active_at > $1 AND i.status = 'running'
-ON CONFLICT DO NOTHING
-`
-
-func (q *Queries) RecordActiveHours(ctx context.Context, since pgtype.Timestamptz) error {
-	_, err := q.db.Exec(ctx, recordActiveHours, since)
-	return err
-}
-
 const recordSignIn = `-- name: RecordSignIn :exec
 INSERT INTO sign_in_events (at, user_id, provider, outcome, network, country) VALUES ($1, $2, $3, $4, $5, $6)
 `
@@ -1887,19 +1903,20 @@ func (q *Queries) SecretScanBlocks(ctx context.Context, arg SecretScanBlocksPara
 
 const setAlertAction = `-- name: SetAlertAction :exec
 UPDATE alerts SET actions_json = (
-    SELECT coalesce(jsonb_agg(CASE WHEN x.a->>'action' = $1::text AND x.a->>'status' = $2::text THEN $3::jsonb ELSE x.a END ORDER BY x.n), '[]')
+    SELECT coalesce(jsonb_agg(CASE WHEN x.a->>'action' = $1::text AND x.a->>'status' = ANY($2::text[]) THEN $3::jsonb ELSE x.a END ORDER BY x.n), '[]')
     FROM jsonb_array_elements(actions_json) WITH ORDINALITY AS x(a, n))
 WHERE id = $4
 `
 
 type SetAlertActionParams struct {
 	Action  string
-	Was     string
+	Was     []string
 	Becomes []byte
 	ID      pgtype.UUID
 }
 
-// Moves one action on, leaving the others as they are now.
+// Moves one action on from any of some statuses, leaving the others as they
+// are now.
 func (q *Queries) SetAlertAction(ctx context.Context, arg SetAlertActionParams) error {
 	_, err := q.db.Exec(ctx, setAlertAction,
 		arg.Action,
@@ -1954,11 +1971,11 @@ WITH p AS (
     SELECT $1::timestamptz AS now, $2::timestamptz AS since, $3::float8 AS threshold, $4::float8 AS hours, $5::float8 AS floor,
            $6::float8 AS error_percent, $7::float8 AS min_requests
 ), w AS (
-    SELECT h.site_id, h.hour, h.requests, h.errors, greatest(0, extract(epoch FROM least(h.hour + interval '1 hour', p.now) - greatest(h.hour, p.since)))
+    SELECT h.site_id, h.updated_at, h.requests, h.errors, greatest(0, extract(epoch FROM least(h.hour + interval '1 hour', p.now) - greatest(h.hour, p.since)))
                / greatest(1, extract(epoch FROM least(h.hour + interval '1 hour', p.now) - h.hour)) AS part
     FROM p CROSS JOIN site_request_hours h WHERE h.hour > p.since - interval '1 hour'
 ), t AS (
-    SELECT w.site_id, sum(w.requests * w.part) AS requests, sum(w.errors * w.part) AS errors, max(w.hour) AS last FROM w GROUP BY 1
+    SELECT w.site_id, sum(w.requests * w.part) AS requests, sum(w.errors * w.part) AS errors, max(w.updated_at) AS last FROM w GROUP BY 1
 )
 SELECT s.id AS site_id, s.name AS site_name, s.igloo_id, s.owner_id AS user_id, t.requests::float8 AS value, t.errors::float8 AS errors, t.last::timestamptz AS last, coalesce(b.p95, 0)::float8 AS baseline
 FROM p CROSS JOIN t JOIN sites s ON s.id = t.site_id LEFT JOIN baselines b ON b.signal = 'site_traffic' AND b.subject = s.id::text

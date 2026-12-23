@@ -36,10 +36,7 @@ func newAlerts(cfg config, pool *pgxpool.Pool, config *settings.Service, log *au
 	}
 	s.FreezeUser = func(ctx context.Context, user, why string) error { return freezeUser(ctx, controls, user, why) }
 	if iglooRecords != nil {
-		s.Stop = func(ctx context.Context, igloo, why string) error {
-			_, err := iglooRecords.Park(ctx, igloo, why)
-			return err
-		}
+		s.Stop = func(ctx context.Context, igloo, why string) error { return saveAndStop(ctx, iglooRecords, igloo, why) }
 		s.Quarantine = func(ctx context.Context, igloo, why string) error {
 			var stop bool
 			if err := config.Decode("quarantine.stop_by_default", &stop); err != nil {
@@ -50,6 +47,26 @@ func newAlerts(cfg config, pool *pgxpool.Pool, config *settings.Service, log *au
 		}
 	}
 	return s
+}
+
+// saveAndStop stops an igloo because a rule says so. An igloo in the middle of
+// something is stopped once that is over: an autosave ends with it running.
+func saveAndStop(ctx context.Context, records interface {
+	Get(ctx context.Context, id string) (igloos.Igloo, error)
+	Park(ctx context.Context, id, why string) (igloos.Igloo, error)
+}, igloo, why string) error {
+	ig, err := records.Get(ctx, igloo)
+	if err != nil {
+		return err
+	}
+	if !igloos.Settled(ig.Status) {
+		return alerts.ErrLater
+	}
+	if ig.Status != "running" && ig.Status != "error" {
+		return nil // it does not run
+	}
+	_, err = records.Park(ctx, igloo, why)
+	return err
 }
 
 // freezeUser keeps a person from creating or starting igloos until an admin

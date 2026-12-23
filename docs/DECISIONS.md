@@ -10705,10 +10705,15 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **A new country needs a database file** (`GEOIP_DATABASE_FILE`, MaxMind's format, read with
   `oschwald/maxminddb-golang`). Without one, a new /16 or IPv6 /32 counts. Iglu keeps the range and
   the country of a sign-in for 90 days, and never the address.
-- **The same thing again is one alert.** Within the cooldown it is counted on the alert, and only
-  when there is something newer than what was counted before. After someone closes an alert, the
+- **The same thing again is one alert.** The same thing is the person and the igloo: someone who goes
+  on from another igloo gets a second alert, so that a quarantine of the first is not all that is
+  done. Within the cooldown it is counted on the alert, and only when there is something newer than
+  what was counted before. After someone closes an alert, the
   cooldown runs from then. The audit log has the alert when it is raised, and not each count: a rule
   that stays true would add 1,440 events a day.
+
+- **The hours people work come from people**: the workspace, an editor's Keep working and tunnels. A
+  job that starts an igloo at night does not count.
 
 ## D-637: What a rule may do (§17.2, §17.3)
 
@@ -10717,7 +10722,11 @@ flags of an unprivileged container; and a container takes new flags only when it
   a person.
 - **Save and stop can wait.** The GPU rule tells the owner first and stops 2 hours later. The stop
   is called off once the rule no longer applies, is turned off or deleted, or someone closes the
-  alert.
+  alert. A wait that starts again tells the owner again.
+- **Closing an alert calls off all that is not done yet.** An action that is under way is finished,
+  and the alert says so.
+- **An igloo between two states is stopped after it.** An autosave ends with the igloo running, so
+  taking it for a stop would leave the igloo on.
 - **A signal offers only the actions that make sense for it.** A team's quota has no igloo to stop,
   and failed sign-ins have none to quarantine.
 - **Freeze is a freeze like any other** (§15.1), of that person, for new starts, until someone lifts
@@ -10730,6 +10739,10 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **`alerts.read` and `alerts.manage` follow a role's reach**, as elsewhere. Nobody sees, handles or
   hears of an alert about themselves, whatever their role: an admin who is mining must not be able
   to close the alert.
+- **The audit log is whole.** Whoever holds `audit.read` can find there that an alert was raised
+  about them, or about someone behind a barrier, as with any other event. A gap would be worse: the
+  log is the evidence, and the SIEM reads it. The platform log, which more people read, names
+  neither the person nor the igloo.
 - **Information barriers hold.** An alert about someone behind a barrier is left out, and a notice
   to people who are all behind one says only that there is an alert. An open crossing shows it.
 - **The roles that are told are settings**, `security` and, for high and critical alerts, also
@@ -10752,8 +10765,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   sent, and the server says so in its log.
 - **The signature covers the time and the body:** `Iglu-Signature: t=<time>,v1=<HMAC-SHA256>`. A
   receiver can refuse an old message that is sent again.
-- **No name is in it**, only IDs and a link. A chat channel is read by people who may not see the
-  alert.
+- **No name is in it**, only IDs, the numbers and a link. A chat channel is read by people who may
+  not see the alert, and an igloo's or a team's name can give away what a barrier hides.
 - **Internal addresses are allowed.** The spec names Splunk, which usually is on the firm's own
   network, and only an admin can set the address. Iglu follows no redirect and shows nothing of the
   answer.

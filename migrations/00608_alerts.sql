@@ -110,7 +110,11 @@ ALTER TABLE usage_samples ADD COLUMN gpu_used real;
 ALTER TABLE secret_scan_events ADD COLUMN blocked boolean NOT NULL DEFAULT false;
 -- Since when an igloo that should be backed up has had no new backup.
 ALTER TABLE igloos ADD COLUMN backup_gap_since timestamptz;
+-- When an hour's sum last grew: its start says nothing about that.
+ALTER TABLE data_usage ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE site_request_hours ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now();
 -- The evaluator reads the last minutes of these, whoever they are about.
+CREATE INDEX site_request_hours_hour ON site_request_hours (hour);
 CREATE INDEX data_credential_issues_at ON data_credential_issues (issued_at);
 CREATE INDEX git_credential_issues_at ON git_credential_issues (issued_at);
 CREATE INDEX download_requests_created ON download_requests (created_at);
@@ -154,9 +158,12 @@ INSERT INTO anomaly_rules (id, name, description, signal, condition_json, window
         'out_of_hours', '{"from_hour": 0, "to_hour": 5}', 60, 0, 'low', '{alert}', 1440, false, true);
 
 -- +goose Down
+DROP INDEX site_request_hours_hour;
 DROP INDEX download_requests_created;
 DROP INDEX git_credential_issues_at;
 DROP INDEX data_credential_issues_at;
+ALTER TABLE site_request_hours DROP COLUMN updated_at;
+ALTER TABLE data_usage DROP COLUMN updated_at;
 ALTER TABLE igloos DROP COLUMN backup_gap_since;
 ALTER TABLE secret_scan_events DROP COLUMN blocked;
 ALTER TABLE usage_samples DROP COLUMN gpu_used;

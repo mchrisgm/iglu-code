@@ -2090,6 +2090,7 @@ Data source usage.
 | `connections` | `bigint` | no | `0` |
 | `bytes_up` | `bigint` | no | `0` |
 | `bytes_down` | `bigint` | no | `0` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
 
 - `PRIMARY KEY (igloo_id, source_id, hour)`
 - `FOREIGN KEY (source_id) REFERENCES data_sources(id) ON DELETE CASCADE`
@@ -3747,9 +3748,11 @@ Hourly request counts.
 | `requests` | `bigint` | no | `0` |
 | `errors` | `bigint` | no | `0` |
 | `bytes` | `bigint` | no | `0` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
 
 - `PRIMARY KEY (site_id, hour)`
 - `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE`
+- Index `site_request_hours_hour`: `(hour)`
 
 ### Table `site_sessions`
 
