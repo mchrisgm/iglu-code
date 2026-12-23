@@ -145,7 +145,10 @@ type Service struct {
 	Dir string
 	// TTL is how long a request waits for a decision (downloads.request_ttl_hours).
 	TTL func() time.Duration
-	Now func() time.Time
+	// ExportMax is how many bytes of files an export of a work folder holds
+	// at most.
+	ExportMax func() int64
+	Now       func() time.Time
 	// Patterns is the DLP library a scan reads.
 	Patterns *Patterns
 	// Policy reads a person's download rules and the groups that set approval.
@@ -173,7 +176,8 @@ type Service struct {
 
 // New returns a Service staging files in dir.
 func New(pool *pgxpool.Pool, dir string, ttl func() time.Duration) *Service {
-	return &Service{pool: store.Route(pool), Dir: dir, TTL: ttl, Now: time.Now, Patterns: NewPatterns(pool), packing: make(chan struct{}, 2)}
+	return &Service{pool: store.Route(pool), Dir: dir, TTL: ttl, Now: time.Now, Patterns: NewPatterns(pool), packing: make(chan struct{}, 2),
+		ExportMax: func() int64 { return 10 << 30 }}
 }
 
 // Submit stages the files and stores the request (spec §16.2 steps 2 and 3).

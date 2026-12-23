@@ -751,6 +751,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return time.Duration(hours) * time.Hour
 	})
+	downloadRequests.ExportMax = func() int64 {
+		gb := int64(10)
+		if err := config.Decode("downloads.export_max_gb", &gb); err != nil {
+			slog.Error("cannot read a setting; using its default", "event", "settings.read_failed", "key", "downloads.export_max_gb", "error", err.Error())
+		}
+		return gb << 30
+	}
 	downloadRequests.Policy, downloadRequests.Notify = downloads.PolicyFrom(ents.For), notices
 	downloadRequests.Holders, downloadRequests.Audit = access.HoldersOver, auditLog
 	downloadRequests.Across = func(ctx context.Context, requester, approver string) (bool, error) {

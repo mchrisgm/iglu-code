@@ -27,6 +27,8 @@ var feedActions = map[string]string{
 	"download.reject":            "status",
 	"duplicate.approve":          "status",
 	"duplicate.reject":           "status",
+	"export.approve":             "status",
+	"export.reject":              "status",
 	"change_request.propose":     "operation",
 	"change_request.approve":     "operation",
 	"change_request.reject":      "operation",

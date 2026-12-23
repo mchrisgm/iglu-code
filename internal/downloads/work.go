@@ -81,8 +81,7 @@ type WorkAsk struct {
 	Without []string
 	// Staff: the requester exports for the organisation. Their reason is the
 	// approval (spec §25.3 "admin_only").
-	Staff    bool
-	MaxBytes int64
+	Staff bool
 	// Ended hears how it went, once.
 	Ended func(context.Context, Request)
 }
@@ -124,11 +123,7 @@ func (s *Service) Export(ctx context.Context, ask WorkAsk, open OpenWork) (Reque
 		if err := q.LockOwnerIgloos(ctx, ask.RequesterID); err != nil { // so that two at once cannot both start
 			return err
 		}
-		switch status, err := q.OpenWorkExport(ctx, store.OpenWorkExportParams{IglooID: pgUUID(ask.IglooID), RequesterID: pgUUID(ask.RequesterID), Now: s.at(0)}); {
-		case err == nil:
-			return &Problem{Code: "already_asked", Message: map[string]string{"preparing": "Iglu is already making an export of this igloo for you.",
-				"pending": "You have asked already. Someone still has to decide.", "approved": "You have an export of this igloo that is ready to download."}[status]}
-		case !errors.Is(err, pgx.ErrNoRows):
+		if err := s.noExport(ctx, q, ask.IglooID, ask.RequesterID); err != nil {
 			return err
 		}
 		if _, err := q.InsertDownloadRequest(ctx, store.InsertDownloadRequestParams{
@@ -154,6 +149,24 @@ func (s *Service) Export(ctx context.Context, ask WorkAsk, open OpenWork) (Reque
 	return req, nil
 }
 
+// NoExport is a Problem while someone has an export of an igloo's work that
+// is being made, waits for a decision or is ready to download.
+func (s *Service) NoExport(ctx context.Context, igloo, requester string) error {
+	return s.noExport(ctx, store.New(s.pool), igloo, requester)
+}
+
+func (s *Service) noExport(ctx context.Context, q *store.Queries, igloo, requester string) error {
+	status, err := q.OpenWorkExport(ctx, store.OpenWorkExportParams{IglooID: pgUUID(igloo), RequesterID: pgUUID(requester), Now: s.at(0)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("downloads: open export: %w", err)
+	}
+	return &Problem{Code: "already_asked", Message: map[string]string{"preparing": "Iglu is already making an export of this igloo for you. Follow it on Downloads.",
+		"pending": "You have asked already. Someone still has to decide.", "approved": "You have an export of this igloo that is ready. Download it from Downloads."}[status]}
+}
+
 // Wait returns when no export is being made here.
 func (s *Service) Wait() { s.work.Wait() }
 
@@ -166,7 +179,7 @@ func (s *Service) makeExport(ctx context.Context, req Request, ask WorkAsk, appr
 	dir := filepath.Join(s.Dir, req.ID)
 	working, stop := context.WithTimeout(ctx, workTimeout)
 	defer stop()
-	p := &packer{Packed: Packed{Without: ask.Without, LeftOutFirst: []Blocked{}}, rules: req.Rules, max: ask.MaxBytes, findings: []Finding{}}
+	p := &packer{Packed: Packed{Without: ask.Without, LeftOutFirst: []Blocked{}}, rules: req.Rules, max: s.ExportMax(), findings: []Finding{}}
 	beating := make(chan struct{})
 	go func() { // the request may end meanwhile: its requester is suspended, or the igloo changes hands
 		defer close(beating)

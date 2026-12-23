@@ -551,6 +551,7 @@ const (
 	ApprovalKindData      ApprovalKind = "data"
 	ApprovalKindDownload  ApprovalKind = "download"
 	ApprovalKindDuplicate ApprovalKind = "duplicate"
+	ApprovalKindExport    ApprovalKind = "export"
 	ApprovalKindPublish   ApprovalKind = "publish"
 	ApprovalKindTransfer  ApprovalKind = "transfer"
 )
@@ -569,6 +570,8 @@ func (e ApprovalKind) Valid() bool {
 	case ApprovalKindDownload:
 		return true
 	case ApprovalKindDuplicate:
+		return true
+	case ApprovalKindExport:
 		return true
 	case ApprovalKindPublish:
 		return true
@@ -1588,6 +1591,7 @@ func (e DownloadPreviewKind) Valid() bool {
 const (
 	DownloadRequestKindDuplicate DownloadRequestKind = "duplicate"
 	DownloadRequestKindFiles     DownloadRequestKind = "files"
+	DownloadRequestKindWork      DownloadRequestKind = "work"
 )
 
 // Valid indicates whether the value is a known member of the DownloadRequestKind enum.
@@ -1597,6 +1601,8 @@ func (e DownloadRequestKind) Valid() bool {
 		return true
 	case DownloadRequestKindFiles:
 		return true
+	case DownloadRequestKindWork:
+		return true
 	default:
 		return false
 	}
@@ -1604,10 +1610,12 @@ func (e DownloadRequestKind) Valid() bool {
 
 // Defines values for DownloadRequestStatus.
 const (
-	DownloadRequestStatusApproved DownloadRequestStatus = "approved"
-	DownloadRequestStatusExpired  DownloadRequestStatus = "expired"
-	DownloadRequestStatusPending  DownloadRequestStatus = "pending"
-	DownloadRequestStatusRejected DownloadRequestStatus = "rejected"
+	DownloadRequestStatusApproved  DownloadRequestStatus = "approved"
+	DownloadRequestStatusExpired   DownloadRequestStatus = "expired"
+	DownloadRequestStatusFailed    DownloadRequestStatus = "failed"
+	DownloadRequestStatusPending   DownloadRequestStatus = "pending"
+	DownloadRequestStatusPreparing DownloadRequestStatus = "preparing"
+	DownloadRequestStatusRejected  DownloadRequestStatus = "rejected"
 )
 
 // Valid indicates whether the value is a known member of the DownloadRequestStatus enum.
@@ -1617,7 +1625,11 @@ func (e DownloadRequestStatus) Valid() bool {
 		return true
 	case DownloadRequestStatusExpired:
 		return true
+	case DownloadRequestStatusFailed:
+		return true
 	case DownloadRequestStatusPending:
+		return true
+	case DownloadRequestStatusPreparing:
 		return true
 	case DownloadRequestStatusRejected:
 		return true
@@ -1875,6 +1887,54 @@ func (e ErasureBlockerCode) Valid() bool {
 	}
 }
 
+// Defines values for ExportChoicesCode.
+const (
+	ExportChoicesCodeAlreadyAsked    ExportChoicesCode = "already_asked"
+	ExportChoicesCodeExportAdminOnly ExportChoicesCode = "export_admin_only"
+	ExportChoicesCodeExportOff       ExportChoicesCode = "export_off"
+	ExportChoicesCodeNotRunning      ExportChoicesCode = "not_running"
+	ExportChoicesCodeQuarantined     ExportChoicesCode = "quarantined"
+)
+
+// Valid indicates whether the value is a known member of the ExportChoicesCode enum.
+func (e ExportChoicesCode) Valid() bool {
+	switch e {
+	case ExportChoicesCodeAlreadyAsked:
+		return true
+	case ExportChoicesCodeExportAdminOnly:
+		return true
+	case ExportChoicesCodeExportOff:
+		return true
+	case ExportChoicesCodeNotRunning:
+		return true
+	case ExportChoicesCodeQuarantined:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportChoicesLevel.
+const (
+	ExportChoicesLevelAdminOnly ExportChoicesLevel = "admin_only"
+	ExportChoicesLevelApproval  ExportChoicesLevel = "approval"
+	ExportChoicesLevelOff       ExportChoicesLevel = "off"
+)
+
+// Valid indicates whether the value is a known member of the ExportChoicesLevel enum.
+func (e ExportChoicesLevel) Valid() bool {
+	switch e {
+	case ExportChoicesLevelAdminOnly:
+		return true
+	case ExportChoicesLevelApproval:
+		return true
+	case ExportChoicesLevelOff:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportSelectionFormat.
 const (
 	ExportSelectionFormatJson ExportSelectionFormat = "json"
@@ -2004,6 +2064,27 @@ func (e ExportSelectionPolicyVersions) Valid() bool {
 	case ExportSelectionPolicyVersionsAll:
 		return true
 	case ExportSelectionPolicyVersionsCurrent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportWorkWithout.
+const (
+	DotVenv                     ExportWorkWithout = ".venv"
+	NodeModules                 ExportWorkWithout = "node_modules"
+	UnderscoreUnderscorePycache ExportWorkWithout = "__pycache__"
+)
+
+// Valid indicates whether the value is a known member of the ExportWorkWithout enum.
+func (e ExportWorkWithout) Valid() bool {
+	switch e {
+	case DotVenv:
+		return true
+	case NodeModules:
+		return true
+	case UnderscoreUnderscorePycache:
 		return true
 	default:
 		return false
@@ -7983,7 +8064,7 @@ type Approval struct {
 
 	// Subject What it is about: the setting's label, the data source, how many
 	// files from which igloo, the site to publish, the igloo to
-	// duplicate or to take over, the change's operation, or the
+	// duplicate, export or take over, the change's operation, or the
 	// barrier.
 	Subject string `json:"subject"`
 }
@@ -9560,6 +9641,27 @@ type DownloadDecision struct {
 	DecidedAt    time.Time `json:"decided_at"`
 }
 
+// DownloadExport What an export of a work folder holds (spec §25.3), once it is made.
+type DownloadExport struct {
+	// Bytes Their size unpacked.
+	Bytes int64 `json:"bytes"`
+
+	// Files How many files the archive holds.
+	Files int `json:"files"`
+
+	// LeftOut How many files Iglu left out.
+	LeftOut int `json:"left_out"`
+
+	// LeftOutFirst The first 100 of them.
+	LeftOutFirst []ManifestFile `json:"left_out_first"`
+
+	// Problem Why there is no archive, when the request `failed`.
+	Problem *string `json:"problem,omitempty"`
+
+	// Without The folders the requester left out.
+	Without []string `json:"without"`
+}
+
 // DownloadFile defines model for DownloadFile.
 type DownloadFile struct {
 	// Mime Sniffed from the content, never the extension.
@@ -9634,7 +9736,10 @@ type DownloadRequest struct {
 
 	// ExpiresAt When a pending request expires without a decision.
 	ExpiresAt time.Time `json:"expires_at"`
-	FileCount int       `json:"file_count"`
+
+	// Export What an export of a work folder holds (spec §25.3), once it is made.
+	Export    *DownloadExport `json:"export,omitempty"`
+	FileCount int             `json:"file_count"`
 
 	// Files Every file; in a list of requests, the first 20.
 	Files         []DownloadFile     `json:"files"`
@@ -9646,6 +9751,8 @@ type DownloadRequest struct {
 
 	// Kind `files` takes files out of the igloo. `duplicate` asks for leave to
 	// duplicate it once (spec §25.1): it names no files and gives no link.
+	// `work` is an export of the whole work folder (spec §25.3): its one
+	// file is the archive, and `export` says what is in it.
 	Kind DownloadRequestKind `json:"kind"`
 
 	// LinkExpiresAt Once approved, until when the download link works.
@@ -9662,6 +9769,9 @@ type DownloadRequest struct {
 		// Summary Who can open the site now, while it exists; only when one request is read.
 		Summary *string `json:"summary,omitempty"`
 	} `json:"site,omitempty"`
+
+	// Status An export is `preparing` while Iglu packs it, when `total_bytes`
+	// says how much it has read, and `failed` when that did not work.
 	Status     DownloadRequestStatus `json:"status"`
 	TotalBytes int64                 `json:"total_bytes"`
 
@@ -9671,9 +9781,12 @@ type DownloadRequest struct {
 
 // DownloadRequestKind `files` takes files out of the igloo. `duplicate` asks for leave to
 // duplicate it once (spec §25.1): it names no files and gives no link.
+// `work` is an export of the whole work folder (spec §25.3): its one
+// file is the archive, and `export` says what is in it.
 type DownloadRequestKind string
 
-// DownloadRequestStatus defines model for DownloadRequest.Status.
+// DownloadRequestStatus An export is `preparing` while Iglu packs it, when `total_bytes`
+// says how much it has read, and `failed` when that did not work.
 type DownloadRequestStatus string
 
 // DuplicateChoices defines model for DuplicateChoices.
@@ -10030,6 +10143,30 @@ type ExemptionSuggestion struct {
 	Rule  string   `json:"rule"`
 }
 
+// ExportChoices defines model for ExportChoices.
+type ExportChoices struct {
+	// AsAdmin The caller acts as an admin, with a reason and a fresh sign-in, and the owner is told.
+	AsAdmin bool `json:"as_admin"`
+
+	// Code Why not, when `may` is false.
+	Code *ExportChoicesCode `json:"code,omitempty"`
+
+	// Level What the owner's policies and the igloo say about exporting.
+	Level ExportChoicesLevel `json:"level"`
+
+	// May Whether the caller can export the work folder now.
+	May bool `json:"may"`
+
+	// Why The same in words.
+	Why *string `json:"why,omitempty"`
+}
+
+// ExportChoicesCode Why not, when `may` is false.
+type ExportChoicesCode string
+
+// ExportChoicesLevel What the owner's policies and the igloo say about exporting.
+type ExportChoicesLevel string
+
 // ExportSelection What a configuration bundle holds (spec §13.4).
 type ExportSelection struct {
 	Format *ExportSelectionFormat `json:"format,omitempty"`
@@ -10058,6 +10195,18 @@ type ExportSelectionKinds string
 
 // ExportSelectionPolicyVersions Each policy's current version only, or its whole history.
 type ExportSelectionPolicyVersions string
+
+// ExportWork defines model for ExportWork.
+type ExportWork struct {
+	// Reason Why the work needs to leave the igloo. The approvers read it, or the owner when an admin exports.
+	Reason string `json:"reason"`
+
+	// Without Folders to leave out wherever they are, as they can be made again.
+	Without *[]ExportWorkWithout `json:"without,omitempty"`
+}
+
+// ExportWorkWithout defines model for ExportWork.Without.
+type ExportWorkWithout string
 
 // ExtensionProblem defines model for ExtensionProblem.
 type ExtensionProblem struct {
@@ -11896,6 +12045,17 @@ type LogPage struct {
 
 // LogSeverity defines model for LogSeverity.
 type LogSeverity string
+
+// ManifestFile defines model for ManifestFile.
+type ManifestFile struct {
+	// LeftOut Why the file is not in the archive.
+	LeftOut *string `json:"left_out,omitempty"`
+	Path    string  `json:"path"`
+
+	// Sha256 Not there for a file that was left out.
+	Sha256 *string `json:"sha256,omitempty"`
+	Size   int64   `json:"size"`
+}
 
 // McpCall defines model for McpCall.
 type McpCall struct {
@@ -18548,6 +18708,15 @@ type DecideDownloadRequestJSONBody struct {
 	Comment *string `json:"comment,omitempty"`
 }
 
+// ListDownloadManifestParams defines parameters for ListDownloadManifest.
+type ListDownloadManifestParams struct {
+	// After The `next` of the page before.
+	After *int64 `form:"after,omitempty" json:"after,omitempty"`
+
+	// LeftOut Only the files that were left out.
+	LeftOut *bool `form:"left_out,omitempty" json:"left_out,omitempty"`
+}
+
 // InvitePendingMemberJSONBody defines body for InvitePendingMember for application/json ContentType.
 type InvitePendingMemberJSONBody struct {
 	ActiveFrom *openapi_types.Date `json:"active_from,omitempty"`
@@ -19513,6 +19682,9 @@ type StreamWorkspaceLogsJSONRequestBody StreamWorkspaceLogsJSONBody
 // DestroyIglooJSONRequestBody defines body for DestroyIgloo for application/json ContentType.
 type DestroyIglooJSONRequestBody DestroyIglooJSONBody
 
+// ExportIglooAsAdminJSONRequestBody defines body for ExportIglooAsAdmin for application/json ContentType.
+type ExportIglooAsAdminJSONRequestBody = ExportWork
+
 // ExportForensicBundleJSONRequestBody defines body for ExportForensicBundle for application/json ContentType.
 type ExportForensicBundleJSONRequestBody = ReasonBody
 
@@ -19722,6 +19894,9 @@ type DuplicateIglooJSONRequestBody = DuplicateIgloo
 
 // RequestDuplicateJSONRequestBody defines body for RequestDuplicate for application/json ContentType.
 type RequestDuplicateJSONRequestBody RequestDuplicateJSONBody
+
+// ExportIglooJSONRequestBody defines body for ExportIgloo for application/json ContentType.
+type ExportIglooJSONRequestBody = ExportWork
 
 // FinishIglooJSONRequestBody defines body for FinishIgloo for application/json ContentType.
 type FinishIglooJSONRequestBody FinishIglooJSONBody
@@ -20331,6 +20506,9 @@ type ServerInterface interface {
 	// DestroyIgloo Delete a quarantined igloo whose legal hold was removed.
 	// (POST /api/admin/igloos/{igloo}/destroy)
 	DestroyIgloo(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID)
+	// ExportIglooAsAdmin Export the work folder of someone's igloo.
+	// (POST /api/admin/igloos/{igloo}/export)
+	ExportIglooAsAdmin(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID)
 	// ReadIglooFile The start of one file of a quarantined igloo's home, read only.
 	// (GET /api/admin/igloos/{igloo}/file)
 	ReadIglooFile(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID, params ReadIglooFileParams)
@@ -20898,6 +21076,9 @@ type ServerInterface interface {
 	// PreviewDownloadFile A safe preview of one file of a download request.
 	// (GET /api/downloads/{download}/files/{n}/preview)
 	PreviewDownloadFile(w http.ResponseWriter, r *http.Request, download DownloadId, n int)
+	// ListDownloadManifest The files of an export, in pages.
+	// (GET /api/downloads/{download}/manifest)
+	ListDownloadManifest(w http.ResponseWriter, r *http.Request, download DownloadId, params ListDownloadManifestParams)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(w http.ResponseWriter, r *http.Request)
@@ -20982,6 +21163,12 @@ type ServerInterface interface {
 	// RequestDuplicate Ask for approval to duplicate an igloo once.
 	// (POST /api/igloos/{id}/duplicate-request)
 	RequestDuplicate(w http.ResponseWriter, r *http.Request, id IglooId)
+	// GetExportChoices Whether the signed-in person can export an igloo's work.
+	// (GET /api/igloos/{id}/export)
+	GetExportChoices(w http.ResponseWriter, r *http.Request, id IglooId)
+	// ExportIgloo Export the work folder of your own igloo.
+	// (POST /api/igloos/{id}/export)
+	ExportIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
 	// ExportIglooSettings Export an igloo's configuration as YAML.
 	// (GET /api/igloos/{id}/export-settings)
 	ExportIglooSettings(w http.ResponseWriter, r *http.Request, id IglooId, params ExportIglooSettingsParams)
@@ -27584,6 +27771,32 @@ func (siw *ServerInterfaceWrapper) DestroyIgloo(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DestroyIgloo(w, r, igloo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportIglooAsAdmin operation middleware
+func (siw *ServerInterfaceWrapper) ExportIglooAsAdmin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "igloo" -------------
+	var igloo openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "igloo", r.PathValue("igloo"), &igloo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportIglooAsAdmin(w, r, igloo)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -34352,6 +34565,61 @@ func (siw *ServerInterfaceWrapper) PreviewDownloadFile(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListDownloadManifest operation middleware
+func (siw *ServerInterfaceWrapper) ListDownloadManifest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "download" -------------
+	var download DownloadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "download", r.PathValue("download"), &download, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "download", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDownloadManifestParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "left_out" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "left_out", r.URL.Query(), &params.LeftOut, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "left_out"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "left_out", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDownloadManifest(w, r, download, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetEntitlements operation middleware
 func (siw *ServerInterfaceWrapper) GetEntitlements(w http.ResponseWriter, r *http.Request) {
 
@@ -35307,6 +35575,58 @@ func (siw *ServerInterfaceWrapper) RequestDuplicate(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RequestDuplicate(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetExportChoices operation middleware
+func (siw *ServerInterfaceWrapper) GetExportChoices(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetExportChoices(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportIgloo operation middleware
+func (siw *ServerInterfaceWrapper) ExportIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportIgloo(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -40830,6 +41150,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/backups", wrapper.ListIglooBackups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/backups/restore", wrapper.RestoreIglooBackup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/backups/restore-as-new", wrapper.RestoreIglooBackupAsNew)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/export", wrapper.GetExportChoices)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/export", wrapper.ExportIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/transfer", wrapper.GetTransferChoices)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/transfer", wrapper.OfferTransfer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/transfer/people", wrapper.FindTransferPeople)
@@ -41247,6 +41569,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{igloo}/files", wrapper.ListIglooFiles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{igloo}/file", wrapper.ReadIglooFile)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/igloos/{igloo}/quota-exclusion", wrapper.SetQuotaExclusion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{igloo}/export", wrapper.ExportIglooAsAdmin)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{igloo}/transfer", wrapper.OfferTransferAsAdmin)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{igloo}/support-access", wrapper.StartSupportAccess)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/igloos/{igloo}/legal-hold", wrapper.RemoveLegalHold)
@@ -41265,6 +41588,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}", wrapper.GetDownloadRequest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/downloads/{download}/decision", wrapper.DecideDownloadRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}/files/{n}/preview", wrapper.PreviewDownloadFile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}/manifest", wrapper.ListDownloadManifest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}/file", wrapper.GetDownloadFile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/shares", wrapper.ListIglooShares)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/shares", wrapper.ShareIgloo)
@@ -53752,6 +54076,113 @@ func (response DestroyIgloo409JSONResponse) VisitDestroyIglooResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIglooAsAdminRequestObject struct {
+	Igloo openapi_types.UUID `json:"igloo"`
+	Body  *ExportIglooAsAdminJSONRequestBody
+}
+
+type ExportIglooAsAdminResponseObject interface {
+	VisitExportIglooAsAdminResponse(w http.ResponseWriter) error
+}
+
+type ExportIglooAsAdmin202JSONResponse DownloadRequest
+
+func (response ExportIglooAsAdmin202JSONResponse) VisitExportIglooAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIglooAsAdmin400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportIglooAsAdmin400JSONResponse) VisitExportIglooAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIglooAsAdmin401JSONResponse Error
+
+func (response ExportIglooAsAdmin401JSONResponse) VisitExportIglooAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIglooAsAdmin403JSONResponse Error
+
+func (response ExportIglooAsAdmin403JSONResponse) VisitExportIglooAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIglooAsAdmin404JSONResponse Error
+
+func (response ExportIglooAsAdmin404JSONResponse) VisitExportIglooAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIglooAsAdmin409JSONResponse Error
+
+func (response ExportIglooAsAdmin409JSONResponse) VisitExportIglooAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIglooAsAdmin422JSONResponse Error
+
+func (response ExportIglooAsAdmin422JSONResponse) VisitExportIglooAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -68079,6 +68510,90 @@ func (response PreviewDownloadFile410JSONResponse) VisitPreviewDownloadFileRespo
 	return err
 }
 
+type ListDownloadManifestRequestObject struct {
+	Download DownloadId `json:"download"`
+	Params   ListDownloadManifestParams
+}
+
+type ListDownloadManifestResponseObject interface {
+	VisitListDownloadManifestResponse(w http.ResponseWriter) error
+}
+
+type ListDownloadManifest200JSONResponse struct {
+	Files []ManifestFile `json:"files"`
+
+	// Next Where the next page starts; not there at the end.
+	Next *int64 `json:"next,omitempty"`
+}
+
+func (response ListDownloadManifest200JSONResponse) VisitListDownloadManifestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadManifest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListDownloadManifest401JSONResponse) VisitListDownloadManifestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadManifest404JSONResponse Error
+
+func (response ListDownloadManifest404JSONResponse) VisitListDownloadManifestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadManifest410JSONResponse Error
+
+func (response ListDownloadManifest410JSONResponse) VisitListDownloadManifestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadManifest422JSONResponse Error
+
+func (response ListDownloadManifest422JSONResponse) VisitListDownloadManifestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetEntitlementsRequestObject struct {
 }
 
@@ -70205,6 +70720,163 @@ func (response RequestDuplicate409JSONResponse) VisitRequestDuplicateResponse(w 
 type RequestDuplicate422JSONResponse Error
 
 func (response RequestDuplicate422JSONResponse) VisitRequestDuplicateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetExportChoicesRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type GetExportChoicesResponseObject interface {
+	VisitGetExportChoicesResponse(w http.ResponseWriter) error
+}
+
+type GetExportChoices200JSONResponse ExportChoices
+
+func (response GetExportChoices200JSONResponse) VisitGetExportChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetExportChoices401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetExportChoices401JSONResponse) VisitGetExportChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetExportChoices404JSONResponse Error
+
+func (response GetExportChoices404JSONResponse) VisitGetExportChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIglooRequestObject struct {
+	Id   IglooId `json:"id"`
+	Body *ExportIglooJSONRequestBody
+}
+
+type ExportIglooResponseObject interface {
+	VisitExportIglooResponse(w http.ResponseWriter) error
+}
+
+type ExportIgloo202JSONResponse DownloadRequest
+
+func (response ExportIgloo202JSONResponse) VisitExportIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportIgloo400JSONResponse) VisitExportIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIgloo401JSONResponse Error
+
+func (response ExportIgloo401JSONResponse) VisitExportIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIgloo403JSONResponse Error
+
+func (response ExportIgloo403JSONResponse) VisitExportIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIgloo404JSONResponse Error
+
+func (response ExportIgloo404JSONResponse) VisitExportIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIgloo409JSONResponse Error
+
+func (response ExportIgloo409JSONResponse) VisitExportIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIgloo422JSONResponse Error
+
+func (response ExportIgloo422JSONResponse) VisitExportIglooResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -82594,6 +83266,9 @@ type StrictServerInterface interface {
 	// DestroyIgloo Delete a quarantined igloo whose legal hold was removed.
 	// (POST /api/admin/igloos/{igloo}/destroy)
 	DestroyIgloo(ctx context.Context, request DestroyIglooRequestObject) (DestroyIglooResponseObject, error)
+	// ExportIglooAsAdmin Export the work folder of someone's igloo.
+	// (POST /api/admin/igloos/{igloo}/export)
+	ExportIglooAsAdmin(ctx context.Context, request ExportIglooAsAdminRequestObject) (ExportIglooAsAdminResponseObject, error)
 	// ReadIglooFile The start of one file of a quarantined igloo's home, read only.
 	// (GET /api/admin/igloos/{igloo}/file)
 	ReadIglooFile(ctx context.Context, request ReadIglooFileRequestObject) (ReadIglooFileResponseObject, error)
@@ -83161,6 +83836,9 @@ type StrictServerInterface interface {
 	// PreviewDownloadFile A safe preview of one file of a download request.
 	// (GET /api/downloads/{download}/files/{n}/preview)
 	PreviewDownloadFile(ctx context.Context, request PreviewDownloadFileRequestObject) (PreviewDownloadFileResponseObject, error)
+	// ListDownloadManifest The files of an export, in pages.
+	// (GET /api/downloads/{download}/manifest)
+	ListDownloadManifest(ctx context.Context, request ListDownloadManifestRequestObject) (ListDownloadManifestResponseObject, error)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(ctx context.Context, request GetEntitlementsRequestObject) (GetEntitlementsResponseObject, error)
@@ -83245,6 +83923,12 @@ type StrictServerInterface interface {
 	// RequestDuplicate Ask for approval to duplicate an igloo once.
 	// (POST /api/igloos/{id}/duplicate-request)
 	RequestDuplicate(ctx context.Context, request RequestDuplicateRequestObject) (RequestDuplicateResponseObject, error)
+	// GetExportChoices Whether the signed-in person can export an igloo's work.
+	// (GET /api/igloos/{id}/export)
+	GetExportChoices(ctx context.Context, request GetExportChoicesRequestObject) (GetExportChoicesResponseObject, error)
+	// ExportIgloo Export the work folder of your own igloo.
+	// (POST /api/igloos/{id}/export)
+	ExportIgloo(ctx context.Context, request ExportIglooRequestObject) (ExportIglooResponseObject, error)
 	// ExportIglooSettings Export an igloo's configuration as YAML.
 	// (GET /api/igloos/{id}/export-settings)
 	ExportIglooSettings(ctx context.Context, request ExportIglooSettingsRequestObject) (ExportIglooSettingsResponseObject, error)
@@ -88259,6 +88943,39 @@ func (sh *strictHandler) DestroyIgloo(w http.ResponseWriter, r *http.Request, ig
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DestroyIglooResponseObject); ok {
 		if err := validResponse.VisitDestroyIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportIglooAsAdmin operation middleware
+func (sh *strictHandler) ExportIglooAsAdmin(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID) {
+	var request ExportIglooAsAdminRequestObject
+
+	request.Igloo = igloo
+
+	var body ExportIglooAsAdminJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportIglooAsAdmin(ctx, request.(ExportIglooAsAdminRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportIglooAsAdmin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportIglooAsAdminResponseObject); ok {
+		if err := validResponse.VisitExportIglooAsAdminResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -93546,6 +94263,33 @@ func (sh *strictHandler) PreviewDownloadFile(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// ListDownloadManifest operation middleware
+func (sh *strictHandler) ListDownloadManifest(w http.ResponseWriter, r *http.Request, download DownloadId, params ListDownloadManifestParams) {
+	var request ListDownloadManifestRequestObject
+
+	request.Download = download
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDownloadManifest(ctx, request.(ListDownloadManifestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDownloadManifest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDownloadManifestResponseObject); ok {
+		if err := validResponse.VisitListDownloadManifestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetEntitlements operation middleware
 func (sh *strictHandler) GetEntitlements(w http.ResponseWriter, r *http.Request) {
 	var request GetEntitlementsRequestObject
@@ -94346,6 +95090,65 @@ func (sh *strictHandler) RequestDuplicate(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RequestDuplicateResponseObject); ok {
 		if err := validResponse.VisitRequestDuplicateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetExportChoices operation middleware
+func (sh *strictHandler) GetExportChoices(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request GetExportChoicesRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetExportChoices(ctx, request.(GetExportChoicesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetExportChoices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetExportChoicesResponseObject); ok {
+		if err := validResponse.VisitGetExportChoicesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportIgloo operation middleware
+func (sh *strictHandler) ExportIgloo(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request ExportIglooRequestObject
+
+	request.Id = id
+
+	var body ExportIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportIgloo(ctx, request.(ExportIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportIglooResponseObject); ok {
+		if err := validResponse.VisitExportIglooResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

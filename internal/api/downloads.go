@@ -280,8 +280,11 @@ func (s *Server) DecideDownloadRequest(ctx context.Context, request DecideDownlo
 		return nil, err
 	}
 	actions := [2]string{"download.reject", "download.approve"}
-	if req.Kind == downloads.Duplicate {
+	switch req.Kind {
+	case downloads.Duplicate:
 		actions = [2]string{"duplicate.reject", "duplicate.approve"}
+	case downloads.Work:
+		actions = [2]string{"export.reject", "export.approve"}
 	}
 	action := actions[0]
 	if b.Approve {
@@ -384,7 +387,11 @@ func (s *Server) GetDownloadFile(ctx context.Context, request GetDownloadFileReq
 		return nil, err
 	}
 	return downloadFile{taken: taken, done: func(sent error) {
-		e := downloadEvent("download.file", taken.Request)
+		action := "download.file"
+		if taken.Kind == downloads.Work {
+			action = "export.file"
+		}
+		e := downloadEvent(action, taken.Request)
 		e.Details["uses_left"], e.Details["sent"] = deref(taken.UsesLeft), sent == nil
 		if sent != nil {
 			e.Outcome = audit.Failure
@@ -544,8 +551,10 @@ func downloadEvent(action string, r downloads.Request) audit.Event {
 	}
 	e := audit.Event{Action: action, TargetType: "download", TargetID: r.ID, Outcome: audit.Success,
 		Details: map[string]any{"igloo": r.IglooID, "igloo_name": r.IglooName, "requester": r.RequesterID, "status": r.Status}}
-	if r.Kind == downloads.Duplicate {
+	if r.Kind != downloads.Files {
 		e.Details["justification"] = r.Justification
+	}
+	if r.Kind == downloads.Duplicate {
 		return e
 	}
 	e.Details["files"], e.Details["total_bytes"], e.Details["findings"] = files, r.TotalBytes, len(r.Checks.Findings)
@@ -554,6 +563,12 @@ func downloadEvent(action string, r downloads.Request) audit.Event {
 		sum := sha256.Sum256(list)
 		e.Details["site"], e.Details["site_name"] = r.SiteID, r.SiteName
 		e.Details["file_count"], e.Details["files_sha256"] = r.FileCount, hex.EncodeToString(sum[:])
+	}
+	if w := r.Checks.Work; w != nil {
+		e.Details["file_count"], e.Details["unpacked_bytes"], e.Details["left_out"], e.Details["without"] = w.Files, w.Bytes, w.LeftOut, w.Without
+		if w.Problem != "" {
+			e.Details["problem"] = w.Problem
+		}
 	}
 	return e
 }
@@ -569,6 +584,15 @@ func downloadRow(r downloads.Request) DownloadRequest {
 			Name    string             `json:"name"`
 			Summary *string            `json:"summary,omitempty"`
 		}{Id: mustUUID(r.SiteID), Name: r.SiteName}
+	}
+	if w := r.Checks.Work; w != nil {
+		out.Export = &DownloadExport{Files: w.Files, Bytes: w.Bytes, Without: w.Without, LeftOut: w.LeftOut, LeftOutFirst: make([]ManifestFile, len(w.LeftOutFirst))}
+		for i, f := range w.LeftOutFirst {
+			out.Export.LeftOutFirst[i] = ManifestFile{Path: f.File, LeftOut: &f.Reason}
+		}
+		if w.Problem != "" {
+			out.Export.Problem = &w.Problem
+		}
 	}
 	for i, f := range r.Files {
 		out.Files[i] = DownloadFile{Path: f.Path, Size: f.Size, Sha256: f.SHA256, Mime: f.MIME}

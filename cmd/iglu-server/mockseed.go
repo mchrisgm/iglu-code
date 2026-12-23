@@ -58,7 +58,7 @@ var mockPolicies = []struct {
 		"igloos.max_igloos": 4, "igloos.max_running_igloos": 2, "igloos.cores": 8, "igloos.memory_mb": 16384, "igloos.disk_gb": 100,
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
 		"features.terminal": true, "features.sudo": true, "features.docker": true, "features.snapshots": true, "features.reset": true,
-		"features.file_upload": "on", "features.file_download": "on", "features.duplicate": "approval", "features.transfer": "approval", "saving.save_points_max": 5, "sync.local_ide": "ssh_gateway",
+		"features.file_upload": "on", "features.file_download": "on", "features.duplicate": "approval", "features.transfer": "approval", "features.export": "approval", "saving.save_points_max": 5, "sync.local_ide": "ssh_gateway",
 		"sync.settings_sync": true, "sync.dotfiles": true,
 		"sharing.share_view": true, "sharing.share_scope": "any_user", "sharing.share_max_days": 30,
 		"features.extensions": "allowlist", "features.extension_allowlist": []string{"charliermarsh.ruff", "ms-python.python", "redhat.vscode-yaml"},

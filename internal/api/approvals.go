@@ -75,6 +75,8 @@ func (s *Server) approvals(ctx context.Context, session identity.Session) ([]App
 				switch {
 				case a.Kind == downloads.Duplicate:
 					kind, subject = ApprovalKindDuplicate, a.IglooName
+				case a.Kind == downloads.Work:
+					kind, subject = ApprovalKindExport, a.IglooName
 				case a.SiteID != "":
 					kind, subject = ApprovalKindPublish, a.SiteName
 				}

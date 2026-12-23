@@ -1659,6 +1659,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the signed-in person can export an igloo's work.
+         * @description For the igloo's owner, and for people with `igloos.support_access`
+         *     over them (spec §25.3). The policy field `features.export` of the
+         *     owner decides: `off` for nobody, `admin_only` for people with
+         *     `igloos.support_access`, `approval` for the owner too, once an
+         *     approver of their downloads has seen the list of files. It counts as
+         *     off while the igloo or its owner's policies put plain downloads
+         *     under approval or forbid them.
+         */
+        get: operations["getExportChoices"];
+        put?: never;
+        /**
+         * Export the work folder of your own igloo.
+         * @description Starts a download request of kind `work` (spec §25.3, §16). Iglu
+         *     packs the work folder as a `.tar.zst` while the request is
+         *     `preparing`: it scans the text files and leaves out what may not
+         *     leave. Then the request is `pending`, and its approvers read the
+         *     list of files (`listDownloadManifest`). The link of an approved one
+         *     works once. The igloo has to run.
+         *
+         *     403 `export_off` or `export_admin_only`; 409 `not_running`,
+         *     `already_asked`, `no_approvers` and `unavailable`. Audited as
+         *     `export.request`, then `export.ready` or `export.failed`.
+         */
+        post: operations["exportIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/transfer": {
         parameters: {
             query?: never;
@@ -10028,6 +10067,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/{igloo}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export the work folder of someone's igloo.
+         * @description For an offboarding hand-over, for example (spec §25.3). Needs
+         *     `igloos.support_access` for the owner's part of the organisation and
+         *     a recent sign-in. The policy field `features.export` of the owner
+         *     must not be off. The reason is the approval, so the link is there as
+         *     soon as the archive is; only the caller can use it, once. The owner
+         *     is told who exported their work and why. Everything else as for
+         *     `exportIgloo`.
+         */
+        post: operations["exportIglooAsAdmin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/{igloo}/transfer": {
         parameters: {
             query?: never;
@@ -10388,6 +10453,29 @@ export interface paths {
          *     file's own bytes. 410 `unstaged` once the files are deleted.
          */
         get: operations["previewDownloadFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/{download}/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The files of an export, in pages.
+         * @description For the request's requester and approvers, instead of a preview
+         *     (spec §25.3): every file in the archive of a request of kind `work`,
+         *     and every file Iglu left out with the reason. 404 for a request of
+         *     another kind, 410 `unstaged` once the files are deleted.
+         */
+        get: operations["listDownloadManifest"];
         put?: never;
         post?: never;
         delete?: never;
@@ -12348,6 +12436,57 @@ export interface components {
              */
             repo_config?: components["schemas"]["RepoConfigChoice"];
         };
+        ExportChoices: {
+            /**
+             * @description What the owner's policies and the igloo say about exporting.
+             * @enum {string}
+             */
+            level: "off" | "admin_only" | "approval";
+            /** @description Whether the caller can export the work folder now. */
+            may: boolean;
+            /**
+             * @description Why not, when `may` is false.
+             * @enum {string}
+             */
+            code?: "export_off" | "export_admin_only" | "not_running" | "quarantined" | "already_asked";
+            /** @description The same in words. */
+            why?: string;
+            /** @description The caller acts as an admin, with a reason and a fresh sign-in, and the owner is told. */
+            as_admin: boolean;
+        };
+        ExportWork: {
+            /** @description Why the work needs to leave the igloo. The approvers read it, or the owner when an admin exports. */
+            reason: string;
+            /** @description Folders to leave out wherever they are, as they can be made again. */
+            without?: ("node_modules" | ".venv" | "__pycache__")[];
+        };
+        ManifestFile: {
+            path: string;
+            /** Format: int64 */
+            size: number;
+            /** @description Not there for a file that was left out. */
+            sha256?: string;
+            /** @description Why the file is not in the archive. */
+            left_out?: string;
+        };
+        /** @description What an export of a work folder holds (spec §25.3), once it is made. */
+        DownloadExport: {
+            /** @description How many files the archive holds. */
+            files: number;
+            /**
+             * Format: int64
+             * @description Their size unpacked.
+             */
+            bytes: number;
+            /** @description The folders the requester left out. */
+            without: string[];
+            /** @description How many files Iglu left out. */
+            left_out: number;
+            /** @description The first 100 of them. */
+            left_out_first: components["schemas"]["ManifestFile"][];
+            /** @description Why there is no archive, when the request `failed`. */
+            problem?: string;
+        };
         TransferChoices: {
             /**
              * @description What the owner's policies say about transferring.
@@ -13963,7 +14102,7 @@ export interface components {
         };
         Approval: {
             /** @enum {string} */
-            kind: "access" | "data" | "download" | "publish" | "duplicate" | "transfer" | "change" | "crossing";
+            kind: "access" | "data" | "download" | "publish" | "duplicate" | "export" | "transfer" | "change" | "crossing";
             /** Format: uuid */
             id: string;
             /** @description Who asks. */
@@ -13971,7 +14110,7 @@ export interface components {
             /**
              * @description What it is about: the setting's label, the data source, how many
              *     files from which igloo, the site to publish, the igloo to
-             *     duplicate or to take over, the change's operation, or the
+             *     duplicate, export or take over, the change's operation, or the
              *     barrier.
              */
             subject: string;
@@ -16175,9 +16314,11 @@ export interface components {
             /**
              * @description `files` takes files out of the igloo. `duplicate` asks for leave to
              *     duplicate it once (spec §25.1): it names no files and gives no link.
+             *     `work` is an export of the whole work folder (spec §25.3): its one
+             *     file is the archive, and `export` says what is in it.
              * @enum {string}
              */
-            kind: "files" | "duplicate";
+            kind: "files" | "duplicate" | "work";
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -16187,8 +16328,12 @@ export interface components {
             requester_id: string;
             requester_name: string;
             justification: string;
-            /** @enum {string} */
-            status: "pending" | "approved" | "rejected" | "expired";
+            /**
+             * @description An export is `preparing` while Iglu packs it, when `total_bytes`
+             *     says how much it has read, and `failed` when that did not work.
+             * @enum {string}
+             */
+            status: "preparing" | "pending" | "approved" | "rejected" | "expired" | "failed";
             /** @description Every file; in a list of requests, the first 20. */
             files: components["schemas"]["DownloadFile"][];
             file_count: number;
@@ -16203,6 +16348,7 @@ export interface components {
                 /** @description Who can open the site now, while it exists; only when one request is read. */
                 summary?: string;
             };
+            export?: components["schemas"]["DownloadExport"];
             /** Format: int64 */
             total_bytes: number;
             findings: components["schemas"]["DownloadFinding"][];
@@ -20267,6 +20413,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getExportChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportChoices"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    exportIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportWork"];
+            };
+        };
+        responses: {
+            /** @description The request, `preparing`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadRequest"];
                 };
             };
             400: components["responses"]["Error"];
@@ -33712,6 +33914,38 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    exportIglooAsAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportWork"];
+            };
+        };
+        responses: {
+            /** @description The request, `preparing`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     offerTransferAsAdmin: {
         parameters: {
             query?: never;
@@ -34281,6 +34515,44 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             410: components["responses"]["Error"];
+        };
+    };
+    listDownloadManifest: {
+        parameters: {
+            query?: {
+                /** @description The `next` of the page before. */
+                after?: number;
+                /** @description Only the files that were left out. */
+                left_out?: boolean;
+            };
+            header?: never;
+            path: {
+                download: components["parameters"]["DownloadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 200 files, in the archive's order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        files: components["schemas"]["ManifestFile"][];
+                        /**
+                         * Format: int64
+                         * @description Where the next page starts; not there at the end.
+                         */
+                        next?: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getDownloadFile: {

@@ -1799,6 +1799,13 @@ var globalSettings = []Definition{
 		EnvSeed: "IGLU_DOWNLOAD_REQUEST_TTL_HOURS", Since: "0.1.0",
 	},
 	{
+		Key:   "downloads.export_max_gb",
+		Label: "Largest export of work files",
+		Help:  "How many GB of files an export of an igloo's work folder holds at most, before compression. The download staging folder needs room for it until it is downloaded.",
+		Type:  TypeInt, Default: 10, Min: seconds(1), Max: seconds(1000), Unit: "GB",
+		Category: "files_downloads", Subcategory: "Download approval", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:   "privacy.retention_downloads_days",
 		Label: "Keep download and ticket metadata for",
 		Help:  "How many days the records of download requests and decisions, and ticket links, are kept. File contents are never kept this long.",

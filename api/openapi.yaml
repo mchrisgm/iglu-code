@@ -2538,6 +2538,74 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/export:
+    get:
+      operationId: getExportChoices
+      summary: Whether the signed-in person can export an igloo's work.
+      description: |
+        For the igloo's owner, and for people with `igloos.support_access`
+        over them (spec §25.3). The policy field `features.export` of the
+        owner decides: `off` for nobody, `admin_only` for people with
+        `igloos.support_access`, `approval` for the owner too, once an
+        approver of their downloads has seen the list of files. It counts as
+        off while the igloo or its owner's policies put plain downloads
+        under approval or forbid them.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The choices.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportChoices"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: exportIgloo
+      summary: Export the work folder of your own igloo.
+      description: |
+        Starts a download request of kind `work` (spec §25.3, §16). Iglu
+        packs the work folder as a `.tar.zst` while the request is
+        `preparing`: it scans the text files and leaves out what may not
+        leave. Then the request is `pending`, and its approvers read the
+        list of files (`listDownloadManifest`). The link of an approved one
+        works once. The igloo has to run.
+
+        403 `export_off` or `export_admin_only`; 409 `not_running`,
+        `already_asked`, `no_approvers` and `unavailable`. Audited as
+        `export.request`, then `export.ready` or `export.failed`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportWork"
+      responses:
+        "202":
+          description: The request, `preparing`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadRequest"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/transfer:
     get:
       operationId: getTransferChoices
@@ -16927,6 +16995,51 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/export:
+    post:
+      operationId: exportIglooAsAdmin
+      summary: Export the work folder of someone's igloo.
+      description: |
+        For an offboarding hand-over, for example (spec §25.3). Needs
+        `igloos.support_access` for the owner's part of the organisation and
+        a recent sign-in. The policy field `features.export` of the owner
+        must not be off. The reason is the approval, so the link is there as
+        soon as the archive is; only the caller can use it, once. The owner
+        is told who exported their work and why. Everything else as for
+        `exportIgloo`.
+      tags: [admin]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportWork"
+      responses:
+        "202":
+          description: The request, `preparing`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadRequest"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/{igloo}/transfer:
     post:
       operationId: offerTransferAsAdmin
@@ -17551,6 +17664,54 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "410":
+          $ref: "#/components/responses/Error"
+  /api/downloads/{download}/manifest:
+    get:
+      operationId: listDownloadManifest
+      summary: The files of an export, in pages.
+      description: |
+        For the request's requester and approvers, instead of a preview
+        (spec §25.3): every file in the archive of a request of kind `work`,
+        and every file Iglu left out with the reason. 404 for a request of
+        another kind, 410 `unstaged` once the files are deleted.
+      tags: [downloads]
+      parameters:
+        - $ref: "#/components/parameters/DownloadId"
+        - name: after
+          in: query
+          description: The `next` of the page before.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: left_out
+          in: query
+          description: Only the files that were left out.
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Up to 200 files, in the archive's order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [files]
+                properties:
+                  files:
+                    type: array
+                    items: {$ref: "#/components/schemas/ManifestFile"}
+                  next:
+                    type: integer
+                    format: int64
+                    description: Where the next page starts; not there at the end.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "410":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/downloads/{download}/file:
     get:
@@ -21009,6 +21170,88 @@ components:
             read again: 409 `repo_config_changed` when it is no longer the one
             with this digest.
           $ref: "#/components/schemas/RepoConfigChoice"
+    ExportChoices:
+      type: object
+      additionalProperties: false
+      required: [level, may, as_admin]
+      properties:
+        level:
+          type: string
+          enum: ["off", admin_only, approval]
+          description: What the owner's policies and the igloo say about exporting.
+        may:
+          type: boolean
+          description: Whether the caller can export the work folder now.
+        code:
+          type: string
+          enum: [export_off, export_admin_only, not_running, quarantined, already_asked]
+          description: Why not, when `may` is false.
+        why:
+          type: string
+          description: The same in words.
+        as_admin:
+          type: boolean
+          description: The caller acts as an admin, with a reason and a fresh sign-in, and the owner is told.
+    ExportWork:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Why the work needs to leave the igloo. The approvers read it, or the owner when an admin exports.
+        without:
+          type: array
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: string
+            enum: [node_modules, .venv, __pycache__]
+          description: Folders to leave out wherever they are, as they can be made again.
+    ManifestFile:
+      type: object
+      required: [path, size]
+      properties:
+        path:
+          type: string
+        size:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+          description: Not there for a file that was left out.
+        left_out:
+          type: string
+          description: Why the file is not in the archive.
+    DownloadExport:
+      type: object
+      description: |
+        What an export of a work folder holds (spec §25.3), once it is made.
+      required: [files, bytes, without, left_out, left_out_first]
+      properties:
+        files:
+          type: integer
+          description: How many files the archive holds.
+        bytes:
+          type: integer
+          format: int64
+          description: Their size unpacked.
+        without:
+          type: array
+          items: {type: string}
+          description: The folders the requester left out.
+        left_out:
+          type: integer
+          description: How many files Iglu left out.
+        left_out_first:
+          type: array
+          description: The first 100 of them.
+          items: {$ref: "#/components/schemas/ManifestFile"}
+        problem:
+          type: string
+          description: Why there is no archive, when the request `failed`.
     TransferChoices:
       type: object
       additionalProperties: false
@@ -23387,7 +23630,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [access, data, download, publish, duplicate, transfer, change, crossing]
+          enum: [access, data, download, publish, duplicate, export, transfer, change, crossing]
         id:
           type: string
           format: uuid
@@ -23399,7 +23642,7 @@ components:
           description: |
             What it is about: the setting's label, the data source, how many
             files from which igloo, the site to publish, the igloo to
-            duplicate or to take over, the change's operation, or the
+            duplicate, export or take over, the change's operation, or the
             barrier.
         reason:
           type: string
@@ -26646,10 +26889,12 @@ components:
       properties:
         kind:
           type: string
-          enum: [files, duplicate]
+          enum: [files, duplicate, work]
           description: |
             `files` takes files out of the igloo. `duplicate` asks for leave to
             duplicate it once (spec §25.1): it names no files and gives no link.
+            `work` is an export of the whole work folder (spec §25.3): its one
+            file is the archive, and `export` says what is in it.
         id:
           type: string
           format: uuid
@@ -26667,7 +26912,10 @@ components:
           type: string
         status:
           type: string
-          enum: [pending, approved, rejected, expired]
+          enum: [preparing, pending, approved, rejected, expired, failed]
+          description: |
+            An export is `preparing` while Iglu packs it, when `total_bytes`
+            says how much it has read, and `failed` when that did not work.
         files:
           type: array
           items:
@@ -26690,6 +26938,8 @@ components:
             summary:
               type: string
               description: Who can open the site now, while it exists; only when one request is read.
+        export:
+          $ref: "#/components/schemas/DownloadExport"
         total_bytes:
           type: integer
           format: int64

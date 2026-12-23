@@ -64,7 +64,7 @@ func newExporting(t *testing.T) *exporting {
 }
 
 func (x *exporting) ask() WorkAsk {
-	return WorkAsk{IglooID: x.igloo, IglooName: "models", OwnerID: x.ana, RequesterID: x.ana, Reason: " For the new team ", Without: []string{"node_modules", ".venv"}, MaxBytes: 64 << 20,
+	return WorkAsk{IglooID: x.igloo, IglooName: "models", OwnerID: x.ana, RequesterID: x.ana, Reason: " For the new team ", Without: []string{"node_modules", ".venv"},
 		Ended: func(_ context.Context, r Request) { x.ended = append(x.ended, r) }}
 }
 
@@ -309,7 +309,7 @@ func TestAnExportThatFailsSaysWhyAndLeavesNothing(t *testing.T) {
 		"by a link":  {workOf(entry{"d", "notes", 0o777}, entry{"d/x", "x", 0o644}), 1 << 20, "not a name in the work folder"},
 	} {
 		ask := x.ask()
-		ask.MaxBytes = c.max
+		x.ExportMax = func() int64 { return c.max }
 		req, err := x.Export(ctx, ask, c.open)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)

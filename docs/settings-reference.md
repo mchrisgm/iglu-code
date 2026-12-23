@@ -2683,6 +2683,22 @@ Download requests wait. How many hours a download request waits for a decision b
 | Since | 0.1.0 |
 | First-start value from | the `IGLU_DOWNLOAD_REQUEST_TTL_HOURS` environment variable |
 
+### `downloads.export_max_gb`
+
+Largest export of work files. How many GB of files an export of an igloo's work folder holds at most, before compression. The download staging folder needs room for it until it is downloaded.
+
+| | |
+|---|---|
+| Type | int, min 1, max 1000, in GB |
+| Default | `10` |
+| Subcategory | Download approval |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `features.file_upload`
 
 File upload. Whether files may be uploaded into an igloo from the browser.

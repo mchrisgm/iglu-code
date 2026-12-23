@@ -311,6 +311,7 @@ var ungoverned = map[string]string{
 	"MarkAlertFalsePositive":       "it closes an alert; exempting anyone from the rule is governed",
 	"SetQuotaExclusion":            "a count toward a quota for an igloo its owner cannot use",
 	"SetLegalHold":                 "it only keeps an igloo from deletion",
+	"ExportIglooAsAdmin":           "a copy of work files for the caller, with a reason the owner reads (§25.3); it changes nothing",
 	"OfferTransferAsAdmin":         "an offer; the recipient's yes is its approval (§18)",
 	"NarrowSite":                   "only narrows a site; waiting for a second admin would leave it open longer",
 	"AdminRevokeSite":              "only takes a site offline; waiting for a second admin would leave it open longer",
