@@ -574,9 +574,17 @@ func (s *Server) GetHealthz(context.Context, GetHealthzRequestObject) (GetHealth
 
 // GetReadyz runs every readiness check and names the failing ones with a 503
 // (spec §19.1). Causes go to the log, never to this unauthenticated response.
-func (s *Server) GetReadyz(ctx context.Context, _ GetReadyzRequestObject) (GetReadyzResponseObject, error) {
+func (s *Server) GetReadyz(ctx context.Context, request GetReadyzRequestObject) (GetReadyzResponseObject, error) {
 	result := Readiness{Status: ReadinessStatusOk, Checks: make(map[string]ReadinessChecks, len(s.checks))}
-	checks := s.runChecks(ctx)
+	run := s.checks
+	if request.Params.Check != nil {
+		check, known := s.checks[*request.Params.Check]
+		if !known {
+			return GetReadyz503JSONResponse{Status: ReadinessStatusFailing, Checks: map[string]ReadinessChecks{"unknown": ReadinessChecksFailing}}, nil
+		}
+		run = map[string]Check{*request.Params.Check: check}
+	}
+	checks := RunChecks(ctx, run)
 	if err, checked := checks["database"]; checked {
 		role := ReadinessDatabaseRole(databaseRole(err))
 		result.DatabaseRole = &role

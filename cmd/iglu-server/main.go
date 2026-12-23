@@ -752,6 +752,14 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return access.SessionLimits(ctx, userID, provider.Admin(), lifetime, idle, adminSessionLifetime(config))
 	}
 	go monitor.OnLeader(ctx, "limits", time.Minute, nil, server.ForgetLimits)
+	go monitor.Every(ctx, "shared-folders", time.Minute, nil, func(context.Context) error {
+		var store string
+		if err := config.Decode("runtimes.store_dir", &store); err != nil {
+			return err
+		}
+		return server.CheckFolders(map[string]string{"download staging": stagingDir(cfg.mock, os.Getenv), "runtimes": store,
+			"forensic bundles": forensicDir(cfg.mock, os.Getenv), "audit archive": os.Getenv("AUDIT_ARCHIVE_DIR")})
+	})
 	cliTokens := clitoken.New(pool)
 	go monitor.OnLeader(ctx, "sessions", sessionSweep, nil, func(ctx context.Context) error {
 		_, err := sessions.Sweep(ctx)
@@ -924,7 +932,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		iglooRecords.BaseURL = cfg.baseURL
 		liveConsole = liveSampler(pool, pve, monitor, server, livePlatform(room, config, controls), func(name string) string { return sites.Address(name) }, func() map[string][]live.Session { return browserSessions(workspaces.OpenSessions()) }, relay)
-		iglooRecords.Internal = iglooNet.Internal
+		iglooRecords.Internal, iglooRecords.Servers = iglooNet.Internal, iglooNet.Servers
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
 		iglooRecords.Personal = secrets.NewPersonal(pool, cfg.keys)
@@ -959,6 +967,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}
 		}
 		// Igloos enrol and fetch credentials on the internal listener (spec §12.3).
+		if len(iglooNet.Servers) > 0 && !cfg.mock {
+			if err := ownAddress(iglooNet.Servers); err != nil {
+				return err
+			}
+		}
 		internal, err := listenInternal(ctx, pool, cfg.keys, cfg.mock, iglooNet.Internal)
 		if err != nil {
 			return err
@@ -1467,12 +1480,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return err
 	}
 	app := api.New(api.Config{
-		Status:         statusNow,
-		StatusStore:    statusStore,
-		Ops:            controls,
-		Checks:         checks,
-		Workers:        monitor,
-		Servers:        server,
+		Status:      statusNow,
+		StatusStore: statusStore,
+		Ops:         controls,
+		Checks:      checks,
+		Workers:     monitor,
+		Servers:     server,
 		ServerCount: func() int {
 			if cfg.demo == "1" {
 				return 1 // the demo's second server answers nobody
@@ -1845,6 +1858,9 @@ func neverProxied(n network.Config) []netip.Prefix {
 		out = append(out, n.Subnet)
 	}
 	one(n.Internal)
+	for _, a := range n.Servers {
+		one(a)
+	}
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
 		slog.Error("egress: this host's addresses cannot be listed", "event", "egress.own_addresses_failed", "error", err.Error())

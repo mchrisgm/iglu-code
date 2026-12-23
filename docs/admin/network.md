@@ -17,6 +17,7 @@ connected, if they do not fit together.
 | `network.igloo_bridge` | `PVE_BRIDGE` | `vmbr1` | The bridge or SDN VNet igloos attach to. Grant the Proxmox token `SDN.Use` on it (see [Proxmox](proxmox.md)). |
 | `network.igloo_gateway` | `IGLU_GATEWAY_IP` | `10.77.0.1` | The igloo gateway, inside the subnet. |
 | `network.iglu_internal_ip` | `INTERNAL_LISTENER_IP` | `10.77.0.2` | Where Iglu's internal listener (`:8788`) and egress proxy (`:3128`) answer igloos, inside the subnet. |
+| `network.iglu_server_ips` | | empty | With [two or more Iglu servers](high-availability.md#the-address-for-igloos), each server's own address in the subnet. |
 | `network.igloo_dns` | `IGLU_DNS` | `10.77.0.1` | The resolver igloos use. |
 
 ## Addresses

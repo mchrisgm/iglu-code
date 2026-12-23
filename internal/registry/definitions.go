@@ -1361,6 +1361,22 @@ var globalSettings = []Definition{
 		EnvSeed:     "INTERNAL_LISTENER_IP",
 	},
 	{
+		Key:         "network.iglu_server_ips",
+		Label:       "Addresses of the Iglu servers",
+		Help:        "With two or more Iglu servers, each server's own address on the igloo subnet. The address for igloos is then the one they share through keepalived. Igloos accept connections from every address in this list. Leave empty with one server.",
+		Type:        TypeList,
+		Elem:        TypeString,
+		Pattern:     `^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$`,
+		Default:     []string{},
+		Category:    "network_egress",
+		Subcategory: "Igloo network",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartServer,
+		FourEyes:    &yes, // each address may reach every igloo's agent and apps
+		Since:       "0.1.0",
+	},
+	{
 		Key:         "network.igloo_dns",
 		Label:       "Igloo resolver",
 		Help:        "The DNS resolver igloos use. It should answer public names and only the internal names in the data source catalogue.",

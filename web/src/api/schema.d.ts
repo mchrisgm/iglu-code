@@ -28,7 +28,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Readiness. Every dependency Iglu needs is working. */
+        /**
+         * Readiness. Every dependency Iglu needs is working.
+         * @description A load balancer in front of several Iglu servers asks for
+         *     `?check=database`: a dependency that is down for all of them, such as
+         *     Proxmox, would otherwise take every server out of service.
+         */
         get: operations["getReadyz"];
         put?: never;
         post?: never;
@@ -17334,7 +17339,10 @@ export interface operations {
     };
     getReadyz: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Runs this check only. A name Iglu does not know fails. */
+                check?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

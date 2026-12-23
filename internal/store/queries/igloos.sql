@@ -10,9 +10,9 @@ UPDATE igloos SET vmid = @vmid::int WHERE id = @id AND vmid IS NULL;
 -- name: IgloosWithContainers :many
 -- Igloos that should have a container on Proxmox.
 SELECT id, vmid::int AS vmid, status, owner_id FROM igloos
--- An igloo still being created may not have its container yet; if it never
--- gets one, the stuck check catches it.
-WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'creating', 'archived', 'error');
+-- One being created, restored or deleted, by another server perhaps, may have
+-- none for a moment; if that lasts, the stuck check catches it.
+WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'creating', 'restoring', 'deleting', 'archived', 'error');
 
 -- name: StuckIgloos :many
 -- Igloos in a transitional state since before a time. An enrolled igloo waiting

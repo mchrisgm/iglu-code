@@ -68,6 +68,9 @@ type Service struct {
 	// Internal is Iglu's address on the igloo network, where igloos reach the
 	// egress proxy; unset, agents are given no proxy.
 	Internal netip.Addr
+	// Servers are the Iglu servers' own addresses there, when several share
+	// Internal (spec §15.3).
+	Servers []netip.Addr
 	// Settings, if set, gives global settings; unset, their defaults apply.
 	Settings interface {
 		Decode(key string, into any) error

@@ -36,8 +36,17 @@ paths:
     get:
       operationId: getReadyz
       summary: Readiness. Every dependency Iglu needs is working.
+      description: |
+        A load balancer in front of several Iglu servers asks for
+        `?check=database`: a dependency that is down for all of them, such as
+        Proxmox, would otherwise take every server out of service.
       tags: [health]
       security: []
+      parameters:
+        - name: check
+          in: query
+          description: Runs this check only. A name Iglu does not know fails.
+          schema: { type: string }
       responses:
         "200":
           description: Every check passed.

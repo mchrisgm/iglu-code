@@ -1798,6 +1798,22 @@ Iglu address for igloos. The address on the igloo subnet where Iglu's internal l
 | Since | 0.1.0 |
 | First-start value from | the `INTERNAL_LISTENER_IP` environment variable |
 
+### `network.iglu_server_ips`
+
+Addresses of the Iglu servers. With two or more Iglu servers, each server's own address on the igloo subnet. The address for igloos is then the one they share through keepalived. Igloos accept connections from every address in this list. Leave empty with one server.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Igloo network |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `network.igloo_dns`
 
 Igloo resolver. The DNS resolver igloos use. It should answer public names and only the internal names in the data source catalogue.

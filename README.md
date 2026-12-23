@@ -97,6 +97,7 @@ In this order. Each guide names what it needs from the one before.
 | When someone leaves | [Offboarding](docs/admin/offboarding.md) |
 | Incidents: freeze, emergency stop, quarantine, forensic export | [Operations](docs/admin/operations.md), [Break-glass account](docs/admin/break-glass.md) |
 | The encryption key register, and rotating keys | [Encryption keys](docs/admin/encryption-keys.md) |
+| Running two or more Iglu servers, with Postgres, the load balancer and the address for igloos | [High availability](docs/admin/high-availability.md) |
 | Setting up a cluster: network, shared storage, gateway pair, node labels | [Cluster](docs/admin/cluster.md), [More than one node](docs/admin/network.md#more-than-one-node) |
 | Draining and patching nodes, and a node that fails | [Cluster](docs/admin/cluster.md) |
 | Monitoring and alerts | [Alerts](docs/admin/alerts.md), [Metrics](docs/admin/metrics.md), [Live console](docs/admin/live-console.md), [Status page](docs/admin/status-page.md) |
@@ -561,6 +562,15 @@ creates nor checks the jobs, and Recover does not use a replica. More in
 Iglu backs up igloos through Proxmox ([Igloo backups](docs/admin/backups.md)). Backing up
 Iglu itself, its database and keys, is yours to set up: [Platform
 backups](docs/admin/platform-backups.md).
+
+## High availability
+
+Run two or more Iglu servers behind the firm's load balancer, and one can fail without anyone
+noticing for longer than a reconnect. They share a Postgres with a synchronous standby (Patroni, or
+the firm's managed Postgres), a few folders, and one address on the igloo network that keepalived
+moves between them. One of them leads and does the work that must happen once; if it stops, another
+takes over within 20 seconds. [High availability](docs/admin/high-availability.md) has the topology,
+the configuration for each part, and a way to test it.
 
 ## Patching Proxmox nodes
 

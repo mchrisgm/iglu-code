@@ -18546,6 +18546,12 @@ type StartLoginParams struct {
 	Fresh *bool `form:"fresh,omitempty" json:"fresh,omitempty"`
 }
 
+// GetReadyzParams defines parameters for GetReadyz.
+type GetReadyzParams struct {
+	// Check Runs this check only. A name Iglu does not know fails.
+	Check *string `form:"check,omitempty" json:"check,omitempty"`
+}
+
 // OpenSiteParams defines parameters for OpenSite.
 type OpenSiteParams struct {
 	Name string `form:"name" json:"name"`
@@ -20640,7 +20646,7 @@ type ServerInterface interface {
 	GetMetrics(w http.ResponseWriter, r *http.Request)
 	// GetReadyz Readiness. Every dependency Iglu needs is working.
 	// (GET /readyz)
-	GetReadyz(w http.ResponseWriter, r *http.Request)
+	GetReadyz(w http.ResponseWriter, r *http.Request, params GetReadyzParams)
 	// OpenSite Where a hosted site sends a viewer to sign in; sends them back with a ticket.
 	// (GET /sites/open)
 	OpenSite(w http.ResponseWriter, r *http.Request, params OpenSiteParams)
@@ -38799,8 +38805,27 @@ func (siw *ServerInterfaceWrapper) GetMetrics(w http.ResponseWriter, r *http.Req
 // GetReadyz operation middleware
 func (siw *ServerInterfaceWrapper) GetReadyz(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetReadyzParams
+
+	// ------------- Optional query parameter "check" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "check", r.URL.Query(), &params.Check, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "check"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "check", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetReadyz(w, r)
+		siw.Handler.GetReadyz(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -78429,6 +78454,7 @@ func (response GetMetrics404JSONResponse) VisitGetMetricsResponse(w http.Respons
 }
 
 type GetReadyzRequestObject struct {
+	Params GetReadyzParams
 }
 
 type GetReadyzResponseObject interface {
@@ -95133,8 +95159,10 @@ func (sh *strictHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {
 }
 
 // GetReadyz operation middleware
-func (sh *strictHandler) GetReadyz(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) GetReadyz(w http.ResponseWriter, r *http.Request, params GetReadyzParams) {
 	var request GetReadyzRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetReadyz(ctx, request.(GetReadyzRequestObject))

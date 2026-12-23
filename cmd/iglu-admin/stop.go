@@ -130,6 +130,10 @@ func emergencyStop(ctx context.Context, args []string, getenv func(string) strin
 		say(stderr, "network.iglu_internal_ip: %v", err)
 		return 1
 	}
+	if err := config.Decode("network.iglu_server_ips", &records.Servers); err != nil {
+		say(stderr, "network.iglu_server_ips: %v", err)
+		return 1
+	}
 	// With the server's iglu-hostd settings, a stop also ends open connections
 	// and unmounts drives, as it does from the web.
 	if list := getenv("IGLU_HOSTD_NODES"); list != "" {

@@ -43,6 +43,8 @@ type Report struct {
 	Sessions map[string][]live.Session `json:"sessions,omitempty"`
 	// Denied is how many requests its egress proxy has refused since it started.
 	Denied float64 `json:"denied,omitempty"`
+	// Folders are the marks of the folders the servers must share, by purpose.
+	Folders map[string]string `json:"folders,omitempty"`
 }
 
 // Instance is one running Iglu server.
@@ -76,8 +78,9 @@ type Server struct {
 	mu      sync.Mutex
 	term    context.Context // while this server leads; nil otherwise
 	end     context.CancelFunc
-	changed chan struct{} // closed when leading begins or ends
-	known   []Instance    // as of the last beat
+	changed chan struct{}     // closed when leading begins or ends
+	known   []Instance        // as of the last beat
+	folders map[string]string // as of the last check
 }
 
 // New returns this server, which joins the others once it runs.
@@ -198,8 +201,12 @@ func (s *Server) beat(ctx context.Context, leads bool) error {
 	}
 	told := []byte("{}")
 	if s.Report != nil {
+		report := s.Report()
+		s.mu.Lock()
+		report.Folders = s.folders
+		s.mu.Unlock()
 		var err error
-		if told, err = json.Marshal(s.Report()); err != nil {
+		if told, err = json.Marshal(report); err != nil {
 			return err
 		}
 	}
