@@ -749,6 +749,13 @@ type ExternalGroup struct {
 	Name     string
 }
 
+type FeatureFlag struct {
+	Key               string
+	ChannelStatesJson []byte
+	UpdatedBy         pgtype.UUID
+	UpdatedAt         pgtype.Timestamptz
+}
+
 type FirstStartImport struct {
 	Name       string
 	ImportedAt pgtype.Timestamptz

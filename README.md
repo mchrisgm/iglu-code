@@ -482,6 +482,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `runtimes.auto_patch` | Patch versions automatically | hard |
 | `code_quality.profile` | Code-quality profile | hard |
 | `code_quality.mode` | Code-quality checks | advisory |
+| `upgrades.release_channel` | Release channel | hard |
 | `backup.schedule` | Igloo backups | hard |
 | `backup.retention` | Backups kept | hard |
 | `learning.required_tutorials` | Required tutorials | hard |

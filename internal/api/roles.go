@@ -92,6 +92,8 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"StartRestoreDrill":     "backups.manage",
 	"GetDrTargets":          "backups.manage",
 	"SetDrTargets":          "settings.manage",
+	"ListFeatureFlags":      "upgrades.manage",
+	"SetFeatureFlag":        "upgrades.manage",
 	"ListAgentRollouts":     "upgrades.manage",
 	"StartAgentRollout":     "upgrades.manage",
 	"PauseAgentRollout":     "upgrades.manage",

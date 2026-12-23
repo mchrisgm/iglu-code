@@ -162,6 +162,9 @@ func (s *Service) compute(ctx context.Context, rows []store.PolicySourcesOfRow, 
 	if in.Ceilings, err = s.settings.Ceilings(ctx); err != nil {
 		return nil, err
 	}
+	if in.Flags, err = s.Flags(ctx); err != nil {
+		return nil, err
+	}
 	return Compute(registry.All(), in)
 }
 

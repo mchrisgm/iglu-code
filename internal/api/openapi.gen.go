@@ -9889,6 +9889,26 @@ type ExtensionProblem struct {
 	Id    string `json:"id"`
 }
 
+// FeatureChannels defines model for FeatureChannels.
+type FeatureChannels struct {
+	Preview bool `json:"preview"`
+	Stable  bool `json:"stable"`
+}
+
+// FeatureFlag defines model for FeatureFlag.
+type FeatureFlag struct {
+	// Field The policy field that the flag holds at its off value.
+	Field     string     `json:"field"`
+	Help      string     `json:"help"`
+	Label     string     `json:"label"`
+	Preview   bool       `json:"preview"`
+	Stable    bool       `json:"stable"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+
+	// UpdatedBy Who set it last. Empty while it is as the release has it.
+	UpdatedBy string `json:"updated_by"`
+}
+
 // FirstDay What a person sees on their first day (spec §4.2, §29.1).
 type FirstDay struct {
 	Entitlements Entitlements `json:"entitlements"`
@@ -19221,6 +19241,9 @@ type RestoreEmergencyStopNetworkJSONRequestBody RestoreEmergencyStopNetworkJSONB
 // ExportConfigJSONRequestBody defines body for ExportConfig for application/json ContentType.
 type ExportConfigJSONRequestBody = ExportSelection
 
+// SetFeatureFlagJSONRequestBody defines body for SetFeatureFlag for application/json ContentType.
+type SetFeatureFlagJSONRequestBody = FeatureChannels
+
 // CreateFreezeJSONRequestBody defines body for CreateFreeze for application/json ContentType.
 type CreateFreezeJSONRequestBody = FreezeDraft
 
@@ -19976,6 +19999,12 @@ type ServerInterface interface {
 	// ExportConfig Export configuration as a signed bundle.
 	// (POST /api/admin/export)
 	ExportConfig(w http.ResponseWriter, r *http.Request)
+	// ListFeatureFlags List the features that can be held back from a release channel.
+	// (GET /api/admin/feature-flags)
+	ListFeatureFlags(w http.ResponseWriter, r *http.Request)
+	// SetFeatureFlag Turn a feature on or off by release channel.
+	// (PUT /api/admin/feature-flags/{field})
+	SetFeatureFlag(w http.ResponseWriter, r *http.Request, field string)
 	// ListAdminFreezes Freezes in force or scheduled, with their targets and reasons.
 	// (GET /api/admin/freeze)
 	ListAdminFreezes(w http.ResponseWriter, r *http.Request)
@@ -25759,6 +25788,46 @@ func (siw *ServerInterfaceWrapper) ExportConfig(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportConfig(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListFeatureFlags operation middleware
+func (siw *ServerInterfaceWrapper) ListFeatureFlags(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFeatureFlags(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetFeatureFlag operation middleware
+func (siw *ServerInterfaceWrapper) SetFeatureFlag(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "field" -------------
+	var field string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "field", r.PathValue("field"), &field, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "field", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetFeatureFlag(w, r, field)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -40705,6 +40774,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes", wrapper.AddRuntimeMetadata)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/import", wrapper.ImportRuntime)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes/report", wrapper.GetRuntimeReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/feature-flags", wrapper.ListFeatureFlags)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/feature-flags/{field}", wrapper.SetFeatureFlag)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/agent-rollouts", wrapper.ListAgentRollouts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/agent-rollouts", wrapper.StartAgentRollout)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/agent-rollouts/{version}/pause", wrapper.PauseAgentRollout)
@@ -50563,6 +50634,134 @@ func (response ExportConfig422JSONResponse) VisitExportConfigResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFeatureFlagsRequestObject struct {
+}
+
+type ListFeatureFlagsResponseObject interface {
+	VisitListFeatureFlagsResponse(w http.ResponseWriter) error
+}
+
+type ListFeatureFlags200JSONResponse []FeatureFlag
+
+func (response ListFeatureFlags200JSONResponse) VisitListFeatureFlagsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFeatureFlags401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListFeatureFlags401JSONResponse) VisitListFeatureFlagsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFeatureFlags403JSONResponse Error
+
+func (response ListFeatureFlags403JSONResponse) VisitListFeatureFlagsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFeatureFlagRequestObject struct {
+	Field string `json:"field"`
+	Body  *SetFeatureFlagJSONRequestBody
+}
+
+type SetFeatureFlagResponseObject interface {
+	VisitSetFeatureFlagResponse(w http.ResponseWriter) error
+}
+
+type SetFeatureFlag200JSONResponse FeatureFlag
+
+func (response SetFeatureFlag200JSONResponse) VisitSetFeatureFlagResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFeatureFlag400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetFeatureFlag400JSONResponse) VisitSetFeatureFlagResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFeatureFlag401JSONResponse Error
+
+func (response SetFeatureFlag401JSONResponse) VisitSetFeatureFlagResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFeatureFlag403JSONResponse Error
+
+func (response SetFeatureFlag403JSONResponse) VisitSetFeatureFlagResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFeatureFlag404JSONResponse Error
+
+func (response SetFeatureFlag404JSONResponse) VisitSetFeatureFlagResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -81711,6 +81910,12 @@ type StrictServerInterface interface {
 	// ExportConfig Export configuration as a signed bundle.
 	// (POST /api/admin/export)
 	ExportConfig(ctx context.Context, request ExportConfigRequestObject) (ExportConfigResponseObject, error)
+	// ListFeatureFlags List the features that can be held back from a release channel.
+	// (GET /api/admin/feature-flags)
+	ListFeatureFlags(ctx context.Context, request ListFeatureFlagsRequestObject) (ListFeatureFlagsResponseObject, error)
+	// SetFeatureFlag Turn a feature on or off by release channel.
+	// (PUT /api/admin/feature-flags/{field})
+	SetFeatureFlag(ctx context.Context, request SetFeatureFlagRequestObject) (SetFeatureFlagResponseObject, error)
 	// ListAdminFreezes Freezes in force or scheduled, with their targets and reasons.
 	// (GET /api/admin/freeze)
 	ListAdminFreezes(ctx context.Context, request ListAdminFreezesRequestObject) (ListAdminFreezesResponseObject, error)
@@ -86504,6 +86709,63 @@ func (sh *strictHandler) ExportConfig(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportConfigResponseObject); ok {
 		if err := validResponse.VisitExportConfigResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListFeatureFlags operation middleware
+func (sh *strictHandler) ListFeatureFlags(w http.ResponseWriter, r *http.Request) {
+	var request ListFeatureFlagsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListFeatureFlags(ctx, request.(ListFeatureFlagsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFeatureFlags")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFeatureFlagsResponseObject); ok {
+		if err := validResponse.VisitListFeatureFlagsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetFeatureFlag operation middleware
+func (sh *strictHandler) SetFeatureFlag(w http.ResponseWriter, r *http.Request, field string) {
+	var request SetFeatureFlagRequestObject
+
+	request.Field = field
+
+	var body SetFeatureFlagJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetFeatureFlag(ctx, request.(SetFeatureFlagRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetFeatureFlag")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetFeatureFlagResponseObject); ok {
+		if err := validResponse.VisitSetFeatureFlagResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

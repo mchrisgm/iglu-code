@@ -79,3 +79,12 @@ FROM agent_rollouts ro WHERE ro.completed_at IS NULL AND ro.paused_at IS NOT NUL
 -- name: SetHostd :exec
 -- What a node's iglu-hostd is, and why it could not be updated.
 UPDATE capacity_nodes SET hostd_version = @version, hostd_error = @error WHERE node = @node;
+
+-- name: FeatureFlags :many
+-- What admins chose for feature flags, and who last did.
+SELECT f.key, f.channel_states_json, f.updated_at, coalesce(u.display_name, '')::text AS updated_by
+FROM feature_flags f LEFT JOIN users u ON u.id = f.updated_by;
+
+-- name: SetFeatureFlag :exec
+INSERT INTO feature_flags (key, channel_states_json, updated_by) VALUES (@key, @channel_states_json, @updated_by)
+ON CONFLICT (key) DO UPDATE SET channel_states_json = excluded.channel_states_json, updated_by = excluded.updated_by, updated_at = now();

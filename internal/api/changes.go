@@ -284,6 +284,7 @@ var ungoverned = map[string]string{
 	"StartAgentRollout":            "replaces igloos' agents with the signed one of the Iglu that runs, in stages that stop by themselves; it changes no setting or access",
 	"PauseAgentRollout":            "an emergency brake; waiting for a second admin would let a bad agent spread",
 	"ResumeAgentRollout":           "continues a rollout of the signed agent this Iglu came with",
+	"SetFeatureFlag":               "holds a feature back from a channel or lets the policies decide again, which are governed; it gives nobody more than those",
 	"CheckRuntimeUpdates":          "reads upstream release indexes; it changes nothing",
 	"AddRuntimeMetadata":           "adds an unpublished version with no artifact, which no igloo can get",
 	"ImportRuntime":                "adds an unpublished version no igloo can get until publishing, which is governed",

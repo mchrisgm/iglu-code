@@ -207,6 +207,44 @@ func (q *Queries) EndAgentRollout(ctx context.Context) error {
 	return err
 }
 
+const featureFlags = `-- name: FeatureFlags :many
+SELECT f.key, f.channel_states_json, f.updated_at, coalesce(u.display_name, '')::text AS updated_by
+FROM feature_flags f LEFT JOIN users u ON u.id = f.updated_by
+`
+
+type FeatureFlagsRow struct {
+	Key               string
+	ChannelStatesJson []byte
+	UpdatedAt         pgtype.Timestamptz
+	UpdatedBy         string
+}
+
+// What admins chose for feature flags, and who last did.
+func (q *Queries) FeatureFlags(ctx context.Context) ([]FeatureFlagsRow, error) {
+	rows, err := q.db.Query(ctx, featureFlags)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FeatureFlagsRow
+	for rows.Next() {
+		var i FeatureFlagsRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.ChannelStatesJson,
+			&i.UpdatedAt,
+			&i.UpdatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pauseAgentRollout = `-- name: PauseAgentRollout :execrows
 UPDATE agent_rollouts SET paused_reason = $1, paused_at = CASE WHEN $2::boolean THEN now() END
 WHERE version = $3 AND completed_at IS NULL AND paused_reason = ''
@@ -294,6 +332,22 @@ type SetAgentRolloutStageParams struct {
 
 func (q *Queries) SetAgentRolloutStage(ctx context.Context, arg SetAgentRolloutStageParams) error {
 	_, err := q.db.Exec(ctx, setAgentRolloutStage, arg.Stage, arg.Version)
+	return err
+}
+
+const setFeatureFlag = `-- name: SetFeatureFlag :exec
+INSERT INTO feature_flags (key, channel_states_json, updated_by) VALUES ($1, $2, $3)
+ON CONFLICT (key) DO UPDATE SET channel_states_json = excluded.channel_states_json, updated_by = excluded.updated_by, updated_at = now()
+`
+
+type SetFeatureFlagParams struct {
+	Key               string
+	ChannelStatesJson []byte
+	UpdatedBy         pgtype.UUID
+}
+
+func (q *Queries) SetFeatureFlag(ctx context.Context, arg SetFeatureFlagParams) error {
+	_, err := q.db.Exec(ctx, setFeatureFlag, arg.Key, arg.ChannelStatesJson, arg.UpdatedBy)
 	return err
 }
 

@@ -1274,6 +1274,42 @@ Pushing to Azure DevOps as the person.
 - `PRIMARY KEY (user_id)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 
+### Table `agent_rollout_igloos`
+
+How each igloo took a new agent.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `version` | `text` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `from_version` | `text` | no |  |
+| `at` | `timestamp with time zone` | no | `now()` |
+| `ok` | `boolean` | yes |  |
+| `error` | `text` | no | `''::text` |
+
+- `PRIMARY KEY (version, igloo_id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (version) REFERENCES agent_rollouts(version) ON DELETE CASCADE`
+
+### Table `agent_rollouts`
+
+Rollouts of new agents.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `version` | `text` | no |  |
+| `stage` | `smallint` | no | `5` |
+| `started_at` | `timestamp with time zone` | no | `now()` |
+| `started_by` | `uuid` | yes |  |
+| `stage_at` | `timestamp with time zone` | no | `now()` |
+| `paused_reason` | `text` | no | `''::text` |
+| `paused_at` | `timestamp with time zone` | yes |  |
+| `completed_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (version)`
+- `FOREIGN KEY (started_by) REFERENCES users(id) ON DELETE SET NULL`
+- Unique index `agent_rollouts_one`: `((true)) WHERE (completed_at IS NULL)`
+
 ### Table `ai_policy_acks`
 
 Proof a person accepted the AI usage policy.
@@ -1643,6 +1679,8 @@ The last reading of each Proxmox node.
 | `drain_at` | `timestamp with time zone` | yes |  |
 | `drain_note` | `text` | no | `''::text` |
 | `recover_at` | `timestamp with time zone` | yes |  |
+| `hostd_version` | `text` | no | `''::text` |
+| `hostd_error` | `text` | no | `''::text` |
 
 - `PRIMARY KEY (node)`
 
@@ -2340,6 +2378,20 @@ Groups read from Entra ID and GitHub.
 - `FOREIGN KEY (provider, subject) REFERENCES identities(provider, subject) ON DELETE CASCADE`
 - Index `external_groups_group`: `(provider, group_id)`
 
+### Table `feature_flags`
+
+Which features are on for each release channel.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `key` | `text` | no |  |
+| `channel_states_json` | `jsonb` | no |  |
+| `updated_by` | `uuid` | yes |  |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (key)`
+- `FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL`
+
 ### Table `first_start_imports`
 
 Environment values imported once.
@@ -2816,6 +2868,7 @@ Igloos.
 | `archive_notice_at` | `timestamp with time zone` | yes |  |
 | `archive_is_backup` | `boolean` | no | `false` |
 | `vmid_at` | `timestamp with time zone` | no | `now()` |
+| `agent_protocol` | `integer` | no | `0` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`

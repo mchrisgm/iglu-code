@@ -15152,6 +15152,66 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/feature-flags:
+    get:
+      operationId: listFeatureFlags
+      summary: List the features that can be held back from a release channel.
+      description: |
+        Needs `upgrades.manage`. A group's policies put its members on the
+        `stable` or `preview` channel (`upgrades.release_channel`, spec §15.4).
+        A feature that is off for a channel is off for everybody on it,
+        whatever their policies give.
+      tags: [admin]
+      responses:
+        "200":
+          description: The feature flags.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FeatureFlag"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/feature-flags/{field}:
+    put:
+      operationId: setFeatureFlag
+      summary: Turn a feature on or off by release channel.
+      description: |
+        Needs `upgrades.manage`. It takes effect on every server at once.
+        Audited as `feature_flag.update`.
+      tags: [admin]
+      parameters:
+        - name: field
+          in: path
+          required: true
+          description: The policy field of the feature.
+          schema:
+            type: string
+            pattern: "^[a-z_.]{1,64}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeatureChannels"
+      responses:
+        "200":
+          description: The feature flag as it is set now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeatureFlag"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/agent-rollouts:
     get:
       operationId: listAgentRollouts
@@ -21098,6 +21158,37 @@ components:
     RuntimeStatus:
       type: string
       enum: [current, supported, deprecated, blocked]
+    FeatureChannels:
+      type: object
+      additionalProperties: false
+      required: [stable, preview]
+      properties:
+        stable:
+          type: boolean
+        preview:
+          type: boolean
+    FeatureFlag:
+      type: object
+      additionalProperties: false
+      required: [field, label, help, stable, preview, updated_by]
+      properties:
+        field:
+          type: string
+          description: The policy field that the flag holds at its off value.
+        label:
+          type: string
+        help:
+          type: string
+        stable:
+          type: boolean
+        preview:
+          type: boolean
+        updated_by:
+          type: string
+          description: Who set it last. Empty while it is as the release has it.
+        updated_at:
+          type: string
+          format: date-time
     AgentRollouts:
       type: object
       required: [version, hold, agents, rollouts, failures]

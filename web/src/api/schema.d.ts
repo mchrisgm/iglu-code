@@ -8919,6 +8919,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/feature-flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the features that can be held back from a release channel.
+         * @description Needs `upgrades.manage`. A group's policies put its members on the
+         *     `stable` or `preview` channel (`upgrades.release_channel`, spec §15.4).
+         *     A feature that is off for a channel is off for everybody on it,
+         *     whatever their policies give.
+         */
+        get: operations["listFeatureFlags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/feature-flags/{field}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn a feature on or off by release channel.
+         * @description Needs `upgrades.manage`. It takes effect on every server at once.
+         *     Audited as `feature_flag.update`.
+         */
+        put: operations["setFeatureFlag"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/agent-rollouts": {
         parameters: {
             query?: never;
@@ -12407,6 +12451,22 @@ export interface components {
         };
         /** @enum {string} */
         RuntimeStatus: "current" | "supported" | "deprecated" | "blocked";
+        FeatureChannels: {
+            stable: boolean;
+            preview: boolean;
+        };
+        FeatureFlag: {
+            /** @description The policy field that the flag holds at its off value. */
+            field: string;
+            label: string;
+            help: string;
+            stable: boolean;
+            preview: boolean;
+            /** @description Who set it last. Empty while it is as the release has it. */
+            updated_by: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
         AgentRollouts: {
             /** @description The agent this Iglu came with; empty when it came with no signed one. */
             version: string;
@@ -32002,6 +32062,59 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listFeatureFlags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The feature flags. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureFlag"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    setFeatureFlag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The policy field of the feature. */
+                field: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeatureChannels"];
+            };
+        };
+        responses: {
+            /** @description The feature flag as it is set now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureFlag"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listAgentRollouts: {
