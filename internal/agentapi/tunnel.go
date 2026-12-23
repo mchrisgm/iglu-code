@@ -26,12 +26,16 @@ type Stream interface {
 // shortcut: each connection makes its own TLS connection to the agent; keep a
 // client per igloo if pages of many small files get slow.
 func (c *Client) Tunnel(ctx context.Context, port int) (Stream, error) {
+	return c.stream(ctx, "/tunnel?port="+strconv.Itoa(port))
+}
+
+func (c *Client) stream(ctx context.Context, path string) (Stream, error) {
 	long := *c.hc
 	long.Timeout = 0
 	ctx, cancel := context.WithCancel(ctx)
 	answer := time.AfterFunc(tunnelWait, cancel)
 	pr, pw := io.Pipe()
-	resp, err := c.send(ctx, &long, http.MethodPost, "/tunnel?port="+strconv.Itoa(port), "application/octet-stream", pr)
+	resp, err := c.send(ctx, &long, http.MethodPost, path, "application/octet-stream", pr)
 	if !answer.Stop() && err == nil {
 		_ = resp.Body.Close()
 		err = context.DeadlineExceeded

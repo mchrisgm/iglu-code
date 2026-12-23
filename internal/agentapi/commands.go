@@ -39,6 +39,9 @@ type CommandEvent struct {
 	Dir      string    `json:"cwd"`
 	ExitCode int       `json:"exit_code"`
 	Command  string    `json:"command"`
+	// SessionUser is the user's id when it was typed in a terminal that a
+	// guest or support staff have of their own (spec §12.19).
+	SessionUser string `json:"session_user,omitempty"`
 }
 
 // DefaultRedaction are the command-audit redaction rules Iglu starts with

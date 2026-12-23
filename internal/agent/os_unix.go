@@ -57,6 +57,16 @@ func lchown(r *os.Root, name string, uid, gid int) error { return r.Lchown(name,
 
 func lchownPath(name string, uid, gid int) error { return os.Lchown(name, uid, gid) }
 
+// deviceOf is a terminal's device number as /proc/<pid>/stat has it.
+func deviceOf(tty string) (uint64, bool) {
+	var st unix.Stat_t
+	if !strings.HasPrefix(tty, "/dev/") || unix.Stat(tty, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFCHR {
+		return 0, false
+	}
+	major, minor := uint64(unix.Major(st.Rdev)), uint64(unix.Minor(st.Rdev))
+	return minor&0xff | major<<8 | minor&^0xff<<12, true
+}
+
 // diskSpace is the size of the file system root is on, and what is used of it.
 func diskSpace(root string) (total, used uint64) {
 	var fs syscall.Statfs_t

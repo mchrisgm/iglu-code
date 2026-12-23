@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -81,6 +82,11 @@ func (s *Server) Socket() http.Handler {
 			out.Status = "patching"
 		}
 		_ = json.NewEncoder(w).Encode(out)
+	})
+	// The owner's editor asks this every few seconds (deploy/template/collab/room.js).
+	mux.HandleFunc("GET /v1/collab", func(w http.ResponseWriter, r *http.Request) {
+		window, _ := strconv.ParseInt(r.URL.Query().Get("window"), 10, 64)
+		answer(w, map[string]any{"share": s.Guests.shares(window, s.Now())})
 	})
 	mux.HandleFunc("POST /v1/data-credential", s.dataCredential)
 	mux.HandleFunc("POST /v1/data-test", s.socketDataTest)

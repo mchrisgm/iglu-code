@@ -51,6 +51,8 @@ func lchown(*os.Root, string, int, int) error { return nil }
 
 func lchownPath(string, int, int) error { return nil }
 
+func deviceOf(string) (uint64, bool) { return 0, false }
+
 func diskSpace(root string) (total, used uint64) {
 	name, err := windows.UTF16PtrFromString(root)
 	var free uint64

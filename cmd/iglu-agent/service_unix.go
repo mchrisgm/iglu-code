@@ -40,6 +40,9 @@ func subcommand(ctx context.Context, args []string) (bool, error) {
 		// Run by deploy/template/provision.sh (spec §12.7).
 		return true, agent.DefaultRuntimes("", "", nil).Bake(ctx, args[1])
 	}
+	if len(args) > 0 && args[0] == "guest-editor" { // a unit that internal/agent/guests.go starts
+		return true, agent.GuestEditor(args[1:])
+	}
 	return false, nil
 }
 
@@ -59,6 +62,7 @@ func equip(ctx context.Context, srv *agent.Server, iglu string, callers *agent.C
 	srv.CodeQuality, srv.HooksSpool = agentapi.CodeQualityDir, agentapi.HooksSpool
 	srv.Sites = agent.DefaultSites(callers)
 	srv.SSH = agent.DefaultSSH(state)
+	srv.Guests = agent.DefaultGuests()
 	srv.Dev, srv.StopDev = agent.AsDev, agent.StopDev
 	srv.Jobs = agent.DefaultJobs(iglu, state, client(30*time.Second))
 	srv.Commands = agent.DefaultCommands(iglu, state, client(30*time.Second))
