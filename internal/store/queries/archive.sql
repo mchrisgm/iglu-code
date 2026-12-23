@@ -28,8 +28,8 @@ UPDATE igloos SET vmid = NULL, ip = NULL, mac = NULL, save_points_bytes = 0, bac
 WHERE id = @id AND archived_at IS NOT NULL;
 
 -- name: ForgetArchive :exec
--- An archive was removed from its storage.
-UPDATE igloos SET archive_ref = '', archive_vmid = NULL, archive_node = NULL, archive_ip = NULL, archive_bytes = 0
+-- An archive was removed from its storage, or is a backup again.
+UPDATE igloos SET archive_ref = '', archive_vmid = NULL, archive_node = NULL, archive_ip = NULL, archive_bytes = 0, archive_is_backup = false
 WHERE id = @id AND archive_ref = @archive_ref AND archived_at IS NULL;
 
 -- name: Archives :many

@@ -227,6 +227,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Operations](admin/operations.md) | Freezes, emergency stop, quarantine |
 | [High availability](admin/high-availability.md) | Two or more Iglu servers, and what they share |
 | [Igloo backups](admin/backups.md) and [platform backups](admin/platform-backups.md) | Backing up igloos, and Iglu itself |
+| [Disaster recovery runbook](dr-runbook.md) | Bringing Iglu and its igloos back at a second site |
 | [The archive](admin/archive.md) | Moving igloos saved for long to cheaper storage, resuming them, legal hold |
 | [Encryption keys](admin/encryption-keys.md) | The key register and rotation |
 | [Live console](admin/live-console.md) and [platform logs](admin/logs.md) | What is happening now |

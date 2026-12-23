@@ -270,8 +270,8 @@ func (p *Provisioner) nextBackup(ctx context.Context, drill pgtype.UUID) (none s
 		}
 		return none, why, nil
 	}
-	c := left[rand.IntN(len(left))] //nolint:gosec // G404: a sample, not a secret
-	x, err := q.AddDrillSample(ctx, store.AddDrillSampleParams{DrillID: drill, Position: int16(len(done)), IglooID: c.ID, IglooName: c.Name, //nolint:gosec // G115: below drillSize
+	c, position := left[rand.IntN(len(left))], int16(len(done)) //nolint:gosec // G404, G115: a sample, not a secret; below drillSize
+	x, err := q.AddDrillSample(ctx, store.AddDrillSampleParams{DrillID: drill, Position: position, IglooID: c.ID, IglooName: c.Name,
 		Backup: c.Volid, BackupAt: pgtype.Timestamptz{Time: c.Newest, Valid: true}, Node: c.Node})
 	return x, "", err
 }

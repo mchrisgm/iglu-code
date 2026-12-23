@@ -81,14 +81,14 @@ WITH next AS (
     ORDER BY CASE WHEN archived_at IS NULL THEN created_at ELSE status_at END, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
 UPDATE igloos i SET status = CASE WHEN archived_at IS NULL THEN 'creating' ELSE 'restoring' END, status_detail = '', error = '', status_at = now(),
-    resumed_at = CASE WHEN archived_at IS NULL THEN resumed_at ELSE now() END
+    resumed_at = CASE WHEN archived_at IS NULL OR archive_is_backup THEN resumed_at ELSE now() END
 FROM next WHERE i.id = next.id
 RETURNING i.id, i.status, extract(epoch FROM now() - next.status_at)::float8 AS waited_seconds;
 
 -- name: ProvisionPlan :one
 -- What provisioning needs to know about one igloo and its template.
 SELECT i.id, i.short_id, i.owner_id, i.name, i.settings_json, i.vmid, i.node, i.ip, i.mac, i.restore_from,
-       i.archived_at, i.archive_ip,
+       i.archived_at, i.archive_ip, i.archive_is_backup, i.archive_vmid,
        -- The owner's sign-in name: the Microsoft UPN, else the GitHub login.
        coalesce((SELECT login FROM identities d WHERE d.user_id = i.owner_id
                  ORDER BY d.provider <> 'microsoft', d.linked_at LIMIT 1), '')::text AS upn,

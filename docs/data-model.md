@@ -2799,6 +2799,7 @@ Igloos.
 | `archive_notice` | `text` | no | `''::text` |
 | `archive_notice_at` | `timestamp with time zone` | yes |  |
 | `resumed_at` | `timestamp with time zone` | yes |  |
+| `archive_is_backup` | `boolean` | no | `false` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`

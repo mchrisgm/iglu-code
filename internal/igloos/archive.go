@@ -228,8 +228,14 @@ func (s *Service) expendable(ctx context.Context, ig Igloo) error {
 	if err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(guests, func(g proxmox.Resource) bool { return ig.Vmid.Valid && g.VMID == int(ig.Vmid.Int32) }) {
+	i := slices.IndexFunc(guests, func(g proxmox.Resource) bool { return ig.Vmid.Valid && g.VMID == int(ig.Vmid.Int32) })
+	if i < 0 {
 		return nil // gone already
+	}
+	// At another site its number may be somebody else's; what a restore leaves
+	// has the tags the igloo had.
+	if ig.ArchiveIsBackup && !tagged(guests[i].Tags) {
+		return numberTaken(guests[i].VMID)
 	}
 	points, err := s.SavePoints(ctx, ig)
 	if err != nil {
@@ -393,9 +399,11 @@ func (s *Service) tendArchive(ctx context.Context, q *store.Queries, ig Igloo) e
 		// The warnings start over once the hold is lifted.
 		return s.warn(ctx, ig, "", "", "")
 	case !ig.ArchivedAt.Valid: // it runs again, so its archive has done its work
-		if err := s.removeArchive(ctx, ig); err != nil {
-			s.archiveFailed(ctx, ig, err.Error())
-			return err
+		if !ig.ArchiveIsBackup {
+			if err := s.removeArchive(ctx, ig); err != nil {
+				s.archiveFailed(ctx, ig, err.Error())
+				return err
+			}
 		}
 		return q.ForgetArchive(ctx, store.ForgetArchiveParams{ID: ig.ID, ArchiveRef: ig.ArchiveRef})
 	case ig.WaitAction.Valid || ig.StatusAt.Time.After(now.Add(-time.Hour)):

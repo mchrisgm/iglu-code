@@ -281,7 +281,12 @@ func (b *build) run(ctx context.Context) error {
 			return fmt.Errorf("%s: its container %d is not on the cluster", tpl, from)
 		}
 		if !plan.Vmid.Valid {
-			vmid, err := svc.AllocateVMID(ctx, b.id)
+			vmid := int(plan.ArchiveVmid.Int32)
+			if plan.ArchiveIsBackup { // its own number, which its backups are filed under
+				err = svc.takeVMID(ctx, b.id, vmid, guests)
+			} else {
+				vmid, err = svc.AllocateVMID(ctx, b.id)
+			}
 			if err != nil {
 				return err
 			}

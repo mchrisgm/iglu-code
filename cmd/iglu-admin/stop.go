@@ -52,7 +52,7 @@ var openProxmox = func(read func(key string, into any) error, getenv func(string
 		}
 	}
 	if cfg.URL == "" {
-		return nil, fmt.Errorf("cluster.pve_url is empty, so there is no Proxmox to stop igloos on")
+		return nil, fmt.Errorf("cluster.pve_url is empty, so there is no Proxmox to reach")
 	}
 	if cfg.Secret = getenv("IGLU_PVE_TOKEN_SECRET"); cfg.Secret == "" {
 		return nil, fmt.Errorf("IGLU_PVE_TOKEN_SECRET is not set (the secret of the Proxmox API token)")

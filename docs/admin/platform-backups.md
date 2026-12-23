@@ -12,6 +12,7 @@ Iglu takes none of these backups for you, apart from the configuration bundle.
 | Forensic bundles | `IGLU_FORENSIC_EXPORT_PATH` | Copy with the firm's file backup; they are evidence |
 | The server's environment and certificates | The Iglu host | Copy with the firm's configuration backup |
 
+Language versions in `runtimes.store_dir` can be imported again; copy the folder to be quicker.
 Files waiting in `IGLU_DOWNLOAD_STAGING_PATH` are short-lived and are left out; their
 records are in the database. Credentials people keep for one session only are in an
 unlogged table, so no backup holds them.
@@ -55,6 +56,65 @@ backup, and encrypt both where they are stored.
    restored to are still on the cluster but unknown to Iglu: `iglu-admin orphans` lists them.
 
 Try a restore on a spare machine when you set this up and after each Postgres upgrade.
+
+## A second site
+
+Optional. It lets you bring Iglu back when the whole site is lost: the [disaster recovery
+runbook](../dr-runbook.md) says how, and what else the second site needs.
+
+### Igloo backups
+
+Let a Proxmox Backup Server at the second site fetch the first one's backups. It should pull, so that
+nobody who takes over the first site can delete the copies. On the second one:
+
+```sh
+proxmox-backup-manager remote create site1 --host pbs1.firm.example --userid sync@pbs \
+  --password '<password>' --fingerprint <fingerprint of site 1>
+proxmox-backup-manager sync-job create site1-igloos --remote site1 --remote-store igloos \
+  --store igloos --schedule hourly --owner iglu@pbs
+```
+
+- `sync@pbs` exists on the first server and may only read that datastore (`DatastoreReader`).
+- `--owner` is the account that the second site's Proxmox cluster signs in to this server with. Only the
+  owner of a backup can restore it, and new backups of the same igloo must join it.
+- Leave `--remove-vanished` off: with it, a backup deleted at the first site goes here too. Limit what
+  is kept with a prune job on this server instead. The backups of an igloo that was deleted at the first
+  site then stay here until you remove its group, so do that when someone asks for their data to be
+  erased.
+- Do the same for the datastore or namespace of the [archive](archive.md).
+
+In the second site's cluster, add this server as a storage **with the same client-side encryption key**;
+the backups cannot be read with another:
+
+```sh
+pvesm add pbs pbs-dr --server <this server> --datastore igloos --username iglu@pbs \
+  --password '<password>' --fingerprint <fingerprint> --encryption-key <key file>
+```
+
+Take the key file from where you [keep a copy](encryption-keys.md#the-backup-encryption-key). Then check
+that `pvesm list pbs-dr` shows the igloos' backups with the container ids and times they have at the
+first site.
+
+### Postgres
+
+Either way below works; the first loses less and is ready sooner.
+
+- **A standby that follows over the network.** On the second site's Postgres host, with an empty data
+  directory and a slot, so that the first site keeps what the standby has not received:
+
+  ```sh
+  pg_basebackup -d "$PGBACKUP_URL" -D "$PGDATA" -R -X stream -C -S iglu_dr
+  ```
+
+  Start Postgres there. Leave it out of `synchronous_standby_names`, or a slow line between the sites slows
+  Iglu down; with Patroni, make it a [standby
+  cluster](https://patroni.readthedocs.io/en/latest/standby_cluster.html). While it is down the first
+  site keeps the WAL: set `max_slot_wal_keep_size` so that this cannot fill its disk.
+- **Shipping the archive.** Copy the WAL archive and the base backups to the second site, at least every 5
+  minutes, and [restore](#restore) from them there.
+
+Check every month that it still follows: `SELECT now() - pg_last_xact_replay_timestamp()` on the standby,
+or the age of the newest file in the copied archive.
 
 ## Restore the configuration
 

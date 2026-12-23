@@ -252,7 +252,7 @@ func (s *Service) Recover(ctx context.Context) (Report, error) {
 		if onCluster[int(ig.Vmid)] {
 			continue
 		}
-		ok, err := s.fail(ctx, ig.ID, ig.Status, "container missing", "container_missing")
+		ok, err := s.fail(ctx, ig.ID, ig.Status, containerMissing, "container_missing")
 		if err != nil {
 			return r, err
 		}
