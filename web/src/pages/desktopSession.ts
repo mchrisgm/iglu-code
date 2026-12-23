@@ -68,7 +68,11 @@ export function openDesktop(igloo: string, box: HTMLElement, hears: Hears): Sess
 
   const mouse = new Guacamole.Mouse(screen)
   for (const from of [mouse, new Guacamole.Mouse.Touchscreen(screen)])
-    from.onEach(['mousedown', 'mousemove', 'mouseup'], (e) => client.sendMouseState((e as Guacamole.Mouse.Event).state, true))
+    from.onEach(['mousedown', 'mousemove', 'mouseup'], (event) => {
+      const e = event as Guacamole.Mouse.Event
+      e.preventDefault() // or the browser takes the focus from the keyboard's field, and drags the picture
+      client.sendMouseState(e.state, true)
+    })
   const focus = () => keys.focus({ preventScroll: true })
   mouse.on('mousedown', () => {
     focus()

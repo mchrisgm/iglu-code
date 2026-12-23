@@ -334,6 +334,7 @@ func TestADesktopThatCannotOpenSaysWhy(t *testing.T) {
 		want string
 	}{
 		{"stopped", func(t *testing.T, f *fixture) { f.exec(t, `UPDATE igloos SET status = 'stopped'`) }, "not_running"},
+		{"starting", func(t *testing.T, f *fixture) { f.exec(t, `UPDATE igloos SET status = 'starting'`) }, "not_ready"},
 		{"quarantined", func(t *testing.T, f *fixture) { f.exec(t, `UPDATE igloos SET status = 'quarantined'`) }, "quarantined"},
 		{"no password yet", func(_ *testing.T, f *fixture) { f.noSignIn = igloos.ErrNoDesktop }, "not_ready"},
 		{"nowhere to record", func(_ *testing.T, f *fixture) { f.record, f.folder = true, "" }, tunnel.NotRecorded},
@@ -377,6 +378,8 @@ func TestAnOpenDesktopIsCut(t *testing.T) {
 		{"must be recorded now", func(_ *testing.T, f *fixture) { f.set(func() { f.record = true }) }, tunnel.Changed},
 		{"given to someone else", func(t *testing.T, f *fixture) { f.exec(t, `UPDATE igloos SET owner_id = $1`, f.people["Bob"]) }, tunnel.NotAllowed},
 		{"quarantined", func(t *testing.T, f *fixture) { f.exec(t, `UPDATE igloos SET status = 'quarantined'`) }, "quarantined"},
+		{"stopped", func(t *testing.T, f *fixture) { f.exec(t, `UPDATE igloos SET status = 'stopped'`) }, "not_running"},
+		{"restarted", func(t *testing.T, f *fixture) { f.exec(t, `UPDATE igloos SET status = 'starting'`) }, "not_ready"},
 		{"killed", func(t *testing.T, f *fixture) { f.exec(t, `UPDATE tunnels SET killed_at = now()`) }, "killed"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -1,0 +1,100 @@
+import { readFile } from 'node:fs/promises'
+import type { Page } from '@playwright/test'
+import { expect, overflow, removeIgloo, scan, settled, signInAs, test } from './helpers'
+
+const checked = async (page: Page, name: string, project: string) => {
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png` })
+}
+
+test('a Windows igloo is made, and its desktop takes keys, text and files', async ({ page, context }, testInfo) => {
+  test.slow()
+  const project = testInfo.project.name
+  const name = `${project}-model`
+  // The other screen size may be signing Emil in at this very moment.
+  await expect(async () => {
+    await signInAs(page, 'Microsoft', 'Emil Ek')
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  }).toPass({ timeout: 40_000 })
+  await removeIgloo(page, name)
+  await page.reload()
+
+  await page.getByRole('button', { name: 'New igloo' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New igloo' })
+  await dialog.getByRole('radio', { name: 'Blank workspace' }).check()
+  await dialog.getByRole('textbox', { name: 'Name' }).fill(name)
+  await expect(dialog.getByRole('group', { name: 'Languages' })).toBeVisible()
+  await dialog.getByRole('radio', { name: 'Windows virtual machine', exact: true }).check()
+
+  // What Windows does not have is gone, and its desktop is recorded, as Emil's policy requires.
+  await expect(dialog.locator('[data-tour="new-igloo-templates"]').getByRole('radio', { name: /^Windows 11/ })).toBeChecked()
+  await expect(dialog.getByRole('group', { name: 'Languages' })).toHaveCount(0)
+  await expect(dialog.getByRole('checkbox', { name: 'Terminal' })).toHaveCount(0)
+  await expect(dialog.locator('[data-tour="new-igloo-recorded"]')).toContainText('What this igloo’s desktop shows is recorded')
+  await dialog.getByRole('heading', { name: 'Basics' }).evaluate((e) => e.scrollIntoView({ block: 'start' }))
+  await checked(page, 'windows-new-igloo', project)
+  await dialog.getByRole('button', { name: 'Create igloo' }).click()
+  const making = page.getByRole('dialog', { name: `Making ${name}` })
+  await expect(making.getByText(`${name} is ready.`)).toBeVisible({ timeout: 40_000 })
+  await making.getByRole('button', { name: 'Close', exact: true }).last().click()
+
+  const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name }) })
+  await expect(card).toContainText('Windows virtual machine')
+  const [desk] = await Promise.all([context.waitForEvent('page'), card.getByRole('link', { name: /^Open/ }).click()])
+  await expect(desk.getByRole('heading', { name, level: 1 })).toBeVisible()
+  await expect(desk.getByText('Recorded')).toBeVisible()
+  const keys = desk.getByRole('textbox', { name: /^The desktop’s keyboard/ })
+  await expect(keys).toBeFocused()
+
+  // Keys go in, and what is copied there comes out.
+  await desk.keyboard.type('profit')
+  await desk.keyboard.press('Control+c')
+  await expect(desk.locator('.desktop__note')).toContainText(/^Copied/)
+  await checked(desk, 'windows-desktop', project)
+  await desk.getByRole('button', { name: 'Clipboard' }).click()
+  const clipboard = desk.getByRole('dialog', { name: 'Clipboard' })
+  await expect(clipboard.getByRole('textbox', { name: 'Text' })).toHaveValue('profit')
+  await clipboard.getByRole('textbox', { name: 'Text' }).fill(' and loss')
+  await clipboard.getByRole('button', { name: 'Send to the desktop' }).click()
+  await expect(clipboard.getByRole('status')).toContainText('The desktop has it.')
+  await checked(desk, 'windows-clipboard', project)
+  await clipboard.getByRole('button', { name: 'Close' }).click()
+  await desk.getByRole('button', { name: 'Special keys' }).click()
+  await desk.getByRole('dialog', { name: 'Special keys' }).getByRole('button', { name: 'Close' }).click()
+  await keys.focus()
+  await desk.keyboard.press('Control+v')
+  await desk.keyboard.press('Control+c')
+  await desk.getByRole('button', { name: 'Clipboard' }).click()
+  await expect(clipboard.getByRole('textbox', { name: 'Text' })).toHaveValue('profit and loss')
+  await clipboard.getByRole('button', { name: 'Close' }).click()
+
+  // A file goes in, and comes out again.
+  await desk.getByRole('button', { name: 'Files' }).click()
+  const files = desk.getByRole('dialog', { name: 'Files' })
+  const body = 'month,amount\n'.repeat(20_000)
+  await files.locator('input[type=file]').setInputFiles({ name: 'budget.csv', mimeType: 'text/csv', buffer: Buffer.from(body) })
+  const sent = files.getByRole('list', { name: 'Files of this session' })
+  await expect(sent.getByRole('listitem').first()).toContainText('budget.csv')
+  await expect(sent.getByRole('listitem').first()).toContainText('In the Iglu drive')
+  await checked(desk, 'windows-files', project)
+  await files.getByRole('button', { name: 'Close' }).click()
+  const picture = (await desk.locator('.desktop__screen').boundingBox())!
+  const [download] = await Promise.all([desk.waitForEvent('download'), desk.mouse.click(picture.x + 30, picture.y + 30)])
+  expect(download.suggestedFilename()).toBe('budget.csv')
+  expect(await readFile(await download.path(), 'utf8')).toBe(body)
+
+  // The keyboard can always leave the desktop.
+  await expect(keys).toBeFocused()
+  await desk.keyboard.press('Control+Alt+Shift')
+  await expect(desk.getByRole('button', { name: 'Clipboard' })).toBeFocused()
+
+  // Its owner stops it: the desktop says so, and offers to connect again.
+  await card.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(desk.getByRole('heading', { name: 'The igloo is not running' })).toBeVisible({ timeout: 40_000 })
+  await expect(desk.getByRole('button', { name: 'Connect again' })).toBeVisible()
+  await checked(desk, 'windows-desktop-ended', project)
+  await desk.close()
+  await removeIgloo(page, name)
+})

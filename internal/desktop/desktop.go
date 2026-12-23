@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -192,6 +193,9 @@ func (s *Service) again(session identity.Session, igloo pgtype.UUID, was access)
 	}
 }
 
+// notReady has the page try again by itself.
+const notReady = "not_ready"
+
 // endings are why Iglu ends or refuses a desktop, for the person in front of
 // it. The page knows the codes.
 var endings = map[string]string{
@@ -203,6 +207,8 @@ var endings = map[string]string{
 	tunnel.TooMuch:     "The Iglu drive is full. It is emptied when you connect again.",
 	tunnel.Unchecked:   "Iglu could not check that you may still use this desktop. Connect again.",
 	tunnel.Unreachable: "Iglu could not open the desktop. Try again.",
+	notReady:           "This desktop is getting ready.",
+	"not_running":      "This igloo is not running.",
 	"killed":           "This desktop was closed from Iglu's console.",
 	"not_owner":        "This igloo is not yours any more.",
 	"quarantined":      "This igloo is quarantined. Contact security.",
@@ -275,6 +281,9 @@ func (s *Service) serve(ctx context.Context, v Visitor, ig store.Igloo, b guac.B
 	if err := user.Scan(v.Session.UserID); err != nil {
 		return err
 	}
+	if slices.Contains([]string{"queued", "creating", "starting", "configuring"}, ig.Status) {
+		return tunnel.Refuse(notReady, endings[notReady])
+	}
 	ctx, stop := tunnel.Stop(ctx)
 	defer stop()
 	held, err := s.Tunnels.OpenDesktop(ctx, user, ig, s.again(v.Session, ig.ID, may), func(ctx context.Context, opened bool, t tunnel.Tunnel) {
@@ -312,7 +321,7 @@ type session struct {
 func (x *session) run(ctx context.Context, v Visitor, address string, b page) error {
 	signIn, err := x.Igloos.DesktopSignIn(ctx, x.ig)
 	if errors.Is(err, igloos.ErrNoDesktop) {
-		return tunnel.Refuse("not_ready", "This desktop is getting ready.")
+		return tunnel.Refuse(notReady, endings[notReady])
 	}
 	if err != nil {
 		return err

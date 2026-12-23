@@ -259,6 +259,8 @@ SELECT x.id, x.why::text AS why FROM (
         WHEN i.status = 'quarantined' OR i.quarantine_json <> '{}'::jsonb THEN 'quarantined'
         WHEN i.network_cut_at IS NOT NULL OR EXISTS (SELECT 1 FROM ops_stop_items o JOIN ops_freezes f ON f.stop_id = o.stop_id
             WHERE o.igloo_id = i.id AND f.lifted_at IS NULL) THEN 'emergency_stop'
+        WHEN t.kind = 'desktop' AND i.status = 'starting' THEN 'not_ready'
+        WHEN t.kind = 'desktop' AND i.status IN ('queued', 'creating', 'stopped', 'saved', 'archived', 'error', 'deleting') THEN 'not_running'
         WHEN s.ended_at IS NOT NULL OR s.state IN ('paused', 'suspended') THEN 'site_closed'
         WHEN t.kind = 'ssh' AND (k.id IS NULL OR k.expires_at <= $1::timestamptz OR u.status <> 'active') THEN 'signed_out'
         WHEN t.kind = 'ssh' AND i.settings_json->>'sync.local_ide' IS DISTINCT FROM 'ssh_gateway' THEN 'not_allowed'
@@ -283,7 +285,8 @@ type TunnelsToCutRow struct {
 // An igloo that stops ends its connections itself, and one being saved or
 // patched keeps them. An SSH connection has no sign-in to end it, so its key,
 // its person and the igloo's own switch are looked at here (spec §26.3). Who may
-// use a desktop is asked elsewhere, as support staff may too (§12.18, §20).
+// use a desktop is asked elsewhere, as support staff may too (§12.18, §20); the
+// gateway in front of it can take minutes to see that its Windows is gone.
 func (q *Queries) TunnelsToCut(ctx context.Context, arg TunnelsToCutParams) ([]TunnelsToCutRow, error) {
 	rows, err := q.db.Query(ctx, tunnelsToCut, arg.Now, arg.Ids)
 	if err != nil {
