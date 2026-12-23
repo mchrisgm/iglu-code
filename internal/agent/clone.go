@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"os/user"
@@ -61,9 +60,7 @@ func DefaultGit() Git {
 	}}
 }
 
-// clone runs git clone for a checked request. The token travels in git's
-// environment as a header for the repository's host alone, so it is in no
-// command line, no file and no remote URL.
+// clone runs git clone for a checked request.
 func (s *Server) clone(w http.ResponseWriter, r *http.Request) {
 	var req agentapi.CloneRequest
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
@@ -89,20 +86,22 @@ func (s *Server) clone(w http.ResponseWriter, r *http.Request) {
 		argv = append(argv, "--branch", req.Branch)
 	}
 	argv = append(argv, "--", req.URL, dest)
-	env := []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=" + filepath.Dir(s.Git.WorkDir), "GIT_TERMINAL_PROMPT=0"}
-	env = append(env, s.Files.proxyEnv()...)
-	if req.Authorization != "" {
-		u, _ := url.Parse(req.URL) // Check parsed it
-		env = append(env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http."+u.Scheme+"://"+u.Host+"/.extraHeader", "GIT_CONFIG_VALUE_0=Authorization: "+req.Authorization)
-	}
+	env := s.gitEnv(req)
 	ctx, cancel := context.WithTimeout(r.Context(), agentapi.CloneTimeout)
 	defer cancel()
 	percent := &gitPercent{}
 	s.cloning.Store(req.Dir, percent)
 	defer s.cloning.Delete(req.Dir)
 	out, err := s.Git.Run(ctx, argv, env, percent)
-	if err == nil && req.Ref != "" {
-		if out, err = s.checkout(ctx, dest, req, env); err != nil {
+	head := ""
+	if err == nil {
+		switch {
+		case req.PR != nil:
+			out, head, err = s.pullRequest(ctx, dest, req, env)
+		case req.Ref != "":
+			out, err = s.checkout(ctx, dest, req, env)
+		}
+		if err != nil {
 			// Ours to remove: it did not exist before this request.
 			err = errors.Join(err, os.RemoveAll(dest))
 		}
@@ -115,7 +114,7 @@ func (s *Server) clone(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Info("cloned", "dir", req.Dir)
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(agentapi.Cloned{Dir: req.Dir, Pins: s.clonedPins(req.Dir)})
+	_ = json.NewEncoder(w).Encode(agentapi.Cloned{Dir: req.Dir, Head: head, Pins: s.clonedPins(req.Dir)})
 }
 
 // checkout checks out the ref asked for, fetching it first when the clone

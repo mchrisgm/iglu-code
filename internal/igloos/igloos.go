@@ -118,6 +118,10 @@ type Service struct {
 	// agentWait is how long Iglu waits for an agent that has just started to
 	// answer, asking every retry.
 	agentWait, retry time.Duration
+	// setupWake says that a repository's setup can go on, and setupBegan when
+	// this server began to look after them.
+	setupWake  chan struct{}
+	setupBegan time.Time
 	// graphs keeps containers' statistics for a minute, disk the work
 	// folders' usage for ten (spec §19.3).
 	graphs expiring[graphKey, []proxmox.RRDPoint]
@@ -131,7 +135,7 @@ type Service struct {
 func New(pool *pgxpool.Pool, pve proxmox.API, log *audit.Log, keys *keyring.Keyring, first, last int) *Service {
 	return &Service{
 		pool: pool, pve: pve, audit: log, keys: keys, First: first, Last: last, Now: time.Now,
-		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second,
+		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second, setupWake: make(chan struct{}, 1),
 	}
 }
 

@@ -12,7 +12,8 @@ far off it is ("in 3 hours"); point at it for the full date and time.
 
 **Quick start** opens New igloo already filled in: **Python notebook** for data work, **Code
 workspace** for writing code. Your answer to "What will you mostly do?" decides which comes first,
-and, if your firm has not set one, whether your igloos open in JupyterLab or VS Code.
+and, if your firm has not set one, whether your igloos open in JupyterLab or VS Code. **Open a PR to
+review** is there if you may [open pull requests in igloos](#pull-requests).
 
 The Dashboard lists your igloos. An igloo is your own workspace: a small computer with your
 tools, your repositories and the data you may use.
@@ -35,7 +36,8 @@ tools, your repositories and the data you may use.
 - **Finish** saves your files and installed tools and stops the igloo, so it costs nothing
   while you are away. **Resume** brings it back exactly as you left it.
 - A badge on each card says what the igloo is doing. A **Practice** badge marks a practice
-  igloo from a tutorial: it is deleted a day after it was made.
+  igloo from a tutorial: it is deleted a day after it was made. A **PR #12** badge marks an igloo
+  for a [pull request](#pull-requests) and links to it.
 
 ## An igloo's page
 <!-- routes: /igloos/* -->
@@ -139,6 +141,69 @@ A site that runs from your igloo needs the igloo to be running.
 - **Clone into…** clones it into one of your running igloos.
 - If a tab says to sign in, link that account on your profile. **Refresh** asks the providers
   again; otherwise the list is kept for five minutes.
+- **Trusted repo config** marks a repository whose own setup file Iglu uses.
+- **Pull requests** shows the open ones, with their branches and checks.
+
+### Pull requests
+
+To try out a pull request, find it under **Pull requests** and choose **Open PR in igloo**. The New
+igloo dialog opens with the pull request fixed and a smaller size than usual, which you can change.
+The igloo starts with its branch checked out as `pr-12` (for number 12). If the branch is in the same
+repository and you may push to it, `git push` adds your commits to the pull request.
+
+These igloos have a limit of their own, so they take no place among your other igloos.
+
+- When someone adds commits, the card says so. **Update to latest** brings them in. If the igloo holds
+  work of yours that is not pushed, Iglu lists it and asks before it throws any away.
+- When the pull request is merged or closed, Iglu saves and stops the igloo, sends you a notice, and
+  deletes the igloo a day later (your firm may have set another time). The card says when.
+- **Keep** makes it a normal igloo, if you have room for one more.
+- An igloo with work that is not pushed is never deleted this way. Keep it, or delete it yourself.
+
+Pull requests from another repository (a fork) are listed, and your firm decides whether they can be
+opened. Read such code before you run it.
+
+### A repository's own setup
+
+A team can put a file named `.iglu.yml` at the root of its repository, so that everyone's igloo
+starts the same way. When your firm trusts the repository, the New igloo dialog fills itself in from the
+file and marks each choice "Settings suggested by this repo". You can change any of them, or untick
+**Use this repository's .iglu.yml**. Open **Runs … setup steps** to read the commands first: they
+run in your igloo, with your access.
+
+```yaml
+version: 1
+template: python-data
+size: { cores: 2, memory_mb: 4096, disk_gb: 20 }
+runtimes: { python: "3.12" }
+extensions: [ms-python.python]
+env: { APP_ENV: dev }            # never a secret
+setup:
+  - name: Install dependencies
+    run: ["uv", "sync"]          # a program and its arguments, not a shell line
+    timeout_minutes: 15
+sites:
+  - { label: Dashboard, port: 8501, start: ["streamlit", "run", "app.py", "--server.port", "8501"] }
+jobs:
+  - name: Nightly refresh
+    run: ["python", "scripts/refresh.py"]
+```
+
+The file can also ask for egress sets (`network`), package profiles (`packages`), data sources
+(`data`), AI providers (`ai_providers`) and secrets by name (`secrets`). **Export settings** on an
+igloo's page writes such a file from an igloo you like.
+
+- The dialog follows the steps after the clone, and the igloo's page keeps them under **Setup** with
+  what each one printed, for 30 days. You can open the igloo while they run.
+- If a step fails, the igloo runs on without the rest. Read its output, put it right, commit the
+  change if it is in `.iglu.yml`, pull it into the igloo, and choose **Retry setup**.
+- Suggested sites are on the **Hosting** tab and suggested jobs on the **Jobs** tab. Nothing is
+  shared or scheduled until you add it.
+- What your policies do not allow is listed as "Requested by repo, not available to you", with a way
+  to ask for it.
+
+A repository without the file but with a `.devcontainer/devcontainer.json` works too: Iglu takes its
+extensions, `postCreateCommand` and `forwardPorts`, and says which other keys it ignores.
 
 ## Shared with me
 <!-- routes: /shared -->
@@ -371,6 +436,14 @@ of VS Code and JupyterLab, and a line at the top of each new terminal.
   so give your igloo its **Secrets** when you make it, and keep them out of your commands.
 - Only command auditors can read them, and each time they have to give a reason, which goes in the
   audit log. Admins cannot read them.
+
+### When Iglu notices something unusual
+
+Iglu looks for things that are out of the ordinary, such as an igloo that seems to be mining,
+far more data than you usually move, or a sign-in from somewhere new. It then alerts your
+security team, who may ask you about it. For some things, such as a GPU nobody uses, it tells you
+first and says what happens next. An igloo that contacts a mining pool is cut off at once: its page
+says it is under review.
 
 ## Requests and reviews
 <!-- routes: /requests /reviews -->

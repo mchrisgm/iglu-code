@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
-import { ApiError, sendJSON } from '../api/client'
+import { useEffect, useId, useState, type FormEvent } from 'react'
+import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Checkbox, StatusBadge, TextField, Time } from '../components'
 import { FileViewer } from './FileViewer'
+import './live.css'
 import { PersonPicker } from './PersonPicker'
 import { dateFormat } from '../time'
 
@@ -35,6 +36,57 @@ export function QuarantineSection({ igloos, permissions, stopByDefault, reload }
         <QuarantinePerson stopByDefault={stopByDefault} done={reload} />
       </section>
     </>
+  )
+}
+
+/** Asks why, then quarantines one igloo: from its row in the live console, or from an alert about it (spec §15.2, §17.4). */
+export function QuarantineForm({ igloo, owner, onCancel, onStepUp, onDone }: { igloo: { id: string; name: string }; owner: string; onCancel: () => void; onStepUp: () => void; onDone: (said: string) => void }) {
+  const headingId = useId()
+  const [reason, setReason] = useState('')
+  const [stop, setStop] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  // The box starts as quarantine.stop_by_default says; unticked if that can't be read.
+  useEffect(() => {
+    getJSON<{ stop_by_default: boolean }>('/api/admin/quarantine').then((d) => setStop(d.stop_by_default), () => {})
+  }, [])
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    sendJSON<{ problems?: string[] }>('POST', `/api/admin/igloos/${igloo.id}/quarantine`, { reason: reason.trim(), stop }).then(
+      (q) => onDone(`${igloo.name} is quarantined.${q.problems?.length ? ` Some steps need a look: ${q.problems.join('; ')}.` : ''} Operations lists it with its release and hold controls.`),
+      (e: unknown) => {
+        setBusy(false)
+        const { code, detail } = e instanceof ApiError ? e : new ApiError(0)
+        if (code === 'step_up_required') onStepUp()
+        else setError(detail || `Unable to quarantine ${igloo.name}. Check your connection and try again.`)
+      },
+    )
+  }
+  return (
+    <form className="live-drawer__confirm" aria-labelledby={headingId} onSubmit={submit}>
+      <h3 id={headingId}>Quarantine {igloo.name}?</h3>
+      <p>
+        Its network is cut to everything but Iglu’s agent, its secrets are removed and a forensic save point is taken. It is put on legal hold, and {owner} sees that it is under review and can’t open, start, delete or share it. Only
+        security or an admin can release it. This is recorded in the audit log.
+      </p>
+      <TextField label="Reason" value={reason} maxLength={500} required onChange={(e) => setReason(e.target.value)} autoComplete="off" />
+      <Checkbox label="Also stop it and take a second save point once it has stopped" checked={stop} onChange={(e) => setStop(e.target.checked)} />
+      {error && (
+        <p className="notice notice--error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="page__actions">
+        <Button type="button" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button variant="danger" type="submit" loading={busy} disabled={!reason.trim()}>
+          Quarantine
+        </Button>
+      </div>
+    </form>
   )
 }
 

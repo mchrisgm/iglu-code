@@ -25,6 +25,7 @@ export const groupName: Record<SearchType, string> = {
   role: 'Roles',
   template: 'Templates',
   change_request: 'Change requests',
+  alert: 'Alerts',
 }
 
 /** What choosing an option does. */

@@ -9,6 +9,7 @@ import {
   formOf,
   keptAwakeNote,
   latestEnd,
+  line,
   stateOf,
   linkTarget,
   suggestName,
@@ -26,11 +27,12 @@ import { useLoad } from './useLoad'
 import './hosting.css'
 import { Locked } from './Locked'
 import { Nudge } from './Nudge'
+import { siteStart, type IglooSetup } from './repoSetupView'
 
 type Sites = { sites: Site[]; limits: HostingLimits }
 
 /** The igloo page's Hosting tab (spec §24.6): detected servers, hosting a folder, and the igloo's sites. */
-export function HostingTab({ iglooId, running, open, onOpened }: { iglooId: string; running: boolean; open?: HostingLink; onOpened?: () => void }) {
+export function HostingTab({ iglooId, running, setup, open, onOpened }: { iglooId: string; running: boolean; setup?: IglooSetup; open?: HostingLink; onOpened?: () => void }) {
   const loaded = useLoad(() => getJSON<Sites>(`/api/igloos/${iglooId}/sites`))
   const [dialog, setDialog] = useState<{ start?: Partial<Form>; site?: Site }>()
   const [refused, setRefused] = useState('')
@@ -60,6 +62,8 @@ export function HostingTab({ iglooId, running, open, onOpened }: { iglooId: stri
     return <EmptyState title="Hosting isn’t part of your access">Your policies don’t let you host sites from igloos. Ask your admin if you need to share an app.</EmptyState>
   }
   const full = limits.sites >= limits.max_sites
+  // A site its repository suggests stays a suggestion until something is hosted at its port.
+  const suggestions = setup?.sites.filter((x) => !sites.some((s) => s.port === x.port)) ?? []
   const folderType = limits.types.includes('static_live') ? 'static_live' : limits.types.includes('static_snapshot') ? 'static_snapshot' : undefined
   return (
     <div className="hosting" data-tour="igloo-hosting">
@@ -71,6 +75,32 @@ export function HostingTab({ iglooId, running, open, onOpened }: { iglooId: stri
       )}
       {!limits.zone && <p className="notice">Hosting has no web zone yet, so sites can’t get an address. An admin sets one in Settings → Hosting & web names.</p>}
       {limits.types.includes('live_port') && <Detected key={String(running)} iglooId={iglooId} running={running} sites={sites} full={full} onName={(p) => setDialog({ start: { type: 'live_port', port: String(p.port), name: suggestName(p) } })} />}
+      {limits.types.includes('live_port') && setup && suggestions.length > 0 && (
+        <section aria-labelledby="suggested-sites-title" className="hosting__section" data-tour="hosting-suggested">
+          <h2 id="suggested-sites-title">Suggested by {setup.repo}</h2>
+          <ul className="rows" aria-label="Suggested sites">
+            {suggestions.map((s) => (
+              <li key={s.port} className="rows__split">
+                <div>
+                  <span className="rows__title">{s.label}</span>
+                  <span className="rows__meta">
+                    Port {s.port}
+                    {s.start && (
+                      <>
+                        , served by <code>{line(s.start)}</code>
+                      </>
+                    )}
+                  </span>
+                </div>
+                <Button onClick={() => setDialog({ start: siteStart(s, setup, limits.managed_processes) })} disabled={full}>
+                  Host it…
+                  <span className="visually-hidden"> {s.label}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section aria-labelledby="sites-title" className="hosting__section" data-tour="hosting-sites">
         <div className="igloo-page__section-head">
           <h2 id="sites-title">Sites</h2>

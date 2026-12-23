@@ -17,9 +17,9 @@ WHERE i.id = p.igloo_id AND p.igloo_id IN (
     SELECT q.igloo_id FROM igloo_personal q JOIN igloos j ON j.id = q.igloo_id
     WHERE j.status = 'running' AND q.busy_until <= $2 AND j.network_cut_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM ops_stop_items o JOIN ops_freezes f ON f.stop_id = o.stop_id WHERE o.igloo_id = j.id AND f.lifted_at IS NULL)
-      AND (q.files_due OR q.extensions_due OR q.dotfiles_due OR q.exported_at <= $3)
+      AND (q.files_due OR q.extensions_due OR q.repo_extensions_due OR q.dotfiles_due OR q.exported_at <= $3)
     ORDER BY q.busy_until LIMIT $4 FOR UPDATE OF q SKIP LOCKED)
-RETURNING p.igloo_id, p.saved_hash, p.missing_extensions, p.files_due, p.extensions_due, p.dotfiles_due, p.tries, p.problem, p.exported_at, p.busy_until, i.id, i.owner_id, i.name, i.description, i.kind, i.workspace_kind, i.node, i.apps_json, i.gpu_json, i.pr_ref_json, i.template_id, i.template_version, i.vmid, i.ip, i.mac, i.status, i.status_at, i.status_detail, i.error, i.settings_json, i.settings_hash, i.billing_group_id, i.agent_token_hash, i.agent_cert_fingerprint, i.agent_version, i.repo_refs_json, i.legal_hold, i.quarantine_json, i.saved_at, i.archive_ref, i.created_at, i.last_active_at, i.expires_at, i.agent_control_sealed, i.short_id, i.delivered_secrets, i.project_id, i.data_files_hash, i.policy_versions_json, i.wait_action, i.wait_save_point, i.wait_group_id, i.wait_reason, i.wait_since, i.wait_until, i.wait_priority, i.restore_from, i.practice, i.practice_tutorial, i.network_cut_at, i.moved_from, i.runtimes_json, i.scm_providers, i.save_points_bytes, i.finish_after_jobs, i.backups_bytes
+RETURNING p.igloo_id, p.saved_hash, p.missing_extensions, p.files_due, p.extensions_due, p.dotfiles_due, p.tries, p.problem, p.exported_at, p.busy_until, p.repo_extensions_due, i.id, i.owner_id, i.name, i.description, i.kind, i.workspace_kind, i.node, i.apps_json, i.gpu_json, i.pr_ref_json, i.template_id, i.template_version, i.vmid, i.ip, i.mac, i.status, i.status_at, i.status_detail, i.error, i.settings_json, i.settings_hash, i.billing_group_id, i.agent_token_hash, i.agent_cert_fingerprint, i.agent_version, i.repo_refs_json, i.legal_hold, i.quarantine_json, i.saved_at, i.archive_ref, i.created_at, i.last_active_at, i.expires_at, i.agent_control_sealed, i.short_id, i.delivered_secrets, i.project_id, i.data_files_hash, i.policy_versions_json, i.wait_action, i.wait_save_point, i.wait_group_id, i.wait_reason, i.wait_since, i.wait_until, i.wait_priority, i.restore_from, i.practice, i.practice_tutorial, i.network_cut_at, i.moved_from, i.runtimes_json, i.scm_providers, i.save_points_bytes, i.finish_after_jobs, i.backups_bytes, i.backup_gap_since
 `
 
 type ClaimIglooPersonalParams struct {
@@ -61,6 +61,7 @@ func (q *Queries) ClaimIglooPersonal(ctx context.Context, arg ClaimIglooPersonal
 			&i.IglooPersonal.Problem,
 			&i.IglooPersonal.ExportedAt,
 			&i.IglooPersonal.BusyUntil,
+			&i.IglooPersonal.RepoExtensionsDue,
 			&i.Igloo.ID,
 			&i.Igloo.OwnerID,
 			&i.Igloo.Name,
@@ -117,6 +118,7 @@ func (q *Queries) ClaimIglooPersonal(ctx context.Context, arg ClaimIglooPersonal
 			&i.Igloo.SavePointsBytes,
 			&i.Igloo.FinishAfterJobs,
 			&i.Igloo.BackupsBytes,
+			&i.Igloo.BackupGapSince,
 		); err != nil {
 			return nil, err
 		}
@@ -194,7 +196,7 @@ func (q *Queries) IglooExtensionInstalled(ctx context.Context, arg IglooExtensio
 }
 
 const iglooPersonal = `-- name: IglooPersonal :one
-SELECT igloo_id, saved_hash, missing_extensions, files_due, extensions_due, dotfiles_due, tries, problem, exported_at, busy_until FROM igloo_personal WHERE igloo_id = $1
+SELECT igloo_id, saved_hash, missing_extensions, files_due, extensions_due, dotfiles_due, tries, problem, exported_at, busy_until, repo_extensions_due FROM igloo_personal WHERE igloo_id = $1
 `
 
 func (q *Queries) IglooPersonal(ctx context.Context, iglooID pgtype.UUID) (IglooPersonal, error) {
@@ -211,21 +213,23 @@ func (q *Queries) IglooPersonal(ctx context.Context, iglooID pgtype.UUID) (Igloo
 		&i.Problem,
 		&i.ExportedAt,
 		&i.BusyUntil,
+		&i.RepoExtensionsDue,
 	)
 	return i, err
 }
 
 const iglooPersonalDone = `-- name: IglooPersonalDone :exec
 UPDATE igloo_personal SET files_due = files_due AND $1::boolean, extensions_due = extensions_due AND $2::boolean,
-    dotfiles_due = dotfiles_due AND $3::boolean
-WHERE igloo_id = $4
+    repo_extensions_due = repo_extensions_due AND $3::boolean, dotfiles_due = dotfiles_due AND $4::boolean
+WHERE igloo_id = $5
 `
 
 type IglooPersonalDoneParams struct {
-	Files      bool
-	Extensions bool
-	Dotfiles   bool
-	IglooID    pgtype.UUID
+	Files          bool
+	Extensions     bool
+	RepoExtensions bool
+	Dotfiles       bool
+	IglooID        pgtype.UUID
 }
 
 // Leaves only what is named to do.
@@ -233,6 +237,7 @@ func (q *Queries) IglooPersonalDone(ctx context.Context, arg IglooPersonalDonePa
 	_, err := q.db.Exec(ctx, iglooPersonalDone,
 		arg.Files,
 		arg.Extensions,
+		arg.RepoExtensions,
 		arg.Dotfiles,
 		arg.IglooID,
 	)
@@ -240,8 +245,9 @@ func (q *Queries) IglooPersonalDone(ctx context.Context, arg IglooPersonalDonePa
 }
 
 const iglooPersonalRolledBack = `-- name: IglooPersonalRolledBack :exec
-UPDATE igloo_personal SET saved_hash = '', files_due = $1::boolean, extensions_due = extensions_due OR $1, dotfiles_due = dotfiles_due OR $1, tries = 0
-WHERE igloo_id = $2
+UPDATE igloo_personal p SET saved_hash = '', files_due = $1::boolean, extensions_due = extensions_due OR $1, dotfiles_due = dotfiles_due OR $1, tries = 0,
+    repo_extensions_due = repo_extensions_due OR ($1 AND EXISTS (SELECT 1 FROM igloo_setup s WHERE s.igloo_id = p.igloo_id AND s.config_json ? 'extensions'))
+WHERE p.igloo_id = $2
 `
 
 type IglooPersonalRolledBackParams struct {
@@ -468,10 +474,12 @@ func (q *Queries) SettingsSyncVersions(ctx context.Context, userID pgtype.UUID) 
 }
 
 const startIglooPersonal = `-- name: StartIglooPersonal :exec
-INSERT INTO igloo_personal (igloo_id, saved_hash, missing_extensions, extensions_due, dotfiles_due, exported_at, busy_until)
-VALUES ($1, $2, $3, $4, $5, $6, $6)
+INSERT INTO igloo_personal (igloo_id, saved_hash, missing_extensions, extensions_due, dotfiles_due, exported_at, busy_until, repo_extensions_due)
+VALUES ($1, $2, $3, $4, $5, $6, $6,
+    EXISTS (SELECT 1 FROM igloo_setup s WHERE s.igloo_id = $1 AND s.config_json ? 'extensions'))
 ON CONFLICT (igloo_id) DO UPDATE SET saved_hash = excluded.saved_hash, missing_extensions = excluded.missing_extensions,
-    extensions_due = excluded.extensions_due, dotfiles_due = excluded.dotfiles_due, exported_at = excluded.exported_at, busy_until = excluded.busy_until
+    extensions_due = excluded.extensions_due, dotfiles_due = excluded.dotfiles_due, exported_at = excluded.exported_at, busy_until = excluded.busy_until,
+    repo_extensions_due = excluded.repo_extensions_due
 `
 
 type StartIglooPersonalParams struct {

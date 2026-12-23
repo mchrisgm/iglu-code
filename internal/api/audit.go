@@ -26,6 +26,7 @@ func (s *Server) record(ctx context.Context, e audit.Event) {
 			provider = "unknown"
 		}
 		metrics.Logins.WithLabelValues(provider, e.Outcome).Inc()
+		s.noteSignIn(ctx, provider, e)
 	}
 	if s.audit == nil {
 		return
@@ -42,6 +43,21 @@ func (s *Server) record(ctx context.Context, e audit.Event) {
 	if err := s.audit.Write(ctx, e); err != nil {
 		slog.ErrorContext(ctx, "audit event not written", "event", "audit.write_failed", "action", e.Action, "outcome", e.Outcome,
 			"target_type", e.TargetType, "target_id", e.TargetID, "user_id", e.Actor.UserID, "error", err.Error())
+	}
+}
+
+// noteSignIn records a sign-in or a refused one for the anomaly rule about
+// them (spec §17.1). Only someone who signed in is named.
+func (s *Server) noteSignIn(ctx context.Context, provider string, e audit.Event) {
+	if s.alerts == nil {
+		return
+	}
+	user := ""
+	if e.Outcome == audit.Success {
+		user = e.Actor.UserID
+	}
+	if err := s.alerts.SignIn(ctx, provider, e.Outcome, user, ClientIP(ctx)); err != nil {
+		slog.ErrorContext(ctx, "a sign-in was not recorded for the anomaly rules", "event", "alerts.sign_in_failed", "error", err.Error())
 	}
 }
 

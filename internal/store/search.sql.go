@@ -135,8 +135,10 @@ FROM (
            OR (s.object_type = 'site' AND s.object_id = ANY($11::text[]))
            OR s.object_type = ANY($2::text[])
            OR (s.object_type = ANY($3::text[]) AND search_admin(s, $4::jsonb)))
-      -- Another person's site is not there across a barrier (spec §5.9).
-      AND NOT (s.object_type = 'site' AND coalesce(s.owner_id::text = ANY($8::text[]), false))
+      -- Another person's site, or an alert about them, is not there across a
+      -- barrier (spec §5.9), and nobody finds an alert about themselves.
+      AND NOT (s.object_type IN ('site', 'alert') AND coalesce(s.owner_id::text = ANY($8::text[]), false))
+      AND NOT (s.object_type = 'alert' AND coalesce(s.owner_id = $1, false))
 ) hits
 WHERE n <= $12::int
 ORDER BY object_type, n
@@ -238,8 +240,10 @@ FROM (
            OR (s.object_type = 'site' AND s.object_id = ANY($10::text[]))
            OR s.object_type = ANY($2::text[])
            OR (s.object_type = ANY($3::text[]) AND search_admin(s, $4::jsonb)))
-      -- Another person's site is not there across a barrier (spec §5.9).
-      AND NOT (s.object_type = 'site' AND coalesce(s.owner_id::text = ANY($7::text[]), false))
+      -- Another person's site, or an alert about them, is not there across a
+      -- barrier (spec §5.9), and nobody finds an alert about themselves.
+      AND NOT (s.object_type IN ('site', 'alert') AND coalesce(s.owner_id::text = ANY($7::text[]), false))
+      AND NOT (s.object_type = 'alert' AND coalesce(s.owner_id = $1, false))
 ) hits
 WHERE n <= $11::int
 ORDER BY object_type, n
@@ -381,8 +385,10 @@ WHERE (s.object_type = 'help'
            OR (s.object_type = 'site' AND s.object_id = ANY($8::text[]))
            OR s.object_type = ANY($1::text[])
            OR (s.object_type = ANY($2::text[]) AND search_admin(s, $3::jsonb)))
-      -- Another person's site is not there across a barrier (spec §5.9).
-      AND NOT (s.object_type = 'site' AND coalesce(s.owner_id::text = ANY($5::text[]), false))
+      -- Another person's site, or an alert about them, is not there across a
+      -- barrier (spec §5.9), and nobody finds an alert about themselves.
+      AND NOT (s.object_type IN ('site', 'alert') AND coalesce(s.owner_id::text = ANY($5::text[]), false))
+      AND NOT (s.object_type = 'alert' AND coalesce(s.owner_id = $4, false))
 ORDER BY m.pinned DESC, m.at DESC
 LIMIT 12
 `

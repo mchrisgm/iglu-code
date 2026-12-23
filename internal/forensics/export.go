@@ -84,12 +84,6 @@ type Result struct {
 	NotIncluded []Missing
 }
 
-// notBuilt is the evidence whose features do not exist yet; each joins the
-// bundle with its feature.
-var notBuilt = []Missing{
-	{What: "alerts", Why: "alerts are not built yet (§17)"},
-}
-
 // Export writes ig's bundle and records igloo.forensic_export. commands are
 // what was typed in the igloo; empty when by is not a command auditor.
 func (e *Exporter) Export(ctx context.Context, ig igloos.Igloo, reason string, by audit.Event, commands commandaudit.Held) (Result, error) {
@@ -114,7 +108,7 @@ func (e *Exporter) Export(ctx context.Context, ig igloos.Igloo, reason string, b
 	}
 	m := Manifest{
 		IglooID: ig.ID.String(), Name: ig.Name, OwnerID: ig.OwnerID.String(), ExportedAt: e.Now().UTC(), ExportedBy: by.Actor.UserID,
-		Reason: reason, IgluVersion: e.Version, NotIncluded: append(missing, notBuilt...), KeyID: key.ID, PublicKey: base64.StdEncoding.EncodeToString(key.Public),
+		Reason: reason, IgluVersion: e.Version, NotIncluded: missing, KeyID: key.ID, PublicKey: base64.StdEncoding.EncodeToString(key.Public),
 	}
 	for _, f := range files {
 		sum := sha256.Sum256(f.data)
@@ -144,7 +138,7 @@ type file struct {
 // evidence gathers the files: the igloo and its settings, its save points
 // (the forensic snapshot references), its events (the settings history),
 // its audit events (egress denials among them), its allowed egress, its
-// connection log, and its jobs with their logs.
+// connection log, its alerts, and its jobs with their logs.
 func (e *Exporter) evidence(ctx context.Context, ig igloos.Igloo) ([]file, []Missing, error) {
 	var files []file
 	var missing []Missing
@@ -188,8 +182,8 @@ func (e *Exporter) evidence(ctx context.Context, ig igloos.Igloo) ([]file, []Mis
 		return nil, nil, err
 	}
 	entries := []audit.Entry{}
-	// A job's events name its igloo in their details, deleted jobs' too.
-	for _, about := range []audit.Filter{{TargetType: "igloo", TargetID: ig.ID.String()}, {TargetType: "job", Text: ig.ID.String()}} {
+	// A job's and an alert's events name the igloo in their details, deleted ones' too.
+	for _, about := range []audit.Filter{{TargetType: "igloo", TargetID: ig.ID.String()}, {TargetType: "job", Text: ig.ID.String()}, {TargetType: "alert", Text: ig.ID.String()}} {
 		if err := e.Audit.Each(ctx, about, func(en audit.Entry) error {
 			entries = append(entries, en)
 			return nil
@@ -240,6 +234,13 @@ func (e *Exporter) evidence(ctx context.Context, ig igloos.Igloo) ([]file, []Mis
 		missing = append(missing, Missing{What: "connection log", Why: "the egress proxy recorded no decision for this igloo, or retention removed them"})
 	}
 	if err := add("connections.json", conns); err != nil {
+		return nil, nil, err
+	}
+	alerts, err := q.AlertEvidence(ctx, ig.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := add("alerts.json", json.RawMessage(alerts)); err != nil {
 		return nil, nil, err
 	}
 	jobs, err := q.JobEvidence(ctx, ig.ID)

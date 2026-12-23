@@ -170,6 +170,10 @@ func (adoRepos) Repo(_ context.Context, _, provider, fullName string) (source.Re
 	return source.Repo{Provider: provider, FullName: fullName}, nil
 }
 
+func (adoRepos) Pull(context.Context, string, string, string, int) (source.Repo, source.PullRequest, error) {
+	return source.Repo{}, source.PullRequest{}, source.ErrNoPull
+}
+
 func (adoRepos) Authorization(context.Context, string, string) (string, error) { return "", nil }
 
 func (adoRepos) GitToken(context.Context, string, source.Repo, bool) (source.GitToken, error) {

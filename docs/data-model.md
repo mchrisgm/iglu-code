@@ -1246,6 +1246,19 @@ Access review decisions.
 - Index `access_review_items_user`: `(user_id)`
 - Unique index `access_review_items_subject`: `(campaign_id, subject_type, subject_id, COALESCE((user_id)::text, ''::text))`
 
+### Table `active_hours`
+
+Telling work at unusual hours, only while that anomaly rule is on.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `hour` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (user_id, hour)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `active_hours_hour`: `(hour)`
+
 ### Table `ado_push_links`
 
 Pushing to Azure DevOps as the person.
@@ -1296,6 +1309,76 @@ The AI assistants an igloo may use, and the hosts each needs.
 
 - `PRIMARY KEY (id)`
 - Unique index `ai_providers_name`: `(lower(name))`
+
+### Table `alerts`
+
+Anomaly alerts.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `rule_id` | `text` | no |  |
+| `rule_name` | `text` | no |  |
+| `severity` | `text` | no |  |
+| `user_id` | `uuid` | yes |  |
+| `igloo_id` | `uuid` | yes |  |
+| `subject_key` | `text` | no |  |
+| `subject_json` | `jsonb` | no |  |
+| `evidence_json` | `jsonb` | no |  |
+| `evidence_at` | `timestamp with time zone` | no |  |
+| `status` | `text` | no | `'open'::text` |
+| `status_at` | `timestamp with time zone` | no |  |
+| `status_by` | `uuid` | yes |  |
+| `assignee_id` | `uuid` | yes |  |
+| `count` | `integer` | no | `1` |
+| `first_at` | `timestamp with time zone` | no |  |
+| `last_at` | `timestamp with time zone` | no |  |
+| `resolution_note` | `text` | no | `''::text` |
+| `actions_json` | `jsonb` | no | `'[]'::jsonb` |
+| `acting_until` | `timestamp with time zone` | yes |  |
+| `told_at` | `timestamp with time zone` | yes |  |
+| `webhook_due_at` | `timestamp with time zone` | yes |  |
+| `webhook_tries` | `integer` | no | `0` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (assignee_id) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (status_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL`
+- Index `alerts_first`: `(first_at DESC, id DESC)`
+- Index `alerts_igloo`: `(igloo_id, first_at)`
+- Index `alerts_open`: `(severity) WHERE (status = ANY (ARRAY['open'::text, 'acknowledged'::text]))`
+- Index `alerts_subject`: `(rule_id, subject_key, first_at DESC)`
+- Index `alerts_to_act`: `(first_at) WHERE ((actions_json @> '[{"status": "pending"}]'::jsonb) OR (actions_json @> '[{"status": "waiting"}]'::jsonb))`
+- Index `alerts_untold`: `(first_at) WHERE (told_at IS NULL)`
+- Index `alerts_user`: `(user_id)`
+- Index `alerts_webhook`: `(webhook_due_at) WHERE (webhook_due_at IS NOT NULL)`
+
+### Table `anomaly_rules`
+
+The rules that raise alerts.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `signal` | `text` | no |  |
+| `condition_json` | `jsonb` | no | `'{}'::jsonb` |
+| `window_minutes` | `integer` | no |  |
+| `threshold` | `double precision` | no |  |
+| `severity` | `text` | no |  |
+| `scope_group_ids` | `uuid[]` | no | `'{}'::uuid[]` |
+| `exempt_group_ids` | `uuid[]` | no | `'{}'::uuid[]` |
+| `actions` | `text[]` | no | `'{alert}'::text[]` |
+| `cooldown_minutes` | `integer` | no |  |
+| `enabled` | `boolean` | no | `true` |
+| `builtin` | `boolean` | no | `false` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `anomaly_rules_name`: `(lower(name))`
 
 ### Table `audit_events`
 
@@ -1425,6 +1508,20 @@ Information barriers.
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE SET NULL`
 - Unique index `barriers_name`: `(lower(name))`
+
+### Table `baselines`
+
+Telling an unusual amount from a usual one.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `signal` | `text` | no |  |
+| `subject` | `text` | no |  |
+| `p95` | `double precision` | no |  |
+| `days` | `integer` | no |  |
+| `computed_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (signal, subject)`
 
 ### Table `branch_protection_profiles`
 
@@ -1925,6 +2022,7 @@ Data credentials issued.
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
 - `FOREIGN KEY (source_id) REFERENCES data_sources(id) ON DELETE CASCADE`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `data_credential_issues_at`: `(issued_at)`
 - Index `data_credential_issues_igloo`: `(igloo_id, issued_at)`
 - Index `data_credential_issues_issued`: `(issued_at)`
 - Index `data_credential_issues_source`: `(source_id, user_id, issued_at)`
@@ -2028,6 +2126,7 @@ Data source usage.
 | `connections` | `bigint` | no | `0` |
 | `bytes_up` | `bigint` | no | `0` |
 | `bytes_down` | `bigint` | no | `0` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
 
 - `PRIMARY KEY (igloo_id, source_id, hour)`
 - `FOREIGN KEY (source_id) REFERENCES data_sources(id) ON DELETE CASCADE`
@@ -2137,6 +2236,7 @@ Download requests.
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `download_requests_created`: `(created_at)`
 - Index `download_requests_requester`: `(requester_id, created_at DESC)`
 - Index `download_requests_site`: `(site_id) WHERE (site_id IS NOT NULL)`
 - Index `download_requests_staged`: `(status) WHERE staged`
@@ -2248,6 +2348,7 @@ Git credentials issued.
 | `issued_at` | `timestamp with time zone` | no | `now()` |
 
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- Index `git_credential_issues_at`: `(issued_at)`
 - Index `git_credential_issues_igloo`: `(igloo_id, issued_at)`
 
 ### Table `goose_db_version`
@@ -2532,6 +2633,7 @@ Igloo lifecycle history.
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
 - Index `igloo_events_igloo`: `(igloo_id, ts DESC)`
+- Index `igloo_events_setup_step`: `(ts) WHERE (kind = 'setup.step_ended'::text)`
 
 ### Table `igloo_orphans`
 
@@ -2564,6 +2666,7 @@ What an igloo has of its owner's editor settings and dotfiles.
 | `problem` | `text` | no | `''::text` |
 | `exported_at` | `timestamp with time zone` | no |  |
 | `busy_until` | `timestamp with time zone` | no |  |
+| `repo_extensions_due` | `boolean` | no | `false` |
 
 - `PRIMARY KEY (igloo_id)`
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
@@ -2600,6 +2703,33 @@ Installed runtimes.
 - `PRIMARY KEY (igloo_id, lang, version)`
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
 - `FOREIGN KEY (lang, version) REFERENCES runtimes(lang, version)`
+
+### Table `igloo_setup`
+
+The setup steps an igloo's repository declares.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `provider` | `text` | no |  |
+| `repo` | `text` | no |  |
+| `ref` | `text` | no |  |
+| `dir` | `text` | no |  |
+| `file` | `text` | no |  |
+| `sha256` | `text` | no |  |
+| `config_json` | `jsonb` | no |  |
+| `state` | `text` | no |  |
+| `step` | `integer` | no | `0` |
+| `run_id` | `uuid` | yes |  |
+| `sent_at` | `timestamp with time zone` | yes |  |
+| `heard_at` | `timestamp with time zone` | yes |  |
+| `results_json` | `jsonb` | no | `'[]'::jsonb` |
+| `updated_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (igloo_id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- Index `igloo_setup_open`: `(updated_at) WHERE (state = ANY (ARRAY['pending'::text, 'running'::text]))`
+- Unique index `igloo_setup_run_id_key`: `(run_id)`
 
 ### Table `igloos`
 
@@ -2663,6 +2793,7 @@ Igloos.
 | `save_points_bytes` | `bigint` | no | `0` |
 | `finish_after_jobs` | `jsonb` | yes |  |
 | `backups_bytes` | `bigint` | no | `0` |
+| `backup_gap_since` | `timestamp with time zone` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`
@@ -3503,6 +3634,7 @@ Secret-scan finding ids (never the secret).
 | `igloo_id` | `uuid` | no |  |
 | `event_id` | `text` | no |  |
 | `seen_at` | `timestamp with time zone` | no | `now()` |
+| `blocked` | `boolean` | no | `false` |
 
 - `PRIMARY KEY (igloo_id, event_id)`
 - Index `secret_scan_events_seen`: `(seen_at)`
@@ -3606,6 +3738,25 @@ Which setup steps are done.
 
 - `PRIMARY KEY (id)`
 
+### Table `sign_in_events`
+
+Telling failed sign-ins and new places.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `bigint` | no |  |
+| `at` | `timestamp with time zone` | no |  |
+| `user_id` | `uuid` | yes |  |
+| `provider` | `text` | no |  |
+| `outcome` | `text` | no |  |
+| `network` | `text` | no |  |
+| `country` | `text` | no | `''::text` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `sign_in_events_at`: `(at)`
+- Index `sign_in_events_user`: `(user_id, at)`
+
 ### Table `site_blobs`
 
 Published snapshot files.
@@ -3662,9 +3813,11 @@ Hourly request counts.
 | `requests` | `bigint` | no | `0` |
 | `errors` | `bigint` | no | `0` |
 | `bytes` | `bigint` | no | `0` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
 
 - `PRIMARY KEY (site_id, hour)`
 - `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE`
+- Index `site_request_hours_hour`: `(hour)`
 
 ### Table `site_sessions`
 
@@ -4101,6 +4254,7 @@ Metering.
 | `gpu_model` | `text` | no | `''::text` |
 | `gpus` | `integer` | no | `0` |
 | `windows` | `boolean` | no | `false` |
+| `gpu_used` | `real` | yes |  |
 
 - `PRIMARY KEY (igloo_id, minute)`
 - Index `usage_samples_minute`: `(minute)`

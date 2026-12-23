@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -27,11 +28,15 @@ type RepoRef struct {
 	Branch  string `json:"branch,omitempty"`
 	Shallow bool   `json:"shallow,omitempty"`
 	Ref     string `json:"ref,omitempty"`
+	// PR is the pull request to check out instead (spec §11.2). Branch is then
+	// its source branch, or empty when that cannot be reached from Repo.
+	PR int `json:"pr,omitempty"`
 }
 
 // RepoSource is what Iglu knows of the repositories a person may clone.
 type RepoSource interface {
 	Repo(ctx context.Context, userID, provider, fullName string) (source.Repo, error)
+	Pull(ctx context.Context, userID, provider, fullName string, number int) (source.Repo, source.PullRequest, error)
 	// Authorization is the HTTP Authorization header that clones as the
 	// person at the provider.
 	Authorization(ctx context.Context, userID, provider string) (string, error)
@@ -81,6 +86,12 @@ func (s *Service) cloneRequest(ctx context.Context, owner pgtype.UUID, ref RepoR
 		return agentapi.CloneRequest{}, err
 	}
 	req := agentapi.CloneRequest{URL: repo.CloneURL, Dir: agentapi.DirFor(repo.Name), Branch: ref.Branch, Shallow: ref.Shallow, Ref: ref.Ref, Authorization: auth}
+	if ref.PR != 0 {
+		req.Branch, req.PR = "", &agentapi.PullRequest{Number: ref.PR, Ref: "refs/heads/" + ref.Branch, PushTo: ref.Branch}
+		if ref.Provider == source.GitHub { // it has a pull request's commits, whatever repository they are in
+			req.PR.Ref = "refs/pull/" + strconv.Itoa(ref.PR) + "/head"
+		}
+	}
 	if err := req.Check(); err != nil {
 		return req, &Refusal{Code: "bad_clone", Message: err.Error()}
 	}
@@ -104,13 +115,25 @@ func (s *Service) cloneInto(ctx context.Context, id, owner pgtype.UUID, agent Ag
 		stop()
 		// An older agent refuses the whole request over a field it does not know.
 		var refused *agentapi.Refused
-		if req.Ref != "" && errors.As(err, &refused) && refused.Status == http.StatusBadRequest {
-			err = errors.New(refused.Message + " (this igloo's agent may be too old to check out a ref)")
+		if (req.Ref != "" || req.PR != nil) && errors.As(err, &refused) && refused.Status == http.StatusBadRequest {
+			err = errors.New(refused.Message + " (this igloo's agent may be too old to check out a ref or a pull request)")
 		}
 	}
 	if err == nil {
+		if ref.PR != 0 {
+			if err := s.checkedOut(ctx, id, got.Head); err != nil {
+				return err
+			}
+		}
 		if err := event(ctx, q, id, "clone.done", map[string]any{"provider": ref.Provider, "repo": ref.Repo, "branch": ref.Branch, "dir": got.Dir}); err != nil {
 			return err
+		}
+		n, err := q.RedoIglooSetup(ctx, store.RedoIglooSetupParams{IglooID: id, Provider: ref.Provider, Repo: ref.Repo, Dir: got.Dir, Now: s.stamp()})
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			s.wakeSetup()
 		}
 		if len(got.Pins) == 0 {
 			return nil

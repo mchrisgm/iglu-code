@@ -16,6 +16,7 @@ import (
 var RetentionKeys = []struct{ Type, Key string }{
 	{AuditLog, "privacy.retention_audit_days"},
 	{CommandEvents, "privacy.retention_command_events_days"},
+	{Alerts, "privacy.retention_alerts_days"},
 	{SessionRecordings, "privacy.retention_recordings_days"},
 	{EdgeLogs, "privacy.retention_edge_logs_days"},
 	{PlatformLogs, "privacy.retention_platform_logs_days"},

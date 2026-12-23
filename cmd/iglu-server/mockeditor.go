@@ -37,10 +37,11 @@ type mockEditors struct {
 	own map[netip.AddrPort]*agentapi.FakeSettings
 }
 
-// dial is mockDial with the editor information, the settings and the jobs kept.
+// dial is mockDial with the editor information, the settings, the jobs and the setup
+// steps kept.
 func (m *mockEditors) dial(addr netip.AddrPort, fingerprint, token string) igloos.Agent {
 	a, _ := mockDial(addr, fingerprint, token).(agentapi.Fake)
-	a.Editor, a.Jobs = m.set, m.jobs
+	a.Editor, a.Jobs, a.Setup = m.set, m.jobs, mockSetup
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.own == nil {

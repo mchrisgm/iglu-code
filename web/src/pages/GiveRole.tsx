@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router'
-import { ApiError, getJSON, sendJSON, type Group, type Me, type PermissionCategory, type Person, type Role, type RoleAssignment } from '../api/client'
+import { ApiError, getJSON, sendJSON, type Group, type Me, type NamedRef, type PermissionCategory, type Person, type Role, type RoleAssignment } from '../api/client'
 import { Button, Checkbox, ErrorState, Icon, Select, Skeleton, TextField } from '../components'
 import { costCentres, ignoredWhenScoped, missingToGive, who } from './assignmentView'
 import { stepUp } from './roleDraft'
@@ -357,7 +357,7 @@ function GroupChoice({ groups, value, error, onChange }: { groups?: Group[]; val
 }
 
 /** The groups a role counts for. */
-export function ScopeGroups({ groups, chosen, error, onChange, legend = 'Groups it counts for' }: { groups?: Group[]; chosen: string[]; error?: string; onChange: (ids: string[]) => void; legend?: string }) {
+export function ScopeGroups({ groups, chosen, error, onChange, legend = 'Groups it counts for' }: { groups?: NamedRef[]; chosen: string[]; error?: string; onChange: (ids: string[]) => void; legend?: string }) {
   const errorId = useId()
   if (!groups) return <Skeleton label="Loading groups" lines={2} />
   if (groups.length === 0) return <p className="notice">There are no groups you can see. Choose another scope.</p>

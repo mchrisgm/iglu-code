@@ -25,6 +25,12 @@ import (
 // themselves (spec §27).
 const autoMigrateKey = "system.auto_migrate"
 
+// leastMaxConns is the least a pool may grow to. Each background pass (reconcile,
+// jobs, metering, repository setup) holds one connection for its lock and
+// takes others for its work. pgx allows four on a small server, and four
+// passes that begin together would then wait for each other for ever.
+const leastMaxConns = 20
+
 // Open connects a pool to the database at databaseURL and checks that it
 // answers. Errors never include the URL, which holds the password.
 func Open(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
@@ -34,6 +40,7 @@ func Open(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		// recognised as holding one, so the cause is deliberately dropped.
 		return nil, errors.New("store: the database URL is not valid")
 	}
+	cfg.MaxConns = max(cfg.MaxConns, leastMaxConns)
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("store: create pool: %w", err)

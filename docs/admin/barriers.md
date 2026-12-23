@@ -98,7 +98,8 @@ change of a source's side is in the audit log.
 - `GET /api/admin/barrier-events` lists the attempts barriers stopped in the last 30
   days, newest first, and `?barrier=<id>` narrows it to one barrier.
 - When someone is stopped more than three times in a day, everyone with
-  `barriers.manage` gets an `alert.barrier_attempts` notice.
+  `barriers.manage` gets an `alert.barrier_attempts` notice. The limit is in the
+  [anomaly rule](alerts.md) **Information barrier attempts**.
 - `GET /api/admin/barriers/{id}/members` lists who is on each side and who is on
   both. When a barrier is created, changed or switched on while people are on both
   sides, compliance and the barrier's owner get a `barrier.report` notice naming

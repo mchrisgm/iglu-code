@@ -29,6 +29,7 @@ export const adminSections = [
   { name: 'Setup', to: '/admin/setup', needs: 'settings.manage', under: '/admin/setup' },
   { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
   { name: 'Live', to: '/admin/live', needs: 'ops.live.view', under: '/admin/live' },
+  { name: 'Alerts', to: '/admin/alerts', needs: 'alerts.read', under: '/admin/alerts' },
   { name: 'Capacity', to: '/admin/capacity', needs: 'ops.live.view', under: '/admin/capacity' },
   { name: 'Cluster', to: '/admin/cluster', needs: 'ops.live.view', under: '/admin/cluster' },
   { name: 'Backups', to: '/admin/backups', needs: 'backups.manage', under: '/admin/backups' },

@@ -18,6 +18,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
   7 days, and Iglu from starting without it. Read
   [Encryption at rest](docs/admin/storage-encryption.md) before turning it on, and upgrade iglu-hostd
   on every node. The README has a register of every key.
+- Alerts (§17): 17 rules look every minute for what is out of the ordinary, such as crypto mining,
+  a person moving far more data than usual or a sign-in from a new country. **Admin → Alerts**
+  shows each with its evidence. A rule can also tell the owner, stop or quarantine the igloo, or
+  freeze the person. Security is told in Iglu, and a signed webhook can tell a SIEM or a chat
+  channel. Mining pool access quarantines the igloo, so read [Alerts](docs/admin/alerts.md)
+  before you upgrade.
 - Command audit (§12.13): a policy can have the commands typed in igloos' terminals recorded, with
   secrets hidden. The person sees that it is on wherever they work. Only command auditors can
   read them, with a reason that goes in the audit log. The audit log also says how long each
@@ -44,6 +50,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
   location. Iglu puts it on after the first commit, on GitHub with the GitHub App's private key
   and on Azure DevOps with a service identity. Without either, the branch stays open and the
   project says so.
+- Repository setup (§11.1): a repository's own `.iglu.yml`, or part of its `devcontainer.json`,
+  fills in the New igloo dialog and runs setup commands after the clone, with their output and a
+  retry on the igloo's page. It also suggests sites and jobs. It works for the repositories an admin
+  lists under **Trusted repositories**, where policy turns on **Repository settings files**.
 - Configuration as code (§13.4): name a git repository, and Iglu commits its configuration there
   as YAML after every applied change, with the change request in the message. Files edited in
   the repository show in Admin settings, and **Propose from git** turns them into an import
@@ -1000,6 +1010,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- A command over the SSH gateway that ends at once, such as `ssh <igloo>@<gateway> true`, no longer
+  fails now and then with a closed channel (#395).
 - Iglu kept a connection open to every running igloo's agent, and opened another each minute.
   Unused connections now close.
 - A removal from an access review that the database could not make is tried again.

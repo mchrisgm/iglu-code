@@ -11,7 +11,6 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/identity"
-	"github.com/mchrisgm/iglu-code/internal/notify"
 )
 
 // barrierStop is barrier_check of spec §5.9 for a cross-user action: the
@@ -28,20 +27,14 @@ func (s *Server) barrierStop(ctx context.Context, session identity.Session, othe
 	return stop, s.stopped(ctx, session, stop, other, purpose, map[string]any{"mode": stop.Mode})
 }
 
-// stopped records an attempt a barrier stopped, audits it and, on the
-// fourth in a day by the same person, alerts compliance (spec §5.9, §17).
+// stopped records an attempt a barrier stopped, which an anomaly rule
+// counts (spec §17.2), and audits it (spec §5.9).
 func (s *Server) stopped(ctx context.Context, session identity.Session, stop *barriers.Stop, other, purpose string, details map[string]any) error {
-	n, err := s.barriers.Stopped(ctx, stop, session.UserID, other, purpose)
-	if err != nil {
+	if err := s.barriers.Stopped(ctx, stop, session.UserID, other, purpose); err != nil {
 		return err
 	}
 	details["other"], details["purpose"] = other, purpose
 	s.record(ctx, audit.Event{Action: "barrier.blocked", TargetType: "barrier", TargetID: stop.BarrierID, Outcome: audit.Denied, Details: details})
-	if n == barriers.AlertAfter+1 {
-		s.tell(ctx, s.holders(ctx, "barriers.manage", session.UserID), notify.Notice{Kind: notify.BarrierAttempts, Severity: "warning",
-			Link: "/admin/barriers", Title: session.DisplayName + " was stopped by information barriers " + strconv.Itoa(n) + " times today",
-			Body: "The last attempt was stopped by " + stop.Name + "."})
-	}
 	return nil
 }
 

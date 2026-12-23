@@ -146,6 +146,32 @@ type JobEvent struct {
 	Outputs  []JobFile `json:"outputs,omitempty"`
 }
 
+// Ending is how the run of e ended and, where it needs one, the reason in
+// words. minutes is the run's time limit.
+func (e JobEvent) Ending(minutes int) (status, why string) {
+	switch {
+	case e.Result == "succeeded":
+		return "succeeded", ""
+	case e.Result == "timed_out":
+		return "timed_out", fmt.Sprintf("It was still running after %d minutes, its limit.", minutes)
+	case e.Result == "cancelled":
+		return "cancelled", e.Reason
+	case e.Reason != "":
+		return "failed", e.Reason
+	case e.ExitCode == nil:
+		return "failed", "It did not end by itself."
+	}
+	switch *e.ExitCode {
+	case 127:
+		return "failed", "The program was not found in the igloo."
+	case 126:
+		return "failed", "The program could not be started: it may not be executable."
+	case 137:
+		return "failed", "It was killed, most likely for using more memory than it may (90% of the igloo's)."
+	}
+	return "failed", fmt.Sprintf("It ended with exit code %d.", *e.ExitCode)
+}
+
 // RunningJob is a run in GET /status.
 type RunningJob struct {
 	ID        string    `json:"id"`

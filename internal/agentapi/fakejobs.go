@@ -150,6 +150,21 @@ func (f Fake) StartJob(_ context.Context, j JobStart) error {
 	return f.Jobs.start(j)
 }
 
+// RunSetup implements the agent's POST /run-setup.
+func (f Fake) RunSetup(ctx context.Context, s SetupStep) error {
+	if err := s.Check(); err != nil {
+		return err
+	}
+	if f.Setup == nil {
+		return &Refused{Status: 409, Message: "there is no " + s.File + " in the work folder"}
+	}
+	start, err := f.Setup(s)
+	if err != nil {
+		return err
+	}
+	return f.StartJob(ctx, start)
+}
+
 // CancelJob implements the agent's POST /jobs/{id}/cancel.
 func (f Fake) CancelJob(_ context.Context, run string) error {
 	if f.Jobs == nil {

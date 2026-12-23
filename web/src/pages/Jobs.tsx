@@ -3,10 +3,12 @@ import { Link, useOutletContext, useSearchParams } from 'react-router'
 import { ApiError, getText, readStream, sendJSON, type Me } from '../api/client'
 import { Button, ButtonLink, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { dateFormat } from '../time'
+import { line } from './hostingView'
 import { bytesText } from './iglooPageView'
 import { JobEditor } from './JobEditor'
-import { afterRuns, commandText, daysText, draftOf, formOf, going, inWork, jobTarget, lastText, logView, nextText, notifyText, runWords, stateOf, whenText, type Job, type JobLimits, type JobRun } from './jobsView'
+import { afterRuns, commandText, daysText, draftOf, formOf, going, inWork, jobTarget, lastText, logView, nextText, notifyText, runWords, stateOf, whenText, type Form as JobForm, type Job, type JobLimits, type JobRun } from './jobsView'
 import { highlight, splitLines, type LogLine } from './liveLogs'
+import { jobStart, type IglooSetup } from './repoSetupView'
 import { StepUp } from './StepUp'
 import { useWatched, type Watched } from './useWatched'
 import './downloads.css'
@@ -25,9 +27,9 @@ export const watchJobs = (jobs: Job[]) => (jobs.some((j) => going(j.last_run?.st
  * its run history, logs and outputs. Which job and run are in the address, so
  * a notice links to them.
  */
-export function JobsTab({ iglooId, owner, running, downloads, loaded, open, onOpened }: { iglooId: string; owner: boolean; running: boolean; downloads: string; loaded: Watched<IglooJobs>; open?: string; onOpened: () => void }) {
+export function JobsTab({ iglooId, setup, owner, running, downloads, loaded, open, onOpened }: { iglooId: string; setup?: IglooSetup; owner: boolean; running: boolean; downloads: string; loaded: Watched<IglooJobs>; open?: string; onOpened: () => void }) {
   const [params, setParams] = useSearchParams()
-  const [editing, setEditing] = useState<{ job?: Job }>()
+  const [editing, setEditing] = useState<{ job?: Job; start?: Partial<JobForm> }>()
   const [asked, setAsked] = useState<Job>()
   const [refused, setRefused] = useState('')
   const { data, error, reload } = loaded
@@ -55,6 +57,8 @@ export function JobsTab({ iglooId, owner, running, downloads, loaded, open, onOp
   const { jobs, limits } = data
   const off = limits.jobs === 'off'
   const chosen = jobs.find((j) => j.id === params.get('job'))
+  // A job its repository suggests stays a suggestion until the igloo has one of its name.
+  const suggestions = owner && !off ? (setup?.jobs.filter((x) => !jobs.some((j) => j.name === x.name)) ?? []) : []
   return (
     <div className="jobs" data-tour="igloo-jobs">
       {off && <p className="notice">{limits.why} Jobs saved before are kept, but don’t run.</p>}
@@ -99,6 +103,27 @@ export function JobsTab({ iglooId, owner, running, downloads, loaded, open, onOp
               ))}
             </ul>
           )}
+          {setup && suggestions.length > 0 && (
+            <>
+              <h3 id="suggested-jobs-title">Suggested by {setup.repo}</h3>
+              <ul className="rows" aria-labelledby="suggested-jobs-title" data-tour="jobs-suggested">
+                {suggestions.map((j) => (
+                  <li key={j.name} className="rows__split">
+                    <div>
+                      <span className="rows__title">{j.name}</span>
+                      <span className="rows__meta">
+                        <code className="jobs__command">{line(j.run)}</code>
+                      </span>
+                    </div>
+                    <Button icon="plus" onClick={() => setEditing({ start: jobStart(j, setup) })}>
+                      Add suggested job
+                      <span className="visually-hidden"> {j.name}</span>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
       )}
       {editing && (
@@ -107,6 +132,7 @@ export function JobsTab({ iglooId, owner, running, downloads, loaded, open, onOp
           running={running}
           limits={limits}
           job={editing.job}
+          start={editing.start}
           onClose={() => setEditing(undefined)}
           onSaved={(j) => {
             setEditing(undefined)
@@ -447,7 +473,7 @@ function RunRow({ run: r, job, owner, running, downloads, open, onToggle, act }:
       {open && seen && (
         <div id={id} className="jobs__open">
           {r.outputs.length > 0 && <Outputs run={r} downloads={downloads} />}
-          {owner ? <RunLog key={String(going(r.status))} run={r} running={running} downloads={downloads} /> : <p className="igloo-page__muted">Only the igloo’s owner reads its output here. With a reason, Workspace logs in the live console shows it.</p>}
+          {owner ? <RunLog key={String(going(r.status))} path={`/api/job-runs/${r.id}/log`} live={going(r.status)} running={running} downloads={downloads} /> : <p className="igloo-page__muted">Only the igloo’s owner reads its output here. With a reason, Workspace logs in the live console shows it.</p>}
         </div>
       )}
     </li>
@@ -475,9 +501,12 @@ function Outputs({ run, downloads }: { run: JobRun; downloads: string }) {
 // Colours and cursor moves a program writes for a terminal.
 const ansi = new RegExp(String.raw`\u001b\[[0-9;?]*[A-Za-z]`, 'g')
 
-/** What a run wrote: followed while it goes on, whole once it has ended, with search (spec §23.3, §23.4). */
-function RunLog({ run, running, downloads }: { run: JobRun; running: boolean; downloads: string }) {
-  const live = going(run.status)
+/**
+ * What a job's run or a setup step wrote, read from path: followed while it goes
+ * on, whole once it has ended, with search (spec §23.3, §23.4, §11.1). downloads
+ * is the igloo's download rule, where the log can be saved.
+ */
+export function RunLog({ path, live, running, downloads }: { path: string; live: boolean; running: boolean; downloads?: string }) {
   const [lines, setLines] = useState<string[]>()
   const [failed, setFailed] = useState<string>()
   const [attempt, setAttempt] = useState(0)
@@ -491,14 +520,14 @@ function RunLog({ run, running, downloads }: { run: JobRun; running: boolean; do
     ;(async () => {
       try {
         if (!live) {
-          const text = await getText(`/api/job-runs/${run.id}/log`)
+          const text = await getText(path)
           if (!ctl.signal.aborted) setLines(text.replace(ansi, '').replace(/\r?\n$/, '').split(/\r?\n/))
           return
         }
         // The server ends a stream after an hour. A new one starts with the
         // log's last lines, which take the place of those shown.
         for (; !ctl.signal.aborted; await new Promise((r) => setTimeout(r, 2000))) {
-          const res = await readStream(`/api/job-runs/${run.id}/log/stream`, ctl.signal)
+          const res = await readStream(`${path}/stream`, ctl.signal)
           const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
           let rest = ''
           let shown: string[] = []
@@ -515,7 +544,7 @@ function RunLog({ run, running, downloads }: { run: JobRun; running: boolean; do
       }
     })()
     return () => ctl.abort()
-  }, [run.id, live, attempt, running])
+  }, [path, live, attempt, running])
   const view = useMemo(() => logView(lines ?? [], q), [lines, q])
   useLayoutEffect(() => {
     if (atEnd.current && box.current) box.current.scrollTop = box.current.scrollHeight
@@ -544,7 +573,7 @@ function RunLog({ run, running, downloads }: { run: JobRun; running: boolean; do
                 Wrap lines
               </Button>
               {!live && downloads === 'on' && (
-                <ButtonLink href={`/api/job-runs/${run.id}/log?download=true`} download>
+                <ButtonLink href={`${path}?download=true`} download>
                   Download log
                 </ButtonLink>
               )}
@@ -574,7 +603,7 @@ function RunLog({ run, running, downloads }: { run: JobRun; running: boolean; do
               </ol>
             )}
           </div>
-          {!live && downloads !== 'on' && <p className="igloo-page__muted">This igloo’s download rules let you read the log here, not save it.</p>}
+          {!live && downloads && downloads !== 'on' && <p className="igloo-page__muted">This igloo’s download rules let you read the log here, not save it.</p>}
         </>
       )}
     </section>

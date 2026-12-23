@@ -16,6 +16,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
+	"github.com/mchrisgm/iglu-code/internal/alerts"
 	"github.com/mchrisgm/iglu-code/internal/atrest"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
@@ -224,6 +225,12 @@ type Config struct {
 	Igloos *igloos.Service
 	// Source lists the repositories people may clone (spec §10).
 	Source *source.Service
+	// WebhookSecret is what a provider's webhooks prove they come from it with
+	// (spec §11.2): "" when none is set. Nil turns webhooks off.
+	WebhookSecret func(ctx context.Context, provider string) (string, error)
+	// MockPulls changes the simulated providers' pull requests (spec §30);
+	// nil outside mock mode.
+	MockPulls *source.MockPulls
 	// PushApp is the Azure DevOps push app (D-169, 5c); nil when it is not
 	// configured.
 	PushApp PushApp
@@ -250,6 +257,8 @@ type Config struct {
 	Commands *commandaudit.Service
 	// Metering adds up what igloos used and what it cost.
 	Metering *metering.Service
+	// Alerts keeps the anomaly rules and what they raise (spec §17).
+	Alerts *alerts.Service
 	// Live samples what the live operations console shows (spec §19.5). Nil
 	// while Proxmox is not connected.
 	Live *live.Sampler
@@ -342,6 +351,7 @@ type Server struct {
 	jobs           *jobs.Service
 	commands       *commandaudit.Service
 	metering       *metering.Service
+	alerts         *alerts.Service
 	live           *live.Sampler
 	liveOpened     openedConsoles
 	liveSeats      live.Seats // operations consoles
@@ -356,9 +366,14 @@ type Server struct {
 	// webZoneProbe tests the web zone's DNS and TLS (setup wizard); nil is the real lookup.
 	webZoneProbe func(ctx context.Context, zone string) (ok bool, message string)
 	loginLimiter *rateLimiter
-	mux          *http.ServeMux
-	handler      http.Handler // mux behind the standard middleware
-	routes       []string     // registered "METHOD /path" patterns, for the route check
+	// webhookSecret and mockPulls are Config's; lookups holds a place for each
+	// webhook being looked into.
+	webhookSecret func(ctx context.Context, provider string) (string, error)
+	mockPulls     *source.MockPulls
+	lookups       chan struct{}
+	mux           *http.ServeMux
+	handler       http.Handler // mux behind the standard middleware
+	routes        []string     // registered "METHOD /path" patterns, for the route check
 }
 
 // New builds the API server.
@@ -445,6 +460,7 @@ func New(cfg Config) *Server {
 		jobs:           cfg.Jobs,
 		commands:       cfg.Commands,
 		metering:       cfg.Metering,
+		alerts:         cfg.Alerts,
 		live:           cfg.Live,
 		liveSeats:      live.Seats{Open: metrics.LiveConsoles},
 		ownSeats:       live.Seats{Total: live.MaxOwnTotal},
@@ -456,6 +472,9 @@ func New(cfg Config) *Server {
 		mock:           cfg.Mock,
 		insecureDev:    cfg.InsecureDev,
 		loginLimiter:   newRateLimiter(loginRatePerMinute),
+		webhookSecret:  cfg.WebhookSecret,
+		mockPulls:      cfg.MockPulls,
+		lookups:        make(chan struct{}, 4),
 		mux:            http.NewServeMux(),
 	}
 	strict := NewStrictHandlerWithOptions(s, []StrictMiddlewareFunc{s.guard}, StrictHTTPServerOptions{

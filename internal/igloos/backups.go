@@ -317,7 +317,8 @@ func (s *Service) BackupCoverage(ctx context.Context) (Coverage, error) {
 }
 
 // MeasureBackups records what each igloo's backups take, which metering
-// counts for its owner (spec §15.3), and remembers since when the igloo
+// counts for its owner (spec §15.3), and since when it has had no new one,
+// which an anomaly rule watches (spec §17.2). It remembers since when the igloo
 // longest without a new backup has gone without one, for
 // iglu_backup_age_seconds_max (spec §19.2). The latter counts igloos whose
 // policy asks for backups, from when they were made until their first; those
@@ -328,9 +329,9 @@ func (s *Service) MeasureBackups(ctx context.Context) error {
 		return err
 	}
 	var oldest time.Time
-	sizes := store.RecordBackupBytesParams{Unreachable: append([]string{}, cov.Unreachable...), IglooIds: []pgtype.UUID{}, Bytes: []int64{}}
+	sizes := store.RecordBackupBytesParams{Unreachable: append([]string{}, cov.Unreachable...), IglooIds: []pgtype.UUID{}, Bytes: []int64{}, Since: []pgtype.Timestamptz{}}
 	for _, c := range cov.Igloos {
-		sizes.IglooIds, sizes.Bytes = append(sizes.IglooIds, c.ID), append(sizes.Bytes, c.Size)
+		sizes.IglooIds, sizes.Bytes, sizes.Since = append(sizes.IglooIds, c.ID), append(sizes.Bytes, c.Size), append(sizes.Since, pgtype.Timestamptz{})
 		if c.Schedule == "off" || slices.Contains(cov.Unreachable, c.Node) {
 			continue
 		}
@@ -338,6 +339,7 @@ func (s *Service) MeasureBackups(ctx context.Context) error {
 		if since.IsZero() {
 			since = c.Created
 		}
+		sizes.Since[len(sizes.Since)-1] = pgtype.Timestamptz{Time: since, Valid: true}
 		if oldest.IsZero() || since.Before(oldest) {
 			oldest = since
 		}
@@ -453,7 +455,7 @@ func (s *Service) RestoreAsNew(ctx context.Context, src Igloo, volid, name strin
 		return NewIgloo{}, err
 	}
 	n := NewIgloo{Owner: src.OwnerID.String(), Name: name, Description: "Restored from a backup of " + src.Name,
-		Template: src.TemplateID, TemplateVersion: src.TemplateVersion, RestoreFrom: volid, Providers: src.ScmProviders}
+		Template: src.TemplateID, TemplateVersion: src.TemplateVersion, RestoreFrom: volid, Providers: src.ScmProviders, SetupFrom: src.ID.String()}
 	// Both columns are written by Iglu as JSON of these shapes.
 	if err := json.Unmarshal(src.SettingsJson, &n.Settings); err != nil {
 		return NewIgloo{}, err

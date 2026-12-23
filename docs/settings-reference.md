@@ -1352,6 +1352,23 @@ Pre-selected dialog values. Values the new-igloo dialog starts with, such as the
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `defaults.pr_size`
+
+Size of pull request igloos. The size the dialog starts with for an igloo that reviews a pull request, where it is smaller than the person's usual size. A part left out is as usual. A suggestion: the person can change it within what they are allowed.
+
+| | |
+|---|---|
+| Type | object: igloos.cores (int, min 0, merge preference); igloos.memory_mb (int, min 0, in MB, merge preference); igloos.disk_gb (int, min 0, in GB, merge preference) |
+| Default | `{"igloos.cores":2,"igloos.memory_mb":4096}` |
+| Subcategory | Dialog defaults |
+| Scopes | global, policy, user_override |
+| Policy merge | fieldwise |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Templates
 
 ### `templates.publish_team`
@@ -2228,6 +2245,89 @@ Azure DevOps organisations. The firm's Azure DevOps organisations. People who si
 | Sensitive | no |
 | Since | 0.1.0 |
 | First-start value from | the `ADO_ORGS` environment variable |
+
+### `source.trusted_repo_patterns`
+
+Trusted repositories. The repositories whose .iglu.yml or devcontainer.json may shape the igloos made from them, as globs over org/repo or org/project/repo, such as firm/*. Whoever can change such a repository chooses what its setup runs in those igloos, so list only repositories the firm controls. People also need the Repository settings files policy. With none listed, no file is honoured.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Repository settings files |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `TRUSTED_REPO_PATTERNS` environment variable |
+
+### `source.allow_fork_prs`
+
+Open pull requests from forks. Whether a pull request igloo may be made for a pull request that comes from another repository. Its code may be from somebody who may not write to the repository, and it runs in the igloo of whoever opens it.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Pull request igloos |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `ALLOW_FORK_PRS` environment variable |
+
+### `source.pr_igloo_grace_hours`
+
+Delete a closed pull request's igloos after. How many hours after a pull request is merged or closed its igloos are deleted. They are saved and stopped at once, and kept when their owner keeps them, when they hold work that is not pushed, and while they are on legal hold.
+
+| | |
+|---|---|
+| Type | int, min 1, max 8760, in hours |
+| Default | `24` |
+| Subcategory | Pull request igloos |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `PR_IGLOO_GRACE_HOURS` environment variable |
+
+### `source.github_webhook_secret_ref`
+
+GitHub webhook secret. The name of the Key Vault secret that GitHub signs its webhooks to /webhooks/github with. Iglu then hears at once that a pull request was merged or closed. Leave empty to turn the webhook off: Iglu still looks every 10 minutes.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Pull request igloos |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `source.ado_webhook_secret_ref`
+
+Azure DevOps webhook password. The name of the Key Vault secret holding the password that Azure DevOps service hooks send to /webhooks/ado, with the user name iglu. Leave empty to turn the webhook off: Iglu still looks every 10 minutes.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Pull request igloos |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
 
 ### `source.ado_identity_client_id`
 
@@ -3136,6 +3236,39 @@ Hide in recorded commands. Regular expressions (Go syntax) for what is hidden in
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `alerts.webhook_url`
+
+Alert webhook. The HTTPS address Iglu also sends each new alert to, as signed JSON: the firm's SIEM or a chat channel. The address may hold a token, so it is never shown again. The server must have IGLU_ALERT_WEBHOOK_SECRET, which signs what is sent. Empty sends nothing.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Anomaly rules and alerts |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | yes |
+| Since | 0.1.0 |
+| First-start value from | the `ALERT_WEBHOOK_URL` environment variable |
+
+### `alerts.webhook_from`
+
+Send to the webhook from. The lowest severity the alert webhook gets.
+
+| | |
+|---|---|
+| Type | enum (low, medium, high, critical) |
+| Default | `"low"` |
+| Subcategory | Anomaly rules and alerts |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `audit.command_audit`
 
 Command audit. Whether the commands typed in an igloo's terminals are recorded. A requirement: the strictest value among a person's policies applies.
@@ -3335,6 +3468,42 @@ Stop at the budget. Whether going over a group's budget blocks new igloo starts 
 | Control | hard |
 | Restart needed | none |
 | Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## Notifications
+
+### `notifications.alert_roles`
+
+Who hears of alerts. The roles whose holders are notified of each new alert, but for those rules send elsewhere: barrier attempts go to whoever manages barriers, backup gaps to the roles for urgent alerts. Someone whose role covers a group or cost centre hears of its people only.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `["security"]` |
+| Subcategory | Alerts |
+| Scopes | global |
+| Policy merge | rules |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `notifications.urgent_alert_roles`
+
+Who also hears of urgent alerts. The roles whose holders are notified of high and critical alerts too, and of backup gaps.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `["admin"]` |
+| Subcategory | Alerts |
+| Scopes | global |
+| Policy merge | rules |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
 | Sensitive | no |
 | Since | 0.1.0 |
 
@@ -3726,6 +3895,22 @@ Keep command events for. How many days the commands recorded in igloos' terminal
 | Sensitive | no |
 | Since | 0.1.0 |
 | First-start value from | the `COMMAND_AUDIT_RETENTION_DAYS` environment variable |
+
+### `privacy.retention_alerts_days`
+
+Keep closed alerts for. How many days a resolved or false alert is kept after it last fired. An alert stays while it is open.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `365` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
 
 ### `privacy.retention_recordings_days`
 

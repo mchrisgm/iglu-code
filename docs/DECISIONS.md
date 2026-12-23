@@ -10686,6 +10686,107 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **In the demo organisation, contractors are recorded** (`Contractor-Basic`). It is the likeliest place
   for a firm to begin, and it leaves other people's igloos free of the notice.
 
+## D-636: How the anomaly rules are checked (§17.1 to §17.3)
+
+- **One pass a minute, by one server.** An advisory lock keeps the other servers out. Each signal
+  reads the tables that already hold sums (usage samples, minute counts of the proxy and the
+  gateway, hourly site counts) or an indexed time range of the few event tables, over the rule's own
+  window.
+- **What a rule measures is fixed when it is made.** The 17 built-in rules cover every signal of
+  §17.1 but memory and job run time, which a new rule can use. A rule can be changed and turned off.
+  A built-in one cannot be deleted, so that an upgrade never brings back what someone removed.
+- **Usual is the 95th percentile of the hours that had any traffic**, over 14 days, or 7 for a site.
+  With less than 3 days of it only the fixed limit counts; work at night needs 7 days. A usual under
+  0.1 GB, or 10 requests, an hour counts as that much, since 10 times almost nothing is not a
+  finding.
+- **"No proxied interactive traffic" is an igloo nobody uses**, read from the same last-used time as
+  the idle stop.
+- **Local time is the firm's** (`system.display_tz`): Iglu does not know where a person is.
+- **A new country needs a database file** (`GEOIP_DATABASE_FILE`, MaxMind's format, read with
+  `oschwald/maxminddb-golang`). Without one, a new /16 or IPv6 /32 counts. Iglu keeps the range and
+  the country of a sign-in for 90 days, and never the address.
+- **The same thing again is one alert.** The same thing is the person and the igloo: someone who goes
+  on from another igloo gets a second alert, so that a quarantine of the first is not all that is
+  done. Within the cooldown it is counted on the alert, and only when there is something newer than
+  what was counted before. After someone closes an alert, the
+  cooldown runs from then. The audit log has the alert when it is raised, and not each count: a rule
+  that stays true would add 1,440 events a day.
+
+- **The hours people work come from people**: the workspace, an editor's Keep working and tunnels. A
+  job that starts an igloo at night does not count.
+
+## D-637: What a rule may do (§17.2, §17.3)
+
+- **Actions run apart from the check**, every 15 seconds, so that a slow stop does not hold up the
+  rules. Each is done at most once in a cooldown. One that fails says so on the alert and waits for
+  a person.
+- **Save and stop can wait.** The GPU rule tells the owner first and stops 2 hours later. The stop
+  is called off once the rule no longer applies, is turned off or deleted, or someone closes the
+  alert. A wait that starts again tells the owner again.
+- **Closing an alert calls off all that is not done yet.** An action that is under way is finished,
+  and the alert says so.
+- **An igloo between two states is stopped after it.** An autosave ends with the igloo running, so
+  taking it for a stop would leave the igloo on.
+- **A signal offers only the actions that make sense for it.** A team's quota has no igloo to stop,
+  and failed sign-ins have none to quarantine.
+- **Freeze is a freeze like any other** (§15.1), of that person, for new starts, until someone lifts
+  it.
+- **Team quota pressure and barrier attempts** were notices of their own (D-231, D-238). They are
+  rules now, with the same people told, so their limits can be changed and each firing is an alert.
+
+## D-638: Who sees and hears of an alert (§17.4)
+
+- **`alerts.read` and `alerts.manage` follow a role's reach**, as elsewhere. Nobody sees, handles or
+  hears of an alert about themselves, whatever their role: an admin who is mining must not be able
+  to close the alert.
+- **The audit log is whole.** Whoever holds `audit.read` can find there that an alert was raised
+  about them, or about someone behind a barrier, as with any other event. A gap would be worse: the
+  log is the evidence, and the SIEM reads it. The platform log, which more people read, names
+  neither the person nor the igloo.
+- **Information barriers hold.** An alert about someone behind a barrier is left out, and a notice
+  to people who are all behind one says only that there is an alert. An open crossing shows it.
+- **The roles that are told are settings**, `security` and, for high and critical alerts, also
+  `admin`. Changing them takes a second person, because an empty list would silence every alert.
+- **The evidence shows no names and no command lines.** The recorded lines stay behind
+  `command_audit.read` (D-634).
+- **False positives suggest, and do not act.** Two in 90 days about people of one group offer an
+  exemption for it, as a change to the rule that someone has to save and, with change approval,
+  another person approve.
+- **In the live console** the counts follow `alerts.read`, which `helpdesk` does not have. An
+  igloo's owner sees an alert on the timeline only when the rule told them.
+- **The forensic bundle has every alert about the igloo**, since its exporter investigates that
+  igloo.
+
+## D-639: The alert webhook (§17.4)
+
+- **The address is a setting** (`alerts.webhook_url`, first set from `ALERT_WEBHOOK_URL`), and
+  sensitive, because chat channels put a token in it. **The signing secret is an environment
+  variable** (`IGLU_ALERT_WEBHOOK_SECRET`), as the settings never hold one. Without it nothing is
+  sent, and the server says so in its log.
+- **The signature covers the time and the body:** `Iglu-Signature: t=<time>,v1=<HMAC-SHA256>`. A
+  receiver can refuse an old message that is sent again.
+- **No name is in it**, only IDs, the numbers and a link. A chat channel is read by people who may
+  not see the alert, and an igloo's or a team's name can give away what a barrier hides.
+- **Internal addresses are allowed.** The spec names Splunk, which usually is on the firm's own
+  network, and only an admin can set the address. Iglu follows no redirect and shows nothing of the
+  answer.
+- **It is tried for about a day**, with a wait that doubles up to an hour, and may arrive twice.
+
+## D-640: Alerts in privacy and configuration (§21.1, §13.4)
+
+- **Closed alerts are kept for a year** (`privacy.retention_alerts_days`), counted from when they
+  last fired. §21.1 names no period. Open ones stay.
+- **An open alert blocks an erasure**, as an investigation does. An export of someone's data has
+  their closed alerts only, so that it does not warn someone who is being looked into.
+- **Out-of-hours activity is off** until someone turns it on, as §17.2 says. Only while it is on
+  does Iglu keep the hours people work, for 30 days.
+- **Rules are in bundles as `anomaly-rules/`**, with groups by name. An import refuses a rule that
+  names a group the target does not have, because leaving it out would widen the rule. A group that
+  a rule names cannot be deleted.
+- **The connection pool holds at least 20 connections.** Background passes hold one for their lock
+  and use another to work. The driver's default of one for each core was less than the passes that
+  can run at once on a small host, and they waited for each other.
+
 ## D-800: The iglu command signs in with the OAuth device flow (§24.7, §15.4)
 
 - **RFC 8628, word for word.** `POST /api/device/code`, `/token` and `/revoke` take and give
@@ -11033,3 +11134,131 @@ flags of an unprivileged container; and a container takes new flags only when it
   changed is judged too, until the restart.
 - **The setting needs a second person** (four eyes), and so does the staging folder, because turning either
   around weakens where data rests.
+
+## D-814: Which repositories may set igloos up, and what counts as the file (§11.1)
+
+- **Trust is a list of names, empty at first.** `source.trusted_repo_patterns` holds globs over the
+  full name, and `source.repo_config` in the person's policy has to be `trusted_only`. Whoever
+  writes to such a repository runs commands in other people's igloos, so nothing is trusted by
+  default. The spec's global `repo_config` switch is that same entry's firm-wide value and
+  [ceiling](admin/policies.md#ceilings): a ceiling of `off` turns it off for everyone.
+- **The file is read with the person's own access**, at the branch, tag or commit they chose. Only the
+  first repository in the dialog counts: two files could not both decide the size.
+- **Only a branch or a tag counts as the repository's own.** GitHub also finds a fork's commits and
+  pull requests through the repository, and their writers were never trusted. A branch whose name looks
+  like a commit (`deadbeef`) is therefore not trusted either.
+- **For an untrusted repository the API gives the file's name and nothing of what it says.**
+- **The digest ties the three readings together.** The dialog sends back the SHA-256 it was given, Create
+  reads the file again and refuses with `repo_config_changed` when they differ, and the agent
+  refuses a step when the clone's file has another. A branch that moves between the dialog and the
+  clone therefore fails the first step and says why, and **Retry setup** takes the new file.
+- **`devcontainer.json`:** a `postCreateCommand` that is a text is a shell line by
+  [the format's own rules](https://containers.dev/implementors/json_reference/#lifecycle-scripts),
+  so it runs as `/bin/sh -c`. An object of commands runs one after another, since a setup is a list of
+  steps. `.iglu.yml` takes lists only.
+- **`runtimes: { python: "3.12" }`** means the newest 3.12 release the person may install.
+
+## D-815: How a repository's requests meet the dialog's defaults (§6, §11.1)
+
+- **A list adds to the person's own default, and anything else takes its place.** A repository that
+  needs one egress set should not take away those the person always has.
+- **Unticking the box undoes the suggestion** and leaves what the person changed since. The chip goes from
+  a value as soon as it is no longer the suggested one.
+- **What the person may not have is left out before it reaches the form**, so Create never fails for
+  it. The request form opens with their present value and what the file asks for.
+- **A file with mistakes asks for nothing.** Using half of one could start an igloo in a way nobody
+  wrote down.
+
+## D-816: How setup steps run (§11.1, §23.3)
+
+- **The igloo is `running` while its steps run.** The spec names the failed state
+  `running (setup failed)`, so the steps come after `running`, and the person can open the igloo
+  meanwhile. No new igloo status exists: the state is in `igloo_setup`.
+- **A step runs as a job does**, as a systemd unit with the same memory limit (90% of the igloo's), log
+  masking and report of its end. It does not count as one of the person's jobs.
+- **A step that is not heard of for ten minutes has failed**, and so has one whose igloo stopped. Iglu asks
+  for a step again with the same id until the agent answers, and the agent runs an id once.
+- **Output is for the owner.** It can hold data, as a job's log can. Others who may see the igloo see
+  the commands and how they went. The last 32 KB of each step is kept for 30 days.
+- **A reset sets the setup back, and cloning the repository again runs it again.** The reset removes the
+  clone, and there is nothing to run the steps in before.
+- **The repository's variables reach `dev`'s shells, steps and jobs, and not root's.** A variable such as
+  `LD_PRELOAD` can change what a program loads.
+- **A repository may not set the shell's history variables.** Command audit (D-632) reads the history, so
+  `HISTSIZE=0` in one file would stop recording for everyone who works on the repository.
+- **The repository's extensions are not saved to the person's own list** by settings sync.
+
+## D-817: A server may open at least 20 database connections (§3)
+
+- **The pool's limit is 20, or the number of processors when that is higher.** The library's own default is
+  four on a small server. Each background pass (reconcile, jobs, metering, repository setup) holds one
+  connection for its lock and takes others for its work, so four passes that began together waited for
+  each other and the server never became ready.
+- **A lower `pool_max_conns` in the URL is raised to 20**, and a higher one is kept. Postgres allows 100
+  connections by default.
+
+## D-818: Which pull requests open in an igloo, and how they are checked out (§11.2)
+
+- **The igloo keeps its pull request in `pr_ref_json`**, a column that has been there since the first
+  igloos, so this needs no migration. Next to the spec's five fields it holds what the card shows
+  and what the clean-up needs: title, address, newest known commit, state, when it closed.
+- **Iglu asks the provider as the igloo's owner**, for the list, for opening one and for every later look.
+  Nobody learns of a pull request they could not open at the provider.
+- **It is checked out on a branch of its own, `pr-12`**, so the igloo can also hold the repository's branches.
+  GitHub gives `refs/pull/12/head`; Azure DevOps gives the source branch. When the branch is in the
+  same repository, a push from `pr-12` goes to it.
+- **Pull requests from forks are off by default and stay limited when on.** Their settings file and setup
+  steps are never used, because D-814 trusts a repository's own branches only. GitHub serves a fork's
+  commits through the main repository. Azure DevOps does not, so there Iglu clones the fork, if the
+  person may.
+- **Fetching and updating run no git hooks.** A repository can point git at hooks in its own files, and an
+  update would then run the pull request's new one, with the reviewer's token at hand, before they
+  looked at it.
+- **`defaults.pr_size` only makes the igloo smaller.** Each part is the lower of the person's usual size
+  and the policy's value, 2 cores and 4 GB when nobody set it. The person can change it in the dialog
+  within their policy.
+- **One repository per igloo.** Create refuses `repos` next to `pr`.
+
+## D-819: What happens to the igloo when its pull request closes (§11.2)
+
+- **Each closing stops the igloo once.** An owner who starts it again keeps it running until it is
+  deleted. Opening the pull request again clears the clock.
+- **Work that is on no remote keeps the igloo, and so does not knowing.** The agent looks at every
+  repository in the work folder, at commits on every branch and at stashes, and Iglu notes the answer
+  each time the igloo stops. The owner is told once, and can delete the igloo in the usual way, by
+  typing its name. That is the spec's explicit confirmation.
+- **Merged is final** at both providers, so Iglu stops asking about a merged one. A closed one is asked about again before
+  the deletion, and a provider that does not answer puts the deletion off.
+- **The last look is under the igloo's own lock.** The igloo stays when its owner chose **Keep**, or the pull
+  request was opened again, a moment earlier.
+- **Losing access says nothing about the pull request.** An igloo whose owner can no longer read the
+  repository is left alone while its pull request was open when last seen. One already known to be
+  closed is still cleaned up.
+- **A copy of the igloo is a normal one**: a restored backup, or a move to a newer template.
+- **Keep needs room under `igloos.max_igloos`** and changes the kind from `pr` to `normal`. The badge goes too.
+
+## D-820: "Update to latest" (§11.2)
+
+- **Only the owner may do it**, since Iglu fetches with the owner's own access. Admins with
+  `igloos.control` may still stop the igloo or keep it.
+- **It lists what would be lost and does nothing until the person agrees.** The agent checks again just
+  before the reset, so work saved between the question and the update is safe. An agreed update deletes
+  changed files and unpushed commits of the pull request's branch. Other branches and stashes stay,
+  so they alone do not make it ask.
+- **Setup steps do not run again.** They may have changed what the person set up since; **Retry setup** and
+  the terminal are there for that.
+
+## D-821: Webhooks only say where to look (§11.2, §28)
+
+- **An event names a pull request, and Iglu looks it up itself.** Its state in the payload is not used. An
+  event that is forged, old or sent twice costs one lookup.
+- **GitHub signs with HMAC-SHA256, Azure DevOps sends a user name and password**
+  ([GitHub](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries),
+  [Azure DevOps](https://learn.microsoft.com/en-us/azure/devops/service-hooks/services/webhooks)).
+  The user name is always `iglu`. Both secrets are in Key Vault, and Iglu keeps a value it read for one
+  minute. Without a secret the address answers 404.
+- **The Azure DevOps organisation is left out of the match**, because events carry it only inside addresses that
+  come in several forms. A project and repository of the same name in another organisation is then
+  looked up for nothing.
+- **Answer first, look after.** Iglu answers 202 and looks the pull request up in the background, four at a time and for two
+  minutes at most. What it misses, the look every ten minutes finds.

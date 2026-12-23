@@ -264,7 +264,7 @@ func groupLinks(links []groups.Link) []GroupLink {
 // groupRefusals are the answers to what the groups package refuses.
 var groupRefusals = map[string]int{
 	"not_found": http.StatusNotFound,
-	"conflict":  http.StatusConflict, "builtin": http.StatusConflict, "name_taken": http.StatusConflict, "has_children": http.StatusConflict, "has_roles": http.StatusConflict, "in_barrier": http.StatusConflict, "is_side": http.StatusConflict,
+	"conflict":  http.StatusConflict, "builtin": http.StatusConflict, "name_taken": http.StatusConflict, "has_children": http.StatusConflict, "has_roles": http.StatusConflict, "in_barrier": http.StatusConflict, "is_side": http.StatusConflict, "in_rule": http.StatusConflict,
 	"invalid": http.StatusUnprocessableEntity, "no_owner": http.StatusUnprocessableEntity, "unknown_owner": http.StatusUnprocessableEntity,
 	"unknown_parent": http.StatusUnprocessableEntity, "builtin_parent": http.StatusUnprocessableEntity,
 	"cycle": http.StatusUnprocessableEntity, "too_deep": http.StatusUnprocessableEntity,

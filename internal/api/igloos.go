@@ -73,7 +73,7 @@ func (s *Server) ListIgloos(ctx context.Context, _ ListIgloosRequestObject) (Lis
 		}
 		out.Igloos = append(out.Igloos, o)
 	}
-	return out, errors.Join(s.placeInQueue(ctx, out.Igloos), s.countJobs(ctx, out.Igloos))
+	return out, errors.Join(s.placeInQueue(ctx, out.Igloos), s.countJobs(ctx, out.Igloos), s.addSetups(ctx, out.Igloos))
 }
 
 // countJobs fills in how many jobs each igloo has going (spec §29).
@@ -144,6 +144,7 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 		return nil, err
 	}
 	out := noted(igloo(ig), note)
+	s.prEnds(ig, &out)
 	down, err := s.hostsDown(ctx)
 	if err != nil {
 		return nil, err
@@ -152,7 +153,7 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 		out.HostUnavailable = new(true)
 	}
 	one := []Igloo{out}
-	if err := errors.Join(s.placeInQueue(ctx, one), s.countJobs(ctx, one)); err != nil {
+	if err := errors.Join(s.placeInQueue(ctx, one), s.countJobs(ctx, one), s.addSetups(ctx, one)); err != nil {
 		return nil, err
 	}
 	out = one[0]
@@ -267,7 +268,7 @@ func (s *Server) moveIgloo(ctx context.Context, session identity.Session, id, na
 	case err != nil:
 		return answer{}, err
 	}
-	n := igloos.NewIgloo{Owner: session.UserID, Name: name, Description: old.Description, Template: old.TemplateID, MovedFrom: id, Providers: old.ScmProviders}
+	n := igloos.NewIgloo{Owner: session.UserID, Name: name, Description: old.Description, Template: old.TemplateID, MovedFrom: id, SetupFrom: id, Providers: old.ScmProviders}
 	if old.BillingGroupID.Valid {
 		n.BillingGroup = old.BillingGroupID.String() // the owner may have picked it
 	}
@@ -412,7 +413,7 @@ func (s *Server) GetUnsavedWork(ctx context.Context, request GetUnsavedWorkReque
 func unsavedRepos(repos []agentapi.RepoStatus) []UnsavedRepo {
 	out := make([]UnsavedRepo, len(repos))
 	for i, r := range repos {
-		out[i] = UnsavedRepo{Dir: r.Dir, Branch: r.Branch, Changed: r.Changed, Unpushed: r.Unpushed, Files: append([]string{}, r.Files...)}
+		out[i] = UnsavedRepo{Dir: r.Dir, Branch: r.Branch, Changed: r.Changed, Unpushed: r.Unpushed, Elsewhere: r.Elsewhere, Files: append([]string{}, r.Files...)}
 	}
 	return out
 }
@@ -701,8 +702,11 @@ func (s *Server) iglooActOn(ctx context.Context, session identity.Session, id, n
 		}
 		return refusedAnswer(refused{status: status, body: Error{Error: no.Code, Message: no.Message}})
 	case errors.As(err, &unsaved):
-		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "unsaved_work",
-			Message: "Some repositories hold work that is not pushed. A save point lives only on this server and is not a backup: push it first, or save anyway."},
+		message := "Some repositories hold work that is not pushed. A save point lives only on this server and is not a backup: push it first, or save anyway."
+		if strings.HasPrefix(name, "pr_update") {
+			message = "The pull request's folder holds work that is not pushed. Push it first, or update anyway and lose it."
+		}
+		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "unsaved_work", Message: message},
 			details: map[string]any{"repos": unsavedRepos(unsaved.Repos)}})
 	case errors.As(err, &running):
 		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "jobs_running",
@@ -799,6 +803,7 @@ func igloo(ig igloos.Igloo) Igloo {
 	if ig.MovedFrom.Valid && !slices.Contains([]string{"queued", "creating", "starting", "configuring", "error"}, ig.Status) {
 		out.MovedFrom = (*openapi_types.UUID)(&ig.MovedFrom.Bytes)
 	}
+	out.Pr = iglooPR(ig)
 	return out
 }
 
@@ -870,6 +875,7 @@ func (s *Server) onCard(ctx context.Context, ig igloos.Igloo, note igloos.Templa
 	if end, ok := igloos.IdleStopAt(ig); ok {
 		out.IdleStopAt = &end
 	}
+	s.prEnds(ig, out)
 	if note.Scan != nil {
 		if c := severityCounts(note.Scan.Counts); c.Critical+c.High > 0 {
 			out.TemplateVulnerabilities = &c

@@ -59,6 +59,13 @@ func events(sent []agentapi.CommandEvents) int {
 	return n
 }
 
+// reported is events while c's own sender may still be adding to sent.
+func reported(c *Commands, sent *[]agentapi.CommandEvents) int {
+	c.reporting.Lock()
+	defer c.reporting.Unlock()
+	return events(*sent)
+}
+
 func TestCommandAuditInstallsItsHookOnlyWhileOn(t *testing.T) {
 	c, _, _ := commandsIn(t)
 	bashrc := filepath.Join(c.Root, "etc/bash.bashrc")
@@ -126,7 +133,7 @@ func TestCommandsTypedInBashAreReportedRedacted(t *testing.T) {
 		t.Errorf("the terminal said:\n%s", out)
 	}
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
-		if c.Flush(ctx); events(*sent) == 9 {
+		if c.Flush(ctx); reported(c, sent) == 9 {
 			break
 		}
 	}
@@ -184,7 +191,7 @@ func TestCommandsTypedInZshAreReported(t *testing.T) {
 	if !strings.Contains(string(out), "Commands typed in this terminal are recorded.") || !strings.Contains(string(out), "status=7") {
 		t.Errorf("the terminal said:\n%s", out)
 	}
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end) && events(*sent) < 7; time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end) && reported(c, sent) < 7; time.Sleep(10 * time.Millisecond) {
 		c.Flush(ctx)
 	}
 	var got []string

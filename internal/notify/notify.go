@@ -47,6 +47,8 @@ const (
 	IglooPatched          = "igloo.patched"
 	IglooMoved            = "igloo.moved"
 	IglooCloneFailed      = "igloo.clone_failed"
+	IglooSetupFailed      = "igloo.setup_failed"
+	IglooPRClosed         = "igloo.pr_closed"
 	IglooRuntimeFallback  = "igloo.runtime_fallback"
 	IglooRuntimeBlocked   = "igloo.runtime_blocked"
 	IglooIdleSoon         = "igloo.idle_soon"
@@ -81,6 +83,9 @@ const (
 	TrainingOverdue       = "training.overdue"
 	JobFinished           = "job.finished"
 	JobFailed             = "job.failed"
+	AlertRaised           = "alert.raised"
+	AlertCritical         = "alert.critical"
+	IglooAlert            = "igloo.alert"
 )
 
 // Kind describes one kind of notice for the mute settings.
@@ -116,6 +121,8 @@ var Kinds = []Kind{
 	{IglooPatched, "Security updates installed in an igloo, or not", false},
 	{IglooMoved, "A work folder copied to a new igloo, or not", false},
 	{IglooCloneFailed, "A repository that could not be cloned", false},
+	{IglooSetupFailed, "A repository's setup step that failed", false},
+	{IglooPRClosed, "A pull request igloo stopped because its pull request closed", false},
 	{IglooRuntimeFallback, "A repository pinning a language version that is not allowed", false},
 	{IglooRuntimeBlocked, "A blocked language version in an igloo, and its switch", false},
 	{IglooIdleSoon, "An idle igloo about to be stopped", false},
@@ -126,6 +133,7 @@ var Kinds = []Kind{
 	{IglooHostMaintenance, "A running igloo about to restart on another server", true},
 	{JobFinished, "A job of yours that finished", false},
 	{JobFailed, "A job of yours that failed, was cancelled or did not run", false},
+	{IglooAlert, "An anomaly rule that noticed something about your igloos", false},
 	{SiteChanged, "A hosted site narrowed, suspended or taken offline", false},
 	{SiteExpiring, "A hosted site about to end", false},
 	{SiteInspected, "An administrator opening your hosted site", true},
@@ -138,10 +146,12 @@ var Kinds = []Kind{
 	{CrossingDecided, "Decisions on your barrier crossings", false},
 	{CommandsAsked, "Requests to export typed commands, waiting for your answer", false},
 	{CommandsDecided, "Answers to your requests to export typed commands", false},
-	{BarrierAttempts, "Someone stopped by information barriers more than 3 times in a day", false},
+	{BarrierAttempts, "Someone information barriers keep stopping", false},
+	{AlertRaised, "Alerts from anomaly rules", false},
+	{AlertCritical, "Critical alerts from anomaly rules", true},
 	{BarrierReport, "People on both sides of a barrier, and what a barrier cuts off that was shared before", false},
 	{BarrierSuspended, "Something of yours a new information barrier keeps people from", false},
-	{GroupQuotaHigh, "A team you look after using 90% of a pooled quota for an hour", false},
+	{GroupQuotaHigh, "A team you look after using almost all of a pooled quota", false},
 	{BudgetAlert, "A team's monthly budget passing one of its alert percentages", false},
 	{BudgetTopUpPending, "Budget top-ups waiting for your decision", false},
 	{BudgetTopUpDecided, "Decisions on the budget top-ups you asked for", false},

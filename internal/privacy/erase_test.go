@@ -73,6 +73,8 @@ func TestAnErasureListsEveryBlocker(t *testing.T) {
 	g := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
 	row(t, pool, `INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2) RETURNING group_id::text`, g, ana)
 	row(t, pool, `INSERT INTO projects (name, slug, owner_id) VALUES ('Alpha', 'alpha', $1) RETURNING id::text`, ana)
+	row(t, pool, `INSERT INTO alerts (rule_id, rule_name, severity, user_id, subject_key, subject_json, evidence_json, evidence_at, status, status_at, first_at, last_at) VALUES
+		('a', 'Odd hours', 'low', $1, '', '{}', '{}', now(), 'acknowledged', now(), now(), now()), ('b', 'Closed', 'low', $1, '', '{}', '{}', now(), 'resolved', now(), now(), now()) RETURNING id::text`, ana)
 	got, err := New(pool, log, defaults{}).Blockers(ctx, ana)
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +86,7 @@ func TestAnErasureListsEveryBlocker(t *testing.T) {
 		}
 		codes = append(codes, b.Code+":"+b.Name)
 	}
-	if strings.Join(codes, ",") != "group_owner:Quants,investigation:probe,legal_hold:held,project_owner:Alpha" {
+	if strings.Join(codes, ",") != "group_owner:Quants,investigation:probe,legal_hold:held,open_alert:Odd hours,project_owner:Alpha" {
 		t.Errorf("blockers = %v", codes)
 	}
 }

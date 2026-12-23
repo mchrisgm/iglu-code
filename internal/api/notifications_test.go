@@ -40,7 +40,7 @@ func TestAccessRequestsTellDecidersAndTheRequester(t *testing.T) {
 		t.Fatalf("decide = %d %s", rec.Code, rec.Body)
 	}
 	got = notices(t, s, nina, "")
-	if got.Unread != 1 || got.Notifications[0].Kind != "access_request.decided" || got.Notifications[0].Severity != Warning ||
+	if got.Unread != 1 || got.Notifications[0].Kind != "access_request.decided" || got.Notifications[0].Severity != NotificationSeverityWarning ||
 		!strings.HasSuffix(got.Notifications[0].Body, ": 8, for 3 days. Jane Jones wrote: Not now") {
 		t.Fatalf("Nina's notices = %+v", got)
 	}
@@ -90,7 +90,7 @@ func TestPeopleMuteKindsButNotCriticalOnes(t *testing.T) {
 		if k.Muted != (k.Id == "access_request.decided") {
 			t.Errorf("%s muted = %v", k.Id, k.Muted)
 		}
-		if k.Critical != (k.Id == "alert.audit_chain" || k.Id == "alert.break_glass" || k.Id == "alert.change_approval" || k.Id == "alert.drive_unavailable" || k.Id == "igloo.workspace_logs" || k.Id == "igloo.emergency_stop" || k.Id == "igloo.host_maintenance" || k.Id == "site.inspected") || k.Label == "" {
+		if k.Critical != (k.Id == "alert.audit_chain" || k.Id == "alert.break_glass" || k.Id == "alert.change_approval" || k.Id == "alert.critical" || k.Id == "alert.drive_unavailable" || k.Id == "igloo.workspace_logs" || k.Id == "igloo.emergency_stop" || k.Id == "igloo.host_maintenance" || k.Id == "site.inspected") || k.Label == "" {
 			t.Errorf("%+v", k)
 		}
 	}

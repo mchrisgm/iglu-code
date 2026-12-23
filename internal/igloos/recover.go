@@ -144,6 +144,9 @@ func (s *Service) failedNode(ctx context.Context, node string) (store.CapacityNo
 // enrols again as after any restore (spec §15.3).
 func (s *Service) restoreHere(ctx context.Context, ig Igloo, b Backup) error {
 	storage, _, _ := s.placing()
+	if err := s.noteWork(ctx, ig.ID, WorkUnknown); err != nil {
+		return err
+	}
 	err := s.task(ctx, func() (string, error) {
 		return s.pve.Restore(ctx, proxmox.RestoreRequest{Node: ig.Node, VMID: int(ig.Vmid.Int32), Volid: b.Volid, Storage: storage, Force: true})
 	})

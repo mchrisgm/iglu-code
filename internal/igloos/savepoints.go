@@ -215,11 +215,22 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 				return fmt.Errorf("save point %s could not be deleted: %w", l, err)
 			}
 		}
+		if err := s.noteWork(ctx, ig.ID, WorkUnknown); err != nil {
+			return err
+		}
 		if err := s.task(ctx, func() (string, error) { return s.pve.Rollback(ctx, ig.Node, vmid, name) }); err != nil {
 			return fmt.Errorf("the igloo could not go back to %s: %w", name, err)
 		}
 		if err := store.New(s.pool).IglooPersonalRolledBack(ctx, store.IglooPersonalRolledBackParams{IglooID: ig.ID, Reset: name == BaseSnapshot}); err != nil {
 			return err
+		}
+		if name == BaseSnapshot { // taken before anything was cloned
+			if err := s.noteWork(ctx, ig.ID, WorkNone); err != nil {
+				return err
+			}
+			if err := store.New(s.pool).UndoIglooSetup(ctx, store.UndoIglooSetupParams{IglooID: ig.ID, Now: s.stamp()}); err != nil {
+				return err
+			}
 		}
 		if was == "stopped" {
 			return nil

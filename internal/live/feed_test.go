@@ -9,7 +9,7 @@ import (
 
 func TestEveryFeedActionIsWritten(t *testing.T) {
 	var src strings.Builder
-	for _, pattern := range []string{"../api/*.go", "../igloos/*.go", "../hosting/*.go", "../ops/*.go"} {
+	for _, pattern := range []string{"../api/*.go", "../igloos/*.go", "../hosting/*.go", "../ops/*.go", "../alerts/*.go"} {
 		files, err := filepath.Glob(pattern)
 		if err != nil {
 			t.Fatal(err)

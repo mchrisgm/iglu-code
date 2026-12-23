@@ -90,6 +90,9 @@ type action struct {
 	already []string
 	// check, if set, may refuse the action before anything changes.
 	check func(ctx context.Context, ig Igloo) error
+	// still, if set, may refuse it once the igloo's row is locked, for what
+	// changed since check. It must not take long.
+	still func(ctx context.Context, q *store.Queries) error
 	// details join the audit record.
 	details map[string]any
 	work    func(ctx context.Context, ig Igloo, was string) error
@@ -161,6 +164,9 @@ func (s *Service) retryable(ctx context.Context, ig Igloo) error {
 }
 
 func (s *Service) startWork(ctx context.Context, ig Igloo) error {
+	if err := s.noteWork(ctx, ig.ID, WorkUnknown); err != nil {
+		return err
+	}
 	if err := s.resize(ctx, ig); err != nil {
 		return err
 	}
@@ -265,9 +271,13 @@ func diskMB(entry string) (int64, bool) {
 	return 0, false
 }
 
-// stopWork saves the editor settings of an igloo that is up and stops it.
+// stopWork saves the editor settings of an igloo that is up and stops it. A
+// pull request igloo's unpushed work is noted, as nobody can ask after this.
 func (s *Service) stopWork(ctx context.Context, ig Igloo) error {
 	s.saveSettings(ctx, ig)
+	if err := s.noteWork(ctx, ig.ID, s.workIn(ctx, ig)); err != nil {
+		return err
+	}
 	return s.shutDown(ctx, ig)
 }
 
@@ -338,6 +348,11 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 			return &Busy{Status: was}
 		} else if err != nil {
 			return err
+		}
+		if a.still != nil {
+			if err := a.still(ctx, q); err != nil {
+				return err
+			}
 		}
 		if starts {
 			if most >= 0 {

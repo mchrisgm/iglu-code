@@ -33,6 +33,8 @@ type Agent interface {
 	Sync(ctx context.Context) error
 	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
 	CloneProgress(ctx context.Context, dir string) (int, error)
+	// UpdatePR brings a pull request's clone to its newest commit (spec §11.2).
+	UpdatePR(ctx context.Context, req agentapi.PRUpdate) (agentapi.Cloned, error)
 	InitRepo(ctx context.Context, req agentapi.InitRepoRequest) error
 	ApplySecrets(ctx context.Context, s agentapi.Secrets) error
 	// ApplyData writes the attached data sources' connection files (spec §8.6).
@@ -85,6 +87,8 @@ type Agent interface {
 	CancelJob(ctx context.Context, run string) error
 	FreezeJobs(ctx context.Context) error
 	JobLog(ctx context.Context, run string) ([]byte, error)
+	// RunSetup starts a setup step of a cloned repository (spec §11.1).
+	RunSetup(ctx context.Context, s agentapi.SetupStep) error
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the
@@ -101,9 +105,8 @@ func DialAgent(addr netip.AddrPort, pin, control string) Agent {
 // agent's version, takes the base snapshot and marks the igloo running.
 // The chosen repositories are cloned after the snapshot, in status cloning.
 // Registries, secrets, data and sites reach the igloo from the reconcile loop,
-// the owner's extensions and dotfiles from TendPersonal.
-// shortcut: repo setup steps come with their own feature (§11.1, P2), which
-// adds a step here.
+// the owner's extensions and dotfiles from TendPersonal, and the repository's
+// setup steps run once the igloo does (TendSetup).
 func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) error {
 	svc, pve := b.p.svc, b.p.svc.pve
 	if !row.Vmid.Valid || row.Node == "" {
@@ -206,9 +209,13 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 			return err
 		}
 	}
+	if err := svc.noteWork(ctx, row.ID, WorkUnknown); err != nil {
+		return err
+	}
 	if err := b.move(ctx, "running"); err != nil {
 		return err
 	}
+	svc.wakeSetup()
 	// After running, so the credential broker serves the push (spec §10.1).
 	return svc.initStarter(ctx, row.ID, row.OwnerID, agent)
 }
@@ -318,6 +325,13 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 			cfg.CommandRedaction = nil // the agent has these
 		}
 	}
+	setup, err := s.SetupOf(ctx, id)
+	if err != nil {
+		return cfg, err
+	}
+	if setup != nil {
+		cfg.Env = setup.Config.Env
+	}
 	if cfg.ExtensionsAllowed, err = s.extensionsAllowed(ctx, v.Extensions, v.Allowlist, v.AI, entitledAI); err != nil {
 		return cfg, err
 	}
@@ -418,6 +432,13 @@ func (s *Service) extensionsAllowed(ctx context.Context, mode string, allowlist,
 		out["*"] = true
 	}
 	return out, nil
+}
+
+// MayInstall says which editor extensions an igloo with these settings may
+// install, for what a repository asks for.
+func (s *Service) MayInstall(ctx context.Context, mode string, allowlist, chosen, entitled []string) (func(id string) bool, error) {
+	rule, err := s.extensionsAllowed(ctx, mode, allowlist, chosen, entitled)
+	return func(id string) bool { return extensionAllowed(rule, id) }, err
 }
 
 // addDataCAs adds the CA certificates of the attached data sources that no

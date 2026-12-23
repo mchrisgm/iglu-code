@@ -4,6 +4,7 @@
 package source
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -44,6 +45,8 @@ type Provider interface {
 	Repos(ctx context.Context, token string) ([]Repo, error)
 	Branches(ctx context.Context, token string, repo Repo) ([]string, error)
 	PullRequests(ctx context.Context, token string, repo Repo) ([]PullRequest, error)
+	// PullRequest is one of them, open or not; ErrNoPull when there is none.
+	PullRequest(ctx context.Context, token string, repo Repo, number int) (PullRequest, error)
 	// ReadFile is the file at path on a ref; ErrNoFile when there is none.
 	ReadFile(ctx context.Context, token string, repo Repo, ref, path string) ([]byte, error)
 }
@@ -143,10 +146,12 @@ func (s *Service) MayPush(ctx context.Context, userID, provider string) (bool, e
 // allowed says whether the patterns let the repository through; no
 // patterns let every repository through (spec §5.2: empty means all).
 func (r rules) allowed(repo Repo) bool {
-	if len(r.patterns) == 0 {
-		return true
-	}
-	for _, p := range r.patterns {
+	return len(r.patterns) == 0 || Matches(r.patterns, repo)
+}
+
+// Matches says whether one of patterns, globs over the full name, names repo.
+func Matches(patterns []string, repo Repo) bool {
+	for _, p := range patterns {
 		if ok, _ := path.Match(strings.ToLower(p), strings.ToLower(repo.FullName)); ok {
 			return true
 		}
@@ -232,15 +237,24 @@ func (s *Service) Cached(ctx context.Context, userID string) ([]Repo, error) {
 }
 
 // Repo returns one repository the person may clone, by provider and full
-// name, or ErrNoRepo.
+// name, or ErrNoRepo. A provider that does not list them is another error:
+// the repository may well be there.
 func (s *Service) Repo(ctx context.Context, userID, provider, fullName string) (Repo, error) {
-	repos, _, err := s.Repos(ctx, userID, false)
+	r, err := s.rules(ctx, userID)
 	if err != nil {
 		return Repo{}, err
 	}
-	for _, r := range repos {
-		if r.Provider == provider && strings.EqualFold(r.FullName, fullName) {
-			return r, nil
+	p, ok := s.providers[provider]
+	if !ok || !slices.Contains(r.providers, provider) {
+		return Repo{}, ErrNoRepo
+	}
+	repos, err := s.list(ctx, userID, provider, p, false)
+	if err != nil {
+		return Repo{}, err
+	}
+	for _, repo := range repos {
+		if strings.EqualFold(repo.FullName, fullName) && r.allowed(repo) {
+			return repo, nil
 		}
 	}
 	return Repo{}, ErrNoRepo
@@ -262,6 +276,25 @@ func (s *Service) Branches(ctx context.Context, userID, provider, fullName strin
 	}
 	slices.Sort(branches)
 	return branches, nil
+}
+
+// FirstFile reads the first of paths that is there in a repository the person
+// may clone, at ref or on its default branch; ErrNoFile when none is.
+func (s *Service) FirstFile(ctx context.Context, userID, provider, fullName, ref string, paths []string) (repo Repo, path string, data []byte, err error) {
+	if repo, err = s.Repo(ctx, userID, provider, fullName); err != nil {
+		return repo, "", nil, err
+	}
+	token, err := s.tokens(ctx, userID, provider)
+	if err != nil {
+		return repo, "", nil, err
+	}
+	for _, path = range paths {
+		data, err = s.providers[provider].ReadFile(ctx, token, repo, cmp.Or(ref, repo.DefaultBranch), path)
+		if !errors.Is(err, ErrNoFile) {
+			return repo, path, data, err
+		}
+	}
+	return repo, "", nil, ErrNoFile
 }
 
 // GitToken is a credential git sends to a provider as the user name and

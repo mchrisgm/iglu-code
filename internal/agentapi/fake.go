@@ -26,6 +26,8 @@ type Fake struct {
 	Editor func(EditorInfo) error
 	// Jobs runs the mock igloos' jobs; nil takes them and runs none.
 	Jobs *FakeJobs
+	// Setup finds a setup step as an agent would in its clone; nil has none.
+	Setup func(SetupStep) (JobStart, error)
 	// Own is the person's editor settings in this igloo; nil forgets them.
 	Own *FakeSettings
 }
@@ -129,6 +131,11 @@ func (f Fake) ApplySecrets(context.Context, Secrets) error { return nil }
 
 // Clone implements the agent's POST /clone: it clones nothing.
 func (f Fake) Clone(_ context.Context, req CloneRequest) (Cloned, error) {
+	return Cloned{Dir: req.Dir}, nil
+}
+
+// UpdatePR implements the agent's POST /pr: it moves nothing.
+func (f Fake) UpdatePR(_ context.Context, req PRUpdate) (Cloned, error) {
 	return Cloned{Dir: req.Dir}, nil
 }
 

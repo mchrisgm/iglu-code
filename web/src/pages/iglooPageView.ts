@@ -55,6 +55,7 @@ const actions: Record<string, string> = {
   restore: 'Restore',
   reset: 'Reset',
   clone: 'Clone',
+  pr_update: 'Update from the pull request',
   delete: 'Delete',
   'runtime.upgrade': 'Language upgrade',
   move_off: 'Move to another server',
@@ -100,6 +101,14 @@ export function eventText(e: TimelineEvent): string {
       return `Applied dotfiles from ${e.repo ?? 'a repository'}: ${e.script ? `ran ${e.script}` : e.linked?.length ? `linked ${e.linked.join(', ')}` : 'nothing to link'}`
     case 'dotfiles.failed':
       return `Couldn’t apply dotfiles${e.repo ? ` from ${e.repo}` : ''}${why}`
+    case 'alert.raised':
+      return `Alert: ${e.what ?? 'something unusual'}${why}`
+    case 'setup.step_ended':
+      return stepText(e, why)
+    case 'setup.done':
+      return `Finished the setup ${e.repo ?? 'a repository'} asks for`
+    case 'setup.extensions':
+      return extensionsText(e)
     case 'moved':
       return `Moved from ${e.what ?? 'one node to another'}`
     default:
@@ -107,7 +116,14 @@ export function eventText(e: TimelineEvent): string {
   }
 }
 
-/** What became of the person's own editor extensions in this igloo (spec §26.1). */
+/** How one of a repository's setup steps went (spec §11.1). */
+function stepText(e: TimelineEvent, why: string): string {
+  const step = `Setup step ${e.step ?? ''}`.trim()
+  if (e.result === 'succeeded') return `${step} finished`
+  return `${step} ${e.result === 'timed_out' ? 'ran out of time' : e.result === 'cancelled' ? 'was stopped' : 'failed'}${why}`
+}
+
+/** What became of the editor extensions the person, or a repository, wants in this igloo (spec §26.1, §11.1). */
 function extensionsText(e: TimelineEvent): string {
   const parts = []
   if (e.installed?.length) parts.push(`Installed editor extensions: ${e.installed.join(', ')}.`)
@@ -117,7 +133,7 @@ function extensionsText(e: TimelineEvent): string {
 }
 
 /** Failures stand out in the list. */
-export const eventFailed = (e: TimelineEvent) => e.kind.endsWith('failed') || e.kind === 'recovery.error' || e.kind === 'settings.not_saved' || !!e.not_installed?.length
+export const eventFailed = (e: TimelineEvent) => e.kind.endsWith('failed') || e.kind === 'recovery.error' || e.kind === 'alert.raised' || e.kind === 'settings.not_saved' || !!e.not_installed?.length || (e.kind === 'setup.step_ended' && e.result !== 'succeeded')
 
 /** The "clean up" hint of spec §19.3: name the biggest folder, say what to do. */
 export function cleanupHint(usage: DiskUsage): string {

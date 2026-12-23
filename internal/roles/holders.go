@@ -43,6 +43,20 @@ func (s *Service) holders(ctx context.Context, may func(Permissions) bool) ([]st
 	return out, nil
 }
 
+// HoldersAbout lists the people who may do permission to a group right now,
+// or to a person with no group given, or to the whole organisation with
+// neither.
+func (s *Service) HoldersAbout(ctx context.Context, permission Permission, person, group string) ([]string, error) {
+	on, err := s.ResourceOf(ctx, person)
+	if group != "" {
+		on, err = s.GroupResource(ctx, group, "")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.HoldersOn(ctx, permission, on)
+}
+
 // HoldersOver lists the people who hold one of the named roles right now
 // over a person: for the whole organisation, or for a cost centre or group
 // the person is in.

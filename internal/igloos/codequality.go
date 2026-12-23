@@ -124,7 +124,7 @@ func (r *Reconciler) recordSecretEvents(ctx context.Context, t store.ReconcileTa
 		if !secretEventOK(e) {
 			continue
 		}
-		fresh, err := q.NoteSecretScanEvent(ctx, store.NoteSecretScanEventParams{IglooID: t.ID, EventID: e.ID})
+		fresh, err := q.NoteSecretScanEvent(ctx, store.NoteSecretScanEventParams{IglooID: t.ID, EventID: e.ID, Blocked: e.Outcome == "blocked"})
 		if err != nil {
 			return err
 		}

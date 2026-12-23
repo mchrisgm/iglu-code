@@ -6,6 +6,7 @@ import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, Sta
 import { canClone } from './iglooPageView'
 import type { Igloo } from './iglooView'
 import { providerName, useRepos, type PickedRepo } from './NewIgloo'
+import { forkNote, type PickedPR, type Pull } from './prView'
 import { filterRepos } from './reposView'
 import { useLoad } from './useLoad'
 import './igloo-page.css'
@@ -13,7 +14,7 @@ import './igloo-page.css'
 type Repo = components['schemas']['Repo']
 const providers = ['azure_devops', 'github'] as const
 
-/** Repos (spec §29): what you may clone, by provider, to open in a new igloo or clone into a running one. */
+/** Repos (spec §29): what you may clone, by provider, to open in a new igloo or clone into a running one, and their open pull requests (§11.2). */
 export function ReposPage() {
   const { list, refresh, refreshing } = useRepos()
   const [provider, setProvider] = useState<(typeof providers)[number]>('github')
@@ -23,6 +24,7 @@ export function ReposPage() {
   const [started, setStarted] = useState('')
   const navigate = useNavigate()
   const openIn = (repo: PickedRepo) => navigate('/', { state: { newIgloo: true, repo } })
+  const openPR = (pr: PickedPR) => navigate('/', { state: { newIgloo: true, pr } })
   const shown = list.status === 'ready' ? filterRepos(list.repos, provider, q, pushOnly) : []
   const problem = list.status === 'ready' ? list.problems.find((p) => p.provider === provider) : undefined
   return (
@@ -62,7 +64,7 @@ export function ReposPage() {
       {shown.length > 0 && (
         <ul className="rows" aria-label={`${providerName[provider]} repositories`} data-tour="repos-list">
           {shown.map((r) => (
-            <RepoRow key={r.full_name} repo={r} onOpen={openIn} onClone={setInto} />
+            <RepoRow key={r.full_name} repo={r} onOpen={openIn} onClone={setInto} onOpenPR={openPR} />
           ))}
         </ul>
       )}
@@ -80,9 +82,10 @@ export function ReposPage() {
   )
 }
 
-function RepoRow({ repo, onOpen, onClone }: { repo: Repo; onOpen: (r: PickedRepo) => void; onClone: (r: PickedRepo) => void }) {
+function RepoRow({ repo, onOpen, onClone, onOpenPR }: { repo: Repo; onOpen: (r: PickedRepo) => void; onClone: (r: PickedRepo) => void; onOpenPR: (pr: PickedPR) => void }) {
   const [open, setOpen] = useState(false)
   const [branches, setBranches] = useState<string[] | 'error'>()
+  const [pulls, setPulls] = useState(false)
   const picked = { provider: repo.provider, full_name: repo.full_name }
   const toggle = () => {
     setOpen(!open)
@@ -110,10 +113,14 @@ function RepoRow({ repo, onOpen, onClone }: { repo: Repo; onOpen: (r: PickedRepo
           {repo.full_name}
         </a>
         {repo.private && <StatusBadge tone="neutral">Private</StatusBadge>}
+        {repo.trusted_config && <StatusBadge tone="info">Trusted repo config</StatusBadge>}
       </div>
       <div className="page__actions">
         <Button variant="ghost" aria-expanded={open} aria-label={`Branches of ${repo.full_name}`} onClick={toggle}>
           Branches
+        </Button>
+        <Button variant="ghost" aria-expanded={pulls} aria-label={`Pull requests of ${repo.full_name}`} onClick={() => setPulls(!pulls)} data-tour="repo-pulls">
+          Pull requests
         </Button>
         {actions(undefined, repo.full_name)}
       </div>
@@ -132,7 +139,66 @@ function RepoRow({ repo, onOpen, onClone }: { repo: Repo; onOpen: (r: PickedRepo
             ))}
           </ul>
         ))}
+      {pulls && <Pulls repo={repo} onOpen={onOpenPR} />}
     </li>
+  )
+}
+
+const checks = { passed: ['success', 'Checks passed'], failed: ['danger', 'Checks failed'], running: ['info', 'Checks running'] } as const
+
+/** A repository's open pull requests (spec §11.2), read each time they are shown. */
+function Pulls({ repo, onOpen }: { repo: Repo; onOpen: (pr: PickedPR) => void }) {
+  const loaded = useLoad(() => getJSON<{ may_open: boolean; forks: boolean; pulls: Pull[] }>(`/api/repos/pulls?${new URLSearchParams({ provider: repo.provider, repo: repo.full_name })}`))
+  if (loaded.status === 'loading') return <Skeleton label={`Loading the pull requests of ${repo.full_name}`} lines={2} />
+  if (loaded.status === 'error')
+    return (
+      <ErrorState title="Unable to load the pull requests" onRetry={loaded.retry}>
+        {loaded.error.detail || 'Check your connection and try again.'}
+      </ErrorState>
+    )
+  const { may_open, forks, pulls } = loaded.data
+  if (pulls.length === 0) return <p className="page__hint">No open pull requests.</p>
+  return (
+    <>
+      {!may_open && (
+        <p className="page__hint">
+          You can’t open pull requests in igloos yet. On <Link to="/profile">your profile</Link>, request access to both Pull request igloos and Pull request igloos per person.
+        </p>
+      )}
+      <ul className="rows" aria-label={`Pull requests of ${repo.full_name}`} data-tour="repo-pull-list">
+        {pulls.map(({ number, title, url, source_branch, fork, ...p }) => (
+          <li key={number} className="rows__split">
+            <div>
+              <div className="rows__title">
+                <a className="rows__long" href={url} target="_blank" rel="noopener noreferrer">
+                  {title}
+                </a>
+                {p.draft && <StatusBadge tone="neutral">Draft</StatusBadge>}
+                {p.checks && <StatusBadge tone={checks[p.checks][0]}>{checks[p.checks][1]}</StatusBadge>}
+              </div>
+              <div className="rows__meta">
+                <span>
+                  #{number} by {p.author}
+                </span>
+                <span className="rows__long">
+                  {source_branch} into {p.target_branch}
+                </span>
+                {fork && <span className="rows__long">{forkNote(fork, forks)}</span>}
+              </div>
+            </div>
+            {may_open && (!fork || forks) && (
+              <Button
+                aria-label={`Open PR in igloo: #${number} of ${repo.full_name}`}
+                onClick={() => onOpen({ provider: repo.provider, repo: repo.full_name, number, title, url, source_branch, fork })}
+                data-tour="repo-pull-open"
+              >
+                Open PR in igloo
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 

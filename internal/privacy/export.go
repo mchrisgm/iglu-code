@@ -47,7 +47,7 @@ var sectionOrder = []string{"profile", "identities", "groups", "groups_owned", "
 	"sessions", "cli_sign_ins", "ssh_keys", "tunnels", "editor_settings", "dotfiles", "igloos", "saved_configurations", "jobs", "job_runs", "downloads", "download_decisions", "tutorials", "training_due", "onboarding", "search",
 	"access_requests", "change_requests", "barrier_crossings", "access_reviews", "data_access_requests", "data_access_grants",
 	"personal_secrets", "data_sign_ins", "data_credentials_issued", "azure_devops_link", "ai_policy_acknowledgements",
-	CommandEvents, "usage", "metered", "connection_log", "data_usage", "notifications", "muted_notifications", "hosted_sites", "sites_visited"}
+	CommandEvents, Alerts, "sign_in_places", "usage", "metered", "connection_log", "data_usage", "notifications", "muted_notifications", "hosted_sites", "sites_visited"}
 
 // ErrNoPerson is returned for a user ID with no account.
 var ErrNoPerson = fmt.Errorf("privacy: no such person")
@@ -96,6 +96,7 @@ func (s *Service) Collect(ctx context.Context, userID string, self bool) (Export
 	x.NotIncluded = map[string]string{
 		CommandEvents:     "Included only with a command auditor's co-approval.",
 		SessionRecordings: "Session recording is not built yet (P2); an officer's export will include them only with a command auditor's co-approval.",
+		"open_alerts":     "An alert about the person that is still open is not listed, nor are the notes on closed ones. The security team has both.",
 		// A download of the files is subject to the person's file_download.
 		"editor_settings_files": "The text of synced editor settings may hold tokens. The person sees it on Profile, under Editor settings.",
 	}

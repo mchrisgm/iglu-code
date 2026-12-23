@@ -3,10 +3,14 @@ import { createHash } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
 
-/** A stable made-up client address for a name, in 10.0.0.0/8. */
+/**
+ * A stable made-up client address for a name, all in one network: a person
+ * who signs in from another one raises a "Login anomalies" alert (spec §17),
+ * which stands in the way of erasing them.
+ */
 export function clientAddress(name: string): string {
-  const [a, b, c] = createHash('sha256').update(name).digest()
-  return `10.${a}.${b}.${c}`
+  const [a, b] = createHash('sha256').update(name).digest()
+  return `10.90.${a}.${b}`
 }
 
 /** Runs iglu-admin on the test's database, with the fixed key iglu-server has in mock mode, and answers what it printed. */
@@ -27,7 +31,7 @@ export function igluAdmin(args: string[], input = ''): string {
 const skipOnboarding = (page: Page) =>
   page.route('**/api/me/onboarding', (route) =>
     route.request().method() === 'GET'
-      ? route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: true, steps: [], whats_new: [], persona: 'developer', group_welcomes: [], welcome_note: '', path: [], required: [], nudges: false, nudges_off: false, nudges_dismissed: [] } })
+      ? route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: true, steps: [], whats_new: [], persona: 'developer', group_welcomes: [], welcome_note: '', path: [], required: [], nudges: false, nudges_off: false, nudges_dismissed: [], pull_requests: true } })
       : route.continue(),
   )
 

@@ -40,6 +40,8 @@ describe('host unavailable', () => {
     const ig = { status: 'running' } as Igloo
     expect(badgeOf(ig)).toEqual({ label: 'Running', tone: 'running' })
     expect(badgeOf({ ...ig, host_unavailable: true })).toEqual({ label: 'Host unavailable', tone: 'danger' })
+    expect(badgeOf({ ...ig, setup: { state: 'failed', step: 2, steps: 3 } })).toEqual({ label: 'Running (setup failed)', tone: 'danger' })
+    expect(badgeOf({ ...ig, status: 'saved', setup: { state: 'failed', step: 2, steps: 3 } }).label).toBe('Saved')
   })
 })
 
@@ -72,9 +74,10 @@ describe('facts', () => {
 
 describe('unsaved work', () => {
   it('says what each repository holds that is on no remote', () => {
-    expect(unsavedText({ dir: 'notes', branch: 'main', changed: 2, unpushed: 0, files: [] })).toBe('notes on main: 2 changed files')
-    expect(unsavedText({ dir: 'api', branch: 'fix', changed: 1, unpushed: 3, files: [] })).toBe('api on fix: 1 changed file, 3 commits not pushed')
-    expect(unsavedText({ dir: 'web', branch: '', changed: 0, unpushed: 1, files: [] })).toBe('web: 1 commit not pushed')
+    expect(unsavedText({ dir: 'notes', branch: 'main', changed: 2, unpushed: 0, elsewhere: 0, files: [] })).toBe('notes on main: 2 changed files')
+    expect(unsavedText({ dir: 'api', branch: 'fix', changed: 1, unpushed: 3, elsewhere: 0, files: [] })).toBe('api on fix: 1 changed file, 3 commits not pushed')
+    expect(unsavedText({ dir: 'web', branch: '', changed: 0, unpushed: 1, elsewhere: 0, files: [] })).toBe('web: 1 commit not pushed')
+    expect(unsavedText({ dir: 'web', branch: 'main', changed: 0, unpushed: 0, elsewhere: 2, files: [] })).toBe('web on main: 2 commits not pushed on other branches or stashed')
   })
 })
 

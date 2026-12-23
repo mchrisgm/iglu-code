@@ -4,7 +4,7 @@ import "github.com/mchrisgm/iglu-code/internal/agentapi"
 
 // definitions is the registry: the global settings, then the policy fields,
 // then the defaults block built from them.
-var definitions = append(append(globalSettings, policyFields...), dialogDefaults(policyFields))
+var definitions = append(append(globalSettings, policyFields...), dialogDefaults(policyFields), prSize(policyFields))
 
 // globalSettings are added by the feature that reads each one, with its key in
 // the spec's matching category (spec §5.7).
@@ -225,6 +225,83 @@ var globalSettings = []Definition{
 		Restart:     RestartServer,
 		Since:       "0.1.0",
 		EnvSeed:     "ADO_ORGS",
+	},
+	{
+		Key:         "source.trusted_repo_patterns",
+		Label:       "Trusted repositories",
+		Help:        "The repositories whose .iglu.yml or devcontainer.json may shape the igloos made from them, as globs over org/repo or org/project/repo, such as firm/*. Whoever can change such a repository chooses what its setup runs in those igloos, so list only repositories the firm controls. People also need the Repository settings files policy. With none listed, no file is honoured.",
+		Type:        TypeList,
+		Elem:        TypeString,
+		Pattern:     `^[^\\\[\]\x00-\x1f]{1,200}$`,
+		Default:     []string{},
+		Category:    "source_control",
+		Subcategory: "Repository settings files",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // it widens what runs in people's igloos
+		Since:       "0.1.0",
+		EnvSeed:     "TRUSTED_REPO_PATTERNS",
+	},
+	{
+		Key:         "source.allow_fork_prs",
+		Label:       "Open pull requests from forks",
+		Help:        "Whether a pull request igloo may be made for a pull request that comes from another repository. Its code may be from somebody who may not write to the repository, and it runs in the igloo of whoever opens it.",
+		Type:        TypeBool,
+		Default:     false,
+		Category:    "source_control",
+		Subcategory: "Pull request igloos",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // it widens what runs in people's igloos
+		Since:       "0.1.0",
+		EnvSeed:     "ALLOW_FORK_PRS",
+	},
+	{
+		Key:         "source.pr_igloo_grace_hours",
+		Label:       "Delete a closed pull request's igloos after",
+		Help:        "How many hours after a pull request is merged or closed its igloos are deleted. They are saved and stopped at once, and kept when their owner keeps them, when they hold work that is not pushed, and while they are on legal hold.",
+		Type:        TypeInt,
+		Default:     24,
+		Min:         new(1.0),
+		Max:         new(8760.0),
+		Unit:        "hours",
+		Category:    "source_control",
+		Subcategory: "Pull request igloos",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+		EnvSeed:     "PR_IGLOO_GRACE_HOURS",
+	},
+	{
+		Key:         "source.github_webhook_secret_ref",
+		Label:       "GitHub webhook secret",
+		Help:        "The name of the Key Vault secret that GitHub signs its webhooks to /webhooks/github with. Iglu then hears at once that a pull request was merged or closed. Leave empty to turn the webhook off: Iglu still looks every 10 minutes.",
+		Type:        TypeString,
+		Pattern:     `^$|^[0-9A-Za-z-]{1,127}$`,
+		Default:     "",
+		Category:    "source_control",
+		Subcategory: "Pull request igloos",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+	},
+	{
+		Key:         "source.ado_webhook_secret_ref",
+		Label:       "Azure DevOps webhook password",
+		Help:        "The name of the Key Vault secret holding the password that Azure DevOps service hooks send to /webhooks/ado, with the user name iglu. Leave empty to turn the webhook off: Iglu still looks every 10 minutes.",
+		Type:        TypeString,
+		Pattern:     `^$|^[0-9A-Za-z-]{1,127}$`,
+		Default:     "",
+		Category:    "source_control",
+		Subcategory: "Pull request igloos",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
 	},
 	{
 		Key:         "source.ado_identity_client_id",
@@ -677,6 +754,44 @@ var globalSettings = []Definition{
 		Default: agentapi.DefaultRedaction, Merge: MergeRules, // global only, so nothing merges
 		Category: "security_monitoring", Subcategory: "Command audit", Scopes: []Scope{ScopeGlobal},
 		Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "alerts.webhook_url",
+		Label: "Alert webhook",
+		Help: "The HTTPS address Iglu also sends each new alert to, as signed JSON: the firm's SIEM or a chat channel. The address may hold a token, so it is never shown again. " +
+			"The server must have IGLU_ALERT_WEBHOOK_SECRET, which signs what is sent. Empty sends nothing.",
+		Type: TypeString, Pattern: `^(https://[^\s/?#@]+([/?][^\s#]*)?)?$`, Default: "", Sensitive: true,
+		Category: "security_monitoring", Subcategory: "Anomaly rules and alerts", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, EnvSeed: "ALERT_WEBHOOK_URL", Since: "0.1.0",
+	},
+	{
+		Key:   "alerts.webhook_from",
+		Label: "Send to the webhook from",
+		Help:  "The lowest severity the alert webhook gets.",
+		Type:  TypeEnum, Allowed: []string{"low", "medium", "high", "critical"}, Default: "low",
+		Category: "security_monitoring", Subcategory: "Anomaly rules and alerts", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "notifications.alert_roles",
+		Label: "Who hears of alerts",
+		Help: "The roles whose holders are notified of each new alert, but for those rules send elsewhere: barrier attempts go to whoever manages barriers, " +
+			"backup gaps to the roles for urgent alerts. Someone whose role covers a group or cost centre hears of its people only.",
+		Type: TypeList, Elem: TypeString, Item: &Definition{Key: "role", Label: "Role", Type: TypeString, Pattern: `^[a-z0-9][a-z0-9_-]{0,62}$`, Required: true},
+		Default: []string{"security"}, Merge: MergeRules, // global only, so nothing merges
+		Category: "notifications", Subcategory: "Alerts", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, FourEyes: &yes, // emptied, it would silence every alert
+		Since: "0.1.0",
+	},
+	{
+		Key:   "notifications.urgent_alert_roles",
+		Label: "Who also hears of urgent alerts",
+		Help:  "The roles whose holders are notified of high and critical alerts too, and of backup gaps.",
+		Type:  TypeList, Elem: TypeString, Item: &Definition{Key: "role", Label: "Role", Type: TypeString, Pattern: `^[a-z0-9][a-z0-9_-]{0,62}$`, Required: true},
+		Default: []string{"admin"}, Merge: MergeRules, // global only, so nothing merges
+		Category: "notifications", Subcategory: "Alerts", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, FourEyes: &yes,
+		Since: "0.1.0",
 	},
 	{
 		Key:   "ai.gateway_url",
@@ -1569,6 +1684,13 @@ var globalSettings = []Definition{
 		Type:  TypeInt, Default: 180, Min: seconds(1), Max: seconds(3650), Unit: "days",
 		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 		EnvSeed: "COMMAND_AUDIT_RETENTION_DAYS",
+	},
+	{
+		Key:   "privacy.retention_alerts_days",
+		Label: "Keep closed alerts for",
+		Help:  "How many days a resolved or false alert is kept after it last fired. An alert stays while it is open.",
+		Type:  TypeInt, Default: 365, Min: seconds(1), Max: seconds(3650), Unit: "days",
+		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
 		Key:   "privacy.retention_recordings_days",

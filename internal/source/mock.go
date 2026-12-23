@@ -15,6 +15,8 @@ type MockProvider struct {
 	Prefix string
 	// Made, when set, keeps the repositories Create makes.
 	Made *MockMade
+	// Pulls, when set, changes its pull requests.
+	Pulls *MockPulls
 }
 
 // Repos implements Provider.

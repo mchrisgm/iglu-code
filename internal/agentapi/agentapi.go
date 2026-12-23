@@ -61,6 +61,9 @@ type Status struct {
 	DiskUsed      uint64 `json:"disk_used_bytes"`
 	// Repos are the git repositories under the work folder.
 	Repos []RepoStatus `json:"repos"`
+	// ReposUnread counts those that Repos leaves out, as git could not read
+	// them or there are too many. Nobody knows what work they hold.
+	ReposUnread int `json:"repos_unread,omitempty"`
 	// PackageDrift are the locked user-level package files ("~/.npmrc") the
 	// agent found changed and put back since Iglu last asked (spec §9.3).
 	PackageDrift []string `json:"package_drift,omitempty"`
@@ -144,6 +147,9 @@ type Config struct {
 	CommandRedaction []string `json:"command_redaction,omitzero"`
 	// SSH runs the igloo's SSH server for Iglu's gateway (spec §26.3).
 	SSH bool `json:"ssh,omitempty"`
+	// Env are the variables the igloo's repository gives dev's shells (spec
+	// §11.1), as CheckEnv allows. None is a secret.
+	Env map[string]string `json:"env,omitempty"`
 }
 
 // TemplateExtensions lists the extensions a template came with, one id a

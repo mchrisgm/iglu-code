@@ -1,7 +1,7 @@
 import type { components } from '../api/schema'
 
 export type ObjectVersion = components['schemas']['ObjectVersion']
-export type VersionedKind = 'policy' | 'egress_set' | 'data_source' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'ai_provider' | 'naming_rule' | 'repo_location' | 'branch_protection_profile' | 'repo_template' | 'role' | 'group' | 'group_quota' | 'override' | 'setting' | 'barrier' | 'dlp_pattern' | 'tutorial' | 'secret' | 'group_policies' | 'role_assignment' | 'usage_rates' | 'budget' | 'template_version' | 'runtime_version' | 'status_component'
+export type VersionedKind = 'policy' | 'egress_set' | 'data_source' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'ai_provider' | 'naming_rule' | 'repo_location' | 'branch_protection_profile' | 'repo_template' | 'role' | 'group' | 'group_quota' | 'override' | 'setting' | 'barrier' | 'dlp_pattern' | 'anomaly_rule' | 'tutorial' | 'secret' | 'group_policies' | 'role_assignment' | 'usage_rates' | 'budget' | 'template_version' | 'runtime_version' | 'status_component'
 
 type KindInfo = { noun: string; page: (id: string) => string; edit: string; history?: (id: string) => string; exports?: ExportKind }
 
@@ -31,6 +31,7 @@ export const kinds: Record<VersionedKind, KindInfo> = {
   status_component: { noun: 'component’s state', page: () => '/admin/status', edit: 'status.manage', history: (id) => `/admin/status/${id}/history` },
   override: { noun: 'override', page: (id) => `/admin/overrides/${id}`, edit: 'policies.propose' },
   dlp_pattern: { noun: 'DLP pattern', page: (id) => `/admin/downloads/patterns/${id}`, edit: 'catalog.dlp.manage', exports: 'dlp-patterns' },
+  anomaly_rule: { noun: 'anomaly rule', page: (id) => `/admin/alerts/rules/${id}`, edit: 'alerts.manage', exports: 'anomaly-rules' },
   secret: { noun: 'secret', page: (id) => `/admin/secrets/${id}`, edit: 'catalog.secrets.manage', exports: 'secrets-catalog' },
   barrier: { noun: 'barrier', page: (id) => `/admin/barriers/${id}`, edit: 'barriers.manage' },
   tutorial: { noun: 'tutorial', page: (id) => `/admin/learning/tutorials/${id}`, edit: 'learning.manage', exports: 'tutorials' },
@@ -52,6 +53,7 @@ export type ExportKind =
   | 'code-quality-profiles'
   | 'ai-providers'
   | 'dlp-patterns'
+  | 'anomaly-rules'
   | 'secrets-catalog'
   | 'templates'
   | 'access-reviews'

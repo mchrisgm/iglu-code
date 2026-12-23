@@ -14,7 +14,8 @@ import (
 const liveFeed = `-- name: LiveFeed :many
 WITH recent AS (
     SELECT e.id, e.ts, e.action, e.target_type, e.target_id, e.details_json,
-           coalesce(i.name, s.name, d.details_name, '') AS name,
+           coalesce(i.name, s.name, al.rule_name || coalesce(' on ' || nullif(al.subject_json ->> 'igloo_name', ''), ''), d.details_name, '') AS name,
+           coalesce(alert_shown(al.user_id, al.igloo_id, al.subject_json, $5::uuid, $6::bool, $7::text[], $8::uuid[], $9::uuid[], $10::uuid[]) AND al.id IS NOT NULL, false) AS alert_shown,
            coalesce(i.owner_id, s.owner_id, a.user_id, r.user_id, w.requester_id) AS person
     FROM audit_events e
     CROSS JOIN LATERAL (SELECT coalesce(e.details_json->>'name', e.details_json->>'igloo_name') AS details_name) d
@@ -23,13 +24,15 @@ WITH recent AS (
     LEFT JOIN access_requests a ON a.id = CASE WHEN e.target_type = 'access_request' THEN e.target_id::uuid END
     LEFT JOIN data_access_requests r ON r.id = CASE WHEN e.target_type = 'data_access_request' THEN e.target_id::uuid END
     LEFT JOIN download_requests w ON w.id = CASE WHEN e.target_type = 'download' THEN e.target_id::uuid END
-    WHERE e.id > $5 AND e.id <= $6 AND e.outcome = 'success' AND e.action = ANY($7::text[])
+    LEFT JOIN alerts al ON al.id = CASE WHEN e.target_type = 'alert' THEN e.target_id::uuid END
+    WHERE e.id > $11 AND e.id <= $12 AND e.outcome = 'success' AND e.action = ANY($13::text[])
 )
 SELECT recent.id, recent.ts, recent.action, recent.target_type, recent.target_id, recent.details_json, recent.name::text AS name
 FROM recent
 LEFT JOIN users u ON u.id = recent.person
 WHERE recent.target_type IN ('freeze', 'emergency_stop')
-   OR CASE WHEN u.id IS NULL
+   OR CASE WHEN recent.target_type = 'alert' THEN recent.alert_shown
+           WHEN u.id IS NULL
            THEN $1::bool AND (recent.target_type = 'change_request' OR cardinality($2::uuid[]) = 0)
            ELSE u.id <> ALL($2::uuid[])
                 AND ($1::bool OR u.cost_centre = ANY($3::text[])
@@ -39,13 +42,19 @@ ORDER BY recent.id
 `
 
 type LiveFeedParams struct {
-	Everywhere  bool
-	Barred      []pgtype.UUID
-	CostCentres []string
-	Groups      []pgtype.UUID
-	After       int64
-	Upto        int64
-	Actions     []string
+	Everywhere       bool
+	Barred           []pgtype.UUID
+	CostCentres      []string
+	Groups           []pgtype.UUID
+	Viewer           pgtype.UUID
+	AlertsEverywhere bool
+	AlertCostCentres []string
+	AlertGroups      []pgtype.UUID
+	AlertBarred      []pgtype.UUID
+	AlertOpened      []pgtype.UUID
+	After            int64
+	Upto             int64
+	Actions          []string
 }
 
 type LiveFeedRow struct {
@@ -62,13 +71,20 @@ type LiveFeedRow struct {
 // console's events feed (spec §19.5): each with its object's name and the
 // person it concerns, for whoever the viewer's role reaches. Freezes and
 // emergency stops name nobody, so every viewer sees them; an event about
-// nobody known, such as a change request, is for a role without limits.
+// nobody known, such as a change request, is for a role without limits. An
+// alert is for whoever may read alerts, by their reach for that.
 func (q *Queries) LiveFeed(ctx context.Context, arg LiveFeedParams) ([]LiveFeedRow, error) {
 	rows, err := q.db.Query(ctx, liveFeed,
 		arg.Everywhere,
 		arg.Barred,
 		arg.CostCentres,
 		arg.Groups,
+		arg.Viewer,
+		arg.AlertsEverywhere,
+		arg.AlertCostCentres,
+		arg.AlertGroups,
+		arg.AlertBarred,
+		arg.AlertOpened,
 		arg.After,
 		arg.Upto,
 		arg.Actions,
@@ -231,9 +247,9 @@ SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_versi
        EXISTS (SELECT 1 FROM templates mine JOIN templates n ON n.id = mine.id AND n.status = 'current' AND n.built_at > mine.built_at
                WHERE mine.id = i.template_id AND mine.version = i.template_version)::bool AS update_available,
        EXISTS (SELECT 1 FROM templates t WHERE t.id = i.template_id AND t.version = i.template_version AND t.status = 'blocked')::bool AS template_blocked,
-       -- Setup failed: the igloo's latest clone ended in failure.
-       coalesce((SELECT e.kind = 'clone.failed' FROM igloo_events e WHERE e.igloo_id = i.id AND e.kind IN ('clone.done', 'clone.failed')
-                 ORDER BY e.ts DESC, e.id DESC LIMIT 1), false)::bool AS setup_failed
+       -- Setup failed: a setup step of the igloo's repository did, or its latest clone.
+       (EXISTS (SELECT 1 FROM igloo_setup s WHERE s.igloo_id = i.id AND s.state = 'failed') OR coalesce((SELECT e.kind = 'clone.failed' FROM igloo_events e WHERE e.igloo_id = i.id AND e.kind IN ('clone.done', 'clone.failed')
+                 ORDER BY e.ts DESC, e.id DESC LIMIT 1), false))::bool AS setup_failed
 FROM igloos i
 JOIN users u ON u.id = i.owner_id
 ORDER BY i.name, i.id

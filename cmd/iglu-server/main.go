@@ -29,6 +29,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
+	"github.com/mchrisgm/iglu-code/internal/alerts"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
@@ -228,6 +229,10 @@ type config struct {
 	// auditArchive is the folder purged audit events are archived to
 	// (spec §21); with none, nothing is purged.
 	auditArchive string
+	// alertWebhookSecret signs what the alert webhook gets (spec §17.4), and
+	// country looks an address up in the GeoIP file (spec §17.1).
+	alertWebhookSecret string
+	country            func(netip.Addr) string
 	// metrics says who may read /metrics (spec §19.2).
 	metrics api.MetricsAccess
 	// hosts finds each Proxmox node's iglu-hostd (spec §8.5); nil when none
@@ -372,6 +377,17 @@ func loadConfig(getenv func(string) string) (config, []string) {
 			problems = append(problems, "AUDIT_ARCHIVE_DIR must be the absolute path of a folder that exists, such as /var/lib/iglu/audit-archive")
 		}
 		cfg.auditArchive = dir
+	}
+	cfg.alertWebhookSecret = getenv("IGLU_ALERT_WEBHOOK_SECRET")
+	if s := cfg.alertWebhookSecret; s != "" && len(s) < 32 {
+		problems = append(problems, "IGLU_ALERT_WEBHOOK_SECRET must be at least 32 characters (make one with: openssl rand -hex 32)")
+	}
+	if path := getenv("GEOIP_DATABASE_FILE"); path != "" {
+		country, err := alerts.Countries(path)
+		if err != nil {
+			problems = append(problems, "GEOIP_DATABASE_FILE must be a country database in .mmdb format that Iglu can read: "+err.Error())
+		}
+		cfg.country = country
 	}
 	if raw := getenv("AZURE_KEYVAULT_URL"); raw != "" {
 		u, err := secrets.VaultURL(raw)
@@ -919,7 +935,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return runtimeStore.Artifact(ctx, dir, sha256)
 		}
 		jobsSvc = newJobs(pool, config, iglooRecords, ents, auditLog, notices)
-		internalSrv.Job = jobsSvc.Report
+		internalSrv.Job = jobReport(iglooRecords, jobsSvc)
 		commands.Igloos = iglooRecords
 		internalSrv.Commands = commands.Take
 		go func() {
@@ -1004,7 +1020,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		ents.Changed = reconciler.Wake
 		followSites(sites, reconciler.Wake)
 		if cfg.mock {
-			editors.jobs = mockJobs(ctx, jobsSvc)
+			editors.jobs = mockJobs(ctx, pool, internalSrv.Job)
 			editors.typed = commands.Take
 			iglooRecords.Dial = editors.dial
 		}
@@ -1054,6 +1070,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				// People's extensions and dotfiles go into their new igloos, and
 				// their editor settings come out of running ones (spec §26.1, §26.2).
 				go monitor.Every(ctx, "personal-settings", 15*time.Second, nil, iglooRecords.TendPersonal(make(chan struct{}, 8)))
+				// Igloos run the setup steps of the repository they were made from
+				// (spec §11.1); what the steps printed is kept for 30 days.
+				go monitor.Every(ctx, "igloo-setup", igloos.SetupEvery, iglooRecords.SetupWoken(), iglooRecords.TendSetup)
+				go monitor.Every(ctx, "setup-output", time.Hour, nil, iglooRecords.ForgetSetupOutput)
+				// Igloos of closed pull requests are stopped and later deleted
+				// (spec §11.2); webhooks make it sooner.
+				go monitor.Every(ctx, "pr-igloos", igloos.PRsEvery, nil, iglooRecords.TendPRs)
 				// Save points count against disk quotas (spec §5.8).
 				go monitor.Every(ctx, "save-points", 15*time.Minute, nil, reconciler.MeasureSavePoints)
 				provisioner.Run(ctx)
@@ -1095,6 +1118,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// Where people's repositories are listed from (spec §10).
 	repoSources := map[string]source.Provider{}
 	made := &source.MockMade{}
+	var mockPulls *source.MockPulls
 	// The Azure DevOps push app (D-169, 5c); nil when it is off.
 	var pushApp interface {
 		api.PushApp
@@ -1104,8 +1128,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		pushApp = mock.PushApp{}
 		providers[identity.Microsoft] = mock.IdP(identity.Microsoft)
 		providers[identity.GitHub] = mock.IdP(identity.GitHub)
-		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made}
-		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix, Made: made}
+		mockPulls = &source.MockPulls{}
+		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made, Pulls: mockPulls}
+		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix, Made: made, Pulls: mockPulls}
 	} else {
 		var tenant, client, pushClient, githubClient string
 		var githubOrgs, adoOrgs []string
@@ -1284,7 +1309,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return barredFor(ctx, barrierSvc, access, viewer, owner, on...)
 	}
-	sites.Blocked = siteBlocked(pool, barrierSvc, access, auditLog, notices)
+	sites.Blocked = siteBlocked(pool, barrierSvc, auditLog)
 	// A review takes a firm-wide site back to private; reviews start once
 	// sites are there to narrow.
 	reviews.NarrowSite = func(ctx context.Context, actor, id, reason string) error {
@@ -1388,11 +1413,16 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return status.Export(dir, st, cfg.baseURL)
 	})
-	// Pooled quotas are sampled for the group page's history and the 90% rule (spec §5.8).
+	// Pooled quotas are sampled for the group page's history and the anomaly rule about them (spec §5.8).
 	pools := quotas.New(pool)
 	go monitor.Every(ctx, "quota-samples", 5*time.Minute, nil, func(ctx context.Context) error {
-		return pools.Sample(ctx, time.Now(), notices)
+		return pools.Sample(ctx, time.Now())
 	})
+	// The anomaly rules run every minute; what they do can take longer (spec §17.3).
+	alertSvc := newAlerts(cfg, pool, config, auditLog, notices, access, barrierSvc, pools, controls, iglooRecords)
+	go monitor.Every(ctx, "anomaly-rules", time.Minute, nil, alertSvc.Pass)
+	go monitor.Every(ctx, "anomaly-actions", 15*time.Second, nil, alertSvc.Act)
+	go monitor.Every(ctx, "alert-webhook", 15*time.Second, nil, alertSvc.Send)
 	sshAddress, sshStopped, err := startSSHGateway(ctx, cfg, pool, tunnels, iglooRecords, auditLog, monitor)
 	if err != nil {
 		return err
@@ -1465,6 +1495,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Igloos:          iglooRecords,
 		Source:          repos,
 		PushApp:         pushApp,
+		WebhookSecret:   webhookSecrets(config, vault),
+		MockPulls:       mockPulls,
 		Notify:          notices,
 		PlatformLogs:    platformLogs,
 		EgressLogs:      egressLogs,
@@ -1487,6 +1519,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Jobs:        jobsSvc,
 		Commands:    commands,
 		Metering:    meter,
+		Alerts:      alertSvc,
 		Live:        liveConsole,
 		Done:        ctx.Done(),
 		Mock:        cfg.mock,
@@ -1554,10 +1587,10 @@ func barredFor(ctx context.Context, b *barriers.Service, access *roles.Service, 
 }
 
 // siteBlocked records an attempt a barrier stopped at a hosted site, as the
-// API records its own: an event, an audit record and, on the fourth in a day,
-// an alert to compliance (spec §5.9, §17). A failure is logged: the attempt
-// is refused either way.
-func siteBlocked(pool *pgxpool.Pool, b *barriers.Service, access *roles.Service, log *audit.Log, notices *notify.Service) func(ctx context.Context, actor, other, purpose string) {
+// API records its own: an event, which an anomaly rule counts, and an audit
+// record (spec §5.9, §17). A failure is logged: the attempt is refused either
+// way.
+func siteBlocked(pool *pgxpool.Pool, b *barriers.Service, log *audit.Log) func(ctx context.Context, actor, other, purpose string) {
 	return func(ctx context.Context, actor, other, purpose string) {
 		ctx = context.WithoutCancel(ctx) // a dropped connection must not lose the record
 		err := func() error {
@@ -1565,8 +1598,7 @@ func siteBlocked(pool *pgxpool.Pool, b *barriers.Service, access *roles.Service,
 			if err != nil || stop == nil {
 				return err
 			}
-			n, err := b.Stopped(ctx, stop, actor, other, purpose)
-			if err != nil {
+			if err := b.Stopped(ctx, stop, actor, other, purpose); err != nil {
 				return err
 			}
 			var id pgtype.UUID
@@ -1577,24 +1609,9 @@ func siteBlocked(pool *pgxpool.Pool, b *barriers.Service, access *roles.Service,
 			if err != nil || len(named) == 0 {
 				return err
 			}
-			if err := log.Write(ctx, audit.Event{Actor: audit.Actor{UserID: actor, Display: named[0].Name}, Action: "barrier.blocked",
+			return log.Write(ctx, audit.Event{Actor: audit.Actor{UserID: actor, Display: named[0].Name}, Action: "barrier.blocked",
 				TargetType: "barrier", TargetID: stop.BarrierID, Outcome: audit.Denied,
-				Details: map[string]any{"mode": stop.Mode, "other": other, "purpose": purpose}}); err != nil {
-				return err
-			}
-			if n != barriers.AlertAfter+1 {
-				return nil
-			}
-			holders, err := access.Holders(ctx, "barriers.manage")
-			if err != nil {
-				return err
-			}
-			_, err = notices.Send(ctx, slices.DeleteFunc(holders, func(h string) bool { return h == actor }), notify.Notice{
-				Kind: notify.BarrierAttempts, Severity: "warning", Link: "/admin/barriers",
-				Title: fmt.Sprintf("%s was stopped by information barriers %d times today", named[0].Name, n),
-				Body:  "The last attempt was stopped by " + stop.Name + ".",
-			})
-			return err
+				Details: map[string]any{"mode": stop.Mode, "other": other, "purpose": purpose}})
 		}()
 		if err != nil {
 			slog.ErrorContext(ctx, "a stopped barrier attempt was not recorded", "event", "barrier.record_failed", "error", err.Error())

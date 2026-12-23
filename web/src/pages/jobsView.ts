@@ -190,8 +190,8 @@ export type Form = {
   enabled: boolean
 }
 
-/** An empty form, or one filled from a job. */
-export function formOf(l: JobLimits, j?: Job): Form {
+/** An empty form with what start fills in, or one filled from a job. */
+export function formOf(l: JobLimits, j?: Job, start?: Partial<Form>): Form {
   return {
     name: j?.name ?? '',
     kind: j?.type === 'notebook' ? 'notebook' : 'command',
@@ -215,6 +215,7 @@ export function formOf(l: JobLimits, j?: Job): Form {
     onFailure: j?.notify_on.includes('failure') ?? true,
     outputs: j?.output_files.join('\n') ?? '',
     enabled: j?.enabled ?? true,
+    ...start,
   }
 }
 

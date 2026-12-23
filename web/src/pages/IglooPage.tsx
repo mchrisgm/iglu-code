@@ -6,12 +6,14 @@ import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, 
 import { IglooData } from './IglooData'
 import { CloneRepo } from './CloneRepo'
 import { bytesText, canClone, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
-import { badgeOf, editorPageAction, hostDown, practiceText, recordingText, sizeText, statusLabel, statusTone, underReview, type Igloo } from './iglooView'
+import { badgeOf, busy, editorPageAction, hostDown, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
+import { PRBadge, PRNotice } from './PullRequest'
 import { useLoad } from './useLoad'
 import { useOwnLive } from './useOwnLive'
 import { HostingTab } from './Hosting'
 import { DownloadsTab } from './Downloads'
+import { SetupPanel, useSetup } from './SetupPanel'
 import { JobsTab, watchJobs, type IglooJobs } from './Jobs'
 import { useWatched } from './useWatched'
 import './igloo-page.css'
@@ -69,10 +71,10 @@ function IglooDetails({ id }: { id: string }) {
       </main>
     )
   }
-  return <IglooOverview igloo={loaded.data} />
+  return <IglooOverview igloo={loaded.data} onChanged={loaded.refresh} />
 }
 
-function IglooOverview({ igloo }: { igloo: Igloo }) {
+function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => void }) {
   const me = useOutletContext<Me | undefined>()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab')
@@ -86,20 +88,30 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
   const done = () => setDeep(undefined)
   const live = useOwnLive(igloo.id)
   const status = (live.igloo?.status as Igloo['status'] | undefined) ?? igloo.status
+  // Stopping, or an update that ended, changes what Iglu knows of its pull request.
+  useEffect(() => {
+    if (igloo.pr && status !== igloo.status) onChanged()
+  }, [status])
+  // An update can be over between two live figures, which then never show it.
+  useEffect(() => {
+    if (!igloo.pr || !busy(igloo.status)) return
+    const timer = setTimeout(onChanged, 2000)
+    return () => clearTimeout(timer)
+  }, [igloo])
   const size = sizeText(igloo.settings)
   const jobs = useWatched<IglooJobs>(`/api/igloos/${igloo.id}/jobs`, (d) => watchJobs(d.jobs))
   // Off in the person's policies hides jobs (spec §23.2), but not those saved before. An admin who may only look gets 404.
   const noJobs = jobs.error?.status === 404 || (jobs.data?.limits.jobs === 'off' && jobs.data.jobs.length === 0)
+  // What the repository's own file set up (spec §11.1), and the sites and jobs it suggests.
+  const setup = useSetup(igloo.id, !!igloo.setup)
+  const badge = badgeOf({ ...igloo, status, setup: igloo.setup && { ...igloo.setup, state: setup.data?.state ?? igloo.setup.state } })
   return (
     <main className="page igloo-page" data-tour="igloo-page">
       {back}
       <div className="igloo-page__head">
         <h1>{igloo.name}</h1>
-        {igloo.host_unavailable ? (
-          <StatusBadge tone={badgeOf(igloo).tone}>{badgeOf(igloo).label}</StatusBadge>
-        ) : (
-          <StatusBadge tone={statusTone(status)}>{statusLabel(status)}</StatusBadge>
-        )}
+        <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
+        {igloo.pr && <PRBadge pr={igloo.pr} />}
         {igloo.practice && <StatusBadge tone="info">Practice</StatusBadge>}
         {igloo.crossing && (
           <span data-tour="igloo-crossing" title={`${igloo.crossing.barrier.name}: ${igloo.crossing.reason}`}>
@@ -119,6 +131,7 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
           {practiceText(igloo.practice.deletes_at, new Date())}
         </p>
       )}
+      <PRNotice igloo={igloo} status={status} owner={me?.id === igloo.owner_id} onChanged={onChanged} />
       {igloo.host_unavailable && (
         <p className="notice notice--error" data-tour="igloo-host-unavailable">
           {hostDown}
@@ -151,14 +164,15 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
         </Link>
       </nav>
       {tab === 'hosting' ? (
-        <HostingTab iglooId={igloo.id} running={status === 'running'} open={deep?.action === 'host-port' || deep?.action === 'rename-site' ? deep : undefined} onOpened={done} />
+        <HostingTab iglooId={igloo.id} running={status === 'running'} setup={setup.data} open={deep?.action === 'host-port' || deep?.action === 'rename-site' ? deep : undefined} onOpened={done} />
       ) : tab === 'jobs' ? (
-        <JobsTab iglooId={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} downloads={String(igloo.settings['features.file_download'] ?? 'approval')} loaded={jobs} open={deep?.action === 'run-job' ? deep.job : undefined} onOpened={done} />
+        <JobsTab iglooId={igloo.id} setup={setup.data} owner={me?.id === igloo.owner_id} running={status === 'running'} downloads={String(igloo.settings['features.file_download'] ?? 'approval')} loaded={jobs} open={deep?.action === 'run-job' ? deep.job : undefined} onOpened={done} />
       ) : tab === 'downloads' ? (
         <DownloadsTab iglooId={igloo.id} running={status === 'running'} level={String(igloo.settings['features.file_download'] ?? 'approval')} />
       ) : (
         <>
           {status === 'running' && <Now igloo={live.igloo} off={live.off} />}
+          {!!igloo.setup?.steps && <SetupPanel iglooId={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} setup={setup} />}
           <Usage id={igloo.id} />
           <IglooData id={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} ask={deep?.action === 'request-access' ? deep.data : undefined} onAsked={done} />
           <div className="igloo-page__columns">

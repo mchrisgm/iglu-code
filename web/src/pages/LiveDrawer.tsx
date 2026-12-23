@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { ApiError, getJSON, sendJSON, sendOnce } from '../api/client'
-import { Button, Checkbox, Dialog, StatusBadge, TextField } from '../components'
+import { ApiError, sendJSON, sendOnce } from '../api/client'
+import { Button, Dialog, StatusBadge, TextField } from '../components'
 import { DrawerDataAndSites, DrawerSessions } from './LiveDrawerParts'
 import { DrawerCharts, DrawerPorts, DrawerProcesses } from './DrawerStats'
 import { Disk, Events } from './IglooPage'
 import { statusTone, type IglooStatus } from './iglooView'
 import { LiveLogs } from './LiveLogs'
 import { kindText, liveStatus, primaryGroup, type LiveIgloo } from './liveView'
+import { QuarantineForm } from './Quarantine'
 import { emitTutorialEvent } from './tutorialBus'
 import { StepUp } from './StepUp'
 import type { LogChannel, Transport } from './useLive'
@@ -34,7 +35,6 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
   const [failed, setFailed] = useState<string>()
   const [askSignIn, setAskSignIn] = useState(false)
   const [text, setText] = useState('')
-  const [stopToo, setStopToo] = useState(false)
   const [send] = useState(sendOnce)
   const running = ig.status === 'running'
   const startable = ig.status === 'stopped' || ig.status === 'saved'
@@ -68,23 +68,6 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
       setText('')
       setNotice(r.delivered ? `${ig.owner} has your message.` : `Not delivered: ${ig.owner} has muted messages from administrators, or cannot sign in.`)
     }, fail('Unable to send the message. Check your connection and try again.'))
-  }
-
-  // The box starts as quarantine.stop_by_default says; unticked if that can't be read.
-  const openQuarantine = () => {
-    setDoing('quarantine')
-    getJSON<{ stop_by_default: boolean }>('/api/admin/quarantine').then((d) => setStopToo(d.stop_by_default), () => {})
-  }
-  const quarantine = () => {
-    setBusy(true)
-    setFailed(undefined)
-    sendJSON<{ problems?: string[] }>('POST', `/api/admin/igloos/${ig.id}/quarantine`, { reason: text.trim(), stop: stopToo }).then((q) => {
-      setBusy(false)
-      setDoing(undefined)
-      setText('')
-      const problems = q.problems ?? []
-      setNotice(`${ig.name} is quarantined.${problems.length ? ` Some steps need a look: ${problems.join('; ')}.` : ''} Operations lists it with its release and hold controls.`)
-    }, fail(`Unable to quarantine ${ig.name}. Check your connection and try again.`))
   }
 
   // Legal hold (spec §19.5 row actions): put on with a reason, or taken off.
@@ -135,7 +118,7 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
             </Button>
           )}
           {quarantinable && (
-            <Button variant="danger" onClick={openQuarantine} data-tour="live-quarantine">
+            <Button variant="danger" onClick={() => setDoing('quarantine')} data-tour="live-quarantine">
               Quarantine
             </Button>
           )}
@@ -146,30 +129,16 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
           </p>
         )}
         {doing === 'quarantine' && (
-          <form
-            className="live-drawer__confirm"
-            aria-labelledby="live-quarantine"
-            onSubmit={(e) => {
-              e.preventDefault()
-              quarantine()
+          <QuarantineForm
+            igloo={ig}
+            owner={ig.owner}
+            onCancel={() => setDoing(undefined)}
+            onStepUp={() => setAskSignIn(true)}
+            onDone={(said) => {
+              setDoing(undefined)
+              setNotice(said)
             }}
-          >
-            <h3 id="live-quarantine">Quarantine {ig.name}?</h3>
-            <p>
-              Its network is cut to everything but Iglu’s agent, its secrets are removed and a forensic save point is taken. It is put on legal hold, and {ig.owner} sees that it is under review and can’t open, start, delete or
-              share it. Only security or an admin can release it. This is recorded in the audit log.
-            </p>
-            <TextField label="Reason" value={text} maxLength={500} required onChange={(e) => setText(e.target.value)} autoComplete="off" />
-            <Checkbox label="Also stop it and take a second save point once it has stopped" checked={stopToo} onChange={(e) => setStopToo(e.target.checked)} />
-            <div className="page__actions">
-              <Button type="button" onClick={() => setDoing(undefined)}>
-                Cancel
-              </Button>
-              <Button variant="danger" type="submit" loading={busy} disabled={!text.trim()}>
-                Quarantine
-              </Button>
-            </div>
-          </form>
+          />
         )}
         {doing === 'hold' && (
           <form
