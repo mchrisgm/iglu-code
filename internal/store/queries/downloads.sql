@@ -18,9 +18,9 @@ RETURNING id;
 
 -- name: InsertDownloadRequest :one
 INSERT INTO download_requests (id, igloo_id, igloo_name, requester_id, justification, files, total_bytes, checks, rules,
-    group_ids, approvals_needed, expires_at, site_id, site_name)
+    group_ids, approvals_needed, expires_at, site_id, site_name, kind, staged)
 VALUES (@id, @igloo_id, @igloo_name, @requester_id, @justification, @files, @total_bytes, @checks, @rules,
-    @group_ids, @approvals_needed, @expires_at, sqlc.narg(site_id), @site_name)
+    @group_ids, @approvals_needed, @expires_at, sqlc.narg(site_id), @site_name, @kind, @kind <> 'duplicate')
 RETURNING *;
 
 -- name: DownloadRequest :one
@@ -28,10 +28,10 @@ SELECT sqlc.embed(r), u.display_name AS requester_name
 FROM download_requests r JOIN users u ON u.id = r.requester_id WHERE r.id = @id;
 
 -- name: DownloadRequestsOf :many
--- A person's own requests, newest first.
+-- A person's own requests to take files out, newest first.
 SELECT sqlc.embed(r), u.display_name AS requester_name
 FROM download_requests_brief r JOIN users u ON u.id = r.requester_id
-WHERE r.requester_id = @requester_id ORDER BY r.created_at DESC LIMIT 200;
+WHERE r.requester_id = @requester_id AND r.kind <> 'duplicate' ORDER BY r.created_at DESC LIMIT 200;
 
 -- name: DownloadApproverCandidates :many
 -- The active people a download request's approver rules name, never its
@@ -114,8 +114,8 @@ UPDATE download_requests r SET status = 'expired', decided_at = coalesce(r.decid
 FROM users u
 WHERE u.id = r.requester_id AND (
        (r.status = 'pending' AND (r.expires_at <= @now OR u.status = 'suspended'))
-    OR (r.status = 'approved' AND r.staged AND u.status = 'suspended'))
-RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, r.site_name, (u.status = 'suspended')::bool AS suspended;
+    OR (r.status = 'approved' AND (r.staged OR r.kind = 'duplicate' AND r.uses_left > 0) AND u.status = 'suspended'))
+RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, r.site_name, r.kind, (u.status = 'suspended')::bool AS suspended;
 
 -- name: SpentDownloads :many
 -- Staged files no one may take any more: used up, expired, or rejected 7 days ago.
@@ -161,6 +161,23 @@ SELECT g.id::uuid AS group_id, coalesce(gr.name, '')::text AS group_name,
 FROM download_requests r
 CROSS JOIN LATERAL unnest(CASE WHEN cardinality(r.group_ids) = 0 THEN ARRAY[NULL::uuid] ELSE r.group_ids END) AS g(id)
 LEFT JOIN groups gr ON gr.id = g.id
-WHERE r.created_at >= @since
+WHERE r.created_at >= @since AND r.kind <> 'duplicate'
 GROUP BY g.id, gr.name
 ORDER BY count(*) DESC, gr.name;
+
+-- name: DuplicateRequest :one
+-- A person's request to duplicate an igloo that still counts: waiting, or
+-- approved and not used.
+SELECT sqlc.embed(r), u.display_name AS requester_name
+FROM download_requests r JOIN users u ON u.id = r.requester_id
+WHERE r.kind = 'duplicate' AND r.igloo_id = @igloo_id AND r.requester_id = @requester_id
+  AND (r.status = 'pending' AND r.expires_at > @now OR r.status = 'approved' AND r.uses_left > 0 AND r.link_expires_at > @now)
+ORDER BY r.created_at DESC LIMIT 1;
+
+-- name: UseDuplicateApproval :execrows
+-- Uses an approval once, in the transaction that makes the duplicate.
+UPDATE download_requests SET uses_left = 0
+WHERE id = (SELECT d.id FROM download_requests d
+            WHERE d.kind = 'duplicate' AND d.igloo_id = @igloo_id AND d.requester_id = @requester_id
+              AND d.status = 'approved' AND d.uses_left > 0 AND d.link_expires_at > @now
+            ORDER BY d.link_expires_at LIMIT 1 FOR UPDATE);

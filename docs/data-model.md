@@ -2217,6 +2217,7 @@ Download requests.
 | `site_id` | `uuid` | yes |  |
 | `site_name` | `text` | no | `''::text` |
 | `file_count` | `integer` | no | `generated: jsonb_array_length(files)` |
+| `kind` | `text` | no | `'files'::text` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE`
@@ -2778,6 +2779,7 @@ Igloos.
 | `finish_after_jobs` | `jsonb` | yes |  |
 | `backups_bytes` | `bigint` | no | `0` |
 | `backup_gap_since` | `timestamp with time zone` | yes |  |
+| `duplicate_from` | `jsonb` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`

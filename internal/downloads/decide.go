@@ -67,7 +67,7 @@ func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bo
 			return err
 		}
 		if row.RequesterID.String() == approver {
-			return &Problem{Code: "self_approval", Message: "You can't decide your own download request."}
+			return &Problem{Code: "self_approval", Message: "You can't decide your own request."}
 		}
 		named, err := q.IsDownloadApprover(ctx, store.IsDownloadApproverParams{RequestID: row.ID, UserID: pgUUID(approver)})
 		if err != nil {
@@ -104,9 +104,13 @@ func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bo
 		if row.SiteID.Valid {
 			rules.LinkMaxUses = 1 // published once; until the link would expire, the sweep keeps trying
 		}
+		lasts := time.Duration(max(rules.LinkExpiryHours, 1)) * time.Hour
+		if row.Kind == Duplicate {
+			rules.LinkMaxUses, lasts = 1, duplicateFor
+		}
 		settled = "approved"
 		return q.DecideDownload(ctx, store.DecideDownloadParams{ID: row.ID, Status: "approved",
-			LinkExpiresAt: pgtype.Timestamptz{Time: s.Now().Add(time.Duration(max(rules.LinkExpiryHours, 1)) * time.Hour), Valid: true},
+			LinkExpiresAt: pgtype.Timestamptz{Time: s.Now().Add(lasts), Valid: true},
 			UsesLeft:      pgtype.Int4{Int32: int32(max(rules.LinkMaxUses, 1)), Valid: true}, //nolint:gosec // G115: a policy number, far below 2^31
 		})
 	})
@@ -131,6 +135,12 @@ func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bo
 			n.Title, n.Severity = "Your download from "+req.IglooName+" was rejected", "warning"
 			if req.SiteID != "" {
 				n.Title, n.Link = "Publishing your site "+req.SiteName+" was rejected", "/sites/"+req.SiteID
+			}
+		}
+		if req.Kind == Duplicate {
+			n.Title, n.Link = "You may duplicate "+req.IglooName, "/?duplicate="+req.IglooID
+			if settled == "rejected" {
+				n.Title = "You may not duplicate " + req.IglooName
 			}
 		}
 		if _, nerr := s.Notify.Send(ctx, []string{req.RequesterID}, n); nerr != nil {
@@ -319,12 +329,15 @@ func (s *Service) Sweep(ctx context.Context) error {
 			continue
 		}
 		if s.Notify != nil {
-			title := "Your download request expired"
-			if e.SiteName != "" {
+			title, link := "Your download request expired", "/downloads"
+			switch {
+			case e.Kind == Duplicate:
+				title, link = "Your request to duplicate "+e.IglooName+" expired", "/?duplicate="+e.IglooID.String()
+			case e.SiteName != "":
 				title = "Your request to publish " + e.SiteName + " expired"
 			}
 			_, _ = s.Notify.Send(ctx, []string{e.RequesterID.String()}, notify.Notice{Kind: notify.DownloadDecided, Title: title,
-				Body: "No one decided it in time. Ask again if you still need it.", Link: "/downloads", Severity: "warning"})
+				Body: "No one decided it in time. Ask again if you still need it.", Link: link, Severity: "warning"})
 		}
 	}
 	// Approved sites that could not go online when they were approved. One

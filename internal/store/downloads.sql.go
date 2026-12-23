@@ -128,7 +128,7 @@ func (q *Queries) DecideDownload(ctx context.Context, arg DecideDownloadParams) 
 }
 
 const downloadApprovals = `-- name: DownloadApprovals :many
-SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, r.site_id, r.site_name, r.file_count, u.display_name AS requester_name, x.named, x.decided_by_me
+SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, r.site_id, r.site_name, r.file_count, r.kind, u.display_name AS requester_name, x.named, x.decided_by_me
 FROM download_requests_brief r
 JOIN users u ON u.id = r.requester_id
 CROSS JOIN LATERAL (SELECT
@@ -186,6 +186,7 @@ func (q *Queries) DownloadApprovals(ctx context.Context, arg DownloadApprovalsPa
 			&i.DownloadRequestsBrief.SiteID,
 			&i.DownloadRequestsBrief.SiteName,
 			&i.DownloadRequestsBrief.FileCount,
+			&i.DownloadRequestsBrief.Kind,
 			&i.RequesterName,
 			&i.Named,
 			&i.DecidedByMe,
@@ -306,7 +307,7 @@ SELECT g.id::uuid AS group_id, coalesce(gr.name, '')::text AS group_name,
 FROM download_requests r
 CROSS JOIN LATERAL unnest(CASE WHEN cardinality(r.group_ids) = 0 THEN ARRAY[NULL::uuid] ELSE r.group_ids END) AS g(id)
 LEFT JOIN groups gr ON gr.id = g.id
-WHERE r.created_at >= $1
+WHERE r.created_at >= $1 AND r.kind <> 'duplicate'
 GROUP BY g.id, gr.name
 ORDER BY count(*) DESC, gr.name
 `
@@ -355,7 +356,7 @@ func (q *Queries) DownloadReport(ctx context.Context, since pgtype.Timestamptz) 
 }
 
 const downloadRequest = `-- name: DownloadRequest :one
-SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, r.site_id, r.site_name, r.file_count, u.display_name AS requester_name
+SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, r.site_id, r.site_name, r.file_count, r.kind, u.display_name AS requester_name
 FROM download_requests r JOIN users u ON u.id = r.requester_id WHERE r.id = $1
 `
 
@@ -390,15 +391,16 @@ func (q *Queries) DownloadRequest(ctx context.Context, id pgtype.UUID) (Download
 		&i.DownloadRequest.SiteID,
 		&i.DownloadRequest.SiteName,
 		&i.DownloadRequest.FileCount,
+		&i.DownloadRequest.Kind,
 		&i.RequesterName,
 	)
 	return i, err
 }
 
 const downloadRequestsOf = `-- name: DownloadRequestsOf :many
-SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, r.site_id, r.site_name, r.file_count, u.display_name AS requester_name
+SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, r.site_id, r.site_name, r.file_count, r.kind, u.display_name AS requester_name
 FROM download_requests_brief r JOIN users u ON u.id = r.requester_id
-WHERE r.requester_id = $1 ORDER BY r.created_at DESC LIMIT 200
+WHERE r.requester_id = $1 AND r.kind <> 'duplicate' ORDER BY r.created_at DESC LIMIT 200
 `
 
 type DownloadRequestsOfRow struct {
@@ -406,7 +408,7 @@ type DownloadRequestsOfRow struct {
 	RequesterName         string
 }
 
-// A person's own requests, newest first.
+// A person's own requests to take files out, newest first.
 func (q *Queries) DownloadRequestsOf(ctx context.Context, requesterID pgtype.UUID) ([]DownloadRequestsOfRow, error) {
 	rows, err := q.db.Query(ctx, downloadRequestsOf, requesterID)
 	if err != nil {
@@ -439,6 +441,7 @@ func (q *Queries) DownloadRequestsOf(ctx context.Context, requesterID pgtype.UUI
 			&i.DownloadRequestsBrief.SiteID,
 			&i.DownloadRequestsBrief.SiteName,
 			&i.DownloadRequestsBrief.FileCount,
+			&i.DownloadRequestsBrief.Kind,
 			&i.RequesterName,
 		); err != nil {
 			return nil, err
@@ -451,13 +454,66 @@ func (q *Queries) DownloadRequestsOf(ctx context.Context, requesterID pgtype.UUI
 	return items, nil
 }
 
+const duplicateRequest = `-- name: DuplicateRequest :one
+SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, r.site_id, r.site_name, r.file_count, r.kind, u.display_name AS requester_name
+FROM download_requests r JOIN users u ON u.id = r.requester_id
+WHERE r.kind = 'duplicate' AND r.igloo_id = $1 AND r.requester_id = $2
+  AND (r.status = 'pending' AND r.expires_at > $3 OR r.status = 'approved' AND r.uses_left > 0 AND r.link_expires_at > $3)
+ORDER BY r.created_at DESC LIMIT 1
+`
+
+type DuplicateRequestParams struct {
+	IglooID     pgtype.UUID
+	RequesterID pgtype.UUID
+	Now         pgtype.Timestamptz
+}
+
+type DuplicateRequestRow struct {
+	DownloadRequest DownloadRequest
+	RequesterName   string
+}
+
+// A person's request to duplicate an igloo that still counts: waiting, or
+// approved and not used.
+func (q *Queries) DuplicateRequest(ctx context.Context, arg DuplicateRequestParams) (DuplicateRequestRow, error) {
+	row := q.db.QueryRow(ctx, duplicateRequest, arg.IglooID, arg.RequesterID, arg.Now)
+	var i DuplicateRequestRow
+	err := row.Scan(
+		&i.DownloadRequest.ID,
+		&i.DownloadRequest.IglooID,
+		&i.DownloadRequest.IglooName,
+		&i.DownloadRequest.RequesterID,
+		&i.DownloadRequest.Justification,
+		&i.DownloadRequest.Status,
+		&i.DownloadRequest.Files,
+		&i.DownloadRequest.TotalBytes,
+		&i.DownloadRequest.Checks,
+		&i.DownloadRequest.Rules,
+		&i.DownloadRequest.GroupIds,
+		&i.DownloadRequest.ApprovalsNeeded,
+		&i.DownloadRequest.AutoApproved,
+		&i.DownloadRequest.CreatedAt,
+		&i.DownloadRequest.ExpiresAt,
+		&i.DownloadRequest.DecidedAt,
+		&i.DownloadRequest.LinkExpiresAt,
+		&i.DownloadRequest.UsesLeft,
+		&i.DownloadRequest.Staged,
+		&i.DownloadRequest.SiteID,
+		&i.DownloadRequest.SiteName,
+		&i.DownloadRequest.FileCount,
+		&i.DownloadRequest.Kind,
+		&i.RequesterName,
+	)
+	return i, err
+}
+
 const expireDownloadRequests = `-- name: ExpireDownloadRequests :many
 UPDATE download_requests r SET status = 'expired', decided_at = coalesce(r.decided_at, $1)
 FROM users u
 WHERE u.id = r.requester_id AND (
        (r.status = 'pending' AND (r.expires_at <= $1 OR u.status = 'suspended'))
-    OR (r.status = 'approved' AND r.staged AND u.status = 'suspended'))
-RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, r.site_name, (u.status = 'suspended')::bool AS suspended
+    OR (r.status = 'approved' AND (r.staged OR r.kind = 'duplicate' AND r.uses_left > 0) AND u.status = 'suspended'))
+RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, r.site_name, r.kind, (u.status = 'suspended')::bool AS suspended
 `
 
 type ExpireDownloadRequestsRow struct {
@@ -466,6 +522,7 @@ type ExpireDownloadRequestsRow struct {
 	IglooID     pgtype.UUID
 	IglooName   string
 	SiteName    string
+	Kind        string
 	Suspended   bool
 }
 
@@ -486,6 +543,7 @@ func (q *Queries) ExpireDownloadRequests(ctx context.Context, now pgtype.Timesta
 			&i.IglooID,
 			&i.IglooName,
 			&i.SiteName,
+			&i.Kind,
 			&i.Suspended,
 		); err != nil {
 			return nil, err
@@ -551,10 +609,10 @@ func (q *Queries) InsertDownloadDecision(ctx context.Context, arg InsertDownload
 
 const insertDownloadRequest = `-- name: InsertDownloadRequest :one
 INSERT INTO download_requests (id, igloo_id, igloo_name, requester_id, justification, files, total_bytes, checks, rules,
-    group_ids, approvals_needed, expires_at, site_id, site_name)
+    group_ids, approvals_needed, expires_at, site_id, site_name, kind, staged)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
-    $10, $11, $12, $13, $14)
-RETURNING id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged, site_id, site_name, file_count
+    $10, $11, $12, $13, $14, $15, $15 <> 'duplicate')
+RETURNING id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged, site_id, site_name, file_count, kind
 `
 
 type InsertDownloadRequestParams struct {
@@ -572,6 +630,7 @@ type InsertDownloadRequestParams struct {
 	ExpiresAt       pgtype.Timestamptz
 	SiteID          pgtype.UUID
 	SiteName        string
+	Kind            string
 }
 
 func (q *Queries) InsertDownloadRequest(ctx context.Context, arg InsertDownloadRequestParams) (DownloadRequest, error) {
@@ -590,6 +649,7 @@ func (q *Queries) InsertDownloadRequest(ctx context.Context, arg InsertDownloadR
 		arg.ExpiresAt,
 		arg.SiteID,
 		arg.SiteName,
+		arg.Kind,
 	)
 	var i DownloadRequest
 	err := row.Scan(
@@ -615,6 +675,7 @@ func (q *Queries) InsertDownloadRequest(ctx context.Context, arg InsertDownloadR
 		&i.SiteID,
 		&i.SiteName,
 		&i.FileCount,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -636,7 +697,7 @@ func (q *Queries) IsDownloadApprover(ctx context.Context, arg IsDownloadApprover
 }
 
 const lockDownloadRequest = `-- name: LockDownloadRequest :one
-SELECT id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged, site_id, site_name, file_count FROM download_requests WHERE id = $1 FOR UPDATE
+SELECT id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged, site_id, site_name, file_count, kind FROM download_requests WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockDownloadRequest(ctx context.Context, id pgtype.UUID) (DownloadRequest, error) {
@@ -665,6 +726,7 @@ func (q *Queries) LockDownloadRequest(ctx context.Context, id pgtype.UUID) (Down
 		&i.SiteID,
 		&i.SiteName,
 		&i.FileCount,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -746,7 +808,7 @@ const takeDownload = `-- name: TakeDownload :one
 UPDATE download_requests SET uses_left = uses_left - 1
 WHERE id = $1 AND site_id IS NULL AND requester_id = $2 AND status = 'approved' AND staged
   AND link_expires_at > $3 AND uses_left > 0
-RETURNING id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged, site_id, site_name, file_count
+RETURNING id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged, site_id, site_name, file_count, kind
 `
 
 type TakeDownloadParams struct {
@@ -783,6 +845,7 @@ func (q *Queries) TakeDownload(ctx context.Context, arg TakeDownloadParams) (Dow
 		&i.SiteID,
 		&i.SiteName,
 		&i.FileCount,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -869,6 +932,29 @@ func (q *Queries) UpdateDLPPattern(ctx context.Context, arg UpdateDLPPatternPara
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const useDuplicateApproval = `-- name: UseDuplicateApproval :execrows
+UPDATE download_requests SET uses_left = 0
+WHERE id = (SELECT d.id FROM download_requests d
+            WHERE d.kind = 'duplicate' AND d.igloo_id = $1 AND d.requester_id = $2
+              AND d.status = 'approved' AND d.uses_left > 0 AND d.link_expires_at > $3
+            ORDER BY d.link_expires_at LIMIT 1 FOR UPDATE)
+`
+
+type UseDuplicateApprovalParams struct {
+	IglooID     pgtype.UUID
+	RequesterID pgtype.UUID
+	Now         pgtype.Timestamptz
+}
+
+// Uses an approval once, in the transaction that makes the duplicate.
+func (q *Queries) UseDuplicateApproval(ctx context.Context, arg UseDuplicateApprovalParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useDuplicateApproval, arg.IglooID, arg.RequesterID, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const waitingSiteRequest = `-- name: WaitingSiteRequest :one

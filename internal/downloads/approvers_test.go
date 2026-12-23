@@ -109,7 +109,7 @@ func TestPolicyReadsTheRulesAndTheGroupsThatSetApproval(t *testing.T) {
 		}},
 		"features.download_approval": {Value: json.RawMessage(`{"approvers":["group_owners"],"min_approvals":2}`)},
 	}
-	rules, groups, err := PolicyFrom(func(context.Context, string) (map[string]entitlements.Field, error) { return held, nil })(context.Background(), "u")
+	rules, groups, err := PolicyFrom(func(context.Context, string) (map[string]entitlements.Field, error) { return held, nil })(context.Background(), "u", "features.file_download")
 	if err != nil || !slices.Equal(groups, []string{"g1"}) || rules.MinApprovals != 2 || !slices.Equal(rules.Approvers, []string{"group_owners"}) {
 		t.Errorf("policy = %+v %v %v", rules, groups, err)
 	}

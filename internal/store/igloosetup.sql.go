@@ -255,7 +255,7 @@ func (q *Queries) LockIglooSetup(ctx context.Context, iglooID pgtype.UUID) (Iglo
 }
 
 const openIglooSetups = `-- name: OpenIglooSetups :many
-SELECT s.igloo_id, s.provider, s.repo, s.ref, s.dir, s.file, s.sha256, s.config_json, s.state, s.step, s.run_id, s.sent_at, s.heard_at, s.results_json, s.updated_at, i.id, i.owner_id, i.name, i.description, i.kind, i.workspace_kind, i.node, i.apps_json, i.gpu_json, i.pr_ref_json, i.template_id, i.template_version, i.vmid, i.ip, i.mac, i.status, i.status_at, i.status_detail, i.error, i.settings_json, i.settings_hash, i.billing_group_id, i.agent_token_hash, i.agent_cert_fingerprint, i.agent_version, i.repo_refs_json, i.legal_hold, i.quarantine_json, i.saved_at, i.archive_ref, i.created_at, i.last_active_at, i.expires_at, i.agent_control_sealed, i.short_id, i.delivered_secrets, i.project_id, i.data_files_hash, i.policy_versions_json, i.wait_action, i.wait_save_point, i.wait_group_id, i.wait_reason, i.wait_since, i.wait_until, i.wait_priority, i.restore_from, i.practice, i.practice_tutorial, i.network_cut_at, i.moved_from, i.runtimes_json, i.scm_providers, i.save_points_bytes, i.finish_after_jobs, i.backups_bytes, i.backup_gap_since,
+SELECT s.igloo_id, s.provider, s.repo, s.ref, s.dir, s.file, s.sha256, s.config_json, s.state, s.step, s.run_id, s.sent_at, s.heard_at, s.results_json, s.updated_at, i.id, i.owner_id, i.name, i.description, i.kind, i.workspace_kind, i.node, i.apps_json, i.gpu_json, i.pr_ref_json, i.template_id, i.template_version, i.vmid, i.ip, i.mac, i.status, i.status_at, i.status_detail, i.error, i.settings_json, i.settings_hash, i.billing_group_id, i.agent_token_hash, i.agent_cert_fingerprint, i.agent_version, i.repo_refs_json, i.legal_hold, i.quarantine_json, i.saved_at, i.archive_ref, i.created_at, i.last_active_at, i.expires_at, i.agent_control_sealed, i.short_id, i.delivered_secrets, i.project_id, i.data_files_hash, i.policy_versions_json, i.wait_action, i.wait_save_point, i.wait_group_id, i.wait_reason, i.wait_since, i.wait_until, i.wait_priority, i.restore_from, i.practice, i.practice_tutorial, i.network_cut_at, i.moved_from, i.runtimes_json, i.scm_providers, i.save_points_bytes, i.finish_after_jobs, i.backups_bytes, i.backup_gap_since, i.duplicate_from,
        (i.network_cut_at IS NOT NULL OR EXISTS (SELECT 1 FROM ops_stop_items o JOIN ops_freezes f ON f.stop_id = o.stop_id WHERE o.igloo_id = i.id AND f.lifted_at IS NULL))::bool AS held
 FROM igloo_setup s JOIN igloos i ON i.id = s.igloo_id
 WHERE s.state IN ('pending', 'running') ORDER BY s.updated_at
@@ -351,6 +351,7 @@ func (q *Queries) OpenIglooSetups(ctx context.Context) ([]OpenIglooSetupsRow, er
 			&i.Igloo.FinishAfterJobs,
 			&i.Igloo.BackupsBytes,
 			&i.Igloo.BackupGapSince,
+			&i.Igloo.DuplicateFrom,
 			&i.Held,
 		); err != nil {
 			return nil, err

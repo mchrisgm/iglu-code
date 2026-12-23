@@ -15,8 +15,9 @@ import (
 )
 
 // Policy returns a person's download approval rules and the groups whose
-// policies set their file download to approval (from the entitlement steps).
-type Policy func(ctx context.Context, userID string) (Rules, []string, error)
+// policies set field, such as features.file_download, to approval (from the
+// entitlement steps).
+type Policy func(ctx context.Context, userID, field string) (Rules, []string, error)
 
 // approvers resolves a request's approver rules to people (spec §16.2 step
 // 5): the line manager, owners of the groups that set approval (or, when the
@@ -89,9 +90,9 @@ func (s *Service) approvers(ctx context.Context, requester string, rules Rules, 
 }
 
 // PolicyFrom reads a person's entitlements: the merged download_approval
-// rules, and each policy step that offered approval for features.file_download.
+// rules, and each policy step that offered approval for the field asked about.
 func PolicyFrom(forUser func(context.Context, string) (map[string]entitlements.Field, error)) Policy {
-	return func(ctx context.Context, userID string) (Rules, []string, error) {
+	return func(ctx context.Context, userID, field string) (Rules, []string, error) {
 		var rules Rules
 		held, err := forUser(ctx, userID)
 		if err != nil {
@@ -101,7 +102,7 @@ func PolicyFrom(forUser func(context.Context, string) (map[string]entitlements.F
 			return rules, nil, fmt.Errorf("download_approval: %w", err)
 		}
 		var out []string
-		for _, step := range held["features.file_download"].Steps {
+		for _, step := range held[field].Steps {
 			if step.GroupID != "" && string(step.Value) == `"approval"` && !slices.Contains(out, step.GroupID) {
 				out = append(out, step.GroupID)
 			}

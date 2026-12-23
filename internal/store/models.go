@@ -645,6 +645,7 @@ type DownloadRequest struct {
 	SiteID          pgtype.UUID
 	SiteName        string
 	FileCount       int32
+	Kind            string
 }
 
 type DownloadRequestsBrief struct {
@@ -670,6 +671,7 @@ type DownloadRequestsBrief struct {
 	SiteID          pgtype.UUID
 	SiteName        string
 	FileCount       int32
+	Kind            string
 }
 
 type EgressDecision struct {
@@ -908,6 +910,7 @@ type Igloo struct {
 	FinishAfterJobs      []byte
 	BackupsBytes         int64
 	BackupGapSince       pgtype.Timestamptz
+	DuplicateFrom        []byte
 }
 
 type IglooDefinition struct {
