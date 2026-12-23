@@ -8,7 +8,6 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/netip"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -336,10 +335,10 @@ func (p *Provisioner) drillNode(ctx context.Context, x store.RestoreDrillSample)
 	return to.node, nil
 }
 
-// notInDrill are the parts of a container's configuration that would reach
-// outside it: mount points, devices and further network cards, which the
-// firewall rules say nothing about.
-var notInDrill = regexp.MustCompile(`^(mp|dev|net)\d+$`)
+// notInDrill are the parts of a container's or a VM's configuration that would
+// reach outside it: mount points, shared folders, devices and further network
+// cards, which the firewall rules say nothing about.
+var notInDrill = regexp.MustCompile(`^(mp|dev|net|virtiofs|hostpci|usb|parallel)\d+$`)
 
 // tryBackup restores one backup and tries it. It returns what is wrong with it,
 // and whether it got as far as having it restored.
@@ -387,7 +386,7 @@ func (p *Provisioner) tryBackup(ctx context.Context, x store.RestoreDrillSample)
 		return true, err
 	}
 	if err := svc.task(ctx, func() (string, error) { return svc.pve.Start(ctx, node, vmid) }); err != nil {
-		return true, fmt.Errorf("the container did not start: %w", err)
+		return true, fmt.Errorf("the restored igloo did not start: %w", err)
 	}
 	return true, p.readDrill(ctx, x.ID)
 }
@@ -416,28 +415,39 @@ func (p *Provisioner) shutIn(ctx context.Context, id pgtype.UUID, node string, v
 	if err != nil {
 		return err
 	}
-	if have["unprivileged"] != "1" {
+	vm := proxmox.IsVM(have)
+	if !vm && have["unprivileged"] != "1" {
 		return errors.New("it is a privileged container; igloos must be unprivileged")
 	}
-	values := url.Values{
-		"net0": {network.Net0(p.network, ip, mac)}, "onboot": {"0"}, "tags": {"iglu;" + drillTag},
-		"hostname": {"iglu-drill-" + strconv.Itoa(vmid)}, "description": {"Iglu restore drill " + id.String()},
-		"cores": {strconv.Itoa(drillCores)}, "memory": {strconv.Itoa(drillMemoryMB)}, "swap": {"0"},
+	values := network.Guest(p.network, ip, mac, vm)
+	for key, value := range map[string]string{
+		nameKey(vm): "iglu-drill-" + strconv.Itoa(vmid), "description": "Iglu restore drill " + id.String(),
+		"onboot": "0", "tags": "iglu;" + drillTag, "cores": strconv.Itoa(drillCores), "memory": strconv.Itoa(drillMemoryMB),
+	} {
+		values.Set(key, value)
+	}
+	if !vm {
+		values.Set("swap", "0")
 	}
 	if out := reachesOut(have); len(out) > 0 {
 		values.Set("delete", strings.Join(out, ","))
 	}
 	if err := pve.Configure(ctx, node, vmid, values); err != nil {
-		return fmt.Errorf("the container could not be set up: %w", err)
+		return fmt.Errorf("the restored igloo could not be set up: %w", err)
 	}
 	if have, err = pve.Config(ctx, node, vmid); err != nil {
 		return err
 	}
 	if out := reachesOut(have); len(out) > 0 {
-		return errors.New("the container still has " + strings.Join(out, ", ") + ", so it was not started")
+		return errors.New("the restored igloo still has " + strings.Join(out, ", ") + ", so it was not started")
+	}
+	if vm {
+		if err := pve.AllowAddress(ctx, node, vmid, ip.String()); err != nil {
+			return fmt.Errorf("the restored igloo's firewall could not be closed: %w", err)
+		}
 	}
 	if _, err := network.Apply(ctx, pve, node, vmid, network.Drill(p.network, id)); err != nil {
-		return fmt.Errorf("the container's firewall could not be closed: %w", err)
+		return fmt.Errorf("the restored igloo's firewall could not be closed: %w", err)
 	}
 	return nil
 }
@@ -468,7 +478,7 @@ func (p *Provisioner) readDrill(ctx context.Context, id pgtype.UUID) error {
 	var x store.RestoreDrillSample
 	for deadline := time.Now().Add(p.drillWait); x.ControlSealed == nil; {
 		if time.Now().After(deadline) {
-			return fmt.Errorf("the container started, but its agent did not enrol within %d minutes", int(p.drillWait.Minutes()))
+			return fmt.Errorf("the restored igloo started, but its agent did not enrol within %d minutes", int(p.drillWait.Minutes()))
 		}
 		if err := pause(); err != nil {
 			return err

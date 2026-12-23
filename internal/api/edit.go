@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
 
@@ -35,6 +36,7 @@ func (s *Server) EditIglooSettings(ctx context.Context, request EditIglooSetting
 	if err != nil {
 		return nil, err
 	}
+	ents = entitlements.ForKind(ents, ig.WorkspaceKind)
 	if ig.Practice {
 		ents = igloos.PracticeEntitlements(ents)
 	}

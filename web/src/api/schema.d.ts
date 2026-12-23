@@ -12769,15 +12769,22 @@ export interface components {
         };
         /** @enum {string} */
         TemplateStatus: "current" | "deprecated" | "blocked";
+        /**
+         * @description What an igloo is (spec §12.18), as its template says: a container
+         *     (`lxc`), a Linux virtual machine or a Windows one.
+         * @enum {string}
+         */
+        WorkspaceKind: "lxc" | "vm_linux" | "vm_windows";
         /** @description One built version of an igloo template (spec §12.7). */
         TemplateVersion: {
+            kind: components["schemas"]["WorkspaceKind"];
             id: string;
             version: string;
             name: string;
             description: string;
             flavour: string;
             status: components["schemas"]["TemplateStatus"];
-            /** @description The template container on Proxmox. */
+            /** @description The template's number on Proxmox. */
             vmid: number;
             /** Format: date-time */
             built_at: string;
@@ -13044,6 +13051,7 @@ export interface components {
          */
         TemplateChoice: {
             id: string;
+            kind: components["schemas"]["WorkspaceKind"];
             version: string;
             name: string;
             description: string;
@@ -13051,7 +13059,7 @@ export interface components {
             status: "current" | "deprecated" | "blocked";
             /** @description The workspace apps the version ships (spec §12.15); an igloo made from it may run only these. */
             apps: ("vscode" | "jupyterlab" | "rstudio" | "terminal" | "desktop")[];
-            /** @description In the person's `igloos.allowed_templates`; a blocked template is never offered. */
+            /** @description In the person's `igloos.allowed_templates`, and of a kind in their `workspace.kinds`; a blocked template is never offered. */
             allowed: boolean;
             flavour: string;
             /** @description The flavour is meant for analysts (python-data and data-plus), so the dialog tags it "Recommended for analysts" (spec §6). */
@@ -13389,6 +13397,8 @@ export interface components {
             note: string;
             /** @enum {string} */
             kind: "base" | "save" | "auto" | "forensic" | "other";
+            /** @description It holds the programs that were running, so going back to it brings them back too (spec §12.18). Only a virtual machine has these; absent otherwise. */
+            programs?: boolean;
             /**
              * Format: date-time
              * @description Absent when Proxmox does not say.
@@ -13562,6 +13572,12 @@ export interface components {
             state: string;
         };
         Igloo: {
+            workspace_kind: components["schemas"]["WorkspaceKind"];
+            /**
+             * @description Saved with its programs running (spec §12.18): resuming brings them
+             *     back as they were. Absent otherwise.
+             */
+            programs_saved?: boolean;
             /**
              * @description Only on a practice igloo (spec §29.3): the tutorial it was made
              *     for and when it is deleted. Shown as a "Practice" label.
@@ -14820,6 +14836,8 @@ export interface components {
              * @description The group it would be billed to, as for creating one; the default when left out.
              */
             billing_group?: string;
+            /** @description The template it is made from. A virtual machine is held to sizes of its own (`workspace.vm_sizes`); a container when left out. */
+            template_id?: string;
         };
         SettingsChecked: {
             /** @description Every igloo setting key → the value it would have. */

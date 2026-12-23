@@ -25,6 +25,7 @@ type fixture struct {
 	pool  *pgxpool.Pool
 	fake  *proxmox.Fake
 	owner string
+	vm    bool // its template is a virtual machine
 }
 
 func newFixture(t *testing.T, first, last int) *fixture {

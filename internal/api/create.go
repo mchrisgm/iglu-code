@@ -49,7 +49,6 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 			break
 		}
 	}
-	allowed := entitled[[]string](ents, "igloos.allowed_templates")
 	templates, err := s.igloos.Templates(ctx)
 	if err != nil {
 		return nil, err
@@ -57,7 +56,7 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	for _, t := range templates {
 		choice := TemplateChoice{Id: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, Flavour: t.Flavour,
 			ForAnalysts: t.Flavour == "python-data" || t.Flavour == "data-plus",
-			Status:      TemplateChoiceStatus(t.Status), Allowed: t.Status != "blocked" && slices.Contains(allowed, t.ID), Apps: []TemplateChoiceApps{}}
+			Status:      TemplateChoiceStatus(t.Status), Kind: WorkspaceKind(t.Kind), Allowed: t.Status != "blocked" && mayUse(ents, t), Apps: []TemplateChoiceApps{}}
 		for _, a := range t.Apps {
 			choice.Apps = append(choice.Apps, TemplateChoiceApps(a))
 		}
@@ -222,6 +221,34 @@ func entitled[T any](ents map[string]entitlements.Field, key string) T {
 	return v
 }
 
+// workspaceKinds are what igloos of each kind are called.
+var workspaceKinds = map[string]string{igloos.KindContainer: "containers", igloos.KindLinuxVM: "Linux virtual machines", igloos.KindWindowsVM: "Windows virtual machines"}
+
+// mayUse says whether a person may make igloos from a template: it is one of
+// theirs, and of a kind they may have (spec §12.18).
+func mayUse(ents map[string]entitlements.Field, t igloos.LatestTemplate) bool {
+	return slices.Contains(entitled[[]string](ents, "igloos.allowed_templates"), t.ID) &&
+		slices.Contains(entitled[[]string](ents, "workspace.kinds"), t.Kind)
+}
+
+// forTemplate is ents as an igloo made from the template is held to: a virtual
+// machine has size ceilings of its own.
+func (s *Server) forTemplate(ctx context.Context, ents map[string]entitlements.Field, template string) (map[string]entitlements.Field, igloos.LatestTemplate, error) {
+	if s.igloos == nil || template == "" {
+		return ents, igloos.LatestTemplate{}, nil
+	}
+	all, err := s.igloos.Templates(ctx)
+	if err != nil {
+		return nil, igloos.LatestTemplate{}, err
+	}
+	for _, t := range all {
+		if t.ID == template {
+			return entitlements.ForKind(ents, t.Kind), t, nil
+		}
+	}
+	return ents, igloos.LatestTemplate{}, nil
+}
+
 // CreateIgloo makes an igloo from the new-igloo dialog (spec §6): the
 // settings checked again, as a request may not come from the dialog.
 func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObject) (CreateIglooResponseObject, error) {
@@ -346,6 +373,10 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	if ents, err = s.personaApp(ctx, n.Owner, ents); err != nil {
 		return answer{}, err
 	}
+	ents, template, err := s.forTemplate(ctx, ents, n.Template)
+	if err != nil {
+		return answer{}, err
+	}
 	// A move copies what Iglu stored, which may be above today's rights: it is
 	// cut back to them, and nothing left over was typed by anyone.
 	moved := n.MovedFrom != ""
@@ -359,6 +390,8 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	if !slices.Contains(allowed, n.Template) {
 		list, _ := json.Marshal(allowed)
 		wrong = append(wrong, entitlements.Violation{Field: "template_id", Code: "not_entitled", Message: "You may not use this template.", Allowed: list})
+	} else if template.ID != "" && !mayUse(ents, template) {
+		wrong = append(wrong, entitlements.Violation{Field: "template_id", Code: "not_entitled", Message: "You may not have " + workspaceKinds[template.Kind] + ", which this template makes.", Allowed: ents["workspace.kinds"].Value})
 	}
 	// Versions are checked against the igloo's own runtimes.allowed, which
 	// is within the entitlement; the setting itself is checked below.

@@ -213,22 +213,22 @@ func placed(ctx context.Context, q *store.Queries, id pgtype.UUID, p placement, 
 // configuration moves; on local storage Proxmox copies the disk.
 func (s *Service) movingFirst(node string, work func(context.Context, Igloo, string) error) func(context.Context, Igloo, string) error {
 	return func(ctx context.Context, ig Igloo, was string) error {
-		if err := s.move(ctx, &ig, node); err != nil {
+		if err := s.move(ctx, &ig, node, false); err != nil {
 			return err
 		}
 		return work(ctx, ig, was)
 	}
 }
 
-// move migrates ig's stopped container to node and records where it now is.
-func (s *Service) move(ctx context.Context, ig *Igloo, node string) error {
+// move migrates ig to node and records where it now is. It must have stopped,
+// unless it is a VM that moves online, while its programs run.
+func (s *Service) move(ctx context.Context, ig *Igloo, node string, online bool) error {
 	q := store.New(s.pool)
-	_ = q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: ig.ID, Detail: "Moving to " + node, Status: ig.Status})
-	err := s.task(ctx, func() (string, error) {
-		return s.pve.Migrate(ctx, proxmox.MigrateRequest{Node: ig.Node, VMID: int(ig.Vmid.Int32), Target: node})
+	err := s.telling(ctx, *ig, "Moving to "+node, func() (string, error) {
+		return s.pve.Migrate(ctx, proxmox.MigrateRequest{Node: ig.Node, VMID: int(ig.Vmid.Int32), Target: node, Online: online})
 	})
 	if err != nil {
-		return fmt.Errorf("the container did not move to %s: %w", node, err)
+		return fmt.Errorf("the igloo did not move to %s: %w", node, err)
 	}
 	from := ig.Node
 	ig.Node = node

@@ -36,6 +36,8 @@ type SavePoint struct {
 	// Kind is base, save, auto, forensic or other (taken outside Iglu).
 	Kind  string
 	Taken time.Time
+	// Programs: it holds the programs that ran (spec §12.18).
+	Programs bool
 }
 
 func kindOf(name string) string {
@@ -64,7 +66,7 @@ func (s *Service) SavePoints(ctx context.Context, ig Igloo) ([]SavePoint, error)
 	}
 	out := make([]SavePoint, len(snaps))
 	for i, sn := range snaps {
-		out[i] = SavePoint{Name: sn.Name, Note: sn.Description, Kind: kindOf(sn.Name), Taken: sn.Time}
+		out[i] = SavePoint{Name: sn.Name, Note: sn.Description, Kind: kindOf(sn.Name), Taken: sn.Time, Programs: sn.RAM}
 	}
 	return out, nil
 }
@@ -181,6 +183,7 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 		return now, err
 	}
 	var later []string
+	var programs bool
 	a := &action{
 		name: verb, from: savable, to: "restoring", detail: "Restoring " + name,
 		details: map[string]any{"save_point": name},
@@ -194,7 +197,11 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 				return err
 			}
 		}
-		var err error
+		p, err := s.find(ctx, ig, name)
+		if err != nil {
+			return err
+		}
+		programs = p.Programs
 		if later, err = s.Later(ctx, ig, name); err != nil {
 			return err
 		}
@@ -237,10 +244,13 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 			}
 		}
 		if was == "stopped" {
+			if programs { // the rollback started it
+				return s.shutDown(ctx, ig)
+			}
 			return nil
 		}
 		// The disk holds the agent's configuration as it was then; the start pushes today's.
-		return s.startWork(ctx, ig)
+		return s.start(ctx, ig, programs)
 	}
 	return s.act(ctx, id, by, a)
 }

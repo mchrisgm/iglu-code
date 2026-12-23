@@ -41,12 +41,11 @@ func (s *Service) parking(why string) *action {
 		already: []string{"saving", "saved"},
 		details: map[string]any{"reason": why, "save_point": name},
 		work: func(ctx context.Context, ig Igloo, _ string) error {
+			programs := s.savePrograms(ctx, ig, name, "Saved by Iglu: "+why)
 			if err := s.stopWork(ctx, ig); err != nil {
 				return err
 			}
-			if err := s.task(ctx, func() (string, error) {
-				return s.pve.Snapshot(ctx, ig.Node, int(ig.Vmid.Int32), name, "Saved by Iglu: "+why)
-			}); err != nil {
+			if err := s.saveStopped(ctx, ig, name, "Saved by Iglu: "+why, programs); err != nil {
 				return intact("stopped", fmt.Errorf("the autosave was not taken: %w", err))
 			}
 			return intact("stopped", s.pruneAutosaves(ctx, ig))

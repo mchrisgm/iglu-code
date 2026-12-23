@@ -404,6 +404,7 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 	if err != nil {
 		return err
 	}
+	ents = entitlements.ForKind(ents, t.WorkspaceKind)
 	if t.Practice {
 		ents = PracticeEntitlements(ents)
 	}

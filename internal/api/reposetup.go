@@ -127,6 +127,14 @@ func (a repoAsk) refuse(field, value, message string) {
 const beyond = "This is beyond what you may choose."
 
 func (a repoAsk) all(ctx context.Context, c repoconfig.Config) error {
+	if err := a.template(ctx, c.Template); err != nil {
+		return err
+	}
+	ents, _, err := a.s.forTemplate(ctx, a.ents, deref(a.out.TemplateId)) // the sizes it asks for are of that template's kind
+	if err != nil {
+		return err
+	}
+	a.ents = ents
 	for _, v := range []struct {
 		key  string
 		n    int
@@ -162,9 +170,6 @@ func (a repoAsk) all(ctx context.Context, c repoconfig.Config) error {
 			have, _ := a.out.Settings[key].([]string)
 			a.out.Settings[key] = append(have, id)
 		}
-	}
-	if err := a.template(ctx, c.Template); err != nil {
-		return err
 	}
 	if err := a.runtimes(ctx, c.Runtimes); err != nil {
 		return err
@@ -243,8 +248,7 @@ func (a repoAsk) template(ctx context.Context, want string) error {
 	if err != nil {
 		return err
 	}
-	allowed := entitled[[]string](a.ents, "igloos.allowed_templates")
-	mine := slices.DeleteFunc(all, func(t igloos.LatestTemplate) bool { return t.Status == "blocked" || !slices.Contains(allowed, t.ID) })
+	mine := slices.DeleteFunc(all, func(t igloos.LatestTemplate) bool { return t.Status == "blocked" || !mayUse(a.ents, t) })
 	i := slices.IndexFunc(mine, func(t igloos.LatestTemplate) bool { return t.ID == want })
 	if i < 0 {
 		i = slices.IndexFunc(mine, func(t igloos.LatestTemplate) bool { return t.Flavour == want })

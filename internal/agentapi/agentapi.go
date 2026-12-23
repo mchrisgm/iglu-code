@@ -42,6 +42,9 @@ type EnrolRequest struct {
 	EnrolKey        string `json:"enrol_key"`
 	TemplateBuildID string `json:"template_build_id"`
 	CertSHA256      string `json:"cert_sha256"`
+	// Again is set by an agent that has credentials, and asks whether Iglu
+	// expects it to take new ones: its disk may have gone back to a save point.
+	Again bool `json:"again,omitempty"`
 }
 
 // Credentials are what enrolment returns. The agent keeps Token for its own
@@ -278,6 +281,10 @@ func Hash(secret string) []byte {
 	return sum[:]
 }
 
+// WrongToken is why Authorize refuses a call with a token the agent does not
+// know.
+const WrongToken = "the bearer token is missing or wrong" //nolint:gosec // not a credential
+
 // Authorize checks a call to the agent: from an address of Iglu's, with the
 // control token whose hash the agent keeps, stamped within MaxSkew of now.
 // It returns why the call is refused, or "" to allow it. The reason never
@@ -289,7 +296,7 @@ func Authorize(r *http.Request, isIglu func(netip.Addr) bool, controlHash []byte
 	}
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || subtle.ConstantTimeCompare(Hash(token), controlHash) != 1 {
-		return "the bearer token is missing or wrong"
+		return WrongToken
 	}
 	sec, err := strconv.ParseInt(r.Header.Get(TimeHeader), 10, 64)
 	if err != nil {

@@ -64,12 +64,13 @@ func registerTemplate(ctx context.Context, args []string, getenv func(string) st
 	flags.SetOutput(stderr)
 	flags.StringVar(&t.ID, "id", "", "template ID, such as base (required)")
 	flags.StringVar(&t.Version, "version", "", "build version, such as 2026.12.1 (required)")
-	flags.IntVar(&t.VMID, "vmid", 0, "the template container on Proxmox (required)")
+	flags.IntVar(&t.VMID, "vmid", 0, "the template's number on Proxmox (required)")
 	flags.StringVar(&t.BuildID, "build-id", "", "the build ID build-template.sh printed (required)")
 	flags.StringVar(&t.Name, "name", "", "name shown to people (required)")
 	flags.StringVar(&t.Flavour, "flavour", "", "flavour: base, python-data or data-plus (default: the ID)")
 	flags.StringVar(&t.Description, "description", "", "one line shown in the setup dialog")
 	flags.StringVar(&t.AgentVersion, "agent-version", "", "version of iglu-agent in the template (default: the manifest's)")
+	flags.StringVar(&t.Kind, "kind", igloos.KindContainer, "what the template is: lxc (a container) or vm_linux (a Linux virtual machine)")
 	labels := flags.String("node-labels", "", "labels a node needs to run its igloos, comma-separated, such as gpu,fast-disk")
 	manifestFile := flags.String("manifest", "", "the package manifest build-template.sh wrote")
 	sbomFile := flags.String("sbom", "", "the CycloneDX JSON SBOM of the build (default: derived from the manifest)")
@@ -120,7 +121,7 @@ func registerTemplate(ctx context.Context, args []string, getenv func(string) st
 		_, _ = fmt.Fprintf(stderr, "%v\n", err)
 		return 1
 	}
-	_, _ = fmt.Fprintf(stdout, "Registered template %s %s (container %d). Igloos made from it can enrol.\n", t.ID, t.Version, t.VMID)
+	_, _ = fmt.Fprintf(stdout, "Registered template %s %s (number %d on Proxmox). Igloos made from it can enrol.\n", t.ID, t.Version, t.VMID)
 	return 0
 }
 

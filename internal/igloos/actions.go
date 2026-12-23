@@ -18,10 +18,11 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// ShutdownGrace is how long a stopping container may shut down on its own
+// ShutdownGrace is how long a stopping igloo may shut down on its own
 // before Proxmox stops it (spec §12.6).
 const ShutdownGrace = 30 * time.Second
 
@@ -134,7 +135,7 @@ func (s *Service) Start(ctx context.Context, id string, by audit.Event) (Igloo, 
 		return s.act(ctx, id, by, s.restoring())
 	}
 	return s.act(ctx, id, by, &action{
-		name: "start", from: []string{"stopped", "saved"}, to: "starting", detail: "Starting the container", done: "running",
+		name: "start", from: []string{"stopped", "saved"}, to: "starting", detail: "Starting", done: "running",
 		already: []string{"starting", "running"}, check: s.startable,
 		work: func(ctx context.Context, ig Igloo, _ string) error { return s.startWork(ctx, ig) },
 	})
@@ -176,11 +177,20 @@ func (s *Service) retryable(ctx context.Context, ig Igloo) error {
 	return nil
 }
 
-func (s *Service) startWork(ctx context.Context, ig Igloo) error {
+func (s *Service) startWork(ctx context.Context, ig Igloo) error { return s.start(ctx, ig, false) }
+
+// start brings an igloo up. One that is up runs already, as a rollback to a
+// save point that holds its programs starts it.
+func (s *Service) start(ctx context.Context, ig Igloo, up bool) error {
 	if err := s.noteWork(ctx, ig.ID, WorkUnknown); err != nil {
 		return err
 	}
-	if err := s.resize(ctx, ig); err != nil {
+	size, err := readSizes(ig.SettingsJson)
+	if err != nil {
+		return err
+	}
+	have, err := s.pve.Config(ctx, ig.Node, int(ig.Vmid.Int32))
+	if err != nil {
 		return err
 	}
 	// Blocked versions past their grace period switch at this start, after
@@ -189,16 +199,32 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	if err != nil {
 		return err
 	}
-	if len(due) > 0 {
-		if err := s.saveBeforeSwitch(ctx, ig, due); err != nil {
+	// Its programs can only go on in the machine they ran in.
+	same := len(due) == 0 && len(sizeConfig(size, have)) == 0 && !tooSmall(size, have)
+	switch {
+	case up && !same:
+		if err := s.shutDown(ctx, ig); err != nil {
 			return err
 		}
+		up = false
+	case !up && same:
+		up = s.resumePrograms(ctx, ig)
 	}
-	if err := s.prepareDrives(ctx, ig.ID, ig.OwnerID, ig.TemplateID, ig.SettingsJson, ig.Node, int(ig.Vmid.Int32)); err != nil {
-		return err
-	}
-	if err := s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) }); err != nil {
-		return fmt.Errorf("the container did not start: %w", err)
+	if !up {
+		if err := s.resize(ctx, ig, size, have); err != nil {
+			return err
+		}
+		if len(due) > 0 {
+			if err := s.saveBeforeSwitch(ctx, ig, due); err != nil {
+				return err
+			}
+		}
+		if err := s.prepareDrives(ctx, ig.ID, ig.OwnerID, ig.TemplateID, ig.SettingsJson, ig.Node, int(ig.Vmid.Int32)); err != nil {
+			return err
+		}
+		if err := s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) }); err != nil {
+			return fmt.Errorf("the igloo did not start: %w", err)
+		}
 	}
 	s.Drives.Started(ctx, ig.Node, int(ig.Vmid.Int32), ig.ID.String())
 	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
@@ -237,25 +263,16 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	return s.applySecrets(ctx, ig.ID, now.OwnerID, agent, now.SettingsJson)
 }
 
-// resize gives the stopped container the cores, memory and docker its
-// settings ask for. A start is the safe restart at which smaller resources
-// take effect (spec §12.5).
-func (s *Service) resize(ctx context.Context, ig Igloo) error {
-	size, err := readSizes(ig.SettingsJson)
-	if err != nil {
-		return err
-	}
-	have, err := s.pve.Config(ctx, ig.Node, int(ig.Vmid.Int32))
-	if err != nil {
-		return err
-	}
+// resize gives the stopped igloo, which has have on Proxmox, the cores, memory
+// and docker its settings ask for. A start is the safe restart at which
+// smaller resources take effect (spec §12.5).
+func (s *Service) resize(ctx context.Context, ig Igloo, size sizes, have map[string]string) error {
 	if err := s.setSize(ctx, ig.Node, int(ig.Vmid.Int32), size, have, sizeConfig(size, have)); err != nil {
-		return fmt.Errorf("the container's size was not changed: %w", err)
+		return fmt.Errorf("the igloo's size was not changed: %w", err)
 	}
-	// An edit may have grown the disk (spec §5.4); it never shrinks one.
-	if mb, ok := diskMB(have["rootfs"]); ok && mb < int64(size.DiskGB)*1024 {
+	if tooSmall(size, have) {
 		if err := s.task(ctx, func() (string, error) {
-			return s.pve.Resize(ctx, ig.Node, int(ig.Vmid.Int32), "rootfs", strconv.Itoa(size.DiskGB)+"G")
+			return s.pve.Resize(ctx, ig.Node, int(ig.Vmid.Int32), proxmox.SystemDisk(proxmox.IsVM(have)), strconv.Itoa(size.DiskGB)+"G")
 		}); err != nil {
 			return fmt.Errorf("the disk did not grow: %w", err)
 		}
@@ -263,8 +280,15 @@ func (s *Service) resize(ctx context.Context, ig Igloo) error {
 	return nil
 }
 
+// tooSmall says whether the disk has yet to grow to its size, as after an edit
+// (spec §5.4). A disk never shrinks.
+func tooSmall(size sizes, have map[string]string) bool {
+	mb, ok := diskMB(have[proxmox.SystemDisk(proxmox.IsVM(have))])
+	return ok && mb < int64(size.DiskGB)*1024
+}
+
 // diskMB reads the size from a Proxmox disk entry such as
-// "local-zfs:subvol-101-disk-0,size=10G" (pct.conf), in MB.
+// "local-zfs:subvol-101-disk-0,size=10G" (pct.conf, qm.conf), in MB.
 func diskMB(entry string) (int64, bool) {
 	for part := range strings.SplitSeq(entry, ",") {
 		v, ok := strings.CutPrefix(part, "size=")
@@ -301,7 +325,7 @@ func (s *Service) shutDown(ctx context.Context, ig Igloo) error {
 	if err := s.task(ctx, func() (string, error) {
 		return s.pve.Shutdown(ctx, ig.Node, int(ig.Vmid.Int32), ShutdownGrace)
 	}); err != nil {
-		return fmt.Errorf("the container did not stop: %w", err)
+		return fmt.Errorf("the igloo did not stop: %w", err)
 	}
 	s.releaseDrives(ctx, ig)
 	return nil

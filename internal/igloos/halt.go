@@ -84,7 +84,7 @@ func (s *Service) haltOnce(ctx context.Context, id, mode string, by audit.Event)
 			name: "hard_stop", from: []string{"running"}, to: "stopping", detail: "Stopping at once", done: "stopped",
 			work: func(ctx context.Context, ig Igloo, _ string) error {
 				if err := s.task(ctx, func() (string, error) { return s.pve.Stop(ctx, ig.Node, int(ig.Vmid.Int32)) }); err != nil {
-					return fmt.Errorf("the container did not stop: %w", err)
+					return fmt.Errorf("the igloo did not stop: %w", err)
 				}
 				return nil
 			},
@@ -127,7 +127,7 @@ func (s *Service) haltStray(ctx context.Context, ig Igloo, mode string, by audit
 		return false, fmt.Errorf("unknown stop mode %q", mode)
 	}
 	if err != nil {
-		return false, fmt.Errorf("the container did not stop: %w", err)
+		return false, fmt.Errorf("the igloo did not stop: %w", err)
 	}
 	return true, pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := event(ctx, store.New(tx), ig.ID, "action."+name, map[string]any{"by": by.Actor.UserID}); err != nil {

@@ -145,7 +145,7 @@ var policyFields = []Definition{
 	policy(Definition{Key: "workspace.apps", Label: "Workspace apps", Help: "The apps an igloo may run.",
 		Type: TypeList, Elem: TypeEnum, Allowed: []string{"vscode", "jupyterlab", "rstudio", "terminal", "desktop"}, Default: []string{}, Category: "igloos_resources", Subcategory: "Workspace apps", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
 	policy(Definition{Key: "workspace.kinds", Label: "Igloo kinds", Help: "What an igloo may be: a Linux container, a Linux virtual machine or a Windows virtual machine.",
-		Type: TypeList, Elem: TypeEnum, Allowed: []string{"lxc", "vm_linux", "vm_windows"}, Default: []string{}, Category: "igloos_resources", Subcategory: "Workspace apps", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
+		Type: TypeList, Elem: TypeEnum, Allowed: []string{"lxc", "vm_linux", "vm_windows"}, Default: []string{"lxc"}, Category: "igloos_resources", Subcategory: "Workspace apps", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
 	policy(Definition{Key: "workspace.windows_templates", Label: "Windows templates", Help: "The Windows templates igloos may be made from, by template ID.",
 		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "igloos_resources", Subcategory: "Workspace apps", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
 
@@ -240,7 +240,7 @@ var policyFields = []Definition{
 	// rules (§5.3); preferences suggest rather than grant (D-086).
 	policy(Definition{Key: "workspace.default_app", Label: "Default app", Help: "The app an igloo opens first, when it is one of the allowed apps. A suggestion: the person's own choice wins.",
 		Type: TypeEnum, Allowed: []string{"vscode", "jupyterlab", "rstudio", "terminal", "desktop"}, Default: "vscode", Category: "igloos_resources", Subcategory: "Workspace apps", Merge: MergePreference, Control: ControlAdvisory, Scopes: igloo}),
-	policy(Definition{Key: "workspace.vm_sizes", Label: "Virtual machine sizes", Help: "The largest virtual machine an igloo may be, apart from the container limits, since virtual machines need more memory.",
+	policy(Definition{Key: "workspace.vm_sizes", Label: "Virtual machine sizes", Help: "The largest virtual machine an igloo may be, apart from the container limits, since virtual machines need more memory. A part left out keeps the container's limit.",
 		Type: TypeObject, Fields: []Definition{
 			{Key: "cores", Label: "Cores per virtual machine", Type: TypeInt, Min: zero, Merge: MergeMax},
 			{Key: "memory_mb", Label: "Memory per virtual machine", Type: TypeInt, Min: zero, Unit: "MB", Merge: MergeMax},

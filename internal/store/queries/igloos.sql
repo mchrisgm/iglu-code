@@ -53,13 +53,15 @@ DELETE FROM igloo_orphans WHERE NOT (vmid = ANY(coalesce(@vmids::int[], '{}')));
 SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY vmid;
 
 -- name: InsertIgloo :one
--- A new igloo waits in the provision queue.
+-- A new igloo waits in the provision queue. It is a container or a virtual
+-- machine as its template is (spec §12.18).
 INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, project_id, restore_from,
-                    practice, practice_tutorial, scm_providers, kind, pr_ref_json)
+                    practice, practice_tutorial, scm_providers, kind, pr_ref_json, workspace_kind)
 VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'),
         sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id), sqlc.narg(project_id), sqlc.narg(restore_from),
         sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial), coalesce(sqlc.narg(scm_providers)::text[], '{}'),
-        CASE WHEN sqlc.narg(pr_ref_json)::jsonb IS NULL THEN 'normal' ELSE 'pr' END, coalesce(sqlc.narg(pr_ref_json)::jsonb, '{}'))
+        CASE WHEN sqlc.narg(pr_ref_json)::jsonb IS NULL THEN 'normal' ELSE 'pr' END, coalesce(sqlc.narg(pr_ref_json)::jsonb, '{}'),
+        coalesce((SELECT t.kind FROM templates t WHERE t.id = @template_id AND t.version = @template_version), 'lxc'))
 RETURNING id;
 
 -- name: AddIglooProvider :exec
@@ -92,7 +94,7 @@ SELECT i.id, i.short_id, i.owner_id, i.name, i.settings_json, i.vmid, i.node, i.
        -- The owner's sign-in name: the Microsoft UPN, else the GitHub login.
        coalesce((SELECT login FROM identities d WHERE d.user_id = i.owner_id
                  ORDER BY d.provider <> 'microsoft', d.linked_at LIMIT 1), '')::text AS upn,
-       i.template_id, i.template_version, i.practice,
+       i.template_id, i.template_version, i.practice, i.workspace_kind,
        t.vmid AS template_vmid, t.status AS template_status
 FROM igloos i
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
@@ -114,29 +116,46 @@ UPDATE igloos SET status_detail = @detail, status_at = now() WHERE id = @id AND 
 UPDATE igloos SET status = @status, status_detail = @detail, status_at = now(),
     saved_at = CASE WHEN @status = 'saved' THEN coalesce(saved_at, now()) WHEN @status IN ('running', 'stopped') THEN NULL ELSE saved_at END,
     archived_at = CASE WHEN @status = 'running' THEN NULL ELSE archived_at END,
+    programs_point = CASE WHEN @status IN ('running', 'stopped') THEN NULL ELSE programs_point END,
     last_active_at = CASE WHEN @status = 'running' AND status <> 'saving' THEN greatest(last_active_at, now()) ELSE last_active_at END
 WHERE id = @id AND status = @expected_status;
 
+-- name: SetProgramsPoint :exec
+-- The save point an igloo that is being saved resumes from with its programs
+-- running (spec §12.18). Running or stopping again ends it.
+UPDATE igloos SET programs_point = @name::text WHERE id = @id;
+
 -- name: UpsertTemplate :exec
-INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at, apps)
+INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at, apps, kind)
 VALUES (@id, @version, @name, @description, @flavour, @status, @vmid, coalesce(sqlc.narg(built_at)::timestamptz, now()),
-    coalesce(sqlc.narg(apps)::text[], '{vscode}'))
+    coalesce(sqlc.narg(apps)::text[], '{vscode}'), coalesce(sqlc.narg(kind)::text, 'lxc'))
 ON CONFLICT (id, version) DO NOTHING;
 
 -- name: EnrolCandidate :one
 -- The igloo that may enrol from an address and MAC: starting, and not yet
--- enrolled. Locked, so one enrolment wins.
-SELECT i.id, i.status_at, i.template_id, i.template_version,
+-- enrolled, or coming up on a disk that went back to a save point. Locked, so
+-- one enrolment wins.
+SELECT i.id, i.status_at, i.template_id, i.template_version, (i.agent_token_hash IS NOT NULL)::boolean AS enrolled,
        t.build_id AS template_build_id, t.enrol_key_hash AS template_key_hash
 FROM igloos i
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
-WHERE i.ip = @ip AND i.mac = @mac AND i.status = 'starting' AND i.agent_token_hash IS NULL
+WHERE i.ip = @ip AND i.mac = @mac
+  AND (i.status = 'starting' AND i.agent_token_hash IS NULL OR i.status IN ('starting', 'restoring') AND i.agent_rolled_back)
 FOR UPDATE OF i;
 
 -- name: EnrolIgloo :execrows
 UPDATE igloos SET agent_token_hash = @token_hash, agent_cert_fingerprint = @cert_fingerprint,
     agent_control_sealed = @control_sealed, status = 'configuring', status_detail = 'Waiting for the agent', status_at = now()
 WHERE id = @id AND status = 'starting' AND agent_token_hash IS NULL;
+
+-- name: ReenrolIgloo :execrows
+-- New credentials for an igloo whose disk went back to a save point. Its start
+-- goes on; rotating them there proves that the agent has them.
+UPDATE igloos SET agent_token_hash = @token_hash, agent_cert_fingerprint = @cert_fingerprint, agent_control_sealed = @control_sealed
+WHERE id = @id AND status IN ('starting', 'restoring') AND agent_rolled_back;
+
+-- name: AgentRolledBack :exec
+UPDATE igloos SET agent_rolled_back = true WHERE id = @id;
 
 -- name: ClaimEnrolledIgloo :one
 -- Takes the igloo that enrolled longest ago for its first configure (spec
@@ -178,12 +197,14 @@ FROM restore_drill_samples d LEFT JOIN igloos i ON i.id = d.igloo_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE d.result = '' AND d.booted_at IS NOT NULL AND d.control_sealed IS NULL AND d.ip IS NOT NULL AND d.mac IS NOT NULL;
 
--- name: RegisterTemplate :exec
--- Registers a built template version with its enrolment key (spec §12.7).
+-- name: RegisterTemplate :execrows
+-- Registers a built template version with its enrolment key (spec §12.7). Every
+-- version of a template is of one kind, as igloos move between versions.
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version,
-    package_manifest_json, sbom_ref, sbom_json, apps, node_labels)
-VALUES (@id, @version, @name, @description, @flavour, @vmid, @build_id, @enrol_key_hash, @agent_version,
-    @package_manifest_json, @sbom_ref, @sbom_json, @apps::text[], @node_labels::text[]);
+    package_manifest_json, sbom_ref, sbom_json, apps, node_labels, kind)
+SELECT @id, @version, @name, @description, @flavour, @vmid::int, @build_id, @enrol_key_hash::bytea, @agent_version,
+    @package_manifest_json::jsonb, @sbom_ref, sqlc.narg(sbom_json)::jsonb, @apps::text[], @node_labels::text[], @kind::text
+WHERE NOT EXISTS (SELECT 1 FROM templates t WHERE t.id = @id AND t.kind <> @kind::text);
 
 -- name: SetTemplateEnrolKey :exec
 -- Gives the mock template a build id and enrolment key (spec §30).
@@ -196,7 +217,7 @@ SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent
        i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
        i.name, i.template_id, i.template_version, i.apps_json,
        (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at,
-       (i.network_cut_at IS NOT NULL)::boolean AS network_cut, i.practice, i.billing_group_id
+       (i.network_cut_at IS NOT NULL)::boolean AS network_cut, i.practice, i.billing_group_id, i.workspace_kind
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
@@ -342,7 +363,7 @@ UPDATE igloos SET kind = 'normal' WHERE id = @id AND kind = 'pr' AND status <> '
 -- name: LatestTemplates :many
 -- The version new igloos get of each template (spec §12.7): the newest one
 -- that is not blocked, or the newest when every version is blocked.
-SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps, kind
 FROM templates ORDER BY id, status = 'blocked', built_at DESC, version DESC;
 
 -- name: PresetsOf :many
@@ -404,7 +425,7 @@ LIMIT @lim;
 -- Every template version, newest build first within a template, with the
 -- igloos built from it (spec §12.7).
 SELECT t.id, t.version, t.name, t.description, t.flavour, t.status, t.vmid, t.built_at, t.agent_version, t.blocked_at,
-       t.scanned_at, t.vuln_summary_json,
+       t.scanned_at, t.vuln_summary_json, t.kind,
        (SELECT count(*) FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version) AS igloos
 FROM templates t ORDER BY t.id, t.built_at DESC, t.version DESC;
 
@@ -481,7 +502,7 @@ FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.status = 'quarantined' ORDER BY i.status_at DESC;
 
 -- name: RotateAgentTokens :execrows
-UPDATE igloos SET agent_token_hash = @token_hash, agent_control_sealed = @control_sealed
+UPDATE igloos SET agent_token_hash = @token_hash, agent_control_sealed = @control_sealed, agent_rolled_back = false
 WHERE id = @id AND agent_control_sealed = @was;
 
 -- name: RevokeAgentToken :exec

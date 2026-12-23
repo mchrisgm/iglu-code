@@ -2869,6 +2869,7 @@ Igloos.
 | `archive_is_backup` | `boolean` | no | `false` |
 | `vmid_at` | `timestamp with time zone` | no | `now()` |
 | `agent_protocol` | `integer` | no | `0` |
+| `programs_point` | `text` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`
@@ -4291,6 +4292,7 @@ The images igloos are made from.
 | `node_labels` | `text[]` | no | `'{}'::text[]` |
 | `sbom_json` | `jsonb` | yes |  |
 | `apps` | `text[]` | no | `'{vscode}'::text[]` |
+| `kind` | `text` | no | `'lxc'::text` |
 
 - `PRIMARY KEY (id, version)`
 

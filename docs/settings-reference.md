@@ -1155,7 +1155,7 @@ Igloo kinds. What an igloo may be: a Linux container, a Linux virtual machine or
 | | |
 |---|---|
 | Type | list of enum (lxc, vm_linux, vm_windows) |
-| Default | `[]` |
+| Default | `["lxc"]` |
 | Subcategory | Workspace apps |
 | Scopes | global, policy, user_override, igloo |
 | Policy merge | union |
@@ -1337,7 +1337,7 @@ Default app. The app an igloo opens first, when it is one of the allowed apps. A
 
 ### `workspace.vm_sizes`
 
-Virtual machine sizes. The largest virtual machine an igloo may be, apart from the container limits, since virtual machines need more memory.
+Virtual machine sizes. The largest virtual machine an igloo may be, apart from the container limits, since virtual machines need more memory. A part left out keeps the container's limit.
 
 | | |
 |---|---|

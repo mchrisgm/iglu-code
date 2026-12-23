@@ -402,6 +402,9 @@ func (s *Server) ListSavePoints(ctx context.Context, request ListSavePointsReque
 	out := ListSavePoints200JSONResponse{SavePoints: make([]SavePoint, len(points))}
 	for i, p := range points {
 		out.SavePoints[i] = SavePoint{Name: p.Name, Note: p.Note, Kind: SavePointKind(p.Kind)}
+		if p.Programs {
+			out.SavePoints[i].Programs = new(true)
+		}
 		if !p.Taken.IsZero() {
 			out.SavePoints[i].TakenAt = &p.Taken
 		}
@@ -817,7 +820,7 @@ func igloo(ig igloos.Igloo) Igloo {
 		Repos: repos, Settings: settings, PolicyVersions: policies,
 		Id: ig.ID.Bytes, OwnerId: ig.OwnerID.Bytes, Name: ig.Name, Description: ig.Description,
 		Status: IglooStatus(ig.Status), StatusDetail: ig.StatusDetail, Error: ig.Error,
-		TemplateId: ig.TemplateID, TemplateVersion: ig.TemplateVersion,
+		TemplateId: ig.TemplateID, TemplateVersion: ig.TemplateVersion, WorkspaceKind: WorkspaceKind(ig.WorkspaceKind),
 		CreatedAt: ig.CreatedAt.Time, StatusAt: ig.StatusAt.Time, Apps: iglooApps(ig),
 	}
 	if ig.ProjectID.Valid {
@@ -828,6 +831,9 @@ func igloo(ig igloos.Igloo) Igloo {
 	}
 	if ig.WaitAction.Valid && ig.Status != "deleting" { // a cancelled create is gone
 		out.Waiting = &IglooWait{Action: IglooWaitAction(ig.WaitAction.String), Reason: ig.WaitReason, Since: ig.WaitSince.Time, Until: ig.WaitUntil.Time}
+	}
+	if ig.ProgramsPoint.Valid && ig.Status == "saved" {
+		out.ProgramsSaved = new(true)
 	}
 	if ig.FinishAfterJobs != nil {
 		out.FinishAfterJobs = new(true)

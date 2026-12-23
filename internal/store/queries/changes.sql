@@ -108,7 +108,7 @@ SELECT id, name FROM groups ORDER BY name, id;
 
 -- name: ImpactIgloos :many
 -- Igloos that still hold settings, with their owners.
-SELECT i.id, i.name, i.owner_id, i.status, i.settings_json, u.display_name AS owner_name
+SELECT i.id, i.name, i.owner_id, i.status, i.settings_json, i.workspace_kind, u.display_name AS owner_name
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.status NOT IN ('archived', 'deleting')
 ORDER BY i.name, i.id;

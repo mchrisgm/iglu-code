@@ -1,6 +1,7 @@
 package proxmox
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -22,6 +23,9 @@ type Fake struct {
 	// Delay is how long each task takes; mock mode sets a short one so the
 	// dashboard shows the steps.
 	Delay time.Duration
+	// Address, if set, is the one every VM reports instead of the one it was
+	// given.
+	Address string
 
 	mu         sync.Mutex
 	node       string
@@ -414,11 +418,21 @@ func (f *Fake) Resize(_ context.Context, node string, vmid int, disk, size strin
 	if err != nil {
 		return "", err
 	}
-	if _, ok := c.Disks[disk]; !ok {
+	have, ok := c.Disks[disk]
+	if !ok {
 		return "", &Error{Kind: Invalid, Op: "PUT resize", Status: http.StatusBadRequest, Message: "disk '" + disk + "' does not exist"}
+	}
+	if gb(size) < gb(have) {
+		return "", &Error{Kind: Failed, Op: "PUT resize", Status: http.StatusInternalServerError, Message: "shrinking disks is not supported"}
 	}
 	c.Disks[disk] = size
 	return f.startTask("resize", vmid, ""), nil
+}
+
+// gb reads a size such as "20G".
+func gb(size string) int {
+	n, _ := strconv.Atoi(strings.TrimSuffix(size, "G"))
+	return n
 }
 
 // Start implements API.
@@ -597,7 +611,7 @@ func (f *Fake) Addresses(_ context.Context, node string, vmid int) ([]string, er
 		return nil, &Error{Kind: Failed, Op: "GET agent", Status: http.StatusInternalServerError, Message: fmt.Sprintf("VM %d is not running", vmid)}
 	}
 	ip, _, _ := strings.Cut(strings.TrimPrefix(c.Config.Get("ipconfig0"), "ip="), "/")
-	return []string{"127.0.0.1", ip}, nil
+	return []string{"127.0.0.1", cmp.Or(f.Address, ip)}, nil
 }
 
 // AllowAddress implements API.
