@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"maps"
 	"net"
@@ -426,6 +427,23 @@ func TestNetworkDrivesOnWindowsGetLetters(t *testing.T) {
 	}
 	eventually(t, "the drive did not come back with its letter", func() bool { return m.mapped()["Z:"].Share == `\\files.firm.example\research\q3` })
 	eventually(t, "the refusal is not in the status", func() bool { return w.state().Drives["legal"] == "Your access to this source has ended." })
+	// Letters run out: those of drives that are gone are given again, and what is
+	// too much gets none, while the rest goes on.
+	many := []agentapi.DataSource{legal}
+	for i := range 20 {
+		many = append(many, drive(fmt.Sprintf("s%02d", i), "s", ""))
+	}
+	if code, body := post("/apply-data", agentapi.Data{Sources: many}); code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	eventually(t, "20 drives are not connected", func() bool { return len(m.mapped()) == 20 && w.state().Drives["s19"] != "" })
+	if got := w.state().Drives; got["s18"] != "" || !strings.Contains(got["s19"], "no drive letter left") || m.mapped()["Z:"].Share == `\\files.firm.example\research\q3` {
+		t.Errorf("problems %v", got)
+	}
+	if code, body := post("/apply-data", agentapi.Data{Sources: []agentapi.DataSource{legal, research}}); code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	eventually(t, "the first drives did not come back", func() bool { return len(m.mapped()) == 3 && w.state().Drives["s19"] == "" })
 	if raw := readFile(t, w.lettersFile()); strings.Contains(raw, "drive-pass") {
 		t.Error("the password is on the disk")
 	}

@@ -546,11 +546,13 @@ func driveLines(readme string, sources []agentapi.DataSource, letters map[string
 	for _, s := range sources {
 		var at []string
 		for _, share := range shares(s) {
-			at = append(at, letters[share.key])
+			if letter := letters[share.key]; letter != "" {
+				at = append(at, "`"+letter+"`")
+			}
 		}
-		if len(at) > 0 {
+		if len(shares(s)) > 0 {
 			readme = strings.Replace(readme, fmt.Sprintf("- Drive: `/mnt/drives/%s`, also `~/drives/%s`, after the igloo's next restart\n", s.Slug, s.Slug),
-				"- Drive: `"+strings.Join(at, "`, `")+"`\n", 1)
+				"- Drive: "+cmp.Or(strings.Join(at, ", "), "none, as no letter is left")+"\n", 1)
 		}
 	}
 	return readme
@@ -756,6 +758,10 @@ func (w *Windows) signIns(ctx context.Context, sources []agentapi.DataSource, le
 			user = d + `\` + user
 		}
 		for _, share := range list {
+			if letters[share.key] == "" {
+				problems[s.Slug] = "There is no drive letter left. Detach another network drive."
+				continue
+			}
 			drives[s.Slug] = append(drives[s.Slug], Drive{Letter: letters[share.key], Share: share.path, User: user, Password: got.Password, Encrypt: s.Settings["seal"] == "true"})
 		}
 	}
@@ -790,6 +796,7 @@ func (w *Windows) lettersFile() string { return filepath.Join(w.State, "drives.j
 
 // letters gives each attached drive its letter: the one it had, else the last
 // free one from Z back to G, which leaves the first for the machine's own disks.
+// When all are in use the rest get none.
 func (w *Windows) letters(sources []agentapi.DataSource) (map[string]string, error) {
 	all := map[string]string{}
 	raw, err := os.ReadFile(w.lettersFile())
@@ -799,26 +806,38 @@ func (w *Windows) letters(sources []agentapi.DataSource) (map[string]string, err
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	taken := map[string]bool{}
-	for _, l := range all {
-		taken[l] = true
-	}
-	now, isNew := map[string]string{}, false
+	now := map[string]string{}
+	var without []string
 	for _, s := range sources {
 		for _, at := range shares(s) {
-			for l := 'Z'; all[at.key] == "" && l >= 'G'; l-- {
-				if letter := string(l) + ":"; !taken[letter] {
-					all[at.key], taken[letter], isNew = letter, true, true
-				}
+			if now[at.key] = all[at.key]; now[at.key] == "" {
+				without = append(without, at.key)
 			}
-			if all[at.key] == "" {
-				return nil, errors.New("there is no drive letter left; detach a network drive")
-			}
-			now[at.key] = all[at.key]
 		}
 	}
-	if !isNew {
+	if len(without) == 0 {
 		return now, nil
+	}
+	of := map[string]string{} // whose each letter is
+	for key, l := range all {
+		of[l] = key
+	}
+	free := func() string {
+		for _, gone := range []bool{false, true} { // else one of a drive that is not attached any more
+			for l := 'Z'; l >= 'G'; l-- {
+				letter := string(l) + ":"
+				if key, used := of[letter]; !used || gone && now[key] == "" {
+					delete(all, key)
+					return letter
+				}
+			}
+		}
+		return ""
+	}
+	for _, key := range without {
+		if letter := free(); letter != "" {
+			now[key], all[key], of[letter] = letter, letter, key
+		}
 	}
 	if raw, err = json.Marshal(all); err != nil {
 		return nil, err
