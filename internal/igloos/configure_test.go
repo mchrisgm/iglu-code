@@ -125,6 +125,18 @@ func (d *dialled) WorkFiles(ctx context.Context, path string) (agentapi.Listing,
 	return agentapi.Fake{}.WorkFiles(ctx, path)
 }
 
+func (d *dialled) SharedFiles(ctx context.Context, path string) (agentapi.Listing, error) {
+	return agentapi.Fake{}.SharedFiles(ctx, path)
+}
+
+func (d *dialled) SharedFile(ctx context.Context, path string) (agentapi.FileContent, error) {
+	return agentapi.Fake{}.SharedFile(ctx, path)
+}
+
+func (d *dialled) SharedLog(ctx context.Context, dir string) (agentapi.Log, error) {
+	return agentapi.Fake{}.SharedLog(ctx, dir)
+}
+
 func (d *dialled) StageFiles(ctx context.Context, req agentapi.StageRequest) (io.ReadCloser, error) {
 	return agentapi.Fake{}.StageFiles(ctx, req)
 }

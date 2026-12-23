@@ -33,8 +33,7 @@ func (g Git) status(ctx context.Context) []agentapi.RepoStatus {
 	}
 	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
 	defer cancel()
-	env := []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=" + filepath.Dir(g.WorkDir),
-		"GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0"}
+	env := gitEnv(g.WorkDir)
 	for _, e := range entries {
 		dir := filepath.Join(g.WorkDir, e.Name())
 		if !e.IsDir() || len(repos) == maxRepos {
@@ -58,6 +57,12 @@ func (g Git) status(ctx context.Context) []agentapi.RepoStatus {
 		repos = append(repos, r)
 	}
 	return repos
+}
+
+// gitEnv is what git gets to read a repository of the work folder with.
+func gitEnv(work string) []string {
+	return []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=" + filepath.Dir(work),
+		"GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0"}
 }
 
 // maxFiles is how many changed files a repository's status names; Changed

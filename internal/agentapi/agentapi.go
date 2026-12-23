@@ -441,6 +441,11 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 }
 
 func (c *Client) call(ctx context.Context, hc *http.Client, method, path string, in, out any) error {
+	return c.callUpTo(ctx, hc, 1<<20, method, path, in, out)
+}
+
+// callUpTo is call for an answer of at most most bytes.
+func (c *Client) callUpTo(ctx context.Context, hc *http.Client, most int64, method, path string, in, out any) error {
 	var body io.Reader
 	contentType := ""
 	if in != nil {
@@ -458,7 +463,7 @@ func (c *Client) call(ctx context.Context, hc *http.Client, method, path string,
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out)
+	return json.NewDecoder(io.LimitReader(resp.Body, most)).Decode(out)
 }
 
 // LogUnit is a unit whose journal GET /logs/stream reads (spec §19.5): the

@@ -70,7 +70,7 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = root.Close() }()
-	out, err := agentapi.ViewFile(root, rel)
+	out, err := agentapi.ViewFile(root, rel, agentapi.MaxFileBytes)
 	out.Path = named(r, out.Path)
 	answerView(w, out, err)
 }
