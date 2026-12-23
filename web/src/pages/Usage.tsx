@@ -213,7 +213,8 @@ export function Report({ scope, month }: { scope: 'groups' | 'all'; month: strin
   const period = params.get('period') ?? month
   const query: UsageQuery = { scope, ...spanOf(period, month), ...Object.fromEntries(filters.map((f) => [f, params.get(f) ?? undefined])) }
   const set = (change: Record<string, string | undefined>) => {
-    const next = new URLSearchParams(params)
+    // The address, not `params`: that one still holds a filter changed just before, until the page is drawn again.
+    const next = new URLSearchParams(window.location.search)
     for (const [k, v] of Object.entries(change)) v === undefined ? next.delete(k) : next.set(k, v)
     setParams(next, { state: { names } })
   }

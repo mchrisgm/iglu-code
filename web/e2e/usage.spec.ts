@@ -40,6 +40,18 @@ test('a team’s owner sees the team’s usage, and nobody else’s', async ({ p
   await expect(rows).toContainText('Bob')
   await expect(rows).not.toContainText('Alice')
   await checked(page, 'team-usage', testInfo.project.name)
+
+  // Two filters changed at the same moment both count.
+  await page.getByLabel('Period').evaluate((period: HTMLSelectElement) => {
+    const by = [...document.querySelectorAll('select')].find((s) => s.labels[0]?.textContent?.includes('Add up by'))!
+    const value = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!
+    for (const [select, i] of [[period, 0], [by, 0]] as const) {
+      value.call(select, select.options[i].value)
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+  })
+  await expect(page.getByLabel('Period')).not.toHaveValue('last-3')
+  await expect(page.getByLabel('Add up by')).not.toHaveValue('user')
 })
 
 test('finance drills down, takes the files and prints the statement', async ({ page }, testInfo) => {
