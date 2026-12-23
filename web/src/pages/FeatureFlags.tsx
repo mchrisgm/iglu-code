@@ -12,22 +12,23 @@ const channels = ['stable', 'preview'] as const
 export function FeatureFlags() {
   const loaded = useLoad(() => getJSON<FeatureFlag[]>('/api/admin/feature-flags'))
   const [changed, setChanged] = useState<Record<string, FeatureFlag>>({})
-  const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const set = (f: FeatureFlag, channel: (typeof channels)[number], on: boolean) => {
-    setBusy(f.field)
+    const show = (flag: FeatureFlag) => setChanged((all) => ({ ...all, [f.field]: flag }))
     setError('')
     setNotice('')
-    sendJSON<FeatureFlag>('PUT', `/api/admin/feature-flags/${encodeURIComponent(f.field)}`, { stable: f.stable, preview: f.preview, [channel]: on })
-      .then(
-        (saved) => {
-          setChanged((all) => ({ ...all, [saved.field]: saved }))
-          setNotice(`${saved.label} is ${on ? 'on' : 'off'} for the ${channel} channel.`)
-        },
-        (e: unknown) => setError((e instanceof ApiError && e.detail) || 'Unable to save. Check your connection and try again.'),
-      )
-      .finally(() => setBusy(''))
+    show({ ...f, [channel]: on })
+    sendJSON<FeatureFlag>('PUT', `/api/admin/feature-flags/${encodeURIComponent(f.field)}`, { stable: f.stable, preview: f.preview, [channel]: on }).then(
+      (saved) => {
+        show(saved)
+        setNotice(`${saved.label} is ${on ? 'on' : 'off'} for the ${channel} channel.`)
+      },
+      (e: unknown) => {
+        show(f)
+        setError((e instanceof ApiError && e.detail) || 'Unable to save. Check your connection and try again.')
+      },
+    )
   }
 
   return (
@@ -78,7 +79,6 @@ export function FeatureFlags() {
                       label={channel === 'stable' ? 'Stable' : 'Preview'}
                       aria-label={`${channel === 'stable' ? 'Stable' : 'Preview'}: ${f.label}`}
                       checked={f[channel]}
-                      disabled={busy !== ''}
                       onChange={(e) => set(f, channel, e.target.checked)}
                     />
                   ))}

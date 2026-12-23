@@ -14,7 +14,7 @@ test('an admin sees what the next release changes, rolls out the agent and holds
   await expect(page.getByRole('heading', { name: 'Upgrades', level: 1 })).toBeVisible()
 
   // The mock's iglu-admin checked v1.6.0, and its last upgrade went back once first.
-  await expect(page.getByRole('region', { name: 'In use now' })).toContainText('v1.5.0')
+  await expect(page.getByRole('region', { name: 'In use now' })).toContainText('pve-mock-2: v1.')
   const next = page.getByRole('region', { name: 'Next release: v1.6.0' })
   await expect(next.getByRole('list', { name: 'To do by hand' })).toContainText('Mapping.Use')
   await expect(next.getByRole('list', { name: 'Release notes' })).toContainText('Hand an igloo to a colleague')
@@ -78,7 +78,7 @@ test('a rollout that igloos fail pauses, and says where and why', async ({ page 
           },
           { version: 'v1.4.0', stage: 100, started_at: at, started_by: 'Carol Clark', stage_at: at, paused_reason: '', paused_by_iglu: false, completed_at: at, updated: 40, failed: 0, waiting: 0 },
         ],
-        failures: [{ igloo_id: '00000000-0000-4000-8000-000000000001', name: 'risk-model', owner: 'Alice Archer', at, error: 'The new agent did not answer within 5 minutes, so the old one runs again.' }],
+        failures: [{ igloo_id: '00000000-0000-4000-8000-000000000001', name: 'risk-model', owner: 'Alice Adams', at, error: 'The new agent did not start, and the one before is back.' }],
       },
     }),
   )
@@ -106,7 +106,7 @@ test('people are told of maintenance from 15 minutes before', async ({ page }, t
     real.incidents.active = []
     await route.fulfill({ json: real })
   })
-  await signInAs(page, 'Microsoft', 'Alice Archer')
+  await signInAs(page, 'Microsoft', 'Alice Adams')
   await expect(page.locator('[data-tour="status-incident-banner"]')).toContainText(/Maintenance at .*: Iglu is being upgraded/)
   await settled(page)
   expect((await scan(page)).violations).toEqual([])

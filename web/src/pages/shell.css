@@ -337,6 +337,11 @@
   gap: var(--space-2);
 }
 
+/* Two checkboxes side by side: each label stays nearer to its own box. */
+.page__actions > .check + .check {
+  margin-inline-start: var(--space-2);
+}
+
 /* A set of checkboxes on one surface. */
 .checks {
   display: grid;
