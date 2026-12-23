@@ -11047,6 +11047,9 @@ flags of an unprivileged container; and a container takes new flags only when it
   steps are never used, because D-814 trusts a repository's own branches only. GitHub serves a fork's
   commits through the main repository. Azure DevOps does not, so there Iglu clones the fork, if the
   person may.
+- **Fetching and updating run no git hooks.** A repository can point git at hooks in its own files, and an
+  update would then run the pull request's new one, with the reviewer's token at hand, before they
+  looked at it.
 - **`defaults.pr_size` only makes the igloo smaller.** Each part is the lower of the person's usual size
   and the policy's value, 2 cores and 4 GB when nobody set it. The person can change it in the dialog
   within their policy.
