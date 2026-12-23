@@ -1100,6 +1100,11 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Someone whose GPU access is withdrawn a second time gets the warning and the half hour again, instead of being stopped at once.
 - An igloo that went back to an older disk gets the current agent again from the running rollout.
 - The first page loads less: large dialogs come when they are first opened.
+- The tab of an igloo that stopped keeps saying so, with **Start it?**. After a few minutes it had said "Nothing to open here".
+- A tutorial's quiz counts an answer that was slow to save, or could not be saved the first time.
+- A dialog that is opened again right after it closed stays open.
+- Hosted sites and the editors of guests no longer fail to start because an outgoing connection of the igloo holds their port. This
+  comes with the next build of your templates.
 - A notebook that changes on the disk while it is open no longer runs scripts in results that JupyterLab doesn't trust.
 - JupyterLab works for igloo owners behind Iglu's proxy: notebooks run and are saved. Its own cross-site check refused everything
   that changes something, because Iglu keeps its cookies back.

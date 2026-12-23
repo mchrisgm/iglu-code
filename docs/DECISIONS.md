@@ -12416,3 +12416,13 @@ Each has a test.
 
 The first script had grown from 179 kB at the P1 close to 226 kB (gzip). New igloo, Duplicate, Save as team template and three pages have
 scripts of their own now, and it is 185 kB. The dialog appears a moment after the first click on it.
+
+## D-947: What the first test run on `main` after row 22 showed (§12.15, §12.19, §24.1, §29.3)
+
+- **An app session whose igloo stopped keeps its row until it expires** (`ended_at`). It is audited as before and never opens the igloo again,
+  but the workspace host still knows whose tab it is, so it can say that the igloo stopped. The row was deleted before, and the tab then said
+  "Nothing to open here" as soon as the cookie was checked again. Without the row the host must not say more, as it would tell strangers which igloos exist.
+- **Templates keep ports 40000 to 41999 from outgoing connections** (`net.ipv4.ip_local_reserved_ports`). They lie in the range that Linux
+  takes such ports from. Igloos of older templates try again, as they did.
+- **A tutorial sends its saves one after the other**, each with every answer so far, because the server keeps the last one.
+- **The Go tests may take 30 minutes and a CI job 40** (20 and 25 before). On a slow CI machine `internal/api` needed 19 minutes and 56 seconds.
