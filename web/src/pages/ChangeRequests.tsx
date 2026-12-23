@@ -255,6 +255,12 @@ function ChangeRequestView({ cr, done, onChanged }: { cr: ChangeRequest; done?: 
         <dd>{at(cr.created_at)}</dd>
         <dt>Reason</dt>
         <dd>{cr.reason || 'No reason given.'}</dd>
+        {cr.ticket_ref && (
+          <>
+            <dt>ServiceNow change</dt>
+            <dd>{cr.ticket_ref}</dd>
+          </>
+        )}
         {cr.status === 'pending' && (
           <>
             <dt>Expires</dt>

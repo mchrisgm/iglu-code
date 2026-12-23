@@ -307,3 +307,56 @@ func TestARequestShowsItsTicketAndTheQueueWhatWaits(t *testing.T) {
 		t.Errorf("retry of none = %d %s", rec.Code, rec.Body)
 	}
 }
+
+// Emergency changes need the number of an open ServiceNow change once the
+// setting says so (spec §13.5), apart from those that repair ticketing itself.
+func TestEmergencyChangesNeedAChangeNumber(t *testing.T) {
+	s, fake, pool := ticketServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	if rec := send(s, http.MethodPost, ticketPath, snow, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("connect = %d %s", rec.Code, rec.Body)
+	}
+	lucy := signIn(t, s, "microsoft", "lucy")
+	draft := `{"name":"Hotfix","kind":"grant","fields":{}}`
+	policies := "/api/admin/policies"
+	run(t, pool, `INSERT INTO settings (key, value_json) VALUES ('change_requests.require_ticket_ref', 'true')`)
+	if err := s.settings.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := propose(s, http.MethodPost, policies, draft, "", carol)
+	if e := decode[Error](t, rec); rec.Code != http.StatusUnprocessableEntity || e.Error != "reason_required" || (*e.Details)["change_number"] != true {
+		t.Errorf("the prompt does not learn that a number is needed: %d %s", rec.Code, rec.Body)
+	}
+	for name, number := range map[string]string{"none": "", "words": "the outage", "a query": "CHG0030001^ORactive=true", "one ServiceNow does not have": "CHG0099999", "a closed change": "CHG0030002"} {
+		rec := emergency(s, http.MethodPost, policies, draft, "Outage", carol, number)
+		if e := decode[Error](t, rec); rec.Code != http.StatusUnprocessableEntity || e.Error != "change_number" {
+			t.Errorf("%s = %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	fake.Down = true
+	rec = emergency(s, http.MethodPost, policies, draft, "Outage", carol, "CHG0030001")
+	if e := decode[Error](t, rec); rec.Code != http.StatusUnprocessableEntity || e.Error != "change_number" || !strings.Contains(e.Message, "second approver") {
+		t.Errorf("with ServiceNow down = %d %s", rec.Code, rec.Body)
+	}
+	repair := `{"name":"ServiceNow, new address","base_url":"https://firm2.service-now.example","auth":"oauth","username":"iglu","secret_ref":"ticketing-secret","enabled":true,"version":1}`
+	if rec := emergency(s, http.MethodPatch, ticketPath+"/servicenow", repair, "It moved", carol); rec.Code != http.StatusOK {
+		t.Errorf("repairing the connection meanwhile = %d %s", rec.Code, rec.Body)
+	}
+	fake.Down = false
+
+	// Without an emergency no number is needed.
+	if rec := propose(s, http.MethodPost, policies, draft, "Bigger igloos", carol); rec.Code != http.StatusAccepted {
+		t.Errorf("a change for a second approver = %d %s", rec.Code, rec.Body)
+	}
+	if rec := emergency(s, http.MethodPost, policies, draft, "Outage", carol, " chg0030001 "); rec.Code != http.StatusCreated {
+		t.Fatalf("with an open change = %d %s", rec.Code, rec.Body)
+	}
+	queue := decode[ListChangeRequests200JSONResponse](t, call(s, http.MethodGet, "/api/admin/change-requests?queue=review", lucy)).ChangeRequests
+	if len(queue) != 3 || deref(queue[0].TicketRef) != "CHG0030001" || queue[1].TicketRef != nil {
+		t.Errorf("review queue = %+v", queue)
+	}
+	if d := auditDetails(t, pool, "change_request.emergency"); d["change_number"] != "CHG0030001" {
+		t.Errorf("the audit log has %v", d)
+	}
+}

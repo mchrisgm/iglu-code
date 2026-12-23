@@ -1748,6 +1748,7 @@ Change approval.
 | `reviewed_by` | `uuid` | yes |  |
 | `reviewed_at` | `timestamp with time zone` | yes |  |
 | `review_comment` | `text` | no | `''::text` |
+| `ticket_ref` | `text` | no | `''::text` |
 | `git_commit` | `text` | no | `''::text` |
 
 - `PRIMARY KEY (id)`

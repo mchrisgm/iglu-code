@@ -591,6 +591,22 @@ Group membership changes need a second approver. When on, adding people to a gro
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `change_requests.require_ticket_ref`
+
+Emergency changes need a ServiceNow change number. When on, an emergency change applies only with the number of an open change in ServiceNow, which Iglu looks up there. It needs a ServiceNow connection under Integrations. While ServiceNow cannot be asked, a change waits for a second approver instead. Changes to the ticketing connections themselves need no number.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Change approval |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `admins.review_remove_immediately`
 
 Access review removals take effect at once. When on, an access a reviewer removes is taken away as soon as they decide. When off, removals wait until the review closes on its due date, so a reviewer can still change their mind.

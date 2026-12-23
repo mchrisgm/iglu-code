@@ -366,6 +366,7 @@ type ChangeRequest struct {
 	ReviewedBy      pgtype.UUID
 	ReviewedAt      pgtype.Timestamptz
 	ReviewComment   string
+	TicketRef       string
 	GitCommit       string
 }
 

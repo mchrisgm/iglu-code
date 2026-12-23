@@ -450,6 +450,17 @@ func membershipNeedsApproval(_ context.Context, s *Server, _ string, _ []byte) (
 	return on, err
 }
 
+// needsChangeNumber says whether an emergency change of a kind needs the
+// number of a ServiceNow change (spec §13.5).
+func (s *Server) needsChangeNumber(kind string) (bool, error) {
+	if s.tickets == nil || ticketing.Exempt(kind) {
+		return false, nil
+	}
+	var on bool
+	err := s.settings.Decode("change_requests.require_ticket_ref", &on)
+	return on, err
+}
+
 // replay marks a request the server sends through its own routes: a change
 // being tried or applied, and the views of it.
 type replay struct {
@@ -643,16 +654,31 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			mode = changes.Emergency
 		}
 	}
+	numbered, err := s.needsChangeNumber(g.kind)
+	if err != nil {
+		return fail("reading change_requests.require_ticket_ref", err)
+	}
 	reason, err := url.PathUnescape(r.Header.Get("Iglu-Change-Reason"))
 	if err == nil {
 		reason, err = changes.CheckText("a reason for this change", reason, mode == changes.FourEyes || mode == changes.Emergency)
 	}
 	if p, ok := errors.AsType[*changes.Problem](err); ok {
-		WriteError(w, http.StatusUnprocessableEntity, p.Code, p.Message+" A second person reads it.", map[string]any{"emergency": !waits}) // whether the prompt may offer one
+		WriteError(w, http.StatusUnprocessableEntity, p.Code, p.Message+" A second person reads it.", map[string]any{"emergency": !waits, "change_number": numbered}) // whether the prompt may offer one, and what it asks for
 		return true
 	} else if err != nil {
 		WriteError(w, http.StatusUnprocessableEntity, "invalid", "The reason is not percent-encoded text.", nil)
 		return true
+	}
+
+	number := ""
+	if numbered && mode == changes.Emergency {
+		number, err = s.tickets.OpenChange(ctx, r.Header.Get("Iglu-Change-Ticket"))
+		if p, ok := errors.AsType[*ticketing.Problem](err); ok {
+			WriteError(w, http.StatusUnprocessableEntity, p.Code, p.Message, nil)
+			return true
+		} else if err != nil {
+			return fail("checking the change number", err)
+		}
 	}
 
 	rp := replay{session: session, trial: mode == changes.FourEyes, later: new([]func(string) error)}
@@ -675,7 +701,7 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return true
 	}
 	d := changes.Draft{AuthorID: session.UserID, AuthorProvider: string(session.AuthProvider), Kind: g.kind, TargetID: segment(path, g.target),
-		Operation: operation, Method: r.Method, Path: target, Body: body, Before: before, Reason: reason, Mode: mode}
+		Operation: operation, Method: r.Method, Path: target, Body: body, Before: before, Reason: reason, TicketRef: number, Mode: mode}
 	d.After, d.TargetID = s.afterOf(in, rp, g, path, body, rec, d.TargetID)
 	now, err := s.changes.Snapshot(in)
 	if err != nil {
@@ -706,7 +732,11 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			s.record(ctx, changeEvent("change_request.apply", cr)) // no second person saw it (§13.1)
 		}
 		if mode == changes.Emergency {
-			s.record(ctx, changeEvent("change_request.emergency", cr))
+			e := changeEvent("change_request.emergency", cr)
+			if number != "" {
+				e.Details["change_number"] = number
+			}
+			s.record(ctx, e)
 			s.tell(ctx, s.holders(ctx, "changes.approve", session.UserID), notify.Notice{
 				Kind:     notify.ChangeRequestPending,
 				Title:    session.DisplayName + " made an emergency change",
@@ -825,7 +855,7 @@ func (v changeViewer) row(cr changes.Request) ChangeRequest {
 		Stale: cr.StaleReason != "", StaleReason: cr.StaleReason, CreatedAt: cr.CreatedAt, ExpiresAt: cr.ExpiresAt,
 		DecidedAt: cr.DecidedAt, DecisionComment: cr.DecisionComment, AppliedAt: cr.AppliedAt,
 		CanWithdraw: cr.Status == changes.Pending && cr.AuthorID == v.me.UserID,
-		NeedsReview: cr.NeedsReview(v.bootstrapOver), ReviewedAt: cr.ReviewedAt, ReviewComment: cr.ReviewComment,
+		NeedsReview: cr.NeedsReview(v.bootstrapOver), ReviewedAt: cr.ReviewedAt, ReviewComment: cr.ReviewComment, TicketRef: optional(cr.TicketRef),
 	}
 	_ = out.Id.Scan(cr.ID) // ids come from the database
 	ref := func(id, name string) *NamedRef {

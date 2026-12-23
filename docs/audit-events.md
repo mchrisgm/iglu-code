@@ -99,7 +99,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `change_approval.off` | setting | The server started with change approval switched off (`REQUIRE_FOUR_EYES=false` or the setting); no actor. | |
 | `change_request.approve` | change_request | An approver approves it; it applies in the same transaction, recorded under its own action with its author as the actor. | `kind`, `target`, `operation`, `mode` |
 | `change_request.reject` | change_request | An approver rejects it. | `kind`, `target`, `operation`, `mode` |
-| `change_request.emergency` | change_request | An admin applies a change at once as an emergency, with a reason; the change itself is recorded under its own action. | `kind`, `target`, `operation`, `mode` |
+| `change_request.emergency` | change_request | An admin applies a change at once as an emergency, with a reason; the change itself is recorded under its own action. | `kind`, `target`, `operation`, `mode`, and `change_number` when Iglu asked for a ServiceNow change |
 | `change_request.review` | change_request | A second person reviews an emergency change, or a bootstrap change once bootstrap mode is over. | `kind`, `target`, `operation`, `mode` |
 | `change_request.withdraw` | change_request | Its author takes it back. | `kind`, `target`, `operation`, `mode` |
 | `access_review.create` | access_review | Someone with `reviews.manage` schedules an access review (spec §13.3). | `group_ids` (absent: everything), `reviewer_rule`, `cadence`, `due_at` |

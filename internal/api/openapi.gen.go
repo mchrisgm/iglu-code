@@ -9522,6 +9522,9 @@ type ChangeRequest struct {
 	// Ticket The ticket of a request in the firm's ticketing tool (spec §13.5).
 	// Missing when requests of its kind make no tickets.
 	Ticket *RequestTicket `json:"ticket,omitempty"`
+
+	// TicketRef The ServiceNow change an emergency was made under, if a number was asked for.
+	TicketRef *string `json:"ticket_ref,omitempty"`
 }
 
 // ChangeRequestMode How it came to apply: `four_eyes` through a second person; at once
@@ -17097,6 +17100,9 @@ type ChangeReason = string
 // ChangeRequestId defines model for ChangeRequestId.
 type ChangeRequestId = openapi_types.UUID
 
+// ChangeTicket defines model for ChangeTicket.
+type ChangeTicket = string
+
 // DownloadId defines model for DownloadId.
 type DownloadId = openapi_types.UUID
 
@@ -17305,6 +17311,13 @@ type CreateAIProviderParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // GetAIUsageParams defines parameters for GetAIUsage.
@@ -17344,6 +17357,13 @@ type ChangeAIProviderParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportAIProviderParams defines parameters for ExportAIProvider.
@@ -17440,6 +17460,13 @@ type CreateAnomalyRuleParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // CreateAnomalyRuleJSONBodyActions defines model for CreateAnomalyRuleJSONBody.Actions.
@@ -17459,6 +17486,13 @@ type DeleteAnomalyRuleParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeAnomalyRuleJSONBody defines body for ChangeAnomalyRule for application/json ContentType.
@@ -17506,6 +17540,13 @@ type ChangeAnomalyRuleParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeAnomalyRuleJSONBodyActions defines model for ChangeAnomalyRuleJSONBody.Actions.
@@ -17617,6 +17658,13 @@ type CreateBarrierParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeBarrierJSONBody defines body for ChangeBarrier for application/json ContentType.
@@ -17651,6 +17699,13 @@ type ChangeBarrierParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeBarrierJSONBodyMode defines model for ChangeBarrierJSONBody.Mode.
@@ -17694,6 +17749,13 @@ type CreateBranchProtectionProfileParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // DeleteBranchProtectionProfileParams defines parameters for DeleteBranchProtectionProfile.
@@ -17710,6 +17772,13 @@ type DeleteBranchProtectionProfileParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeBranchProtectionProfileJSONBody defines body for ChangeBranchProtectionProfile for application/json ContentType.
@@ -17750,6 +17819,13 @@ type ChangeBranchProtectionProfileParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportBranchProtectionProfileParams defines parameters for ExportBranchProtectionProfile.
@@ -17784,6 +17860,13 @@ type PutBudgetParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // AskBudgetTopUpJSONBody defines body for AskBudgetTopUp for application/json ContentType.
@@ -17827,6 +17910,13 @@ type CreateCABundleParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // DeleteCABundleParams defines parameters for DeleteCABundle.
@@ -17843,6 +17933,13 @@ type DeleteCABundleParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeCABundleJSONBody defines body for ChangeCABundle for application/json ContentType.
@@ -17872,6 +17969,13 @@ type ChangeCABundleParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportCABundleParams defines parameters for ExportCABundle.
@@ -17978,6 +18082,13 @@ type CreateCodeQualityProfileParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeCodeQualityProfileJSONBody defines body for ChangeCodeQualityProfile for application/json ContentType.
@@ -18013,6 +18124,13 @@ type ChangeCodeQualityProfileParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportCodeQualityProfileParams defines parameters for ExportCodeQualityProfile.
@@ -18130,6 +18248,13 @@ type CreateDataSourceParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // CreateDataSourceJSONBodyClassification defines model for CreateDataSourceJSONBody.Classification.
@@ -18160,6 +18285,13 @@ type DeleteDataSourceParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeDataSourceJSONBody defines body for ChangeDataSource for application/json ContentType.
@@ -18218,6 +18350,13 @@ type ChangeDataSourceParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeDataSourceJSONBodyClassification defines model for ChangeDataSourceJSONBody.Classification.
@@ -18258,6 +18397,13 @@ type CreateDLPPatternParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeDLPPatternJSONBody defines body for ChangeDLPPattern for application/json ContentType.
@@ -18286,6 +18432,13 @@ type ChangeDLPPatternParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportDLPPatternParams defines parameters for ExportDLPPattern.
@@ -18332,6 +18485,13 @@ type CreateEgressSetParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // DeleteEgressSetParams defines parameters for DeleteEgressSet.
@@ -18348,6 +18508,13 @@ type DeleteEgressSetParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeEgressSetJSONBody defines body for ChangeEgressSet for application/json ContentType.
@@ -18380,6 +18547,13 @@ type ChangeEgressSetParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportEgressSetParams defines parameters for ExportEgressSet.
@@ -18420,6 +18594,13 @@ type CreateGroupParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // DeleteGroupParams defines parameters for DeleteGroup.
@@ -18436,6 +18617,13 @@ type DeleteGroupParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeGroupParams defines parameters for ChangeGroup.
@@ -18452,6 +18640,13 @@ type ChangeGroupParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // AddGroupLinkJSONBody defines body for AddGroupLink for application/json ContentType.
@@ -18481,6 +18676,13 @@ type AddGroupLinkParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // RemoveGroupLinkParams defines parameters for RemoveGroupLink.
@@ -18497,6 +18699,13 @@ type RemoveGroupLinkParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // AskToFinishGroupIglooJSONBody defines body for AskToFinishGroupIgloo for application/json ContentType.
@@ -18539,6 +18748,13 @@ type AddGroupMembersParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ImportGroupMembersJSONBody defines body for ImportGroupMembers for application/json ContentType.
@@ -18571,6 +18787,13 @@ type ImportGroupMembersParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ImportGroupMembersJSONBodyFormat defines model for ImportGroupMembersJSONBody.Format.
@@ -18590,6 +18813,13 @@ type RemoveGroupMemberParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // SetGroupOwnersJSONBody defines body for SetGroupOwners for application/json ContentType.
@@ -18619,6 +18849,13 @@ type AttachGroupPolicyParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // SetGroupPoliciesJSONBody defines body for SetGroupPolicies for application/json ContentType.
@@ -18640,6 +18877,13 @@ type SetGroupPoliciesParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // DetachGroupPolicyParams defines parameters for DetachGroupPolicy.
@@ -18656,6 +18900,13 @@ type DetachGroupPolicyParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // PutGroupQuotasJSONBody defines body for PutGroupQuotas for application/json ContentType.
@@ -18684,6 +18935,13 @@ type PutGroupQuotasParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportGroupParams defines parameters for ExportGroup.
@@ -18719,6 +18977,13 @@ type RollBackObjectVersionParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // RollBackObjectVersionParamsKind defines parameters for RollBackObjectVersion.
@@ -18773,6 +19038,13 @@ type RemoveLegalHoldParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // SetQuotaExclusionJSONBody defines body for SetQuotaExclusion for application/json ContentType.
@@ -18856,6 +19128,13 @@ type CreateTicketConnectionParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // CreateTicketConnectionJSONBodyAuth defines model for CreateTicketConnectionJSONBody.Auth.
@@ -18948,6 +19227,13 @@ type PutTicketMappingParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // PutTicketMappingJSONBodyApprovalSource defines model for PutTicketMappingJSONBody.ApprovalSource.
@@ -19000,6 +19286,13 @@ type ChangeTicketConnectionParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeTicketConnectionJSONBodyAuth defines model for ChangeTicketConnectionJSONBody.Auth.
@@ -19156,6 +19449,13 @@ type CreateNamingRuleParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // CreateNamingRuleJSONBodyAppliesTo defines model for CreateNamingRuleJSONBody.AppliesTo.
@@ -19187,6 +19487,13 @@ type DeleteNamingRuleParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeNamingRuleJSONBody defines body for ChangeNamingRule for application/json ContentType.
@@ -19231,6 +19538,13 @@ type ChangeNamingRuleParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeNamingRuleJSONBodyAppliesTo defines model for ChangeNamingRuleJSONBody.AppliesTo.
@@ -19270,6 +19584,13 @@ type DeleteOverrideParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // PutOverrideJSONBody defines body for PutOverride for application/json ContentType.
@@ -19296,6 +19617,13 @@ type PutOverrideParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // CreatePackageProfileJSONBody defines body for CreatePackageProfile for application/json ContentType.
@@ -19334,6 +19662,13 @@ type CreatePackageProfileParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // DeletePackageProfileParams defines parameters for DeletePackageProfile.
@@ -19350,6 +19685,13 @@ type DeletePackageProfileParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangePackageProfileJSONBody defines body for ChangePackageProfile for application/json ContentType.
@@ -19388,6 +19730,13 @@ type ChangePackageProfileParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportPackageProfileParams defines parameters for ExportPackageProfile.
@@ -19441,6 +19790,13 @@ type CreatePackageRegistryParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // DeletePackageRegistryParams defines parameters for DeletePackageRegistry.
@@ -19457,6 +19813,13 @@ type DeletePackageRegistryParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangePackageRegistryJSONBody defines body for ChangePackageRegistry for application/json ContentType.
@@ -19502,6 +19865,13 @@ type ChangePackageRegistryParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportPackageRegistryParams defines parameters for ExportPackageRegistry.
@@ -19526,6 +19896,13 @@ type CreatePendingUserParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ImportPendingUsersJSONBody defines body for ImportPendingUsers for application/json ContentType.
@@ -19548,6 +19925,13 @@ type ImportPendingUsersParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangePendingUserJSONBody defines body for ChangePendingUser for application/json ContentType.
@@ -19582,6 +19966,13 @@ type ChangePendingUserParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangePendingUserJSONBodyPersona defines model for ChangePendingUserJSONBody.Persona.
@@ -19609,6 +20000,13 @@ type CreatePolicyParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // DeletePolicyParams defines parameters for DeletePolicy.
@@ -19625,6 +20023,13 @@ type DeletePolicyParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangePolicyJSONBody defines body for ChangePolicy for application/json ContentType.
@@ -19658,6 +20063,13 @@ type ChangePolicyParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportPolicyParams defines parameters for ExportPolicy.
@@ -19710,6 +20122,13 @@ type CreateRepoLocationParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // CreateRepoLocationJSONBodyAllowedVisibilities defines model for CreateRepoLocationJSONBody.AllowedVisibilities.
@@ -19735,6 +20154,13 @@ type DeleteRepoLocationParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeRepoLocationJSONBody defines body for ChangeRepoLocation for application/json ContentType.
@@ -19774,6 +20200,13 @@ type ChangeRepoLocationParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeRepoLocationJSONBodyAllowedVisibilities defines model for ChangeRepoLocationJSONBody.AllowedVisibilities.
@@ -19827,6 +20260,13 @@ type CreateRepoTemplateParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // CreateRepoTemplateJSONBodySource defines model for CreateRepoTemplateJSONBody.Source.
@@ -19854,6 +20294,13 @@ type DeleteRepoTemplateParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeRepoTemplateJSONBody defines body for ChangeRepoTemplate for application/json ContentType.
@@ -19890,6 +20337,13 @@ type ChangeRepoTemplateParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeRepoTemplateJSONBodySource defines model for ChangeRepoTemplateJSONBody.Source.
@@ -19909,6 +20363,13 @@ type CreateRoleAssignmentParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // FindPeopleForRolesParams defines parameters for FindPeopleForRoles.
@@ -19930,6 +20391,13 @@ type DeleteRoleAssignmentParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportRoleAssignmentsParams defines parameters for ExportRoleAssignments.
@@ -19954,6 +20422,13 @@ type CreateRoleParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // DeleteRoleParams defines parameters for DeleteRole.
@@ -19970,6 +20445,13 @@ type DeleteRoleParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeRoleParams defines parameters for ChangeRole.
@@ -19986,6 +20468,13 @@ type ChangeRoleParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // GetRoleImpactParams defines parameters for GetRoleImpact.
@@ -20062,6 +20551,13 @@ type SetRuntimeStatusParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // CreateCatalogSecretJSONBody defines body for CreateCatalogSecret for application/json ContentType.
@@ -20099,6 +20595,13 @@ type CreateCatalogSecretParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportCatalogSecretParams defines parameters for ExportCatalogSecret.
@@ -20123,6 +20626,13 @@ type DeleteCatalogSecretParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeCatalogSecretJSONBody defines body for ChangeCatalogSecret for application/json ContentType.
@@ -20160,6 +20670,13 @@ type ChangeCatalogSecretParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ListSettingsParams defines parameters for ListSettings.
@@ -20187,6 +20704,13 @@ type ChangeSettingsParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // SetGroupValueJSONBody defines body for SetGroupValue for application/json ContentType.
@@ -20217,6 +20741,13 @@ type SetGroupValueParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportSettingsCategoryParams defines parameters for ExportSettingsCategory.
@@ -20276,6 +20807,13 @@ type ClearStatusOverrideParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // SetStatusOverrideParams defines parameters for SetStatusOverride.
@@ -20292,6 +20830,13 @@ type SetStatusOverrideParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // DeleteAnyTeamTemplateVersionParams defines parameters for DeleteAnyTeamTemplateVersion.
@@ -20308,6 +20853,13 @@ type DeleteAnyTeamTemplateVersionParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportTemplateParams defines parameters for ExportTemplate.
@@ -20337,6 +20889,13 @@ type SetTemplateStatusParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ExportTicketConnectionParams defines parameters for ExportTicketConnection.
@@ -20376,6 +20935,13 @@ type CreateTutorialParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // PreviewTutorialJSONBody defines body for PreviewTutorial for application/json ContentType.
@@ -20410,6 +20976,13 @@ type DeleteTutorialParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ChangeTutorialJSONBody defines body for ChangeTutorial for application/json ContentType.
@@ -20436,6 +21009,13 @@ type ChangeTutorialParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // AddUsageRatesParams defines parameters for AddUsageRates.
@@ -20452,6 +21032,13 @@ type AddUsageRatesParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // RemoveUsageRatesParams defines parameters for RemoveUsageRates.
@@ -20468,6 +21055,13 @@ type RemoveUsageRatesParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // ListUsersParams defines parameters for ListUsers.
@@ -20575,6 +21169,13 @@ type InvitePendingMemberParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // InvitePendingMemberJSONBodyPersona defines model for InvitePendingMemberJSONBody.Persona.
@@ -20594,6 +21195,13 @@ type RemovePendingMemberParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+
+	// IgluChangeTicket The number of the ServiceNow change an emergency is made under, such
+	// as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+	// on (spec §13.5), except for changes to ticketing itself. 422
+	// `change_number` when ServiceNow does not have it as an open change, or
+	// cannot be asked.
+	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
 // GetHelpParams defines parameters for GetHelp.
@@ -24149,6 +24757,25 @@ func (siw *ServerInterfaceWrapper) CreateAIProvider(w http.ResponseWriter, r *ht
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateAIProvider(w, r, params)
 	}))
@@ -24274,6 +24901,25 @@ func (siw *ServerInterfaceWrapper) ChangeAIProvider(w http.ResponseWriter, r *ht
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -24673,6 +25319,25 @@ func (siw *ServerInterfaceWrapper) CreateAnomalyRule(w http.ResponseWriter, r *h
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateAnomalyRule(w, r, params)
 	}))
@@ -24739,6 +25404,25 @@ func (siw *ServerInterfaceWrapper) DeleteAnomalyRule(w http.ResponseWriter, r *h
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -24834,6 +25518,25 @@ func (siw *ServerInterfaceWrapper) ChangeAnomalyRule(w http.ResponseWriter, r *h
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -25418,6 +26121,25 @@ func (siw *ServerInterfaceWrapper) CreateBarrier(w http.ResponseWriter, r *http.
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateBarrier(w, r, params)
 	}))
@@ -25510,6 +26232,25 @@ func (siw *ServerInterfaceWrapper) ChangeBarrier(w http.ResponseWriter, r *http.
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -25639,6 +26380,25 @@ func (siw *ServerInterfaceWrapper) CreateBranchProtectionProfile(w http.Response
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateBranchProtectionProfile(w, r, params)
 	}))
@@ -25705,6 +26465,25 @@ func (siw *ServerInterfaceWrapper) DeleteBranchProtectionProfile(w http.Response
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -25800,6 +26579,25 @@ func (siw *ServerInterfaceWrapper) ChangeBranchProtectionProfile(w http.Response
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -25954,6 +26752,25 @@ func (siw *ServerInterfaceWrapper) PutBudget(w http.ResponseWriter, r *http.Requ
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutBudget(w, r, group, params)
 	}))
@@ -26089,6 +26906,25 @@ func (siw *ServerInterfaceWrapper) CreateCABundle(w http.ResponseWriter, r *http
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateCABundle(w, r, params)
 	}))
@@ -26155,6 +26991,25 @@ func (siw *ServerInterfaceWrapper) DeleteCABundle(w http.ResponseWriter, r *http
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -26250,6 +27105,25 @@ func (siw *ServerInterfaceWrapper) ChangeCABundle(w http.ResponseWriter, r *http
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -26847,6 +27721,25 @@ func (siw *ServerInterfaceWrapper) CreateCodeQualityProfile(w http.ResponseWrite
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateCodeQualityProfile(w, r, params)
 	}))
@@ -26939,6 +27832,25 @@ func (siw *ServerInterfaceWrapper) ChangeCodeQualityProfile(w http.ResponseWrite
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -27395,6 +28307,25 @@ func (siw *ServerInterfaceWrapper) CreateDataSource(w http.ResponseWriter, r *ht
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateDataSource(w, r, params)
 	}))
@@ -27506,6 +28437,25 @@ func (siw *ServerInterfaceWrapper) DeleteDataSource(w http.ResponseWriter, r *ht
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteDataSource(w, r, source, params)
 	}))
@@ -27598,6 +28548,25 @@ func (siw *ServerInterfaceWrapper) ChangeDataSource(w http.ResponseWriter, r *ht
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -27701,6 +28670,25 @@ func (siw *ServerInterfaceWrapper) CreateDLPPattern(w http.ResponseWriter, r *ht
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateDLPPattern(w, r, params)
 	}))
@@ -27793,6 +28781,25 @@ func (siw *ServerInterfaceWrapper) ChangeDLPPattern(w http.ResponseWriter, r *ht
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -27954,6 +28961,25 @@ func (siw *ServerInterfaceWrapper) CreateEgressSet(w http.ResponseWriter, r *htt
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateEgressSet(w, r, params)
 	}))
@@ -28020,6 +29046,25 @@ func (siw *ServerInterfaceWrapper) DeleteEgressSet(w http.ResponseWriter, r *htt
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -28115,6 +29160,25 @@ func (siw *ServerInterfaceWrapper) ChangeEgressSet(w http.ResponseWriter, r *htt
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -28517,6 +29581,25 @@ func (siw *ServerInterfaceWrapper) CreateGroup(w http.ResponseWriter, r *http.Re
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateGroup(w, r, params)
 	}))
@@ -28583,6 +29666,25 @@ func (siw *ServerInterfaceWrapper) DeleteGroup(w http.ResponseWriter, r *http.Re
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -28681,6 +29783,25 @@ func (siw *ServerInterfaceWrapper) ChangeGroup(w http.ResponseWriter, r *http.Re
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeGroup(w, r, group, params)
 	}))
@@ -28776,6 +29897,25 @@ func (siw *ServerInterfaceWrapper) AddGroupLink(w http.ResponseWriter, r *http.R
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AddGroupLink(w, r, group, params)
 	}))
@@ -28860,6 +30000,25 @@ func (siw *ServerInterfaceWrapper) RemoveGroupLink(w http.ResponseWriter, r *htt
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -29070,6 +30229,25 @@ func (siw *ServerInterfaceWrapper) AddGroupMembers(w http.ResponseWriter, r *htt
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AddGroupMembers(w, r, group, params)
 	}))
@@ -29136,6 +30314,25 @@ func (siw *ServerInterfaceWrapper) ImportGroupMembers(w http.ResponseWriter, r *
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -29214,6 +30411,25 @@ func (siw *ServerInterfaceWrapper) RemoveGroupMember(w http.ResponseWriter, r *h
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -29338,6 +30554,25 @@ func (siw *ServerInterfaceWrapper) AttachGroupPolicy(w http.ResponseWriter, r *h
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AttachGroupPolicy(w, r, group, params)
 	}))
@@ -29404,6 +30639,25 @@ func (siw *ServerInterfaceWrapper) SetGroupPolicies(w http.ResponseWriter, r *ht
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -29482,6 +30736,25 @@ func (siw *ServerInterfaceWrapper) DetachGroupPolicy(w http.ResponseWriter, r *h
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -29577,6 +30850,25 @@ func (siw *ServerInterfaceWrapper) PutGroupQuotas(w http.ResponseWriter, r *http
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -29837,6 +31129,25 @@ func (siw *ServerInterfaceWrapper) RollBackObjectVersion(w http.ResponseWriter, 
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -30293,6 +31604,25 @@ func (siw *ServerInterfaceWrapper) RemoveLegalHold(w http.ResponseWriter, r *htt
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RemoveLegalHold(w, r, igloo, params)
 	}))
@@ -30575,6 +31905,25 @@ func (siw *ServerInterfaceWrapper) CreateTicketConnection(w http.ResponseWriter,
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateTicketConnection(w, r, params)
 	}))
@@ -30695,6 +32044,25 @@ func (siw *ServerInterfaceWrapper) PutTicketMapping(w http.ResponseWriter, r *ht
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -30830,6 +32198,25 @@ func (siw *ServerInterfaceWrapper) ChangeTicketConnection(w http.ResponseWriter,
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -31517,6 +32904,25 @@ func (siw *ServerInterfaceWrapper) CreateNamingRule(w http.ResponseWriter, r *ht
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateNamingRule(w, r, params)
 	}))
@@ -31583,6 +32989,25 @@ func (siw *ServerInterfaceWrapper) DeleteNamingRule(w http.ResponseWriter, r *ht
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -31678,6 +33103,25 @@ func (siw *ServerInterfaceWrapper) ChangeNamingRule(w http.ResponseWriter, r *ht
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -31806,6 +33250,25 @@ func (siw *ServerInterfaceWrapper) DeleteOverride(w http.ResponseWriter, r *http
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteOverride(w, r, user, params)
 	}))
@@ -31901,6 +33364,25 @@ func (siw *ServerInterfaceWrapper) PutOverride(w http.ResponseWriter, r *http.Re
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutOverride(w, r, user, params)
 	}))
@@ -31975,6 +33457,25 @@ func (siw *ServerInterfaceWrapper) CreatePackageProfile(w http.ResponseWriter, r
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreatePackageProfile(w, r, params)
 	}))
@@ -32041,6 +33542,25 @@ func (siw *ServerInterfaceWrapper) DeletePackageProfile(w http.ResponseWriter, r
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -32136,6 +33656,25 @@ func (siw *ServerInterfaceWrapper) ChangePackageProfile(w http.ResponseWriter, r
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -32281,6 +33820,25 @@ func (siw *ServerInterfaceWrapper) CreatePackageRegistry(w http.ResponseWriter, 
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreatePackageRegistry(w, r, params)
 	}))
@@ -32347,6 +33905,25 @@ func (siw *ServerInterfaceWrapper) DeletePackageRegistry(w http.ResponseWriter, 
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -32442,6 +34019,25 @@ func (siw *ServerInterfaceWrapper) ChangePackageRegistry(w http.ResponseWriter, 
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -32587,6 +34183,25 @@ func (siw *ServerInterfaceWrapper) CreatePendingUser(w http.ResponseWriter, r *h
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreatePendingUser(w, r, params)
 	}))
@@ -32644,6 +34259,25 @@ func (siw *ServerInterfaceWrapper) ImportPendingUsers(w http.ResponseWriter, r *
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -32765,6 +34399,25 @@ func (siw *ServerInterfaceWrapper) ChangePendingUser(w http.ResponseWriter, r *h
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -32950,6 +34603,25 @@ func (siw *ServerInterfaceWrapper) CreatePolicy(w http.ResponseWriter, r *http.R
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreatePolicy(w, r, params)
 	}))
@@ -33030,6 +34702,25 @@ func (siw *ServerInterfaceWrapper) DeletePolicy(w http.ResponseWriter, r *http.R
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -33125,6 +34816,25 @@ func (siw *ServerInterfaceWrapper) ChangePolicy(w http.ResponseWriter, r *http.R
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -33313,6 +35023,25 @@ func (siw *ServerInterfaceWrapper) CreateRepoLocation(w http.ResponseWriter, r *
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateRepoLocation(w, r, params)
 	}))
@@ -33379,6 +35108,25 @@ func (siw *ServerInterfaceWrapper) DeleteRepoLocation(w http.ResponseWriter, r *
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -33474,6 +35222,25 @@ func (siw *ServerInterfaceWrapper) ChangeRepoLocation(w http.ResponseWriter, r *
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -33590,6 +35357,25 @@ func (siw *ServerInterfaceWrapper) CreateRepoTemplate(w http.ResponseWriter, r *
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -33718,6 +35504,25 @@ func (siw *ServerInterfaceWrapper) DeleteRepoTemplate(w http.ResponseWriter, r *
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteRepoTemplate(w, r, template, params)
 	}))
@@ -33813,6 +35618,25 @@ func (siw *ServerInterfaceWrapper) ChangeRepoTemplate(w http.ResponseWriter, r *
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeRepoTemplate(w, r, template, params)
 	}))
@@ -33884,6 +35708,25 @@ func (siw *ServerInterfaceWrapper) CreateRoleAssignment(w http.ResponseWriter, r
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -33986,6 +35829,25 @@ func (siw *ServerInterfaceWrapper) DeleteRoleAssignment(w http.ResponseWriter, r
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -34119,6 +35981,25 @@ func (siw *ServerInterfaceWrapper) CreateRole(w http.ResponseWriter, r *http.Req
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateRole(w, r, params)
 	}))
@@ -34185,6 +36066,25 @@ func (siw *ServerInterfaceWrapper) DeleteRole(w http.ResponseWriter, r *http.Req
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -34280,6 +36180,25 @@ func (siw *ServerInterfaceWrapper) ChangeRole(w http.ResponseWriter, r *http.Req
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -34612,6 +36531,25 @@ func (siw *ServerInterfaceWrapper) SetRuntimeStatus(w http.ResponseWriter, r *ht
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetRuntimeStatus(w, r, lang, version, params)
 	}))
@@ -34683,6 +36621,25 @@ func (siw *ServerInterfaceWrapper) CreateCatalogSecret(w http.ResponseWriter, r 
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -34797,6 +36754,25 @@ func (siw *ServerInterfaceWrapper) DeleteCatalogSecret(w http.ResponseWriter, r 
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteCatalogSecret(w, r, secret, params)
 	}))
@@ -34892,6 +36868,25 @@ func (siw *ServerInterfaceWrapper) ChangeCatalogSecret(w http.ResponseWriter, r 
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeCatalogSecret(w, r, secret, params)
 	}))
@@ -34982,6 +36977,25 @@ func (siw *ServerInterfaceWrapper) ChangeSettings(w http.ResponseWriter, r *http
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -35079,6 +37093,25 @@ func (siw *ServerInterfaceWrapper) SetGroupValue(w http.ResponseWriter, r *http.
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -35504,6 +37537,25 @@ func (siw *ServerInterfaceWrapper) ClearStatusOverride(w http.ResponseWriter, r 
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ClearStatusOverride(w, r, component, params)
 	}))
@@ -35570,6 +37622,25 @@ func (siw *ServerInterfaceWrapper) SetStatusOverride(w http.ResponseWriter, r *h
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -35761,6 +37832,25 @@ func (siw *ServerInterfaceWrapper) DeleteAnyTeamTemplateVersion(w http.ResponseW
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteAnyTeamTemplateVersion(w, r, template, version, params)
 	}))
@@ -35892,6 +37982,25 @@ func (siw *ServerInterfaceWrapper) SetTemplateStatus(w http.ResponseWriter, r *h
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -36067,6 +38176,25 @@ func (siw *ServerInterfaceWrapper) CreateTutorial(w http.ResponseWriter, r *http
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateTutorial(w, r, params)
 	}))
@@ -36192,6 +38320,25 @@ func (siw *ServerInterfaceWrapper) DeleteTutorial(w http.ResponseWriter, r *http
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteTutorial(w, r, tutorial, params)
 	}))
@@ -36287,6 +38434,25 @@ func (siw *ServerInterfaceWrapper) ChangeTutorial(w http.ResponseWriter, r *http
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeTutorial(w, r, tutorial, params)
 	}))
@@ -36375,6 +38541,25 @@ func (siw *ServerInterfaceWrapper) AddUsageRates(w http.ResponseWriter, r *http.
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AddUsageRates(w, r, params)
 	}))
@@ -36441,6 +38626,25 @@ func (siw *ServerInterfaceWrapper) RemoveUsageRates(w http.ResponseWriter, r *ht
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 
@@ -37559,6 +39763,25 @@ func (siw *ServerInterfaceWrapper) InvitePendingMember(w http.ResponseWriter, r 
 
 	}
 
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.InvitePendingMember(w, r, group, params)
 	}))
@@ -37634,6 +39857,25 @@ func (siw *ServerInterfaceWrapper) RemovePendingMember(w http.ResponseWriter, r 
 		}
 
 		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Ticket" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Ticket")]; found {
+		var IgluChangeTicket ChangeTicket
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Ticket", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Ticket", valueList[0], &IgluChangeTicket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Ticket", Err: err})
+			return
+		}
+
+		params.IgluChangeTicket = &IgluChangeTicket
 
 	}
 

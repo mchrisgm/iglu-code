@@ -1,8 +1,8 @@
 -- name: InsertChangeRequest :one
 INSERT INTO change_requests (author_id, author_provider, kind, target_id, operation, method, path, body,
-                             before_json, after_json, reason, impact_json, status, mode, expires_at, applied_at)
+                             before_json, after_json, reason, impact_json, status, mode, ticket_ref, expires_at, applied_at)
 VALUES (@author_id, @author_provider, @kind, @target_id, @operation, @method, @path, @body,
-        @before_json, @after_json, @reason, @impact_json, @status, @mode, @expires_at,
+        @before_json, @after_json, @reason, @impact_json, @status, @mode, @ticket_ref, @expires_at,
         CASE WHEN @status::text = 'applied' THEN now() END)
 RETURNING id;
 

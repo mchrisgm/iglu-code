@@ -3,6 +3,7 @@ package ticketing
 import (
 	"bytes"
 	"context"
+	"errors"
 	"maps"
 	"mime/multipart"
 	"net/http"
@@ -154,6 +155,46 @@ func (n serviceNow) find(ctx context.Context, c Connection, table, key string) (
 		return Ticket{}, false, err
 	}
 	return n.ticket(c, table, r), true, nil
+}
+
+// changeNumber is how ServiceNow numbers changes: a prefix the firm can choose,
+// and digits.
+var changeNumber = regexp.MustCompile(`^[A-Z]{2,10}[0-9]{4,15}$`)
+
+// OpenChange checks that a ServiceNow connection has an open change with this
+// number, and returns the number as ServiceNow writes it (spec §13.5). Not
+// being able to ask is a refusal too: the change can wait for a second person.
+func (s *Service) OpenChange(ctx context.Context, number string) (string, error) {
+	refuse := func(why string) (string, error) { return "", &Problem{Code: "change_number", Message: why} }
+	number = strings.ToUpper(strings.TrimSpace(number))
+	if !changeNumber.MatchString(number) {
+		return refuse("Give the number of the ServiceNow change this emergency is part of, such as CHG0030001.")
+	}
+	all, err := s.Connections(ctx)
+	if err != nil {
+		return "", err
+	}
+	why := "No ServiceNow connection is on, so the change number can't be checked. Send the change to a second approver instead."
+	for _, c := range all {
+		if c.Provider != ServiceNow || !c.Enabled {
+			continue
+		}
+		r, ok, err := serviceNow{s}.one(ctx, c, "change_request", "number", number, func(r nowRecord) string { return r.Number })
+		if f, down := errors.AsType[*Fault](err); down {
+			why = c.Name + " could not be asked about " + number + ": " + f.Message + " Try again, or send the change to a second approver."
+			continue
+		} else if err != nil {
+			return "", err
+		}
+		if ok && r.Active == "true" {
+			return r.Number, nil
+		}
+		why = c.Name + " has no change " + number + "."
+		if ok {
+			why = number + " is closed in " + c.Name + ". Give the number of an open change."
+		}
+	}
+	return refuse(why)
 }
 
 func (n serviceNow) look(ctx context.Context, c Connection, t Ticket, m Mapping) (sight, error) {

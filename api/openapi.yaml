@@ -5244,6 +5244,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -5307,6 +5308,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: id
           in: path
           required: true
@@ -5349,6 +5351,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: id
           in: path
           required: true
@@ -5456,6 +5459,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -5548,6 +5552,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: id
           in: path
           required: true
@@ -6359,6 +6364,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -6463,6 +6469,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: tutorial
           in: path
           required: true
@@ -6508,6 +6515,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: tutorial
           in: path
           required: true
@@ -8271,6 +8279,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -8337,6 +8346,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -8406,6 +8416,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -8447,6 +8458,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -8517,6 +8529,7 @@ paths:
         - $ref: "#/components/parameters/PendingID"
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -8752,6 +8765,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -8816,6 +8830,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -8859,6 +8874,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -9502,6 +9518,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -9639,6 +9656,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -9684,6 +9702,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -9788,6 +9807,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -9851,6 +9871,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -9916,6 +9937,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -10016,6 +10038,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -10059,6 +10082,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -10098,6 +10122,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -10157,6 +10182,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -10223,6 +10249,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: profile
           in: path
           required: true
@@ -10270,6 +10297,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: profile
           in: path
           required: true
@@ -10390,6 +10418,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -10456,6 +10485,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: profile
           in: path
           required: true
@@ -10858,6 +10888,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -10928,6 +10959,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: rule
           in: path
           required: true
@@ -10977,6 +11009,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: rule
           in: path
           required: true
@@ -11032,6 +11065,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -11098,6 +11132,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: pattern
           in: path
           required: true
@@ -11171,6 +11206,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -11278,6 +11314,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: provider
           in: path
           required: true
@@ -11352,6 +11389,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -11487,6 +11525,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: kind
           in: path
           required: true
@@ -11614,6 +11653,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: connection
           in: path
           required: true
@@ -11722,6 +11762,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -11788,6 +11829,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: bundle
           in: path
           required: true
@@ -11835,6 +11877,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: bundle
           in: path
           required: true
@@ -11891,6 +11934,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -11957,6 +12001,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: secret
           in: path
           required: true
@@ -12005,6 +12050,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: secret
           in: path
           required: true
@@ -12060,6 +12106,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -12156,6 +12203,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: registry
           in: path
           required: true
@@ -12203,6 +12251,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: registry
           in: path
           required: true
@@ -12519,6 +12568,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: group
           in: path
           required: true
@@ -12729,6 +12779,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -12763,6 +12814,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: id
           in: path
           required: true
@@ -12820,6 +12872,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -12882,6 +12935,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: id
           in: path
           required: true
@@ -13080,6 +13134,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -13194,6 +13249,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: source
           in: path
           required: true
@@ -13241,6 +13297,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: source
           in: path
           required: true
@@ -13295,6 +13352,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -13361,6 +13419,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: set
           in: path
           required: true
@@ -13408,6 +13467,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: set
           in: path
           required: true
@@ -13462,6 +13522,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -13528,6 +13589,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: rule
           in: path
           required: true
@@ -13575,6 +13637,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: rule
           in: path
           required: true
@@ -13677,6 +13740,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -13743,6 +13807,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: profile
           in: path
           required: true
@@ -13790,6 +13855,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: profile
           in: path
           required: true
@@ -13844,6 +13910,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -13910,6 +13977,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: location
           in: path
           required: true
@@ -13957,6 +14025,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: location
           in: path
           required: true
@@ -14014,6 +14083,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -14127,6 +14197,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: template
           in: path
           required: true
@@ -14175,6 +14246,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: template
           in: path
           required: true
@@ -14232,6 +14304,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -14313,6 +14386,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: policy
           in: path
           required: true
@@ -14362,6 +14436,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: policy
           in: path
           required: true
@@ -14908,6 +14983,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       requestBody:
         required: true
         content:
@@ -16724,6 +16800,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: lang
           in: path
           required: true
@@ -16779,6 +16856,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: template
           in: path
           required: true
@@ -16830,6 +16908,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - $ref: "#/components/parameters/TeamTemplateId"
         - $ref: "#/components/parameters/TemplateVersionName"
       responses:
@@ -17157,6 +17236,7 @@ paths:
         - $ref: "#/components/parameters/VersionNumber"
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
       responses:
         "200":
           description: The object after the change, as its change route returns it.
@@ -17221,6 +17301,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: user
           in: path
           required: true
@@ -17277,6 +17358,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: user
           in: path
           required: true
@@ -17342,6 +17424,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - $ref: "#/components/parameters/SettingKey"
       requestBody:
         required: true
@@ -18543,6 +18626,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - name: igloo
           in: path
           required: true
@@ -18667,6 +18751,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - $ref: "#/components/parameters/StatusComponentId"
       requestBody:
         required: true
@@ -18697,6 +18782,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/ChangeTicket"
         - $ref: "#/components/parameters/StatusComponentId"
       responses:
         "204":
@@ -20640,6 +20726,18 @@ components:
       schema:
         type: boolean
         default: false
+    ChangeTicket:
+      name: Iglu-Change-Ticket
+      in: header
+      description: |
+        The number of the ServiceNow change an emergency is made under, such
+        as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+        on (spec §13.5), except for changes to ticketing itself. 422
+        `change_number` when ServiceNow does not have it as an open change, or
+        cannot be asked.
+      schema:
+        type: string
+        maxLength: 40
     UsageScope:
       name: scope
       in: query
@@ -27621,6 +27719,9 @@ components:
           description: The object with the change. Missing when the change deletes it.
         reason:
           type: string
+        ticket_ref:
+          type: string
+          description: The ServiceNow change an emergency was made under, if a number was asked for.
         status:
           $ref: "#/components/schemas/ChangeRequestStatus"
         mode:
