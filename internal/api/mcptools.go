@@ -358,10 +358,11 @@ func finishIglooTool(s *Server, ctx context.Context, session identity.Session, i
 		return mcpPlan{}, refuse(http.StatusConflict, "busy", "%s is %s. Only a running igloo can be finished.", ig.Name, ig.Status)
 	}
 	type repo struct {
-		Dir      string `json:"dir"`
-		Branch   string `json:"branch"`
-		Changed  int    `json:"changed"`
-		Unpushed int    `json:"unpushed"`
+		Dir       string `json:"dir"`
+		Branch    string `json:"branch"`
+		Changed   int    `json:"changed"`
+		Unpushed  int    `json:"unpushed"`
+		Elsewhere int    `json:"elsewhere"`
 	}
 	work, err := handled[struct {
 		Checked bool

@@ -28,13 +28,19 @@ func TestProvidersListPullRequestsAndReadFiles(t *testing.T) {
 	ctx := context.Background()
 	gh := NewGitHub(GitHubConfig{APIURL: server(t, map[string][2]string{
 		"/repos/firm/app/pulls?state=open&per_page=100": {"application/json",
-			`[{"number":7,"title":"Fix","user":{"login":"alice"},"head":{"ref":"fix"},"base":{"ref":"main"},"html_url":"https://gh/7","draft":true}]`},
+			`[{"number":7,"title":"Fix","user":{"login":"alice"},"state":"open","head":{"ref":"fix","sha":"abc","repo":{"full_name":"Firm/app"}},"base":{"ref":"main"},"html_url":"https://gh/7","draft":true}]`},
+		"/graphql": {"application/json", `{"data":{"repository":{"pullRequests":{"nodes":[{"number":7,"statusCheckRollup":{"state":"SUCCESS"}},{"number":6,"statusCheckRollup":null}]}}}}`},
 		"/repos/firm/app/contents/.iglu/a%20b.yml?ref=refs%2Fpull%2F7%2Fhead": {"application/vnd.github.raw+json", "a: 1\n"},
 		"/repos/firm/app/contents/.iglu?ref=main":                             {"application/json; charset=utf-8", "[]"},
 	})})
 	ado := NewAzureDevOps(AzureDevOpsConfig{APIURL: server(t, map[string][2]string{
 		"/firm/Quant/_apis/git/repositories/app/pullrequests?searchCriteria.status=active&$top=100&api-version=7.1": {"application/json",
-			`{"value":[{"pullRequestId":7,"title":"Fix","createdBy":{"displayName":"alice"},"sourceRefName":"refs/heads/fix","targetRefName":"refs/heads/main","isDraft":true}]}`},
+			`{"value":[{"pullRequestId":7,"title":"Fix","createdBy":{"displayName":"alice"},"sourceRefName":"refs/heads/fix","targetRefName":"refs/heads/main","isDraft":true,"status":"active",
+				"lastMergeSourceCommit":{"commitId":"abc"},"repository":{"name":"app","project":{"id":"p-1","name":"Quant"}}}]}`},
+		"/firm/Quant/_apis/policy/evaluations?artifactId=vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2Fp-1%2F7&api-version=7.1-preview.1": {"application/json",
+			`{"value":[{"status":"approved","configuration":{"isEnabled":true,"type":{"displayName":"Build"}}},
+				{"status":"queued","configuration":{"isEnabled":true,"type":{"displayName":"Minimum number of reviewers"}}},
+				{"status":"rejected","configuration":{"isEnabled":false,"type":{"displayName":"Status"}}}]}`},
 		"/firm/Quant/_apis/git/repositories/app/items?path=%2F.iglu%2Fa+b.yml&versionDescriptor.version=v1&versionDescriptor.versionType=tag&$format=octetStream&api-version=7.1": {"application/octet-stream", "a: 1\n"},
 	})})
 	for _, c := range []struct {
@@ -44,11 +50,11 @@ func TestProvidersListPullRequestsAndReadFiles(t *testing.T) {
 		ref  string
 		web  string
 	}{
-		{"github", gh, Repo{Org: "firm", Name: "app"}, "refs/pull/7/head", "https://gh/7"},
+		{"github", gh, Repo{Org: "firm", Name: "app", FullName: "firm/app"}, "refs/pull/7/head", "https://gh/7"},
 		{"azure devops", ado, Repo{Org: "firm", Project: "Quant", Name: "app", WebURL: "https://ado/app"}, "refs/tags/v1", "https://ado/app/pullrequest/7"},
 	} {
 		prs, err := c.p.PullRequests(ctx, "tok", c.repo)
-		want := PullRequest{Number: 7, Title: "Fix", Author: "alice", Source: "fix", Target: "main", WebURL: c.web, Draft: true}
+		want := PullRequest{Number: 7, Title: "Fix", Author: "alice", Source: "fix", Target: "main", WebURL: c.web, Draft: true, Head: "abc", State: Open, Checks: ChecksPassed}
 		if err != nil || len(prs) != 1 || prs[0] != want {
 			t.Errorf("%s: pull requests = %+v, %v", c.name, prs, err)
 		}

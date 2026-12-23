@@ -23,7 +23,7 @@ under your organisation, with these choices:
 |---|---|
 | Callback URL | `https://<your Iglu address>/auth/callback/github` |
 | Organisation permissions | **Members: Read-only** |
-| Repository permissions | **Contents: Read-only** (Metadata: Read-only comes with it); **Administration: Read and write** if people may create repositories from projects, or Iglu protects their branches |
+| Repository permissions | **Contents: Read-only** (Metadata: Read-only comes with it); **Administration: Read and write** if people may create repositories from projects, or Iglu protects their branches; **Pull requests**, **Checks** and **Commit statuses: Read-only** for [pull request igloos](pr-environments.md) |
 | Where can this app be installed? | Only on this account |
 | Expire user authorization tokens (Optional features) | On, which is GitHub's default |
 

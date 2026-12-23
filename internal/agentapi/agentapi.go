@@ -61,6 +61,9 @@ type Status struct {
 	DiskUsed      uint64 `json:"disk_used_bytes"`
 	// Repos are the git repositories under the work folder.
 	Repos []RepoStatus `json:"repos"`
+	// ReposUnread counts those that Repos leaves out, as git could not read
+	// them or there are too many. Nobody knows what work they hold.
+	ReposUnread int `json:"repos_unread,omitempty"`
 	// PackageDrift are the locked user-level package files ("~/.npmrc") the
 	// agent found changed and put back since Iglu last asked (spec §9.3).
 	PackageDrift []string `json:"package_drift,omitempty"`

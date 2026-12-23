@@ -107,6 +107,16 @@
   white-space: nowrap;
 }
 
+/* A badge that is a link: tall enough to press (WCAG 2.5.8). */
+.badge--link {
+  min-height: 1.5rem;
+  text-decoration: none;
+}
+
+.badge--link:hover {
+  text-decoration: underline;
+}
+
 .badge--neutral {
   background: var(--color-neutral-subtle);
   color: var(--color-neutral-subtle-text);

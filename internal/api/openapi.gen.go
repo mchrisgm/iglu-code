@@ -2280,6 +2280,48 @@ func (e IglooLanguageSource) Valid() bool {
 	}
 }
 
+// Defines values for IglooPullRequestState.
+const (
+	IglooPullRequestStateClosed IglooPullRequestState = "closed"
+	IglooPullRequestStateMerged IglooPullRequestState = "merged"
+	IglooPullRequestStateOpen   IglooPullRequestState = "open"
+)
+
+// Valid indicates whether the value is a known member of the IglooPullRequestState enum.
+func (e IglooPullRequestState) Valid() bool {
+	switch e {
+	case IglooPullRequestStateClosed:
+		return true
+	case IglooPullRequestStateMerged:
+		return true
+	case IglooPullRequestStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IglooPullRequestUnpushed.
+const (
+	UnpushedNone    IglooPullRequestUnpushed = "none"
+	UnpushedSome    IglooPullRequestUnpushed = "some"
+	UnpushedUnknown IglooPullRequestUnpushed = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the IglooPullRequestUnpushed enum.
+func (e IglooPullRequestUnpushed) Valid() bool {
+	switch e {
+	case UnpushedNone:
+		return true
+	case UnpushedSome:
+		return true
+	case UnpushedUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IglooSetupState.
 const (
 	IglooSetupStateDone    IglooSetupState = "done"
@@ -3534,6 +3576,27 @@ func (e ProvisionedIglooStatus) Valid() bool {
 	}
 }
 
+// Defines values for PullRequestChecks.
+const (
+	PullChecksFailed  PullRequestChecks = "failed"
+	PullChecksPassed  PullRequestChecks = "passed"
+	PullChecksRunning PullRequestChecks = "running"
+)
+
+// Valid indicates whether the value is a known member of the PullRequestChecks enum.
+func (e PullRequestChecks) Valid() bool {
+	switch e {
+	case PullChecksFailed:
+		return true
+	case PullChecksPassed:
+		return true
+	case PullChecksRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReadinessChecks.
 const (
 	ReadinessChecksFailing ReadinessChecks = "failing"
@@ -4447,6 +4510,7 @@ const (
 	ActionFinish          TimelineEventKind = "action.finish"
 	ActionMoveOff         TimelineEventKind = "action.move_off"
 	ActionPark            TimelineEventKind = "action.park"
+	ActionPrUpdate        TimelineEventKind = "action.pr_update"
 	ActionReset           TimelineEventKind = "action.reset"
 	ActionRestart         TimelineEventKind = "action.restart"
 	ActionRestore         TimelineEventKind = "action.restore"
@@ -4495,6 +4559,8 @@ func (e TimelineEventKind) Valid() bool {
 	case ActionMoveOff:
 		return true
 	case ActionPark:
+		return true
+	case ActionPrUpdate:
 		return true
 	case ActionReset:
 		return true
@@ -6552,6 +6618,30 @@ func (e ExportMyConfigurationParamsFormat) Valid() bool {
 	case ExportMyConfigurationParamsFormatJson:
 		return true
 	case ExportMyConfigurationParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeMockPullJSONBodyDo.
+const (
+	Close  ChangeMockPullJSONBodyDo = "close"
+	Merge  ChangeMockPullJSONBodyDo = "merge"
+	Push   ChangeMockPullJSONBodyDo = "push"
+	Reopen ChangeMockPullJSONBodyDo = "reopen"
+)
+
+// Valid indicates whether the value is a known member of the ChangeMockPullJSONBodyDo enum.
+func (e ChangeMockPullJSONBodyDo) Valid() bool {
+	switch e {
+	case Close:
+		return true
+	case Merge:
+		return true
+	case Push:
+		return true
+	case Reopen:
 		return true
 	default:
 		return false
@@ -10088,6 +10178,9 @@ type Igloo struct {
 	// running igloo is first reconciled.
 	PolicyVersions []PolicyVersionRef `json:"policy_versions"`
 
+	// Pr The pull request an igloo is for (spec §11.2).
+	Pr *IglooPullRequest `json:"pr,omitempty"`
+
 	// Practice Only on a practice igloo (spec §29.3): the tutorial it was made
 	// for and when it is deleted. Shown as a "Practice" label.
 	Practice *struct {
@@ -10203,6 +10296,9 @@ type IglooChoices struct {
 
 	// PackageProfiles The registry profiles the person may give an igloo, by name (spec §9.2).
 	PackageProfiles []PackageProfileChoice `json:"package_profiles"`
+
+	// Pr What opening a pull request in an igloo gives a person (spec §11.2).
+	Pr *PullRequestChoices `json:"pr,omitempty"`
 
 	// Secrets The catalogue secrets the person may give an igloo, by name: the
 	// entries their `secrets.secret_names` patterns match (spec §12.10).
@@ -10438,6 +10534,48 @@ type IglooProcesses struct {
 		User   string  `json:"user"`
 	} `json:"processes"`
 }
+
+// IglooPullRequest The pull request an igloo is for (spec §11.2).
+type IglooPullRequest struct {
+	// ClosedAt When Iglu saw that it is no longer open.
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
+
+	// DeletesAt When the igloo is deleted because of that, unless it is kept or
+	// `unpushed` is not `none`; in `GET /api/igloos` and one igloo's
+	// page only. Absent for one that Iglu does not delete, as it is on
+	// legal hold, quarantined or archived.
+	DeletesAt *time.Time `json:"deletes_at,omitempty"`
+
+	// Fork The repository its branch is in, when that is another one.
+	Fork *string `json:"fork,omitempty"`
+
+	// HeadSha The commit the igloo checked out last; empty before the first time.
+	HeadSha string `json:"head_sha"`
+
+	// LatestSha The pull request's newest commit that Iglu knows of. "Update to latest" has something to do when it is another one than `head_sha`.
+	LatestSha    string         `json:"latest_sha"`
+	Number       int            `json:"number"`
+	Provider     SourceProvider `json:"provider"`
+	Repo         string         `json:"repo"`
+	SourceBranch string         `json:"source_branch"`
+
+	// State As Iglu last saw it.
+	State        IglooPullRequestState `json:"state"`
+	TargetBranch string                `json:"target_branch"`
+	Title        string                `json:"title"`
+
+	// Unpushed Whether the igloo holds work that is on no remote, as it last
+	// stopped; `unknown` while it runs, and when that could not be told.
+	Unpushed IglooPullRequestUnpushed `json:"unpushed"`
+	Url      string                   `json:"url"`
+}
+
+// IglooPullRequestState As Iglu last saw it.
+type IglooPullRequestState string
+
+// IglooPullRequestUnpushed Whether the igloo holds work that is on no remote, as it last
+// stopped; `unknown` while it runs, and when that could not be told.
+type IglooPullRequestUnpushed string
 
 // IglooSetup defines model for IglooSetup.
 type IglooSetup struct {
@@ -11524,7 +11662,8 @@ type NewIgloo struct {
 	Description *string            `json:"description,omitempty"`
 
 	// Name Unique among the person's igloos.
-	Name string `json:"name"`
+	Name string          `json:"name"`
+	Pr   *PullRequestRef `json:"pr,omitempty"`
 
 	// Project The project the igloo is for ("New igloo for this project", spec
 	// §10.1): one the person owns or collaborates on, not archived; 422
@@ -11683,6 +11822,9 @@ type Onboarding struct {
 
 	// Persona The person's persona (spec §4.2); empty asks them in the welcome.
 	Persona OnboardingPersona `json:"persona"`
+
+	// PullRequests The person may open pull requests in igloos (spec §11.2), which the Dashboard's quick start then offers.
+	PullRequests bool `json:"pull_requests"`
 
 	// Required The tutorials the person's policies require (`learning.required_tutorials`), with where they are in each (spec §29.3).
 	Required []RequiredTraining `json:"required"`
@@ -12353,6 +12495,9 @@ type ProvisionedIgloo struct {
 	// running igloo is first reconciled.
 	PolicyVersions []PolicyVersionRef `json:"policy_versions"`
 
+	// Pr The pull request an igloo is for (spec §11.2).
+	Pr *IglooPullRequest `json:"pr,omitempty"`
+
 	// Practice Only on a practice igloo (spec §29.3): the tutorial it was made
 	// for and when it is deleted. Shown as a "Practice" label.
 	Practice *struct {
@@ -12404,6 +12549,53 @@ type ProvisionedIgloo struct {
 
 // ProvisionedIglooStatus `waiting` is a new igloo waiting for capacity (see `waiting`).
 type ProvisionedIglooStatus string
+
+// PullRequest defines model for PullRequest.
+type PullRequest struct {
+	Author string `json:"author"`
+
+	// Checks How its checks stand; absent when it has none, or the person cannot read them.
+	Checks *PullRequestChecks `json:"checks,omitempty"`
+	Draft  bool               `json:"draft"`
+
+	// Fork The repository its branch is in when that is another one; those open in an igloo only when `forks` says so.
+	Fork         *string `json:"fork,omitempty"`
+	Number       int     `json:"number"`
+	SourceBranch string  `json:"source_branch"`
+	TargetBranch string  `json:"target_branch"`
+	Title        string  `json:"title"`
+
+	// Url Its page at the provider.
+	Url string `json:"url"`
+}
+
+// PullRequestChecks How its checks stand; absent when it has none, or the person cannot read them.
+type PullRequestChecks string
+
+// PullRequestChoices What opening a pull request in an igloo gives a person (spec §11.2).
+type PullRequestChoices struct {
+	// Forks Pull requests from another repository may be opened too.
+	Forks bool `json:"forks"`
+
+	// GraceHours How long after its pull request closed such an igloo is deleted.
+	GraceHours int `json:"grace_hours"`
+
+	// Igloos Pull request igloos they have now.
+	Igloos    int `json:"igloos"`
+	MaxIgloos int `json:"max_igloos"`
+
+	// Size The size settings such an igloo starts from, by key.
+	Size map[string]int `json:"size"`
+}
+
+// PullRequestRef defines model for PullRequestRef.
+type PullRequestRef struct {
+	Number   int            `json:"number"`
+	Provider SourceProvider `json:"provider"`
+
+	// Repo The full name of the repository the pull request is in.
+	Repo string `json:"repo"`
+}
 
 // PurgeRun defines model for PurgeRun.
 type PurgeRun struct {
@@ -14103,6 +14295,9 @@ type UnsavedRepo struct {
 
 	// Dir The repository's folder under the work folder.
 	Dir string `json:"dir"`
+
+	// Elsewhere Commits on no remote that are on other branches, and stashed changes.
+	Elsewhere int `json:"elsewhere"`
 
 	// Files The first 20 changed files, as git status names them.
 	Files []string `json:"files"`
@@ -17752,6 +17947,28 @@ type PatchIglooParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// KeepIglooPrParams defines parameters for KeepIglooPr.
+type KeepIglooPrParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// UpdateIglooPrJSONBody defines body for UpdateIglooPr for application/json ContentType.
+type UpdateIglooPrJSONBody struct {
+	// Anyway Discard work in the repository that is not pushed.
+	Anyway *bool `json:"anyway,omitempty"`
+}
+
+// UpdateIglooPrParams defines parameters for UpdateIglooPr.
+type UpdateIglooPrParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // RefreshIglooSecretsParams defines parameters for RefreshIglooSecrets.
 type RefreshIglooSecretsParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
@@ -17952,6 +18169,17 @@ type ListMockPeopleParams struct {
 	Provider ProviderID `form:"provider" json:"provider"`
 }
 
+// ChangeMockPullJSONBody defines body for ChangeMockPull for application/json ContentType.
+type ChangeMockPullJSONBody struct {
+	Do       ChangeMockPullJSONBodyDo `json:"do"`
+	Number   int                      `json:"number"`
+	Provider SourceProvider           `json:"provider"`
+	Repo     string                   `json:"repo"`
+}
+
+// ChangeMockPullJSONBodyDo defines model for ChangeMockPullJSONBody.Do.
+type ChangeMockPullJSONBodyDo string
+
 // ListNotificationsParams defines parameters for ListNotifications.
 type ListNotificationsParams struct {
 	Before *openapi_types.UUID `form:"before,omitempty" json:"before,omitempty"`
@@ -18029,6 +18257,14 @@ type ListReposParams struct {
 
 // ListRepoBranchesParams defines parameters for ListRepoBranches.
 type ListRepoBranchesParams struct {
+	Provider SourceProvider `form:"provider" json:"provider"`
+
+	// Repo The repository's full name, as listed.
+	Repo string `form:"repo" json:"repo"`
+}
+
+// ListRepoPullsParams defines parameters for ListRepoPulls.
+type ListRepoPullsParams struct {
 	Provider SourceProvider `form:"provider" json:"provider"`
 
 	// Repo The repository's full name, as listed.
@@ -18182,6 +18418,12 @@ type OpenSiteParams struct {
 
 	// Next The path on the site to land on. Anything but a path becomes `/`.
 	Next *string `form:"next,omitempty" json:"next,omitempty"`
+}
+
+// GitHubWebhookParams defines parameters for GitHubWebhook.
+type GitHubWebhookParams struct {
+	XHubSignature256 *string `json:"X-Hub-Signature-256,omitempty"`
+	XGitHubEvent     *string `json:"X-GitHub-Event,omitempty"`
 }
 
 // DecideAccessRequestJSONRequestBody defines body for DecideAccessRequest for application/json ContentType.
@@ -18562,6 +18804,9 @@ type UpgradeIglooLanguageJSONRequestBody UpgradeIglooLanguageJSONBody
 // MoveIglooJSONRequestBody defines body for MoveIgloo for application/json ContentType.
 type MoveIglooJSONRequestBody MoveIglooJSONBody
 
+// UpdateIglooPrJSONRequestBody defines body for UpdateIglooPr for application/json ContentType.
+type UpdateIglooPrJSONRequestBody UpdateIglooPrJSONBody
+
 // ResetIglooJSONRequestBody defines body for ResetIgloo for application/json ContentType.
 type ResetIglooJSONRequestBody ResetIglooJSONBody
 
@@ -18621,6 +18866,9 @@ type UseMySettingsSyncJSONRequestBody UseMySettingsSyncJSONBody
 
 // AddMySshKeyJSONRequestBody defines body for AddMySshKey for application/json ContentType.
 type AddMySshKeyJSONRequestBody AddMySshKeyJSONBody
+
+// ChangeMockPullJSONRequestBody defines body for ChangeMockPull for application/json ContentType.
+type ChangeMockPullJSONRequestBody ChangeMockPullJSONBody
 
 // PreviewNameJSONRequestBody defines body for PreviewName for application/json ContentType.
 type PreviewNameJSONRequestBody = NamePreviewRequest
@@ -19815,6 +20063,12 @@ type ServerInterface interface {
 	// ListIglooPorts The servers listening in a running igloo that could be hosted.
 	// (GET /api/igloos/{id}/ports)
 	ListIglooPorts(w http.ResponseWriter, r *http.Request, id IglooId)
+	// KeepIglooPr Keep a pull request igloo as a normal one.
+	// (POST /api/igloos/{id}/pr/keep)
+	KeepIglooPr(w http.ResponseWriter, r *http.Request, id IglooId, params KeepIglooPrParams)
+	// UpdateIglooPr Bring a pull request igloo to the pull request's newest commit.
+	// (POST /api/igloos/{id}/pr/update)
+	UpdateIglooPr(w http.ResponseWriter, r *http.Request, id IglooId, params UpdateIglooPrParams)
 	// RefreshIglooSecrets Fetch a running igloo's secrets again.
 	// (POST /api/igloos/{id}/refresh-secrets)
 	RefreshIglooSecrets(w http.ResponseWriter, r *http.Request, id IglooId, params RefreshIglooSecretsParams)
@@ -20073,6 +20327,9 @@ type ServerInterface interface {
 	// ListMockPeople Mock mode only. The demo people who can sign in with a provider.
 	// (GET /api/mock/people)
 	ListMockPeople(w http.ResponseWriter, r *http.Request, params ListMockPeopleParams)
+	// ChangeMockPull Mock mode only. Close, merge or push to a demo pull request.
+	// (POST /api/mock/pull-request)
+	ChangeMockPull(w http.ResponseWriter, r *http.Request)
 	// PreviewName Render and check a name.
 	// (POST /api/naming/preview)
 	PreviewName(w http.ResponseWriter, r *http.Request)
@@ -20142,6 +20399,9 @@ type ServerInterface interface {
 	// ListRepoBranches The branches of a repository the signed-in person may clone.
 	// (GET /api/repos/branches)
 	ListRepoBranches(w http.ResponseWriter, r *http.Request, params ListRepoBranchesParams)
+	// ListRepoPulls The open pull requests of a repository the signed-in person may clone.
+	// (GET /api/repos/pulls)
+	ListRepoPulls(w http.ResponseWriter, r *http.Request, params ListRepoPullsParams)
 	// DecideReviewItem Keep, remove or delegate one access review item.
 	// (POST /api/reviews/items/{id}/decide)
 	DecideReviewItem(w http.ResponseWriter, r *http.Request, id ReviewItemId)
@@ -20253,6 +20513,12 @@ type ServerInterface interface {
 	// GetStatusFeed Incidents and maintenance as an Atom feed, for monitoring and chat channels.
 	// (GET /status/feed.atom)
 	GetStatusFeed(w http.ResponseWriter, r *http.Request)
+	// AzureDevOpsWebhook Azure DevOps says that a pull request changed.
+	// (POST /webhooks/ado)
+	AzureDevOpsWebhook(w http.ResponseWriter, r *http.Request)
+	// GitHubWebhook GitHub says that a pull request changed.
+	// (POST /webhooks/github)
+	GitHubWebhook(w http.ResponseWriter, r *http.Request, params GitHubWebhookParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -34393,6 +34659,106 @@ func (siw *ServerInterfaceWrapper) ListIglooPorts(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// KeepIglooPr operation middleware
+func (siw *ServerInterfaceWrapper) KeepIglooPr(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params KeepIglooPrParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.KeepIglooPr(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateIglooPr operation middleware
+func (siw *ServerInterfaceWrapper) UpdateIglooPr(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateIglooPrParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateIglooPr(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RefreshIglooSecrets operation middleware
 func (siw *ServerInterfaceWrapper) RefreshIglooSecrets(w http.ResponseWriter, r *http.Request) {
 
@@ -36499,6 +36865,20 @@ func (siw *ServerInterfaceWrapper) ListMockPeople(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ChangeMockPull operation middleware
+func (siw *ServerInterfaceWrapper) ChangeMockPull(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeMockPull(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PreviewName operation middleware
 func (siw *ServerInterfaceWrapper) PreviewName(w http.ResponseWriter, r *http.Request) {
 
@@ -37106,6 +37486,52 @@ func (siw *ServerInterfaceWrapper) ListRepoBranches(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListRepoBranches(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRepoPulls operation middleware
+func (siw *ServerInterfaceWrapper) ListRepoPulls(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRepoPullsParams
+
+	// ------------- Required query parameter "provider" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "provider", r.URL.Query(), &params.Provider, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "provider"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepoPulls(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -38318,6 +38744,80 @@ func (siw *ServerInterfaceWrapper) GetStatusFeed(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// AzureDevOpsWebhook operation middleware
+func (siw *ServerInterfaceWrapper) AzureDevOpsWebhook(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AzureDevOpsWebhook(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GitHubWebhook operation middleware
+func (siw *ServerInterfaceWrapper) GitHubWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GitHubWebhookParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-Hub-Signature-256" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Hub-Signature-256")]; found {
+		var XHubSignature256 string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Hub-Signature-256", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Hub-Signature-256", valueList[0], &XHubSignature256, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Hub-Signature-256", Err: err})
+			return
+		}
+
+		params.XHubSignature256 = &XHubSignature256
+
+	}
+
+	// ------------- Optional header parameter "X-GitHub-Event" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-GitHub-Event")]; found {
+		var XGitHubEvent string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-GitHub-Event", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-GitHub-Event", valueList[0], &XGitHubEvent, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-GitHub-Event", Err: err})
+			return
+		}
+
+		params.XGitHubEvent = &XGitHubEvent
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GitHubWebhook(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -38470,6 +38970,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/projects/{project}/members", wrapper.SetProjectMembers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos", wrapper.ListRepos)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos/branches", wrapper.ListRepoBranches)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos/pulls", wrapper.ListRepoPulls)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/source/{provider}/repo-config", wrapper.GetRepoConfig)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos", wrapper.ListIgloos)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos", wrapper.CreateIgloo)
@@ -38526,6 +39027,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/refresh-secrets", wrapper.RefreshIglooSecrets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/move", wrapper.MoveIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/clone", wrapper.CloneIntoIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/pr/update", wrapper.UpdateIglooPr)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/pr/keep", wrapper.KeepIglooPr)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/webhooks/github", wrapper.GitHubWebhook)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/webhooks/ado", wrapper.AzureDevOpsWebhook)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/usage", wrapper.GetUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/usage/export", wrapper.ExportUsage)
@@ -38892,6 +39397,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/registry", wrapper.GetSettingsRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/system", wrapper.GetSystemSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/pull-request", wrapper.ChangeMockPull)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/overrides", wrapper.ListStatusOverrides)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/freezes", wrapper.ListFreezes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/freeze", wrapper.ListAdminFreezes)
@@ -65767,6 +66273,20 @@ func (response CreateIgloo401JSONResponse) VisitCreateIglooResponse(w http.Respo
 	return err
 }
 
+type CreateIgloo403JSONResponse Error
+
+func (response CreateIgloo403JSONResponse) VisitCreateIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateIgloo404JSONResponse Error
 
 func (response CreateIgloo404JSONResponse) VisitCreateIglooResponse(w http.ResponseWriter) error {
@@ -65805,6 +66325,20 @@ func (response CreateIgloo422JSONResponse) VisitCreateIglooResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIgloo502JSONResponse Error
+
+func (response CreateIgloo502JSONResponse) VisitCreateIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -68463,6 +68997,193 @@ func (response ListIglooPorts502JSONResponse) VisitListIglooPortsResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooPrRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params KeepIglooPrParams
+}
+
+type KeepIglooPrResponseObject interface {
+	VisitKeepIglooPrResponse(w http.ResponseWriter) error
+}
+
+type KeepIglooPr202JSONResponse Igloo
+
+func (response KeepIglooPr202JSONResponse) VisitKeepIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooPr401JSONResponse struct{ ErrorJSONResponse }
+
+func (response KeepIglooPr401JSONResponse) VisitKeepIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooPr403JSONResponse Error
+
+func (response KeepIglooPr403JSONResponse) VisitKeepIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooPr404JSONResponse Error
+
+func (response KeepIglooPr404JSONResponse) VisitKeepIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooPr409JSONResponse Error
+
+func (response KeepIglooPr409JSONResponse) VisitKeepIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooPr422JSONResponse Error
+
+func (response KeepIglooPr422JSONResponse) VisitKeepIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIglooPrRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params UpdateIglooPrParams
+	Body   *UpdateIglooPrJSONRequestBody
+}
+
+type UpdateIglooPrResponseObject interface {
+	VisitUpdateIglooPrResponse(w http.ResponseWriter) error
+}
+
+type UpdateIglooPr202JSONResponse Igloo
+
+func (response UpdateIglooPr202JSONResponse) VisitUpdateIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIglooPr401JSONResponse struct{ ErrorJSONResponse }
+
+func (response UpdateIglooPr401JSONResponse) VisitUpdateIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIglooPr403JSONResponse Error
+
+func (response UpdateIglooPr403JSONResponse) VisitUpdateIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIglooPr404JSONResponse Error
+
+func (response UpdateIglooPr404JSONResponse) VisitUpdateIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIglooPr409JSONResponse Error
+
+func (response UpdateIglooPr409JSONResponse) VisitUpdateIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIglooPr422JSONResponse Error
+
+func (response UpdateIglooPr422JSONResponse) VisitUpdateIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -73811,6 +74532,50 @@ func (response ListMockPeople404JSONResponse) VisitListMockPeopleResponse(w http
 	return err
 }
 
+type ChangeMockPullRequestObject struct {
+	Body *ChangeMockPullJSONRequestBody
+}
+
+type ChangeMockPullResponseObject interface {
+	VisitChangeMockPullResponse(w http.ResponseWriter) error
+}
+
+type ChangeMockPull204Response struct {
+}
+
+func (response ChangeMockPull204Response) VisitChangeMockPullResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ChangeMockPull401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeMockPull401JSONResponse) VisitChangeMockPullResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMockPull404JSONResponse Error
+
+func (response ChangeMockPull404JSONResponse) VisitChangeMockPullResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PreviewNameRequestObject struct {
 	Body *PreviewNameJSONRequestBody
 }
@@ -75474,6 +76239,77 @@ func (response ListRepoBranches404JSONResponse) VisitListRepoBranchesResponse(w 
 type ListRepoBranches502JSONResponse Error
 
 func (response ListRepoBranches502JSONResponse) VisitListRepoBranchesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoPullsRequestObject struct {
+	Params ListRepoPullsParams
+}
+
+type ListRepoPullsResponseObject interface {
+	VisitListRepoPullsResponse(w http.ResponseWriter) error
+}
+
+type ListRepoPulls200JSONResponse struct {
+	// Forks Those from another repository may be opened too (`source.allow_fork_prs`).
+	Forks bool `json:"forks"`
+
+	// MayOpen The person may open pull requests in igloos (`source.pr_environments`).
+	MayOpen bool          `json:"may_open"`
+	Pulls   []PullRequest `json:"pulls"`
+}
+
+func (response ListRepoPulls200JSONResponse) VisitListRepoPullsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoPulls401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListRepoPulls401JSONResponse) VisitListRepoPullsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoPulls404JSONResponse Error
+
+func (response ListRepoPulls404JSONResponse) VisitListRepoPullsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoPulls502JSONResponse Error
+
+func (response ListRepoPulls502JSONResponse) VisitListRepoPullsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -77427,6 +78263,181 @@ func (response GetStatusFeed401JSONResponse) VisitGetStatusFeedResponse(w http.R
 	return err
 }
 
+type AzureDevOpsWebhookRequestObject struct {
+	ContentType string
+	Body        io.Reader
+}
+
+type AzureDevOpsWebhookResponseObject interface {
+	VisitAzureDevOpsWebhookResponse(w http.ResponseWriter) error
+}
+
+type AzureDevOpsWebhook202Response struct {
+}
+
+func (response AzureDevOpsWebhook202Response) VisitAzureDevOpsWebhookResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type AzureDevOpsWebhook400JSONResponse struct{ ErrorJSONResponse }
+
+func (response AzureDevOpsWebhook400JSONResponse) VisitAzureDevOpsWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AzureDevOpsWebhook401JSONResponse Error
+
+func (response AzureDevOpsWebhook401JSONResponse) VisitAzureDevOpsWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AzureDevOpsWebhook404JSONResponse Error
+
+func (response AzureDevOpsWebhook404JSONResponse) VisitAzureDevOpsWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AzureDevOpsWebhook413JSONResponse Error
+
+func (response AzureDevOpsWebhook413JSONResponse) VisitAzureDevOpsWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AzureDevOpsWebhook503JSONResponse Error
+
+func (response AzureDevOpsWebhook503JSONResponse) VisitAzureDevOpsWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitHubWebhookRequestObject struct {
+	Params      GitHubWebhookParams
+	ContentType string
+	Body        io.Reader
+}
+
+type GitHubWebhookResponseObject interface {
+	VisitGitHubWebhookResponse(w http.ResponseWriter) error
+}
+
+type GitHubWebhook202Response struct {
+}
+
+func (response GitHubWebhook202Response) VisitGitHubWebhookResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type GitHubWebhook400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GitHubWebhook400JSONResponse) VisitGitHubWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitHubWebhook401JSONResponse Error
+
+func (response GitHubWebhook401JSONResponse) VisitGitHubWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitHubWebhook404JSONResponse Error
+
+func (response GitHubWebhook404JSONResponse) VisitGitHubWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitHubWebhook413JSONResponse Error
+
+func (response GitHubWebhook413JSONResponse) VisitGitHubWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitHubWebhook503JSONResponse Error
+
+func (response GitHubWebhook503JSONResponse) VisitGitHubWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListAccessRequestsToDecide The open requests the signed-in person may decide now.
@@ -78566,6 +79577,12 @@ type StrictServerInterface interface {
 	// ListIglooPorts The servers listening in a running igloo that could be hosted.
 	// (GET /api/igloos/{id}/ports)
 	ListIglooPorts(ctx context.Context, request ListIglooPortsRequestObject) (ListIglooPortsResponseObject, error)
+	// KeepIglooPr Keep a pull request igloo as a normal one.
+	// (POST /api/igloos/{id}/pr/keep)
+	KeepIglooPr(ctx context.Context, request KeepIglooPrRequestObject) (KeepIglooPrResponseObject, error)
+	// UpdateIglooPr Bring a pull request igloo to the pull request's newest commit.
+	// (POST /api/igloos/{id}/pr/update)
+	UpdateIglooPr(ctx context.Context, request UpdateIglooPrRequestObject) (UpdateIglooPrResponseObject, error)
 	// RefreshIglooSecrets Fetch a running igloo's secrets again.
 	// (POST /api/igloos/{id}/refresh-secrets)
 	RefreshIglooSecrets(ctx context.Context, request RefreshIglooSecretsRequestObject) (RefreshIglooSecretsResponseObject, error)
@@ -78824,6 +79841,9 @@ type StrictServerInterface interface {
 	// ListMockPeople Mock mode only. The demo people who can sign in with a provider.
 	// (GET /api/mock/people)
 	ListMockPeople(ctx context.Context, request ListMockPeopleRequestObject) (ListMockPeopleResponseObject, error)
+	// ChangeMockPull Mock mode only. Close, merge or push to a demo pull request.
+	// (POST /api/mock/pull-request)
+	ChangeMockPull(ctx context.Context, request ChangeMockPullRequestObject) (ChangeMockPullResponseObject, error)
 	// PreviewName Render and check a name.
 	// (POST /api/naming/preview)
 	PreviewName(ctx context.Context, request PreviewNameRequestObject) (PreviewNameResponseObject, error)
@@ -78893,6 +79913,9 @@ type StrictServerInterface interface {
 	// ListRepoBranches The branches of a repository the signed-in person may clone.
 	// (GET /api/repos/branches)
 	ListRepoBranches(ctx context.Context, request ListRepoBranchesRequestObject) (ListRepoBranchesResponseObject, error)
+	// ListRepoPulls The open pull requests of a repository the signed-in person may clone.
+	// (GET /api/repos/pulls)
+	ListRepoPulls(ctx context.Context, request ListRepoPullsRequestObject) (ListRepoPullsResponseObject, error)
 	// DecideReviewItem Keep, remove or delegate one access review item.
 	// (POST /api/reviews/items/{id}/decide)
 	DecideReviewItem(ctx context.Context, request DecideReviewItemRequestObject) (DecideReviewItemResponseObject, error)
@@ -79004,6 +80027,12 @@ type StrictServerInterface interface {
 	// GetStatusFeed Incidents and maintenance as an Atom feed, for monitoring and chat channels.
 	// (GET /status/feed.atom)
 	GetStatusFeed(ctx context.Context, request GetStatusFeedRequestObject) (GetStatusFeedResponseObject, error)
+	// AzureDevOpsWebhook Azure DevOps says that a pull request changed.
+	// (POST /webhooks/ado)
+	AzureDevOpsWebhook(ctx context.Context, request AzureDevOpsWebhookRequestObject) (AzureDevOpsWebhookResponseObject, error)
+	// GitHubWebhook GitHub says that a pull request changed.
+	// (POST /webhooks/github)
+	GitHubWebhook(ctx context.Context, request GitHubWebhookRequestObject) (GitHubWebhookResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -89751,6 +90780,70 @@ func (sh *strictHandler) ListIglooPorts(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// KeepIglooPr operation middleware
+func (sh *strictHandler) KeepIglooPr(w http.ResponseWriter, r *http.Request, id IglooId, params KeepIglooPrParams) {
+	var request KeepIglooPrRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.KeepIglooPr(ctx, request.(KeepIglooPrRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "KeepIglooPr")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(KeepIglooPrResponseObject); ok {
+		if err := validResponse.VisitKeepIglooPrResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateIglooPr operation middleware
+func (sh *strictHandler) UpdateIglooPr(w http.ResponseWriter, r *http.Request, id IglooId, params UpdateIglooPrParams) {
+	var request UpdateIglooPrRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body UpdateIglooPrJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateIglooPr(ctx, request.(UpdateIglooPrRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateIglooPr")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateIglooPrResponseObject); ok {
+		if err := validResponse.VisitUpdateIglooPrResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RefreshIglooSecrets operation middleware
 func (sh *strictHandler) RefreshIglooSecrets(w http.ResponseWriter, r *http.Request, id IglooId, params RefreshIglooSecretsParams) {
 	var request RefreshIglooSecretsRequestObject
@@ -92066,6 +93159,37 @@ func (sh *strictHandler) ListMockPeople(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// ChangeMockPull operation middleware
+func (sh *strictHandler) ChangeMockPull(w http.ResponseWriter, r *http.Request) {
+	var request ChangeMockPullRequestObject
+
+	var body ChangeMockPullJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeMockPull(ctx, request.(ChangeMockPullRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeMockPull")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeMockPullResponseObject); ok {
+		if err := validResponse.VisitChangeMockPullResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PreviewName operation middleware
 func (sh *strictHandler) PreviewName(w http.ResponseWriter, r *http.Request) {
 	var request PreviewNameRequestObject
@@ -92716,6 +93840,32 @@ func (sh *strictHandler) ListRepoBranches(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListRepoBranchesResponseObject); ok {
 		if err := validResponse.VisitListRepoBranchesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepoPulls operation middleware
+func (sh *strictHandler) ListRepoPulls(w http.ResponseWriter, r *http.Request, params ListRepoPullsParams) {
+	var request ListRepoPullsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepoPulls(ctx, request.(ListRepoPullsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepoPulls")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepoPullsResponseObject); ok {
+		if err := validResponse.VisitListRepoPullsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -93710,6 +94860,63 @@ func (sh *strictHandler) GetStatusFeed(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetStatusFeedResponseObject); ok {
 		if err := validResponse.VisitGetStatusFeedResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AzureDevOpsWebhook operation middleware
+func (sh *strictHandler) AzureDevOpsWebhook(w http.ResponseWriter, r *http.Request) {
+	var request AzureDevOpsWebhookRequestObject
+
+	request.ContentType = r.Header.Get("Content-Type")
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AzureDevOpsWebhook(ctx, request.(AzureDevOpsWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AzureDevOpsWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AzureDevOpsWebhookResponseObject); ok {
+		if err := validResponse.VisitAzureDevOpsWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GitHubWebhook operation middleware
+func (sh *strictHandler) GitHubWebhook(w http.ResponseWriter, r *http.Request, params GitHubWebhookParams) {
+	var request GitHubWebhookRequestObject
+
+	request.Params = params
+	request.ContentType = r.Header.Get("Content-Type")
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GitHubWebhook(ctx, request.(GitHubWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GitHubWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GitHubWebhookResponseObject); ok {
+		if err := validResponse.VisitGitHubWebhookResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

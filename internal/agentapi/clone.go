@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -28,14 +29,32 @@ type CloneRequest struct {
 	// Ref is checked out after the clone: a commit, tag or ref such as
 	// refs/pull/12/head.
 	Ref string `json:"ref,omitempty"`
+	// PR, instead of Branch and Ref, checks out a pull request (spec §11.2).
+	PR *PullRequest `json:"pr,omitempty"`
 	// Authorization is the HTTP Authorization header git sends to the
 	// repository's host for this clone only. It is never written to disk.
 	Authorization string `json:"authorization,omitempty"`
 }
 
-// Cloned is the answer to POST /clone.
+// PullRequest is one to check out, on a branch of its own: Branch.
+type PullRequest struct {
+	Number int `json:"number"`
+	// Ref is where the repository has its newest commit, such as
+	// refs/pull/12/head or refs/heads/fix-totals.
+	Ref string `json:"ref"`
+	// PushTo is the branch of the repository that the pull request is from,
+	// which pushes go to; empty for one from a fork.
+	PushTo string `json:"push_to,omitempty"`
+}
+
+// Branch is the local branch the pull request is checked out on.
+func (p PullRequest) Branch() string { return "pr-" + strconv.Itoa(p.Number) }
+
+// Cloned is the answer to POST /clone and POST /pr.
 type Cloned struct {
 	Dir string `json:"dir"`
+	// Head is the commit of the pull request that was checked out.
+	Head string `json:"head,omitempty"`
 	// Pins are the language versions the repository pins in its top
 	// folder (.mise.toml, .tool-versions, .python-version, .nvmrc, go.mod's
 	// toolchain, global.json), lang to version (spec §12.22).
@@ -57,6 +76,22 @@ func validRef(name string) bool {
 		!strings.HasSuffix(name, "/") && !strings.HasSuffix(name, ".lock")
 }
 
+// fullRef says whether git takes ref, a full name under refs/, as a name
+// (git-check-ref-format(1)). A pull request's branch may be called anything
+// git allows, and the start keeps it from reading as an option.
+func fullRef(ref string) bool {
+	if !strings.HasPrefix(ref, "refs/") || len(ref) > 250 || strings.HasSuffix(ref, ".") || strings.Contains(ref, "..") || strings.Contains(ref, "@{") ||
+		strings.ContainsFunc(ref, func(r rune) bool { return r <= ' ' || r == 0x7f || strings.ContainsRune(`~^:?*[\`, r) }) {
+		return false
+	}
+	for part := range strings.SplitSeq(ref, "/") {
+		if part == "" || part[0] == '.' || strings.HasSuffix(part, ".lock") {
+			return false
+		}
+	}
+	return true
+}
+
 // Check refuses a request the agent must not run: anything but a plain
 // https address, a folder that is not one plain name, a branch git could
 // read as an option or that git would refuse, or a header that could
@@ -74,6 +109,10 @@ func (c CloneRequest) Check() error {
 		return errors.New("the branch name is not one git accepts")
 	case c.Ref != "" && !validRef(c.Ref):
 		return errors.New("the ref is not one git accepts")
+	case c.PR != nil && (c.Branch != "" || c.Ref != "" || c.Shallow):
+		return errors.New("a pull request is cloned whole, at no other branch or ref")
+	case c.PR != nil && (c.PR.Number < 1 || !fullRef(c.PR.Ref) || c.PR.PushTo != "" && !fullRef("refs/heads/"+c.PR.PushTo)):
+		return errors.New("the pull request's branch is not one git accepts")
 	case strings.ContainsAny(c.Authorization, "\r\n"):
 		return errors.New("the authorization header must be one line")
 	}
@@ -117,6 +156,23 @@ func (c *Client) Clone(ctx context.Context, req CloneRequest) (Cloned, error) {
 	return out, c.call(ctx, &long, http.MethodPost, "/clone", req, &out)
 }
 
+// PRUpdate is POST /pr (spec §11.2): fetch a pull request again and reset
+// its branch in the clone to the newest commit.
+type PRUpdate struct {
+	CloneRequest
+	// Discard resets it although changed files or commits on the branch would
+	// be lost; refused with 409 otherwise.
+	Discard bool `json:"discard,omitempty"`
+}
+
+// UpdatePR implements POST /pr. Refused with 404 when the clone is gone.
+func (c *Client) UpdatePR(ctx context.Context, req PRUpdate) (Cloned, error) {
+	var out Cloned
+	long := *c.hc
+	long.Timeout = CloneTimeout
+	return out, c.call(ctx, &long, http.MethodPost, "/pr", req, &out)
+}
+
 // RepoStatus is one repository under the work folder, as GET /status
 // reports it (spec §12.4): what saving, resetting or deleting would lose.
 type RepoStatus struct {
@@ -128,12 +184,15 @@ type RepoStatus struct {
 	// commits ahead of it, or without one, its commits on no remote.
 	Upstream bool `json:"upstream"`
 	Unpushed int  `json:"unpushed"`
+	// Elsewhere counts the commits on no remote that Unpushed leaves out:
+	// those on other branches, and stashed changes.
+	Elsewhere int `json:"elsewhere,omitempty"`
 	// Files names the first of the changed files, as git status gives them.
 	Files []string `json:"files,omitempty"`
 }
 
 // Dirty says the repository holds work that is on no remote.
-func (r RepoStatus) Dirty() bool { return r.Changed > 0 || r.Unpushed > 0 }
+func (r RepoStatus) Dirty() bool { return r.Changed > 0 || r.Unpushed > 0 || r.Elsewhere > 0 }
 
 // Pins is the answer to GET /pins: the language versions each repository
 // in the work folder pins now, by folder, read again at each start so a pin

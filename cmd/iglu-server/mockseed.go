@@ -62,6 +62,7 @@ var mockPolicies = []struct {
 		"sync.settings_sync": true, "sync.dotfiles": true,
 		"features.extensions": "allowlist", "features.extension_allowlist": []string{"charliermarsh.ruff", "ms-python.python", "redhat.vscode-yaml"},
 		"source.providers": []string{"github", "azure_devops"}, "source.git_push": true, "source.repo_config": "trusted_only",
+		"source.pr_environments": true, "igloos.max_pr_igloos": 2,
 		"runtimes.allowed":  map[string][]string{"python": {"3.12.*", "3.13.*"}, "node": {"22", "20"}, "ruff": {"0.8.*"}},
 		"runtimes.defaults": map[string]string{"python": "3.12", "node": "22", "ruff": "0.8"}, "secrets.personal": true,
 		"data.data_access": []map[string]any{

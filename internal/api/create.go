@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -146,6 +147,9 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	}
 	out.Counts.Igloos, out.Counts.Running = int(count.Total), int(count.Running)
 	out.Counts.MaxIgloos, out.Counts.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
+	if out.Pr, err = s.prChoices(ents, count.Prs); err != nil {
+		return nil, err
+	}
 	billing, err := s.billingChoices(ctx, session.UserID, ents)
 	if err != nil {
 		return nil, err
@@ -280,6 +284,10 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 		}
 		n.Project = p.ID
 	}
+	if b.Pr != nil && (len(repos) > 0 || !b.Pr.Provider.Valid() || b.Pr.Repo == "" || len(b.Pr.Repo) > 300 || b.Pr.Number < 1 || b.Pr.Number > math.MaxInt32) {
+		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request",
+			Message: "Send the pull request's provider, repository and number, and no other repositories."}})
+	}
 	var asked map[string]string
 	if b.Runtimes != nil {
 		asked = *b.Runtimes
@@ -293,6 +301,19 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 		var data []IglooDataChoice
 		if b.Data != nil {
 			data = *b.Data
+		}
+		if b.Pr != nil {
+			no, err := s.openPR(ctx, &n, *b.Pr, b.Settings)
+			if err != nil {
+				return 0, nil, err
+			}
+			if no == nil && n.PR.Fork != "" && b.RepoConfig != nil { // which anyone may have written
+				no = &refused{status: http.StatusConflict, body: Error{Error: "repo_config_untrusted", Message: "Iglu does not use the settings file of a pull request from another repository."}}
+			}
+			if no != nil {
+				a, err := refusedAnswer(*no)
+				return a.status, a.body, err
+			}
 		}
 		if b.RepoConfig != nil {
 			v, no, err := s.repoSetupFor(ctx, n, b.RepoConfig.Sha256)

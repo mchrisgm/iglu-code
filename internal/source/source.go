@@ -45,6 +45,8 @@ type Provider interface {
 	Repos(ctx context.Context, token string) ([]Repo, error)
 	Branches(ctx context.Context, token string, repo Repo) ([]string, error)
 	PullRequests(ctx context.Context, token string, repo Repo) ([]PullRequest, error)
+	// PullRequest is one of them, open or not; ErrNoPull when there is none.
+	PullRequest(ctx context.Context, token string, repo Repo, number int) (PullRequest, error)
 	// ReadFile is the file at path on a ref; ErrNoFile when there is none.
 	ReadFile(ctx context.Context, token string, repo Repo, ref, path string) ([]byte, error)
 }
@@ -235,15 +237,24 @@ func (s *Service) Cached(ctx context.Context, userID string) ([]Repo, error) {
 }
 
 // Repo returns one repository the person may clone, by provider and full
-// name, or ErrNoRepo.
+// name, or ErrNoRepo. A provider that does not list them is another error:
+// the repository may well be there.
 func (s *Service) Repo(ctx context.Context, userID, provider, fullName string) (Repo, error) {
-	repos, _, err := s.Repos(ctx, userID, false)
+	r, err := s.rules(ctx, userID)
 	if err != nil {
 		return Repo{}, err
 	}
-	for _, r := range repos {
-		if r.Provider == provider && strings.EqualFold(r.FullName, fullName) {
-			return r, nil
+	p, ok := s.providers[provider]
+	if !ok || !slices.Contains(r.providers, provider) {
+		return Repo{}, ErrNoRepo
+	}
+	repos, err := s.list(ctx, userID, provider, p, false)
+	if err != nil {
+		return Repo{}, err
+	}
+	for _, repo := range repos {
+		if strings.EqualFold(repo.FullName, fullName) && r.allowed(repo) {
+			return repo, nil
 		}
 	}
 	return Repo{}, ErrNoRepo

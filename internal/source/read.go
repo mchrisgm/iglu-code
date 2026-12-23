@@ -8,18 +8,8 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 )
-
-// PullRequest is one open pull request (spec §10).
-type PullRequest struct {
-	Number         int
-	Title, Author  string
-	Source, Target string // branch names
-	WebURL         string
-	Draft          bool
-}
 
 // ErrNoFile means there is no such file at that ref.
 var ErrNoFile = errors.New("source: no such file")
@@ -54,31 +44,6 @@ func readFile(client *http.Client, req *http.Request, path string) ([]byte, stri
 	return b, res.Header.Get("Content-Type"), err
 }
 
-// PullRequests implements Provider: the newest 100 open ones. The GitHub
-// App needs "Pull requests: read" for it.
-func (g *GitHubProvider) PullRequests(ctx context.Context, token string, repo Repo) ([]PullRequest, error) {
-	var got []struct {
-		Number int    `json:"number"`
-		Title  string `json:"title"`
-		Draft  bool   `json:"draft"`
-		URL    string `json:"html_url"`
-		User   struct {
-			Login string `json:"login"`
-		} `json:"user"`
-		Head, Base struct {
-			Ref string `json:"ref"`
-		}
-	}
-	if err := g.get(ctx, token, "/repos/"+url.PathEscape(repo.Org)+"/"+url.PathEscape(repo.Name)+"/pulls?state=open&per_page=100", &got); err != nil {
-		return nil, err
-	}
-	out := []PullRequest{}
-	for _, p := range got {
-		out = append(out, PullRequest{Number: p.Number, Title: p.Title, Author: p.User.Login, Source: p.Head.Ref, Target: p.Base.Ref, WebURL: p.URL, Draft: p.Draft})
-	}
-	return out, nil
-}
-
 // ReadFile implements Provider.
 func (g *GitHubProvider) ReadFile(ctx context.Context, token string, repo Repo, ref, path string) ([]byte, error) {
 	parts := strings.Split(path, "/")
@@ -101,33 +66,6 @@ func (g *GitHubProvider) ReadFile(ctx context.Context, token string, repo Repo, 
 		return nil, fmt.Errorf("github: reading %s: %w", path, err)
 	}
 	return b, nil
-}
-
-// PullRequests implements Provider: the newest 100 active ones.
-func (a *AzureDevOpsProvider) PullRequests(ctx context.Context, token string, repo Repo) ([]PullRequest, error) {
-	var got struct {
-		Value []struct {
-			ID        int    `json:"pullRequestId"`
-			Title     string `json:"title"`
-			Source    string `json:"sourceRefName"`
-			Target    string `json:"targetRefName"`
-			Draft     bool   `json:"isDraft"`
-			CreatedBy struct {
-				Name string `json:"displayName"`
-			} `json:"createdBy"`
-		} `json:"value"`
-	}
-	path := strings.TrimPrefix(a.repoPath(repo.Org, repo.Project), a.api) + "/" + url.PathEscape(repo.Name) + "/pullrequests?searchCriteria.status=active&$top=100&api-version=7.1"
-	if _, err := a.get(ctx, token, path, &got); err != nil {
-		return nil, err
-	}
-	out := []PullRequest{}
-	for _, p := range got.Value {
-		out = append(out, PullRequest{Number: p.ID, Title: p.Title, Author: p.CreatedBy.Name,
-			Source: strings.TrimPrefix(p.Source, "refs/heads/"), Target: strings.TrimPrefix(p.Target, "refs/heads/"),
-			WebURL: repo.WebURL + "/pullrequest/" + strconv.Itoa(p.ID), Draft: p.Draft})
-	}
-	return out, nil
 }
 
 // ReadFile implements Provider. Azure DevOps is told what kind of ref it
@@ -153,15 +91,6 @@ func (a *AzureDevOpsProvider) ReadFile(ctx context.Context, token string, repo R
 		return nil, fmt.Errorf("azure devops: reading %s: %w", path, err)
 	}
 	return b, nil
-}
-
-// PullRequests implements Provider.
-func (m MockProvider) PullRequests(_ context.Context, token string, repo Repo) ([]PullRequest, error) {
-	if !strings.HasPrefix(token, m.Prefix) {
-		return nil, ErrSignIn
-	}
-	return []PullRequest{{Number: 1, Title: "Add a risk limit check", Author: "Alice Adams",
-		Source: "develop", Target: "main", WebURL: repo.WebURL + "/pull/1"}}, nil
 }
 
 // ReadFile implements Provider: every repository has a README.md, and some

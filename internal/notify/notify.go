@@ -48,6 +48,7 @@ const (
 	IglooMoved            = "igloo.moved"
 	IglooCloneFailed      = "igloo.clone_failed"
 	IglooSetupFailed      = "igloo.setup_failed"
+	IglooPRClosed         = "igloo.pr_closed"
 	IglooRuntimeFallback  = "igloo.runtime_fallback"
 	IglooRuntimeBlocked   = "igloo.runtime_blocked"
 	IglooIdleSoon         = "igloo.idle_soon"
@@ -121,6 +122,7 @@ var Kinds = []Kind{
 	{IglooMoved, "A work folder copied to a new igloo, or not", false},
 	{IglooCloneFailed, "A repository that could not be cloned", false},
 	{IglooSetupFailed, "A repository's setup step that failed", false},
+	{IglooPRClosed, "A pull request igloo stopped because its pull request closed", false},
 	{IglooRuntimeFallback, "A repository pinning a language version that is not allowed", false},
 	{IglooRuntimeBlocked, "A blocked language version in an igloo, and its switch", false},
 	{IglooIdleSoon, "An idle igloo about to be stopped", false},
