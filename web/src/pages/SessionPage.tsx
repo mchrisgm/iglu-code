@@ -70,7 +70,7 @@ function Session({ id }: { id: string }) {
         {you && !out && <StatusBadge tone={you.joined ? 'running' : 'neutral'}>{you.joined ? `You are in: ${roleName[you.role as 'watch' | 'pair'].toLowerCase()}` : 'Invited'}</StatusBadge>}
       </header>
       <p className="shared__facts">
-        {x.owner.name} invited you into this igloo{you && <> until <Time at={you.ends_at}>{clock(new Date(you.ends_at))}</Time></>}. {!out && yourPart(x)}
+        {x.owner.name} invited you into this igloo. {!out && <>{yourPart(x)} Your time ends <Time at={you.ends_at}>at {clock(new Date(you.ends_at))}</Time>.</>}
       </p>
       {out ? (
         <p className="notice">{yourPart(x)}</p>

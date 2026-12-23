@@ -50,7 +50,7 @@ export function SharedPage() {
                   {x.you && <span>{x.you.role === 'pair' ? 'Pair' : 'Watch'}</span>}
                   {x.you && (
                     <span>
-                      Until <Time at={x.you.ends_at}>{clock(new Date(x.you.ends_at))}</Time>
+                      Ends <Time at={x.you.ends_at}>at {clock(new Date(x.you.ends_at))}</Time>
                     </span>
                   )}
                 </div>

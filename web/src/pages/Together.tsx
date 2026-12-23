@@ -175,7 +175,7 @@ function Guest({ guest: g, session, pairs, busy, run }: GuestProps) {
         <div className="rows__meta">
           <span>{guestText(g)}</span>
           <span>
-            Until <Time at={g.ends_at}>{clock(new Date(g.ends_at))}</Time>
+            Ends <Time at={g.ends_at}>at {clock(new Date(g.ends_at))}</Time>
           </span>
         </div>
       </div>
