@@ -12001,8 +12001,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   builds for each new kernel. It starts by UEFI, as Proxmox advises for graphics cards, without Secure Boot,
   because nobody signs those modules.
 - **Tried** (2026-12-23) in Debian 12: both sets of packages, the modules built for Debian's kernel, PyTorch with its CUDA
-  runtime and cuDNN loading without a card, and `apt` working afterwards. Debian was also installed by UEFI
-  in QEMU with `preseed.cfg`. There was no NVIDIA card to try anything on.
+  runtime and cuDNN loading without a card, and `apt` working afterwards. In QEMU, `preseed.cfg` partitioned the disk
+  for UEFI and installed Debian and GRUB on it. There was no NVIDIA card to try anything on.
 
 ## D-923: A virtual machine with a card stops to move (§12.17, §12.18, §15.3)
 
