@@ -291,6 +291,8 @@ These risks are known and accepted, or need the firm to do something:
 | **An imported disk is trusted.** Iglu checks the container around it, not the programs on it, and they run as the new owner | Import only files whose origin you know ([imports](admin/exports.md#import)) |
 | **Controls inside the igloo can be worked around** by the person in it: extensions, git hooks, the terminal switch, [command audit](admin/command-audit.md) | They are marked *advisory* in the [README](../README.md#hard-and-advisory-controls); use push protection at the git host as the hard control |
 | **Containers share the node's kernel.** A kernel flaw could let an igloo reach its node | Patch nodes often ([README](../README.md#patching-proxmox-nodes)); do not allow Docker or administrator rights where they are not needed; give work that needs both a [virtual machine](admin/vm-igloos.md) |
+| **Containers with a graphics card also share its driver**, a large piece of the node's kernel that they call directly, and on a shared card its memory without any wall between them | Share cards only among people who may see each other's work; give the others a slice, or a virtual machine with a whole card ([graphics cards](admin/gpu.md)); update the driver as you do the kernel |
+| **Whoever has a virtual machine with a whole card controls that card**, its firmware included, and the next igloo gets the same card | Give whole cards to people you trust ([graphics cards](admin/gpu.md#what-is-different-for-an-igloo-with-a-gpu)) |
 | **The saved memory of a virtual machine holds secrets.** With `saving.vm_ram_snapshots` on, whatever its programs had in memory lies on the igloo storage until the save point goes | It is off by default; turn it on only on encrypted storage ([virtual machine igloos](admin/vm-igloos.md#saving-with-programs-running)) |
 | **A virtual machine's backup holds its agent's credentials**, which a container's leaves out | They end at the igloo's next start and work from no other igloo; encrypt the backups |
 | **Admins of the systems around Iglu** (Proxmox, the host, Entra, Key Vault) can bypass it | Keep them few, separate and audited there |
@@ -308,4 +310,4 @@ These risks are known and accepted, or need the firm to do something:
 ## Added with the next tier
 
 Each of these changes this model when it is built: Windows igloos
-(desktop passwords, clipboard limits), GPU pass-through, and live collaboration (guests in an igloo).
+(desktop passwords, clipboard limits), and live collaboration (guests in an igloo).

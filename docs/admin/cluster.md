@@ -11,16 +11,17 @@ Each node shows:
   store it, so a node that comes back is active again at the next reading.
 - **Load:** the cores and memory its running igloos have been given, against its size,
   and how many igloos it holds.
-- **Labels and GPUs**, set by an admin with `cluster.manage` (**Edit labels**). Labels
-  are lowercase letters, digits and dashes, such as `gpu`, `windows` or `fast-disk`, at
+- **Labels**, set by an admin with `cluster.manage` (**Edit labels**). They
+  are lowercase letters, digits and dashes, such as `windows` or `fast-disk`, at
   most 20 a node. Placement matches them against what a template asks for.
+- **GPUs:** how many NVIDIA cards `iglu-hostd` found there.
 - **Storage:** the Proxmox storages the node has.
 
 Changing labels is recorded as `cluster.node.change`. It does not go through change
 approval: labels say where igloos may run, and give nobody access.
 
-`shortcut:` the GPU count is entered by hand until GPU pass-through reads the cluster's
-PCI mappings (`/cluster/mapping/pci`).
+**GPUs**, below the nodes, lists each graphics card with its use, its state and the igloos that hold
+it. [Graphics cards](gpu.md) says how to choose what each is for.
 
 ## Storage and network
 
@@ -141,7 +142,7 @@ checks capacity, so two requests cannot both take a node's last room.
 
 1. **Hard filters.** The node is active and online, carries every label the template
    asks for (`template register --node-labels`), is not labelled `no-vms` if the igloo is a
-   [virtual machine](vm-igloos.md), has a free GPU if the igloo needs one,
+   [virtual machine](vm-igloos.md), has [the GPUs](gpu.md) the igloo asks for free, with the driver its template needs,
    has the igloo storage (`cluster.pve_storage`), and has room for the igloo within the
    overcommit ratios (`capacity.cpu_overcommit`, `capacity.mem_overcommit`) on its own.
 2. **Scoring.** The lowest share of the node committed once the igloo is on it, then the

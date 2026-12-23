@@ -5,6 +5,7 @@ own, with its own kernel. It is for work that a container cannot do:
 
 - kernel modules, or settings of the kernel;
 - Docker without the limits of running inside a container;
+- a [graphics card](gpu.md) of its own;
 - programs that must still run after **Finish** and **Resume**;
 - code you want further away from the Proxmox node than a shared kernel allows.
 

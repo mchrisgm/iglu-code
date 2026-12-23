@@ -92,8 +92,11 @@ With `alerts.read`, the strip counts the [alerts](alerts.md) that are not closed
 an igloo's badge says how many it has, in the colour of the worst. Both open the list. The counts
 follow what you may see on the Alerts page. Without `alerts.read` there is no trace of them.
 
+For an igloo with a [graphics card](gpu.md), **GPU** says how many it has and how busy they are. On a shared
+card that includes what other igloos do. A slice shows no use, as NVIDIA does not measure it.
+
 Not shown yet, because the features behind them are not built: desktop
-and collaboration sessions (and killing them), and GPU utilisation
+and collaboration sessions (and killing them)
 ([#322](https://github.com/mchrisgm/iglu-code/issues/322)).
 
 ## How it is sampled

@@ -67,6 +67,10 @@ change the cluster's IPSets, where Iglu keeps the addresses igloos may reach
 (`iglu_services`). They also cover the rest of the cluster firewall and the backup jobs, so
 leave them out when no data source is attached directly.
 
+For virtual machines with a [whole graphics card](gpu.md), run it with `IGLU_GPU=1` in front. A role `IgluGPU`
+gives `Mapping.Use` on `/mapping/pci`, which Proxmox checks when Iglu copies or restores such a machine. The token cannot
+give a machine a device with it: that takes `VM.Config.HWType`, which it does not have.
+
 Proxmox lets only `root@pam` set bind mounts, which a token cannot do, so drive mounts
 (§8.5) are set by `iglu-hostd` on the node, not through this token.
 

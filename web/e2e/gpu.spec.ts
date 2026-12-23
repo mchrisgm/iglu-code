@@ -48,7 +48,7 @@ test('a person picks a graphics card, and sees how busy it is', async ({ page },
   // A virtual machine gets a whole card, so the shared one goes when the kind changes.
   await dialog.getByRole('radio', { name: 'Linux virtual machine', exact: true }).check()
   await expect(gpu).toHaveValue('')
-  await expect(gpu.getByRole('option')).toHaveText(['None', /^Tesla V100 PCIe 32GB, whole card.* \(\d of 1 free\)$/])
+  await expect(gpu.getByRole('option')).toHaveText(['None', /^A10, whole card \(\d of 1 free\)$/])
   await dialog.getByRole('radio', { name: 'Container', exact: true }).check()
   await dialog.locator('[data-tour="new-igloo-templates"]').getByRole('radio', { name: /^GPU/ }).check()
   await gpu.selectOption({ label: await gpu.getByRole('option', { name: /^Tesla T4/ }).innerText() })
@@ -79,7 +79,7 @@ test('an admin sees the cards and chooses what one is for', async ({ page }, tes
   await expect(cards).toHaveCount(5)
   await expect(cards.filter({ hasText: 'Tesla T4' })).toContainText('Shared by containers')
   await expect(cards.filter({ hasText: 'A100 80GB PCIe' })).toContainText('Split into slices of 3g.40gb')
-  await expect(cards.filter({ hasText: 'Tesla V100' })).toContainText('Whole, for virtual machines')
+  await expect(cards.filter({ hasText: '0000:d8:00.0' })).toContainText('Whole, for virtual machines')
   const mine = cards.filter({ hasText: address })
   await expect(mine).toContainText('Not used')
   await page.locator('[data-tour="cluster-gpus"]').scrollIntoViewIfNeeded()

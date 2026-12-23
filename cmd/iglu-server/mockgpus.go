@@ -27,7 +27,7 @@ func mockGPUs(host *hostapi.Fake, pve *proxmox.Fake) {
 			Slices: []hostapi.GPUSlice{{ID: "1", Profile: mockSlice, MemoryMB: 40192}, {ID: "2", Profile: mockSlice, MemoryMB: 40192}}},
 		{PCI: "0000:86:00.0", Model: "L4", MemoryMB: 23034, Bound: "nvidia"},
 		{PCI: "0000:af:00.0", Model: "L4", MemoryMB: 23034, Bound: "nvidia"},
-		{PCI: "0000:d8:00.0", Model: "Tesla V100 PCIe 32GB", Bound: "vfio-pci"},
+		{PCI: "0000:d8:00.0", Model: "A10", Bound: "vfio-pci"},
 	}}}
 	host.OnGPUs = func(_ string, g hostapi.GuestGPUs) error {
 		names := make([]string, len(g.GPUs))

@@ -24,6 +24,7 @@ older agents do not have, and Iglu works with the current number and the one bef
 | 1 | The agent replaces itself with a newer one, and installs the editor extensions that came with it | The igloo keeps its agent and extensions until it moves to a newer template version |
 | 1 | A copy of the igloo's disk connects as an igloo of its own | The igloo can't be duplicated or exported whole, until it moves to a newer template version |
 | 1 | Folders such as `node_modules` are left out of an exported work folder | The export has them |
+| 1 | The agent says how busy the igloo's graphics card is | The live console and the igloo's page show no use of the card, and an idle one is not noticed |
 | 1 | The agent asks for new credentials after its igloo went back to a save point | The igloo does not start after going back to a save point from before its last start |
 
 Iglu needs protocol 0 or newer today. An igloo whose agent is older than Iglu works with is marked

@@ -943,7 +943,7 @@ Each Proxmox node's size as the capacity sampler last read it (migration `00114`
 | `state` | `text` | no | Admin → Cluster (migration `00117`, §15.3, D-246): `active`, `draining` or `maintenance`. Offline is not stored: a node not seen online for 2 minutes shows as `offline`. |
 | `state_reason`, `state_at` | `text`, `timestamptz` | no, yes | Why and when an admin last changed the state. |
 | `labels` | `text[]` | no | Labels such as `gpu`, `windows` or `fast-disk`, at most 20, which placement matches. |
-| `gpus` | `integer` | no | GPUs the node has, 0 to 64, as an admin entered it. |
+| `gpus` | `integer` | no | No longer read: the count comes from the table `gpus`. A later release drops it (docs/compatibility.md). |
 | `storage_ids` | `text[]` | no | The Proxmox storages on the node, from each sample. |
 | `shared_storage_ids` | `text[]` | no | Of those, the ones Proxmox marks shared: an igloo on one moves without copying its disk. |
 | `template_vmids` | `integer[]` | no | The templates on the node: where a new igloo is cloned before any move. |

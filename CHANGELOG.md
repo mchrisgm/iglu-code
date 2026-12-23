@@ -11,6 +11,13 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Graphics cards (§12.17): igloos can use the NVIDIA cards of your nodes. Under **Admin → Cluster** you choose for each
+  card whether containers share it, whether it is split into slices, or whether one virtual machine gets all of
+  it. Policies say who may ask for which model, how many, and for how many hours. The New igloo dialog shows how many are free;
+  if none is, the igloo waits its turn. How busy a card is shows on the igloo's page, in the live console, in usage
+  and to the rule that finds idle ones. New template flavours `gpu` and `gpu-vm` bring CUDA and PyTorch. Read
+  [Graphics cards](docs/admin/gpu.md). **Install the new `iglu-hostd` on the nodes with cards**: it finds
+  them, so the number of GPUs is no longer typed in.
 - Virtual machine igloos (§12.18, §12.7): an igloo can be a Linux virtual machine, for kernel modules, for
   Docker without limits, or to have programs still running after **Finish** and **Resume**. Policies decide
   who may have one, how large it may be and whether running programs are saved. `iglu-admin template
