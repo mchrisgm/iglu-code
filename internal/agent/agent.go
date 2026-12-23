@@ -23,7 +23,6 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -241,12 +240,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	if s.Jobs != nil {
 		st.Jobs = s.Jobs.going()
 	}
-	var fs syscall.Statfs_t
-	if err := syscall.Statfs(s.Root, &fs); err == nil {
-		bsize := uint64(fs.Bsize) //nolint:gosec // block sizes are positive
-		st.DiskTotal = fs.Blocks * bsize
-		st.DiskUsed = (fs.Blocks - fs.Bfree) * bsize
-	}
+	st.DiskTotal, st.DiskUsed = diskSpace(s.Root)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(st)
 }

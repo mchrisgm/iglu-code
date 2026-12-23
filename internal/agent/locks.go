@@ -191,7 +191,7 @@ func (f Files) mutable(home *os.Root, path string) {
 // mkdirs makes the folders of dir that are missing, owned like the home
 // folder, so the user can still keep other files in them.
 func mkdirs(home *os.Root, dir string, owner fs.FileInfo) error {
-	st, _ := owner.Sys().(*syscall.Stat_t)
+	uid, gid, owned := ownerOf(owner)
 	at := ""
 	for _, part := range strings.Split(filepath.ToSlash(dir), "/") {
 		if part == "." || part == "" {
@@ -207,8 +207,8 @@ func mkdirs(home *os.Root, dir string, owner fs.FileInfo) error {
 		if err := home.Mkdir(at, 0o755); err != nil { //nolint:gosec // like the user's other dot folders
 			return err
 		}
-		if st != nil {
-			if err := home.Lchown(at, int(st.Uid), int(st.Gid)); err != nil {
+		if owned {
+			if err := home.Lchown(at, uid, gid); err != nil {
 				return err
 			}
 		}
@@ -217,8 +217,8 @@ func mkdirs(home *os.Root, dir string, owner fs.FileInfo) error {
 }
 
 func ownedByAgent(info fs.FileInfo) bool {
-	st, ok := info.Sys().(*syscall.Stat_t)
-	return ok && int(st.Uid) == os.Getuid()
+	uid, _, ok := ownerOf(info)
+	return ok && uid == os.Getuid()
 }
 
 // lockState is whether package configuration is locked, and the drift

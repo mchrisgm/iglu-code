@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
@@ -452,11 +451,11 @@ func (c *cleaning) asOwner(name string, data []byte, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	owner, ok := info.Sys().(*syscall.Stat_t)
+	uid, gid, ok := ownerOf(info)
 	if !ok {
 		return errors.New("the dev user's home folder has no owner")
 	}
-	return c.home.Lchown(name, int(owner.Uid), int(owner.Gid))
+	return c.home.Lchown(name, uid, gid)
 }
 
 // skeleton puts back the distribution's own start files where the person's
@@ -566,21 +565,6 @@ func (c *cleaning) empty(what, dir string, keep ...string) error {
 		}
 	}
 	return nil
-}
-
-// StopDev ends every program of the dev user, and Docker with its containers,
-// and keeps the services from starting them again.
-func StopDev(ctx context.Context) error {
-	uid, _, err := DevOwner()
-	if err != nil {
-		return err
-	}
-	units := []string{"stop", "docker.socket", "docker.service", "containerd.service"}
-	for _, u := range appUnits {
-		units = append(units, u)
-	}
-	_ = exec.CommandContext(ctx, "systemctl", units...).Run() //nolint:gosec // fixed unit names; one that is not there is fine
-	return stopAll("/proc", uid, syscall.Kill)
 }
 
 // stopAll kills the processes of uid until there are none: one may start

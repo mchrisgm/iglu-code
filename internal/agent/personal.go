@@ -11,14 +11,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
-	"os/user"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -194,8 +190,8 @@ func giveToDev(home *os.Root, rel string) error {
 	if err != nil {
 		return err
 	}
-	if owner, ok := info.Sys().(*syscall.Stat_t); ok {
-		return home.Lchown(rel, int(owner.Uid), int(owner.Gid))
+	if uid, gid, ok := ownerOf(info); ok {
+		return home.Lchown(rel, uid, gid)
 	}
 	return nil
 }
@@ -358,37 +354,6 @@ func linkDotfiles(home *os.Root) (linked []string, err error) {
 
 // rootPath is the PATH for commands the agent runs.
 const rootPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-
-// AsDev runs argv as the dev user in dir with a plain environment and no
-// input, and returns the last of what it printed. When ctx ends, everything
-// in its process group is killed.
-func AsDev(ctx context.Context, dir string, argv []string) ([]byte, error) {
-	dev, err := user.Lookup("dev")
-	if err != nil {
-		return nil, err
-	}
-	uid, _ := strconv.ParseUint(dev.Uid, 10, 32)
-	gid, _ := strconv.ParseUint(dev.Gid, 10, 32)
-	return runGroup(ctx, dir, argv, &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid)})
-}
-
-// runGroup is AsDev for the user cred names, or for the agent's own.
-func runGroup(ctx context.Context, dir string, argv []string, cred *syscall.Credential) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv is built in this file from checked requests
-	cmd.Dir = dir
-	cmd.Env = []string{"PATH=" + rootPath, "HOME=" + devHome, "USER=dev", "LOGNAME=dev", "SHELL=/bin/bash", "LANG=C.UTF-8"}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: cred, Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	// A program it left running keeps the output open; that is not waited for.
-	cmd.WaitDelay = 2 * time.Second
-	var out outputTail
-	cmd.Stdout, cmd.Stderr = &out, &out
-	err := cmd.Run()
-	if errors.Is(err, exec.ErrWaitDelay) {
-		err = nil
-	}
-	return out, err
-}
 
 // outputTail keeps the last tailSize bytes written to it.
 type outputTail []byte

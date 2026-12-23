@@ -213,7 +213,7 @@ func (s *Server) unpackStarter(root *os.Root, archive []byte, values map[string]
 			err = cerr
 		}
 		if err == nil {
-			err = root.Lchown(name, uid, gid)
+			err = lchown(root, name, uid, gid)
 		}
 		if err != nil {
 			return fmt.Errorf("the starter's %s cannot be written: %w", name, err)
@@ -232,7 +232,7 @@ func mkdirOwned(root *os.Root, dir string, uid, gid int) error {
 			continue
 		}
 		if err == nil {
-			err = root.Lchown(p, uid, gid)
+			err = lchown(root, p, uid, gid)
 		}
 		if err != nil {
 			return fmt.Errorf("the starter's folder %s cannot be made: %w", p, err)

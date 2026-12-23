@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,14 +8,11 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"os/exec"
-	"os/user"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"syscall"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -30,34 +26,6 @@ type Git struct {
 	Run func(ctx context.Context, argv, env []string, watch io.Writer) ([]byte, error)
 	// Owner is the uid and gid that own the files init-repo writes.
 	Owner func() (uid, gid int, err error)
-}
-
-// DefaultGit clones into /home/dev/work as the dev user.
-func DefaultGit() Git {
-	work := "/home/dev/work"
-	return Git{WorkDir: work, Owner: DevOwner, Run: func(ctx context.Context, argv, env []string, watch io.Writer) ([]byte, error) {
-		dev, err := user.Lookup("dev")
-		if err != nil {
-			return nil, err
-		}
-		uid, _ := strconv.ParseUint(dev.Uid, 10, 32)
-		gid, _ := strconv.ParseUint(dev.Gid, 10, 32)
-		if err := ownFolder(work, int(uid), int(gid)); err != nil {
-			return nil, err
-		}
-		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv is built by clone from a checked request
-		cmd.Env, cmd.Dir = env, work
-		cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid)}}
-		var out bytes.Buffer
-		both := io.Writer(&out)
-		if watch != nil {
-			both = io.MultiWriter(&out, watch)
-		}
-		// One writer for both, so exec writes to it from one goroutine.
-		cmd.Stdout, cmd.Stderr = both, both
-		err = cmd.Run()
-		return out.Bytes(), err
-	}}
 }
 
 // clone runs git clone for a checked request.

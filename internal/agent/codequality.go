@@ -80,7 +80,7 @@ const hookBlocksTail = 64 << 10
 // The dev user can replace it, so neither its kind nor its size is trusted:
 // opening a pipe must not wait, and a link is not followed.
 func (s *Server) spoolTail(name string) (io.ReadCloser, error) {
-	f, err := regular(os.OpenFile(filepath.Join(s.HooksSpool, name), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)) //nolint:gosec // a fixed file in the spool, checked
+	f, err := regular(os.OpenFile(filepath.Join(s.HooksSpool, name), os.O_RDONLY|noFollow|syscall.O_NONBLOCK, 0)) //nolint:gosec // a fixed file in the spool, checked
 	if err != nil {
 		return nil, err
 	}

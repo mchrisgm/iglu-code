@@ -128,13 +128,13 @@ func devDirs(root string, dirs ...string) error {
 	if err != nil {
 		return err
 	}
-	owner, ok := info.Sys().(*syscall.Stat_t)
+	uid, gid, ok := ownerOf(info)
 	if !ok {
 		return errors.New("the dev user's home folder has no owner")
 	}
 	for _, d := range dirs {
 		if err := r.Mkdir(d, 0o755); err == nil { //nolint:gosec // dev's own folders, readable like the home
-			if err := r.Lchown(d, int(owner.Uid), int(owner.Gid)); err != nil {
+			if err := lchown(r, d, uid, gid); err != nil {
 				return err
 			}
 			continue
@@ -164,5 +164,5 @@ func ownFolder(dir string, uid, gid int) error {
 	if !info.IsDir() {
 		return fmt.Errorf("%s is not a folder", dir)
 	}
-	return os.Lchown(dir, uid, gid)
+	return lchownPath(dir, uid, gid)
 }

@@ -400,11 +400,11 @@ func homeOwner(root string) (uid, gid int, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	st, ok := info.Sys().(*syscall.Stat_t)
+	uid, gid, ok := ownerOf(info)
 	if !ok {
 		return 0, 0, errors.New("the dev user's home folder has no owner")
 	}
-	return int(st.Uid), int(st.Gid), nil
+	return uid, gid, nil
 }
 
 // jobLogs is the logs' folder, in dev's home.
@@ -497,7 +497,7 @@ func (j *Jobs) outputs(r *jobRun) []agentapi.JobFile {
 			if err != nil || !info.Mode().IsRegular() || seen[full] || len(full) > 4096 || !utf8.ValidString(full) || strings.ContainsFunc(full, unicode.IsControl) {
 				continue
 			}
-			if st, ok := info.Sys().(*syscall.Stat_t); !ok || time.Unix(st.Ctim.Unix()).Before(since) {
+			if changedAt(info).Before(since) {
 				continue
 			}
 			if seen[full] = true; len(out) < agentapi.MaxJobOutputs {

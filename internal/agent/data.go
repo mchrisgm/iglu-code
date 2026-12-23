@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
@@ -98,8 +97,8 @@ func writeData(root string, sources []agentapi.DataSource) error {
 	}
 	defer func() { _ = home.Close() }()
 	jsonRel, _ := inHome(dataJSONDir)
-	// O_DIRECTORY: a pipe dev put at the folder's name is refused, not waited on.
-	if d, err := home.OpenFile(jsonRel, os.O_RDONLY|syscall.O_DIRECTORY, 0); err == nil {
+	// onlyFolder: a pipe dev put at the folder's name is refused, not waited on.
+	if d, err := home.OpenFile(jsonRel, os.O_RDONLY|onlyFolder, 0); err == nil {
 		names, err = d.Readdirnames(-1)
 		if err := errors.Join(err, d.Close()); err != nil {
 			return err
@@ -161,8 +160,8 @@ func linkDrives(root string, home *os.Root, sources []agentapi.DataSource) error
 			return nil
 		}
 	}
-	// O_DIRECTORY: as above, a pipe at the name is not waited on.
-	d, err := home.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY, 0)
+	// onlyFolder: as above, a pipe at the name is not waited on.
+	d, err := home.OpenFile(dir, os.O_RDONLY|onlyFolder, 0)
 	if err != nil {
 		return nil // no drives folder, so no links
 	}
@@ -210,7 +209,7 @@ func cache(root string, sources []agentapi.DataSource) error {
 	if err != nil {
 		return err
 	}
-	owner := info.Sys().(*syscall.Stat_t)
+	uid, gid, _ := ownerOf(info)
 	// /run/iglu also holds the socket, which dev reaches: it stays 0755.
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil { //nolint:gosec // listed by everyone; the socket and cache guard themselves
 		return err
@@ -221,7 +220,7 @@ func cache(root string, sources []agentapi.DataSource) error {
 	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // G302: a folder needs x for its owner; only dev can open it
 		return err
 	}
-	return os.Chown(dir, int(owner.Uid), int(owner.Gid))
+	return os.Chown(dir, uid, gid)
 }
 
 // ensureDrivers adds the driver entry of each ODBC driver the sources use to

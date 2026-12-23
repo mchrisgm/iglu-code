@@ -1,0 +1,174 @@
+//go:build !windows
+
+package agent
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"os/user"
+	"strconv"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+// This file has what the agent does in its own way on Linux; os_windows.go has
+// the same names for Windows igloos (spec §12.18).
+
+const (
+	noFollow   = syscall.O_NOFOLLOW
+	onlyFolder = syscall.O_DIRECTORY
+)
+
+// ownerOf is who owns a file.
+func ownerOf(info fs.FileInfo) (uid, gid int, ok bool) {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, 0, false
+	}
+	return int(st.Uid), int(st.Gid), true
+}
+
+// changedAt is when a file or anything about it last changed.
+func changedAt(info fs.FileInfo) time.Time {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return time.Time{}
+	}
+	return time.Unix(st.Ctim.Unix())
+}
+
+func lchown(r *os.Root, name string, uid, gid int) error { return r.Lchown(name, uid, gid) }
+
+func lchownPath(name string, uid, gid int) error { return os.Lchown(name, uid, gid) }
+
+// diskSpace is the size of the file system root is on, and what is used of it.
+func diskSpace(root string) (total, used uint64) {
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(root, &fs); err != nil {
+		return 0, 0
+	}
+	bsize := uint64(fs.Bsize) //nolint:gosec // block sizes are positive
+	return fs.Blocks * bsize, (fs.Blocks - fs.Bfree) * bsize
+}
+
+// AsDev runs argv as the dev user in dir with a plain environment and no
+// input, and returns the last of what it printed. When ctx ends, everything
+// in its process group is killed.
+func AsDev(ctx context.Context, dir string, argv []string) ([]byte, error) {
+	dev, err := user.Lookup("dev")
+	if err != nil {
+		return nil, err
+	}
+	uid, _ := strconv.ParseUint(dev.Uid, 10, 32)
+	gid, _ := strconv.ParseUint(dev.Gid, 10, 32)
+	return runGroup(ctx, dir, argv, &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid)})
+}
+
+// runGroup is AsDev for the user cred names, or for the agent's own.
+func runGroup(ctx context.Context, dir string, argv []string, cred *syscall.Credential) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv is built in this file from checked requests
+	cmd.Dir = dir
+	cmd.Env = []string{"PATH=" + rootPath, "HOME=" + devHome, "USER=dev", "LOGNAME=dev", "SHELL=/bin/bash", "LANG=C.UTF-8"}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: cred, Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	// A program it left running keeps the output open; that is not waited for.
+	cmd.WaitDelay = 2 * time.Second
+	var out outputTail
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil
+	}
+	return out, err
+}
+
+// StopDev ends every program of the dev user, and Docker with its containers,
+// and keeps the services from starting them again.
+func StopDev(ctx context.Context) error {
+	uid, _, err := DevOwner()
+	if err != nil {
+		return err
+	}
+	units := []string{"stop", "docker.socket", "docker.service", "containerd.service"}
+	for _, u := range appUnits {
+		units = append(units, u)
+	}
+	_ = exec.CommandContext(ctx, "systemctl", units...).Run() //nolint:gosec // fixed unit names; one that is not there is fine
+	return stopAll("/proc", uid, syscall.Kill)
+}
+
+// DefaultGit clones into /home/dev/work as the dev user.
+func DefaultGit() Git {
+	work := "/home/dev/work"
+	return Git{WorkDir: work, Owner: DevOwner, Run: func(ctx context.Context, argv, env []string, watch io.Writer) ([]byte, error) {
+		dev, err := user.Lookup("dev")
+		if err != nil {
+			return nil, err
+		}
+		uid, _ := strconv.ParseUint(dev.Uid, 10, 32)
+		gid, _ := strconv.ParseUint(dev.Gid, 10, 32)
+		if err := ownFolder(work, int(uid), int(gid)); err != nil {
+			return nil, err
+		}
+		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv is built by clone from a checked request
+		cmd.Env, cmd.Dir = env, work
+		cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid)}}
+		var out bytes.Buffer
+		both := io.Writer(&out)
+		if watch != nil {
+			both = io.MultiWriter(&out, watch)
+		}
+		// One writer for both, so exec writes to it from one goroutine.
+		cmd.Stdout, cmd.Stderr = both, both
+		err = cmd.Run()
+		return out.Bytes(), err
+	}}
+}
+
+// onTmpfs refuses a folder that is not in memory, so a secret never lands
+// on a disk that snapshots and backups copy.
+func onTmpfs(dir string) error {
+	var fs unix.Statfs_t
+	if err := unix.Statfs(dir, &fs); err != nil {
+		return err
+	}
+	if fs.Type != unix.TMPFS_MAGIC {
+		return fmt.Errorf("%s is not on tmpfs, so secrets would reach the disk", dir)
+	}
+	return nil
+}
+
+// allocated is the space an entry takes on disk.
+func allocated(info fs.FileInfo) uint64 {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		return uint64(st.Blocks) * 512 //nolint:gosec // st_blocks counts 512-byte units and is never negative
+	}
+	return uint64(info.Size()) //nolint:gosec // sizes are never negative
+}
+
+// fsImmutableFL is FS_IMMUTABLE_FL from linux/fs.h.
+const fsImmutableFL = 0x00000010
+
+// immutable sets or clears FS_IMMUTABLE_FL on an open file, as chattr +i
+// does, without following a path.
+func immutable(f *os.File, on bool) error {
+	fd := int(f.Fd()) //nolint:gosec // file descriptors fit an int
+	flags, err := unix.IoctlGetUint32(fd, unix.FS_IOC_GETFLAGS)
+	if err != nil {
+		return err
+	}
+	if on {
+		flags |= fsImmutableFL
+	} else {
+		flags &^= fsImmutableFL
+	}
+	return unix.IoctlSetPointerInt(fd, unix.FS_IOC_SETFLAGS, int(flags))
+}

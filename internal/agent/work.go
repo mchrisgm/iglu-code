@@ -259,7 +259,7 @@ func untar(r io.Reader, dir string, uid, gid int) (agentapi.Restored, error) {
 		default:
 			return got, fmt.Errorf("%s: only folders, files and symbolic links are restored", hdr.Name)
 		}
-		if err := root.Lchown(name, uid, gid); err != nil {
+		if err := lchown(root, name, uid, gid); err != nil {
 			return got, err
 		}
 		if hdr.Typeflag != tar.TypeSymlink {
