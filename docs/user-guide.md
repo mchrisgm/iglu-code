@@ -555,11 +555,12 @@ Helpdesk gets it, or your firm's ticketing tool if Iglu is connected to one. You
 of **Requests**, with their ticket, and you get a notice when one is closed.
 
 ## Requests and reviews
-<!-- routes: /requests /reviews -->
+<!-- routes: /requests /reviews /mock/tickets -->
 
 **Requests** holds what people in your groups have asked for, for you to approve or refuse, and
 your own requests for data and problem reports. A request that your firm decides in its ticketing tool shows
-its ticket, and cannot be decided here.
+its ticket, and cannot be decided here. In the demo the ticketing tools are simulated: a ticket opens a page
+of Iglu's, where you can decide it as anyone.
 **Reviews** holds the access reviews you owe: confirm who should keep their access, and
 remove the rest.
 
