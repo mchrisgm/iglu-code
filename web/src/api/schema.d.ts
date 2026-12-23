@@ -11946,7 +11946,8 @@ export interface paths {
          * Take a guest out of a session, or leave it.
          * @description The igloo's owner removes anyone; what they have open closes. A guest
          *     gives their own id to leave, and may join again while their time lasts,
-         *     or to turn the invitation down. Audited as `collab.remove` or
+         *     or to turn the invitation down. Whoever holds `igloos.control` for the
+         *     owner may take out a guest who is in. Audited as `collab.remove` or
          *     `collab.leave`.
          */
         delete: operations["removeCollabGuest"];
@@ -13919,15 +13920,15 @@ export interface components {
         LiveSession: {
             /**
              * Format: uuid
-             * @description The id of a tunnel, an SSH connection or a desktop, for ending it. Browser sessions have none.
+             * @description The id of a tunnel, an SSH connection, a desktop or a collaboration session, for ending it. Browser sessions have none.
              */
             id?: string;
             /** @enum {string} */
-            kind: "browser" | "tunnel" | "ssh" | "desktop";
+            kind: "browser" | "tunnel" | "ssh" | "desktop" | "collaboration";
             /** Format: uuid */
             userId: string;
             user: string;
-            /** @description The workspace app, for a tunnel its port or site, and `SSH` for an SSH connection. */
+            /** @description The workspace app, for a tunnel its port or site, `SSH` for an SSH connection, and for a guest in a collaboration session `watch` or `pair`. */
             app: string;
             /** Format: date-time */
             since: string;

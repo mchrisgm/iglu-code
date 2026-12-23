@@ -203,7 +203,10 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 				snap.Header.Tunnels++
 			}
 		}
-		ig.Sessions = append(append([]Session{}, ig.Sessions...), tunnels...)
+		var guests []Session
+		_ = json.Unmarshal(r.Guests, &guests)
+		// Never null, which the console cannot read.
+		ig.Sessions = append([]Session{}, slices.Concat(ig.Sessions, tunnels, guests)...)
 		for i := range ig.Sessions { // the owner's, but for support staff in the workspace
 			if ig.Sessions[i].UserID == "" {
 				ig.Sessions[i].UserID, ig.Sessions[i].User = ig.OwnerID, ig.Owner

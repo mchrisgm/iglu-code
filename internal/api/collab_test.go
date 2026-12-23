@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/collab"
+	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
@@ -164,6 +165,51 @@ func TestAGuestJoinsAnIgloo(t *testing.T) {
 	}
 	if got := auditedAs(t, pool, "collab.leave", "reason"); !slices.Equal(got, []string{"collab.leave left", "collab.leave declined"}) {
 		t.Errorf("left as %q", got)
+	}
+}
+
+// Spec §19.5: the live console lists the guests who are in an igloo, and
+// whoever controls the owner's igloos takes one out there.
+func TestTheConsoleTakesAGuestOut(t *testing.T) {
+	s, pool := authServer(t)
+	alice, bob, carol, dave := signIn(t, s, "microsoft", "alice"), signIn(t, s, "microsoft", "bob"), signIn(t, s, "microsoft", "carol"), signIn(t, s, "microsoft", "dave")
+	id, _, _ := collabIgloo(t, s, pool)
+	bobID := userID(t, pool, "Bob Brown")
+	state := decode[IglooCollab](t, send(s, http.MethodPost, "/api/igloos/"+id+"/collab-sessions", `{"user_ids":["`+bobID+`"],"role":"pair","minutes":60}`, alice))
+	one := "/api/collab-sessions/" + state.Session.Id.String()
+	shown := func() string {
+		t.Helper()
+		rows, err := store.New(pool).LiveIgloos(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rows {
+			if r.ID.String() == id {
+				return string(r.Guests)
+			}
+		}
+		return "no igloo"
+	}
+	if got := shown(); got != "[]" {
+		t.Errorf("before Bob joins the console shows %s", got)
+	}
+	send(s, http.MethodPost, one+"/join", "", bob)
+	for _, want := range []string{`"kind": "collaboration"`, `"app": "pair"`, `"user": "Bob Brown"`, state.Session.Id.String()} {
+		if got := shown(); !strings.Contains(got, want) {
+			t.Errorf("the console shows %s, without %s", got, want)
+		}
+	}
+	if got := call(s, http.MethodDelete, one+"/participants/"+bobID, dave).Code; got != http.StatusNotFound {
+		t.Errorf("Dave, who controls nothing, takes him out = %d", got)
+	}
+	if got := call(s, http.MethodDelete, one+"/participants/"+bobID, carol).Code; got != http.StatusNoContent {
+		t.Fatalf("Carol takes him out = %d", got)
+	}
+	if got := call(s, http.MethodGet, one, bob).Code; got != http.StatusNotFound {
+		t.Errorf("Bob still sees the session: %d", got)
+	}
+	if got := auditedAs(t, pool, "collab.remove", "owner"); !slices.Equal(got, []string{"collab.remove " + userID(t, pool, "Alice Adams")}) {
+		t.Errorf("audited %q", got)
 	}
 }
 

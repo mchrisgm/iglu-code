@@ -3317,16 +3317,19 @@ func (e LiveIglooSiteExposure) Valid() bool {
 
 // Defines values for LiveSessionKind.
 const (
-	LiveSessionKindBrowser LiveSessionKind = "browser"
-	LiveSessionKindDesktop LiveSessionKind = "desktop"
-	LiveSessionKindSsh     LiveSessionKind = "ssh"
-	LiveSessionKindTunnel  LiveSessionKind = "tunnel"
+	LiveSessionKindBrowser       LiveSessionKind = "browser"
+	LiveSessionKindCollaboration LiveSessionKind = "collaboration"
+	LiveSessionKindDesktop       LiveSessionKind = "desktop"
+	LiveSessionKindSsh           LiveSessionKind = "ssh"
+	LiveSessionKindTunnel        LiveSessionKind = "tunnel"
 )
 
 // Valid indicates whether the value is a known member of the LiveSessionKind enum.
 func (e LiveSessionKind) Valid() bool {
 	switch e {
 	case LiveSessionKindBrowser:
+		return true
+	case LiveSessionKindCollaboration:
 		return true
 	case LiveSessionKindDesktop:
 		return true
@@ -13482,10 +13485,10 @@ type LiveNode struct {
 
 // LiveSession Someone using an igloo now.
 type LiveSession struct {
-	// App The workspace app, for a tunnel its port or site, and `SSH` for an SSH connection.
+	// App The workspace app, for a tunnel its port or site, `SSH` for an SSH connection, and for a guest in a collaboration session `watch` or `pair`.
 	App string `json:"app"`
 
-	// Id The id of a tunnel, an SSH connection or a desktop, for ending it. Browser sessions have none.
+	// Id The id of a tunnel, an SSH connection, a desktop or a collaboration session, for ending it. Browser sessions have none.
 	Id     *openapi_types.UUID `json:"id,omitempty"`
 	Kind   LiveSessionKind     `json:"kind"`
 	Since  time.Time           `json:"since"`

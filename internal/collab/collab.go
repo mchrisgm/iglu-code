@@ -204,6 +204,21 @@ func (s *Service) With(ctx context.Context, user string) ([]Session, error) {
 // Get is a session for its owner or one of its guests. Opening it is an
 // attempt, which is recorded where a barrier stops it.
 func (s *Service) Get(ctx context.Context, user, id string, opening bool) (Session, error) {
+	x, err := s.ByID(ctx, id)
+	if err != nil || x.Igloo.OwnerID.String() == user {
+		return x, err
+	}
+	if g, ok := x.Guest(user); !ok || g.Blocked {
+		if ok && opening {
+			s.stopped(ctx, x, user)
+		}
+		return Session{}, ErrNotFound
+	}
+	return x, nil
+}
+
+// ByID is an open session, whoever asks.
+func (s *Service) ByID(ctx context.Context, id string) (Session, error) {
 	var key pgtype.UUID
 	if key.Scan(id) != nil {
 		return Session{}, ErrNotFound
@@ -215,17 +230,7 @@ func (s *Service) Get(ctx context.Context, user, id string, opening bool) (Sessi
 	if len(all) == 0 {
 		return Session{}, ErrNotFound
 	}
-	x := all[0]
-	if x.Igloo.OwnerID.String() == user {
-		return x, nil
-	}
-	if g, ok := x.Guest(user); !ok || g.Blocked {
-		if ok && opening {
-			s.stopped(ctx, x, user)
-		}
-		return Session{}, ErrNotFound
-	}
-	return x, nil
+	return all[0], nil
 }
 
 // stopped records an attempt to join that an information barrier stopped.

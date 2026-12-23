@@ -20149,7 +20149,8 @@ paths:
       description: |
         The igloo's owner removes anyone; what they have open closes. A guest
         gives their own id to leave, and may join again while their time lasts,
-        or to turn the invitation down. Audited as `collab.remove` or
+        or to turn the invitation down. Whoever holds `igloos.control` for the
+        owner may take out a guest who is in. Audited as `collab.remove` or
         `collab.leave`.
       tags: [igloos]
       parameters:
@@ -23702,10 +23703,10 @@ components:
         id:
           type: string
           format: uuid
-          description: The id of a tunnel, an SSH connection or a desktop, for ending it. Browser sessions have none.
+          description: The id of a tunnel, an SSH connection, a desktop or a collaboration session, for ending it. Browser sessions have none.
         kind:
           type: string
-          enum: [browser, tunnel, ssh, desktop]
+          enum: [browser, tunnel, ssh, desktop, collaboration]
         userId:
           type: string
           format: uuid
@@ -23713,7 +23714,7 @@ components:
           type: string
         app:
           type: string
-          description: The workspace app, for a tunnel its port or site, and `SSH` for an SSH connection.
+          description: The workspace app, for a tunnel its port or site, `SSH` for an SSH connection, and for a guest in a collaboration session `watch` or `pair`.
         since:
           type: string
           format: date-time

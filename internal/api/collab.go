@@ -280,6 +280,20 @@ func (s *Server) hostedBy(ctx context.Context, id string) (x collab.Session, no 
 	return x, no, err
 }
 
+// operates finds a session that is not the caller's, and says whether they may
+// take its guests out from the live console (spec §19.5).
+func (s *Server) operates(ctx context.Context, id string) (x collab.Session, may bool, err error) {
+	session, _ := currentSession(ctx)
+	x, err = s.collab.ByID(ctx, id)
+	if errors.Is(err, collab.ErrNotFound) {
+		return x, false, nil
+	} else if err != nil {
+		return x, false, err
+	}
+	_, _, may, err = s.iglooFor(ctx, session, x.Igloo.ID.String(), "igloos.control")
+	return x, may, err
+}
+
 // GetCollabSession is one session of the caller's.
 func (s *Server) GetCollabSession(ctx context.Context, request GetCollabSessionRequestObject) (GetCollabSessionResponseObject, error) {
 	x, me, no, err := s.collabOf(ctx, request.Session.String())
@@ -365,19 +379,24 @@ func (s *Server) SetCollabRole(ctx context.Context, request SetCollabRoleRequest
 // RemoveCollabGuest takes a guest out, or lets them leave.
 func (s *Server) RemoveCollabGuest(ctx context.Context, request RemoveCollabGuestRequestObject) (RemoveCollabGuestResponseObject, error) {
 	x, me, no, err := s.collabOf(ctx, request.Session.String())
+	operator := false
+	if err == nil && no == &noSession && s.collab != nil {
+		x, operator, err = s.operates(ctx, request.Session.String())
+	}
 	if err != nil {
 		return nil, err
-	} else if no != nil {
+	} else if no != nil && !operator {
 		return *no, nil
 	}
 	guest, e := request.User.String(), audit.Event{}
-	switch me {
-	case x.Igloo.OwnerID.String():
+	switch {
+	case operator, me == x.Igloo.OwnerID.String():
 		var g collab.Guest
 		if g, err = s.collab.Remove(ctx, x, guest); err == nil {
 			e = collabEvent("collab.remove", x, g)
+			e.Details["owner"] = x.Igloo.OwnerID.String()
 		}
-	case guest:
+	case me == guest:
 		var g collab.Guest
 		if x, g, err = s.collab.Leave(ctx, me, x.ID); err == nil {
 			e = collabEvent("collab.leave", x, g)

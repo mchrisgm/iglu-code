@@ -244,6 +244,9 @@ SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_versi
        coalesce((SELECT json_agg(json_build_object('kind', t.kind, 'id', t.id, 'app', CASE t.kind WHEN 'ssh' THEN 'SSH' WHEN 'desktop' THEN 'desktop' ELSE coalesce(ts.name, 'port ' || t.port, 'a site') END,
                          'since', t.opened_at, 'userId', t.user_id, 'user', tu.display_name) ORDER BY t.opened_at, t.id)
                  FROM tunnels t JOIN users tu ON tu.id = t.user_id LEFT JOIN sites ts ON ts.id = t.site_id WHERE t.igloo_id = i.id AND t.closed_at IS NULL), '[]')::jsonb AS tunnels,
+       -- The guests who joined a session in it (§12.19), by what they may do.
+       coalesce((SELECT json_agg(json_build_object('kind', 'collaboration', 'id', c.id, 'app', p.role, 'since', p.joined_at, 'userId', p.user_id, 'user', gu.display_name) ORDER BY p.joined_at, p.user_id)
+                 FROM collab_sessions c JOIN collab_participants p ON p.session_id = c.id JOIN users gu ON gu.id = p.user_id WHERE c.igloo_id = i.id AND p.joined_at IS NOT NULL), '[]')::jsonb AS guests,
        coalesce((SELECT json_agg(json_build_object('run', r.id, 'name', j.name, 'since', r.started_at) ORDER BY r.started_at, r.id)
                  FROM job_runs r JOIN jobs j ON j.id = r.job_id WHERE r.igloo_id = i.id AND r.status = 'running'), '[]')::jsonb AS jobs,
        EXISTS (SELECT 1 FROM templates mine JOIN templates n ON n.id = mine.id AND n.status = 'current' AND n.built_at > mine.built_at
@@ -280,6 +283,7 @@ type LiveIgloosRow struct {
 	DataSources     []byte
 	Sites           []byte
 	Tunnels         []byte
+	Guests          []byte
 	Jobs            []byte
 	UpdateAvailable bool
 	TemplateBlocked bool
@@ -320,6 +324,7 @@ func (q *Queries) LiveIgloos(ctx context.Context) ([]LiveIgloosRow, error) {
 			&i.DataSources,
 			&i.Sites,
 			&i.Tunnels,
+			&i.Guests,
 			&i.Jobs,
 			&i.UpdateAvailable,
 			&i.TemplateBlocked,

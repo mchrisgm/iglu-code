@@ -94,11 +94,11 @@ type JobRun struct {
 
 // Session is someone using an igloo now. Kind is browser, with App the
 // workspace app and Since when the oldest of their connections opened,
-// tunnel, with App the port or site the iglu command reaches, or ssh. Desktop
-// and collaboration sessions come with those features.
+// tunnel, with App the port or site the iglu command reaches, ssh, desktop, or
+// collaboration, with App what a guest of the owner may do.
 type Session struct {
-	// ID names a tunnel, an SSH connection or a desktop, for ending it; a
-	// browser session has none.
+	// ID names a tunnel, an SSH connection, a desktop or a collaboration
+	// session, for ending it; a browser session has none.
 	ID     string    `json:"id,omitempty"`
 	Kind   string    `json:"kind"`
 	UserID string    `json:"userId"`

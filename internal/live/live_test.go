@@ -64,6 +64,7 @@ func TestSamplerRatesHistoryAndHeader(t *testing.T) {
 		guests: []proxmox.Resource{{VMID: 101, Node: "pve1", Status: "running", CPU: 0.25, Mem: 100, MaxMem: 400, Disk: 1, MaxDisk: 4, NetIn: 1000, NetOut: 500, Uptime: 30}}}
 	f.rows[0].Sites = []byte(`[{"id":"1","name":"up","state":"live"},{"id":"2","name":"broken","state":"down"},{"id":"3","name":"resting","state":"asleep"}]`)
 	f.sessions = map[string][]Session{id.String(): {{Kind: "browser", App: "code"}, {Kind: "browser", App: "code"}}}
+	f.rows[0].Guests = []byte(`[{"kind":"collaboration","id":"c1","app":"pair","since":"2026-12-22T09:00:00Z","userId":"u8","user":"Gus Guest"}]`)
 	f.rows[0].Tunnels = []byte(`[{"kind":"tunnel","id":"t1","app":"port 8501","since":"2026-12-22T09:00:00Z"},{"kind":"ssh","id":"t2","app":"SSH","since":"2026-12-22T09:00:00Z"},{"kind":"desktop","id":"t3","app":"desktop","since":"2026-12-22T09:00:00Z","userId":"u9","user":"Sam Support"}]`)
 	s := NewSampler(f.sources())
 	ctx := context.Background()
@@ -76,7 +77,7 @@ func TestSamplerRatesHistoryAndHeader(t *testing.T) {
 	if *ig.CPU != 0.25 || *ig.Disk != 0.25 || ig.NetIn != nil || ig.Idle != 60 || ig.Uptime != 30 {
 		t.Fatalf("first sample = %+v", ig)
 	}
-	if n := len(ig.Sessions); n != 5 || ig.Sessions[2].ID != "t1" || ig.Sessions[2].App != "port 8501" || ig.Sessions[2].UserID != ig.OwnerID || ig.Sessions[4].Kind != "desktop" || ig.Sessions[4].UserID != "u9" || ig.Sessions[4].User != "Sam Support" {
+	if n := len(ig.Sessions); n != 6 || ig.Sessions[5].UserID != "u8" || ig.Sessions[5].App != "pair" || first.Igloos[1].Sessions == nil || ig.Sessions[2].ID != "t1" || ig.Sessions[2].App != "port 8501" || ig.Sessions[2].UserID != ig.OwnerID || ig.Sessions[4].Kind != "desktop" || ig.Sessions[4].UserID != "u9" || ig.Sessions[4].User != "Sam Support" {
 		t.Errorf("sessions = %+v", ig.Sessions)
 	}
 	if first.Igloos[1].CPU != nil {
