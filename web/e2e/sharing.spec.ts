@@ -172,7 +172,7 @@ test('a saved igloo says who must start it, or starts once and shows its files',
 })
 
 test('an admin asks a second admin for the workspace, and opens it from the viewer', async ({ page }, testInfo) => {
-  await page.route(`**/api/shared-with-me/${id}`, (route) => route.fulfill({ json: { ...view, kind: 'support', level: 'workspace', state: 'ready', note: 'Ticket 4122: the kernel dies', igloo_id: id } }))
+  await page.route(`**/api/shared-with-me/${id}`, (route) => route.fulfill({ json: { ...view, kind: 'support', level: 'workspace', state: 'ready', note: 'Ticket 4122: the kernel dies', igloo_id: id, opens: true } }))
   await page.route(`**/api/shared-with-me/${id}/files?*`, (route) => route.fulfill({ json: { path: '', truncated: false, entries: [{ name: 'model.ipynb', kind: 'file', size: 900, modified: '2026-12-20T09:00:00Z' }] } }))
   await signInAs(page, 'Microsoft', 'Carol Clark')
   await page.goto(`/shared/${id}`)
