@@ -269,7 +269,7 @@ func (p *Provisioner) cleanCopy(ctx context.Context, x store.TemplatePublish, c 
 	if err != nil {
 		return err
 	}
-	key := randomToken()
+	key := svc.TemplateKey()
 	report, err := agent.Sanitise(ctx, agentapi.SanitiseRequest{MAC: mac.String(), KeepWork: x.KeepWork, BuildID: x.ID.String(), EnrolKey: key, CA: ca.CertPem})
 	if err != nil {
 		return fmt.Errorf("the copy could not be cleaned: %w", err)

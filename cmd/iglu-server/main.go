@@ -947,6 +947,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
+		iglooRecords.Groups, iglooRecords.Barriers = memberships, barrierSvc
+		if cfg.mock { // the made-up agents know no other
+			iglooRecords.TemplateKey = func() string { return mockEnrolKey }
+		}
 		iglooRecords.Encrypted = encryption.Nodes
 		iglooRecords.Frozen, iglooRecords.Budget, iglooRecords.KeptAwake = controls.Frozen, meter.Stop, sites.KeptAwake
 		privacySvc.DeleteIgloo = func(ctx context.Context, id string, by audit.Event) error {
@@ -1151,6 +1155,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				// Backups picked at random are restored apart from everything else,
 				// to see that they work (spec §15.3).
 				go monitor.OnLeader(ctx, "restore-drills", igloos.DrillEvery, iglooRecords.DrillWoken(), provisioner.TendDrills)
+				// Igloos that people save as team templates are copied, cleaned and
+				// scanned (spec §12.16).
+				go monitor.OnLeader(ctx, "team-templates", igloos.PublishEvery, iglooRecords.PublishWoken(), provisioner.TendPublishes)
 				// People's extensions and dotfiles go into their new igloos, and
 				// their editor settings come out of running ones (spec §26.1, §26.2).
 				go monitor.OnLeader(ctx, "personal-settings", 15*time.Second, nil, iglooRecords.TendPersonal(make(chan struct{}, 8)))

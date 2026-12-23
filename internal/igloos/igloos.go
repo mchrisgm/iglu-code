@@ -138,6 +138,8 @@ type Service struct {
 	// them apart, for team templates (spec §12.16).
 	Groups   *groups.Service
 	Barriers *barriers.Service
+	// TemplateKey makes the key that igloos of a team template enrol with.
+	TemplateKey func() string
 	// graphs keeps containers' statistics for a minute, disk the work
 	// folders' usage for ten (spec §19.3).
 	graphs expiring[graphKey, []proxmox.RRDPoint]
@@ -151,7 +153,7 @@ type Service struct {
 func New(pool *pgxpool.Pool, pve proxmox.API, log *audit.Log, keys *keyring.Keyring, first, last int) *Service {
 	return &Service{
 		pool: pool, pve: pve, audit: log, keys: keys, First: first, Last: last, Now: time.Now,
-		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second, setupWake: make(chan struct{}, 1), drillWake: make(chan struct{}, 1), publishWake: make(chan struct{}, 1),
+		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second, setupWake: make(chan struct{}, 1), drillWake: make(chan struct{}, 1), publishWake: make(chan struct{}, 1), TemplateKey: randomToken,
 	}
 }
 
