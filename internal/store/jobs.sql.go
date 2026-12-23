@@ -20,6 +20,25 @@ func (q *Queries) ClearFinishAfterJobs(ctx context.Context, id pgtype.UUID) erro
 	return err
 }
 
+const copyJobs = `-- name: CopyJobs :exec
+INSERT INTO jobs (igloo_id, owner_id, name, type, argv_json, notebook_path, params_json, workdir, env_json, schedule_cron, tz, starts_on, ends_on,
+    timeout_minutes, concurrency, after_run, notify_on, output_files, enabled)
+SELECT $1::uuid, j.owner_id, j.name, j.type, j.argv_json, j.notebook_path, j.params_json, j.workdir, j.env_json, j.schedule_cron, j.tz, j.starts_on, j.ends_on,
+    j.timeout_minutes, j.concurrency, j.after_run, j.notify_on, j.output_files, false
+FROM jobs j WHERE j.igloo_id = $2
+`
+
+type CopyJobsParams struct {
+	ToIgloo   pgtype.UUID
+	FromIgloo pgtype.UUID
+}
+
+// A duplicate gets its source's jobs, turned off (spec §25.1).
+func (q *Queries) CopyJobs(ctx context.Context, arg CopyJobsParams) error {
+	_, err := q.db.Exec(ctx, copyJobs, arg.ToIgloo, arg.FromIgloo)
+	return err
+}
+
 const countSchedulesOf = `-- name: CountSchedulesOf :one
 SELECT count(*) FROM jobs WHERE owner_id = $1 AND schedule_cron <> '' AND enabled AND id <> $2
 `

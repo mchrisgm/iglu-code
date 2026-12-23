@@ -25,8 +25,8 @@ WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', '
 -- name: MarkIglooError :one
 -- Puts an igloo in error with a readable reason, unless its status moved on.
 -- One that is its archive (a resume failed) goes back to archived, and one that
--- was being archived, the only saving that starts from saved, back to saved:
--- both are as good as before. The archived one's owner is warned afresh before
+-- was saved before it was archived or copied, back to saved: both are as good
+-- as before. The archived one's owner is warned afresh before
 -- it is deleted, as it may be past its last day by now.
 UPDATE igloos SET status = CASE WHEN archived_at IS NOT NULL THEN 'archived'
                                 WHEN status = 'saving' AND saved_at IS NOT NULL THEN 'saved' ELSE 'error' END,
@@ -52,10 +52,10 @@ SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY
 -- name: InsertIgloo :one
 -- A new igloo waits in the provision queue.
 INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, project_id, restore_from,
-                    practice, practice_tutorial, scm_providers, kind, pr_ref_json)
+                    duplicate_from, practice, practice_tutorial, scm_providers, kind, pr_ref_json)
 VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'),
         sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id), sqlc.narg(project_id), sqlc.narg(restore_from),
-        sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial), coalesce(sqlc.narg(scm_providers)::text[], '{}'),
+        sqlc.narg(duplicate_from), sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial), coalesce(sqlc.narg(scm_providers)::text[], '{}'),
         CASE WHEN sqlc.narg(pr_ref_json)::jsonb IS NULL THEN 'normal' ELSE 'pr' END, coalesce(sqlc.narg(pr_ref_json)::jsonb, '{}'))
 RETURNING id;
 
@@ -63,6 +63,11 @@ RETURNING id;
 -- A clone from a provider opens its hosts to the igloo in network mode none.
 UPDATE igloos SET scm_providers = array_append(scm_providers, @provider::text)
 WHERE id = @id AND NOT @provider::text = ANY(scm_providers);
+
+-- name: IgloosAwaitingCopy :one
+-- How many igloos not yet built are to be copied from this one (spec §25.1).
+SELECT count(*) FROM igloos
+WHERE duplicate_from->>'igloo' = @source::text AND status IN ('waiting', 'queued', 'creating');
 
 -- name: ClearIglooMovedFrom :exec
 -- The work folder was not copied, so there is no old igloo to offer to delete.
@@ -86,7 +91,7 @@ RETURNING i.id, i.status, extract(epoch FROM now() - next.status_at)::float8 AS 
 -- name: ProvisionPlan :one
 -- What provisioning needs to know about one igloo and its template.
 SELECT i.id, i.short_id, i.owner_id, i.name, i.settings_json, i.vmid, i.node, i.ip, i.mac, i.restore_from,
-       i.archived_at, i.archive_ip,
+       i.duplicate_from, i.archived_at, i.archive_ip,
        -- The owner's sign-in name: the Microsoft UPN, else the GitHub login.
        coalesce((SELECT login FROM identities d WHERE d.user_id = i.owner_id
                  ORDER BY d.provider <> 'microsoft', d.linked_at LIMIT 1), '')::text AS upn,
@@ -146,7 +151,7 @@ WHERE id = (
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
     ORDER BY status_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json, restore_from, archived_at;
+RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json, restore_from, duplicate_from, archived_at;
 
 -- name: SetIglooSettingsHash :exec
 -- Records the hash of the configuration the agent last applied, which the

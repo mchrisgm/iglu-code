@@ -87,7 +87,9 @@ func TestTheFakeRefusesWhatProxmoxRefuses(t *testing.T) {
 		}
 	}
 	for _, do := range []func() (string, error){
-		func() (string, error) { return f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 9000, NewID: 20001}) },
+		func() (string, error) {
+			return f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 9000, NewID: 20001})
+		},
 		func() (string, error) { return f.Snapshot(ctx, FakeNode, 20001, "plain", "") },
 		func() (string, error) { return f.Start(ctx, FakeNode, 20001) },
 	} {

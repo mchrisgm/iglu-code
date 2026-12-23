@@ -62,6 +62,14 @@ type NewIgloo struct {
 	// setup the new one keeps, as its work folder comes along; empty for none.
 	Setup     *RepoSetup
 	SetupFrom string
+	// Copy, if set, is the igloo whose disk the new one copies instead of its
+	// template's (Duplicate, spec §25.1), and CopyJobs brings its jobs along,
+	// turned off. ApprovedFor is the person whose approval to duplicate it is
+	// used up; empty when their policies ask for none. Reason is why an admin
+	// makes the copy, for the audit log.
+	Copy                *CopyOf
+	CopyJobs            bool
+	ApprovedFor, Reason string
 }
 
 // LatestTemplate is the version of a template that new igloos get.
@@ -102,7 +110,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 	if err := s.frozen(ctx, owner, n.Template); err != nil {
 		return Igloo{}, err
 	}
-	if n.RestoreFrom != "" {
+	if n.RestoreFrom != "" || n.Copy != nil {
 		if template.Version, err = s.restorableVersion(ctx, n.Template, n.TemplateVersion); err != nil {
 			return Igloo{}, err
 		}
@@ -116,8 +124,8 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		}
 	}
 	for _, ref := range n.Repos {
-		if n.MovedFrom != "" {
-			break // the repositories come with the work folder, not by cloning
+		if n.MovedFrom != "" || n.Copy != nil {
+			break // the repositories come with the work folder or the disk, not by cloning
 		}
 		if _, err := s.cloneRequest(ctx, owner, ref); err != nil {
 			return Igloo{}, err
@@ -172,11 +180,30 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			return Igloo{}, err
 		}
 	}
+	var src Igloo
+	var copyOf []byte
+	if n.Copy != nil {
+		if src, err = s.copiedFrom(ctx, n); err != nil {
+			return Igloo{}, err
+		}
+		if copyOf, err = json.Marshal(n.Copy); err != nil {
+			return Igloo{}, err
+		}
+	}
 	var ig Igloo
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockOwnerIgloos(ctx, n.Owner); err != nil {
 			return err
+		}
+		if n.ApprovedFor != "" {
+			used, err := q.UseDuplicateApproval(ctx, store.UseDuplicateApprovalParams{IglooID: src.ID, RequesterID: toUUID(n.ApprovedFor), Now: s.stamp()})
+			if err != nil {
+				return err
+			}
+			if used == 0 {
+				return &Refusal{Code: "approval_used", Message: "Your policy asks for an approval each time you duplicate an igloo, and this one has none left. Ask for one first."}
+			}
 		}
 		if n.Practice != "" { // one practice igloo a person (spec §29.3)
 			if _, err := q.PracticeIglooOf(ctx, owner); err == nil {
@@ -202,6 +229,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if size.spot, err = spotOf(ctx, q, pgtype.UUID{}, template.ID, template.Version, ""); err != nil {
 			return err
 		}
+		size.near = src.Node
 		wt, at, err := s.admit(ctx, q, pgtype.UUID{}, owner, billing, size)
 		if err != nil {
 			return err
@@ -213,6 +241,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			PrRefJson:        pr,
 			ScmProviders:     slices.Compact(providers),
 			RestoreFrom:      pgtype.Text{String: n.RestoreFrom, Valid: n.RestoreFrom != ""},
+			DuplicateFrom:    copyOf,
 			PracticeTutorial: pgtype.Text{String: n.Practice, Valid: n.Practice != ""},
 		})
 		var pgErr *pgconn.PgError
@@ -241,6 +270,11 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if err != nil {
 			return err
 		}
+		if n.CopyJobs {
+			if err := q.CopyJobs(ctx, store.CopyJobsParams{ToIgloo: id, FromIgloo: src.ID}); err != nil {
+				return err
+			}
+		}
 		if wt != nil { // it waits for its team's capacity (spec §5.8)
 			ig, _, err = s.enqueue(ctx, q, id, "create", "", wt)
 		} else {
@@ -252,6 +286,17 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if err != nil {
 			return err
 		}
+		if n.Copy != nil { // the source's record names its copy too (spec §25.1)
+			on := by
+			on.Action, on.TargetType, on.TargetID, on.Outcome = "igloo.duplicate", "igloo", src.ID.String(), audit.Success
+			on.Details = map[string]any{"owner": n.Owner, "duplicate": id.String(), "name": n.Name, "save_point": n.Copy.SavePoint, "stopped": n.Copy.Stop, "jobs": n.CopyJobs}
+			if n.Reason != "" {
+				on.Details["reason"] = n.Reason
+			}
+			if err := s.audit.Record(ctx, tx, on); err != nil {
+				return err
+			}
+		}
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.create", "igloo", id.String(), audit.Success
 		by.Details = map[string]any{"name": n.Name, "owner": n.Owner, "template": template.ID, "version": template.Version, "repos": len(n.Repos), "runtimes": n.Runtimes}
 		if n.MovedFrom != "" {
@@ -259,6 +304,9 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		}
 		if n.RestoreFrom != "" {
 			by.Details["restored_from"] = n.RestoreFrom
+		}
+		if n.Copy != nil {
+			by.Details["duplicated_from"], by.Details["save_point"] = n.Copy.Igloo, n.Copy.SavePoint
 		}
 		if n.Setup != nil {
 			by.Details["repo_setup"] = map[string]any{"repo": n.Setup.Repo, "file": n.Setup.File, "sha256": n.Setup.SHA256, "steps": len(n.Setup.Config.Setup)}

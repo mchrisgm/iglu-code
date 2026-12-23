@@ -248,7 +248,18 @@ func (b *build) run(ctx context.Context) error {
 	case plan.TemplateStatus.String == "blocked":
 		return errors.New(tpl + " is blocked, so no new igloo can be made from it")
 	}
-	from := int(plan.TemplateVmid.Int32)
+	from, whose := int(plan.TemplateVmid.Int32), tpl
+	var dup *CopyOf // the igloo whose disk it copies instead (spec §25.1)
+	if plan.DuplicateFrom != nil && !plan.RestoreFrom.Valid {
+		if err := json.Unmarshal(plan.DuplicateFrom, &dup); err != nil {
+			return fmt.Errorf("what the igloo is copied from cannot be read: %w", err)
+		}
+		src, err := svc.Get(ctx, dup.Igloo)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		from, whose = int(src.Vmid.Int32), dup.Name // 0, which no container has, when it is gone
+	}
 
 	var node string
 	if archived && plan.Vmid.Valid {
@@ -274,7 +285,7 @@ func (b *build) run(ctx context.Context) error {
 			node = plan.Node
 		}
 		if node == "" {
-			return fmt.Errorf("%s: its container %d is not on the cluster", tpl, from)
+			return fmt.Errorf("%s: its container %d is not on the cluster", whose, from)
 		}
 		if !plan.Vmid.Valid {
 			vmid, err := svc.AllocateVMID(ctx, b.id)
@@ -301,11 +312,13 @@ func (b *build) run(ctx context.Context) error {
 	}
 	vmid := int(plan.Vmid.Int32)
 
-	step, detail, create := "clone", "Copying the template", func() (string, error) {
-		return pve.Clone(ctx, proxmox.CloneRequest{
-			Node: node, Template: from, NewID: vmid, Hostname: "iglu-" + plan.Name,
-			Pool: b.p.pool, Storage: b.p.storage, Description: description(b.id, plan.Upn),
-		})
+	clone := proxmox.CloneRequest{
+		Node: node, Template: from, NewID: vmid, Hostname: "iglu-" + plan.Name,
+		Pool: b.p.pool, Storage: b.p.storage, Description: description(b.id, plan.Upn),
+	}
+	step, detail, create := "clone", "Copying the template", func() (string, error) { return pve.Clone(ctx, clone) }
+	if dup != nil {
+		detail = "Copying " + dup.Name
 	}
 	// Placement (spec §15.3) chose plan.Node at admission; a clone is made on
 	// the template's node and moved there, a backup restored there directly.
@@ -323,6 +336,12 @@ func (b *build) run(ctx context.Context) error {
 		}
 	}
 	err = b.do(ctx, step, detail, func() error {
+		if dup != nil {
+			node, err = svc.copyDisk(ctx, b.id, *dup, size.DiskGB, clone, func() error {
+				return q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: detail})
+			})
+			return err
+		}
 		upid, err := create()
 		if err != nil {
 			return err

@@ -143,8 +143,8 @@ var errTooOld = errors.New("the igloo's template is older than this feature; mov
 func (s *Service) bringSettings(ctx context.Context, row store.ClaimEnrolledIglooRow, agent Agent) error {
 	q := store.New(s.pool)
 	start := store.StartIglooPersonalParams{IglooID: row.ID, MissingExtensions: []string{}, Now: s.stamp()}
-	if row.RestoreFrom.Valid {
-		// The backup has the settings and the dotfiles of its time.
+	if row.RestoreFrom.Valid || row.DuplicateFrom != nil {
+		// The disk has the settings and the dotfiles of its time.
 		start.SavedHash = pgtype.Text{Valid: true}
 		return q.StartIglooPersonal(ctx, start)
 	}

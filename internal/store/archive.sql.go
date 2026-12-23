@@ -227,13 +227,13 @@ func (q *Queries) Archives(ctx context.Context) ([]Igloo, error) {
 }
 
 const archiving = `-- name: Archiving :one
-SELECT count(*) FROM igloos WHERE status = 'saving' AND saved_at IS NOT NULL
+SELECT count(*) FROM igloos WHERE status = 'saving' AND saved_at IS NOT NULL AND NOT starts_with(status_detail, $1::text)
 `
 
 // How many igloos are being moved to the archive now: the only saving that
-// starts from saved.
-func (q *Queries) Archiving(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, archiving)
+// starts from saved, besides a copy, whose detail starts with @copying.
+func (q *Queries) Archiving(ctx context.Context, copying string) (int64, error) {
+	row := q.db.QueryRow(ctx, archiving, copying)
 	var count int64
 	err := row.Scan(&count)
 	return count, err

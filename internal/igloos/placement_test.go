@@ -69,6 +69,14 @@ func TestPlacementFiltersThenPrefersTheEmptiestNode(t *testing.T) {
 		t.Errorf("shared disk = %+v", p)
 	}
 
+	// A copy's disk is made next to its source, so on local storage it stays there, wherever the template is.
+	if p, _ := place(local, need{cores: 1, spot: spot{near: "a", template: 9000}}, "tank", 3, 1, now); p.node != "a" {
+		t.Errorf("copy on local storage = %+v", p)
+	}
+	if p, _ := place(nodes[:2], need{cores: 1, spot: spot{near: "a"}}, "tank", 3, 1, now); p.node != "b" {
+		t.Errorf("copy on shared storage = %+v", p)
+	}
+
 	// Drives need a node with iglu-hostd.
 	helped := []nodeLoad{node("a", 16, 0, nil), node("b", 16, 10, func(n *nodeLoad) { n.hostd = true })}
 	if p, _ := place(helped, need{cores: 1, spot: spot{drives: true}}, "tank", 3, 1, now); p.node != "b" || !strings.Contains(p.why, "a (no iglu-hostd to mount its drives)") {

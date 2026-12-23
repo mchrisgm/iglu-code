@@ -11,8 +11,8 @@ ORDER BY saved_at, id;
 
 -- name: Archiving :one
 -- How many igloos are being moved to the archive now: the only saving that
--- starts from saved.
-SELECT count(*) FROM igloos WHERE status = 'saving' AND saved_at IS NOT NULL;
+-- starts from saved, besides a copy, whose detail starts with @copying.
+SELECT count(*) FROM igloos WHERE status = 'saving' AND saved_at IS NOT NULL AND NOT starts_with(status_detail, @copying::text);
 
 -- name: RecordArchive :execrows
 -- From here on the backup is the igloo, and its container may go: unless the

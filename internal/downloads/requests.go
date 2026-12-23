@@ -79,7 +79,7 @@ type File struct {
 // Request is a download request.
 type Request struct {
 	// Kind is Files or Duplicate.
-	Kind        string
+	Kind                                                                      string
 	ID, IglooID, IglooName, RequesterID, RequesterName, Justification, Status string
 	// SiteID and SiteName are set when approving puts the files on a
 	// published site instead of giving a link (spec §24.2).

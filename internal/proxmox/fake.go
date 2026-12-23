@@ -312,6 +312,7 @@ func (f *Fake) Clone(_ context.Context, req CloneRequest) (string, error) {
 	disks := map[string]string{}
 	for k, v := range tpl.Disks {
 		disks[k] = v
+		cfg.Del(k) // a snapshot's configuration names its disks
 	}
 	f.containers[req.NewID] = &FakeContainer{VMID: req.NewID, Node: tpl.Node, Name: req.Hostname, Pool: req.Pool, Status: "stopped", Config: cfg, Disks: disks}
 	return f.startTask("vzclone", req.Template, ""), nil
@@ -359,10 +360,15 @@ func (f *Fake) Config(_ context.Context, node string, vmid int) (map[string]stri
 	for k := range c.Config {
 		out[k] = c.Config.Get(k)
 	}
-	for disk, size := range c.Disks { // as pct.conf lists a disk: volume,size=…
-		out[disk] = "local:vm-" + strconv.Itoa(vmid) + "-" + disk + ",size=" + size
+	for disk, size := range c.Disks {
+		out[disk] = diskEntry(vmid, disk, size)
 	}
 	return out, nil
+}
+
+// diskEntry is a disk as pct.conf lists it: volume,size=….
+func diskEntry(vmid int, disk, size string) string {
+	return "local:vm-" + strconv.Itoa(vmid) + "-" + disk + ",size=" + size
 }
 
 // SnapshotConfig implements API.
@@ -460,6 +466,9 @@ func (f *Fake) Snapshot(_ context.Context, node string, vmid int, name, descript
 		c.configs = map[string]url.Values{}
 	}
 	c.configs[name] = copyValues(c.Config)
+	for disk, size := range c.Disks {
+		c.configs[name].Set(disk, diskEntry(vmid, disk, size))
+	}
 	return f.startTask("vzsnapshot", vmid, ""), nil
 }
 

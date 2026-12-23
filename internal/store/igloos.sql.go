@@ -191,7 +191,7 @@ WHERE id = (
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
     ORDER BY status_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json, restore_from, archived_at
+RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json, restore_from, duplicate_from, archived_at
 `
 
 type ClaimEnrolledIglooRow struct {
@@ -208,6 +208,7 @@ type ClaimEnrolledIglooRow struct {
 	MovedFrom            pgtype.UUID
 	RuntimesJson         []byte
 	RestoreFrom          pgtype.Text
+	DuplicateFrom        []byte
 	ArchivedAt           pgtype.Timestamptz
 }
 
@@ -231,6 +232,7 @@ func (q *Queries) ClaimEnrolledIgloo(ctx context.Context) (ClaimEnrolledIglooRow
 		&i.MovedFrom,
 		&i.RuntimesJson,
 		&i.RestoreFrom,
+		&i.DuplicateFrom,
 		&i.ArchivedAt,
 	)
 	return i, err
@@ -1055,6 +1057,19 @@ func (q *Queries) IglooTimeline(ctx context.Context, arg IglooTimelineParams) ([
 	return items, nil
 }
 
+const igloosAwaitingCopy = `-- name: IgloosAwaitingCopy :one
+SELECT count(*) FROM igloos
+WHERE duplicate_from->>'igloo' = $1::text AND status IN ('waiting', 'queued', 'creating')
+`
+
+// How many igloos not yet built are to be copied from this one (spec §25.1).
+func (q *Queries) IgloosAwaitingCopy(ctx context.Context, source string) (int64, error) {
+	row := q.db.QueryRow(ctx, igloosAwaitingCopy, source)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const igloosOf = `-- name: IgloosOf :many
 SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, resumed_at FROM igloos WHERE owner_id = $1 ORDER BY created_at DESC, id
 `
@@ -1265,11 +1280,11 @@ func (q *Queries) IgloosWithUpdate(ctx context.Context) ([]IgloosWithUpdateRow, 
 
 const insertIgloo = `-- name: InsertIgloo :one
 INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, project_id, restore_from,
-                    practice, practice_tutorial, scm_providers, kind, pr_ref_json)
+                    duplicate_from, practice, practice_tutorial, scm_providers, kind, pr_ref_json)
 VALUES ($1, $2, $3, $4, $5, $6, coalesce($7::jsonb, '[]'),
         $8, coalesce($9::jsonb, '{}'), $10, $11, $12,
-        $13::text IS NOT NULL, $13, coalesce($14::text[], '{}'),
-        CASE WHEN $15::jsonb IS NULL THEN 'normal' ELSE 'pr' END, coalesce($15::jsonb, '{}'))
+        $13, $14::text IS NOT NULL, $14, coalesce($15::text[], '{}'),
+        CASE WHEN $16::jsonb IS NULL THEN 'normal' ELSE 'pr' END, coalesce($16::jsonb, '{}'))
 RETURNING id
 `
 
@@ -1286,6 +1301,7 @@ type InsertIglooParams struct {
 	BillingGroupID   pgtype.UUID
 	ProjectID        pgtype.UUID
 	RestoreFrom      pgtype.Text
+	DuplicateFrom    []byte
 	PracticeTutorial pgtype.Text
 	ScmProviders     []string
 	PrRefJson        []byte
@@ -1306,6 +1322,7 @@ func (q *Queries) InsertIgloo(ctx context.Context, arg InsertIglooParams) (pgtyp
 		arg.BillingGroupID,
 		arg.ProjectID,
 		arg.RestoreFrom,
+		arg.DuplicateFrom,
 		arg.PracticeTutorial,
 		arg.ScmProviders,
 		arg.PrRefJson,
@@ -1599,8 +1616,8 @@ type MarkIglooErrorParams struct {
 
 // Puts an igloo in error with a readable reason, unless its status moved on.
 // One that is its archive (a resume failed) goes back to archived, and one that
-// was being archived, the only saving that starts from saved, back to saved:
-// both are as good as before. The archived one's owner is warned afresh before
+// was saved before it was archived or copied, back to saved: both are as good
+// as before. The archived one's owner is warned afresh before
 // it is deleted, as it may be past its last day by now.
 func (q *Queries) MarkIglooError(ctx context.Context, arg MarkIglooErrorParams) (string, error) {
 	row := q.db.QueryRow(ctx, markIglooError, arg.Error, arg.ID, arg.ExpectedStatus)
@@ -1814,7 +1831,7 @@ func (q *Queries) PresetsOf(ctx context.Context, userID pgtype.UUID) ([]IglooPre
 
 const provisionPlan = `-- name: ProvisionPlan :one
 SELECT i.id, i.short_id, i.owner_id, i.name, i.settings_json, i.vmid, i.node, i.ip, i.mac, i.restore_from,
-       i.archived_at, i.archive_ip,
+       i.duplicate_from, i.archived_at, i.archive_ip,
        -- The owner's sign-in name: the Microsoft UPN, else the GitHub login.
        coalesce((SELECT login FROM identities d WHERE d.user_id = i.owner_id
                  ORDER BY d.provider <> 'microsoft', d.linked_at LIMIT 1), '')::text AS upn,
@@ -1836,6 +1853,7 @@ type ProvisionPlanRow struct {
 	Ip              *netip.Addr
 	Mac             net.HardwareAddr
 	RestoreFrom     pgtype.Text
+	DuplicateFrom   []byte
 	ArchivedAt      pgtype.Timestamptz
 	ArchiveIp       *netip.Addr
 	Upn             string
@@ -1861,6 +1879,7 @@ func (q *Queries) ProvisionPlan(ctx context.Context, id pgtype.UUID) (ProvisionP
 		&i.Ip,
 		&i.Mac,
 		&i.RestoreFrom,
+		&i.DuplicateFrom,
 		&i.ArchivedAt,
 		&i.ArchiveIp,
 		&i.Upn,

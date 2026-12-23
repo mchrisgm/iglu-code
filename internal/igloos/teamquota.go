@@ -228,6 +228,9 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 		if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ""); err != nil {
 			return err
 		}
+		if size.near, err = besideSource(ctx, q, ig.DuplicateFrom); err != nil {
+			return err
+		}
 		wt, at, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, size)
 		if err != nil || wt != nil {
 			still = wt != nil
