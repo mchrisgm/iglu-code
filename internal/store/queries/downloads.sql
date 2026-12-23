@@ -189,10 +189,12 @@ WHERE id = (SELECT d.id FROM download_requests d
             ORDER BY d.link_expires_at LIMIT 1 FOR UPDATE);
 
 -- name: OpenWorkExport :one
--- How far a person's export of this igloo's work is, when it is not over.
+-- How far a person's export of this igloo's work is, when it is not over, or
+-- that of any igloo while it is made, unless they may have several made.
 SELECT status FROM download_requests
-WHERE kind = 'work' AND igloo_id = @igloo_id AND requester_id = @requester_id
-  AND (status IN ('preparing', 'pending') OR status = 'approved' AND staged AND uses_left > 0 AND link_expires_at > @now)
+WHERE kind = 'work' AND requester_id = @requester_id
+  AND (status = 'preparing' AND NOT @several::boolean
+    OR igloo_id = @igloo_id AND (status IN ('preparing', 'pending') OR status = 'approved' AND staged AND uses_left > 0 AND link_expires_at > @now))
 ORDER BY created_at DESC LIMIT 1;
 
 -- name: KeepWorkExport :execrows

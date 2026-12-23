@@ -538,7 +538,7 @@ function ManifestFiles({ id, leftOut }: { id: string; leftOut: boolean }) {
     <>
       <div className="table-scroll downloads__files" tabIndex={0} role="region" aria-label="Files in the export">
         <table className="downloads__table">
-          <caption className="visually-hidden">The files, their sizes, SHA-256 hashes and what was left out</caption>
+          <caption className="visually-hidden">The files, their sizes, SHA-256 hashes, where links point and what was left out</caption>
           <thead>
             <tr>
               <th scope="col">Path</th>
@@ -555,7 +555,17 @@ function ManifestFiles({ id, leftOut }: { id: string; leftOut: boolean }) {
                   <code>{f.path}</code>
                 </td>
                 <td className="num">{bytesText(f.size)}</td>
-                <td className="downloads__hash">{f.sha256 ? <code title={f.sha256}>{f.sha256.slice(0, 16)}…</code> : <span className="downloads__warn">Left out: {f.left_out}</span>}</td>
+                <td className="downloads__hash">
+                  {f.link !== undefined ? (
+                    <>
+                      Link to <code>{f.link}</code>
+                    </>
+                  ) : f.sha256 ? (
+                    <code title={f.sha256}>{f.sha256.slice(0, 16)}…</code>
+                  ) : (
+                    <span className="downloads__warn">Left out: {f.left_out}</span>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

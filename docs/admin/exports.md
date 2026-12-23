@@ -45,7 +45,8 @@ Iglu checks every file on its way into the archive, with the rules of the owner'
 - **Files of a blocked type, too large, or that Iglu cannot look into are left out.** They are listed with the
   reason, and the export goes on without them. `allowed_extensions` does not apply: a project holds types no one
   would list there.
-- **A link is kept only when it points inside the work folder.**
+- **A link is kept only when it points inside the work folder**, and approvers see where it points. One that goes up
+  from where another link led is left out as well.
 - **The scan** looks for secrets and the firm's DLP patterns in text. Its findings go to the approver; they do
   not stop the export.
 - **The Git history** is in the export, as Git stores it. The scan does not read it, so a password that was
@@ -53,14 +54,16 @@ Iglu checks every file on its way into the archive, with the rules of the owner'
   are committed.
 
 An export holds at most **Largest export of work files** (`downloads.export_max_gb`, 10 GB) before
-compression, and at most 500,000 files, folders and links. A larger one fails and says so. Iglu makes two at a time.
+compression, and at most 500,000 files, folders and links. A larger one fails and says so. An Iglu server makes two
+at a time, and one at a time for each person who asks for their own.
 
 ### The approval
 
 Approvers get the request once the archive is made. They see its size, what the scan found and the list of all
 files with sizes and SHA-256, instead of a preview. An export is never approved by itself, however small it is.
 After the last approval the requester has the **link lifetime** of the owner's policy to download it, once. What a
-person with `igloos.support_access` exports is ready at once: their reason is the approval.
+person with `igloos.support_access` exports is ready at once: their reason is the approval. Under **Approval** that
+does not go for their own igloo, which someone else approves.
 
 ![The list of files an approver sees](../screenshots/export-approval-desktop.png)
 
@@ -95,6 +98,7 @@ only from `root`, which Iglu's token is not, so the path is added as a storage.
 
 4. In **Admin → Settings → Files & downloads → Exports**, set **Export storage** (`igloos.export_storage`, or
    `PVE_EXPORT_STORAGE` at the first start). Empty, the default, there are no full exports or imports.
+5. Try it before you rely on it: export a test igloo, import it for yourself and open the new igloo.
 
 Use it for nothing else. Iglu refuses the storage of the igloo backups or the archive: backup jobs delete old
 files there, and an import can use any file it finds. The token gets `Datastore.Allocate` on it, which covers every
@@ -110,7 +114,9 @@ The file is a Proxmox backup with everything on the disk, the home folder includ
 that Iglu delivers, network drives or save points. What someone keeps on the disk themselves, such as a key they
 made, is in it. Iglu checks nothing in it, which is why only admins can make one.
 
-An igloo in quarantine or in the archive, a practice igloo, and one that is busy cannot be exported this way.
+An igloo in quarantine or in the archive, one cut off from the network by an emergency stop, a practice igloo, and
+one that is busy cannot be exported this way. If Iglu itself stops during an export, the igloo ends in **Error**.
+Stop it and start it again; nothing on its disk is lost.
 
 ### Import
 
@@ -139,13 +145,14 @@ An export stays until an admin deletes it, also when its igloo and its owner are
 data: while it exists, their [erasure](privacy.md#erasure-requests) waits. Delete exports you no longer need.
 
 Iglu never deletes a file it did not make. When you change **Export storage**, exports already made stay where they
-are and can still be imported or deleted, as long as the token keeps its rights there.
+are and can still be imported or deleted, as long as the token keeps its rights there. Other files on the earlier
+storage are no longer listed.
 
 | It says | What to do |
 |---|---|
-| **File removed** | Somebody removed the file from the storage. Delete the entry |
-| **Can’t be read** | The node that has the file is off or cannot reach the storage. Try again when it is back |
-| **Failed** | The entry has Proxmox's reason. The usual ones are a full storage and a token without the rights above |
+| **File removed** | Somebody removed the file from the storage, or its node left the cluster. Delete the entry. Wipe the disks of a node you took out, as the file may still be there |
+| **Can’t be read** | The node that has the file is off or cannot reach the storage. Try again when it is back. If you removed the storage from Proxmox, add it again first |
+| **Failed** | The entry has Proxmox's reason. The usual ones are a full storage and a token without the rights above. Delete the entry: Proxmox may have finished the file after Iglu stopped, and it goes too |
 
 ## Records
 

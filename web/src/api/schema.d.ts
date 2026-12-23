@@ -12647,7 +12647,7 @@ export interface components {
              * @description Why not, when `may` is false.
              * @enum {string}
              */
-            code?: "export_off" | "export_admin_only" | "not_running" | "already_asked";
+            code?: "export_off" | "export_admin_only" | "kept" | "not_running" | "already_asked";
             /** @description The same in words. */
             why?: string;
             /** @description The caller acts as an admin, with a reason and a fresh sign-in, and the owner is told. */
@@ -12742,7 +12742,9 @@ export interface components {
             path: string;
             /** Format: int64 */
             size: number;
-            /** @description Not there for a file that was left out. */
+            /** @description Where it points, for a link. */
+            link?: string;
+            /** @description Not there for a link, or a file that was left out. */
             sha256?: string;
             /** @description Why the file is not in the archive. */
             left_out?: string;

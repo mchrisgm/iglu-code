@@ -826,20 +826,28 @@ func (q *Queries) LostWorkExports(ctx context.Context, now pgtype.Timestamptz) (
 
 const openWorkExport = `-- name: OpenWorkExport :one
 SELECT status FROM download_requests
-WHERE kind = 'work' AND igloo_id = $1 AND requester_id = $2
-  AND (status IN ('preparing', 'pending') OR status = 'approved' AND staged AND uses_left > 0 AND link_expires_at > $3)
+WHERE kind = 'work' AND requester_id = $1
+  AND (status = 'preparing' AND NOT $2::boolean
+    OR igloo_id = $3 AND (status IN ('preparing', 'pending') OR status = 'approved' AND staged AND uses_left > 0 AND link_expires_at > $4))
 ORDER BY created_at DESC LIMIT 1
 `
 
 type OpenWorkExportParams struct {
-	IglooID     pgtype.UUID
 	RequesterID pgtype.UUID
+	Several     bool
+	IglooID     pgtype.UUID
 	Now         pgtype.Timestamptz
 }
 
-// How far a person's export of this igloo's work is, when it is not over.
+// How far a person's export of this igloo's work is, when it is not over, or
+// that of any igloo while it is made, unless they may have several made.
 func (q *Queries) OpenWorkExport(ctx context.Context, arg OpenWorkExportParams) (string, error) {
-	row := q.db.QueryRow(ctx, openWorkExport, arg.IglooID, arg.RequesterID, arg.Now)
+	row := q.db.QueryRow(ctx, openWorkExport,
+		arg.RequesterID,
+		arg.Several,
+		arg.IglooID,
+		arg.Now,
+	)
 	var status string
 	err := row.Scan(&status)
 	return status, err

@@ -168,10 +168,11 @@ type Service struct {
 	Publish func(ctx context.Context, req Request, files io.Reader) (why string, err error)
 
 	// work are the exports being made here, packing the few that may be made
-	// at once, and beat how often each says that it goes on.
-	work    sync.WaitGroup
-	packing chan struct{}
-	beat    time.Duration
+	// at once, beat how often each says that it goes on, and limit how long it
+	// may take.
+	work        sync.WaitGroup
+	packing     chan struct{}
+	beat, limit time.Duration
 }
 
 // New returns a Service staging files in dir.

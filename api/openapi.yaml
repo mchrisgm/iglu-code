@@ -21476,7 +21476,7 @@ components:
           description: Whether the caller can export the work folder now.
         code:
           type: string
-          enum: [export_off, export_admin_only, not_running, already_asked]
+          enum: [export_off, export_admin_only, kept, not_running, already_asked]
           description: Why not, when `may` is false.
         why:
           type: string
@@ -21645,9 +21645,12 @@ components:
         size:
           type: integer
           format: int64
+        link:
+          type: string
+          description: Where it points, for a link.
         sha256:
           type: string
-          description: Not there for a file that was left out.
+          description: Not there for a link, or a file that was left out.
         left_out:
           type: string
           description: Why the file is not in the archive.

@@ -28,6 +28,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -40,6 +41,11 @@ const (
 	exportField = "features.export"
 	// maxWorkEntries is the most files, folders and links of one export.
 	maxWorkEntries = 500_000
+	// maxWorkName is the longest name or link target, as Linux has it, and
+	// maxWorkNames the most bytes of them in one export, which the server
+	// partly holds in memory.
+	maxWorkName  = 4096
+	maxWorkNames = 128 << 20
 	// workTimeout ends an export that an agent sends too slowly.
 	workTimeout = 3 * time.Hour
 	// workLease is how long an export may be without word from the server
@@ -65,10 +71,12 @@ type Packed struct {
 	Problem string `json:"problem,omitempty"`
 }
 
-// Manifested is one file of an export's manifest. It is in the archive when
-// LeftOut is empty.
+// Manifested is one file or link of an export's manifest. It is in the archive
+// when LeftOut is empty.
 type Manifested struct {
-	Path    string `json:"path"`
+	Path string `json:"path"`
+	// Link is where a link points.
+	Link    string `json:"link,omitempty"`
 	Size    int64  `json:"size"`
 	SHA256  string `json:"sha256,omitempty"`
 	LeftOut string `json:"left_out,omitempty"`
@@ -123,7 +131,7 @@ func (s *Service) Export(ctx context.Context, ask WorkAsk, open OpenWork) (Reque
 		if err := q.LockOwnerIgloos(ctx, ask.RequesterID); err != nil { // so that two at once cannot both start
 			return err
 		}
-		if err := s.noExport(ctx, q, ask.IglooID, ask.RequesterID); err != nil {
+		if err := s.noExport(ctx, q, ask.IglooID, ask.RequesterID, ask.Staff); err != nil {
 			return err
 		}
 		if _, err := q.InsertDownloadRequest(ctx, store.InsertDownloadRequestParams{
@@ -150,20 +158,22 @@ func (s *Service) Export(ctx context.Context, ask WorkAsk, open OpenWork) (Reque
 }
 
 // NoExport is a Problem while someone has an export of an igloo's work that
-// is being made, waits for a decision or is ready to download.
-func (s *Service) NoExport(ctx context.Context, igloo, requester string) error {
-	return s.noExport(ctx, store.New(s.pool), igloo, requester)
+// is being made, waits for a decision or is ready to download, or while one of
+// another igloo is being made for them. A server makes two at a time, so nobody
+// but staff takes both places.
+func (s *Service) NoExport(ctx context.Context, igloo, requester string, staff bool) error {
+	return s.noExport(ctx, store.New(s.pool), igloo, requester, staff)
 }
 
-func (s *Service) noExport(ctx context.Context, q *store.Queries, igloo, requester string) error {
-	status, err := q.OpenWorkExport(ctx, store.OpenWorkExportParams{IglooID: pgUUID(igloo), RequesterID: pgUUID(requester), Now: s.at(0)})
+func (s *Service) noExport(ctx context.Context, q *store.Queries, igloo, requester string, staff bool) error {
+	status, err := q.OpenWorkExport(ctx, store.OpenWorkExportParams{IglooID: pgUUID(igloo), RequesterID: pgUUID(requester), Several: staff, Now: s.at(0)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("downloads: open export: %w", err)
 	}
-	return &Problem{Code: "already_asked", Message: map[string]string{"preparing": "Iglu is already making an export of this igloo for you. Follow it on Downloads.",
+	return &Problem{Code: "already_asked", Message: map[string]string{"preparing": "Iglu is already making an export for you. Follow it on Downloads.",
 		"pending": "You have asked already. Someone still has to decide.", "approved": "You have an export of this igloo that is ready. Download it from Downloads."}[status]}
 }
 
@@ -177,7 +187,7 @@ func (s *Service) at(in time.Duration) pgtype.Timestamptz {
 // makeExport makes the archive of a request and says how it went.
 func (s *Service) makeExport(ctx context.Context, req Request, ask WorkAsk, approvers []pgtype.UUID, open OpenWork) {
 	dir := filepath.Join(s.Dir, req.ID)
-	working, stop := context.WithTimeout(ctx, workTimeout)
+	working, stop := context.WithCancel(ctx)
 	defer stop()
 	p := &packer{Packed: Packed{Without: ask.Without, LeftOutFirst: []Blocked{}}, rules: req.Rules, max: s.ExportMax(), findings: []Finding{}}
 	beating := make(chan struct{})
@@ -272,6 +282,12 @@ func (s *Service) loseExports(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if s.Audit != nil {
+			if err := s.Audit.Write(ctx, audit.Event{Action: "export.failed", TargetType: "download", TargetID: req.ID, Outcome: audit.Failure,
+				Details: map[string]any{"igloo": req.IglooID, "igloo_name": req.IglooName, "requester": req.RequesterID, "status": req.Status, "justification": req.Justification, "problem": req.Checks.Work.Problem}}); err != nil {
+				return err
+			}
+		}
 		s.tellExport(ctx, req)
 	}
 	return nil
@@ -308,8 +324,10 @@ type packer struct {
 	findings []Finding
 	// done is how many bytes of files were read.
 	done atomic.Int64
-	// links are the links in the archive, which no later name may go through.
+	// links are the links in the archive, which no later name may go through,
+	// and named how many bytes the names and link targets were so far.
 	links map[string]bool
+	named int
 	names *json.Encoder
 }
 
@@ -321,6 +339,8 @@ func (s *Service) pack(ctx context.Context, dir string, req Request, p *packer, 
 	case <-ctx.Done():
 		return File{}, ctx.Err()
 	}
+	ctx, stop := context.WithTimeout(ctx, cmp.Or(s.limit, workTimeout)) // it did not count while it waited
+	defer stop()
 	patterns, err := s.patterns(ctx, p.rules)
 	if err != nil {
 		return File{}, err
@@ -403,11 +423,17 @@ func (p *packer) tooLarge() *Problem {
 // add puts one entry of the agent's tar into the archive, or names it in the
 // manifest as left out. held is where a file waits while look looks into it.
 func (p *packer) add(tw *tar.Writer, h *tar.Header, body io.Reader, held *os.File, look func(name string, size int64) ([]Finding, error)) error {
+	if len(h.Name) > maxWorkName || len(h.Linkname) > maxWorkName {
+		return &Problem{Code: "invalid", Message: fmt.Sprintf("The igloo sent a name longer than 4,096 characters, which starts with %.100q.", h.Name)}
+	}
+	if p.named += len(h.Name) + len(h.Linkname); p.named > maxWorkNames {
+		return &Problem{Code: "too_large", Message: "The names in the work folder are too long to list. Leave out folders you don't need."}
+	}
 	name := path.Clean(h.Name)
 	parts := strings.Split(name, "/")
 	through := false
-	for i := range parts[:len(parts)-1] {
-		through = through || p.links[path.Join(parts[:i+1]...)]
+	for i, c := range name {
+		through = through || c == '/' && p.links[name[:i]]
 	}
 	if !filepath.IsLocal(name) || through {
 		return &Problem{Code: "invalid", Message: fmt.Sprintf("The igloo sent %q, which is not a name in the work folder.", h.Name)}
@@ -425,16 +451,19 @@ func (p *packer) add(tw *tar.Writer, h *tar.Header, body io.Reader, held *os.Fil
 		out.Name += "/"
 		return tw.WriteHeader(&out)
 	case tar.TypeSymlink:
-		if path.IsAbs(h.Linkname) || !filepath.IsLocal(path.Join(path.Dir(name), h.Linkname)) { //nolint:gosec // G305: nothing is unpacked here
+		if !staysInside(name, h.Linkname) {
 			return p.leave(name, 0, "It is a link to somewhere outside the work folder.")
 		}
 		p.links[name], out.Linkname = true, h.Linkname
-		return tw.WriteHeader(&out)
+		if err := tw.WriteHeader(&out); err != nil {
+			return err
+		}
+		return p.names.Encode(Manifested{Path: name, Link: h.Linkname}) // what it says leaves too
 	case tar.TypeReg:
 	default:
 		return nil // the agent sends nothing else
 	}
-	if p.done.Load()+h.Size > p.max {
+	if h.Size > p.max-p.done.Load() { // Size is the agent's word, up to 2^63-1
 		return p.tooLarge()
 	}
 	p.done.Add(h.Size)
@@ -473,6 +502,20 @@ func (p *packer) add(tw *tar.Writer, h *tar.Header, body io.Reader, held *os.Fil
 	p.Files++
 	p.Bytes += h.Size
 	return p.names.Encode(Manifested{Path: name, Size: h.Size, SHA256: hex.EncodeToString(sum.Sum(nil))})
+}
+
+// staysInside says whether a link stays in the work folder, whatever other
+// links it meets: it only goes up from the folder it is in, never from
+// somewhere a link led to.
+func staysInside(name, target string) bool {
+	down := false
+	for part := range strings.SplitSeq(target, "/") {
+		if part == ".." && down {
+			return false
+		}
+		down = down || part != ".." && part != "." && part != ""
+	}
+	return !path.IsAbs(target) && filepath.IsLocal(path.Join(path.Dir(name), target))
 }
 
 func (p *packer) leave(name string, size int64, why string) error {

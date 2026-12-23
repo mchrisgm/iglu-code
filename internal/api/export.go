@@ -64,7 +64,9 @@ func (s *Server) exportRights(ctx context.Context, session identity.Session, ig 
 			return e, nil
 		}
 	}
-	if ig.Status != "running" {
+	if ig.NetworkCutAt.Valid { // the first step of a quarantine
+		e.no = &refused{status: http.StatusConflict, body: Error{Error: "kept", Message: "This igloo is under review by IT."}}
+	} else if ig.Status != "running" {
 		e.no = &refused{status: http.StatusConflict, body: Error{Error: "not_running", Message: "The igloo is " + ig.Status + ". Its files can be exported while it runs."}}
 	}
 	return e, nil
@@ -91,7 +93,7 @@ func (s *Server) GetExportChoices(ctx context.Context, request GetExportChoicesR
 		return nil, err
 	}
 	if e.no == nil {
-		err := s.downloads.NoExport(ctx, ig.ID.String(), session.UserID)
+		err := s.downloads.NoExport(ctx, ig.ID.String(), session.UserID, e.staff)
 		if r, ok := downloadRefusal(err); ok {
 			e.no = &r
 		} else if err != nil {
@@ -163,10 +165,13 @@ func (s *Server) ExportIglooAsAdmin(ctx context.Context, request ExportIglooAsAd
 		return nil, err
 	}
 	e, err := s.exportRights(ctx, session, ig)
-	if err != nil {
+	switch {
+	case err != nil:
 		return nil, err
-	} else if e.no != nil {
+	case e.no != nil:
 		return *e.no, nil
+	case !e.staff: // it is theirs, and someone else approves
+		return refused{status: http.StatusForbidden, body: Error{Error: "own_igloo", Message: "This is your own igloo. Export its work from its page, and someone else approves it."}}, nil
 	}
 	req, no, err := s.exportWork(ctx, session, ig, true, *request.Body)
 	if err != nil {
@@ -238,11 +243,7 @@ func (s *Server) ListDownloadManifest(ctx context.Context, request ListDownloadM
 	out := ListDownloadManifest200JSONResponse{Files: make([]ManifestFile, len(page))}
 	for i, f := range page {
 		out.Files[i] = ManifestFile{Path: f.Path, Size: f.Size}
-		if f.LeftOut != "" {
-			out.Files[i].LeftOut = &f.LeftOut
-		} else {
-			out.Files[i].Sha256 = &f.SHA256
-		}
+		out.Files[i].LeftOut, out.Files[i].Link, out.Files[i].Sha256 = optional(f.LeftOut), optional(f.Link), optional(f.SHA256)
 	}
 	if next > 0 {
 		out.Next = &next

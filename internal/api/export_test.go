@@ -62,7 +62,7 @@ func TestAnOwnerExportsTheirWorkOnceSomeoneApproves(t *testing.T) {
 		len(got.Findings) != 1 || got.Findings[0].File != "results/curve.py" {
 		t.Fatalf("ready %+v", got)
 	}
-	if c := decode[ExportChoices](t, call(s, http.MethodGet, at, bob)); c.May || deref(c.Code) != AlreadyAsked {
+	if c := decode[ExportChoices](t, call(s, http.MethodGet, at, bob)); c.May || deref(c.Code) != ExportChoicesCodeAlreadyAsked {
 		t.Errorf("Bob's choices while he waits: %+v", c)
 	}
 	if rec := send(s, http.MethodPost, at, `{"reason":"again"}`, bob); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "already_asked" {
@@ -182,6 +182,23 @@ func TestStaffExportSomeonesWorkWithAReason(t *testing.T) {
 	}
 }
 
+// Under approval someone else decides on what staff take out of their own igloo.
+func TestStaffDoNotApproveTheirOwnExport(t *testing.T) {
+	s, pool := authServer(t)
+	jane, _ := signIn(t, s, "microsoft", "jane"), signIn(t, s, "microsoft", "bob")
+	id := exportIgloo(t, s, pool, "approval")
+	if _, err := pool.Exec(t.Context(), `UPDATE igloos SET owner_id = $2 WHERE id = $1`, id, userID(t, pool, "Jane Jones")); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/igloos/"+id+"/export", `{"reason":"mine"}`, jane); rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "own_igloo" {
+		t.Errorf("Jane, as an admin = %d %s", rec.Code, rec.Body)
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM download_requests`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d exports began, %v", n, err)
+	}
+}
+
 func TestAnExportNeedsPlainDownloadsAndARunningIgloo(t *testing.T) {
 	s, pool := authServer(t)
 	bob, jane := signIn(t, s, "microsoft", "bob"), signIn(t, s, "microsoft", "jane")
@@ -207,7 +224,9 @@ func TestAnExportNeedsPlainDownloadsAndARunningIgloo(t *testing.T) {
 	}
 	set(`UPDATE igloos SET status = 'stopped'`)
 	refused("a stopped igloo", "not_running", http.StatusConflict)
-	set(`UPDATE igloos SET status = 'running', settings_json = '{"features.file_download":"approval"}'`)
+	set(`UPDATE igloos SET status = 'running', network_cut_at = now()`)
+	refused("an igloo cut off from the network", "kept", http.StatusConflict)
+	set(`UPDATE igloos SET network_cut_at = NULL, settings_json = '{"features.file_download":"approval"}'`)
 	refused("an igloo whose downloads need approval", "export_off", http.StatusForbidden)
 	set(`UPDATE igloos SET settings_json = '{"features.file_download":"on"}'`)
 	set(`UPDATE policies SET fields = fields || '{"features.file_download":"approval"}' WHERE name = 'All'`)

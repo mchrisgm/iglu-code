@@ -1892,22 +1892,25 @@ func (e ErasureBlockerCode) Valid() bool {
 
 // Defines values for ExportChoicesCode.
 const (
-	AlreadyAsked    ExportChoicesCode = "already_asked"
-	ExportAdminOnly ExportChoicesCode = "export_admin_only"
-	ExportOff       ExportChoicesCode = "export_off"
-	NotRunning      ExportChoicesCode = "not_running"
+	ExportChoicesCodeAlreadyAsked    ExportChoicesCode = "already_asked"
+	ExportChoicesCodeExportAdminOnly ExportChoicesCode = "export_admin_only"
+	ExportChoicesCodeExportOff       ExportChoicesCode = "export_off"
+	ExportChoicesCodeKept            ExportChoicesCode = "kept"
+	ExportChoicesCodeNotRunning      ExportChoicesCode = "not_running"
 )
 
 // Valid indicates whether the value is a known member of the ExportChoicesCode enum.
 func (e ExportChoicesCode) Valid() bool {
 	switch e {
-	case AlreadyAsked:
+	case ExportChoicesCodeAlreadyAsked:
 		return true
-	case ExportAdminOnly:
+	case ExportChoicesCodeExportAdminOnly:
 		return true
-	case ExportOff:
+	case ExportChoicesCodeExportOff:
 		return true
-	case NotRunning:
+	case ExportChoicesCodeKept:
+		return true
+	case ExportChoicesCodeNotRunning:
 		return true
 	default:
 		return false
@@ -12289,9 +12292,12 @@ type LogSeverity string
 type ManifestFile struct {
 	// LeftOut Why the file is not in the archive.
 	LeftOut *string `json:"left_out,omitempty"`
-	Path    string  `json:"path"`
 
-	// Sha256 Not there for a file that was left out.
+	// Link Where it points, for a link.
+	Link *string `json:"link,omitempty"`
+	Path string  `json:"path"`
+
+	// Sha256 Not there for a link, or a file that was left out.
 	Sha256 *string `json:"sha256,omitempty"`
 	Size   int64   `json:"size"`
 }

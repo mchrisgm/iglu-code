@@ -10804,6 +10804,8 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **An admin can duplicate someone else's igloo under `approval` too**, with a reason, instead of asking an
   approver: an approval is there for the owner's own wish. Under `admin_only` an admin's own igloo
   needs `igloos.control` over themselves and a reason, like anyone's.
+- **Under `approval` staff cannot export the work of their own igloo as staff**: their reason would be
+  the only approval.
 - **A request about an igloo that is deleted or no longer the requester's ends by itself** at the next
   pass, without a notice: nobody needs to decide it.
 - **`approval`** means a yes for each use. For an export it is the download approval of §16. For a
@@ -10840,6 +10842,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   finds another one, it deletes its tokens, certificate, host keys and job records and enrols
   again. A source whose template has an agent from before this row cannot do that: its copy fails to
   enrol and ends in error, and the source must move to a newer template first.
+- **An igloo that changed hands is not copied for its previous owner**, also when they asked before. One
+  that an emergency stop cut off is not copied: the copy would have a network.
 - **What does not come along:** secrets, data sources (chosen again in the dialog and checked),
   shares, sites, and the project, as when an igloo moves to a newer template. Jobs come along only when
   asked, and are off until someone turns them on.
@@ -10858,7 +10862,10 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **A practice igloo, one in quarantine and one on legal hold cannot be transferred.**
 - **The change of owner is one transaction**, after the igloo is stopped and saved. If a step before
   it fails, the igloo stays with its owner. The agent's token is revoked in the same transaction,
-  and the agent enrols again on the next start.
+  and the agent enrols again on the next start. Its sites end right after, so that a transfer that fails
+  costs the owner none; hosting's own pass ends them if the server stops in between.
+- **The timeline goes along without what it says of the previous owner:** editor settings, dotfiles,
+  alerts about them, and the output of setup steps. The audit log keeps its own records.
 - **The home folder goes along as it is.** Iglu removes what it put there. It cannot know what else
   someone keeps in it, so both dialogs say so.
 - **Only an owner under `approval`, or an admin, offers an igloo.** The admin's offer is not the owner's to
@@ -10896,7 +10903,10 @@ flags of an unprivileged container; and a container takes new flags only when it
   `igloos.support_access` exports, their reason is the approval. They may under `approval` too, as for
   a duplicate (D-706).
 - **One export holds at most 10 GB before compression** (`downloads.export_max_gb`) and 500,000 entries, and a server
-  makes two at a time. §25.3 names no limit, and an export fills the staging store that downloads share.
+  makes two at a time, one for each owner. §25.3 names no limit, and an export fills the staging store that downloads
+  share.
+- **Links are in the manifest with where they point**, as a target is text that leaves too. A link is kept only
+  if it stays in the work folder whatever other links it meets, so `..` may only come first in it.
 - **The Git history is not scanned.** It goes along as Git stores it, compressed. Unpacking every version of every file
   would take longer than the export, and hooks look for secrets before a commit.
 - **`file_download` clamps `export`** (§5.3): `export` counts as off while the igloo or its owner's
@@ -10926,7 +10936,10 @@ flags of an unprivileged container; and a container takes new flags only when it
   is larger than the new igloo may have. What is on the disk is the admin's judgement, as for a
   template.
 - **An export stays until an admin deletes it**, also after its igloo is gone, and stops the
-  erasure of its owner (§21.1) until then. Iglu never deletes a file there that it has no record of.
+  erasure of its owner (§21.1) until then. So does a failed one: Proxmox may finish the file after the
+  server that asked for it has stopped, and Iglu finds it by the export's number in its note. Iglu never
+  deletes a file there that it has no record of.
+- **A file on a node that left the cluster counts as removed**, or it would block that erasure for good.
 
 ## D-800: The iglu command signs in with the OAuth device flow (§24.7, §15.4)
 
