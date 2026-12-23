@@ -12204,7 +12204,8 @@ export interface paths {
         /**
          * Delete a job and its run history.
          * @description Only the igloo's owner. Logs and output files stay in the igloo. 409
-         *     `running` while a run is going. Audited as `job.delete`.
+         *     `running` while a run is going, and `legal_hold` while the owner has an
+         *     igloo on legal hold. Audited as `job.delete`.
          */
         delete: operations["deleteJob"];
         options?: never;

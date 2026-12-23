@@ -411,8 +411,10 @@ func (s *Service) Delete(ctx context.Context, by audit.Actor, id pgtype.UUID, ow
 		} else if len(open) > 0 {
 			return refuse("running", "%s has a run going. Cancel it first.", old.Name)
 		}
-		if err := q.DeleteJob(ctx, id); err != nil {
+		if n, err := q.DeleteJob(ctx, id); err != nil {
 			return err
+		} else if n == 0 {
+			return refuse("legal_hold", "An igloo of yours is on legal hold, so your jobs and their history are kept. Switch %s off instead.", old.Name)
 		}
 		return s.record(ctx, tx, by, "job.delete", old, nil)
 	})

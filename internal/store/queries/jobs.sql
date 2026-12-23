@@ -27,8 +27,10 @@ SELECT * FROM jobs WHERE id = @id;
 -- name: JobByIDForUpdate :one
 SELECT * FROM jobs WHERE id = @id FOR UPDATE;
 
--- name: DeleteJob :exec
-DELETE FROM jobs WHERE id = @id;
+-- name: DeleteJob :execrows
+-- Its runs go with it, so 0 rows means that a legal hold on one of its owner's
+-- igloos keeps them.
+DELETE FROM jobs j WHERE j.id = @id AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.owner_id = j.owner_id AND h.legal_hold);
 
 -- name: JobsOfIgloo :many
 -- An igloo's jobs, each with the run that is going, or else its last.
