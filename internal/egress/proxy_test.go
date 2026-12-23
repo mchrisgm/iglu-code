@@ -364,7 +364,7 @@ func TestAnOpenTunnelEndsWhenItIsNoLongerAllowed(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status %d", status)
 	}
-	if got := h.p.OpenTo("igloo-1"); len(got) != 1 || got["prices"] != 1 || len(h.p.OpenTo("igloo-2")) != 0 {
+	if got := h.p.OpenData(); len(got) != 1 || len(got["igloo-1"]) != 1 || got["igloo-1"]["prices"] != 1 {
 		t.Errorf("open to data sources %v", got)
 	}
 	// Still allowed: the recheck leaves it alone.

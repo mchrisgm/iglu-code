@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"sync"
@@ -41,6 +42,9 @@ type Report struct {
 	Workers []workers.Worker `json:"workers,omitempty"`
 	// Sessions are the workspaces people have open through it, by igloo id.
 	Sessions map[string][]live.Session `json:"sessions,omitempty"`
+	// OpenData counts the connections igloos have open to data sources through
+	// its egress proxy, by igloo id and the source's slug.
+	OpenData map[string]map[string]int `json:"open_data,omitempty"`
 	// Denied is how many requests its egress proxy has refused since it started.
 	Denied float64 `json:"denied,omitempty"`
 	// Folders are the marks of the folders the servers must share, by purpose.
@@ -256,6 +260,19 @@ func (s *Server) Known() []Instance {
 	for _, i := range s.known {
 		if !i.Lost {
 			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// OpenData are the igloo's open connections to data sources through every
+// server, by the source's slug. own are this server's.
+func (s *Server) OpenData(own map[string]map[string]int, igloo string) map[string]int {
+	out := map[string]int{}
+	maps.Copy(out, own[igloo])
+	for _, o := range s.Others() {
+		for slug, n := range o.OpenData[igloo] {
+			out[slug] += n
 		}
 	}
 	return out

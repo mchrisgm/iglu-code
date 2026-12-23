@@ -884,7 +884,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	var iglooRecords *igloos.Service
 	editors := &mockEditors{}          // mock mode only
 	var dataBroker *datasources.Broker // the igloos' data broker, once they are set up
-	var openData func(igloo string) map[string]int
+	openData := func() map[string]map[string]int { return nil }
 	var liveConsole *live.Sampler
 	// workspaces is made further down; the console asks it and sites for
 	// addresses and sessions only once the HTTP server, started after, serves it.
@@ -1030,7 +1030,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			demoUpstream(ctx, proxy)
 			go runDemoTraffic(ctx, pool, proxy)
 		}
-		openData = proxy.OpenTo
+		openData = proxy.OpenData
 		dataActivity := datasources.NewActivity(pool, dataCheck)
 		dataActivity.Log = dataEvents
 		writeUsage := egress.WriteUsage(store.New(pool))
@@ -1585,7 +1585,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		EgressLogs:      egressLogs,
 		DataLogs:        dataLogs,
 		EdgeLogs:        edgeLogs,
-		OpenData:        openData,
+		OpenData:        func(igloo string) map[string]int { return server.OpenData(openData(), igloo) },
 		Entitlements:    ents,
 		StepUpWindow:    func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:       providers,
@@ -1613,7 +1613,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// that was shared before (spec §5.9).
 	go monitor.OnLeader(ctx, "barrier-report", 15*time.Minute, nil, app.ReportBarriers)
 	server.Report = func() servers.Report {
-		return servers.Report{Workers: monitor.List(), Sessions: browserSessions(workspaces.OpenSessions()), Denied: egressDenied()}
+		return servers.Report{Workers: monitor.List(), Sessions: browserSessions(workspaces.OpenSessions()), OpenData: openData(), Denied: egressDenied()}
 	}
 	defer runServer(ctx, server)()
 	if cfg.demo == "1" {

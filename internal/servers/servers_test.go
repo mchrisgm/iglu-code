@@ -117,7 +117,7 @@ func TestAReportReachesTheOthers(t *testing.T) {
 	pool := newPool(t)
 	a := New(pool, "1.0.0")
 	a.Report = func() Report {
-		return Report{Workers: []workers.Worker{{Name: "drain", Error: "no room"}, {Name: "egress", Error: "its own"}}, Denied: 7}
+		return Report{Workers: []workers.Worker{{Name: "drain", Error: "no room"}, {Name: "egress", Error: "its own"}}, OpenData: map[string]map[string]int{"igloo-1": {"prices": 2}, "igloo-2": {"news": 5}}, Denied: 7}
 	}
 	if err := a.beat(t.Context(), true); err != nil {
 		t.Fatal(err)
@@ -133,6 +133,9 @@ func TestAReportReachesTheOthers(t *testing.T) {
 	own := b.Workers([]workers.Worker{{Name: "drain", Standby: true}, {Name: "egress"}, {Name: "only-here", Standby: true}})
 	if own[0].Error != "no room" || own[0].Standby || own[1].Error != "" || !own[2].Standby {
 		t.Errorf("b's workers are %+v", own)
+	}
+	if open := b.OpenData(map[string]map[string]int{"igloo-1": {"prices": 1, "news": 1}}, "igloo-1"); len(open) != 2 || open["prices"] != 3 || open["news"] != 1 {
+		t.Errorf("open connections are %v", open)
 	}
 	if o := b.Others(); len(o) != 1 || o[0].Denied != 7 {
 		t.Errorf("the others report %+v", o)
