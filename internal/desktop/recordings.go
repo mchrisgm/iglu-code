@@ -2,11 +2,13 @@ package desktop
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -220,3 +222,95 @@ func (s *Service) Play(ctx context.Context, id, reason string, by audit.Event) (
 
 // ErrNoFile is a recording whose file is not in its folder any more.
 var ErrNoFile = errors.New("desktop: the recording's file is missing")
+
+// Held are a person's recorded desktops as a personal data export takes them
+// (spec §21.1).
+type Held struct {
+	// Sessions is a JSON array, newest first. Files are the recordings, by
+	// their name in the export.
+	Sessions json.RawMessage
+	Files    map[string]string
+	// LeftOut says what is not there; empty when everything is.
+	LeftOut string
+}
+
+const (
+	// mostSessions and mostBytes bound one export.
+	mostSessions = 10_000
+	mostBytes    = 1 << 30
+)
+
+// ForExport returns the recordings of a person, after recording the read with
+// why as by's actor. The caller has a command auditor's yes. A session of
+// someone else's igloo, or one that someone else had in theirs, shows that
+// other person too: it is listed without its recording.
+func (s *Service) ForExport(ctx context.Context, subject string, why map[string]any, by audit.Event) (Held, error) {
+	p := store.DesktopSessionsParams{FromAt: at(time.Unix(0, 0)), ToAt: at(s.Now()), MaxRows: mostSessions + 1}
+	if err := p.UserID.Scan(subject); err != nil {
+		return Held{}, ErrNotFound
+	}
+	rows, err := store.New(s.pool).DesktopSessions(ctx, p)
+	if err != nil {
+		return Held{}, err
+	}
+	h := Held{Files: map[string]string{}}
+	var left []string
+	if len(rows) > mostSessions {
+		rows = rows[:mostSessions]
+		left = append(left, fmt.Sprintf("sessions before %s are not listed", rows[mostSessions-1].StartedAt.Time.UTC().Format(time.RFC3339)))
+	}
+	type sitting struct {
+		ID         string     `json:"id"`
+		Igloo      string     `json:"igloo"`
+		OwnIgloo   bool       `json:"own_igloo"`
+		UsedByThem bool       `json:"used_by_them"`
+		StartedAt  time.Time  `json:"started_at"`
+		EndedAt    *time.Time `json:"ended_at"`
+		File       string     `json:"file,omitempty"`
+	}
+	list, size := []sitting{}, int64(0)
+	var others, big, gone int
+	for _, r := range rows {
+		x := sitting{ID: r.ID.String(), Igloo: r.IglooName, OwnIgloo: r.OwnerID == p.UserID, UsedByThem: r.UserID == p.UserID, StartedAt: r.StartedAt.Time.UTC()}
+		if r.EndedAt.Valid {
+			t := r.EndedAt.Time.UTC()
+			x.EndedAt = &t
+		}
+		info, err := os.Stat(r.File)
+		switch {
+		case !x.OwnIgloo || !x.UsedByThem:
+			others++
+		case err != nil || !r.EndedAt.Valid:
+			gone++
+		case size+info.Size() > mostBytes:
+			big++
+		default:
+			size += info.Size()
+			x.File = "session_recordings/" + x.ID + ".guac"
+			h.Files[x.File] = r.File
+		}
+		list = append(list, x)
+	}
+	for _, x := range []struct {
+		n    int
+		what string
+	}{{others, "%d recordings also show another person"}, {big, "%d recordings did not fit; a command auditor can play them in Iglu"}, {gone, "%d recordings are still being made, or their files are missing"}} {
+		if x.n > 0 {
+			left = append(left, fmt.Sprintf(x.what, x.n))
+		}
+	}
+	h.LeftOut = strings.Join(left, "; ")
+	if h.Sessions, err = json.Marshal(list); err != nil {
+		return Held{}, err
+	}
+	details := maps.Clone(why)
+	details["count"] = len(h.Files)
+	if h.LeftOut != "" {
+		details["left_out"] = h.LeftOut
+	}
+	by.Action, by.TargetType, by.TargetID, by.Outcome, by.Details = "session_recording.read", "user", subject, audit.Success, details
+	if err := s.Log(ctx, by); err != nil {
+		return Held{}, fmt.Errorf("the read was not audited: %w", err)
+	}
+	return h, nil
+}

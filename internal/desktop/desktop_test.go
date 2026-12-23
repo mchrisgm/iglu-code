@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -628,6 +631,55 @@ func TestEachReadOfARecordingIsAuditedFirst(t *testing.T) {
 	}
 	if _, err := f.Play(t.Context(), id, q.Reason, audit.Event{}); !errors.Is(err, ErrNoFile) {
 		t.Errorf("a missing file: %v", err)
+	}
+}
+
+// Spec §21.1: with a command auditor's yes, recordings join an export. One that
+// shows someone else as well is only listed.
+func TestAnExportHoldsThePersonsOwnRecordings(t *testing.T) {
+	f := newFixture(t)
+	folder := t.TempDir()
+	f.exec(t, `INSERT INTO desktop_sessions (id, igloo_id, igloo_name, owner_id, user_id, started_at, ended_at, file)
+		SELECT v.id::uuid, $1::uuid, v.name, o.id, u.id, now() - v.age::interval, CASE WHEN v.done THEN now() END, $2 || '/' || v.id
+		FROM (VALUES ('00000000-0000-0000-0000-000000000001', 'mine', 'Alice', 'Alice', '1 day', true), ('00000000-0000-0000-0000-000000000002', 'helped', 'Alice', 'Bob', '2 days', true),
+			('00000000-0000-0000-0000-000000000003', 'theirs', 'Bob', 'Alice', '3 days', true), ('00000000-0000-0000-0000-000000000004', 'open', 'Alice', 'Alice', '4 days', false),
+			('00000000-0000-0000-0000-000000000005', 'big', 'Alice', 'Alice', '5 days', true), ('00000000-0000-0000-0000-000000000006', 'lost', 'Alice', 'Alice', '6 days', true),
+			('00000000-0000-0000-0000-000000000007', 'not hers', 'Bob', 'Bob', '7 days', true)) v (id, name, owner, visitor, age, done)
+		JOIN users o ON o.display_name = v.owner JOIN users u ON u.display_name = v.visitor`, f.igloo, folder)
+	for n, size := range map[int]int64{1: 10, 2: 10, 3: 10, 4: 10, 5: mostBytes, 7: 10} {
+		file, err := os.Create(fmt.Sprintf("%s/00000000-0000-0000-0000-%012d", folder, n))
+		if err == nil {
+			err = errors.Join(file.Truncate(size), file.Close()) // takes no room on the disk
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wrote []audit.Event
+	f.Log = func(_ context.Context, e ...audit.Event) error { wrote = append(wrote, e...); return nil }
+	alice := f.one(t, "SELECT id::text FROM users WHERE display_name = 'Alice'")
+	why := map[string]any{"for": "personal data export"}
+	h, err := f.ForExport(t.Context(), alice, why, audit.Event{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const file = "00000000-0000-0000-0000-000000000001"
+	if want := map[string]string{"session_recordings/" + file + ".guac": filepath.Join(folder, file)}; !maps.Equal(h.Files, want) {
+		t.Errorf("files %v, want %v", h.Files, want)
+	}
+	if h.LeftOut != "2 recordings also show another person; 1 recordings did not fit; a command auditor can play them in Iglu; 2 recordings are still being made, or their files are missing" {
+		t.Errorf("left out %q", h.LeftOut)
+	}
+	var listed []map[string]any
+	if err := json.Unmarshal(h.Sessions, &listed); err != nil || len(listed) != 6 || listed[0]["igloo"] != "mine" || listed[1]["used_by_them"] != false || listed[2]["own_igloo"] != false || strings.Contains(string(h.Sessions), "Bob") {
+		t.Errorf("sessions %s, %v", h.Sessions, err)
+	}
+	if len(wrote) != 1 || wrote[0].Action != "session_recording.read" || wrote[0].TargetID != alice || wrote[0].Details["count"] != 1 || len(why) != 1 {
+		t.Errorf("audited %+v, why %v", wrote, why)
+	}
+	f.Log = func(context.Context, ...audit.Event) error { return errors.New("no audit log") }
+	if h, err := f.ForExport(t.Context(), alice, why, audit.Event{}); err == nil || h.Files != nil {
+		t.Errorf("an unaudited export: %+v, %v", h, err)
 	}
 }
 

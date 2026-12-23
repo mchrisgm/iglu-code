@@ -280,7 +280,7 @@ function Decide({ request: r, approve, onClose, onDone }: { request: CommandExpo
     >
       <p>
         {approve
-          ? `Their next export of this person’s data holds every command Iglu still keeps, if they make it within 7 days. The export is audited.`
+          ? `Their next export of this person’s data holds every command and desktop recording Iglu still keeps, if they make it within 7 days. The export is audited.`
           : `Their export will say that the commands are left out. They can ask again.`}
       </p>
       <TextField label="Comment" value={comment} maxLength={500} help={`Optional. ${r.requested_by.name} sees it.`} onChange={(e) => setComment(e.target.value)} autoComplete="off" />

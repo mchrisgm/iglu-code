@@ -8353,9 +8353,10 @@ export interface paths {
          *     of `export.json`, every section of the person's records and the
          *     audit events where they acted or were the target, and
          *     `summary.html`, the same as readable tables. The commands they typed
-         *     in igloos join it only when a command auditor agreed to the caller's
-         *     request (`askForCommands`), once and within 7 days; session
-         *     recordings are not stored yet. The bundle says what it leaves out.
+         *     in igloos and the recordings of their Windows desktops join it only
+         *     when a command auditor agreed to the caller's request
+         *     (`askForCommands`), once and within 7 days. The bundle says what it
+         *     leaves out.
          *     The zip waits in the download staging store: `file` downloads it once,
          *     within 24 hours, with the caller's session. Each export is audited
          *     (`privacy.export`). 503 while no staging store is set up.
@@ -8384,9 +8385,9 @@ export interface paths {
         put?: never;
         /**
          * Ask a command auditor to let an export hold a person's commands.
-         * @description Needs `privacy.manage` (spec §21.1). The commands a person typed are
-         *     in an officer's export of their data only with a command auditor's
-         *     agreement. Every command auditor but the person is told. A yes covers
+         * @description Needs `privacy.manage` (spec §21.1). The commands a person typed and
+         *     the recordings of their Windows desktops are in an officer's export
+         *     of their data only with a command auditor's agreement. Every command auditor but the person is told. A yes covers
          *     the caller's next export of this person, within 7 days. 409 while an
          *     earlier request waits, and for the caller's own commands. Audited as
          *     `command_audit.export_ask`.

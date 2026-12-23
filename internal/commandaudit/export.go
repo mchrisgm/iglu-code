@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -104,6 +105,8 @@ type Held struct {
 	Commands json.RawMessage
 	// LeftOut names what did not fit; empty when nothing was left out.
 	LeftOut string
+	// Why is what the audit log says of the read.
+	Why map[string]any
 }
 
 // ForExport returns a person's commands for the officer's export of their
@@ -144,7 +147,7 @@ func (s *Service) all(ctx context.Context, p store.CommandEventsParams, by audit
 	if err != nil {
 		return Held{}, err
 	}
-	var h Held
+	h := Held{Why: maps.Clone(details)}
 	if h.Commands, err = json.Marshal(kept); err != nil {
 		return Held{}, err
 	}

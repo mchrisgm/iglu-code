@@ -34,12 +34,6 @@ const (
 	SuspendedUsers    = "suspended_users"
 )
 
-// NotStored are the types whose stores later rows build (session recording is
-// P2; download tickets with ticketing, P2).
-// Their settings exist so compliance can confirm them now; the row that adds
-// a store adds its purge here.
-var NotStored = []string{SessionRecordings}
-
 const (
 	batchSize = 5000
 	// maxBatches bounds one type's share of a night; the rest waits for the
@@ -140,9 +134,6 @@ type table func(ctx context.Context, q *store.Queries, before pgtype.Timestamptz
 func (s *Service) Run(ctx context.Context) (Report, error) {
 	now := s.now().UTC()
 	r := Report{Day: now.Format(time.DateOnly), Counts: map[string]int64{}, Skipped: map[string]string{}}
-	for _, t := range NotStored {
-		r.Skipped[t] = "not stored yet"
-	}
 	q := store.New(s.pool)
 	days := func(key string) (pgtype.Timestamptz, error) {
 		n, err := s.setting(key)
@@ -173,6 +164,10 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 	if err != nil {
 		return r, err
 	}
+	recordings, err := days("privacy.retention_recordings_days")
+	if err != nil {
+		return r, err
+	}
 	alerts, err := days("privacy.retention_alerts_days")
 	if err != nil {
 		return r, err
@@ -185,6 +180,11 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 		{CommandEvents, commands, []table{
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
 				return q.PurgeCommandEvents(ctx, store.PurgeCommandEventsParams{Before: b, MaxRows: m})
+			},
+		}},
+		{SessionRecordings, recordings, []table{ // their files follow within a minute (desktop.Tend)
+			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
+				return q.PurgeDesktopSessions(ctx, store.PurgeDesktopSessionsParams{Before: b, MaxRows: m})
 			},
 		}},
 		{Alerts, alerts, []table{

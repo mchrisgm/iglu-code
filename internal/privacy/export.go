@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -26,6 +27,8 @@ type Export struct {
 	AuditEvents []AuditEvent               `json:"audit_events"`
 	// NotIncluded says what the bundle leaves out, and why.
 	NotIncluded map[string]string `json:"not_included"`
+
+	files map[string]string // more files of the zip: where each one's content is, by name
 }
 
 // AuditEvent is an audit event as the bundle shows it.
@@ -47,14 +50,14 @@ var sectionOrder = []string{"profile", "identities", "groups", "groups_owned", "
 	"sessions", "cli_sign_ins", "ssh_keys", "tunnels", "editor_settings", "dotfiles", "igloos", "shares", "support_access", "transfer_offers", "igloo_exports", "team_templates", "template_requests", "template_decisions", "saved_configurations", "jobs", "job_runs", "downloads", "download_decisions", "tutorials", "training_due", "onboarding", "search",
 	"access_requests", "change_requests", "barrier_crossings", "access_reviews", "data_access_requests", "data_access_grants",
 	"personal_secrets", "data_sign_ins", "data_credentials_issued", "azure_devops_link", "ai_policy_acknowledgements",
-	CommandEvents, Alerts, "sign_in_places", "usage", "metered", "connection_log", "data_usage", "notifications", "muted_notifications", "hosted_sites", "sites_visited"}
+	CommandEvents, SessionRecordings, Alerts, "sign_in_places", "usage", "metered", "connection_log", "data_usage", "notifications", "muted_notifications", "hosted_sites", "sites_visited"}
 
 // ErrNoPerson is returned for a user ID with no account.
 var ErrNoPerson = fmt.Errorf("privacy: no such person")
 
 // Collect gathers a person's bundle. self is a person's own download from My
-// data, which never holds command logs; an officer's export holds them only
-// once a command auditor co-approves.
+// data, which never holds command logs or session recordings; an officer's
+// export holds them only once a command auditor co-approves.
 //
 // shortcut: the bundle is built in memory; stream the audit events into the
 // zip if one person's trail outgrows a request's memory.
@@ -77,7 +80,7 @@ func (s *Service) Collect(ctx context.Context, userID string, self bool) (Export
 	seen := map[int64]bool{}
 	add := func(e audit.Entry) error {
 		// The reason of a read may name an investigation the person must not learn of.
-		if self && e.ActorUserID != userID && strings.HasPrefix(e.Action, "command_audit.") {
+		if self && e.ActorUserID != userID && (strings.HasPrefix(e.Action, "command_audit.") || strings.HasPrefix(e.Action, "session_recording.")) {
 			return nil
 		}
 		if !seen[e.ID] {
@@ -95,7 +98,7 @@ func (s *Service) Collect(ctx context.Context, userID string, self bool) (Export
 	sort.Slice(x.AuditEvents, func(i, j int) bool { return x.AuditEvents[i].ID < x.AuditEvents[j].ID })
 	x.NotIncluded = map[string]string{
 		CommandEvents:     "Included only with a command auditor's co-approval.",
-		SessionRecordings: "Session recording is not built yet (P2); an officer's export will include them only with a command auditor's co-approval.",
+		SessionRecordings: "Included only with a command auditor's co-approval.",
 		"open_alerts":     "An alert about the person that is still open is not listed, nor are the notes on closed ones. The security team has both.",
 		// A download of the files is subject to the person's file_download.
 		"editor_settings_files": "The text of synced editor settings may hold tokens. The person sees it on Profile, under Editor settings.",
@@ -103,7 +106,7 @@ func (s *Service) Collect(ctx context.Context, userID string, self bool) (Export
 	if self {
 		x.NotIncluded[CommandEvents] = "Command logs are never part of your own download."
 		x.NotIncluded[SessionRecordings] = "Session recordings are never part of your own download."
-		x.NotIncluded["command_audit"] = "If a command auditor read your commands, that is not listed here. Ask your privacy officer."
+		x.NotIncluded["command_audit"] = "If a command auditor read your commands or played a recording of your desktop, that is not listed here. Ask your privacy officer."
 	}
 	return x, nil
 }
@@ -118,7 +121,19 @@ func (x *Export) IncludeCommands(commands json.RawMessage, leftOut string) {
 	}
 }
 
-// WriteZip writes the bundle as export.json and a readable summary.html.
+// IncludeRecordings adds the person's recorded desktops, which a command
+// auditor agreed to: the list, and the recordings themselves as files of the
+// zip. leftOut names what is not there, if anything.
+func (x *Export) IncludeRecordings(sessions json.RawMessage, files map[string]string, leftOut string) {
+	x.Sections[SessionRecordings], x.files = sessions, files
+	delete(x.NotIncluded, SessionRecordings)
+	if leftOut != "" {
+		x.NotIncluded[SessionRecordings] = leftOut
+	}
+}
+
+// WriteZip writes the bundle as export.json and a readable summary.html, with
+// the files that belong to it.
 func WriteZip(w io.Writer, x Export) error {
 	z := zip.NewWriter(w)
 	f, err := z.Create("export.json")
@@ -136,7 +151,26 @@ func WriteZip(w io.Writer, x Export) error {
 	if err := Summary(f, x); err != nil {
 		return err
 	}
+	for name, path := range x.files {
+		if err := addFile(z, name, path); err != nil {
+			return err
+		}
+	}
 	return z.Close()
+}
+
+func addFile(z *zip.Writer, name, path string) error {
+	from, err := os.Open(path) //nolint:gosec // G304: a recording Iglu made
+	if err != nil {
+		return err
+	}
+	defer func() { _ = from.Close() }()
+	to, err := z.Create(name)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(to, from)
+	return err
 }
 
 // grid is one section as rows of cells under its columns.

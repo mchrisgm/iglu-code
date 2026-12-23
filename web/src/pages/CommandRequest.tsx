@@ -27,8 +27,8 @@ export function CommandRequest({ person, exports }: { person: AdminUser; exports
     <div className="command-audit__ask" data-tour="privacy-commands">
       <p>
         {r?.status === 'approved'
-          ? 'Your next export holds the commands they typed in their igloos.'
-          : 'Exports leave out the commands they typed in their igloos, unless a command auditor agrees.'}
+          ? 'Your next export holds the commands they typed in their igloos and the recordings of their Windows desktops.'
+          : 'Exports leave out the commands they typed in their igloos and the recordings of their Windows desktops, unless a command auditor agrees.'}
       </p>
       {state && (
         <p className="rows__meta">
@@ -85,7 +85,7 @@ function Ask({ name, path, onClose, onDone }: { name: string; path: string; onCl
         </>
       }
     >
-      <p>The command auditors see your request and one of them answers. A yes covers your next export of {name}, within 7 days.</p>
+      <p>The command auditors see your request and one of them answers. A yes covers your next export of {name}, within 7 days, with the recordings of their Windows desktops.</p>
       <TextField label="Reason" help="Why the export needs them. 10 to 500 characters." value={reason} maxLength={500} autoComplete="off" onChange={(e) => setReason(e.target.value)} />
       {error && (
         <p className="notice notice--error" role="alert">
