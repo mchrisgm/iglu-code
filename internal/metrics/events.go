@@ -126,11 +126,12 @@ const (
 	Proxmox     = "proxmox"
 	KeyVault    = "keyvault"
 
-	Agent    = "agent"    // igloos' agents
-	Hostd    = "hostd"    // the nodes' iglu-hostd
-	Registry = "registry" // package registries, when Iglu tests one
-	Runtimes = "runtimes" // where language versions are downloaded from
-	STS      = "sts"      // temporary keys for S3 data sources
+	Agent    = "agent"     // igloos' agents
+	Hostd    = "hostd"     // the nodes' iglu-hostd
+	Registry = "registry"  // package registries, when Iglu tests one
+	Runtimes = "runtimes"  // where language versions are downloaded from
+	STS      = "sts"       // temporary keys for S3 data sources
+	Tickets  = "ticketing" // ServiceNow and Jira
 )
 
 // Transport times every request an HTTP client sends to an external system

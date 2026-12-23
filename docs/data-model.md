@@ -4428,6 +4428,55 @@ What igloos are made from.
 - Index `templates_author`: `(author_id) WHERE (scope = 'team'::text)`
 - Index `templates_owner_group`: `(owner_group_id) WHERE (scope = 'team'::text)`
 
+### Table `ticket_integrations`
+
+The connections to ServiceNow and Jira, with the names of their secrets.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `provider` | `text` | no |  |
+| `base_url` | `text` | no |  |
+| `auth` | `text` | no |  |
+| `username` | `text` | no | `''::text` |
+| `cloud_id` | `text` | no | `''::text` |
+| `secret_ref` | `text` | no |  |
+| `webhook_secret_ref` | `text` | no | `''::text` |
+| `webhook_ips` | `cidr[]` | no | `'{}'::cidr[]` |
+| `enabled` | `boolean` | no |  |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `ticket_integrations_name`: `(lower(name))`
+
+### Table `ticket_mappings`
+
+What each kind of request becomes in a ticketing tool.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `kind` | `text` | no |  |
+| `create_ticket` | `boolean` | no |  |
+| `integration_id` | `text` | no |  |
+| `target` | `text` | no |  |
+| `category` | `text` | no | `''::text` |
+| `fields` | `jsonb` | no |  |
+| `approval_source` | `text` | no | `'iglu'::text` |
+| `state_field` | `text` | no | `''::text` |
+| `approved_states` | `text[]` | no | `'{}'::text[]` |
+| `rejected_states` | `text[]` | no | `'{}'::text[]` |
+| `closed_state` | `text` | no | `''::text` |
+| `close_fields` | `jsonb` | no | `'{}'::jsonb` |
+| `version` | `integer` | no | `1` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (kind)`
+- `FOREIGN KEY (integration_id) REFERENCES ticket_integrations(id)`
+- Index `ticket_mappings_integration`: `(integration_id)`
+
 ### Table `training_due`
 
 Required training.

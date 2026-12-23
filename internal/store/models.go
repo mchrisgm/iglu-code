@@ -1949,6 +1949,40 @@ type TemplatePublishGroup struct {
 	Reason    string
 }
 
+type TicketIntegration struct {
+	ID               string
+	Name             string
+	Provider         string
+	BaseUrl          string
+	Auth             string
+	Username         string
+	CloudID          string
+	SecretRef        string
+	WebhookSecretRef string
+	WebhookIps       []netip.Prefix
+	Enabled          bool
+	Version          int32
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+type TicketMapping struct {
+	Kind           string
+	CreateTicket   bool
+	IntegrationID  string
+	Target         string
+	Category       string
+	Fields         []byte
+	ApprovalSource string
+	StateField     string
+	ApprovedStates []string
+	RejectedStates []string
+	ClosedState    string
+	CloseFields    []byte
+	Version        int32
+	UpdatedAt      pgtype.Timestamptz
+}
+
 type TrainingDue struct {
 	UserID     pgtype.UUID
 	TutorialID string
