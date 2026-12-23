@@ -57,31 +57,34 @@ describe('the dialog’s data', () => {
   it('says which conditions the choices miss, and how to meet them', () => {
     const conditions = [{ network_modes: ['none', 'allowlist'] as ('none' | 'allowlist')[], max_file_download: 'approval' as const, require_command_audit: true, templates: ['python-data'] }]
     const of = { ...option('read'), conditions }
-    const got = unmetBy(of, { template: 'base', kind: 'lxc', recorded: false, settings: { 'network.network_mode': 'open', 'features.file_download': 'on' } })
+    const got = unmetBy(of, 'postgres', { template: 'base', kind: 'lxc', recorded: false, settings: { 'network.network_mode': 'open', 'features.file_download': 'on' } })
     expect(got.map((u) => u.text)).toEqual(['Needs the python-data template.', 'Needs network access: none or allowlist.', 'File download must be approval or stricter.', 'Needs command audit on.'])
     expect(got.map((u) => u.fix?.value)).toEqual([undefined, 'none', 'approval', 'commands'])
     const made = { template: 'python-data', kind: 'lxc' as const, recorded: true, settings: { 'network.network_mode': 'allowlist', 'features.file_download': 'off' } }
-    expect(unmetBy(of, made)).toEqual([])
-    expect(unmetBy(of, { ...made, kind: 'vm_windows', recorded: false }).map((u) => u.fix)).toEqual([{ key: 'audit.session_recording', value: 'on', label: 'Record the desktop' }])
+    expect(unmetBy(of, 'postgres', made)).toEqual([])
+    expect(unmetBy(of, 'postgres', { ...made, kind: 'vm_windows', recorded: false }).map((u) => u.fix)).toEqual([{ key: 'audit.session_recording', value: 'on', label: 'Record the desktop' }])
     expect(optionFor(source('a', { options: [opt({ requires_approval: 'owner' }), opt()] }), 'read')?.requires_approval).toBe('none')
   })
-  it('keeps shared accounts away from the administrators of a Windows igloo', () => {
+  it('keeps shared accounts away from the administrators of a virtual machine', () => {
     const admin = { template: 'windows-11', kind: 'vm_windows' as const, recorded: true, settings: { 'features.sudo': true } }
-    expect(unmetBy(option('read'), admin).map((u) => u.fix)).toEqual([{ key: 'features.sudo', value: false, label: 'Turn off administrator rights' }])
-    expect(unmetBy({ ...option('read'), auth_mode: 'entra_token' }, admin)).toEqual([])
-    expect(unmetBy(option('read'), { ...admin, settings: {} })).toEqual([])
-    expect(unmetBy(option('read'), { ...admin, kind: 'vm_linux' })).toEqual([])
+    expect(unmetBy(option('read'), 'postgres', admin).map((u) => u.fix)).toEqual([{ key: 'features.sudo', value: false, label: 'Turn off administrator rights' }])
+    expect(unmetBy({ ...option('read'), auth_mode: 'entra_token' }, 'postgres', admin)).toEqual([])
+    expect(unmetBy(option('read'), 'postgres', { ...admin, settings: {} })).toEqual([])
+    // In Linux only for a drive: the igloo is given the password of any other source.
+    expect(unmetBy(option('read'), 'postgres', { ...admin, kind: 'vm_linux' })).toEqual([])
+    expect(unmetBy(option('read'), 'smb', { ...admin, kind: 'vm_linux' })).toHaveLength(1)
+    expect(unmetBy({ ...option('read'), auth_mode: 'user_password' }, 'smb', { ...admin, kind: 'vm_linux' })).toEqual([])
   })
   it('keeps a shared account that may open some folders only out of Windows', () => {
     const some = { ...option('read'), subpaths: ['\\Quant'] }
     const windows = { template: 'windows-11', kind: 'vm_windows' as const, recorded: true, settings: {} }
-    expect(unmetBy(some, windows)).toHaveLength(1)
-    expect(unmetBy({ ...some, auth_mode: 'user_password' }, windows)).toEqual([])
-    expect(unmetBy(some, { ...windows, kind: 'lxc' })).toEqual([])
+    expect(unmetBy(some, 'postgres', windows)).toHaveLength(1)
+    expect(unmetBy({ ...some, auth_mode: 'user_password' }, 'postgres', windows)).toEqual([])
+    expect(unmetBy(some, 'postgres', { ...windows, kind: 'lxc' })).toEqual([])
   })
   it('says which drives a kind of igloo cannot have', () => {
     expect(['smb', 'nfs', 'postgres'].map((t) => !!neverIn(t as MySource['type'], 'lxc'))).toEqual([false, false, false])
-    expect(['smb', 'nfs', 'postgres'].map((t) => !!neverIn(t as MySource['type'], 'vm_linux'))).toEqual([true, true, false])
+    expect(['smb', 'nfs', 'postgres'].map((t) => !!neverIn(t as MySource['type'], 'vm_linux'))).toEqual([false, true, false])
     expect(['smb', 'nfs', 'postgres'].map((t) => !!neverIn(t as MySource['type'], 'vm_windows'))).toEqual([false, true, false])
   })
   it('says the conditions it cannot check', () => {
@@ -101,7 +104,7 @@ describe('the dialog’s data', () => {
     const desk = { ...option('read'), rule: { policy: 'Desk', version: 2 }, conditions: [{ templates: ['python-data'] }] }
     const firm = { ...option('read'), rule: { policy: 'Quant', group: 'Quant Research', version: 3 }, applied: ['Firm limits the mode to read'] }
     const s = source('a', { options: [desk, firm] })
-    expect(optionFor(s, 'read', (o) => unmetBy(o, { template: 'base', kind: 'lxc', recorded: false, settings: {} }).length === 0)).toBe(firm)
+    expect(optionFor(s, 'read', (o) => unmetBy(o, s.type, { template: 'base', kind: 'lxc', recorded: false, settings: {} }).length === 0)).toBe(firm)
     expect(optionFor(s, 'read', () => false)).toBe(desk)
     expect(ruleLines(firm)).toEqual(['From Quant (group Quant Research, version 3)', 'Firm limits the mode to read'])
     expect(ruleLines(desk)).toEqual(['From Desk (version 2)'])
@@ -131,7 +134,8 @@ describe('the dialog’s data', () => {
     // Just attached: the server has not said so yet.
     expect(waitsForRestart({ ...a, reason: '' }, [source('d', { type: 'nfs' })], 'd', 'lxc')).toBe(true)
     expect(waitsForRestart({ ...a, reason: '' }, [source('d')], 'd', 'lxc')).toBe(false)
-    // Windows connects its drives itself, at once.
+    // A virtual machine connects its drives itself, at once.
+    expect(waitsForRestart({ ...a, reason: '' }, [source('d', { type: 'smb' })], 'd', 'vm_linux')).toBe(false)
     expect(waitsForRestart({ ...a, reason: '' }, [source('d', { type: 'smb' })], 'd', 'vm_windows')).toBe(false)
   })
   it('labels read access as enforced or advisory', () => {
@@ -148,6 +152,8 @@ describe('the dialog’s data', () => {
     expect(modeStrength('smb', 'user_password', 'read_write')).toBeNull()
     expect(modeStrength('smb', 'user_password', 'read', 'vm_windows')).toBe('Advisory: the account it signs in with decides what you can do.')
     expect(modeStrength('smb', 'user_password', 'read_write', 'vm_windows')).toBeNull()
+    expect(modeStrength('smb', 'user_password', 'read', 'vm_linux')).toBe('Advisory: the account it signs in with decides what you can do.')
+    expect(modeStrength('smb', 'service', 'read', 'vm_linux')).toBe(hard)
   })
 })
 
