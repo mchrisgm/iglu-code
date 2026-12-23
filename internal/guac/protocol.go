@@ -92,6 +92,9 @@ func first(b []byte) (opcode []byte, n int, err error) {
 		}
 		n += used
 		if mark == ';' {
+			if !utf8.Valid(b[:n]) { // guacd counts a stray byte as a character, and would see other instructions than Iglu
+				return nil, 0, errMalformed
+			}
 			return opcode, n, nil
 		}
 	}

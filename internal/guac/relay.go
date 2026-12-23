@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	// ownStreams is the first number of a stream that Iglu opens to the
-	// browser. guacd counts its own from 0 and has at most 64.
+	// streams is how many guacd has in each direction. They count from 0.
+	streams = 64
+	// ownStreams is the first number of a stream that Iglu opens to the browser.
 	ownStreams = 10000
 	// transfers is how many files may leave at once.
 	transfers = 4
@@ -73,7 +74,7 @@ type Rules struct {
 func (c *Conn) Relay(ctx context.Context, b Browser, rules Rules) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	x := &relay{Conn: c, b: b, rules: rules, leaving: map[string]*transfer{}, acks: map[string]chan string{}, entering: map[string]bool{}, busy: make(chan struct{}, transfers)}
+	x := &relay{Conn: c, b: b, rules: rules, leaving: map[string]*transfer{}, acks: map[string]chan string{}, entering: map[int]bool{}, busy: make(chan struct{}, transfers)}
 	context.AfterFunc(ctx, func() {
 		_ = c.Close()
 		b.Close()
@@ -116,7 +117,7 @@ type relay struct {
 	next int
 	acks map[string]chan string // of Iglu's own streams, by their number
 
-	entering map[string]bool // the browser's open streams that guacd sees
+	entering map[int]bool // the browser's open streams that guacd sees
 }
 
 // down brings what the desktop shows to the browser.
@@ -165,7 +166,9 @@ func (x *relay) shows(ctx context.Context, i Instruction) (bool, error) {
 		if x.rules.Drawn != nil {
 			x.rules.Drawn(drawnAt(i.Raw))
 		}
-	case "filesystem", "undefine", "body", "pipe", "argv", "file", "clipboard":
+	case "filesystem", "undefine": // the browser gets no list of files to ask from
+		return false, nil
+	case "body", "pipe", "argv", "file", "clipboard":
 		if i.Opcode == "clipboard" && x.rules.Copy {
 			return true, nil
 		}
@@ -173,13 +176,16 @@ func (x *relay) shows(ctx context.Context, i Instruction) (bool, error) {
 		if err != nil || len(args) == 0 {
 			return false, errMalformed
 		}
+		if i.Opcode == "body" { // the folder it is from comes first
+			args = args[1:]
+		}
+		if len(args) == 0 {
+			return false, errMalformed
+		}
 		x.leaving[args[0]].end(io.ErrUnexpectedEOF) // a refused file has no end of its own
-		switch {
-		case i.Opcode == "filesystem" || i.Opcode == "undefine": // the browser gets no list of files to ask from
-		case i.Opcode == "file" && len(args) > 2:
+		x.leaving[args[0]] = nil
+		if i.Opcode == "file" && len(args) > 2 {
 			x.leaving[args[0]] = x.take(ctx, args[0], args[2])
-		default:
-			x.leaving[args[0]] = nil
 		}
 		return false, nil
 	case "img", "audio", "video", "blob", "end":
@@ -260,14 +266,16 @@ func (x *relay) takes(i Instruction) (bool, error) {
 	if len(args) == 0 {
 		return false, nil
 	}
+	stream, err := strconv.Atoi(args[0])
+	theirs := err == nil && stream >= 0 && stream < streams
 	switch i.Opcode {
 	case "": // the browser asks whether the line is alive
 		if args[0] == "ping" {
 			return false, x.b.Write(i.Raw)
 		}
 	case "ack":
-		if n, err := strconv.Atoi(args[0]); err != nil || n < ownStreams {
-			return err == nil, nil
+		if stream < ownStreams {
+			return theirs, nil
 		}
 		status := clientForbidden
 		if len(args) > 2 {
@@ -282,23 +290,23 @@ func (x *relay) takes(i Instruction) (bool, error) {
 			}
 		}
 	case "clipboard":
-		if x.rules.Paste {
-			x.entering[args[0]] = true
+		if x.rules.Paste && theirs {
+			x.entering[stream] = true
 			x.worked()
 			return true, nil
 		}
 	case "file":
-		if x.rules.Check != nil && len(args) > 2 {
-			x.entering[args[0]] = true
+		if x.rules.Check != nil && theirs && len(args) > 2 {
+			x.entering[stream] = true
 			x.worked()
 			return true, nil
 		}
 		return false, x.b.Write(Encode("ack", args[0], "Moving files is off.", clientForbidden))
 	case "blob":
-		return x.entering[args[0]], nil
+		return theirs && x.entering[stream], nil
 	case "end":
-		pass := x.entering[args[0]]
-		delete(x.entering, args[0])
+		pass := theirs && x.entering[stream]
+		delete(x.entering, stream)
 		return pass, nil
 	}
 	return false, nil
@@ -331,7 +339,7 @@ type transfer struct {
 // add hands on a piece. guacd waits for each to be acknowledged, so a full
 // queue means that it does not, and the file is given up.
 func (t *transfer) add(p []byte) {
-	if t == nil {
+	if t == nil || t.over.Load() {
 		return
 	}
 	select {

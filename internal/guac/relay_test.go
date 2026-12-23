@@ -341,7 +341,8 @@ func TestOnlyWhatAPersonDoesReachesTheGateway(t *testing.T) {
 	c := <-conn
 	p.until(t, "first sync", opcode("sync", "1"))
 	for _, i := range [][]string{{"argv", "0", "text/plain", "password"}, {"get", "0", "/"}, {"put", "0", "1", "text/plain", "/x"}, {"pipe", "2", "text/plain", "x"},
-		{"audio", "3", "audio/L16"}, {"select", "ssh"}, {"connect"}, {"blob", "2", "aGk="}, {"end", "2"}, {"made", "up"}, {"nop"}, {"sync", "1"}} {
+		{"audio", "3", "audio/L16"}, {"select", "ssh"}, {"connect"}, {"blob", "2", "aGk="}, {"end", "2"}, {"made", "up"}, {"clipboard", "64", "text/plain"}, {"blob", "64", "aGk="}, {"clipboard", "x", "text/plain"},
+		{"file", "-1", "text/plain", "x"}, {"nop"}, {"sync", "1"}} { // guacd has 64 streams
 		p.says(i...)
 	}
 	p.says("key", "97", "1")
@@ -356,6 +357,31 @@ func TestOnlyWhatAPersonDoesReachesTheGateway(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"nop", "sync", "key"}) {
 		t.Errorf("the gateway got %q", got)
+	}
+}
+
+// What the browser would ask for by itself stays out, and a gateway that sends
+// more than it was asked for ends the file and nothing else.
+func TestAFileThatPoursOutIsGivenUp(t *testing.T) {
+	at, conn := gateway(t)
+	reading, goOn := make(chan struct{}), make(chan struct{})
+	p, _ := begin(t, t.Context(), at, windows, Rules{Check: func(ctx context.Context, name string, body io.Reader) (File, error) {
+		close(reading)
+		<-goOn
+		return checked(ctx, name, body)
+	}})
+	c := <-conn
+	_, _ = c.Write(slices.Concat(Encode("body", "0", "7", "text/plain", "/x"), Encode("blob", "7", "aGk="), Encode("end", "7"), Encode("file", "1", "text/plain", "x")))
+	<-reading
+	for range 3 * window {
+		_, _ = c.Write(Encode("blob", "1", "aGk="))
+	}
+	_, _ = c.Write(Encode("sync", "2"))
+	p.until(t, "sync after the file", opcode("sync", "2"))
+	close(goOn)
+	p.until(t, "notice", opcode(Notice, "file-failed", "x"))
+	if n := p.count("blob") + p.count("body") + p.count("end"); n != 0 {
+		t.Errorf("the browser saw %q", p.got)
 	}
 }
 

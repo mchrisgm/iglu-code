@@ -64,7 +64,9 @@ func TestAReaderGivesWholeInstructionsHoweverTheyArrive(t *testing.T) {
 }
 
 func TestMalformedInstructionsAreRefused(t *testing.T) {
-	for _, bad := range []string{"sync;", "x.sync;", "4.sync", "4.sync,", "4.syncs;", "99999999.a;", "-1.a;", "4.sync,3.ab;", "\x80", "2.é;"} {
+	for _, bad := range []string{"sync;", "x.sync;", "4.sync", "4.sync,", "4.syncs;", "99999999.a;", "-1.a;", "4.sync,3.ab;", "\x80", "2.é;",
+		// guacd counts a stray byte as a character, and would read another instruction here.
+		"4.sync,15." + strings.Repeat("\x80", 15) + ";3.get,1.0,2./x;"} {
 		if in, err := Split([]byte(bad)); err == nil {
 			t.Errorf("%q was read as %v", bad, in)
 		}
