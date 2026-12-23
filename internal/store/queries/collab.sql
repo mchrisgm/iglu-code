@@ -39,6 +39,11 @@ UPDATE collab_participants SET role = @role, ends_at = @ends_at WHERE session_id
 UPDATE collab_participants SET seen_at = @now WHERE session_id = @session_id AND user_id = @user_id AND joined_at IS NOT NULL
   AND seen_at < @before;
 
+-- name: IglooHasGuests :one
+-- Whether somebody works in an igloo with its owner now, or in their place.
+SELECT EXISTS (SELECT 1 FROM collab_participants p JOIN collab_sessions c ON c.id = p.session_id
+WHERE c.igloo_id = @igloo_id AND p.joined_at IS NOT NULL AND p.ends_at > @now);
+
 -- name: DeleteCollabSession :one
 DELETE FROM collab_sessions WHERE id = @id RETURNING *;
 

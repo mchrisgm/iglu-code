@@ -439,6 +439,24 @@ func (q *Queries) EndIglooCollab(ctx context.Context, iglooID pgtype.UUID) error
 	return err
 }
 
+const iglooHasGuests = `-- name: IglooHasGuests :one
+SELECT EXISTS (SELECT 1 FROM collab_participants p JOIN collab_sessions c ON c.id = p.session_id
+WHERE c.igloo_id = $1 AND p.joined_at IS NOT NULL AND p.ends_at > $2)
+`
+
+type IglooHasGuestsParams struct {
+	IglooID pgtype.UUID
+	Now     pgtype.Timestamptz
+}
+
+// Whether somebody works in an igloo with its owner now, or in their place.
+func (q *Queries) IglooHasGuests(ctx context.Context, arg IglooHasGuestsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, iglooHasGuests, arg.IglooID, arg.Now)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const joinCollabSession = `-- name: JoinCollabSession :one
 UPDATE collab_participants SET joined_at = $1, seen_at = $1 WHERE session_id = $2 AND user_id = $3 AND ends_at > $1 AND joined_at IS NULL RETURNING session_id, user_id, role, invited_at, ends_at, joined_at, seen_at
 `

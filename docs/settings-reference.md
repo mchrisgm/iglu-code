@@ -4319,6 +4319,23 @@ Backups kept. How many daily, weekly and monthly backups of an igloo are kept.
 
 ## Integrations
 
+### `collab.server_url`
+
+Collaboration server. The address of the Open Collaboration server that joins the editors of people who work in one igloo together, such as http://127.0.0.1:8100 on Iglu's own host. An igloo reaches this one address, wherever it leads, only while someone is invited into it, and never with no network access. The server must have IGLU_COLLAB_KEY. Empty shares everything in an igloo but VS Code.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Live collaboration |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_COLLAB_URL` environment variable |
+
 ### `desktop.guacd_address`
 
 Remote desktop gateway. The host name and port of guacd, Apache Guacamole's gateway, which shows a Windows igloo's desktop in the browser. The connection between Iglu and guacd is not encrypted, so run guacd on Iglu's own host, or on a network that only the two use.

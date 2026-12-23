@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,6 +69,32 @@ func TestTheIglooIsFoundByItsActiveAddress(t *testing.T) {
 	if ig.ID != running || ig.Owner != owner || ig.Rules.Mode != "allowlist" || !ig.Rules.PublicRegistries ||
 		len(ig.Rules.Domains) != 2 || ig.Rules.Domains[1] != "learn.microsoft.com" || len(ig.Rules.Blocklist) != 1 || len(ig.Rules.Registries) == 0 {
 		t.Errorf("got %+v", ig)
+	}
+	// §12.19: the collaboration server is reached only while someone is
+	// invited, and never with no network access.
+	if err := global.Set(ctx, "collab.server_url", json.RawMessage(`"http://Collab.firm.example:8100"`)); err != nil {
+		t.Fatal(err)
+	}
+	collabOf := func(ip string) string {
+		ig, err := lookup(ctx, netip.MustParseAddr(ip))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(ig.Rules.Collab, " ")
+	}
+	if got := collabOf("10.77.0.10"); got != "" {
+		t.Errorf("nobody is invited, and the igloo reaches %q", got)
+	}
+	for _, id := range []string{running, bare} {
+		if _, err := pool.Exec(ctx, `INSERT INTO collab_sessions (igloo_id, started_at, ends_at) VALUES ($1, now(), now() + interval '1 hour')`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := collabOf("10.77.0.10"); got != "collab.firm.example:8100" {
+		t.Errorf("with someone invited the igloo reaches %q", got)
+	}
+	if got := collabOf("10.77.0.13"); got != "" {
+		t.Errorf("an igloo with no network access reaches %q", got)
 	}
 	for _, ip := range []string{"10.77.0.11", "10.77.0.12", "10.77.0.99"} {
 		if _, err := lookup(ctx, netip.MustParseAddr(ip)); !errors.Is(err, ErrUnknownIgloo) {

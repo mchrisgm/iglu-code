@@ -90,6 +90,34 @@ func TestReconcileAppliesChangedSettingsToTheAgentOnce(t *testing.T) {
 	}
 }
 
+func TestReconcileTellsTheAgentWhoElseIsInTheIgloo(t *testing.T) {
+	f := newFixture(t, 20000, 20099)
+	id, d, r := f.running(t, generous)
+	in := agentapi.Collab{People: []agentapi.CollabPerson{}}
+	r.Inside = func(_ context.Context, igloo pgtype.UUID) (agentapi.Collab, error) {
+		if igloo != id {
+			t.Errorf("asked about %v", igloo)
+		}
+		return in, nil
+	}
+	pass := func(want int) {
+		t.Helper()
+		for range 2 {
+			if err := r.Pass(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(d.inside) != want {
+			t.Errorf("told %d times, want %d: %+v", len(d.inside), want, d.inside)
+		}
+	}
+	pass(0) // nobody was ever in it
+	in.People = append(in.People, agentapi.CollabPerson{ID: "u-bob", Name: "Bob", Role: agentapi.CollabWatch, Editor: true})
+	pass(1)
+	in.People = []agentapi.CollabPerson{}
+	pass(2) // the last one's editor is closed
+}
+
 func TestReconcileTightensSettingsWhenEntitlementsShrink(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)

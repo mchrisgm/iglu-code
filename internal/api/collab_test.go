@@ -22,6 +22,7 @@ func collabIgloo(t *testing.T, s *Server, pool *pgxpool.Pool) (id string, ents m
 	id, _, wall = sharedIgloo(t, s, pool)
 	ents = map[string]string{"collab.collaboration": `"pair"`, "collab.audience": `"any_user"`, "collab.pair_terminal": `true`, "collab.max_minutes": `240`}
 	s.collab = collab.New(pool)
+	s.collab.Host = func() (collab.Host, error) { return collab.Host{URL: "http://127.0.0.1:8100"}, nil }
 	s.collab.Entitlements = func(context.Context, string) (map[string]json.RawMessage, error) {
 		out := map[string]json.RawMessage{}
 		for k, v := range ents {

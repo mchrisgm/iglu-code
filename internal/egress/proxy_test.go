@@ -426,6 +426,37 @@ func TestRegistriesAndGatewaysMayBeInsideTheListedNetworksOnly(t *testing.T) {
 	}
 }
 
+// §7.5, §12.19: the collaboration server runs on Iglu's own host. Nothing else
+// there is reached by naming it, and it never leads to a cloud's metadata.
+func TestTheCollaborationServerMayBeOnIglusOwnHost(t *testing.T) {
+	never := []netip.Prefix{netip.MustParsePrefix("10.0.5.20/32")}
+	for _, tc := range []struct {
+		name, host string
+		port       int
+		addr, want string
+	}{
+		{"on loopback", "Collab.firm.example.", 8100, "127.0.0.1", ""},
+		{"on Iglu's own address", "collab.firm.example", 8100, "::ffff:10.0.5.20", ""},
+		{"another port of the host", "collab.firm.example", 5432, "127.0.0.1", DenyInternal},
+		{"another name", "wiki.firm.example", 8100, "127.0.0.1", DenyInternal},
+		{"the metadata service", "collab.firm.example", 8100, "::ffff:169.254.169.254", DenyInternal},
+		{"no address", "collab.firm.example", 8100, "0.0.0.0", DenyInternal},
+		{"given by address", "127.0.0.1", 8101, "", ""},
+		{"by address, another port", "127.0.0.1", 8100, "", DenyInternal},
+	} {
+		p := &Proxy{Never: never, Resolve: func(context.Context, string) ([]netip.Addr, error) {
+			return []netip.Addr{netip.MustParseAddr(tc.addr)}, nil
+		}}
+		rules := Rules{Mode: "allowlist", Collab: []string{"collab.firm.example:8100", "127.0.0.1:8101"}}
+		if _, got := p.publicAddrs(t.Context(), rules, tc.host, tc.port); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+		if ok, _ := rules.Allows(tc.host, tc.port); ok != (tc.want == "" || tc.addr != "127.0.0.1" && tc.addr != "") {
+			t.Errorf("%s: allowed %v", tc.name, ok)
+		}
+	}
+}
+
 // Test connection says when igloos cannot reach what the server can.
 func TestUnreachableNamesTheInternalAddress(t *testing.T) {
 	networks := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}

@@ -79,6 +79,10 @@ type Service struct {
 	// Tickets says whether invitations outside the owner's groups become
 	// tickets, and whether the ticket decides them (spec §13.5).
 	Tickets func(ctx context.Context) (made, decides bool, err error)
+	// Host is the collaboration server, and Hidden the files nobody but the
+	// owner sees (sharing.deny_globs).
+	Host   func() (Host, error)
+	Hidden func() ([]string, error)
 	// Audit records what ends by itself.
 	Audit func(ctx context.Context, e audit.Event) error
 	Now   func() time.Time
@@ -310,10 +314,10 @@ func (s *Service) barredFrom(ctx context.Context, others []string, guest string,
 
 // Access is what a guest who joined may do in an igloo now.
 type Access struct {
-	Session  string // its id
-	Role     string // Watch or Pair
-	Terminal bool
-	EndsAt   time.Time
+	Session string // its id
+	Role    string // Watch or Pair
+	Apps    []string
+	EndsAt  time.Time
 }
 
 // Guest says what a person who joined igloo's session may do there now. Asking
@@ -332,7 +336,11 @@ func (s *Service) Guest(ctx context.Context, user string, igloo pgtype.UUID) (Ac
 	if !ok || !g.Here() {
 		return Access{}, false, nil
 	}
-	return Access{Session: x.ID, Role: g.Role, Terminal: x.Terminal(g), EndsAt: g.EndsAt}, true, s.seen(ctx, x.ID, me)
+	host, err := s.Host()
+	if err != nil {
+		return Access{}, false, err
+	}
+	return Access{Session: x.ID, Role: g.Role, Apps: s.apps(x, g, host), EndsAt: g.EndsAt}, true, s.seen(ctx, x.ID, me)
 }
 
 func (s *Service) seen(ctx context.Context, session string, user pgtype.UUID) error {

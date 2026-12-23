@@ -256,7 +256,7 @@ func IdleStopAt(ig Igloo) (time.Time, bool) {
 }
 
 // keptAwake says whether an igloo skips its idle stop: a hosted site keeps
-// it awake (spec §24.5), or a job runs in it (§23.3).
+// it awake (spec §24.5), a job runs in it (§23.3), or a guest is in it (§12.19).
 func (s *Service) keptAwake(ctx context.Context, id pgtype.UUID) (bool, error) {
 	q := store.New(s.pool)
 	site := s.KeptAwake
@@ -268,5 +268,8 @@ func (s *Service) keptAwake(ctx context.Context, id pgtype.UUID) (bool, error) {
 	if kept, err := site(ctx, id); err != nil || kept {
 		return kept, err
 	}
-	return q.IglooHasRuns(ctx, id)
+	if runs, err := q.IglooHasRuns(ctx, id); err != nil || runs {
+		return runs, err
+	}
+	return q.IglooHasGuests(ctx, store.IglooHasGuestsParams{IglooID: id, Now: pgtype.Timestamptz{Time: s.Now(), Valid: true}})
 }

@@ -25,6 +25,8 @@ type Fake struct {
 	Repos   []RepoStatus
 	// Editor keeps what SetEditor receives; nil keeps none of it.
 	Editor func(EditorInfo) error
+	// Inside keeps what SetCollab receives; nil keeps none of it.
+	Inside func(Collab) error
 	// Jobs runs the mock igloos' jobs; nil takes them and runs none.
 	Jobs *FakeJobs
 	// Setup finds a setup step as an agent would in its clone; nil has none.
@@ -361,6 +363,14 @@ func (f Fake) SetEditor(_ context.Context, info EditorInfo) error {
 		return nil
 	}
 	return f.Editor(info)
+}
+
+// SetCollab hands who else is in the igloo to Inside (spec §30).
+func (f Fake) SetCollab(_ context.Context, req Collab) error {
+	if f.Inside == nil {
+		return nil
+	}
+	return f.Inside(req)
 }
 
 // ApplyApps reports every requested app running (spec §30).

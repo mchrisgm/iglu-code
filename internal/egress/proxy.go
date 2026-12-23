@@ -149,7 +149,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // publicAddrs resolves host and refuses it when any answer is not a public
 // address, so that no name (or rebinding trick) leads into the firm. The
-// hosts and networks of internalAllowed are the exceptions.
+// hosts and networks of internalAllowed are the exceptions, and the
+// collaboration server, which an admin names for being on Iglu's own host.
 func (p *Proxy) publicAddrs(ctx context.Context, rules Rules, host string, port int) ([]netip.Addr, string) {
 	resolve := p.Resolve
 	if resolve == nil {
@@ -165,7 +166,11 @@ func (p *Proxy) publicAddrs(ctx context.Context, rules Rules, host string, port 
 	if err != nil || len(addrs) == 0 {
 		return nil, DenyUnresolved
 	}
+	collab := covers(rules.Collab, strings.TrimSuffix(strings.ToLower(host), "."), port)
 	for _, a := range addrs {
+		if a = a.Unmap().WithZone(""); collab && !a.IsLinkLocalUnicast() && !a.IsMulticast() && !a.IsUnspecified() {
+			continue
+		}
 		if Forbidden(a, p.Never) || !Public(a) && !rules.internalAllowed(host, port, a) {
 			return nil, DenyInternal
 		}

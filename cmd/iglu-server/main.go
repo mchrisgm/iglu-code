@@ -239,6 +239,8 @@ type config struct {
 	// country looks an address up in the GeoIP file (spec §17.1).
 	alertWebhookSecret string
 	country            func(netip.Addr) string
+	// collabKey signs what the collaboration server knows people by (spec §12.19).
+	collabKey string
 	// metrics says who may read /metrics (spec §19.2).
 	metrics api.MetricsAccess
 	// hosts finds each Proxmox node's iglu-hostd (spec §8.5); nil when none
@@ -387,6 +389,10 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	cfg.alertWebhookSecret = getenv("IGLU_ALERT_WEBHOOK_SECRET")
 	if s := cfg.alertWebhookSecret; s != "" && len(s) < 32 {
 		problems = append(problems, "IGLU_ALERT_WEBHOOK_SECRET must be at least 32 characters (make one with: openssl rand -hex 32)")
+	}
+	cfg.collabKey = getenv("IGLU_COLLAB_KEY")
+	if s := cfg.collabKey; s != "" && len(s) < 32 {
+		problems = append(problems, "IGLU_COLLAB_KEY must be at least 32 characters (make one with: openssl rand -hex 32)")
 	}
 	if path := getenv("GEOIP_DATABASE_FILE"); path != "" {
 		country, err := alerts.Countries(path)
@@ -972,6 +978,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	tickets.Secrets = keptSecrets(vault)
 	tickets.Audit = auditLog
 	notices.InTicket = tickets.Decides
+	shares := newSharing(ctx, pool, config, ents, barrierSvc, access, auditLog, notices, monitor)
+	guests := newCollab(ctx, cfg, pool, config, ents, shares, barrierSvc, access, tickets, auditLog, monitor)
 	controls := ops.New(pool)
 	controls.ServerID = server.ID
 	controls.Audit, controls.Notices, controls.Settings = auditLog, notices, config
@@ -1131,6 +1139,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		reconciler.Hosts = cfg.hosts
 		reconciler.Learning = tutorialProgress
 		reconciler.Activity = dataActivity
+		reconciler.Inside = guests.Inside
 		if cfg.hosts != nil {
 			reconciler.Flush = func(ctx context.Context, node string, f hostapi.Flows) error {
 				h, err := cfg.hosts.For(node)
@@ -1577,8 +1586,6 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	if err != nil {
 		return err
 	}
-	shares := newSharing(ctx, pool, config, ents, barrierSvc, access, auditLog, notices, monitor)
-	guests := newCollab(ctx, pool, ents, shares, barrierSvc, access, tickets, auditLog, monitor)
 	app := api.New(api.Config{
 		Status:      statusNow,
 		StatusStore: statusStore,

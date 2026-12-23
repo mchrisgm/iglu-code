@@ -106,6 +106,15 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements, data DataHosts
 				}
 			}
 		}
+		if row.Shared && ig.Rules.Mode != "none" {
+			var server string
+			if err := global.Decode("collab.server_url", &server); err != nil {
+				return Igloo{}, err
+			}
+			if e := entryOf(server); e != "" {
+				ig.Rules.Collab = []string{e}
+			}
+		}
 		if err := aiRules(ctx, q, global, &ig.Rules, chosenAI, entitledAI); err != nil {
 			return Igloo{}, fmt.Errorf("egress: AI providers of %s: %w", ig.ID, err)
 		}

@@ -56,6 +56,12 @@ WHERE s.user_id = @user_id AND s.expires_at > @now AND i.status <> 'deleting'
 -- name: SupportWorkspaceOpen :one
 SELECT EXISTS (SELECT 1 FROM support_sessions WHERE igloo_id = @igloo_id AND user_id = @user_id AND level = 'workspace' AND expires_at > @now);
 
+-- name: SupportInside :many
+-- Who has support access to an igloo's workspace now.
+SELECT s.user_id, u.display_name, i.apps_json
+FROM support_sessions s JOIN users u ON u.id = s.user_id JOIN igloos i ON i.id = s.igloo_id
+WHERE s.igloo_id = @igloo_id AND s.level = 'workspace' AND s.expires_at > @now ORDER BY s.user_id;
+
 -- name: EndSupportSession :one
 DELETE FROM support_sessions WHERE id = @id AND user_id = @user_id RETURNING *;
 

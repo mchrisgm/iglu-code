@@ -139,3 +139,4 @@ audit: web-deps clients-deps ## Known vulnerabilities: reachable ones in Go, any
 	npm --prefix web/apitypes audit
 	npm --prefix $(VSCODE_IGLU) audit
 	npm --prefix $(JUPYTERLAB_IGLU) audit
+	npm --prefix deploy/collab audit

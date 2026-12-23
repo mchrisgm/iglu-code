@@ -30,6 +30,7 @@ type world struct {
 	made, decides         bool
 	stopped, audited      []string
 	now                   time.Time
+	server                string // the collaboration server's address
 }
 
 func newWorld(t *testing.T) *world {
@@ -48,7 +49,9 @@ func newWorld(t *testing.T) *world {
 	for name, id := range map[string]*string{"Alice": &w.alice, "Bob": &w.bob, "Bea": &w.bea, "Carl": &w.carl} {
 		*id = w.one(`INSERT INTO users (display_name) VALUES ($1) RETURNING id::text`, name)
 	}
-	w.read(w.one(`INSERT INTO igloos (owner_id, name, status) VALUES ($1, 'risk', 'running') RETURNING id::text`, w.alice))
+	w.read(w.one(`INSERT INTO igloos (owner_id, name, status, settings_json) VALUES ($1, 'risk', 'running',
+		'{"network.network_mode": "allowlist", "features.terminal": true}') RETURNING id::text`, w.alice))
+	w.server = "http://127.0.0.1:8100"
 	w.svc = New(pool)
 	w.svc.Now = func() time.Time { return w.now }
 	w.svc.Entitlements = func(context.Context, string) (map[string]json.RawMessage, error) {
@@ -76,6 +79,8 @@ func newWorld(t *testing.T) *world {
 		w.stopped = append(w.stopped, w.name(actor)+" "+w.name(other)+" "+purpose)
 	}
 	w.svc.Tickets = func(context.Context) (bool, bool, error) { return w.made, w.decides, nil }
+	w.svc.Host = func() (Host, error) { return Host{URL: w.server, Key: []byte("0123456789abcdef0123456789abcdef")}, nil }
+	w.svc.Hidden = func() ([]string, error) { return []string{"*.pem"}, nil }
 	w.svc.Audit = func(_ context.Context, e audit.Event) error {
 		what := e.Action + " " + e.Details["reason"].(string)
 		if id, ok := e.Details["user_id"].(string); ok {
@@ -144,7 +149,7 @@ func (w *world) may(who string) string {
 	if !ok {
 		return "nothing"
 	}
-	if a.Terminal {
+	if slices.Contains(a.Apps, "terminal") {
 		return a.Role + " with terminals"
 	}
 	return a.Role
@@ -217,11 +222,11 @@ func TestTheOwnersPoliciesHoldAtEveryCheck(t *testing.T) {
 		}
 		w.ents[c.key] = was
 	}
-	w.exec(`UPDATE igloos SET settings_json = '{"collab.collaboration": "watch"}' WHERE id = $1`, w.igloo.ID)
+	w.exec(`UPDATE igloos SET settings_json = settings_json || '{"collab.collaboration": "watch"}' WHERE id = $1`, w.igloo.ID)
 	if got := w.may(w.bob); got != "watch" {
 		t.Errorf("in an igloo set to watch Bob may %s", got)
 	}
-	w.exec(`UPDATE igloos SET settings_json = '{}' WHERE id = $1`, w.igloo.ID)
+	w.exec(`UPDATE igloos SET settings_json = settings_json - 'collab.collaboration' WHERE id = $1`, w.igloo.ID)
 	w.barred[w.bob], w.barred[w.bea] = true, true
 	if got := w.may(w.bob); got != "nothing" {
 		t.Errorf("across a barrier Bob may %s", got)
