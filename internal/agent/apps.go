@@ -3,6 +3,7 @@ package agent
 import (
 	"cmp"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -100,7 +101,7 @@ func appFiles(req agentapi.AppsRequest) []appFile {
 	}
 	return []appFile{
 		{app: "jupyterlab", path: "etc/iglu/jupyter/jupyter_server_config.json", content: append(jupyter, '\n')},
-		{app: "jupyterlab", path: "etc/iglu/jupyter/iglu_jupyter.py", content: []byte(jupyterHook)},
+		{app: "jupyterlab", path: "etc/iglu/jupyter/iglu_jupyter.py", content: jupyterHook},
 		{app: "jupyterlab", path: "etc/jupyter/labconfig/page_config.json", content: append(pageConfig, '\n')},
 		{app: "jupyterlab", path: "etc/systemd/system/iglu-jupyterlab.service", content: unit("JupyterLab for the dev user",
 			"/usr/local/bin/jupyter lab --config=/etc/iglu/jupyter/jupyter_server_config.json", "Environment=PYTHONPATH=/etc/iglu/jupyter")},
@@ -130,34 +131,11 @@ export R_PROFILE=` + rProfile + `
 exec /usr/lib/rstudio-server/bin/rsession "$@"
 `
 
-// jupyterHook names whoever Iglu's proxy says is there, so that people who
-// share a notebook see each other by name (spec §12.19), and refuses uploads.
-// jupyter_server lets a pre-save hook's tornado HTTPError reject the save;
-// JupyterLab's uploader sends every file, notebooks too, as type "file" in
-// base64, which editors never save as.
-// shortcut: a client calling the contents API itself can still send text, which pasting allows anyway.
-const jupyterHook = `"""Written by iglu-agent (spec §12.15); changes here are replaced."""
-from urllib.parse import unquote
-
-from jupyter_server.auth.identity import IdentityProvider, User
-from tornado.web import HTTPError
-
-
-class Identity(IdentityProvider):
-    def get_user(self, handler):
-        username, _, name = handler.request.headers.get("` + agentapi.JupyterUser + `", "").partition(" ")
-        if not name:
-            return super().get_user(handler)
-        name = unquote(name)
-        words = name.split()
-        initials = (words[0][0] + words[-1][0] if len(words) > 1 else name[:1]).upper()
-        return User(username=username, name=name, display_name=name, initials=initials)
-
-
-def refuse_uploads(model, path, contents_manager, **kwargs):
-    if model.get("type") == "file" and model.get("format") == "base64":
-        raise HTTPError(403, "Uploading files is not part of your access.")
-`
+// jupyterHook names whoever Iglu's proxy says is there, refuses uploads, and
+// keeps guests who may not run code from changing what notebooks show.
+//
+//go:embed jupyter/iglu_jupyter.py
+var jupyterHook []byte
 
 func (s *Server) applyApps(w http.ResponseWriter, r *http.Request) {
 	var req agentapi.AppsRequest

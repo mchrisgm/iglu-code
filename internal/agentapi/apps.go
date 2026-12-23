@@ -14,6 +14,11 @@ var AppPorts = map[string]int{"vscode": 8080, "jupyterlab": 8082, "rstudio": 808
 // who asks. Only Iglu reaches JupyterLab from outside the igloo.
 const JupyterUser = "X-Iglu-User"
 
+// JupyterGuard is the header with which the proxy asks JupyterLab to keep a
+// guest who may not run code from changing results. It is in the answer of one
+// that does (internal/agent/jupyter/iglu_jupyter.py).
+const JupyterGuard = "X-Iglu-Guard"
+
 // JupyterUserOf is JupyterUser's value for a person.
 func JupyterUserOf(id, name string) string { return id + " " + url.PathEscape(name) }
 
