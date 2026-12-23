@@ -65,7 +65,7 @@ export function CopyFrom({ igloo, choices, source, onSource, stop, onStop, jobs,
       )}
       {choices.approved_until && (
         <p className="page__hint">
-          Your approval is good for one copy, until <Time at={choices.approved_until}>{when(new Date(choices.approved_until))}</Time>.
+          Your approval is good for one copy and ends <Time at={choices.approved_until}>{when(new Date(choices.approved_until))}</Time>.
         </p>
       )}
     </div>

@@ -141,7 +141,8 @@ function DuplicateAsAdmin({ igloo, owner, choices, taken, onCancel, onStepUp, on
     send<Igloo>('POST', `/api/igloos/${igloo.id}/duplicate`, body).then(onMade, (err: ApiError) => {
       setSending(false)
       if (err.code === 'step_up_required') return onStepUp()
-      setProblem(err.code === 'name_taken' || err.code === 'bad_name' ? { name: err.detail } : { other: err.detail || 'Unable to duplicate the igloo. Check your connection and try again.' })
+      const full = owner && { igloo_limit: `${owner} has as many igloos as they may.`, running_limit: `${owner} has as many running igloos as they may.` }[err.code]
+      setProblem(err.code === 'name_taken' || err.code === 'bad_name' ? { name: err.detail } : { other: full || err.detail || 'Unable to duplicate the igloo. Check your connection and try again.' })
     })
   }
   const cut = choices.adjusted.length
