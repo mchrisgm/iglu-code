@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -292,6 +293,9 @@ type Template struct {
 func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrolKey string) error {
 	if len(enrolKey) < 32 {
 		return errors.New("the enrolment key is shorter than 32 characters; use the key build-template.sh printed")
+	}
+	if strings.HasPrefix(t.ID, teamPrefix) {
+		return errors.New("a template's id can't start with " + teamPrefix + ": those are for the templates that teams publish")
 	}
 	manifest := []byte("{}")
 	var sbomRef string

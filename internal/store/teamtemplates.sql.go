@@ -13,6 +13,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const baseTemplates = `-- name: BaseTemplates :many
+SELECT DISTINCT based_on_template_id FROM templates WHERE id = $1 AND scope = 'team'
+`
+
+// The official templates that the versions of a team template came from.
+func (q *Queries) BaseTemplates(ctx context.Context, id string) ([]string, error) {
+	rows, err := q.db.Query(ctx, baseTemplates, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var based_on_template_id string
+		if err := rows.Scan(&based_on_template_id); err != nil {
+			return nil, err
+		}
+		items = append(items, based_on_template_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const beginPublish = `-- name: BeginPublish :one
 UPDATE template_publishes SET tries = tries + 1 WHERE id = $1 RETURNING tries
 `
@@ -72,7 +97,10 @@ func (q *Queries) DeleteTeamTemplateVersion(ctx context.Context, arg DeleteTeamT
 }
 
 const deletedTemplateContainers = `-- name: DeletedTemplateContainers :many
-SELECT id, version, vmid FROM templates WHERE scope = 'team' AND deleted_at IS NOT NULL AND container_gone_at IS NULL ORDER BY deleted_at
+SELECT t.id, t.version, t.vmid FROM templates t
+WHERE t.scope = 'team' AND t.deleted_at IS NOT NULL AND t.container_gone_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version AND i.status IN ('queued', 'creating'))
+ORDER BY t.deleted_at
 `
 
 type DeletedTemplateContainersRow struct {
@@ -81,6 +109,7 @@ type DeletedTemplateContainersRow struct {
 	Vmid    int32
 }
 
+// Those of deleted versions that no igloo is being made from any more.
 func (q *Queries) DeletedTemplateContainers(ctx context.Context) ([]DeletedTemplateContainersRow, error) {
 	rows, err := q.db.Query(ctx, deletedTemplateContainers)
 	if err != nil {
@@ -104,7 +133,7 @@ func (q *Queries) DeletedTemplateContainers(ctx context.Context) ([]DeletedTempl
 const deprecateDerived = `-- name: DeprecateDerived :many
 UPDATE templates SET status = 'deprecated', status_note = $1
 WHERE scope = 'team' AND status = 'current' AND deleted_at IS NULL AND based_on_template_id = $2 AND based_on_version = $3
-RETURNING id, version, name, owner_group_id, author_id
+RETURNING id, version
 `
 
 type DeprecateDerivedParams struct {
@@ -114,11 +143,8 @@ type DeprecateDerivedParams struct {
 }
 
 type DeprecateDerivedRow struct {
-	ID           string
-	Version      string
-	Name         string
-	OwnerGroupID pgtype.UUID
-	AuthorID     pgtype.UUID
+	ID      string
+	Version string
 }
 
 // The current versions of team templates that came from an official version,
@@ -132,13 +158,7 @@ func (q *Queries) DeprecateDerived(ctx context.Context, arg DeprecateDerivedPara
 	var items []DeprecateDerivedRow
 	for rows.Next() {
 		var i DeprecateDerivedRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Version,
-			&i.Name,
-			&i.OwnerGroupID,
-			&i.AuthorID,
-		); err != nil {
+		if err := rows.Scan(&i.ID, &i.Version); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -349,7 +369,7 @@ const insertTeamTemplate = `-- name: InsertTeamTemplate :exec
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version, package_manifest_json,
     sbom_ref, sbom_json, vuln_summary_json, scanned_at, apps, node_labels, min_role,
     scope, owner_group_id, author_id, author_groups, based_on_template_id, based_on_version, version_note, disk_gb)
-SELECT p.template_id, $1, p.name, p.description, b.flavour, p.template_vmid, p.id::text, p.enrol_key_hash, b.agent_version, coalesce(p.manifest_json, b.package_manifest_json),
+SELECT p.template_id, $1, coalesce((SELECT o.name FROM templates o WHERE o.id = p.template_id AND o.deleted_at IS NULL LIMIT 1), p.name), p.description, b.flavour, p.template_vmid, p.id::text, p.enrol_key_hash, b.agent_version, coalesce(p.manifest_json, b.package_manifest_json),
     $2, $3, coalesce(p.vuln_summary_json, '{}'), CASE WHEN p.vuln_summary_json IS NOT NULL THEN p.scanned_at END, b.apps, b.node_labels, b.min_role,
     'team', p.owner_group_id, p.requested_by, $4::uuid[], p.based_on_template_id, p.based_on_version, p.version_note, p.disk_gb
 FROM template_publishes p JOIN templates b ON b.id = p.based_on_template_id AND b.version = p.based_on_version
@@ -935,11 +955,11 @@ func (q *Queries) SetTeamTemplateDetails(ctx context.Context, arg SetTeamTemplat
 
 const shareTeamTemplate = `-- name: ShareTeamTemplate :exec
 INSERT INTO team_template_groups (template_id, group_id)
-SELECT p.template_id, t.group_id FROM template_publishes p JOIN template_publish_groups t ON t.publish_id = p.id WHERE p.id = $1
+SELECT p.template_id, t.group_id FROM template_publishes p JOIN template_publish_groups t ON t.publish_id = p.id WHERE p.id = $1 AND NOT p.next_version
 ON CONFLICT DO NOTHING
 `
 
-// Its groups, those it had included.
+// A new template's groups. A next version leaves them as they are by now.
 func (q *Queries) ShareTeamTemplate(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, shareTeamTemplate, id)
 	return err
@@ -966,6 +986,41 @@ func (q *Queries) ShareableGroups(ctx context.Context, ids []pgtype.UUID) ([]Sha
 	for rows.Next() {
 		var i ShareableGroupsRow
 		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const teamTemplateAccess = `-- name: TeamTemplateAccess :many
+SELECT t.id, (SELECT coalesce(array_agg(g.group_id), '{}') FROM team_template_groups g WHERE g.template_id = t.id)::uuid[] AS shared_with,
+       (SELECT coalesce(array_agg(DISTINCT m.id), '{}') FROM templates v CROSS JOIN LATERAL unnest(v.author_groups || v.owner_group_id) m (id)
+        WHERE v.id = t.id AND m.id IS NOT NULL)::uuid[] AS made_in
+FROM (SELECT DISTINCT id FROM templates WHERE scope = 'team' AND deleted_at IS NULL) t
+`
+
+type TeamTemplateAccessRow struct {
+	ID         string
+	SharedWith []pgtype.UUID
+	MadeIn     []pgtype.UUID
+}
+
+// The groups each team template is shared with, and where it was made: the group
+// it belongs to and those that any of its authors was in.
+func (q *Queries) TeamTemplateAccess(ctx context.Context) ([]TeamTemplateAccessRow, error) {
+	rows, err := q.db.Query(ctx, teamTemplateAccess)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TeamTemplateAccessRow
+	for rows.Next() {
+		var i TeamTemplateAccessRow
+		if err := rows.Scan(&i.ID, &i.SharedWith, &i.MadeIn); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1096,6 +1151,9 @@ const teamTemplateVersions = `-- name: TeamTemplateVersions :many
 SELECT t.id, t.version, t.name, t.description, t.flavour, t.status, t.vmid, t.built_at, t.agent_version, t.blocked_at, t.scanned_at, t.vuln_summary_json,
        t.owner_group_id, coalesce(g.name, '')::text AS owner_group_name, t.author_id, coalesce(u.display_name, '')::text AS author_name, t.author_groups,
        t.based_on_template_id, t.based_on_version, coalesce(b.name, t.based_on_template_id)::text AS based_on_name, t.version_note, t.status_note, t.disk_gb, t.apps,
+       coalesce(b.status = 'blocked', false)::boolean AS base_blocked,
+       (SELECT coalesce(array_agg(o.user_id ORDER BY o.user_id), '{}') FROM group_owners o JOIN users ou ON ou.id = o.user_id
+        WHERE o.group_id = t.owner_group_id AND ou.status = 'active')::uuid[] AS owners,
        (SELECT count(*) FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version) AS igloos
 FROM templates t LEFT JOIN groups g ON g.id = t.owner_group_id LEFT JOIN users u ON u.id = t.author_id
 LEFT JOIN templates b ON b.id = t.based_on_template_id AND b.version = t.based_on_version
@@ -1128,6 +1186,8 @@ type TeamTemplateVersionsRow struct {
 	StatusNote        string
 	DiskGb            int32
 	Apps              []string
+	BaseBlocked       bool
+	Owners            []pgtype.UUID
 	Igloos            int64
 }
 
@@ -1166,6 +1226,8 @@ func (q *Queries) TeamTemplateVersions(ctx context.Context) ([]TeamTemplateVersi
 			&i.StatusNote,
 			&i.DiskGb,
 			&i.Apps,
+			&i.BaseBlocked,
+			&i.Owners,
 			&i.Igloos,
 		); err != nil {
 			return nil, err
@@ -1179,7 +1241,7 @@ func (q *Queries) TeamTemplateVersions(ctx context.Context) ([]TeamTemplateVersi
 }
 
 const templateBase = `-- name: TemplateBase :one
-SELECT t.id, t.version, t.name, 'blocked' IN (t.status, x.status) AS blocked, t.package_manifest_json FROM templates t
+SELECT t.id, t.version, t.name, 'blocked' IN (t.status, x.status) AS blocked, t.status, t.package_manifest_json FROM templates t
 JOIN templates x ON (t.id, t.version) = CASE x.scope WHEN 'team' THEN (x.based_on_template_id, x.based_on_version) ELSE (x.id, x.version) END
 WHERE x.id = $1 AND x.version = $2
 `
@@ -1194,6 +1256,7 @@ type TemplateBaseRow struct {
 	Version             string
 	Name                string
 	Blocked             bool
+	Status              string
 	PackageManifestJson []byte
 }
 
@@ -1207,6 +1270,7 @@ func (q *Queries) TemplateBase(ctx context.Context, arg TemplateBaseParams) (Tem
 		&i.Version,
 		&i.Name,
 		&i.Blocked,
+		&i.Status,
 		&i.PackageManifestJson,
 	)
 	return i, err

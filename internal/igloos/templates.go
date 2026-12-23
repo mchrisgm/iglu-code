@@ -28,10 +28,20 @@ func (s *Service) TemplateVersions(ctx context.Context) ([]TemplateVersion, erro
 
 // SetTemplateStatus marks a version current, deprecated or blocked and says
 // what it was. The reconcile loop warns the owners of igloos on a blocked
-// version and stops them after the grace period (D-130).
+// version and stops them after the grace period (D-130). The team templates made
+// of a blocked version become deprecated (spec §12.16).
 func (s *Service) SetTemplateStatus(ctx context.Context, id, version, status string) (was string, err error) {
 	if !slices.Contains([]string{"current", "deprecated", "blocked"}, status) {
 		return "", &Refusal{Code: "invalid", Message: "A template version is current, deprecated or blocked."}
+	}
+	if status == "current" {
+		base, err := store.New(store.Route(s.pool)).TemplateBase(ctx, store.TemplateBaseParams{ID: id, Version: version})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return "", fmt.Errorf("igloos: set template status: %w", err)
+		}
+		if err == nil && base.ID != id && base.Status == "blocked" { // a team template's (spec §12.16)
+			return "", &Refusal{Code: "template_blocked", Message: "It came from " + base.Name + " " + base.Version + ", which is blocked. Publish a new version from a current one instead."}
+		}
 	}
 	was, err = store.New(store.Route(s.pool)).SetTemplateStatus(ctx, store.SetTemplateStatusParams{ID: id, Version: version, Status: status})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -39,6 +49,11 @@ func (s *Service) SetTemplateStatus(ctx context.Context, id, version, status str
 	}
 	if err != nil {
 		return "", fmt.Errorf("igloos: set template status: %w", err)
+	}
+	if status == "blocked" {
+		if err := s.deprecateDerived(ctx, id, version); err != nil {
+			return "", fmt.Errorf("igloos: deprecate team templates: %w", err)
+		}
 	}
 	return was, nil
 }

@@ -425,9 +425,9 @@ FROM templates t ORDER BY t.id, t.built_at DESC, t.version DESC;
 
 -- name: SetTemplateStatus :one
 -- The grace period of a blocked version counts from when it was first blocked.
-UPDATE templates t SET status = @status,
+UPDATE templates t SET status = @status, status_note = '',
     blocked_at = CASE WHEN @status = 'blocked' THEN coalesce(t.blocked_at, now()) END
-FROM (SELECT status FROM templates WHERE id = @id AND version = @version FOR UPDATE) was
+FROM (SELECT status FROM templates WHERE id = @id AND version = @version AND deleted_at IS NULL FOR UPDATE) was
 WHERE t.id = @id AND t.version = @version
 RETURNING was.status AS was;
 
@@ -435,7 +435,8 @@ RETURNING was.status AS was;
 -- Keeps a version's newest vulnerability summary; a current version is
 -- deprecated when the caller found it over the threshold (spec §12.7).
 UPDATE templates t SET vuln_summary_json = @summary, scanned_at = now(),
-    status = CASE WHEN @deprecate::boolean AND t.status = 'current' THEN 'deprecated' ELSE t.status END
+    status = CASE WHEN @deprecate::boolean AND t.status = 'current' THEN 'deprecated' ELSE t.status END,
+    status_note = CASE WHEN @deprecate::boolean AND t.status = 'current' THEN @note ELSE t.status_note END
 FROM (SELECT status FROM templates WHERE id = @id AND version = @version FOR UPDATE) was
 WHERE t.id = @id AND t.version = @version
 RETURNING was.status AS was;

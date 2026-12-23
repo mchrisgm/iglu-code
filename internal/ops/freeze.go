@@ -161,13 +161,13 @@ func (s *Service) Lift(ctx context.Context, id, by string) error {
 // Frozen returns the message of the first freeze in force that covers an
 // owner's igloo made from template, or "" when none does: one for all, one
 // for a group the owner belongs to (directly or through a parent), or one
-// for the template.
+// for the template or for the official one that a team template came from.
 func (s *Service) Frozen(ctx context.Context, owner pgtype.UUID, template string) (string, error) {
 	all, err := s.Freezes(ctx)
 	if err != nil {
 		return "", err
 	}
-	var groups []string
+	var groups, below []string
 	now := s.Now()
 	for _, f := range all {
 		if !f.InForce(now) {
@@ -177,7 +177,13 @@ func (s *Service) Frozen(ctx context.Context, owner pgtype.UUID, template string
 		case ScopeAll:
 			return f.Message, nil
 		case ScopeTemplates:
-			if slices.Contains(f.Targets, template) {
+			if below == nil { // a team template is held with the official one below it
+				if below, err = store.New(s.pool).BaseTemplates(ctx, template); err != nil {
+					return "", fmt.Errorf("ops: %w", err)
+				}
+				below = append(below, template)
+			}
+			if slices.ContainsFunc(below, func(t string) bool { return slices.Contains(f.Targets, t) }) {
 				return f.Message, nil
 			}
 		case ScopeUsers:

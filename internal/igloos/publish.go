@@ -109,6 +109,7 @@ func (p *Provisioner) publish(ctx context.Context) error {
 		}
 		errs = errors.Join(errs, p.tidyPublish(ctx, x.ID))
 	}
+	errs = errors.Join(errs, p.removeDeleted(ctx), p.rescanTemplates(ctx))
 	return errors.Join(errs, q.ForgetPublishes(ctx, pgtype.Timestamptz{Time: svc.Now().Add(-publishKept), Valid: true}))
 }
 
@@ -350,7 +351,7 @@ func (p *Provisioner) scanTemplate(ctx context.Context, x store.TemplatePublish)
 	if err != nil {
 		return err
 	}
-	scan, err := p.scanOn(ctx, x)
+	scan, err := p.scanOn(ctx, int(x.TemplateVmid.Int32))
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -422,11 +423,11 @@ func (p *Provisioner) scanTemplate(ctx context.Context, x store.TemplatePublish)
 	return nil
 }
 
-func (p *Provisioner) scanOn(ctx context.Context, x store.TemplatePublish) (hostapi.TemplateScan, error) {
+// scanOn has the node of a template's container scan it.
+func (p *Provisioner) scanOn(ctx context.Context, vmid int) (hostapi.TemplateScan, error) {
 	if p.svc.Drives == nil {
 		return hostapi.TemplateScan{}, hostapi.ErrNoHelper
 	}
-	vmid := int(x.TemplateVmid.Int32)
 	guests, err := p.svc.pve.Resources(ctx, "vm")
 	if err != nil {
 		return hostapi.TemplateScan{}, err

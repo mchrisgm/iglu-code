@@ -144,7 +144,7 @@ var Kinds = []Kind{
 	{IglooTransfer, "Igloos offered or given to you, and what became of the ones you offered", false},
 	{TeamTemplateApproval, "A team template waiting for your answer, as an owner of a group", false},
 	{TeamTemplateDecided, "What became of a team template you made", false},
-	{TeamTemplateBlocked, "A team template to make again, because the template below it was blocked", false},
+	{TeamTemplateBlocked, "A team template to make again, because the template below it was blocked or a scan found something", false},
 	{IglooWorkspaceLogs, "An administrator reading your igloo's logs", true},
 	{IglooSupportAccess, "An administrator looking into your igloo to help you", true},
 	{IglooShared, "Someone sharing an igloo's files with you", false},

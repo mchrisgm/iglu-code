@@ -33,6 +33,15 @@ import (
 // part of the template's id and of host names.
 var TemplateNameRule = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$`)
 
+var badTemplateName = &Refusal{"name", "Use 3 to 40 lowercase letters, digits and dashes for the name, starting and ending with a letter or digit."}
+
+func nameTaken(name string) error {
+	return &Refusal{"name_taken", "This group has a team template called " + name + ". Publish a new version of it, or choose another name."}
+}
+
+// teamPrefix begins the ids of team templates, and of no official one.
+const teamPrefix = "team-"
+
 // ErrNoPublishing means there is no publishing with the id.
 var ErrNoPublishing = errors.New("no such publishing of a team template")
 
@@ -161,13 +170,13 @@ func (s *Service) SaveAsTemplate(ctx context.Context, ig Igloo, d TemplateDraft,
 		groups = slices.Compact(groups)
 		switch {
 		case !TemplateNameRule.MatchString(d.Name):
-			return Publishing{}, &Refusal{"name", "Use 3 to 40 lowercase letters, digits and dashes for the name, starting and ending with a letter or digit."}
+			return Publishing{}, badTemplateName
 		case len(groups) == 0 || slices.ContainsFunc(groups, func(g string) bool { return !in(g) }):
 			return Publishing{}, &Refusal{"group", "Choose groups you are a member of to share the template with."}
 		case !slices.Contains(groups, d.OwnerGroup):
 			return Publishing{}, &Refusal{"group", "The template must belong to one of the groups it is shared with."}
 		}
-		p.TemplateID = fmt.Sprintf("team-%s-%04x", d.Name, rand.N(1<<16)) //nolint:gosec // G404: a name, not a secret
+		p.TemplateID = fmt.Sprintf("%s%s-%04x", teamPrefix, d.Name, rand.N(1<<16)) //nolint:gosec // G404: a name, not a secret
 	}
 	if err := s.keptApart(ctx, person, groups); err != nil {
 		return Publishing{}, err
@@ -267,7 +276,7 @@ func roomForTemplate(ctx context.Context, q *store.Queries, p store.InsertPublis
 		return err
 	}
 	if taken.Bool {
-		return &Refusal{"name_taken", "This group has a team template called " + p.Name + ". Publish a new version of it, or choose another name."}
+		return nameTaken(p.Name)
 	}
 	n, err := q.TeamTemplateCounts(ctx, p.RequestedBy)
 	if err != nil {

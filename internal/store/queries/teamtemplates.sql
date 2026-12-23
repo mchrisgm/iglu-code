@@ -121,7 +121,7 @@ DELETE FROM template_publishes WHERE status IN ('denied', 'withdrawn', 'failed')
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version, package_manifest_json,
     sbom_ref, sbom_json, vuln_summary_json, scanned_at, apps, node_labels, min_role,
     scope, owner_group_id, author_id, author_groups, based_on_template_id, based_on_version, version_note, disk_gb)
-SELECT p.template_id, @version, p.name, p.description, b.flavour, p.template_vmid, p.id::text, p.enrol_key_hash, b.agent_version, coalesce(p.manifest_json, b.package_manifest_json),
+SELECT p.template_id, @version, coalesce((SELECT o.name FROM templates o WHERE o.id = p.template_id AND o.deleted_at IS NULL LIMIT 1), p.name), p.description, b.flavour, p.template_vmid, p.id::text, p.enrol_key_hash, b.agent_version, coalesce(p.manifest_json, b.package_manifest_json),
     @sbom_ref, @sbom_json, coalesce(p.vuln_summary_json, '{}'), CASE WHEN p.vuln_summary_json IS NOT NULL THEN p.scanned_at END, b.apps, b.node_labels, b.min_role,
     'team', p.owner_group_id, p.requested_by, @author_groups::uuid[], p.based_on_template_id, p.based_on_version, p.version_note, p.disk_gb
 FROM template_publishes p JOIN templates b ON b.id = p.based_on_template_id AND b.version = p.based_on_version
@@ -144,7 +144,7 @@ SELECT id, name FROM groups WHERE id = ANY(@ids::uuid[]) AND NOT is_builtin ORDE
 -- name: TemplateBase :one
 -- What a template version is made from: itself, or the official version that a
 -- team template came from, and whether either is blocked.
-SELECT t.id, t.version, t.name, 'blocked' IN (t.status, x.status) AS blocked, t.package_manifest_json FROM templates t
+SELECT t.id, t.version, t.name, 'blocked' IN (t.status, x.status) AS blocked, t.status, t.package_manifest_json FROM templates t
 JOIN templates x ON (t.id, t.version) = CASE x.scope WHEN 'team' THEN (x.based_on_template_id, x.based_on_version) ELSE (x.id, x.version) END
 WHERE x.id = @id AND x.version = @version;
 
@@ -152,9 +152,9 @@ WHERE x.id = @id AND x.version = @version;
 UPDATE template_publishes SET version = @version WHERE id = @id;
 
 -- name: ShareTeamTemplate :exec
--- Its groups, those it had included.
+-- A new template's groups. A next version leaves them as they are by now.
 INSERT INTO team_template_groups (template_id, group_id)
-SELECT p.template_id, t.group_id FROM template_publishes p JOIN template_publish_groups t ON t.publish_id = p.id WHERE p.id = @id
+SELECT p.template_id, t.group_id FROM template_publishes p JOIN template_publish_groups t ON t.publish_id = p.id WHERE p.id = @id AND NOT p.next_version
 ON CONFLICT DO NOTHING;
 
 -- name: TeamTemplateVersions :many
@@ -162,6 +162,9 @@ ON CONFLICT DO NOTHING;
 SELECT t.id, t.version, t.name, t.description, t.flavour, t.status, t.vmid, t.built_at, t.agent_version, t.blocked_at, t.scanned_at, t.vuln_summary_json,
        t.owner_group_id, coalesce(g.name, '')::text AS owner_group_name, t.author_id, coalesce(u.display_name, '')::text AS author_name, t.author_groups,
        t.based_on_template_id, t.based_on_version, coalesce(b.name, t.based_on_template_id)::text AS based_on_name, t.version_note, t.status_note, t.disk_gb, t.apps,
+       coalesce(b.status = 'blocked', false)::boolean AS base_blocked,
+       (SELECT coalesce(array_agg(o.user_id ORDER BY o.user_id), '{}') FROM group_owners o JOIN users ou ON ou.id = o.user_id
+        WHERE o.group_id = t.owner_group_id AND ou.status = 'active')::uuid[] AS owners,
        (SELECT count(*) FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version) AS igloos
 FROM templates t LEFT JOIN groups g ON g.id = t.owner_group_id LEFT JOIN users u ON u.id = t.author_id
 LEFT JOIN templates b ON b.id = t.based_on_template_id AND b.version = t.based_on_version
@@ -170,6 +173,18 @@ ORDER BY t.id, t.built_at DESC, t.version DESC;
 
 -- name: TeamTemplateGroups :many
 SELECT t.template_id, t.group_id, g.name FROM team_template_groups t JOIN groups g ON g.id = t.group_id ORDER BY t.template_id, lower(g.name), g.id;
+
+-- name: TeamTemplateAccess :many
+-- The groups each team template is shared with, and where it was made: the group
+-- it belongs to and those that any of its authors was in.
+SELECT t.id, (SELECT coalesce(array_agg(g.group_id), '{}') FROM team_template_groups g WHERE g.template_id = t.id)::uuid[] AS shared_with,
+       (SELECT coalesce(array_agg(DISTINCT m.id), '{}') FROM templates v CROSS JOIN LATERAL unnest(v.author_groups || v.owner_group_id) m (id)
+        WHERE v.id = t.id AND m.id IS NOT NULL)::uuid[] AS made_in
+FROM (SELECT DISTINCT id FROM templates WHERE scope = 'team' AND deleted_at IS NULL) t;
+
+-- name: BaseTemplates :many
+-- The official templates that the versions of a team template came from.
+SELECT DISTINCT based_on_template_id FROM templates WHERE id = @id AND scope = 'team';
 
 -- name: SetTeamTemplateDetails :execrows
 UPDATE templates SET name = @name, description = @description WHERE id = @id AND scope = 'team' AND deleted_at IS NULL;
@@ -183,7 +198,11 @@ UPDATE templates SET deleted_at = now(), status = CASE WHEN status = 'current' T
 WHERE id = @id AND version = @version AND scope = 'team' AND deleted_at IS NULL;
 
 -- name: DeletedTemplateContainers :many
-SELECT id, version, vmid FROM templates WHERE scope = 'team' AND deleted_at IS NOT NULL AND container_gone_at IS NULL ORDER BY deleted_at;
+-- Those of deleted versions that no igloo is being made from any more.
+SELECT t.id, t.version, t.vmid FROM templates t
+WHERE t.scope = 'team' AND t.deleted_at IS NOT NULL AND t.container_gone_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version AND i.status IN ('queued', 'creating'))
+ORDER BY t.deleted_at;
 
 -- name: TemplateContainerGone :exec
 UPDATE templates SET container_gone_at = now() WHERE id = @id AND version = @version;
@@ -193,7 +212,7 @@ UPDATE templates SET container_gone_at = now() WHERE id = @id AND version = @ver
 -- once that is blocked (spec §12.16).
 UPDATE templates SET status = 'deprecated', status_note = @note
 WHERE scope = 'team' AND status = 'current' AND deleted_at IS NULL AND based_on_template_id = @template_id AND based_on_version = @version
-RETURNING id, version, name, owner_group_id, author_id;
+RETURNING id, version;
 
 -- name: TeamTemplateCounts :one
 -- How many team templates count for a person: those they published a version of,

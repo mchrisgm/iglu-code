@@ -2544,9 +2544,9 @@ func (q *Queries) SetTemplateEnrolKey(ctx context.Context, arg SetTemplateEnrolK
 }
 
 const setTemplateStatus = `-- name: SetTemplateStatus :one
-UPDATE templates t SET status = $1,
+UPDATE templates t SET status = $1, status_note = '',
     blocked_at = CASE WHEN $1 = 'blocked' THEN coalesce(t.blocked_at, now()) END
-FROM (SELECT status FROM templates WHERE id = $2 AND version = $3 FOR UPDATE) was
+FROM (SELECT status FROM templates WHERE id = $2 AND version = $3 AND deleted_at IS NULL FOR UPDATE) was
 WHERE t.id = $2 AND t.version = $3
 RETURNING was.status AS was
 `
@@ -2567,15 +2567,17 @@ func (q *Queries) SetTemplateStatus(ctx context.Context, arg SetTemplateStatusPa
 
 const storeTemplateScan = `-- name: StoreTemplateScan :one
 UPDATE templates t SET vuln_summary_json = $1, scanned_at = now(),
-    status = CASE WHEN $2::boolean AND t.status = 'current' THEN 'deprecated' ELSE t.status END
-FROM (SELECT status FROM templates WHERE id = $3 AND version = $4 FOR UPDATE) was
-WHERE t.id = $3 AND t.version = $4
+    status = CASE WHEN $2::boolean AND t.status = 'current' THEN 'deprecated' ELSE t.status END,
+    status_note = CASE WHEN $2::boolean AND t.status = 'current' THEN $3 ELSE t.status_note END
+FROM (SELECT status FROM templates WHERE id = $4 AND version = $5 FOR UPDATE) was
+WHERE t.id = $4 AND t.version = $5
 RETURNING was.status AS was
 `
 
 type StoreTemplateScanParams struct {
 	Summary   []byte
 	Deprecate bool
+	Note      string
 	ID        string
 	Version   string
 }
@@ -2586,6 +2588,7 @@ func (q *Queries) StoreTemplateScan(ctx context.Context, arg StoreTemplateScanPa
 	row := q.db.QueryRow(ctx, storeTemplateScan,
 		arg.Summary,
 		arg.Deprecate,
+		arg.Note,
 		arg.ID,
 		arg.Version,
 	)
