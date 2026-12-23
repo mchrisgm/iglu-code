@@ -107,9 +107,9 @@ func TestAFileWithAnErrorSaysWhereAndAsksForNothing(t *testing.T) {
 }
 
 func TestUnknownKeysAreWarnings(t *testing.T) {
-	got := Parse(File, []byte("version: 1\ntempalte: base\nsize: { cores: 1, gpus: 2 }\n"))
+	got := Parse(File, []byte("version: 1\nkernel: base\nsize: { cores: 1, gpus: 2 }\n"))
 	if len(got.Errors) != 0 || got.Config.Size.Cores != 1 || len(got.Warnings) != 2 ||
-		got.Warnings[0] != (Problem{"tempalte", 2, "Iglu does not know this key and ignores it"}) || got.Warnings[1].Path != "size.gpus" {
+		got.Warnings[0] != (Problem{"kernel", 2, "Iglu does not know this key and ignores it"}) || got.Warnings[1].Path != "size.gpus" {
 		t.Fatalf("%+v", got)
 	}
 }

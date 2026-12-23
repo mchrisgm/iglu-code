@@ -579,8 +579,7 @@ built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.m
 with its decision or issue.
 
 **Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), anomaly alerts
-(§17), encryption-at-rest checks
-(§18), duplicate,
+(§17), encryption-at-rest checks (§18), duplicate,
 transfer and export (§25), read-only sharing and support access (§12.14), cold archive, server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
