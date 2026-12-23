@@ -1049,6 +1049,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				// (spec §11.1); what the steps printed is kept for 30 days.
 				go monitor.Every(ctx, "igloo-setup", igloos.SetupEvery, iglooRecords.SetupWoken(), iglooRecords.TendSetup)
 				go monitor.Every(ctx, "setup-output", time.Hour, nil, iglooRecords.ForgetSetupOutput)
+				// Igloos of closed pull requests are stopped and later deleted
+				// (spec §11.2); webhooks make it sooner.
+				go monitor.Every(ctx, "pr-igloos", igloos.PRsEvery, nil, iglooRecords.TendPRs)
 				// Save points count against disk quotas (spec §5.8).
 				go monitor.Every(ctx, "save-points", 15*time.Minute, nil, reconciler.MeasureSavePoints)
 				provisioner.Run(ctx)
@@ -1090,6 +1093,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// Where people's repositories are listed from (spec §10).
 	repoSources := map[string]source.Provider{}
 	made := &source.MockMade{}
+	var mockPulls *source.MockPulls
 	// The Azure DevOps push app (D-169, 5c); nil when it is off.
 	var pushApp interface {
 		api.PushApp
@@ -1099,8 +1103,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		pushApp = mock.PushApp{}
 		providers[identity.Microsoft] = mock.IdP(identity.Microsoft)
 		providers[identity.GitHub] = mock.IdP(identity.GitHub)
-		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made}
-		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix, Made: made}
+		mockPulls = &source.MockPulls{}
+		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made, Pulls: mockPulls}
+		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix, Made: made, Pulls: mockPulls}
 	} else {
 		var tenant, client, pushClient, githubClient string
 		var githubOrgs, adoOrgs []string
@@ -1458,6 +1463,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Igloos:          iglooRecords,
 		Source:          repos,
 		PushApp:         pushApp,
+		WebhookSecret:   webhookSecrets(config, vault),
+		MockPulls:       mockPulls,
 		Notify:          notices,
 		PlatformLogs:    platformLogs,
 		EgressLogs:      egressLogs,

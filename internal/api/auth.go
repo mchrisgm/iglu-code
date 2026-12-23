@@ -63,6 +63,10 @@ type sessionKey struct{}
 var uploads = map[string]string{"ValidateConfigImport": "application/zip", "ImportIglooSettings": "application/yaml", "UploadRepoTemplateArchive": "application/gzip",
 	"UploadTutorialImage": "application/octet-stream"}
 
+// webhookOperations are called by the providers, which send no Origin. They
+// read no cookie: each request proves itself (webhooks.go).
+var webhookOperations = map[string]bool{"GitHubWebhook": true, "AzureDevOpsWebhook": true}
+
 // deviceOperations are the iglu command's sign-in (spec §24.7), in OAuth's
 // own form encoding. A page of another site could send them, and would gain
 // nothing: they read no cookie, and act only on a code or token in the body.
@@ -82,7 +86,7 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !replaying {
 			// A browser adds a cookie to another site's request, but never a
 			// CLI token, so a request with one needs no origin.
-			if !device && cli == "" && !sameOrigin(r) {
+			if !device && !webhookOperations[operation] && cli == "" && !sameOrigin(r) {
 				WriteError(w, http.StatusForbidden, "bad_origin", "This request did not come from Iglu's own pages.", nil)
 				return nil, nil
 			}

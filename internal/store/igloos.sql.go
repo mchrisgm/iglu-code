@@ -1567,7 +1567,7 @@ func (q *Queries) MoveIglooStatus(ctx context.Context, arg MoveIglooStatusParams
 const pRIgloos = `-- name: PRIgloos :many
 SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes FROM igloos
 WHERE kind = 'pr' AND status <> 'deleting'
-  AND ($1::text = '' OR (pr_ref_json->>'provider' = $1 AND lower(pr_ref_json->>'repo') = lower($2::text) AND (pr_ref_json->>'number')::int = $3::int))
+  AND ($1::text = '' OR (pr_ref_json->>'provider' = $1 AND right(lower(pr_ref_json->>'repo'), length($2::text)) = lower($2::text) AND (pr_ref_json->>'number')::int = $3::int))
 ORDER BY id
 `
 
@@ -1578,8 +1578,9 @@ type PRIgloosParams struct {
 }
 
 // The pull request igloos to look after (spec §11.2): those of one pull
-// request, or with no provider all of them. A repository's name has no case
-// at either provider.
+// request, or with no provider all of them. repo is how the repository's full
+// name ends: a webhook of Azure DevOps leaves the organisation out. A name has
+// no case at either provider.
 func (q *Queries) PRIgloos(ctx context.Context, arg PRIgloosParams) ([]Igloo, error) {
 	rows, err := q.db.Query(ctx, pRIgloos, arg.Provider, arg.Repo, arg.Number)
 	if err != nil {

@@ -221,6 +221,12 @@ type Config struct {
 	Igloos *igloos.Service
 	// Source lists the repositories people may clone (spec §10).
 	Source *source.Service
+	// WebhookSecret is what a provider's webhooks prove they come from it with
+	// (spec §11.2): "" when none is set. Nil turns webhooks off.
+	WebhookSecret func(ctx context.Context, provider string) (string, error)
+	// MockPulls changes the simulated providers' pull requests (spec §30);
+	// nil outside mock mode.
+	MockPulls *source.MockPulls
 	// PushApp is the Azure DevOps push app (D-169, 5c); nil when it is not
 	// configured.
 	PushApp PushApp
@@ -352,9 +358,14 @@ type Server struct {
 	// webZoneProbe tests the web zone's DNS and TLS (setup wizard); nil is the real lookup.
 	webZoneProbe func(ctx context.Context, zone string) (ok bool, message string)
 	loginLimiter *rateLimiter
-	mux          *http.ServeMux
-	handler      http.Handler // mux behind the standard middleware
-	routes       []string     // registered "METHOD /path" patterns, for the route check
+	// webhookSecret and mockPulls are Config's; lookups holds a place for each
+	// webhook being looked into.
+	webhookSecret func(ctx context.Context, provider string) (string, error)
+	mockPulls     *source.MockPulls
+	lookups       chan struct{}
+	mux           *http.ServeMux
+	handler       http.Handler // mux behind the standard middleware
+	routes        []string     // registered "METHOD /path" patterns, for the route check
 }
 
 // New builds the API server.
@@ -451,6 +462,9 @@ func New(cfg Config) *Server {
 		mock:           cfg.Mock,
 		insecureDev:    cfg.InsecureDev,
 		loginLimiter:   newRateLimiter(loginRatePerMinute),
+		webhookSecret:  cfg.WebhookSecret,
+		mockPulls:      cfg.MockPulls,
+		lookups:        make(chan struct{}, 4),
 		mux:            http.NewServeMux(),
 	}
 	strict := NewStrictHandlerWithOptions(s, []StrictMiddlewareFunc{s.guard}, StrictHTTPServerOptions{

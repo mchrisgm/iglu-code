@@ -297,11 +297,12 @@ FROM igloos WHERE owner_id = @owner_id AND NOT practice;
 
 -- name: PRIgloos :many
 -- The pull request igloos to look after (spec §11.2): those of one pull
--- request, or with no provider all of them. A repository's name has no case
--- at either provider.
+-- request, or with no provider all of them. repo is how the repository's full
+-- name ends: a webhook of Azure DevOps leaves the organisation out. A name has
+-- no case at either provider.
 SELECT * FROM igloos
 WHERE kind = 'pr' AND status <> 'deleting'
-  AND (@provider::text = '' OR (pr_ref_json->>'provider' = @provider AND lower(pr_ref_json->>'repo') = lower(@repo::text) AND (pr_ref_json->>'number')::int = @number::int))
+  AND (@provider::text = '' OR (pr_ref_json->>'provider' = @provider AND right(lower(pr_ref_json->>'repo'), length(@repo::text)) = lower(@repo::text) AND (pr_ref_json->>'number')::int = @number::int))
 ORDER BY id;
 
 -- name: LockPRIgloo :one
