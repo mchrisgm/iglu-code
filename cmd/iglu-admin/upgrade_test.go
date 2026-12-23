@@ -127,6 +127,19 @@ func TestTheDatabaseIsBackedUpBeforeAnUpgrade(t *testing.T) {
 		t.Errorf("ran %s\nwant %s", ran, want)
 	}
 	t.Setenv("PGPASSWORD", "")
+	for address, want := range map[string]string{
+		"postgres://backup@db/?password=s3%2Bcret&options=-c%20x%3D1+2": "postgres://backup@db/?options=-c%20x%3D1+2 s3+cret",
+		"postgresql://db/iglu": "postgresql://db/iglu ",
+	} {
+		if without, password, err := withoutPassword(address); err != nil || without+" "+password != want {
+			t.Errorf("%s: %q %q, %v", address, without, password, err)
+		}
+	}
+	for _, refused := range []string{"host=db user=backup password=s3cret", "postgres://backup:s3%cret@db/", "postgres://db/?password=s3%cret"} {
+		if _, _, err := withoutPassword(refused); err == nil || strings.Contains(err.Error(), "s3") {
+			t.Errorf("%s: %v", refused, err)
+		}
+	}
 	env["IGLU_BACKUP_COMMAND"] = "snapshot now"
 	if take, err = u.backup(t.Context(), dir, exec); err != nil {
 		t.Fatal(err)

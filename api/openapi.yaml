@@ -21351,7 +21351,8 @@ components:
           type: string
         state:
           type: string
-          enum: [running, done, failed, rolled_back]
+          enum: [preparing, called_off, running, done, failed, rolled_back]
+          description: Preparing and called_off have changed nothing on the server; failed could not go back.
         detail:
           type: string
           description: Why it failed or went back.
@@ -25435,7 +25436,7 @@ components:
           description: The newer iglu-hostd this Iglu came with, which the node gets while it is in maintenance; empty when it has it.
         hostd_error:
           type: string
-          description: Why the last update of iglu-hostd failed.
+          description: Why it does not have the newer iglu-hostd, once that was sent while the node is in maintenance.
         recovering:
           type: boolean
           description: An admin started recovering this failed node's igloos.

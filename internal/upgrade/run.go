@@ -13,6 +13,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/release"
+	"github.com/mchrisgm/iglu-code/internal/servers"
 	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -74,21 +75,15 @@ func (u *Upgrade) alone(ctx context.Context, f func() error) error {
 func (u *Upgrade) Run(ctx context.Context, r Report) error {
 	u.times()
 	return u.alone(ctx, func() error {
-		from := ""
-		for _, s := range r.Servers {
-			if s.Host == u.Host.Name {
-				from = s.Version
-			}
+		from, err := u.before(ctx)
+		if err != nil {
+			return err
 		}
-		q := store.New(u.Pool)
-		if from == "" { // it is stopped: what it was when iglu-admin last left it
-			if last, err := q.LastUpgrade(ctx, u.Host.Name); err == nil && last.State == "done" {
-				from = last.Version
-			} else if err == nil {
-				from = last.FromVersion
-			}
+		// One that is stopped is not in the report, and may have to go back too.
+		if problems := r.breaks(Server{u.Host.Name, from}); len(problems) > 0 {
+			return errors.New(strings.Join(problems, " "))
 		}
-		id, err := q.BeginUpgrade(ctx, store.BeginUpgradeParams{Host: u.Host.Name, FromVersion: from, Version: u.Version})
+		id, err := store.New(u.Pool).BeginUpgrade(ctx, store.BeginUpgradeParams{Host: u.Host.Name, FromVersion: from, Version: u.Version})
 		if err != nil {
 			return err
 		}
@@ -102,33 +97,67 @@ func (u *Upgrade) Run(ctx context.Context, r Report) error {
 	})
 }
 
+// before is the release that the server on this host runs, or ran last, and
+// that has to be there to go back to.
+func (u *Upgrade) before(ctx context.Context) (string, error) {
+	last, err := store.New(u.Pool).LastUpgrade(ctx, u.Host.Name)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	if last.State == "running" || last.State == "failed" {
+		return "", fmt.Errorf("the upgrade of %s to %s was cut off or could not go back, so another one would lose the release that worked. Run iglu-admin upgrade rollback first", u.Host.Name, last.Version)
+	}
+	all, err := servers.New(u.Pool, "").List(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, s := range slices.Backward(all) { // also one that went silent
+		if s.Host == u.Host.Name {
+			return s.Version, nil
+		}
+	}
+	switch last.State {
+	case "done":
+		return last.Version, nil
+	case "rolled_back":
+		return last.FromVersion, nil
+	}
+	return "", fmt.Errorf("no Iglu server on %s has said which release it is, so there would be none to go back to. Start it first", u.Host.Name)
+}
+
+// run is an upgrade up to its state in the database; preparing and called_off
+// are the states in which nothing on this host was changed.
 func (u *Upgrade) run(ctx context.Context, r Report, id int64) (state string, err error) {
 	begin := time.Now()
 	done := func(string) {}
 	if r.Alone(u.Host.Name) && u.Notice > 0 {
 		begin = begin.Add(u.Notice)
 		if done, err = u.tell(ctx, begin); err != nil {
-			return "failed", err
+			return "called_off", err
 		}
 	}
 	// The first server to get the release changes the database for all.
 	if !slices.ContainsFunc(r.Servers, func(s Server) bool { return s.Version == u.Version }) {
 		if err := u.backUp(ctx, r, id); err != nil {
 			done("The upgrade was called off.")
-			return "failed", fmt.Errorf("nothing was upgraded: %w", err)
+			return "called_off", fmt.Errorf("nothing was upgraded: %w", err)
 		}
 	}
 	if wait := time.Until(begin); wait > 0 {
 		u.Say("People were told. The upgrade begins at %s.", begin.Format("15:04"))
 		if err := sleep(ctx, wait); err != nil {
 			done("The upgrade was called off.")
-			return "failed", errors.New("nothing was upgraded: it was called off")
+			return "called_off", errors.New("nothing was upgraded: it was called off")
 		}
 	}
 	// What fails already does not count against the new server.
 	failing, err := u.Host.Ready(ctx)
 	if err == nil && len(failing) > 0 {
 		u.Say("Failing already, so the upgrade does not wait for it: %s.", strings.Join(failing, ", "))
+	}
+	if err := store.New(u.Pool).ReplaceServer(ctx, id); err != nil {
+		done("The upgrade was called off.")
+		return "called_off", fmt.Errorf("nothing was upgraded: %w", err)
 	}
 	u.Say("Starting %s.", u.Version)
 	err = u.Host.Start(ctx)
@@ -152,11 +181,12 @@ func (u *Upgrade) run(ctx context.Context, r Report, id int64) (state string, er
 	return "rolled_back", fmt.Errorf("%s was not ready, so the release before runs again: %w", u.Version, err)
 }
 
-// Rollback starts the release that this server ran before its last upgrade.
+// Rollback starts the release that this server ran before its last upgrade,
+// also one that was cut off or could not go back.
 func (u *Upgrade) Rollback(ctx context.Context) error {
 	u.times()
 	return u.alone(ctx, func() error {
-		last, err := u.LastDone(ctx)
+		last, err := u.Last(ctx)
 		if err != nil {
 			return err
 		}
@@ -180,10 +210,10 @@ func (u *Upgrade) Rollback(ctx context.Context) error {
 	})
 }
 
-// LastDone is the upgrade of this server that Rollback undoes.
-func (u *Upgrade) LastDone(ctx context.Context) (store.Upgrade, error) {
+// Last is the upgrade of this server that Rollback undoes.
+func (u *Upgrade) Last(ctx context.Context) (store.Upgrade, error) {
 	last, err := store.New(u.Pool).LastUpgrade(ctx, u.Host.Name)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && (last.State != "done" || last.FromVersion == "") {
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && last.State == "rolled_back" {
 		return last, fmt.Errorf("iglu-admin has upgraded no server on %s since it last went back, so there is no release to go back to", u.Host.Name)
 	}
 	return last, err
@@ -335,7 +365,7 @@ func (u *Upgrade) end(ctx context.Context, id int64, state, action, from, to, de
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
 	outcome := audit.Success
-	if state == "failed" || detail != "" {
+	if detail != "" {
 		outcome = audit.Failure
 	}
 	err := errors.Join(

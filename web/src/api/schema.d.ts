@@ -12559,8 +12559,11 @@ export interface components {
             /** @description The release before; empty when it is not known. */
             from: string;
             version: string;
-            /** @enum {string} */
-            state: "running" | "done" | "failed" | "rolled_back";
+            /**
+             * @description Preparing and called_off have changed nothing on the server; failed could not go back.
+             * @enum {string}
+             */
+            state: "preparing" | "called_off" | "running" | "done" | "failed" | "rolled_back";
             /** @description Why it failed or went back. */
             detail: string;
             /** Format: date-time */
@@ -15241,7 +15244,7 @@ export interface components {
             hostd_version: string;
             /** @description The newer iglu-hostd this Iglu came with, which the node gets while it is in maintenance; empty when it has it. */
             hostd_update: string;
-            /** @description Why the last update of iglu-hostd failed. */
+            /** @description Why it does not have the newer iglu-hostd, once that was sent while the node is in maintenance. */
             hostd_error: string;
             /** @description An admin started recovering this failed node's igloos. */
             recovering?: boolean;

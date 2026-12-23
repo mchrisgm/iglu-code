@@ -55,7 +55,8 @@ fails:
 - **A configuration bundle.** The running server writes it to `configio.backup_path`
   ([Nightly backups](config-export.md#nightly-backups)), so set that first.
 - **The database.** By default with `pg_basebackup`, from the address in `PGBACKUP_URL`, whose role
-  needs `REPLICATION`, to `/var/backups/iglu` (`--backup-dir`).
+  needs `REPLICATION`, to `/var/backups/iglu` (`--backup-dir`). Write it as
+  `postgres://role:password@host:5432/`; the password does not show in the process list.
 
 Another way to back the database up goes into `IGLU_BACKUP_COMMAND`. It runs in a shell, gets a
 name for the backup in `IGLU_BACKUP_NAME`, and must end with 0 only when the backup is complete.
@@ -120,7 +121,10 @@ It asks before it changes anything (`--yes` skips the question). Then it
    not count.
 
 If that does not happen within 5 minutes, it starts the release from before again and exits with 1.
-The history in **Admin → Upgrades** and the audit log (`server.upgrade`) say why.
+The history in **Admin → Upgrades** and the audit log (`server.upgrade`) say why. A broken SSH
+connection does not stop it. After a power cut or a kill in the middle, run `rollback` as below
+before you try again: it finishes going back wherever the upgrade stopped, and `run` refuses until
+then.
 
 With systemd it replaces `iglu-server` and `iglu-admin` in `/usr/local/bin` and the signed programs
 in `/usr/local/share/iglu/release`, and keeps each old one with `.previous` behind its name. It does
@@ -146,7 +150,8 @@ release before on it, which is what [the rules](../compatibility.md#the-database
 
 With Compose, use the `iglu-admin` from the upgrade with `--compose` and `--env-file` as above. It
 starts the release this server ran before its last upgrade. The database stays as it is, so nothing
-done since is lost. Going back works once: afterwards there is no older release next to it.
+done since is lost. Going back works once: afterwards there is no older release next to it. If it
+fails halfway, run it again.
 
 It is refused after a later release has taken away what the old one needs. Then the way back is
 [restoring the database](platform-backups.md#restore) to the backup from before the upgrade, and
@@ -159,8 +164,10 @@ with it reaches 5% of the running igloos, at least one, then 25%, then all of th
 at least `upgrades.rollout_stage_hours` (24 at first). An igloo that is stopped gets it after its
 next start.
 
-In each igloo the agent fetches the new program from Iglu, checks the signature, starts it, and goes
-back to the old one if the new one does not answer. Terminals, editors and jobs keep running. If
+In each igloo the agent fetches the new program from Iglu, checks the signature and starts it. After
+90 seconds the old one looks whether the new one answers, and puts itself back if not. In an igloo
+that stops before that, it looks after the next start. An igloo counts as updated 2 minutes after it
+got the new agent. Terminals, editors and jobs keep running. If
 more than 2% of the igloos it reached end up without a working new agent, the rollout pauses and
 [the alert](alerts.md) `agent-rollout-paused` opens. **Admin → Upgrades** lists those igloos with
 the reason. **Resume** tries them again.
@@ -174,8 +181,9 @@ agent when they are built.
 ## iglu-hostd
 
 A node gets the new `iglu-hostd` by itself while it is in maintenance, after its igloos have moved
-away: [drain it](cluster.md) once after the upgrade. **Admin → Cluster** shows each node's version,
-and why an update failed. Do it by hand, as in [Installing on a
+away: [drain it](cluster.md) once after the upgrade. The old one looks after the new one as in an
+igloo. **Admin → Cluster** shows each node's version, and why it does not have the new one. Iglu
+tries once in each maintenance. Do it by hand, as in [Installing on a
 node](iglu-hostd.md#installing-on-a-node), on
 
 - a cluster with one node, which cannot be drained;

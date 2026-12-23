@@ -439,6 +439,8 @@ func TestReadmeAndSystemSettingsNameEveryEnvironmentVariable(t *testing.T) {
 		t.Fatal(err)
 	}
 	system := api.Environment(func(string) string { return "" })
+	// iglu-admin's own: whether the server has them says nothing.
+	notTheServers := []string{"IGLU_TEST_DATABASE_URL", "IGLU_BACKUP_COMMAND", "PGBACKUP_URL"}
 	read := regexp.MustCompile(`(?:getenv|Getenv|LookupEnv)\("([A-Z][A-Z0-9_]+)"\)`)
 	for _, root := range []string{"..", "../../internal"} {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -454,7 +456,7 @@ func TestReadmeAndSystemSettingsNameEveryEnvironmentVariable(t *testing.T) {
 				if !strings.Contains(string(readme), "`"+name+"`") {
 					t.Errorf("%s reads %s, which the README's Environment table does not name", path, name)
 				}
-				if _, listed := system[name]; !listed && name != "IGLU_TEST_DATABASE_URL" {
+				if _, listed := system[name]; !listed && !slices.Contains(notTheServers, name) {
 					t.Errorf("%s reads %s, which Settings → System does not list", path, name)
 				}
 			}

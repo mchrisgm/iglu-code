@@ -9,6 +9,8 @@ export type FeatureFlag = components['schemas']['FeatureFlag']
 
 /** How an upgrade of a server ended (spec §15.4). */
 export const upgradeState = {
+  preparing: { label: 'Preparing', tone: 'info' },
+  called_off: { label: 'Called off', tone: 'neutral' },
   running: { label: 'Under way', tone: 'info' },
   done: { label: 'Done', tone: 'neutral' },
   failed: { label: 'Failed', tone: 'danger' },

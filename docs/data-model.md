@@ -4396,7 +4396,7 @@ Each server's upgrades, and the release it ran before.
 | `host` | `text` | no |  |
 | `from_version` | `text` | no |  |
 | `version` | `text` | no |  |
-| `state` | `text` | no | `'running'::text` |
+| `state` | `text` | no | `'preparing'::text` |
 | `detail` | `text` | no | `''::text` |
 | `bundle_asked_at` | `timestamp with time zone` | yes |  |
 | `started_at` | `timestamp with time zone` | no | `now()` |

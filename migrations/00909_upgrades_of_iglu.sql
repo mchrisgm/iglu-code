@@ -15,7 +15,9 @@ CREATE TABLE upgrades (
     host            text        NOT NULL,
     from_version    text        NOT NULL,
     version         text        NOT NULL,
-    state           text        NOT NULL DEFAULT 'running' CHECK (state IN ('running', 'done', 'failed', 'rolled_back')),
+    -- preparing and called_off changed nothing on the host. One that stays
+    -- running was cut off, and one that failed could not go back.
+    state           text        NOT NULL DEFAULT 'preparing' CHECK (state IN ('preparing', 'called_off', 'running', 'done', 'failed', 'rolled_back')),
     detail          text        NOT NULL DEFAULT '',
     -- When it asked the server that leads for a configuration bundle.
     bundle_asked_at timestamptz,

@@ -19,7 +19,8 @@ type Host struct {
 	// Name is what the server calls its host in the database.
 	Name string
 	// Start puts the new release in the place of the one that runs, keeps that
-	// one, and starts the new one. Back undoes it, as far as it came.
+	// one, and starts the new one. Back undoes it, as far as it came, also from
+	// another run of iglu-admin when this one was cut off, and again when Back was.
 	Start, Back func(context.Context) error
 	// Ready names the readiness checks that fail; an error means no answer.
 	Ready func(context.Context) (failing []string, err error)
@@ -53,12 +54,17 @@ func Systemd(from string, installed map[string]string, run Exec, ready func(cont
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	var put []string // what Start replaced; Back alone has all of it to undo
 	started := false
 	restart := func(ctx context.Context) error { return run.do(ctx, "systemctl", "restart", "iglu-server") }
 	return Host{Name: host, Ready: ready,
 		Start: func(ctx context.Context) error {
 			started = true
+			// From here on a .previous means that this upgrade put it there.
+			for _, name := range names {
+				if err := os.RemoveAll(installed[name] + ".previous"); err != nil {
+					return err
+				}
+			}
 			for _, name := range names { // first all that can fail for want of room
 				if err := lay(filepath.Join(from, name), installed[name]+".new"); err != nil {
 					return err
@@ -68,21 +74,20 @@ func Systemd(from string, installed map[string]string, run Exec, ready func(cont
 				if err := swapIn(installed[name]); err != nil {
 					return err
 				}
-				put = append(put, name)
 			}
 			return restart(ctx)
 		},
 		Back: func(ctx context.Context) error {
-			undo := names
-			if started {
-				if undo = put; len(put) == 0 {
-					return nil // nothing was replaced
-				}
-			}
-			for _, name := range undo {
-				if err := swapBack(installed[name]); err != nil {
+			undone := false
+			for _, name := range names {
+				did, err := swapBack(installed[name])
+				if err != nil {
 					return err
 				}
+				undone = undone || did
+			}
+			if started && !undone {
+				return nil // nothing was replaced, so nothing was stopped
 			}
 			return restart(ctx)
 		},
@@ -122,31 +127,29 @@ func lay(from, path string) error {
 
 // swapIn puts path.new at path, and what was there at path.previous.
 func swapIn(path string) error {
-	if err := os.RemoveAll(path + ".previous"); err != nil {
+	err := os.Rename(path, path+".previous")
+	if errors.Is(err, fs.ErrNotExist) && filepath.Base(path) == "release" {
+		err = os.Mkdir(path+".previous", 0o755) //nolint:gosec // G301: as in lay; going back then offers igloos nothing again
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := os.Rename(path, path+".previous"); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	if err := os.Rename(path+".new", path); err != nil {
-		return errors.Join(err, os.Rename(path+".previous", path))
-	}
-	return nil
+	return os.Rename(path+".new", path)
 }
 
-// swapBack puts path.previous at path, and what was there at path.new. What
-// had nothing before it goes away.
-func swapBack(path string) error {
+// swapBack undoes swapIn, wherever that or an earlier swapBack stopped. did is
+// false when there was nothing to undo.
+func swapBack(path string) (did bool, err error) {
+	if _, err := os.Lstat(path + ".previous"); errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
 	if err := os.RemoveAll(path + ".new"); err != nil {
-		return err
+		return false, err
 	}
-	if err := os.Rename(path, path+".new"); err != nil {
-		return err
+	if err := os.Rename(path, path+".new"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, err
 	}
-	if err := os.Rename(path+".previous", path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return nil
+	return true, os.Rename(path+".previous", path)
 }
 
 // Compose is a host where Docker Compose runs Iglu's image, as
@@ -169,6 +172,7 @@ func Compose(image string, files []string, run Exec, ready func(context.Context)
 			if err := run.do(ctx, "docker", "image", "inspect", image); err != nil {
 				return err
 			}
+			// shortcut: cut off right here, a rollback starts the release before last, and then says that it is the wrong one.
 			if err := run.do(ctx, "docker", "tag", "iglu", "iglu:previous"); err != nil {
 				return err
 			}

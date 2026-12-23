@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -121,6 +122,8 @@ func upgradeIglu(ctx context.Context, args []string, getenv func(string) string,
 		_, code := u.check(ctx)
 		return code
 	}
+	// Someone whose connection to the host breaks must not leave it half upgraded.
+	signal.Ignore(syscall.SIGHUP, syscall.SIGPIPE)
 	ready := upgrade.Readyz("http://127.0.0.1:8787")
 	if compose != "" {
 		if image == "" {
@@ -188,7 +191,7 @@ func (u *upgrader) run(ctx context.Context, yes bool, notice time.Duration, back
 
 func (u *upgrader) rollback(ctx context.Context, yes bool) int {
 	up := u.upgrade(0, nil)
-	last, err := up.LastDone(ctx)
+	last, err := up.Last(ctx)
 	if err != nil {
 		return u.fail(err)
 	}
@@ -310,7 +313,10 @@ func (u *upgrader) backup(ctx context.Context, dir string, run upgrade.Exec) (fu
 	if address == "" {
 		return nil, fmt.Errorf("neither IGLU_BACKUP_COMMAND nor PGBACKUP_URL is set, so the database cannot be backed up (docs/admin/upgrading.md). Set one, or use --no-backup with fresh backups at hand")
 	}
-	address, password := withoutPassword(address)
+	address, password, err := withoutPassword(address)
+	if err != nil {
+		return nil, err
+	}
 	return func(ctx context.Context, name string) error {
 		if password != "" {
 			if err := os.Setenv("PGPASSWORD", password); err != nil {
@@ -331,12 +337,23 @@ func (u *upgrader) backup(ctx context.Context, dir string, run upgrade.Exec) (fu
 
 // withoutPassword takes the password out of a database address, because
 // everybody on the host sees the arguments of a program.
-func withoutPassword(address string) (without, password string) {
+func withoutPassword(address string) (without, password string, err error) {
 	parsed, err := url.Parse(address)
-	if err != nil || parsed.User == nil {
-		return address, ""
+	if err != nil || parsed.Scheme != "postgres" && parsed.Scheme != "postgresql" { // and err has the password in it
+		return "", "", fmt.Errorf("PGBACKUP_URL has to be an address such as postgres://role:password@host:5432/")
 	}
-	password, _ = parsed.User.Password()
-	parsed.User = url.User(parsed.User.Username())
-	return parsed.String(), password
+	if parsed.User != nil {
+		password, _ = parsed.User.Password()
+		parsed.User = url.User(parsed.User.Username())
+	}
+	var options []string
+	for option := range strings.SplitSeq(parsed.RawQuery, "&") { // libpq reads no + as a space, as Query would
+		if secret, is := strings.CutPrefix(option, "password="); !is {
+			options = append(options, option)
+		} else if password, err = url.PathUnescape(secret); err != nil {
+			return "", "", fmt.Errorf("PGBACKUP_URL has a password that is not percent-encoded")
+		}
+	}
+	parsed.RawQuery = strings.Join(options, "&")
+	return parsed.String(), password, nil
 }

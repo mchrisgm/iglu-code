@@ -167,15 +167,12 @@ func (r *Report) components(ctx context.Context, q *store.Queries) error {
 // the others go on with the new schema, and this one may have to go back.
 func (r *Report) judge(all []store.Migration, auto bool) {
 	for _, m := range all {
-		if m.Applied {
-			continue
+		if !m.Applied {
+			r.Migrations = append(r.Migrations, m)
 		}
-		r.Migrations = append(r.Migrations, m)
-		for _, s := range r.Servers {
-			if m.Needs != "" && release.Newer(m.Needs, s.Version) {
-				r.Problems = append(r.Problems, fmt.Sprintf("The migration %s takes away what %s still uses, and %s runs that. Upgrade every server to %s or a later release before this one first.", m.Name, s.Version, s.Host, m.Needs))
-			}
-		}
+	}
+	for _, s := range r.Servers {
+		r.Problems = append(r.Problems, r.breaks(s)...)
 	}
 	if len(r.Migrations) > 0 && !auto {
 		r.Problems = append(r.Problems, "The setting system.auto_migrate is off, so the new server would not start. Turn it on, or apply the migrations yourself.")
@@ -189,6 +186,16 @@ func (r *Report) judge(all []store.Migration, auto bool) {
 			r.Problems = append(r.Problems, fmt.Sprintf("%s already runs %s, which is newer. Use iglu-admin upgrade rollback to go back.", s.Host, s.Version))
 		}
 	}
+}
+
+// breaks says which pending migrations take away what a server still uses.
+func (r *Report) breaks(s Server) (out []string) {
+	for _, m := range r.Migrations {
+		if m.Needs != "" && release.Newer(m.Needs, s.Version) {
+			out = append(out, fmt.Sprintf("The migration %s takes away what %s still uses, and %s runs that. Upgrade every server to %s or a later release before this one first.", m.Name, s.Version, s.Host, m.Needs))
+		}
+	}
+	return out
 }
 
 // since keeps the notes and steps of the releases the oldest server lacks.

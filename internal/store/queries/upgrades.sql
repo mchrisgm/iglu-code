@@ -124,5 +124,10 @@ SELECT coalesce(max(bundle_asked_at), '-infinity')::timestamptz AS at FROM upgra
 -- name: Upgrades :many
 SELECT * FROM upgrades ORDER BY id DESC LIMIT 20;
 
+-- name: ReplaceServer :exec
+-- From here on the upgrade changes what its host runs.
+UPDATE upgrades SET state = 'running' WHERE id = @id;
+
 -- name: LastUpgrade :one
-SELECT * FROM upgrades WHERE host = @host ORDER BY id DESC LIMIT 1;
+-- The last one that changed what a host runs.
+SELECT * FROM upgrades WHERE host = @host AND state NOT IN ('preparing', 'called_off') ORDER BY id DESC LIMIT 1;

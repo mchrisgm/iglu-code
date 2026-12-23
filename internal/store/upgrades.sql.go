@@ -302,9 +302,10 @@ func (q *Queries) FeatureFlags(ctx context.Context) ([]FeatureFlagsRow, error) {
 }
 
 const lastUpgrade = `-- name: LastUpgrade :one
-SELECT id, host, from_version, version, state, detail, bundle_asked_at, started_at, ended_at FROM upgrades WHERE host = $1 ORDER BY id DESC LIMIT 1
+SELECT id, host, from_version, version, state, detail, bundle_asked_at, started_at, ended_at FROM upgrades WHERE host = $1 AND state NOT IN ('preparing', 'called_off') ORDER BY id DESC LIMIT 1
 `
 
+// The last one that changed what a host runs.
 func (q *Queries) LastUpgrade(ctx context.Context, host string) (Upgrade, error) {
 	row := q.db.QueryRow(ctx, lastUpgrade, host)
 	var i Upgrade
@@ -388,6 +389,16 @@ func (q *Queries) RecordAgentUpdate(ctx context.Context, arg RecordAgentUpdatePa
 		arg.Version,
 		arg.IglooID,
 	)
+	return err
+}
+
+const replaceServer = `-- name: ReplaceServer :exec
+UPDATE upgrades SET state = 'running' WHERE id = $1
+`
+
+// From here on the upgrade changes what its host runs.
+func (q *Queries) ReplaceServer(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, replaceServer, id)
 	return err
 }
 

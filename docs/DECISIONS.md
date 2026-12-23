@@ -11537,7 +11537,11 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **An admin starts it.** Upgrading the servers and touching every igloo are two decisions.
 - **It pauses when more than 2% of the igloos it reached have no working new agent**, and raises the
   alert `agent-rollout-paused`. "Health check" is the agent's own status, asked over the network: the
-  new version answers within a few minutes.
+  new version answers 2 minutes after it was put in place.
+- **The replaced program is the way back.** 90 seconds after an update it looks whether the new one
+  answers, and puts itself back if not, because nobody can reach an igloo without a working agent. A
+  systemd timer that stays enabled until then starts it, so an igloo that stops earlier is looked
+  after when it starts again. `iglu-hostd` does the same.
 - **At 100% it stays active** until the next rollout, so igloos that were stopped or restored get the
   agent when they run.
 - **Nothing is sent while servers run different versions**, because the one that goes back would
@@ -11547,7 +11551,7 @@ flags of an unprivileged container; and a container takes new flags only when it
 ## D-908: iglu-hostd updates in maintenance, after the servers (§15.4)
 
 - The leading server sends the new `iglu-hostd` to a node in maintenance, once per maintenance: a
-  failure is for a person to look at. So a server has to work with the `iglu-hostd` of the release
+  failure, or one that was sent and does not run, is for a person to look at. So a server has to work with the `iglu-hostd` of the release
   before. The old advice, nodes first, is gone.
 - A cluster of one node cannot be drained, so its `iglu-hostd` is updated by hand.
 
@@ -11573,6 +11577,9 @@ flags of an unprivileged container; and a container takes new flags only when it
   without it. An older server starts on a newer database unless an applied migration names a release
   newer than itself, and `run` and `rollback` refuse where that would happen. Going back therefore
   never restores a database.
+- **`.previous` is always the release that worked last.** An upgrade that was cut off, or that could not
+  go back, has to be undone with `rollback` before the next `run`, which would otherwise keep the broken
+  one. `rollback` can be run again wherever it or the upgrade stopped.
 - **Backups before the first server of a release:** the running server writes the configuration
   bundle, since only it has the settings and keys loaded, and `iglu-admin` runs `pg_basebackup` or
   the firm's own command.

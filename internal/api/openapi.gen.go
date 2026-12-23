@@ -4097,8 +4097,10 @@ func (e SecretClassification) Valid() bool {
 
 // Defines values for ServerUpgradeState.
 const (
+	ServerUpgradeStateCalledOff  ServerUpgradeState = "called_off"
 	ServerUpgradeStateDone       ServerUpgradeState = "done"
 	ServerUpgradeStateFailed     ServerUpgradeState = "failed"
+	ServerUpgradeStatePreparing  ServerUpgradeState = "preparing"
 	ServerUpgradeStateRolledBack ServerUpgradeState = "rolled_back"
 	ServerUpgradeStateRunning    ServerUpgradeState = "running"
 )
@@ -4106,9 +4108,13 @@ const (
 // Valid indicates whether the value is a known member of the ServerUpgradeState enum.
 func (e ServerUpgradeState) Valid() bool {
 	switch e {
+	case ServerUpgradeStateCalledOff:
+		return true
 	case ServerUpgradeStateDone:
 		return true
 	case ServerUpgradeStateFailed:
+		return true
+	case ServerUpgradeStatePreparing:
 		return true
 	case ServerUpgradeStateRolledBack:
 		return true
@@ -8711,7 +8717,7 @@ type ClusterNode struct {
 	DrainNote string `json:"drain_note"`
 	Gpus      int    `json:"gpus"`
 
-	// HostdError Why the last update of iglu-hostd failed.
+	// HostdError Why it does not have the newer iglu-hostd, once that was sent while the node is in maintenance.
 	HostdError string `json:"hostd_error"`
 
 	// HostdUpdate The newer iglu-hostd this Iglu came with, which the node gets while it is in maintenance; empty when it has it.
@@ -13779,14 +13785,16 @@ type ServerUpgrade struct {
 	EndedAt *time.Time `json:"ended_at,omitempty"`
 
 	// From The release before; empty when it is not known.
-	From      string             `json:"from"`
-	Host      string             `json:"host"`
-	StartedAt time.Time          `json:"started_at"`
-	State     ServerUpgradeState `json:"state"`
-	Version   string             `json:"version"`
+	From      string    `json:"from"`
+	Host      string    `json:"host"`
+	StartedAt time.Time `json:"started_at"`
+
+	// State Preparing and called_off have changed nothing on the server; failed could not go back.
+	State   ServerUpgradeState `json:"state"`
+	Version string             `json:"version"`
 }
 
-// ServerUpgradeState defines model for ServerUpgrade.State.
+// ServerUpgradeState Preparing and called_off have changed nothing on the server; failed could not go back.
 type ServerUpgradeState string
 
 // SessionInfo defines model for SessionInfo.

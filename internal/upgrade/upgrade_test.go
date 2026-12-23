@@ -92,8 +92,8 @@ func (s *site) upgrade(to string) *Upgrade {
 func (s *site) leader() {
 	go func() {
 		for s.t.Context().Err() == nil {
-			_, _ = s.pool.Exec(s.t.Context(), `INSERT INTO config_exports (scope_json, selection_json, sha256, path)
-				SELECT '{}', '{}', repeat('a', 64), '/backups/bundle.zip' FROM upgrades WHERE bundle_asked_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM config_exports)`)
+			_, _ = s.pool.Exec(s.t.Context(), `INSERT INTO config_exports (scope_json, selection_json, sha256, path, created_at)
+				SELECT '{}', '{}', repeat('a', 64), '/backups/bundle.zip', clock_timestamp() FROM upgrades WHERE bundle_asked_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM config_exports)`)
 			time.Sleep(10 * time.Millisecond)
 		}
 	}()
@@ -204,6 +204,49 @@ func TestNothingIsUpgradedWithoutABackup(t *testing.T) {
 	if got := s.one(`SELECT count(*) FROM status_incidents WHERE resolved_at IS NULL`); got != "0" {
 		t.Errorf("%s posts still announce the upgrade", got)
 	}
+	if got := s.one(`SELECT state || ' ' || (SELECT outcome FROM audit_events WHERE action = 'server.upgrade') FROM upgrades`); got != "called_off failure" {
+		t.Errorf("the record says %s", got)
+	}
+}
+
+func TestAnUpgradeThatWasCutOffIsUndoneFirst(t *testing.T) {
+	for _, state := range []string{"running", "failed"} {
+		s := &site{t: t, pool: testPool(t)}
+		s.server("here", "v1.4.0")
+		if _, err := s.pool.Exec(t.Context(), `INSERT INTO upgrades (host, from_version, version, state) VALUES ('here', 'v1.4.0', 'v1.5.0', $1), ('here', 'v1.4.0', 'v1.5.1', 'preparing')`, state); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.run("v1.5.1", 0); err == nil || !strings.Contains(err.Error(), "upgrade rollback first") || len(s.did) > 0 {
+			t.Errorf("after one that is %s, Run = %v and did %v", state, err, s.did)
+		}
+		if err := s.upgrade("v1.5.1").Rollback(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		s.leader()
+		if err := s.run("v1.5.1", 0); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestAStoppedServerIsHeldToTheRulesToo(t *testing.T) {
+	s := &site{t: t, pool: testPool(t)}
+	if err := s.run("v1.5.0", 0); err == nil || !strings.Contains(err.Error(), "Start it first") {
+		t.Errorf("a server nothing is known of: %v", err)
+	}
+	// It crashed, so its row is still there.
+	s.server("here", "v1.3.0")
+	if _, err := s.pool.Exec(t.Context(), `UPDATE server_instances SET seen_at = now() - interval '1 hour'`); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Check(t.Context(), s.pool, "v1.5.0")
+	if err != nil || len(r.Servers) > 0 {
+		t.Fatalf("%+v, %v", r.Servers, err)
+	}
+	r.Migrations = []store.Migration{{Name: "3.sql", Needs: "v1.4.0"}}
+	if err := s.upgrade("v1.5.0").Run(t.Context(), r); err == nil || !strings.Contains(err.Error(), "3.sql takes away what v1.3.0 still uses") || len(s.did) > 0 {
+		t.Errorf("Run = %v and did %v", err, s.did)
+	}
 }
 
 func TestServersAreUpgradedOneAtATime(t *testing.T) {
@@ -226,11 +269,15 @@ func TestRollbackStartsTheReleaseBefore(t *testing.T) {
 	if err := s.run("v1.5.0", 0); err != nil {
 		t.Fatal(err)
 	}
+	// One that was called off since is no reason to stay.
+	if _, err := s.pool.Exec(t.Context(), `INSERT INTO upgrades (host, from_version, version, state) VALUES ('here', 'v1.5.0', 'v1.6.0', 'called_off')`); err != nil {
+		t.Fatal(err)
+	}
 	if err := u.Rollback(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if s.version != "v1.4.0" || s.one(`SELECT state FROM upgrades`) != "rolled_back" {
-		t.Errorf("it runs %s, and the record says %s", s.version, s.one(`SELECT state FROM upgrades`))
+	if got := s.one(`SELECT state FROM upgrades WHERE version = 'v1.5.0'`); s.version != "v1.4.0" || got != "rolled_back" {
+		t.Errorf("it runs %s, and the record says %s", s.version, got)
 	}
 	if err := u.Rollback(t.Context()); err == nil {
 		t.Error("it went back twice")
@@ -354,8 +401,15 @@ func TestSystemdReplacesTheProgramsAndPutsThemBack(t *testing.T) {
 		}
 		return h
 	}
-	start("v1.3.0", false)
-	has("v1.3.0", "")
+	if err := os.WriteFile(installed["iglu-server"], []byte("v1.2.0"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	first := start("v1.3.0", true) // by hand, v1.2.0 came without the folder of signed programs
+	has("v1.3.0", "v1.3.0")
+	if err := first.Back(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	has("v1.2.0", "")
 	start("v1.4.0", true)
 	has("v1.4.0", "v1.4.0")
 	h := start("v1.5.0", true)
@@ -375,6 +429,24 @@ func TestSystemdReplacesTheProgramsAndPutsThemBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	has("v1.4.0", "v1.4.0")
+
+	// Wherever either was cut off, the same command ends it, and again harms nothing.
+	start("v1.5.0", true)
+	for _, cut := range []func() error{
+		func() error { return os.Rename(installed["iglu-server"], installed["iglu-server"]+".new") },
+		func() error { return nil }, // it had ended after all
+		func() error { // while it put v1.5.0 in place, the server first
+			return errors.Join(os.Rename(installed["iglu-server"], installed["iglu-server"]+".previous"), os.RemoveAll(installed["release"]+".previous"))
+		},
+	} {
+		if err := cut(); err != nil {
+			t.Fatal(err)
+		}
+		if err := Systemd("", installed, run, nil).Back(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		has("v1.4.0", "v1.4.0")
+	}
 
 	// A release that is not whole replaces nothing and stops nothing.
 	restarts = 0
