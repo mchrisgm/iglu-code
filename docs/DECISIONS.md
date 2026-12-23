@@ -10686,6 +10686,94 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **In the demo organisation, contractors are recorded** (`Contractor-Basic`). It is the likeliest place
   for a firm to begin, and it leaves other people's igloos free of the notice.
 
+## D-636: How the anomaly rules are checked (§17.1 to §17.3)
+
+- **One pass a minute, by one server.** An advisory lock keeps the other servers out. Each signal
+  reads the tables that already hold sums (usage samples, minute counts of the proxy and the
+  gateway, hourly site counts) or an indexed time range of the few event tables, over the rule's own
+  window.
+- **What a rule measures is fixed when it is made.** The 17 built-in rules cover every signal of
+  §17.1 but memory and job run time, which a new rule can use. A rule can be changed and turned off.
+  A built-in one cannot be deleted, so that an upgrade never brings back what someone removed.
+- **Usual is the 95th percentile of the hours that had any traffic**, over 14 days, or 7 for a site.
+  With less than 3 days of it only the fixed limit counts; work at night needs 7 days. A usual under
+  0.1 GB, or 10 requests, an hour counts as that much, since 10 times almost nothing is not a
+  finding.
+- **"No proxied interactive traffic" is an igloo nobody uses**, read from the same last-used time as
+  the idle stop.
+- **Local time is the firm's** (`system.display_tz`): Iglu does not know where a person is.
+- **A new country needs a database file** (`GEOIP_DATABASE_FILE`, MaxMind's format, read with
+  `oschwald/maxminddb-golang`). Without one, a new /16 or IPv6 /32 counts. Iglu keeps the range and
+  the country of a sign-in for 90 days, and never the address.
+- **The same thing again is one alert.** Within the cooldown it is counted on the alert, and only
+  when there is something newer than what was counted before. After someone closes an alert, the
+  cooldown runs from then. The audit log has the alert when it is raised, and not each count: a rule
+  that stays true would add 1,440 events a day.
+
+## D-637: What a rule may do (§17.2, §17.3)
+
+- **Actions run apart from the check**, every 15 seconds, so that a slow stop does not hold up the
+  rules. Each is done at most once in a cooldown. One that fails says so on the alert and waits for
+  a person.
+- **Save and stop can wait.** The GPU rule tells the owner first and stops 2 hours later. The stop
+  is called off once the rule no longer applies, is turned off or deleted, or someone closes the
+  alert.
+- **A signal offers only the actions that make sense for it.** A team's quota has no igloo to stop,
+  and failed sign-ins have none to quarantine.
+- **Freeze is a freeze like any other** (§15.1), of that person, for new starts, until someone lifts
+  it.
+- **Team quota pressure and barrier attempts** were notices of their own (D-231, D-238). They are
+  rules now, with the same people told, so their limits can be changed and each firing is an alert.
+
+## D-638: Who sees and hears of an alert (§17.4)
+
+- **`alerts.read` and `alerts.manage` follow a role's reach**, as elsewhere. Nobody sees, handles or
+  hears of an alert about themselves, whatever their role: an admin who is mining must not be able
+  to close the alert.
+- **Information barriers hold.** An alert about someone behind a barrier is left out, and a notice
+  to people who are all behind one says only that there is an alert. An open crossing shows it.
+- **The roles that are told are settings**, `security` and, for high and critical alerts, also
+  `admin`. Changing them takes a second person, because an empty list would silence every alert.
+- **The evidence shows no names and no command lines.** The recorded lines stay behind
+  `command_audit.read` (D-634).
+- **False positives suggest, and do not act.** Two in 90 days about people of one group offer an
+  exemption for it, as a change to the rule that someone has to save and, with change approval,
+  another person approve.
+- **In the live console** the counts follow `alerts.read`, which `helpdesk` does not have. An
+  igloo's owner sees an alert on the timeline only when the rule told them.
+- **The forensic bundle has every alert about the igloo**, since its exporter investigates that
+  igloo.
+
+## D-639: The alert webhook (§17.4)
+
+- **The address is a setting** (`alerts.webhook_url`, first set from `ALERT_WEBHOOK_URL`), and
+  sensitive, because chat channels put a token in it. **The signing secret is an environment
+  variable** (`IGLU_ALERT_WEBHOOK_SECRET`), as the settings never hold one. Without it nothing is
+  sent, and the server says so in its log.
+- **The signature covers the time and the body:** `Iglu-Signature: t=<time>,v1=<HMAC-SHA256>`. A
+  receiver can refuse an old message that is sent again.
+- **No name is in it**, only IDs and a link. A chat channel is read by people who may not see the
+  alert.
+- **Internal addresses are allowed.** The spec names Splunk, which usually is on the firm's own
+  network, and only an admin can set the address. Iglu follows no redirect and shows nothing of the
+  answer.
+- **It is tried for about a day**, with a wait that doubles up to an hour, and may arrive twice.
+
+## D-640: Alerts in privacy and configuration (§21.1, §13.4)
+
+- **Closed alerts are kept for a year** (`privacy.retention_alerts_days`), counted from when they
+  last fired. §21.1 names no period. Open ones stay.
+- **An open alert blocks an erasure**, as an investigation does. An export of someone's data has
+  their closed alerts only, so that it does not warn someone who is being looked into.
+- **Out-of-hours activity is off** until someone turns it on, as §17.2 says. Only while it is on
+  does Iglu keep the hours people work, for 30 days.
+- **Rules are in bundles as `anomaly-rules/`**, with groups by name. An import refuses a rule that
+  names a group the target does not have, because leaving it out would widen the rule. A group that
+  a rule names cannot be deleted.
+- **The connection pool holds at least 20 connections.** Background passes hold one for their lock
+  and use another to work. The driver's default of one for each core was less than the passes that
+  can run at once on a small host, and they waited for each other.
+
 ## D-800: The iglu command signs in with the OAuth device flow (§24.7, §15.4)
 
 - **RFC 8628, word for word.** `POST /api/device/code`, `/token` and `/revoke` take and give

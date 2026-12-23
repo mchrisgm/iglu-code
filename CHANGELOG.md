@@ -11,6 +11,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Alerts (§17): 17 rules look every minute for what is out of the ordinary, such as crypto mining,
+  a person moving far more data than usual or a sign-in from a new country. **Admin → Alerts**
+  shows each with its evidence. A rule can also tell the owner, stop or quarantine the igloo, or
+  freeze the person. Security is told in Iglu, and a signed webhook can tell a SIEM or a chat
+  channel. Mining pool access quarantines the igloo, so read [Alerts](docs/admin/alerts.md)
+  before you upgrade.
 - Command audit (§12.13): a policy can have the commands typed in igloos' terminals recorded, with
   secrets hidden. The person sees that it is on wherever they work. Only command auditors can
   read them, with a reason that goes in the audit log. The audit log also says how long each

@@ -372,6 +372,14 @@ of VS Code and JupyterLab, and a line at the top of each new terminal.
 - Only command auditors can read them, and each time they have to give a reason, which goes in the
   audit log. Admins cannot read them.
 
+### When Iglu notices something unusual
+
+Iglu looks for things that are out of the ordinary, such as an igloo that seems to be mining,
+far more data than you usually move, or a sign-in from somewhere new. It then alerts your
+security team, who may ask you about it. For some things, such as a GPU nobody uses, it tells you
+first and says what happens next. An igloo that contacts a mining pool is cut off at once: its page
+says it is under review.
+
 ## Requests and reviews
 <!-- routes: /requests /reviews -->
 

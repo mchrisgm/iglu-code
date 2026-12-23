@@ -98,7 +98,7 @@ In this order. Each guide names what it needs from the one before.
 | The encryption key register, and rotating keys | [Encryption keys](docs/admin/encryption-keys.md) |
 | Setting up a cluster: network, shared storage, gateway pair, node labels | [Cluster](docs/admin/cluster.md), [More than one node](docs/admin/network.md#more-than-one-node) |
 | Draining and patching nodes, and a node that fails | [Cluster](docs/admin/cluster.md) |
-| Monitoring and alerts | [Metrics](docs/admin/metrics.md), [Live console](docs/admin/live-console.md), [Status page](docs/admin/status-page.md) |
+| Monitoring and alerts | [Alerts](docs/admin/alerts.md), [Metrics](docs/admin/metrics.md), [Live console](docs/admin/live-console.md), [Status page](docs/admin/status-page.md) |
 | Personal data, retention, and requests from people about theirs | [Privacy pack](docs/privacy.md), [Privacy and records](docs/admin/privacy.md) |
 | The audit log and its event names | [Audit log](docs/admin/audit.md), [audit events](docs/audit-events.md) |
 
@@ -571,6 +571,14 @@ investigation, and is no guarantee. It is also monitoring of staff: review it wi
 before you turn it on. [Command audit](docs/admin/command-audit.md) says what is recorded, who can
 read it and what it misses.
 
+## Alerts
+
+Iglu checks 17 rules every minute, and tells the security team when one fires: possible crypto
+mining, far more data than usual, a sign-in from a new country. One of them acts by itself: an
+igloo that contacts a mining pool is quarantined. Change the limits, or turn a rule off, in
+**Admin → Alerts → Rules**. [Alerts](docs/admin/alerts.md) lists the rules and says how to send
+alerts to a SIEM or a chat channel.
+
 ## Not implemented
 
 Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1) are
@@ -578,7 +586,7 @@ built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.m
 with its decision or issue.
 
 **Scale and convenience (P2), not built yet:** Packer VM templates (§12.7),
-config-as-code (§13.4), anomaly alerts (§17), encryption-at-rest checks
+config-as-code (§13.4), encryption-at-rest checks
 (§18), repo-declared setup (§11.1), PR environments (§11.2), duplicate,
 transfer and export (§25), read-only sharing and support access (§12.14), cold archive, server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM

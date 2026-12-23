@@ -179,6 +179,8 @@ ids of their own that are not listed.
 | Admin Usage | `rates-add`, `rates-remove-confirm`, `rates-remove`, `rates-save`, `rates`, `usage-statement` |
 | Admins | `admins-last-action`, `admins-list` |
 | Ado Push | `ado-push-allow-button`, `ado-push-stop-button`, `ado-push-stop-confirm`, `profile-ado-push` |
+| Alert Rules | `alert-rule-actions`, `alert-rule-edit`, `alert-rule-facts`, `alert-rule-form`, `alert-rule-save`, `alert-rule-signal`, `alert-rule-suggestion`, `alert-rule-threshold`, `alert-rules-list`, `alert-rules-new` |
+| Alerts | `alert-ack`, `alert-actions`, `alert-assignee`, `alert-close`, `alert-evidence`, `alert-facts`, `alert-handle`, `alert-note`, `alert-quarantine`, `alert-resolve`, `alert-status`, `alerts-counts`, `alerts-filters`, `alerts-list`, `alerts-rules-tab`, `alerts-tabs` |
 | Approvals | `approvals` |
 | Ask For Data | `ask-data-folders`, `ask-data-igloos`, `ask-data-send` |
 | Assignments | `assignments-list`, `give-role` |
@@ -232,7 +234,7 @@ ids of their own that are not listed.
 | Languages | `igloo-change-languages`, `igloo-check-pins`, `igloo-languages`, `igloo-upgrade-confirm` |
 | Learn | `learn-tutorials`, `learn-workspace` |
 | Learning Report | `learning-report-csv`, `learning-report`, `learning-tutorials` |
-| Live | `live-columns`, `live-connection`, `live-events`, `live-export`, `live-filters`, `live-halts`, `live-header`, `live-igloos`, `live-views`, `live-workers` |
+| Live | `live-alerts`, `live-columns`, `live-connection`, `live-events`, `live-export`, `live-filters`, `live-halts`, `live-header`, `live-igloos`, `live-views`, `live-workers` |
 | Live Drawer | `live-actions`, `live-drawer`, `live-legal-hold`, `live-quarantine` |
 | Live Drawer Parts | `live-close-tunnel`, `live-drawer-data`, `live-drawer-sessions`, `live-drawer-sites`, `live-revoke-site` |
 | Live Logs | `live-logs-controls`, `live-logs` |

@@ -157,6 +157,9 @@ tenant. Each of those can do everything Iglu can.
   off unless policy turns it on and lets files go both ways without approval, and each igloo
   has a switch of its own. The checks are those of tunnels. Igloos take SSH from Iglu alone.
 
+- **Someone who takes more than usual** raises an [alert](admin/alerts.md): over 5 GB in an hour, or many
+  times what that person moves in a busy hour, to the outside or from confidential data. Nobody can
+  see or close an alert about themselves.
 - **Synced settings and dotfiles** ([settings sync](admin/settings-sync.md)) come from an igloo or a
   repository, so another igloo treats them as its owner's input. File names and sizes are checked on
   both sides, extensions pass the new igloo's own policy, and a dotfiles script runs as `dev`. The
@@ -195,6 +198,8 @@ tenant. Each of those can do everything Iglu can.
   checks it from the host.
 - Exporting the log, reading someone's workspace log or recorded commands, and exporting an
   igloo for an investigation each need a reason and are recorded themselves.
+- Alerts are recorded too, with each step someone takes on them, and rules change only under
+  [change approval](admin/change-approval.md).
 - When someone is erased, the key to their name in the log is destroyed. The log still verifies.
 
 ### Stopping the service
@@ -202,6 +207,7 @@ tenant. Each of those can do everything Iglu can.
 - Limits per person, per team and for the cluster keep one user from taking everything, with a
   queue when it is full ([capacity](admin/capacity.md)).
 - An igloo's connections and bandwidth through the proxy are capped.
+- Igloos that mine or reach mining pools raise an [alert](admin/alerts.md), and the latter are quarantined.
 - [Freeze and emergency stop](admin/operations.md) act in one step, and can be used from the
   host when the web app cannot.
 
@@ -260,6 +266,7 @@ These risks are known and accepted, or need the firm to do something:
 | **A forwarded port trusts the whole laptop.** Any program on it can use the port, and `iglu forward` passes bytes on without reading them, as `ssh -L` does, so a web page could reach an app that ignores the host name it is asked for. `iglu up` refuses other websites' requests | Prefer `iglu up` for web apps; close the command when done |
 | **An allowed host can carry data out.** The proxy sees host names, not contents | Keep egress sets short; use mirrors; watch the traffic counts |
 | **DNS queries can carry data out** a little at a time | A resolver that answers only what igloos need |
+| **Alerts notice, and mostly do not stop.** A rule looks once a minute, and someone patient stays under its limits | Keep the hard controls; let a rule quarantine or freeze where being wrong is cheap |
 | **What people can see, they can copy**, by clipboard, typing or a phone | Limit who can open the data at all |
 | **Controls inside the igloo can be worked around** by the person in it: extensions, git hooks, the terminal switch, [command audit](admin/command-audit.md) | They are marked *advisory* in the [README](../README.md#hard-and-advisory-controls); use push protection at the git host as the hard control |
 | **Containers share the node's kernel.** A kernel flaw could let an igloo reach its node | Patch nodes often ([README](../README.md#patching-proxmox-nodes)); do not allow Docker or administrator rights where they are not needed |
@@ -276,5 +283,5 @@ These risks are known and accepted, or need the firm to do something:
 Each of these changes this model when it is built: virtual machine and Windows igloos
 (another kernel boundary, desktop passwords, clipboard limits), GPU pass-through, live
 collaboration (guests in an igloo), read-only sharing and support access,
-encryption-at-rest checks, anomaly alerts, repository-declared setup and pull request
+encryption-at-rest checks, repository-declared setup and pull request
 environments (code from outside the firm), `iglu mcp` on laptops, igloo export, running Iglu on more than one server, and signed updates for agents.
