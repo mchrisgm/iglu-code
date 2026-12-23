@@ -119,6 +119,21 @@ func TestTheBackupAgeCountsFromTheOldestNewestBackup(t *testing.T) {
 	t.Error("iglu_backup_age_seconds_max is not published")
 }
 
+func TestARestoreDrillIsPublishedOnceThereWasOne(t *testing.T) {
+	for _, c := range []struct {
+		last *bool
+		want string
+	}{{nil, ""}, {new(true), "1"}, {new(false), "0"}} {
+		m := New(func(context.Context) (State, error) { return State{Drill: c.last}, nil })
+		if c.want != "" {
+			c.want = "# HELP iglu_restore_drill_success 1 when the last restore drill passed, 0 when it failed (spec §15.3).\n# TYPE iglu_restore_drill_success gauge\niglu_restore_drill_success " + c.want + "\n"
+		}
+		if err := testutil.GatherAndCompare(m.Registry, strings.NewReader(c.want), "iglu_restore_drill_success"); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 // A failing database must fail the scrape, not report zero igloos.
 func TestStateErrorFailsTheScrape(t *testing.T) {
 	m := New(func(context.Context) (State, error) { return State{}, errors.New("database is down") })

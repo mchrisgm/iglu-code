@@ -67,6 +67,8 @@ type State struct {
 	// one, among those whose policy asks for backups; zero when there is none
 	// or it is not measured yet.
 	OldestBackup time.Time
+	// Drill says how the last restore drill went; nil before the first.
+	Drill *bool
 	// Leads is set on the server that does the work that is done once.
 	Leads bool
 }
@@ -111,6 +113,7 @@ var (
 	nodeStateDesc = prometheus.NewDesc("iglu_node_state", "Each compute node's state: 1 for the state it is in, 0 for the others (spec §15.3).", []string{"node", "state"}, nil)
 	backupAgeDesc = prometheus.NewDesc("iglu_backup_age_seconds_max",
 		"The longest any igloo that should be backed up has gone without a new backup, in seconds (spec §15.3).", nil, nil)
+	drillDesc  = prometheus.NewDesc("iglu_restore_drill_success", "1 when the last restore drill passed, 0 when it failed (spec §15.3).", nil, nil)
 	leaderDesc = prometheus.NewDesc("iglu_leader", "1 on the Iglu server that does the work that is done once, 0 on the others (spec §15.3).", nil, nil)
 )
 
@@ -120,7 +123,7 @@ type stateCollector struct {
 
 func (stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	for _, d := range []*prometheus.Desc{igloosDesc, templatesDesc, agentsDesc, queueDesc, workersDesc, readyDesc, groupQuotaDesc, committedDesc, hostUsageDesc,
-		changesDesc, drivesDesc, sitesDesc, nodeStateDesc, backupAgeDesc, leaderDesc} {
+		changesDesc, drivesDesc, sitesDesc, nodeStateDesc, backupAgeDesc, drillDesc, leaderDesc} {
 		ch <- d
 	}
 }
@@ -184,6 +187,9 @@ func (c stateCollector) Collect(ch chan<- prometheus.Metric) {
 	}
 	if !s.OldestBackup.IsZero() {
 		gauge(backupAgeDesc, max(0, time.Since(s.OldestBackup).Seconds()))
+	}
+	if s.Drill != nil {
+		gauge(drillDesc, one(*s.Drill))
 	}
 	gauge(leaderDesc, one(s.Leads))
 }

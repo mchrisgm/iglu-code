@@ -237,6 +237,7 @@ type Covered struct {
 	Count             int
 	Size              int64
 	Newest            time.Time // zero when there is none
+	Volid             string    // of the newest
 	Verification      string    // of the newest
 	Missing           bool      // none in the last 48 hours
 	Created           time.Time // when the igloo was made, or came back from the archive
@@ -309,7 +310,7 @@ func (s *Service) BackupCoverage(ctx context.Context) (Coverage, error) {
 			c.Count++
 			c.Size += b.Size
 			if b.Time.After(c.Newest) {
-				c.Newest, c.Verification = b.Time, b.Verification
+				c.Newest, c.Volid, c.Verification = b.Time, b.Volid, b.Verification
 			}
 		}
 		c.Missing = c.Newest.IsZero() || s.Now().Sub(c.Newest) > covered

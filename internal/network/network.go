@@ -108,7 +108,35 @@ const ipKey int64 = 0x69676c6970
 // free, else the lowest free. One allocation runs at a time across every
 // Iglu instance; the unique index on active addresses backs that up.
 func Allocate(ctx context.Context, pool *pgxpool.Pool, cfg Config, iglooID pgtype.UUID, again netip.Addr) (netip.Addr, net.HardwareAddr, error) {
-	mac := MAC(iglooID)
+	return allocate(ctx, pool, cfg, iglooID, again, func(q *store.Queries, ip netip.Addr, mac net.HardwareAddr) error {
+		if err := q.InsertIPAllocation(ctx, store.InsertIPAllocationParams{Ip: ip, IglooID: iglooID}); err != nil {
+			return err
+		}
+		n, err := q.SetIglooAddress(ctx, store.SetIglooAddressParams{Ip: &ip, Mac: mac, ID: iglooID})
+		if err == nil && n == 0 {
+			err = fmt.Errorf("igloo %s already has an address, or does not exist", iglooID)
+		}
+		return err
+	})
+}
+
+// AllocateDrill gives what a restore drill restores an address of its own, held
+// by no igloo, so the egress proxy and Iglu's other services do not know it.
+func AllocateDrill(ctx context.Context, pool *pgxpool.Pool, cfg Config, sample pgtype.UUID) (netip.Addr, net.HardwareAddr, error) {
+	return allocate(ctx, pool, cfg, sample, netip.Addr{}, func(q *store.Queries, ip netip.Addr, mac net.HardwareAddr) error {
+		if err := q.InsertIPAllocation(ctx, store.InsertIPAllocationParams{Ip: ip}); err != nil {
+			return err
+		}
+		n, err := q.SetDrillAddress(ctx, store.SetDrillAddressParams{Ip: &ip, Mac: mac, ID: sample})
+		if err == nil && n == 0 {
+			err = fmt.Errorf("drill sample %s already has an address, or does not exist", sample)
+		}
+		return err
+	})
+}
+
+func allocate(ctx context.Context, pool *pgxpool.Pool, cfg Config, id pgtype.UUID, again netip.Addr, record func(*store.Queries, netip.Addr, net.HardwareAddr) error) (netip.Addr, net.HardwareAddr, error) {
+	mac := MAC(id)
 	var ip netip.Addr
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", ipKey); err != nil {
@@ -135,17 +163,7 @@ func Allocate(ctx context.Context, pool *pgxpool.Pool, cfg Config, iglooID pgtyp
 		if !ip.IsValid() {
 			return ErrNoAddress
 		}
-		if err := q.InsertIPAllocation(ctx, store.InsertIPAllocationParams{Ip: ip, IglooID: iglooID}); err != nil {
-			return err
-		}
-		n, err := q.SetIglooAddress(ctx, store.SetIglooAddressParams{Ip: &ip, Mac: mac, ID: iglooID})
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return fmt.Errorf("igloo %s already has an address, or does not exist", iglooID)
-		}
-		return nil
+		return record(q, ip, mac)
 	})
 	if err != nil {
 		return netip.Addr{}, nil, err
@@ -210,6 +228,13 @@ func Cut(cfg Config, iglooID pgtype.UUID) []proxmox.Rule {
 	return []proxmox.Rule{
 		{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.iglu(), Dport: strconv.Itoa(agentapi.Port), Comment: comment(iglooID, "agent"), Enable: 1},
 	}
+}
+
+// Drill is the firewall of an igloo a restore drill restored (spec §15.3): Iglu
+// may reach its agent, which may enrol with Iglu, and nothing else gets in or
+// out, neither the proxy nor the resolver.
+func Drill(cfg Config, sample pgtype.UUID) []proxmox.Rule {
+	return append(Cut(cfg, sample), proxmox.Rule{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: cfg.Internal.String(), Dport: "8788", Comment: comment(sample, "internal"), Enable: 1})
 }
 
 // Sites are the IN rules for hosted sites (spec §24.1): Iglu's host may

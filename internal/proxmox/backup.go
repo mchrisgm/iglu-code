@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -28,6 +29,8 @@ type Backup struct {
 	// Verification is what a Proxmox Backup Server verify job last found:
 	// "ok", "failed", or empty when none has looked (and on other storage).
 	Verification string
+	// VerifiedAt is when that verify task began, zero when there was none.
+	VerifiedAt time.Time
 }
 
 // BackupRequest backs one guest up to Storage with zstd compression.
@@ -87,6 +90,7 @@ func (c *Client) Backups(ctx context.Context, node, storage string, vmid int) ([
 		// Only Proxmox Backup Server storage sends it.
 		Verification struct {
 			State string `json:"state"`
+			UPID  string `json:"upid"`
 		} `json:"verification"`
 	}
 	path := "/nodes/" + url.PathEscape(node) + "/storage/" + url.PathEscape(storage) + "/content"
@@ -99,9 +103,24 @@ func (c *Client) Backups(ctx context.Context, node, storage string, vmid int) ([
 	}
 	out := make([]Backup, 0, len(listed))
 	for _, l := range listed {
-		out = append(out, Backup{Volid: l.Volid, VMID: l.VMID, Time: time.Unix(l.Ctime, 0).UTC(), Size: l.Size, Notes: l.Notes, Verification: l.Verification.State})
+		out = append(out, Backup{Volid: l.Volid, VMID: l.VMID, Time: time.Unix(l.Ctime, 0).UTC(), Size: l.Size, Notes: l.Notes, Verification: l.Verification.State, VerifiedAt: began(l.Verification.UPID)})
 	}
 	return out, nil
+}
+
+// began is when a task began, which its id says:
+// UPID:node:pid:pstart:task:starttime:type:id:user: on a Proxmox Backup Server,
+// with the time in hexadecimal seconds. It is zero for anything else.
+func began(upid string) time.Time {
+	parts := strings.Split(upid, ":")
+	if len(parts) < 9 || parts[0] != "UPID" {
+		return time.Time{}
+	}
+	sec, err := strconv.ParseInt(parts[5], 16, 64)
+	if err != nil {
+		return time.Time{}
+	}
+	return time.Unix(sec, 0).UTC()
 }
 
 // DeleteBackup implements API.

@@ -3472,6 +3472,56 @@ The files a new repository starts with.
 - `PRIMARY KEY (id)`
 - Unique index `repo_templates_name`: `(lower(name))`
 
+### Table `restore_drill_samples`
+
+What each restore drill restored and what was wrong with it.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `drill_id` | `uuid` | no |  |
+| `position` | `smallint` | no |  |
+| `igloo_id` | `uuid` | yes |  |
+| `igloo_name` | `text` | no |  |
+| `backup` | `text` | no |  |
+| `backup_at` | `timestamp with time zone` | no |  |
+| `tries` | `smallint` | no | `0` |
+| `started_at` | `timestamp with time zone` | yes |  |
+| `finished_at` | `timestamp with time zone` | yes |  |
+| `result` | `text` | no | `''::text` |
+| `detail` | `text` | no | `''::text` |
+| `node` | `text` | no | `''::text` |
+| `vmid` | `integer` | yes |  |
+| `ip` | `inet` | yes |  |
+| `mac` | `macaddr` | yes |  |
+| `booted_at` | `timestamp with time zone` | yes |  |
+| `cert_fingerprint` | `text` | no | `''::text` |
+| `control_sealed` | `bytea` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (drill_id) REFERENCES restore_drills(id) ON DELETE CASCADE`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE SET NULL`
+- Unique index `restore_drill_samples_drill_id_position_key`: `(drill_id, "position")`
+
+### Table `restore_drills`
+
+Restore drills, which show that backups work.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `at` | `timestamp with time zone` | no | `now()` |
+| `scheduled` | `boolean` | no |  |
+| `requested_by` | `uuid` | yes |  |
+| `finished_at` | `timestamp with time zone` | yes |  |
+| `result` | `text` | no | `''::text` |
+| `detail` | `text` | no | `''::text` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE SET NULL`
+- Index `restore_drills_at`: `(at)`
+- Unique index `restore_drills_one`: `((true)) WHERE (finished_at IS NULL)`
+
 ### Table `role_activations`
 
 Eligible role activations.

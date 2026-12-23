@@ -130,7 +130,7 @@ func (f *Fake) Verify(volid, state string) {
 	defer f.mu.Unlock()
 	for i := range f.backups {
 		if f.backups[i].Volid == volid {
-			f.backups[i].Verification = state
+			f.backups[i].Verification, f.backups[i].VerifiedAt = state, time.Now().UTC()
 		}
 	}
 }

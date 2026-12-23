@@ -325,7 +325,7 @@ func (f *Fake) Configure(_ context.Context, node string, vmid int, values url.Va
 	}
 	for k, v := range values {
 		if k == "delete" {
-			for _, gone := range v {
+			for _, gone := range strings.Split(strings.Join(v, ","), ",") {
 				c.Config.Del(gone)
 			}
 			continue

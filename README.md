@@ -589,7 +589,7 @@ read it and what it misses.
 
 ## Alerts
 
-Iglu checks 17 rules every minute, and tells the security team when one fires: possible crypto
+Iglu checks 18 rules every minute, and tells the security team when one fires: possible crypto
 mining, far more data than usual, a sign-in from a new country. One of them acts by itself: an
 igloo that contacts a mining pool is quarantined. Change the limits, or turn a rule off, in
 **Admin → Alerts → Rules**. [Alerts](docs/admin/alerts.md) lists the rules and says how to send

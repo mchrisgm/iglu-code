@@ -1396,6 +1396,38 @@ type RepoTemplateArchive struct {
 	CreatedAt  pgtype.Timestamptz
 }
 
+type RestoreDrill struct {
+	ID          pgtype.UUID
+	At          pgtype.Timestamptz
+	Scheduled   bool
+	RequestedBy pgtype.UUID
+	FinishedAt  pgtype.Timestamptz
+	Result      string
+	Detail      string
+}
+
+type RestoreDrillSample struct {
+	ID              pgtype.UUID
+	DrillID         pgtype.UUID
+	Position        int16
+	IglooID         pgtype.UUID
+	IglooName       string
+	Backup          string
+	BackupAt        pgtype.Timestamptz
+	Tries           int16
+	StartedAt       pgtype.Timestamptz
+	FinishedAt      pgtype.Timestamptz
+	Result          string
+	Detail          string
+	Node            string
+	Vmid            pgtype.Int4
+	Ip              *netip.Addr
+	Mac             net.HardwareAddr
+	BootedAt        pgtype.Timestamptz
+	CertFingerprint string
+	ControlSealed   []byte
+}
+
 type Role struct {
 	ID              pgtype.UUID
 	Name            string

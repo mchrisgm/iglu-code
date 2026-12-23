@@ -64,6 +64,13 @@ func (s *Service) archiveDays(ctx context.Context, owner pgtype.UUID) (after, ke
 // follow waits for a Proxmox task that may outlast one Wait, such as the
 // backup of a whole disk, and restarts the igloo's stuck timer as it goes.
 func (s *Service) follow(ctx context.Context, id pgtype.UUID, status, detail, upid string) error {
+	return s.waitLong(ctx, upid, func() error {
+		return store.New(s.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: id, Status: status, Detail: detail})
+	})
+}
+
+// waitLong waits up to longTask for a Proxmox task, and calls each now and then.
+func (s *Service) waitLong(ctx context.Context, upid string, each func() error) error {
 	ctx, done := context.WithTimeout(ctx, longTask)
 	defer done()
 	for {
@@ -71,7 +78,7 @@ func (s *Service) follow(ctx context.Context, id pgtype.UUID, status, detail, up
 		if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 			return err
 		}
-		if err := store.New(s.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: id, Status: status, Detail: detail}); err != nil {
+		if err := each(); err != nil {
 			return err
 		}
 	}

@@ -97,6 +97,8 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `projects` | owner id, name, description | Projects | The person | Kept with the project, archived or not |
 | `rate_limits` | IP addresses and user ids | Limits on sign-ins, downloads, decisions and AI tool calls, counted by all servers together | Iglu's servers | Two minutes. Never in the WAL, a backup or a replica |
 | `repo_template_archives` | a user id: who made or changed it (uploader) | Uploaded repository starters | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
+| `restore_drill_samples` | igloo ids and names | What each restore drill restored and what was wrong with it | Iglu | 400 days |
+| `restore_drills` | a user id: who made or changed it (who asked for one) | Restore drills, which show that backups work | Admins, Iglu | 400 days |
 | `role_activations` | user id, reason | Eligible role activations | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `role_assignments` | user ids | Roles | Admins | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `runtime_rollout_igloos` | linked to an igloo, so its owner | Runtime rollout results | Iglu | Until the igloo is deleted |

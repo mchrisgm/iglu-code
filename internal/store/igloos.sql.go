@@ -2691,6 +2691,11 @@ SELECT i.id, i.ip, i.mac, COALESCE(t.build_id, '') AS build_id
 FROM igloos i
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'starting' AND i.agent_token_hash IS NULL AND i.ip IS NOT NULL AND i.mac IS NOT NULL
+UNION ALL -- and those a restore drill started
+SELECT d.id, d.ip, d.mac, COALESCE(t.build_id, '')
+FROM restore_drill_samples d LEFT JOIN igloos i ON i.id = d.igloo_id
+LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE d.result = '' AND d.booted_at IS NOT NULL AND d.control_sealed IS NULL AND d.ip IS NOT NULL AND d.mac IS NOT NULL
 `
 
 type UnenrolledIgloosRow struct {
@@ -2817,7 +2822,8 @@ func (q *Queries) UpsertTemplate(ctx context.Context, arg UpsertTemplateParams) 
 
 const usedVMIDs = `-- name: UsedVMIDs :many
 SELECT vmid::int AS vmid FROM igloos WHERE vmid BETWEEN $1::int AND $2::int
-UNION SELECT archive_vmid FROM igloos WHERE archive_vmid BETWEEN $1::int AND $2::int ORDER BY vmid
+UNION SELECT archive_vmid FROM igloos WHERE archive_vmid BETWEEN $1::int AND $2::int
+UNION SELECT d.vmid FROM restore_drill_samples d WHERE d.vmid BETWEEN $1::int AND $2::int ORDER BY vmid
 `
 
 type UsedVMIDsParams struct {
@@ -2825,7 +2831,8 @@ type UsedVMIDsParams struct {
 	Last  int32
 }
 
-// Container ids igloos already hold within a range, those of archives included.
+// Container ids igloos already hold within a range, those of archives and of
+// restore drills included.
 func (q *Queries) UsedVMIDs(ctx context.Context, arg UsedVMIDsParams) ([]int32, error) {
 	rows, err := q.db.Query(ctx, usedVMIDs, arg.First, arg.Last)
 	if err != nil {

@@ -39,7 +39,11 @@ token may read, and follows only the tasks it started itself.
 For [igloo backups](backups.md), pass the backup storage as a fourth argument
 (`scripts/create-proxmox-role.sh iglu local-zfs vmbr1 pbs`). The role is then also granted
 on `/storage/<backup storage>`, and a second role, `IgluBackupJobs`, gives `Sys.Modify` on
-`/` without propagation: Proxmox checks exactly that to change the cluster's backup jobs.
+`/` without propagation: Proxmox checks exactly that to change the cluster's backup jobs. The
+script also makes the pool `iglu-drill` and grants the role on it: [restore
+drills](backups.md#restore-drills) restore into it, apart from the igloos. For another name, put
+`DRILL_POOL=<name>` in front and set `dr.drill_pool` to the same. If you made the token before this
+pool existed, run the script again with the same arguments.
 
 For [the archive](archive.md), pass its storage as a fifth argument. A role `IgluArchive`, on that storage
 only, gives `Datastore.Allocate`, `Datastore.AllocateSpace` and `Datastore.Audit`. Proxmox asks for the

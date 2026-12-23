@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
@@ -494,6 +495,12 @@ func featureCounts(ctx context.Context, q *store.Queries, state *metrics.State) 
 	}
 	for _, r := range sites {
 		state.Sites = append(state.Sites, metrics.SiteCount{Exposure: r.Exposure, State: r.State, Sites: int(r.Sites)})
+	}
+	drill, err := q.LastDrill(ctx)
+	if err == nil {
+		state.Drill = new(drill.Result == "passed")
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return err
 	}
 	return nil
 }
@@ -1114,6 +1121,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go monitor.OnLeader(ctx, "backup-jobs", 10*time.Minute, nil, func(ctx context.Context) error {
 					return errors.Join(iglooRecords.SyncBackupJobs(ctx), iglooRecords.MeasureBackups(ctx))
 				})
+				// Backups picked at random are restored apart from everything else,
+				// to see that they work (spec §15.3).
+				go monitor.OnLeader(ctx, "restore-drills", igloos.DrillEvery, iglooRecords.DrillWoken(), provisioner.TendDrills)
 				// People's extensions and dotfiles go into their new igloos, and
 				// their editor settings come out of running ones (spec §26.1, §26.2).
 				go monitor.OnLeader(ctx, "personal-settings", 15*time.Second, nil, iglooRecords.TendPersonal(make(chan struct{}, 8)))

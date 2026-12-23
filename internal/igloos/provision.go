@@ -42,13 +42,17 @@ type Provisioner struct {
 	// heartbeat (spec §19.1).
 	Beat func(error)
 	wake chan struct{}
+	// drills is this server's restore drill, and drillWait how long a restored
+	// igloo may take to enrol.
+	drills    drills
+	drillWait time.Duration
 }
 
 // NewProvisioner returns a Provisioner with four workers.
 func NewProvisioner(svc *Service, net network.Config, pool, storage string) *Provisioner {
 	return &Provisioner{
 		svc: svc, network: net, pool: pool, storage: storage, Workers: 4,
-		wake: make(chan struct{}, 1),
+		wake: make(chan struct{}, 1), drillWait: EnrolWindow,
 	}
 }
 

@@ -3807,6 +3807,70 @@ Backup window. When igloo backups run, written HH:MM-HH:MM in the server's time 
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `dr.restore_drill`
+
+Restore drills. How often Iglu restores the newest backups of three igloos picked at random, apart from everything else, to see that they start and can be read. It deletes them again afterwards. A drill that fails is a high-severity alert.
+
+| | |
+|---|---|
+| Type | enum (off, weekly, monthly) |
+| Default | `"weekly"` |
+| Subcategory | Disaster recovery |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `dr.drill_pool`
+
+Resource pool for restore drills. The Proxmox resource pool that restore drills restore into, apart from the igloos' own. scripts/create-proxmox-role.sh makes it.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"iglu-drill"` |
+| Subcategory | Disaster recovery |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `dr.rpo_hours`
+
+Recovery point target. The most work, in hours, that losing the cluster may cost. Admin → Backups compares it with the igloo that has gone longest without a new backup.
+
+| | |
+|---|---|
+| Type | int, min 1, max 8760, in hours |
+| Default | `24` |
+| Subcategory | Disaster recovery |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `dr.rto_hours`
+
+Recovery time target. How soon, in hours, an igloo must work again after losing the cluster. Admin → Backups compares it with the slowest restore of the last drill.
+
+| | |
+|---|---|
+| Type | int, min 1, max 8760, in hours |
+| Default | `8` |
+| Subcategory | Disaster recovery |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `ha.auto_recover`
 
 Recover igloos automatically. Igloos on shared storage become Proxmox HA resources, so when a node fails Proxmox fences it and restarts its igloos on other nodes. Needs Proxmox HA set up and the API token's Sys.Console privilege. Igloos on a node's own storage still need an admin's Recover.

@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -9,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -118,6 +121,7 @@ var Signals = []Signal{
 	{"out_of_hours", "Hours worked at night by someone who never does", "count", []string{fieldHours}, aboutUser, week, toSecurity, outOfHours},
 	{"quota_pressure", "Use of a team's pooled quota", "percent", nil, aboutGroup, week, toOwners, quotaPressure},
 	{"backup_gap", "Time an igloo went without a backup", "hours", nil, aboutIgloo, 0, toAdmins, backupGaps},
+	{"restore_drill", "Backups that failed the last restore drill", "count", nil, []string{ActAlert}, 0, toAdmins, failedDrills},
 	{"job_runtime", "Time a job has been running", "hours", nil, aboutIgloo, 0, toSecurity, longJobs},
 }
 
@@ -447,6 +451,25 @@ func backupGaps(ctx context.Context, r *reading) ([]finding, error) {
 			summary: "Has had no new backup for " + num(math.Floor(x.Value)) + " hours, though it should be backed up."}
 	}
 	return out, err
+}
+
+// failedDrills finds the last restore drill while it is a failed one (spec
+// §15.3): one alert each, however long it stays the last.
+func failedDrills(ctx context.Context, r *reading) ([]finding, error) {
+	d, err := r.q.FailedDrill(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	// One that had nothing to restore counts as one backup that failed.
+	failed := max(1, float64(d.Failed))
+	if err != nil || failed <= r.rule.Threshold {
+		return nil, err
+	}
+	summary := "The last restore drill failed. " + d.Detail
+	if d.Tried > 0 {
+		summary = fmt.Sprintf("%d of %d backups did not come back in the last restore drill.", d.Failed, d.Tried)
+	}
+	return []finding{{key: "drill:" + d.ID.String(), value: failed, last: d.FinishedAt.Time, summary: summary}}, nil
 }
 
 func longJobs(ctx context.Context, r *reading) ([]finding, error) {

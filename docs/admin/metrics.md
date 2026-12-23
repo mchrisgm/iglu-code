@@ -98,6 +98,7 @@ per person are in Iglu itself.
 | `iglu_sites{exposure,state}` | gauge | Hosted sites that have not ended, by who may open them (`private`, `iglu_users`, `firm`) and state (`live`, `down`, `asleep` and so on). |
 | `iglu_node_state{node,state}` | gauge | Each compute node's state: 1 for the one it is in (`active`, `draining`, `maintenance` or `offline`), 0 for the others. |
 | `iglu_backup_age_seconds_max` | gauge | The longest any igloo whose policy asks for backups has gone without a new one, counted from when it was made until its first. Read from the backup storage every 10 minutes; no series before that, when no igloo should have backups, or on a server that does not lead. |
+| `iglu_restore_drill_success` | gauge | 1 when the last [restore drill](backups.md#restore-drills) passed, 0 when it failed. No series before the first. |
 | `iglu_live_consoles` | gauge | Live operations consoles open on this Iglu server. Owners watching their own igloos are not counted. |
 | `iglu_queue_wait_seconds` | histogram | How long igloos waited in the provisioning queue before a worker took them. |
 | `iglu_provision_duration_seconds{step}` | histogram | How long each provisioning step took: `address`, `clone`, `configure`, `resize`, `firewall`, `start`, then `agent`, `settings` and `snapshot` once the igloo has checked in. |

@@ -1,7 +1,9 @@
 -- name: UsedVMIDs :many
--- Container ids igloos already hold within a range, those of archives included.
+-- Container ids igloos already hold within a range, those of archives and of
+-- restore drills included.
 SELECT vmid::int AS vmid FROM igloos WHERE vmid BETWEEN @first::int AND @last::int
-UNION SELECT archive_vmid FROM igloos WHERE archive_vmid BETWEEN @first::int AND @last::int ORDER BY vmid;
+UNION SELECT archive_vmid FROM igloos WHERE archive_vmid BETWEEN @first::int AND @last::int
+UNION SELECT d.vmid FROM restore_drill_samples d WHERE d.vmid BETWEEN @first::int AND @last::int ORDER BY vmid;
 
 -- name: SetIglooVMID :execrows
 -- Gives an igloo its container id, once.
@@ -169,7 +171,12 @@ WHERE id = @id AND agent_control_sealed = @was;
 SELECT i.id, i.ip, i.mac, COALESCE(t.build_id, '') AS build_id
 FROM igloos i
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
-WHERE i.status = 'starting' AND i.agent_token_hash IS NULL AND i.ip IS NOT NULL AND i.mac IS NOT NULL;
+WHERE i.status = 'starting' AND i.agent_token_hash IS NULL AND i.ip IS NOT NULL AND i.mac IS NOT NULL
+UNION ALL -- and those a restore drill started
+SELECT d.id, d.ip, d.mac, COALESCE(t.build_id, '')
+FROM restore_drill_samples d LEFT JOIN igloos i ON i.id = d.igloo_id
+LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE d.result = '' AND d.booted_at IS NOT NULL AND d.control_sealed IS NULL AND d.ip IS NOT NULL AND d.mac IS NOT NULL;
 
 -- name: RegisterTemplate :exec
 -- Registers a built template version with its enrolment key (spec §12.7).

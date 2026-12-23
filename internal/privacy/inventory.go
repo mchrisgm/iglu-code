@@ -106,6 +106,8 @@ var Tables = map[string]Table{
 	"privacy_erasures":         {"user ids, certificate", "Erasure requests and certificates", "Privacy officers", "Kept as the record of erasure"},
 	"repo_template_archives":   {actorOnly + " (uploader)", "Uploaded repository starters", "Admins", withObject},
 	"rate_limits":              {"IP addresses and user ids", "Limits on sign-ins, downloads, decisions and AI tool calls, counted by all servers together", "Iglu's servers", "Two minutes. Never in the WAL, a backup or a replica"},
+	"restore_drills":           {actorOnly + " (who asked for one)", "Restore drills, which show that backups work", "Admins, Iglu", "400 days"},
+	"restore_drill_samples":    {"igloo ids and names", "What each restore drill restored and what was wrong with it", "Iglu", "400 days"},
 	"role_activations":         {"user id, reason", "Eligible role activations", "The person", withAccount},
 	"role_assignments":         {"user ids", "Roles", "Admins", withAccount},
 	"runtime_rollout_igloos":   {"linked to an igloo, so its owner", "Runtime rollout results", "Iglu", withIgloo},
