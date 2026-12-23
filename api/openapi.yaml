@@ -15154,6 +15154,27 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/upgrade/check:
+    get:
+      operationId: getUpgradeCheck
+      summary: Show what runs, what the next release changes, and the last upgrades.
+      description: |
+        Needs `upgrades.manage`. Iglu cannot look for releases itself. The
+        next one appears once `iglu-admin upgrade check` of that release ran
+        on a server (spec §15.4), with its release notes, its database
+        migrations, what is too old for it and what has to be done by hand.
+      tags: [admin]
+      responses:
+        "200":
+          description: What runs and what the next release changes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpgradeStatus"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/feature-flags:
     get:
       operationId: listFeatureFlags
@@ -21189,6 +21210,155 @@ components:
           type: string
           description: Who set it last. Empty while it is as the release has it.
         updated_at:
+          type: string
+          format: date-time
+    UpgradeStatus:
+      type: object
+      required: [version, servers, templates, nodes, upgrades]
+      properties:
+        version:
+          type: string
+          description: The release of the server that answers.
+        servers:
+          type: array
+          items:
+            $ref: "#/components/schemas/UpgradeServer"
+        templates:
+          type: array
+          description: The template versions igloos can be made from.
+          items:
+            $ref: "#/components/schemas/UpgradeTemplate"
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/UpgradeNode"
+        next:
+          $ref: "#/components/schemas/UpgradeReport"
+        upgrades:
+          type: array
+          description: The last 20 upgrades of servers, newest first.
+          items:
+            $ref: "#/components/schemas/ServerUpgrade"
+    UpgradeReport:
+      type: object
+      description: What a newer release changes, as its `iglu-admin upgrade check` found.
+      required: [version, checked_at, notes, steps, migrations, agents, templates, problems]
+      properties:
+        version:
+          type: string
+        checked_at:
+          type: string
+          format: date-time
+        notes:
+          type: array
+          description: The release notes since the release that ran.
+          items:
+            $ref: "#/components/schemas/UpgradeNote"
+        steps:
+          type: array
+          description: What has to be done by hand.
+          items:
+            $ref: "#/components/schemas/UpgradeStep"
+        migrations:
+          type: array
+          description: The database migrations it applies.
+          items:
+            $ref: "#/components/schemas/UpgradeMigration"
+        agents:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentInUse"
+        templates:
+          type: array
+          items:
+            $ref: "#/components/schemas/UpgradeTemplate"
+        problems:
+          type: array
+          description: What keeps it from being installed.
+          items:
+            type: string
+    UpgradeNote:
+      type: object
+      required: [version, title, body]
+      properties:
+        version:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+          description: Markdown.
+    UpgradeStep:
+      type: object
+      required: [version, step]
+      properties:
+        version:
+          type: string
+        step:
+          type: string
+    UpgradeMigration:
+      type: object
+      required: [name, needs]
+      properties:
+        name:
+          type: string
+        needs:
+          type: string
+          description: |
+            For a migration that takes something away, the oldest release
+            that still works afterwards; otherwise empty.
+    UpgradeServer:
+      type: object
+      required: [host, version]
+      properties:
+        host:
+          type: string
+        version:
+          type: string
+    UpgradeTemplate:
+      type: object
+      required: [id, version, agent]
+      properties:
+        id:
+          type: string
+        version:
+          type: string
+        agent:
+          type: string
+          description: The agent it was built with; empty when the build did not say.
+        supported:
+          type: boolean
+          description: Whether Iglu works with that agent. Left out when no igloo runs it, so nothing is known.
+    UpgradeNode:
+      type: object
+      required: [node, hostd]
+      properties:
+        node:
+          type: string
+        hostd:
+          type: string
+          description: The iglu-hostd it runs.
+    ServerUpgrade:
+      type: object
+      required: [host, from, version, state, detail, started_at]
+      properties:
+        host:
+          type: string
+        from:
+          type: string
+          description: The release before; empty when it is not known.
+        version:
+          type: string
+        state:
+          type: string
+          enum: [running, done, failed, rolled_back]
+        detail:
+          type: string
+          description: Why it failed or went back.
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
           type: string
           format: date-time
     AgentRollouts:

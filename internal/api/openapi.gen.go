@@ -4095,6 +4095,30 @@ func (e SecretClassification) Valid() bool {
 	}
 }
 
+// Defines values for ServerUpgradeState.
+const (
+	ServerUpgradeStateDone       ServerUpgradeState = "done"
+	ServerUpgradeStateFailed     ServerUpgradeState = "failed"
+	ServerUpgradeStateRolledBack ServerUpgradeState = "rolled_back"
+	ServerUpgradeStateRunning    ServerUpgradeState = "running"
+)
+
+// Valid indicates whether the value is a known member of the ServerUpgradeState enum.
+func (e ServerUpgradeState) Valid() bool {
+	switch e {
+	case ServerUpgradeStateDone:
+		return true
+	case ServerUpgradeStateFailed:
+		return true
+	case ServerUpgradeStateRolledBack:
+		return true
+	case ServerUpgradeStateRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SessionProvider.
 const (
 	SessionProviderBreakglass SessionProvider = "breakglass"
@@ -13748,6 +13772,23 @@ type SecretChoice struct {
 // SecretClassification defines model for SecretClassification.
 type SecretClassification string
 
+// ServerUpgrade defines model for ServerUpgrade.
+type ServerUpgrade struct {
+	// Detail Why it failed or went back.
+	Detail  string     `json:"detail"`
+	EndedAt *time.Time `json:"ended_at,omitempty"`
+
+	// From The release before; empty when it is not known.
+	From      string             `json:"from"`
+	Host      string             `json:"host"`
+	StartedAt time.Time          `json:"started_at"`
+	State     ServerUpgradeState `json:"state"`
+	Version   string             `json:"version"`
+}
+
+// ServerUpgradeState defines model for ServerUpgrade.State.
+type ServerUpgradeState string
+
 // SessionInfo defines model for SessionInfo.
 type SessionInfo struct {
 	AuthProvider ProviderID `json:"auth_provider"`
@@ -14914,6 +14955,90 @@ type UnsavedWork struct {
 	// Checked False when the agent could not be asked.
 	Checked bool          `json:"checked"`
 	Repos   []UnsavedRepo `json:"repos"`
+}
+
+// UpgradeMigration defines model for UpgradeMigration.
+type UpgradeMigration struct {
+	Name string `json:"name"`
+
+	// Needs For a migration that takes something away, the oldest release
+	// that still works afterwards; otherwise empty.
+	Needs string `json:"needs"`
+}
+
+// UpgradeNode defines model for UpgradeNode.
+type UpgradeNode struct {
+	// Hostd The iglu-hostd it runs.
+	Hostd string `json:"hostd"`
+	Node  string `json:"node"`
+}
+
+// UpgradeNote defines model for UpgradeNote.
+type UpgradeNote struct {
+	// Body Markdown.
+	Body    string `json:"body"`
+	Title   string `json:"title"`
+	Version string `json:"version"`
+}
+
+// UpgradeReport What a newer release changes, as its `iglu-admin upgrade check` found.
+type UpgradeReport struct {
+	Agents    []AgentInUse `json:"agents"`
+	CheckedAt time.Time    `json:"checked_at"`
+
+	// Migrations The database migrations it applies.
+	Migrations []UpgradeMigration `json:"migrations"`
+
+	// Notes The release notes since the release that ran.
+	Notes []UpgradeNote `json:"notes"`
+
+	// Problems What keeps it from being installed.
+	Problems []string `json:"problems"`
+
+	// Steps What has to be done by hand.
+	Steps     []UpgradeStep     `json:"steps"`
+	Templates []UpgradeTemplate `json:"templates"`
+	Version   string            `json:"version"`
+}
+
+// UpgradeServer defines model for UpgradeServer.
+type UpgradeServer struct {
+	Host    string `json:"host"`
+	Version string `json:"version"`
+}
+
+// UpgradeStatus defines model for UpgradeStatus.
+type UpgradeStatus struct {
+	// Next What a newer release changes, as its `iglu-admin upgrade check` found.
+	Next    *UpgradeReport  `json:"next,omitempty"`
+	Nodes   []UpgradeNode   `json:"nodes"`
+	Servers []UpgradeServer `json:"servers"`
+
+	// Templates The template versions igloos can be made from.
+	Templates []UpgradeTemplate `json:"templates"`
+
+	// Upgrades The last 20 upgrades of servers, newest first.
+	Upgrades []ServerUpgrade `json:"upgrades"`
+
+	// Version The release of the server that answers.
+	Version string `json:"version"`
+}
+
+// UpgradeStep defines model for UpgradeStep.
+type UpgradeStep struct {
+	Step    string `json:"step"`
+	Version string `json:"version"`
+}
+
+// UpgradeTemplate defines model for UpgradeTemplate.
+type UpgradeTemplate struct {
+	// Agent The agent it was built with; empty when the build did not say.
+	Agent string `json:"agent"`
+	Id    string `json:"id"`
+
+	// Supported Whether Iglu works with that agent. Left out when no igloo runs it, so nothing is known.
+	Supported *bool  `json:"supported,omitempty"`
+	Version   string `json:"version"`
 }
 
 // UsageAmounts What was used. A GB is 2^30 bytes.
@@ -20560,6 +20685,9 @@ type ServerInterface interface {
 	// ChangeTutorial Publish a new version of a custom tutorial.
 	// (PUT /api/admin/tutorials/{tutorial})
 	ChangeTutorial(w http.ResponseWriter, r *http.Request, tutorial string, params ChangeTutorialParams)
+	// GetUpgradeCheck Show what runs, what the next release changes, and the last upgrades.
+	// (GET /api/admin/upgrade/check)
+	GetUpgradeCheck(w http.ResponseWriter, r *http.Request)
 	// ListUsageRates What usage costs, by date.
 	// (GET /api/admin/usage-rates)
 	ListUsageRates(w http.ResponseWriter, r *http.Request)
@@ -33137,6 +33265,20 @@ func (siw *ServerInterfaceWrapper) ChangeTutorial(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetUpgradeCheck operation middleware
+func (siw *ServerInterfaceWrapper) GetUpgradeCheck(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUpgradeCheck(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUsageRates operation middleware
 func (siw *ServerInterfaceWrapper) ListUsageRates(w http.ResponseWriter, r *http.Request) {
 
@@ -40774,6 +40916,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes", wrapper.AddRuntimeMetadata)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/import", wrapper.ImportRuntime)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes/report", wrapper.GetRuntimeReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/upgrade/check", wrapper.GetUpgradeCheck)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/feature-flags", wrapper.ListFeatureFlags)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/feature-flags/{field}", wrapper.SetFeatureFlag)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/agent-rollouts", wrapper.ListAgentRollouts)
@@ -65460,6 +65603,55 @@ func (response ChangeTutorial422JSONResponse) VisitChangeTutorialResponse(w http
 	return err
 }
 
+type GetUpgradeCheckRequestObject struct {
+}
+
+type GetUpgradeCheckResponseObject interface {
+	VisitGetUpgradeCheckResponse(w http.ResponseWriter) error
+}
+
+type GetUpgradeCheck200JSONResponse UpgradeStatus
+
+func (response GetUpgradeCheck200JSONResponse) VisitGetUpgradeCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUpgradeCheck401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetUpgradeCheck401JSONResponse) VisitGetUpgradeCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUpgradeCheck403JSONResponse Error
+
+func (response GetUpgradeCheck403JSONResponse) VisitGetUpgradeCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListUsageRatesRequestObject struct {
 }
 
@@ -82471,6 +82663,9 @@ type StrictServerInterface interface {
 	// ChangeTutorial Publish a new version of a custom tutorial.
 	// (PUT /api/admin/tutorials/{tutorial})
 	ChangeTutorial(ctx context.Context, request ChangeTutorialRequestObject) (ChangeTutorialResponseObject, error)
+	// GetUpgradeCheck Show what runs, what the next release changes, and the last upgrades.
+	// (GET /api/admin/upgrade/check)
+	GetUpgradeCheck(ctx context.Context, request GetUpgradeCheckRequestObject) (GetUpgradeCheckResponseObject, error)
 	// ListUsageRates What usage costs, by date.
 	// (GET /api/admin/usage-rates)
 	ListUsageRates(ctx context.Context, request ListUsageRatesRequestObject) (ListUsageRatesResponseObject, error)
@@ -91993,6 +92188,30 @@ func (sh *strictHandler) ChangeTutorial(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeTutorialResponseObject); ok {
 		if err := validResponse.VisitChangeTutorialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetUpgradeCheck operation middleware
+func (sh *strictHandler) GetUpgradeCheck(w http.ResponseWriter, r *http.Request) {
+	var request GetUpgradeCheckRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetUpgradeCheck(ctx, request.(GetUpgradeCheckRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetUpgradeCheck")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetUpgradeCheckResponseObject); ok {
+		if err := validResponse.VisitGetUpgradeCheckResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

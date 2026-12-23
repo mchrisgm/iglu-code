@@ -32,7 +32,9 @@ export interface paths {
          * Readiness. Every dependency Iglu needs is working.
          * @description A load balancer in front of several Iglu servers asks for
          *     `?check=database`: a dependency that is down for all of them, such as
-         *     Proxmox, would otherwise take every server out of service.
+         *     Proxmox, would otherwise take every server out of service. A server
+         *     that is about to stop while others run answers 503 to every request,
+         *     with the one check `leaving`.
          */
         get: operations["getReadyz"];
         put?: never;
@@ -8919,6 +8921,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/upgrade/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show what runs, what the next release changes, and the last upgrades.
+         * @description Needs `upgrades.manage`. Iglu cannot look for releases itself. The
+         *     next one appears once `iglu-admin upgrade check` of that release ran
+         *     on a server (spec §15.4), with its release notes, its database
+         *     migrations, what is too old for it and what has to be done by hand.
+         */
+        get: operations["getUpgradeCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/feature-flags": {
         parameters: {
             query?: never;
@@ -12466,6 +12491,82 @@ export interface components {
             updated_by: string;
             /** Format: date-time */
             updated_at?: string;
+        };
+        UpgradeStatus: {
+            /** @description The release of the server that answers. */
+            version: string;
+            servers: components["schemas"]["UpgradeServer"][];
+            /** @description The template versions igloos can be made from. */
+            templates: components["schemas"]["UpgradeTemplate"][];
+            nodes: components["schemas"]["UpgradeNode"][];
+            next?: components["schemas"]["UpgradeReport"];
+            /** @description The last 20 upgrades of servers, newest first. */
+            upgrades: components["schemas"]["ServerUpgrade"][];
+        };
+        /** @description What a newer release changes, as its `iglu-admin upgrade check` found. */
+        UpgradeReport: {
+            version: string;
+            /** Format: date-time */
+            checked_at: string;
+            /** @description The release notes since the release that ran. */
+            notes: components["schemas"]["UpgradeNote"][];
+            /** @description What has to be done by hand. */
+            steps: components["schemas"]["UpgradeStep"][];
+            /** @description The database migrations it applies. */
+            migrations: components["schemas"]["UpgradeMigration"][];
+            agents: components["schemas"]["AgentInUse"][];
+            templates: components["schemas"]["UpgradeTemplate"][];
+            /** @description What keeps it from being installed. */
+            problems: string[];
+        };
+        UpgradeNote: {
+            version: string;
+            title: string;
+            /** @description Markdown. */
+            body: string;
+        };
+        UpgradeStep: {
+            version: string;
+            step: string;
+        };
+        UpgradeMigration: {
+            name: string;
+            /**
+             * @description For a migration that takes something away, the oldest release
+             *     that still works afterwards; otherwise empty.
+             */
+            needs: string;
+        };
+        UpgradeServer: {
+            host: string;
+            version: string;
+        };
+        UpgradeTemplate: {
+            id: string;
+            version: string;
+            /** @description The agent it was built with; empty when the build did not say. */
+            agent: string;
+            /** @description Whether Iglu works with that agent. Left out when no igloo runs it, so nothing is known. */
+            supported?: boolean;
+        };
+        UpgradeNode: {
+            node: string;
+            /** @description The iglu-hostd it runs. */
+            hostd: string;
+        };
+        ServerUpgrade: {
+            host: string;
+            /** @description The release before; empty when it is not known. */
+            from: string;
+            version: string;
+            /** @enum {string} */
+            state: "running" | "done" | "failed" | "rolled_back";
+            /** @description Why it failed or went back. */
+            detail: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            ended_at?: string;
         };
         AgentRollouts: {
             /** @description The agent this Iglu came with; empty when it came with no signed one. */
@@ -32058,6 +32159,28 @@ export interface operations {
                         by_group: components["schemas"]["RuntimeGroupUse"][];
                         at_risk: components["schemas"]["RuntimeIglooAtRisk"][];
                     };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getUpgradeCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What runs and what the next release changes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeStatus"];
                 };
             };
             401: components["responses"]["Error"];
