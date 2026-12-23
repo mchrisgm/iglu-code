@@ -215,7 +215,7 @@ func (q *Queries) ClusterCommitment(ctx context.Context) (ClusterCommitmentRow, 
 
 const clusterNodes = `-- name: ClusterNodes :many
 SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.gpus, n.storage_ids, n.last_seen,
-       n.state_reason, n.state_at, n.drain_at, n.drain_note, n.recover_at,
+       n.state_reason, n.state_at, n.drain_at, n.drain_note, n.recover_at, n.hostd_version, n.hostd_error,
        (count(i.id) FILTER (WHERE i.status IN ('running', 'stopped', 'saved', 'moving', 'starting', 'configuring', 'stopping', 'saving', 'restoring', 'quarantined')))::int AS to_move,
        (CASE WHEN n.last_seen IS NULL OR n.last_seen < $1 THEN 'offline' ELSE n.state END)::text AS state,
        count(i.id)::int AS igloos,
@@ -241,6 +241,8 @@ type ClusterNodesRow struct {
 	DrainAt           pgtype.Timestamptz
 	DrainNote         string
 	RecoverAt         pgtype.Timestamptz
+	HostdVersion      string
+	HostdError        string
 	ToMove            int32
 	State             string
 	Igloos            int32
@@ -275,6 +277,8 @@ func (q *Queries) ClusterNodes(ctx context.Context, offlineBefore pgtype.Timesta
 			&i.DrainAt,
 			&i.DrainNote,
 			&i.RecoverAt,
+			&i.HostdVersion,
+			&i.HostdError,
 			&i.ToMove,
 			&i.State,
 			&i.Igloos,

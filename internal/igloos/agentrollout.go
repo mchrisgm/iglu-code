@@ -48,6 +48,15 @@ func (u Updates) agent() release.File {
 	return f
 }
 
+// HostdAfter is the version of the iglu-hostd that came with this Iglu when it is
+// newer than version, else "".
+func (u Updates) HostdAfter(version string) string {
+	if _, f := u.Programs.Find(release.Hostd); f.Version != "" && release.Newer(f.Version, version) {
+		return f.Version
+	}
+	return ""
+}
+
 func (u Updates) held() string {
 	if u.Hold == nil {
 		return ""
@@ -394,7 +403,7 @@ func (s *Service) tendHostd(ctx context.Context) error {
 		if n.State == "maintenance" {
 			// One try in each maintenance: what stopped it is for a person.
 			now.Error = n.HostdError
-			if path != "" && now.Version != "" && now.Error == "" && s.Updates.held() == "" && release.Newer(f.Version, now.Version) {
+			if now.Version != "" && now.Error == "" && s.Updates.held() == "" && s.Updates.HostdAfter(now.Version) != "" {
 				now.Error, err = s.updateHostd(ctx, n.Node, host, path, f, now.Version)
 				errs = append(errs, err)
 			}

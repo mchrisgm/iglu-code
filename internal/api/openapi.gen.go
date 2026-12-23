@@ -312,6 +312,27 @@ func (e AdminWarningCode) Valid() bool {
 	}
 }
 
+// Defines values for AgentRolloutStage.
+const (
+	AgentRolloutStageN100 AgentRolloutStage = 100
+	AgentRolloutStageN25  AgentRolloutStage = 25
+	AgentRolloutStageN5   AgentRolloutStage = 5
+)
+
+// Valid indicates whether the value is a known member of the AgentRolloutStage enum.
+func (e AgentRolloutStage) Valid() bool {
+	switch e {
+	case AgentRolloutStageN100:
+		return true
+	case AgentRolloutStageN25:
+		return true
+	case AgentRolloutStageN5:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AlertActionAction.
 const (
 	AlertActionActionFreezeUser  AlertActionAction = "freeze_user"
@@ -3899,19 +3920,19 @@ func (e RoleAssignmentStatus) Valid() bool {
 
 // Defines values for RuntimeRolloutStage.
 const (
-	N100 RuntimeRolloutStage = 100
-	N25  RuntimeRolloutStage = 25
-	N5   RuntimeRolloutStage = 5
+	RuntimeRolloutStageN100 RuntimeRolloutStage = 100
+	RuntimeRolloutStageN25  RuntimeRolloutStage = 25
+	RuntimeRolloutStageN5   RuntimeRolloutStage = 5
 )
 
 // Valid indicates whether the value is a known member of the RuntimeRolloutStage enum.
 func (e RuntimeRolloutStage) Valid() bool {
 	switch e {
-	case N100:
+	case RuntimeRolloutStageN100:
 		return true
-	case N25:
+	case RuntimeRolloutStageN25:
 		return true
-	case N5:
+	case RuntimeRolloutStageN5:
 		return true
 	default:
 		return false
@@ -7494,6 +7515,82 @@ type AdoPushLink struct {
 	ManageWanted bool `json:"manage_wanted"`
 }
 
+// AgentInUse defines model for AgentInUse.
+type AgentInUse struct {
+	// Igloos How many igloos run it.
+	Igloos int `json:"igloos"`
+
+	// Protocol What such an agent can do (docs/compatibility.md).
+	Protocol int `json:"protocol"`
+
+	// Supported Whether this Iglu still works with it.
+	Supported bool   `json:"supported"`
+	Version   string `json:"version"`
+}
+
+// AgentRollout The staged rollout of an agent (spec §15.4).
+type AgentRollout struct {
+	// CompletedAt When the rollout of a newer agent took over.
+	CompletedAt *time.Time `json:"completed_at,omitempty"`
+
+	// Failed Igloos without a working new agent.
+	Failed int `json:"failed"`
+
+	// NextStageAt When it moves to the next stage at the earliest, if it is running and not at 100%.
+	NextStageAt *time.Time `json:"next_stage_at,omitempty"`
+
+	// PausedByIglu Set when too many igloos failed, not when a person paused it.
+	PausedByIglu bool `json:"paused_by_iglu"`
+
+	// PausedReason Why it is paused; empty while it runs.
+	PausedReason string `json:"paused_reason"`
+
+	// Stage The share of the running igloos it reaches now, in percent.
+	Stage AgentRolloutStage `json:"stage"`
+
+	// StageAt When the current stage started, or was resumed.
+	StageAt   time.Time `json:"stage_at"`
+	StartedAt time.Time `json:"started_at"`
+
+	// StartedBy Who started it; empty once that person is erased.
+	StartedBy string `json:"started_by"`
+
+	// Updated Igloos whose new agent works.
+	Updated int    `json:"updated"`
+	Version string `json:"version"`
+
+	// Waiting Igloos whose new agent has not answered yet.
+	Waiting int `json:"waiting"`
+}
+
+// AgentRolloutStage The share of the running igloos it reaches now, in percent.
+type AgentRolloutStage int
+
+// AgentRolloutFailure defines model for AgentRolloutFailure.
+type AgentRolloutFailure struct {
+	At      time.Time          `json:"at"`
+	Error   string             `json:"error"`
+	IglooId openapi_types.UUID `json:"igloo_id"`
+	Name    string             `json:"name"`
+	Owner   string             `json:"owner"`
+}
+
+// AgentRollouts defines model for AgentRollouts.
+type AgentRollouts struct {
+	// Agents The agents that igloos run.
+	Agents []AgentInUse `json:"agents"`
+
+	// Failures The igloos where the newest rollout failed, newest first, at most 50.
+	Failures []AgentRolloutFailure `json:"failures"`
+
+	// Hold Why no igloo is updated now, such as Iglu servers of different versions; empty when they are.
+	Hold     string         `json:"hold"`
+	Rollouts []AgentRollout `json:"rollouts"`
+
+	// Version The agent this Iglu came with; empty when it came with no signed one.
+	Version string `json:"version"`
+}
+
 // AgentVersion defines model for AgentVersion.
 type AgentVersion struct {
 	// Igloos How many igloos run it.
@@ -8589,6 +8686,15 @@ type ClusterNode struct {
 	// DrainNote While draining or recovering, why the next igloo could not move.
 	DrainNote string `json:"drain_note"`
 	Gpus      int    `json:"gpus"`
+
+	// HostdError Why the last update of iglu-hostd failed.
+	HostdError string `json:"hostd_error"`
+
+	// HostdUpdate The newer iglu-hostd this Iglu came with, which the node gets while it is in maintenance; empty when it has it.
+	HostdUpdate string `json:"hostd_update"`
+
+	// HostdVersion The iglu-hostd that runs on it; empty without one, or with one from before it said so.
+	HostdVersion string `json:"hostd_version"`
 
 	// Igloos Igloos whose container is on this node.
 	Igloos int      `json:"igloos"`
@@ -15072,6 +15178,9 @@ type PendingID = openapi_types.UUID
 // Provider defines model for Provider.
 type Provider = ProviderID
 
+// ReleaseVersion defines model for ReleaseVersion.
+type ReleaseVersion = string
+
 // ReviewItemId defines model for ReviewItemId.
 type ReviewItemId = openapi_types.UUID
 
@@ -15183,6 +15292,11 @@ type ExportAccessReviewParams struct {
 
 // ExportAccessReviewParamsFormat defines parameters for ExportAccessReview.
 type ExportAccessReviewParamsFormat string
+
+// PauseAgentRolloutJSONBody defines body for PauseAgentRollout for application/json ContentType.
+type PauseAgentRolloutJSONBody struct {
+	Reason *string `json:"reason,omitempty"`
+}
 
 // CreateAIProviderJSONBody defines body for CreateAIProvider for application/json ContentType.
 type CreateAIProviderJSONBody struct {
@@ -18984,6 +19098,9 @@ type DecideAccessRequestJSONRequestBody DecideAccessRequestJSONBody
 // CreateAccessReviewJSONRequestBody defines body for CreateAccessReview for application/json ContentType.
 type CreateAccessReviewJSONRequestBody = AccessReviewDraft
 
+// PauseAgentRolloutJSONRequestBody defines body for PauseAgentRollout for application/json ContentType.
+type PauseAgentRolloutJSONRequestBody PauseAgentRolloutJSONBody
+
 // CreateAIProviderJSONRequestBody defines body for CreateAIProvider for application/json ContentType.
 type CreateAIProviderJSONRequestBody CreateAIProviderJSONBody
 
@@ -19517,6 +19634,18 @@ type ServerInterface interface {
 	// RevokeAdminSessions Sign a person out everywhere.
 	// (POST /api/admin/admins/{user}/revoke-sessions)
 	RevokeAdminSessions(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// ListAgentRollouts Show which agents igloos run and how their rollouts go.
+	// (GET /api/admin/agent-rollouts)
+	ListAgentRollouts(w http.ResponseWriter, r *http.Request)
+	// StartAgentRollout Start the rollout of the agent this Iglu came with.
+	// (POST /api/admin/agent-rollouts)
+	StartAgentRollout(w http.ResponseWriter, r *http.Request)
+	// PauseAgentRollout Pause an agent rollout.
+	// (POST /api/admin/agent-rollouts/{version}/pause)
+	PauseAgentRollout(w http.ResponseWriter, r *http.Request, version ReleaseVersion)
+	// ResumeAgentRollout Resume a paused agent rollout.
+	// (POST /api/admin/agent-rollouts/{version}/resume)
+	ResumeAgentRollout(w http.ResponseWriter, r *http.Request, version ReleaseVersion)
 	// ListAIProviders List the AI provider catalogue.
 	// (GET /api/admin/ai-providers)
 	ListAIProviders(w http.ResponseWriter, r *http.Request)
@@ -21357,6 +21486,86 @@ func (siw *ServerInterfaceWrapper) RevokeAdminSessions(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeAdminSessions(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAgentRollouts operation middleware
+func (siw *ServerInterfaceWrapper) ListAgentRollouts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAgentRollouts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartAgentRollout operation middleware
+func (siw *ServerInterfaceWrapper) StartAgentRollout(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartAgentRollout(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PauseAgentRollout operation middleware
+func (siw *ServerInterfaceWrapper) PauseAgentRollout(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "version" -------------
+	var version ReleaseVersion
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PauseAgentRollout(w, r, version)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResumeAgentRollout operation middleware
+func (siw *ServerInterfaceWrapper) ResumeAgentRollout(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "version" -------------
+	var version ReleaseVersion
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResumeAgentRollout(w, r, version)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -40496,6 +40705,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes", wrapper.AddRuntimeMetadata)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/import", wrapper.ImportRuntime)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes/report", wrapper.GetRuntimeReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/agent-rollouts", wrapper.ListAgentRollouts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/agent-rollouts", wrapper.StartAgentRollout)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/agent-rollouts/{version}/pause", wrapper.PauseAgentRollout)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/agent-rollouts/{version}/resume", wrapper.ResumeAgentRollout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes/rollouts", wrapper.ListRuntimeRollouts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/rollouts/{lang}/{version}/pause", wrapper.PauseRuntimeRollout)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/rollouts/{lang}/{version}/resume", wrapper.ResumeRuntimeRollout)
@@ -41313,6 +41526,275 @@ func (response RevokeAdminSessions404JSONResponse) VisitRevokeAdminSessionsRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentRolloutsRequestObject struct {
+}
+
+type ListAgentRolloutsResponseObject interface {
+	VisitListAgentRolloutsResponse(w http.ResponseWriter) error
+}
+
+type ListAgentRollouts200JSONResponse AgentRollouts
+
+func (response ListAgentRollouts200JSONResponse) VisitListAgentRolloutsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentRollouts401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListAgentRollouts401JSONResponse) VisitListAgentRolloutsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentRollouts403JSONResponse Error
+
+func (response ListAgentRollouts403JSONResponse) VisitListAgentRolloutsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAgentRolloutRequestObject struct {
+}
+
+type StartAgentRolloutResponseObject interface {
+	VisitStartAgentRolloutResponse(w http.ResponseWriter) error
+}
+
+type StartAgentRollout200JSONResponse AgentRollout
+
+func (response StartAgentRollout200JSONResponse) VisitStartAgentRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAgentRollout401JSONResponse struct{ ErrorJSONResponse }
+
+func (response StartAgentRollout401JSONResponse) VisitStartAgentRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAgentRollout403JSONResponse Error
+
+func (response StartAgentRollout403JSONResponse) VisitStartAgentRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAgentRollout409JSONResponse Error
+
+func (response StartAgentRollout409JSONResponse) VisitStartAgentRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseAgentRolloutRequestObject struct {
+	Version ReleaseVersion `json:"version"`
+	Body    *PauseAgentRolloutJSONRequestBody
+}
+
+type PauseAgentRolloutResponseObject interface {
+	VisitPauseAgentRolloutResponse(w http.ResponseWriter) error
+}
+
+type PauseAgentRollout200JSONResponse AgentRollout
+
+func (response PauseAgentRollout200JSONResponse) VisitPauseAgentRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseAgentRollout401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PauseAgentRollout401JSONResponse) VisitPauseAgentRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseAgentRollout403JSONResponse Error
+
+func (response PauseAgentRollout403JSONResponse) VisitPauseAgentRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseAgentRollout404JSONResponse Error
+
+func (response PauseAgentRollout404JSONResponse) VisitPauseAgentRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseAgentRollout409JSONResponse Error
+
+func (response PauseAgentRollout409JSONResponse) VisitPauseAgentRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeAgentRolloutRequestObject struct {
+	Version ReleaseVersion `json:"version"`
+}
+
+type ResumeAgentRolloutResponseObject interface {
+	VisitResumeAgentRolloutResponse(w http.ResponseWriter) error
+}
+
+type ResumeAgentRollout200JSONResponse AgentRollout
+
+func (response ResumeAgentRollout200JSONResponse) VisitResumeAgentRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeAgentRollout401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ResumeAgentRollout401JSONResponse) VisitResumeAgentRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeAgentRollout403JSONResponse Error
+
+func (response ResumeAgentRollout403JSONResponse) VisitResumeAgentRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeAgentRollout404JSONResponse Error
+
+func (response ResumeAgentRollout404JSONResponse) VisitResumeAgentRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeAgentRollout409JSONResponse Error
+
+func (response ResumeAgentRollout409JSONResponse) VisitResumeAgentRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -80887,6 +81369,18 @@ type StrictServerInterface interface {
 	// RevokeAdminSessions Sign a person out everywhere.
 	// (POST /api/admin/admins/{user}/revoke-sessions)
 	RevokeAdminSessions(ctx context.Context, request RevokeAdminSessionsRequestObject) (RevokeAdminSessionsResponseObject, error)
+	// ListAgentRollouts Show which agents igloos run and how their rollouts go.
+	// (GET /api/admin/agent-rollouts)
+	ListAgentRollouts(ctx context.Context, request ListAgentRolloutsRequestObject) (ListAgentRolloutsResponseObject, error)
+	// StartAgentRollout Start the rollout of the agent this Iglu came with.
+	// (POST /api/admin/agent-rollouts)
+	StartAgentRollout(ctx context.Context, request StartAgentRolloutRequestObject) (StartAgentRolloutResponseObject, error)
+	// PauseAgentRollout Pause an agent rollout.
+	// (POST /api/admin/agent-rollouts/{version}/pause)
+	PauseAgentRollout(ctx context.Context, request PauseAgentRolloutRequestObject) (PauseAgentRolloutResponseObject, error)
+	// ResumeAgentRollout Resume a paused agent rollout.
+	// (POST /api/admin/agent-rollouts/{version}/resume)
+	ResumeAgentRollout(ctx context.Context, request ResumeAgentRolloutRequestObject) (ResumeAgentRolloutResponseObject, error)
 	// ListAIProviders List the AI provider catalogue.
 	// (GET /api/admin/ai-providers)
 	ListAIProviders(ctx context.Context, request ListAIProvidersRequestObject) (ListAIProvidersResponseObject, error)
@@ -82786,6 +83280,113 @@ func (sh *strictHandler) RevokeAdminSessions(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeAdminSessionsResponseObject); ok {
 		if err := validResponse.VisitRevokeAdminSessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAgentRollouts operation middleware
+func (sh *strictHandler) ListAgentRollouts(w http.ResponseWriter, r *http.Request) {
+	var request ListAgentRolloutsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAgentRollouts(ctx, request.(ListAgentRolloutsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAgentRollouts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAgentRolloutsResponseObject); ok {
+		if err := validResponse.VisitListAgentRolloutsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartAgentRollout operation middleware
+func (sh *strictHandler) StartAgentRollout(w http.ResponseWriter, r *http.Request) {
+	var request StartAgentRolloutRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartAgentRollout(ctx, request.(StartAgentRolloutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartAgentRollout")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartAgentRolloutResponseObject); ok {
+		if err := validResponse.VisitStartAgentRolloutResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PauseAgentRollout operation middleware
+func (sh *strictHandler) PauseAgentRollout(w http.ResponseWriter, r *http.Request, version ReleaseVersion) {
+	var request PauseAgentRolloutRequestObject
+
+	request.Version = version
+
+	var body PauseAgentRolloutJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PauseAgentRollout(ctx, request.(PauseAgentRolloutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PauseAgentRollout")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PauseAgentRolloutResponseObject); ok {
+		if err := validResponse.VisitPauseAgentRolloutResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResumeAgentRollout operation middleware
+func (sh *strictHandler) ResumeAgentRollout(w http.ResponseWriter, r *http.Request, version ReleaseVersion) {
+	var request ResumeAgentRolloutRequestObject
+
+	request.Version = version
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ResumeAgentRollout(ctx, request.(ResumeAgentRolloutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResumeAgentRollout")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResumeAgentRolloutResponseObject); ok {
+		if err := validResponse.VisitResumeAgentRolloutResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

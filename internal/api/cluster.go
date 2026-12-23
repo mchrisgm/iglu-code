@@ -37,7 +37,7 @@ func (s *Server) ListClusterNodes(ctx context.Context, _ ListClusterNodesRequest
 		return nil, err
 	}
 	for _, r := range rows {
-		out.Nodes = append(out.Nodes, clusterNode(r))
+		out.Nodes = append(out.Nodes, s.clusterNodeOf(r))
 	}
 	return out, nil
 }
@@ -155,7 +155,7 @@ func (s *Server) clusterNode(ctx context.Context, name string) (*ClusterNode, er
 	}
 	for _, r := range rows {
 		if r.Node == name {
-			n := clusterNode(r)
+			n := s.clusterNodeOf(r)
 			return &n, nil
 		}
 	}
@@ -164,11 +164,14 @@ func (s *Server) clusterNode(ctx context.Context, name string) (*ClusterNode, er
 
 var noNode = refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "Iglu has not seen that node in the cluster."}}
 
-func clusterNode(r store.ClusterNodesRow) ClusterNode {
+func (s *Server) clusterNodeOf(r store.ClusterNodesRow) ClusterNode {
 	n := ClusterNode{Name: r.Node, State: ClusterNodeState(r.State), StateReason: r.StateReason, Labels: r.Labels, Cores: int(r.Cores),
 		MemoryMb: r.MemoryMb, StorageGb: r.StorageGb, StorageUsedGb: r.StorageUsedGb, Gpus: int(r.Gpus), StorageIds: r.StorageIds,
 		Igloos: int(r.Igloos), Running: int(r.Running), CoresCommitted: int(r.CoresCommitted), MemoryCommittedMb: r.MemoryCommittedMb,
-		ToMove: int(r.ToMove), DrainNote: r.DrainNote, Recovering: new(r.RecoverAt.Valid)}
+		ToMove: int(r.ToMove), DrainNote: r.DrainNote, Recovering: new(r.RecoverAt.Valid), HostdVersion: r.HostdVersion, HostdError: r.HostdError}
+	if s.igloos != nil && r.HostdVersion != "" {
+		n.HostdUpdate = s.igloos.Updates.HostdAfter(r.HostdVersion)
+	}
 	if r.DrainAt.Valid {
 		n.DrainAt = &r.DrainAt.Time
 	}

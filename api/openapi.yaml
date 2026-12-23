@@ -15152,6 +15152,113 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/agent-rollouts:
+    get:
+      operationId: listAgentRollouts
+      summary: Show which agents igloos run and how their rollouts go.
+      description: |
+        Needs `upgrades.manage`. Iglu comes with a signed agent (spec §15.4).
+        Its rollout reaches 5% of the running igloos, then 25%, then all of
+        them, each stage after `upgrades.rollout_stage_hours`, and pauses
+        once more than 2% of the igloos it reached have no working new
+        agent. Rollouts are newest first.
+      tags: [admin]
+      responses:
+        "200":
+          description: The agents and their rollouts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRollouts"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: startAgentRollout
+      summary: Start the rollout of the agent this Iglu came with.
+      description: |
+        Needs `upgrades.manage`. Ends the rollout before it. Audited as
+        `agent.rollout.start`. 409 `no_agent` when this Iglu came with no
+        signed agent, `already_started` when this or a newer agent has a
+        rollout.
+      tags: [admin]
+      responses:
+        "200":
+          description: The rollout.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRollout"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/agent-rollouts/{version}/pause:
+    post:
+      operationId: pauseAgentRollout
+      summary: Pause an agent rollout.
+      description: |
+        Needs `upgrades.manage`. Igloos it has not reached keep their agent
+        until it is resumed. Audited as `agent.rollout.pause`. 409
+        `not_running` if it is paused or complete already.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ReleaseVersion"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        "200":
+          description: The rollout as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRollout"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/agent-rollouts/{version}/resume:
+    post:
+      operationId: resumeAgentRollout
+      summary: Resume a paused agent rollout.
+      description: |
+        Needs `upgrades.manage`. The igloos that failed are tried again and
+        the current stage's wait starts over. Audited as
+        `agent.rollout.resume`. 409 `not_paused` if it is not paused.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ReleaseVersion"
+      responses:
+        "200":
+          description: The rollout as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRollout"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/runtimes/rollouts:
     get:
       operationId: listRuntimeRollouts
@@ -18830,6 +18937,13 @@ components:
       schema:
         type: string
         format: uuid
+    ReleaseVersion:
+      name: version
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^v[0-9A-Za-z.+-]{1,120}$"
     RolloutLang:
       name: lang
       in: path
@@ -20984,6 +21098,105 @@ components:
     RuntimeStatus:
       type: string
       enum: [current, supported, deprecated, blocked]
+    AgentRollouts:
+      type: object
+      required: [version, hold, agents, rollouts, failures]
+      properties:
+        version:
+          type: string
+          description: The agent this Iglu came with; empty when it came with no signed one.
+        hold:
+          type: string
+          description: Why no igloo is updated now, such as Iglu servers of different versions; empty when they are.
+        agents:
+          type: array
+          description: The agents that igloos run.
+          items:
+            $ref: "#/components/schemas/AgentInUse"
+        rollouts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentRollout"
+        failures:
+          type: array
+          description: The igloos where the newest rollout failed, newest first, at most 50.
+          items:
+            $ref: "#/components/schemas/AgentRolloutFailure"
+    AgentInUse:
+      type: object
+      required: [version, protocol, supported, igloos]
+      properties:
+        version:
+          type: string
+        protocol:
+          type: integer
+          description: What such an agent can do (docs/compatibility.md).
+        supported:
+          type: boolean
+          description: Whether this Iglu still works with it.
+        igloos:
+          type: integer
+          description: How many igloos run it.
+    AgentRolloutFailure:
+      type: object
+      required: [igloo_id, name, owner, at, error]
+      properties:
+        igloo_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner:
+          type: string
+        at:
+          type: string
+          format: date-time
+        error:
+          type: string
+    AgentRollout:
+      type: object
+      description: The staged rollout of an agent (spec §15.4).
+      required: [version, stage, started_at, started_by, stage_at, paused_reason, paused_by_iglu, updated, failed, waiting]
+      properties:
+        version:
+          type: string
+        stage:
+          type: integer
+          enum: [5, 25, 100]
+          description: The share of the running igloos it reaches now, in percent.
+        started_at:
+          type: string
+          format: date-time
+        started_by:
+          type: string
+          description: Who started it; empty once that person is erased.
+        stage_at:
+          type: string
+          format: date-time
+          description: When the current stage started, or was resumed.
+        next_stage_at:
+          type: string
+          format: date-time
+          description: When it moves to the next stage at the earliest, if it is running and not at 100%.
+        paused_reason:
+          type: string
+          description: Why it is paused; empty while it runs.
+        paused_by_iglu:
+          type: boolean
+          description: Set when too many igloos failed, not when a person paused it.
+        completed_at:
+          type: string
+          format: date-time
+          description: When the rollout of a newer agent took over.
+        updated:
+          type: integer
+          description: Igloos whose new agent works.
+        failed:
+          type: integer
+          description: Igloos without a working new agent.
+        waiting:
+          type: integer
+          description: Igloos whose new agent has not answered yet.
     RuntimeRollout:
       type: object
       description: A staged patch rollout (spec §12.22).
@@ -24892,7 +25105,7 @@ components:
     ClusterNode:
       type: object
       description: A Proxmox node as Admin → Cluster shows it (spec §15.3).
-      required: [name, state, state_reason, labels, cores, memory_mb, storage_gb, storage_used_gb, gpus, storage_ids, igloos, running, cores_committed, memory_committed_mb, to_move, drain_note]
+      required: [name, state, state_reason, labels, cores, memory_mb, storage_gb, storage_used_gb, gpus, storage_ids, igloos, running, cores_committed, memory_committed_mb, to_move, drain_note, hostd_version, hostd_update, hostd_error]
       properties:
         name:
           type: string
@@ -24951,6 +25164,15 @@ components:
         drain_note:
           type: string
           description: While draining or recovering, why the next igloo could not move.
+        hostd_version:
+          type: string
+          description: The iglu-hostd that runs on it; empty without one, or with one from before it said so.
+        hostd_update:
+          type: string
+          description: The newer iglu-hostd this Iglu came with, which the node gets while it is in maintenance; empty when it has it.
+        hostd_error:
+          type: string
+          description: Why the last update of iglu-hostd failed.
         recovering:
           type: boolean
           description: An admin started recovering this failed node's igloos.

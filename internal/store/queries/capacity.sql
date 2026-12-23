@@ -128,7 +128,7 @@ ORDER BY active_at, i.id LIMIT @top;
 -- Admin → Cluster (spec §15.3): every node with what its igloos have
 -- committed. Offline is a node not seen online since @offline_before.
 SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.gpus, n.storage_ids, n.last_seen,
-       n.state_reason, n.state_at, n.drain_at, n.drain_note, n.recover_at,
+       n.state_reason, n.state_at, n.drain_at, n.drain_note, n.recover_at, n.hostd_version, n.hostd_error,
        (count(i.id) FILTER (WHERE i.status IN ('running', 'stopped', 'saved', 'moving', 'starting', 'configuring', 'stopping', 'saving', 'restoring', 'quarantined')))::int AS to_move,
        (CASE WHEN n.last_seen IS NULL OR n.last_seen < @offline_before THEN 'offline' ELSE n.state END)::text AS state,
        count(i.id)::int AS igloos,
