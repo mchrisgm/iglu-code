@@ -63,8 +63,9 @@ type demo struct {
 
 // seedDemo writes the demo story the first time it runs on a database; after
 // that every part of it is the user's, so a deleted thing is not made again.
-// It returns a function that publishes the snapshot site and archives the old
-// backtest once their igloos run, or nil when there is nothing to do.
+// It returns a function that publishes the snapshot site, archives the old
+// backtest and makes the team template once their igloos run, or nil when there
+// is nothing to do.
 //
 // shortcut: the marker is set first and the parts are not one transaction: a
 // start that fails half way leaves a partial story, so use a new database.
@@ -86,15 +87,17 @@ func seedDemo(ctx context.Context, d demo) (func(context.Context) error, error) 
 			return nil, fmt.Errorf("demo %s: %w", step.name, err)
 		}
 	}
-	return func(ctx context.Context) error { return errors.Join(s.publish(ctx), s.archive(ctx)) }, nil
+	return func(ctx context.Context) error {
+		return errors.Join(s.publish(ctx), s.archive(ctx), s.teamTemplate(ctx))
+	}, nil
 }
 
 // demoStory carries what one seeding run made to the steps after.
 type demoStory struct {
 	demo
-	people, groups map[string]string // code or name to id
-	snapshot       struct{ site, igloo, owner string }
-	archived       string
+	people, groups  map[string]string // code or name to id
+	snapshot        struct{ site, igloo, owner string }
+	archived, setup string
 }
 
 // signedIn records what signing in would for the people the story is about,
@@ -205,6 +208,9 @@ func (s *demoStory) templates(ctx context.Context) error {
 		BuildID: "python-data-2026.12.1-mock", EnrolKeyHash: agentapi.Hash(mockEnrolKey)}); err != nil {
 		return err
 	}
+	if err := setMockPackages(ctx, s.pool, "python-data"); err != nil {
+		return err
+	}
 	if err := q.UpsertTemplate(ctx, store.UpsertTemplateParams{ID: "base", Version: "2026.10.1", Name: "Base",
 		Description: "Withdrawn: its OpenSSH allows a known bypass.", Flavour: "base", Status: "deprecated", Vmid: demoBlockedTemplate,
 		BuiltAt: pgtype.Timestamptz{Time: time.Now().AddDate(0, -2, 0), Valid: true}}); err != nil {
@@ -299,6 +305,7 @@ func (s *demoStory) policies(ctx context.Context) error {
 			"data.data_access": rules, "igloos.allowed_templates": []string{"base", "python-data"},
 			"network.egress_sets": []string{"research-references"}, "packages.package_profiles": []string{"firm-python"},
 			"learning.required_tutorials": []map[string]any{{"id": "data-handling", "due_days": 14}},
+			"templates.publish_team":      "owner_approval", "templates.max_team_templates": 3,
 		} {
 			raw, err := json.Marshal(v)
 			if err != nil {
@@ -352,13 +359,17 @@ func (s *demoStory) roles(ctx context.Context) error {
 // archivedIgloo is alice's igloo that has been moved to the archive.
 const archivedIgloo = "q3-backtest"
 
-// demoIgloos are the demo's igloos beside old-python: one for each app, and
-// one that is archived.
+// setupIgloo is the igloo that kim saved as a team template.
+const setupIgloo = "quant-setup"
+
+// demoIgloos are the demo's igloos beside old-python: one for each app, one
+// that is archived and one that became a team template.
 var demoIgloos = []struct{ owner, name, template, app, description string }{
 	{"alice", "risk-app", "base", "vscode", "The risk dashboard and the pages around it."},
 	{"alice", archivedIgloo, "python-data", "jupyterlab", "The backtest behind the third quarter's review."},
 	{"bob", "risk-notebook", "python-data", "jupyterlab", "Position notebooks."},
 	{"kim", "rates-models", "python-data", "rstudio", "Rates models in R."},
+	{"kim", setupIgloo, "python-data", "jupyterlab", "The desk's libraries and notebook settings."},
 }
 
 // igloosOf queues an igloo for each; the provisioner builds them in the mock
@@ -379,6 +390,8 @@ func (s *demoStory) igloosOf(ctx context.Context) error {
 		switch {
 		case ig.name == archivedIgloo:
 			s.archived = made.ID.String()
+		case ig.name == setupIgloo:
+			s.setup = made.ID.String()
 		case ig.owner == "alice":
 			s.snapshot.igloo, s.snapshot.owner = made.ID.String(), s.people["alice"]
 		}
@@ -489,6 +502,50 @@ func (s *demoStory) archive(ctx context.Context) error {
 	if err == nil {
 		_, err = s.until(ctx, s.archived, "archived")
 	}
+	return err
+}
+
+// teamTemplate makes a team template for Analysts of kim's igloo (spec §12.16).
+// jane, who owns the group, has approved the first version and has the second
+// to answer.
+func (s *demoStory) teamTemplate(ctx context.Context) error {
+	kim, group := audit.Event{Actor: audit.Actor{UserID: s.people["kim"], Display: "Kim Khan"}}, s.groups["Analysts"]
+	if _, err := s.until(ctx, s.setup, "running"); err != nil {
+		return err
+	}
+	if _, err := s.igloos.Finish(ctx, s.setup, igloos.Finish{Keep: 1, Anyway: true}, kim); err != nil {
+		return err
+	}
+	ig, err := s.until(ctx, s.setup, "saved")
+	if err != nil {
+		return err
+	}
+	draft := igloos.TemplateDraft{Name: "quant-base", Description: "Python data with the desk's libraries and notebook settings.", Note: "The first version.",
+		OwnerGroup: group, Groups: []string{group}, Mode: "owner_approval", Most: 3}
+	x, err := s.igloos.SaveAsTemplate(ctx, ig, draft, kim)
+	for err == nil && x.Status != "waiting" {
+		if x.EndedAt.Valid {
+			return fmt.Errorf("%s was not made: %s", x.Name, x.Detail)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+			x, err = s.igloos.Publishing(ctx, x.ID.String())
+		}
+	}
+	if err != nil {
+		return err
+	}
+	jane, err := mockPerson(ctx, s.pool, "jane")
+	if err != nil {
+		return err
+	}
+	if x, err = s.igloos.DecidePublishing(ctx, x.ID.String(), true, "", false, audit.Event{Actor: audit.Actor{UserID: jane, Display: "Jane Jones"}}); err != nil {
+		return err
+	}
+	draft.Template, draft.Note, draft.Name, draft.OwnerGroup, draft.Groups = x.TemplateID, "Adds the time series libraries.", "", "", nil
+	_, err = s.igloos.SaveAsTemplate(ctx, ig, draft, kim)
 	return err
 }
 
@@ -738,13 +795,26 @@ func seedDemoFresh(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
-// restoreDemoContainers puts back the igloos' containers after a restart: mock
-// Proxmox is in memory, and recovery would otherwise mark every demo igloo
-// failed. The reconciler then restores their firewalls.
+// restoreDemoContainers puts back the containers of the team templates and the
+// igloos after a restart: mock Proxmox is in memory, and recovery would
+// otherwise mark every demo igloo failed. The reconciler then restores their
+// firewalls.
 func restoreDemoContainers(ctx context.Context, pool *pgxpool.Pool, pve *proxmox.Fake) error {
-	rows, err := pool.Query(ctx, `SELECT i.vmid, t.vmid, i.name, i.node, i.status = 'running'
+	rows, err := pool.Query(ctx, `SELECT vmid FROM templates WHERE scope = 'team' AND container_gone_at IS NULL
+		UNION SELECT template_vmid FROM template_publishes WHERE template_vmid IS NOT NULL`)
+	if err != nil {
+		return err
+	}
+	made, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return err
+	}
+	for _, vmid := range made {
+		pve.AddTemplate(vmid)
+	}
+	rows, err = pool.Query(ctx, `SELECT i.vmid, t.vmid, i.name, i.node, i.status = 'running'
 		FROM igloos i JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
-		WHERE i.vmid IS NOT NULL AND i.status IN ('running', 'stopped')`)
+		WHERE i.vmid IS NOT NULL AND i.status IN ('running', 'stopped', 'saved')`)
 	if err != nil {
 		return err
 	}
