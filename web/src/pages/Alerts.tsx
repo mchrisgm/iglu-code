@@ -56,16 +56,13 @@ export function Alerts() {
   const me = useOutletContext<Me>()
   const [filters, setFilters] = useSearchParams()
   const rules = useLoad(() => getJSON<AnomalyRules>('/api/admin/anomaly-rules'))
-  const set = (name: string, value: string) =>
-    setFilters(
-      (now) => {
-        const next = new URLSearchParams(now)
-        if (value) next.set(name, value)
-        else next.delete(name)
-        return next
-      },
-      { replace: true },
-    )
+  const set = (name: string, value: string) => {
+    // The address, not `filters`: that one still holds a filter changed just before, until the page is drawn again.
+    const next = new URLSearchParams(window.location.search)
+    if (value) next.set(name, value)
+    else next.delete(name)
+    setFilters(next, { replace: true })
+  }
   return (
     <main className="page">
       <h1>Alerts</h1>
