@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askable, attachable, askBody, cardFacts, modeStrength, waitsForRestart, contextLines, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource, testLine, mountLine } from './iglooDataView'
+import { askable, attachable, askBody, cardFacts, modeStrength, waitsForRestart, contextLines, ruleLines, kindOf, lockedBy, modeText, neverIn, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource, testLine, mountLine } from './iglooDataView'
 
 const source = (slug: string, more: Partial<MySource> = {}): MySource => ({
   slug, name: slug, description: '', type: 'postgres', environment: 'uat', classification: 'internal', owners: [], tags: [], docs_url: '', options: [], ...more,
@@ -56,11 +56,26 @@ describe('the dialog’s data', () => {
   })
   it('says which conditions the choices miss, and how to meet them', () => {
     const conditions = [{ network_modes: ['none', 'allowlist'] as ('none' | 'allowlist')[], max_file_download: 'approval' as const, require_command_audit: true, templates: ['python-data'] }]
-    const got = unmetBy(conditions, 'base', { 'network.network_mode': 'open', 'features.file_download': 'on' })
+    const of = { ...option('read'), conditions }
+    const got = unmetBy(of, { template: 'base', kind: 'lxc', recorded: false, settings: { 'network.network_mode': 'open', 'features.file_download': 'on' } })
     expect(got.map((u) => u.text)).toEqual(['Needs the python-data template.', 'Needs network access: none or allowlist.', 'File download must be approval or stricter.', 'Needs command audit on.'])
     expect(got.map((u) => u.fix?.value)).toEqual([undefined, 'none', 'approval', 'commands'])
-    expect(unmetBy(conditions, 'python-data', { 'network.network_mode': 'allowlist', 'features.file_download': 'off', 'audit.command_audit': 'commands' })).toEqual([])
+    const made = { template: 'python-data', kind: 'lxc' as const, recorded: true, settings: { 'network.network_mode': 'allowlist', 'features.file_download': 'off' } }
+    expect(unmetBy(of, made)).toEqual([])
+    expect(unmetBy(of, { ...made, kind: 'vm_windows', recorded: false }).map((u) => u.fix)).toEqual([{ key: 'audit.session_recording', value: 'on', label: 'Record the desktop' }])
     expect(optionFor(source('a', { options: [opt({ requires_approval: 'owner' }), opt()] }), 'read')?.requires_approval).toBe('none')
+  })
+  it('keeps shared accounts away from the administrators of a Windows igloo', () => {
+    const admin = { template: 'windows-11', kind: 'vm_windows' as const, recorded: true, settings: { 'features.sudo': true } }
+    expect(unmetBy(option('read'), admin).map((u) => u.fix)).toEqual([{ key: 'features.sudo', value: false, label: 'Turn off administrator rights' }])
+    expect(unmetBy({ ...option('read'), auth_mode: 'entra_token' }, admin)).toEqual([])
+    expect(unmetBy(option('read'), { ...admin, settings: {} })).toEqual([])
+    expect(unmetBy(option('read'), { ...admin, kind: 'vm_linux' })).toEqual([])
+  })
+  it('says which drives a kind of igloo cannot have', () => {
+    expect(['smb', 'nfs', 'postgres'].map((t) => !!neverIn(t as MySource['type'], 'lxc'))).toEqual([false, false, false])
+    expect(['smb', 'nfs', 'postgres'].map((t) => !!neverIn(t as MySource['type'], 'vm_linux'))).toEqual([true, true, false])
+    expect(['smb', 'nfs', 'postgres'].map((t) => !!neverIn(t as MySource['type'], 'vm_windows'))).toEqual([false, true, false])
   })
   it('says the conditions it cannot check', () => {
     expect(notesOf([{ hours: 'Mon-Fri 07:00-20:00', max_attached_igloos: 1 }])).toEqual(['Usable only Mon-Fri 07:00-20:00.', 'On at most 1 of your igloos at once.'])
@@ -79,7 +94,7 @@ describe('the dialog’s data', () => {
     const desk = { ...option('read'), rule: { policy: 'Desk', version: 2 }, conditions: [{ templates: ['python-data'] }] }
     const firm = { ...option('read'), rule: { policy: 'Quant', group: 'Quant Research', version: 3 }, applied: ['Firm limits the mode to read'] }
     const s = source('a', { options: [desk, firm] })
-    expect(optionFor(s, 'read', (o) => unmetBy(o.conditions, 'base', {}).length === 0)).toBe(firm)
+    expect(optionFor(s, 'read', (o) => unmetBy(o, { template: 'base', kind: 'lxc', recorded: false, settings: {} }).length === 0)).toBe(firm)
     expect(optionFor(s, 'read', () => false)).toBe(desk)
     expect(ruleLines(firm)).toEqual(['From Quant (group Quant Research, version 3)', 'Firm limits the mode to read'])
     expect(ruleLines(desk)).toEqual(['From Desk (version 2)'])
@@ -104,11 +119,13 @@ describe('the dialog’s data', () => {
   })
   it('offers a restart for a drive that only a restart brings', () => {
     const a = { source: 'd', status: 'attached', reason: 'It appears in /mnt/drives when the igloo next starts.' } as Attachment
-    expect(waitsForRestart(a, [], '')).toBe(true)
-    expect(waitsForRestart({ ...a, reason: '' }, [], '')).toBe(false)
+    expect(waitsForRestart(a, [], '', 'lxc')).toBe(true)
+    expect(waitsForRestart({ ...a, reason: '' }, [], '', 'lxc')).toBe(false)
     // Just attached: the server has not said so yet.
-    expect(waitsForRestart({ ...a, reason: '' }, [source('d', { type: 'nfs' })], 'd')).toBe(true)
-    expect(waitsForRestart({ ...a, reason: '' }, [source('d')], 'd')).toBe(false)
+    expect(waitsForRestart({ ...a, reason: '' }, [source('d', { type: 'nfs' })], 'd', 'lxc')).toBe(true)
+    expect(waitsForRestart({ ...a, reason: '' }, [source('d')], 'd', 'lxc')).toBe(false)
+    // Windows connects its drives itself, at once.
+    expect(waitsForRestart({ ...a, reason: '' }, [source('d', { type: 'smb' })], 'd', 'vm_windows')).toBe(false)
   })
   it('labels read access as enforced or advisory', () => {
     const hard = 'Read only is enforced.'
@@ -122,6 +139,8 @@ describe('the dialog’s data', () => {
     expect(modeStrength('http_api', 'anonymous', 'read')).toBe(advisory)
     expect(modeStrength('postgres', 'service', 'read_write')).toBeNull()
     expect(modeStrength('smb', 'user_password', 'read_write')).toBeNull()
+    expect(modeStrength('smb', 'user_password', 'read', 'vm_windows')).toBe('Advisory: the account it signs in with decides what you can do.')
+    expect(modeStrength('smb', 'user_password', 'read_write', 'vm_windows')).toBeNull()
   })
 })
 
@@ -135,6 +154,8 @@ describe('testLine', () => {
 describe('mountLine', () => {
   const drive = (free_bytes?: number, type = 'smb') => ({ type, source: 'research', free_bytes }) as Attachment
   it('shows a drive where it is, with what is free on it', () => {
+    expect(mountLine(drive(1.5e12), 'vm_windows')).toBe('A drive in File Explorer. The igloo’s data/README.md has its letter.')
+    expect(mountLine(drive(5, 'postgres'), 'vm_windows')).toBe('')
     expect(mountLine(drive(1.5e12))).toBe('/mnt/drives/research · 1.5 TB free')
     expect(mountLine(drive(0))).toBe('/mnt/drives/research · full')
     expect(mountLine(drive(undefined, 'nfs'))).toBe('/mnt/drives/research')

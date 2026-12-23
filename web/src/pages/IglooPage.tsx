@@ -6,7 +6,7 @@ import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, 
 import { IglooData } from './IglooData'
 import { CloneRepo } from './CloneRepo'
 import { bytesText, canClone, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
-import { archiveText, badgeOf, busy, editorPageAction, hostDown, kindName, lifetimeOver, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
+import { archiveText, badgeOf, busy, desktopRecordingText, editorPageAction, hostDown, kindName, lifetimeOver, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
 import { PRBadge, PRNotice } from './PullRequest'
 import { useLoad } from './useLoad'
@@ -150,9 +150,9 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
           {underReview}
         </p>
       )}
-      {igloo.commands_kept_days !== undefined && (
+      {(igloo.commands_kept_days ?? igloo.recordings_kept_days) !== undefined && (
         <p className="notice" data-tour="igloo-recorded">
-          {recordingText(igloo.commands_kept_days)} {me?.id === igloo.owner_id && <Link to="/my-data">See what Iglu records about you</Link>}
+          {igloo.recordings_kept_days === undefined ? recordingText(igloo.commands_kept_days!) : desktopRecordingText(igloo.recordings_kept_days)} {me?.id === igloo.owner_id && <Link to="/my-data">See what Iglu records about you</Link>}
         </p>
       )}
       <nav className="tabs" aria-label="Views of this igloo" data-tour="igloo-tabs">
@@ -182,7 +182,7 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
           {status === 'running' && <Now igloo={live.igloo} off={live.off} />}
           {!!igloo.setup?.steps && <SetupPanel iglooId={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} setup={setup} />}
           <Usage id={igloo.id} />
-          <IglooData id={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} ask={deep?.action === 'request-access' ? deep.data : undefined} onAsked={done} />
+          <IglooData id={igloo.id} kind={igloo.workspace_kind} owner={me?.id === igloo.owner_id} running={status === 'running'} ask={deep?.action === 'request-access' ? deep.data : undefined} onAsked={done} />
           <div className="igloo-page__columns">
             <Disk key={status} id={igloo.id} running={status === 'running'} />
             <Events id={igloo.id} changes={live.changes} />

@@ -37,8 +37,12 @@ export function withinSizes(settings: Record<string, unknown>, ents: Map<string,
   return out
 }
 
-/** The fields an igloo of this kind has: only a virtual machine's memory can be saved. */
-export const fieldsOf = (fields: SettingDefinition[], kind: WorkspaceKind) => (kind === 'lxc' ? fields.filter((f) => f.key !== 'saving.vm_ram_snapshots') : fields)
+// What a Windows igloo does not have (spec §12.18, D-926). It is its desktop that is recorded, not commands.
+const notInWindows = /^(features\.(terminal|docker)|workspace\.(apps|default_app)|(sync|jobs|hosting|gpu)\..+|audit\.command_audit|hygiene\.secret_scanning)$/
+
+/** The fields an igloo of this kind has: only a virtual machine's memory can be saved, and only a Windows desktop recorded. */
+export const fieldsOf = (fields: SettingDefinition[], kind: WorkspaceKind) =>
+  fields.filter(({ key }) => (kind === 'vm_windows' ? !notInWindows.test(key) : key !== 'audit.session_recording') && (kind !== 'lxc' || key !== 'saving.vm_ram_snapshots'))
 
 export function control(def: SettingDefinition, ent: unknown): Control {
   if (!drawn(def)) return { kind: 'hidden' }
@@ -128,10 +132,16 @@ export function chipFor(e: Entitlement): string | undefined {
   return undefined
 }
 
-/** Whether the commands typed in the igloo are recorded (spec §12.13): by choice, or because a policy requires it, which `from` names. */
-export function recording(settings: Record<string, unknown>, e: Entitlement | undefined): { on: boolean; from?: string } {
-  if (e?.value === 'commands') return { on: true, from: chipFor(e)?.replace('From:', 'Required by') }
-  return { on: settings['audit.command_audit'] === 'commands' }
+/**
+ * Whether what is done in the igloo is recorded: by choice, or because a policy requires it, which `from` names.
+ * It is the commands typed in it (spec §12.13), and in Windows its desktop, which a policy that wants commands gets too (spec §12.18).
+ */
+export function recording(settings: Record<string, unknown>, ents: Map<string, Entitlement>, kind: WorkspaceKind): { on: boolean; from?: string } {
+  const desktop = kind === 'vm_windows' ? ents.get('audit.session_recording') : undefined
+  const commands = ents.get('audit.command_audit')
+  const e = desktop?.value === 'on' ? desktop : commands?.value === 'commands' ? commands : undefined
+  if (e) return { on: true, from: chipFor(e)?.replace('From:', 'Required by') }
+  return { on: kind === 'vm_windows' ? settings['audit.session_recording'] === 'on' : settings['audit.command_audit'] === 'commands' }
 }
 
 export type Line = { key: string; text: string; from?: string }
