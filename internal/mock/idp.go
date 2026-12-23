@@ -71,6 +71,7 @@ var directory = []person{
 	{code: "yara", name: "Yara Young", note: "Developer who shares igloos", microsoft: "yara@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	{code: "ravi", name: "Ravi Rao", note: "Developer who reviews pull requests", microsoft: "ravi@firm.example", github: "ravi-rao", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	{code: "noor", name: "Noor Nasser", note: "Developer whose old igloos are archived", microsoft: "noor@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
+	{code: "omar", name: "Omar Osman", note: "Systems developer with virtual machines", microsoft: "omar@firm.example", department: "Technology", title: "Systems developer", costCentre: "CC-300", manager: "carol"},
 	// Two pairs of the same person signed up twice, for merging users (one per screen size).
 	{code: "olga", name: "Olga Ortiz", note: "Signed up twice: this is her Microsoft account", microsoft: "olga@firm.example", department: "Research", title: "Analyst", costCentre: "CC-100"},
 	{code: "olga-gh", name: "O. Ortiz", note: "Signed up twice: this is Olga's GitHub account", github: "olga-ortiz"},
@@ -242,7 +243,8 @@ type Team struct {
 // Teams are the seed groups with members. Their parents and policies are
 // seeded by the server in mock mode.
 var Teams = []Team{
-	{Name: "Developers", Entra: "00000000-0000-4000-8000-000000000201", Members: []string{"alice", "kim", "noor", "ravi", "sara", "theo", "wes", "yara"}},
+	{Name: "Developers", Entra: "00000000-0000-4000-8000-000000000201", Members: []string{"alice", "kim", "noor", "omar", "ravi", "sara", "theo", "wes", "yara"}},
+	{Name: "Systems", Entra: "00000000-0000-4000-8000-000000000204", Members: []string{"omar"}},
 	{Name: "Analysts", Entra: "00000000-0000-4000-8000-000000000202", Members: []string{"bob", "kim", "maya", "sam", "uma", "vic"}},
 	{Name: "Trading", Entra: "00000000-0000-4000-8000-000000000203", Members: []string{"pete"}},
 	{Name: "Contractors", GitHub: "9002", Members: []string{"hugo"}},

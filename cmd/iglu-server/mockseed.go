@@ -39,6 +39,7 @@ var mockGroups = []mockGroup{
 	{name: "All Staff", owner: "carol", policies: []string{"Firm-Ceilings"}},
 	{name: "Technology", owner: "carol", parent: "All Staff", costCentre: "CC-300"},
 	{name: "Developers", owner: "carol", parent: "Technology", costCentre: "CC-300", policies: []string{"Dev-Standard", "AI-Pilot", "Jobs-Scheduled", "Hosting-Firm", "Projects-Dev"}},
+	{name: "Systems", owner: "carol", parent: "Technology", costCentre: "CC-300", policies: []string{"VM-Workspaces"}},
 	{name: "Research", owner: "fiona", parent: "All Staff", costCentre: "CC-100"},
 	{name: "Analysts", owner: "jane", parent: "Research", costCentre: "CC-100", policies: []string{"Analyst-Notebook"}},
 	{name: "Trading", owner: "carol", parent: "All Staff", costCentre: "CC-110"},
@@ -86,6 +87,9 @@ var mockPolicies = []struct {
 		"hosting.site_types": []string{"live_port", "static_live", "static_snapshot"}, "hosting.managed_processes": true, "hosting.audience": "any_user",
 		"hosting.ports": []string{"1024-65535"}, "hosting.max_sites": 5, "hosting.max_days": map[string]int{"firm": 90}, "hosting.keep_awake": "while_shared",
 		"hosting.wake_on_request": true, "hosting.local_forward": true}},
+	{"VM-Workspaces", "Linux virtual machines, saved with their programs running.", policies.Grant, map[string]any{
+		"workspace.kinds": []string{"lxc", "vm_linux"}, "workspace.vm_sizes": map[string]int{"cores": 8, "memory_mb": 32768, "disk_gb": 200},
+		"igloos.allowed_templates": []string{"linux-vm"}, "saving.vm_ram_snapshots": true}},
 	{"Analyst-Notebook", "Notebooks for analysts.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 2, "igloos.max_running_igloos": 1, "igloos.cores": 4, "igloos.memory_mb": 8192, "igloos.disk_gb": 50,
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
