@@ -95,7 +95,12 @@ SELECT 'barrier_crossing', b.id, b.user_id,
        jsonb_build_object('barrier', w.name, 'days', b.days), b.reason, '', '',
        b.status = 'pending', b.status IN ('approved', 'rejected'), b.status,
        coalesce((SELECT u.display_name FROM users u WHERE u.id = b.approved_by), ''), b.decision_note, b.created_at
-FROM barrier_crossings b JOIN barriers w ON w.id = b.barrier_id;
+FROM barrier_crossings b JOIN barriers w ON w.id = b.barrier_id
+UNION ALL
+SELECT 'problem_report', p.id, p.user_id, ARRAY[p.user_id], p.igloo_name, '{}'::jsonb, p.description, '', '',
+       p.status = 'open', p.status = 'closed', p.status,
+       coalesce((SELECT u.display_name FROM users u WHERE u.id = p.closed_by), ''), p.closed_note, p.sent_at
+FROM problem_reports p WHERE p.status <> 'draft';
 
 -- +goose Down
 DROP VIEW ticket_requests;

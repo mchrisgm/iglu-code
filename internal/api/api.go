@@ -51,6 +51,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/privacy"
+	"github.com/mchrisgm/iglu-code/internal/problems"
 	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -195,6 +196,8 @@ type Config struct {
 	Downloads *downloads.Service
 	// Tickets carries requests into ServiceNow and Jira (§13.5).
 	Tickets *ticketing.Service
+	// Problems keeps what people report with Report a problem (§13.5).
+	Problems *problems.Service
 	// AIProviders reads and changes the AI provider catalogue (§12.11).
 	AIProviders *aiproviders.Providers
 	// Learning keeps tutorial progress (spec §29.3).
@@ -349,6 +352,7 @@ type Server struct {
 	downloads      *downloads.Service
 	aiProviders    *aiproviders.Providers
 	tickets        *ticketing.Service
+	problems       *problems.Service
 	learning       *learning.Progress
 	search         *search.Service
 	runtimes       *runtimes.Service
@@ -462,6 +466,7 @@ func New(cfg Config) *Server {
 		downloads:      cfg.Downloads,
 		aiProviders:    cfg.AIProviders,
 		tickets:        cfg.Tickets,
+		problems:       cfg.Problems,
 		learning:       cfg.Learning,
 		search:         cfg.Search,
 		runtimes:       cfg.Runtimes,

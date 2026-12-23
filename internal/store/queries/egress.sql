@@ -52,6 +52,10 @@ SELECT unnest(@igloo_ids::uuid[]), unnest(@user_ids::uuid[]), unnest(@hosts::tex
     unnest(@reasons::text[]), unnest(@minutes::timestamptz[]), unnest(@counts::bigint[])
 ON CONFLICT (igloo_id, host, port, reason, minute) DO UPDATE SET count = egress_decisions.count + excluded.count;
 
+-- name: EgressDenialsOf :many
+-- What the proxy refused an igloo lately, newest first.
+SELECT host, port, reason, minute, count FROM egress_decisions WHERE igloo_id = @igloo_id AND reason <> '' ORDER BY minute DESC, host LIMIT @most;
+
 -- name: EgressDecisionsOf :many
 -- One igloo's connection log, oldest first, for a forensic bundle.
 SELECT host, port, reason, minute, count FROM egress_decisions WHERE igloo_id = @igloo_id ORDER BY minute, host, port, reason;

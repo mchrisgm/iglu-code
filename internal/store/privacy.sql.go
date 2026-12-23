@@ -517,6 +517,8 @@ SELECT (json_build_object(
       FROM data_access_grants g JOIN data_sources d ON d.id = g.source_id WHERE g.user_id = $1),
   'tickets', (SELECT coalesce(json_agg(json_build_object('request', l.object_type, 'tool', l.provider, 'number', l.number, 'url', l.url, 'state', l.state, 'created_at', l.created_at, 'requested_by_them', r.requester_id IS NOT DISTINCT FROM $1, 'decided_by_them', l.decider_id IS NOT DISTINCT FROM $1) ORDER BY l.created_at), '[]')
       FROM ticket_links l LEFT JOIN ticket_requests r ON r.kind = l.object_type AND r.id = l.object_id WHERE $1 IN (r.requester_id, l.decider_id)),
+  'problem_reports', (SELECT coalesce(json_agg(json_build_object('igloo', nullif(p.igloo_name, ''), 'description', p.description, 'diagnostics', CASE WHEN p.user_id = $1 THEN p.diagnostics END, 'status', p.status, 'created_at', p.created_at, 'closed_at', p.closed_at, 'closed_note', p.closed_note, 'reported_by_them', p.user_id = $1, 'closed_by_them', p.closed_by IS NOT DISTINCT FROM $1) ORDER BY p.created_at), '[]')
+      FROM problem_reports p WHERE $1 IN (p.user_id, p.closed_by)),
   'overrides', (SELECT coalesce(json_agg(json_build_object('settings', o.fields, 'reason', o.reason, 'expires_at', o.expires_at, 'created_at', o.created_at) ORDER BY o.created_at), '[]')
       FROM user_overrides o WHERE o.user_id = $1),
   'access_grants', (SELECT coalesce(json_agg(json_build_object('field', g.field, 'value', g.value, 'created_at', g.created_at, 'expires_at', g.expires_at) ORDER BY g.created_at), '[]')

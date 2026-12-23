@@ -3843,6 +3843,27 @@ func (e PolicyKind) Valid() bool {
 	}
 }
 
+// Defines values for ProblemReportStatus.
+const (
+	ProblemReportStatusClosed ProblemReportStatus = "closed"
+	ProblemReportStatusDraft  ProblemReportStatus = "draft"
+	ProblemReportStatusOpen   ProblemReportStatus = "open"
+)
+
+// Valid indicates whether the value is a known member of the ProblemReportStatus enum.
+func (e ProblemReportStatus) Valid() bool {
+	switch e {
+	case ProblemReportStatusClosed:
+		return true
+	case ProblemReportStatusDraft:
+		return true
+	case ProblemReportStatusOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProjectSetupVisibility.
 const (
 	ProjectSetupVisibilityInternal ProjectSetupVisibility = "internal"
@@ -7320,6 +7341,24 @@ func (e ExportPolicyParamsFormat) Valid() bool {
 	case ExportPolicyParamsFormatJson:
 		return true
 	case ExportPolicyParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListProblemReportsParamsStatus.
+const (
+	ListProblemReportsParamsStatusClosed ListProblemReportsParamsStatus = "closed"
+	ListProblemReportsParamsStatusOpen   ListProblemReportsParamsStatus = "open"
+)
+
+// Valid indicates whether the value is a known member of the ListProblemReportsParamsStatus enum.
+func (e ListProblemReportsParamsStatus) Valid() bool {
+	switch e {
+	case ListProblemReportsParamsStatusClosed:
+		return true
+	case ListProblemReportsParamsStatusOpen:
 		return true
 	default:
 		return false
@@ -14015,6 +14054,43 @@ type PolicyVersionRef struct {
 	Version int                `json:"version"`
 }
 
+// ProblemReport A problem someone reported (spec §13.5).
+type ProblemReport struct {
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
+
+	// ClosedBy Who closed it; missing when its ticket did.
+	ClosedBy   *string `json:"closed_by,omitempty"`
+	ClosedNote *string `json:"closed_note,omitempty"`
+
+	// CreatedAt When it was sent, or a draft was made.
+	CreatedAt time.Time `json:"created_at"`
+
+	// Description What the person wrote; empty in a draft.
+	Description string `json:"description"`
+
+	// Diagnostics What Iglu gathered, as plain text, in a draft and in one report.
+	// Missing in lists, and once it is past its retention.
+	Diagnostics *string            `json:"diagnostics,omitempty"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// IglooId The igloo it is about, while that exists.
+	IglooId *openapi_types.UUID `json:"igloo_id,omitempty"`
+
+	// IglooName Empty when it is not about an igloo.
+	IglooName string              `json:"igloo_name"`
+	Status    ProblemReportStatus `json:"status"`
+
+	// Ticket The ticket of a request in the firm's ticketing tool (spec §13.5).
+	// Missing when requests of its kind make no tickets.
+	Ticket *RequestTicket `json:"ticket,omitempty"`
+
+	// User Who sent it.
+	User NamedRef `json:"user"`
+}
+
+// ProblemReportStatus defines model for ProblemReport.Status.
+type ProblemReportStatus string
+
 // Project A light grouping of repositories, igloos and sites (spec §10.1).
 type Project struct {
 	ArchivedAt  *time.Time `json:"archived_at,omitempty"`
@@ -17145,6 +17221,9 @@ type NodeName = string
 // PendingID defines model for PendingID.
 type PendingID = openapi_types.UUID
 
+// ProblemReportId defines model for ProblemReportId.
+type ProblemReportId = openapi_types.UUID
+
 // Provider defines model for Provider.
 type Provider = ProviderID
 
@@ -20085,6 +20164,20 @@ type ExportPolicyParamsPolicyVersions string
 // ExportPolicyParamsFormat defines parameters for ExportPolicy.
 type ExportPolicyParamsFormat string
 
+// ListProblemReportsParams defines parameters for ListProblemReports.
+type ListProblemReportsParams struct {
+	Status *ListProblemReportsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// ListProblemReportsParamsStatus defines parameters for ListProblemReports.
+type ListProblemReportsParamsStatus string
+
+// CloseProblemReportJSONBody defines body for CloseProblemReport for application/json ContentType.
+type CloseProblemReportJSONBody struct {
+	// Note What was found or done, for the person who sent it.
+	Note *string `json:"note,omitempty"`
+}
+
 // CreateRepoLocationJSONBody defines body for CreateRepoLocation for application/json ContentType.
 type CreateRepoLocationJSONBody struct {
 	// AdoProject Azure DevOps only, and needed there.
@@ -21665,6 +21758,17 @@ type ExportMyConfigurationParams struct {
 // ExportMyConfigurationParamsFormat defines parameters for ExportMyConfiguration.
 type ExportMyConfigurationParamsFormat string
 
+// StartProblemReportJSONBody defines body for StartProblemReport for application/json ContentType.
+type StartProblemReportJSONBody struct {
+	// IglooId The igloo it is about, if it is about one.
+	IglooId *openapi_types.UUID `json:"igloo_id,omitempty"`
+}
+
+// SendProblemReportJSONBody defines body for SendProblemReport for application/json ContentType.
+type SendProblemReportJSONBody struct {
+	Description string `json:"description"`
+}
+
 // ActivateMyRoleJSONBody defines body for ActivateMyRole for application/json ContentType.
 type ActivateMyRoleJSONBody struct {
 	AssignmentId openapi_types.UUID `json:"assignment_id"`
@@ -22274,6 +22378,9 @@ type CreatePolicyJSONRequestBody = PolicyDraft
 // ChangePolicyJSONRequestBody defines body for ChangePolicy for application/json ContentType.
 type ChangePolicyJSONRequestBody ChangePolicyJSONBody
 
+// CloseProblemReportJSONRequestBody defines body for CloseProblemReport for application/json ContentType.
+type CloseProblemReportJSONRequestBody CloseProblemReportJSONBody
+
 // CreateRepoLocationJSONRequestBody defines body for CreateRepoLocation for application/json ContentType.
 type CreateRepoLocationJSONRequestBody CreateRepoLocationJSONBody
 
@@ -22495,6 +22602,12 @@ type SaveIglooPresetJSONRequestBody = NewIglooPreset
 
 // SaveMyOnboardingJSONRequestBody defines body for SaveMyOnboarding for application/json ContentType.
 type SaveMyOnboardingJSONRequestBody = OnboardingUpdate
+
+// StartProblemReportJSONRequestBody defines body for StartProblemReport for application/json ContentType.
+type StartProblemReportJSONRequestBody StartProblemReportJSONBody
+
+// SendProblemReportJSONRequestBody defines body for SendProblemReport for application/json ContentType.
+type SendProblemReportJSONRequestBody SendProblemReportJSONBody
 
 // ActivateMyRoleJSONRequestBody defines body for ActivateMyRole for application/json ContentType.
 type ActivateMyRoleJSONRequestBody ActivateMyRoleJSONBody
@@ -23314,6 +23427,15 @@ type ServerInterface interface {
 	// ListPurgeRuns The nightly purge job's latest runs and reports.
 	// (GET /api/admin/privacy/purges)
 	ListPurgeRuns(w http.ResponseWriter, r *http.Request)
+	// ListProblemReports The problems people reported.
+	// (GET /api/admin/problem-reports)
+	ListProblemReports(w http.ResponseWriter, r *http.Request, params ListProblemReportsParams)
+	// GetProblemReport One problem report, with its diagnostics.
+	// (GET /api/admin/problem-reports/{report})
+	GetProblemReport(w http.ResponseWriter, r *http.Request, report ProblemReportId)
+	// CloseProblemReport Close a problem report.
+	// (POST /api/admin/problem-reports/{report}/close)
+	CloseProblemReport(w http.ResponseWriter, r *http.Request, report ProblemReportId)
 	// ListQuarantined The quarantined igloos, newest first.
 	// (GET /api/admin/quarantine)
 	ListQuarantined(w http.ResponseWriter, r *http.Request)
@@ -24079,6 +24201,15 @@ type ServerInterface interface {
 	// ListMyPermissions What the signed-in person may do in the admin area, and why.
 	// (GET /api/me/permissions)
 	ListMyPermissions(w http.ResponseWriter, r *http.Request)
+	// ListMyProblemReports The problems the signed-in person reported.
+	// (GET /api/me/problem-reports)
+	ListMyProblemReports(w http.ResponseWriter, r *http.Request)
+	// StartProblemReport Gather the diagnostics of a problem report.
+	// (POST /api/me/problem-reports)
+	StartProblemReport(w http.ResponseWriter, r *http.Request)
+	// SendProblemReport Send one's draft of a problem report.
+	// (POST /api/me/problem-reports/{report}/send)
+	SendProblemReport(w http.ResponseWriter, r *http.Request, report ProblemReportId)
 	// ListMyEligibleRoles The roles the signed-in person can activate.
 	// (GET /api/me/role-activations)
 	ListMyEligibleRoles(w http.ResponseWriter, r *http.Request)
@@ -34932,6 +35063,91 @@ func (siw *ServerInterfaceWrapper) ListPurgeRuns(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListProblemReports operation middleware
+func (siw *ServerInterfaceWrapper) ListProblemReports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListProblemReportsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProblemReports(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProblemReport operation middleware
+func (siw *ServerInterfaceWrapper) GetProblemReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "report" -------------
+	var report ProblemReportId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "report", r.PathValue("report"), &report, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "report", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProblemReport(w, r, report)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CloseProblemReport operation middleware
+func (siw *ServerInterfaceWrapper) CloseProblemReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "report" -------------
+	var report ProblemReportId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "report", r.PathValue("report"), &report, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "report", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CloseProblemReport(w, r, report)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListQuarantined operation middleware
 func (siw *ServerInterfaceWrapper) ListQuarantined(w http.ResponseWriter, r *http.Request) {
 
@@ -43519,6 +43735,60 @@ func (siw *ServerInterfaceWrapper) ListMyPermissions(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyProblemReports operation middleware
+func (siw *ServerInterfaceWrapper) ListMyProblemReports(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyProblemReports(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartProblemReport operation middleware
+func (siw *ServerInterfaceWrapper) StartProblemReport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartProblemReport(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendProblemReport operation middleware
+func (siw *ServerInterfaceWrapper) SendProblemReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "report" -------------
+	var report ProblemReportId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "report", r.PathValue("report"), &report, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "report", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendProblemReport(w, r, report)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMyEligibleRoles operation middleware
 func (siw *ServerInterfaceWrapper) ListMyEligibleRoles(w http.ResponseWriter, r *http.Request) {
 
@@ -46837,6 +47107,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ai-providers/usage", wrapper.GetAIUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ai-providers/{provider}", wrapper.GetAIProvider)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/ai-providers/{provider}", wrapper.ChangeAIProvider)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/problem-reports", wrapper.ListProblemReports)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/problem-reports/{report}", wrapper.GetProblemReport)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/problem-reports/{report}/close", wrapper.CloseProblemReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/integrations/ticketing", wrapper.ListTicketConnections)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/integrations/ticketing", wrapper.CreateTicketConnection)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/integrations/ticketing/mappings", wrapper.ListTicketMappings)
@@ -46949,6 +47222,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/access-requests", wrapper.CreateAccessRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/access-requests/fields", wrapper.ListRequestableFields)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/access-requests/{id}/withdraw", wrapper.WithdrawAccessRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/problem-reports", wrapper.ListMyProblemReports)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/problem-reports", wrapper.StartProblemReport)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/problem-reports/{report}/send", wrapper.SendProblemReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/igloo-presets", wrapper.ListIglooPresets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/igloo-presets", wrapper.SaveIglooPreset)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/igloo-presets/{id}", wrapper.DeleteIglooPreset)
@@ -66649,6 +66925,215 @@ func (response ListPurgeRuns403JSONResponse) VisitListPurgeRunsResponse(w http.R
 	return err
 }
 
+type ListProblemReportsRequestObject struct {
+	Params ListProblemReportsParams
+}
+
+type ListProblemReportsResponseObject interface {
+	VisitListProblemReportsResponse(w http.ResponseWriter) error
+}
+
+type ListProblemReports200JSONResponse struct {
+	Reports []ProblemReport `json:"reports"`
+}
+
+func (response ListProblemReports200JSONResponse) VisitListProblemReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProblemReports401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListProblemReports401JSONResponse) VisitListProblemReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProblemReports403JSONResponse Error
+
+func (response ListProblemReports403JSONResponse) VisitListProblemReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProblemReportRequestObject struct {
+	Report ProblemReportId `json:"report"`
+}
+
+type GetProblemReportResponseObject interface {
+	VisitGetProblemReportResponse(w http.ResponseWriter) error
+}
+
+type GetProblemReport200JSONResponse ProblemReport
+
+func (response GetProblemReport200JSONResponse) VisitGetProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProblemReport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetProblemReport401JSONResponse) VisitGetProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProblemReport403JSONResponse Error
+
+func (response GetProblemReport403JSONResponse) VisitGetProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProblemReport404JSONResponse Error
+
+func (response GetProblemReport404JSONResponse) VisitGetProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseProblemReportRequestObject struct {
+	Report ProblemReportId `json:"report"`
+	Body   *CloseProblemReportJSONRequestBody
+}
+
+type CloseProblemReportResponseObject interface {
+	VisitCloseProblemReportResponse(w http.ResponseWriter) error
+}
+
+type CloseProblemReport200JSONResponse ProblemReport
+
+func (response CloseProblemReport200JSONResponse) VisitCloseProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseProblemReport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CloseProblemReport401JSONResponse) VisitCloseProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseProblemReport403JSONResponse Error
+
+func (response CloseProblemReport403JSONResponse) VisitCloseProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseProblemReport404JSONResponse Error
+
+func (response CloseProblemReport404JSONResponse) VisitCloseProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseProblemReport409JSONResponse Error
+
+func (response CloseProblemReport409JSONResponse) VisitCloseProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseProblemReport422JSONResponse Error
+
+func (response CloseProblemReport422JSONResponse) VisitCloseProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListQuarantinedRequestObject struct {
 }
 
@@ -85067,6 +85552,172 @@ func (response ListMyPermissions401JSONResponse) VisitListMyPermissionsResponse(
 	return err
 }
 
+type ListMyProblemReportsRequestObject struct {
+}
+
+type ListMyProblemReportsResponseObject interface {
+	VisitListMyProblemReportsResponse(w http.ResponseWriter) error
+}
+
+type ListMyProblemReports200JSONResponse struct {
+	Reports []ProblemReport `json:"reports"`
+}
+
+func (response ListMyProblemReports200JSONResponse) VisitListMyProblemReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyProblemReports401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMyProblemReports401JSONResponse) VisitListMyProblemReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartProblemReportRequestObject struct {
+	Body *StartProblemReportJSONRequestBody
+}
+
+type StartProblemReportResponseObject interface {
+	VisitStartProblemReportResponse(w http.ResponseWriter) error
+}
+
+type StartProblemReport201JSONResponse ProblemReport
+
+func (response StartProblemReport201JSONResponse) VisitStartProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartProblemReport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response StartProblemReport401JSONResponse) VisitStartProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartProblemReport404JSONResponse Error
+
+func (response StartProblemReport404JSONResponse) VisitStartProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartProblemReport409JSONResponse Error
+
+func (response StartProblemReport409JSONResponse) VisitStartProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendProblemReportRequestObject struct {
+	Report ProblemReportId `json:"report"`
+	Body   *SendProblemReportJSONRequestBody
+}
+
+type SendProblemReportResponseObject interface {
+	VisitSendProblemReportResponse(w http.ResponseWriter) error
+}
+
+type SendProblemReport200JSONResponse ProblemReport
+
+func (response SendProblemReport200JSONResponse) VisitSendProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendProblemReport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SendProblemReport401JSONResponse) VisitSendProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendProblemReport404JSONResponse Error
+
+func (response SendProblemReport404JSONResponse) VisitSendProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendProblemReport422JSONResponse Error
+
+func (response SendProblemReport422JSONResponse) VisitSendProblemReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMyEligibleRolesRequestObject struct {
 }
 
@@ -92019,6 +92670,15 @@ type StrictServerInterface interface {
 	// ListPurgeRuns The nightly purge job's latest runs and reports.
 	// (GET /api/admin/privacy/purges)
 	ListPurgeRuns(ctx context.Context, request ListPurgeRunsRequestObject) (ListPurgeRunsResponseObject, error)
+	// ListProblemReports The problems people reported.
+	// (GET /api/admin/problem-reports)
+	ListProblemReports(ctx context.Context, request ListProblemReportsRequestObject) (ListProblemReportsResponseObject, error)
+	// GetProblemReport One problem report, with its diagnostics.
+	// (GET /api/admin/problem-reports/{report})
+	GetProblemReport(ctx context.Context, request GetProblemReportRequestObject) (GetProblemReportResponseObject, error)
+	// CloseProblemReport Close a problem report.
+	// (POST /api/admin/problem-reports/{report}/close)
+	CloseProblemReport(ctx context.Context, request CloseProblemReportRequestObject) (CloseProblemReportResponseObject, error)
 	// ListQuarantined The quarantined igloos, newest first.
 	// (GET /api/admin/quarantine)
 	ListQuarantined(ctx context.Context, request ListQuarantinedRequestObject) (ListQuarantinedResponseObject, error)
@@ -92784,6 +93444,15 @@ type StrictServerInterface interface {
 	// ListMyPermissions What the signed-in person may do in the admin area, and why.
 	// (GET /api/me/permissions)
 	ListMyPermissions(ctx context.Context, request ListMyPermissionsRequestObject) (ListMyPermissionsResponseObject, error)
+	// ListMyProblemReports The problems the signed-in person reported.
+	// (GET /api/me/problem-reports)
+	ListMyProblemReports(ctx context.Context, request ListMyProblemReportsRequestObject) (ListMyProblemReportsResponseObject, error)
+	// StartProblemReport Gather the diagnostics of a problem report.
+	// (POST /api/me/problem-reports)
+	StartProblemReport(ctx context.Context, request StartProblemReportRequestObject) (StartProblemReportResponseObject, error)
+	// SendProblemReport Send one's draft of a problem report.
+	// (POST /api/me/problem-reports/{report}/send)
+	SendProblemReport(ctx context.Context, request SendProblemReportRequestObject) (SendProblemReportResponseObject, error)
 	// ListMyEligibleRoles The roles the signed-in person can activate.
 	// (GET /api/me/role-activations)
 	ListMyEligibleRoles(ctx context.Context, request ListMyEligibleRolesRequestObject) (ListMyEligibleRolesResponseObject, error)
@@ -100051,6 +100720,91 @@ func (sh *strictHandler) ListPurgeRuns(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListProblemReports operation middleware
+func (sh *strictHandler) ListProblemReports(w http.ResponseWriter, r *http.Request, params ListProblemReportsParams) {
+	var request ListProblemReportsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListProblemReports(ctx, request.(ListProblemReportsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListProblemReports")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListProblemReportsResponseObject); ok {
+		if err := validResponse.VisitListProblemReportsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProblemReport operation middleware
+func (sh *strictHandler) GetProblemReport(w http.ResponseWriter, r *http.Request, report ProblemReportId) {
+	var request GetProblemReportRequestObject
+
+	request.Report = report
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetProblemReport(ctx, request.(GetProblemReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProblemReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProblemReportResponseObject); ok {
+		if err := validResponse.VisitGetProblemReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CloseProblemReport operation middleware
+func (sh *strictHandler) CloseProblemReport(w http.ResponseWriter, r *http.Request, report ProblemReportId) {
+	var request CloseProblemReportRequestObject
+
+	request.Report = report
+
+	var body CloseProblemReportJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CloseProblemReport(ctx, request.(CloseProblemReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CloseProblemReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CloseProblemReportResponseObject); ok {
+		if err := validResponse.VisitCloseProblemReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListQuarantined operation middleware
 func (sh *strictHandler) ListQuarantined(w http.ResponseWriter, r *http.Request) {
 	var request ListQuarantinedRequestObject
@@ -107141,6 +107895,94 @@ func (sh *strictHandler) ListMyPermissions(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMyPermissionsResponseObject); ok {
 		if err := validResponse.VisitListMyPermissionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyProblemReports operation middleware
+func (sh *strictHandler) ListMyProblemReports(w http.ResponseWriter, r *http.Request) {
+	var request ListMyProblemReportsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyProblemReports(ctx, request.(ListMyProblemReportsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyProblemReports")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyProblemReportsResponseObject); ok {
+		if err := validResponse.VisitListMyProblemReportsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartProblemReport operation middleware
+func (sh *strictHandler) StartProblemReport(w http.ResponseWriter, r *http.Request) {
+	var request StartProblemReportRequestObject
+
+	var body StartProblemReportJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartProblemReport(ctx, request.(StartProblemReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartProblemReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartProblemReportResponseObject); ok {
+		if err := validResponse.VisitStartProblemReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SendProblemReport operation middleware
+func (sh *strictHandler) SendProblemReport(w http.ResponseWriter, r *http.Request, report ProblemReportId) {
+	var request SendProblemReportRequestObject
+
+	request.Report = report
+
+	var body SendProblemReportJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SendProblemReport(ctx, request.(SendProblemReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendProblemReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendProblemReportResponseObject); ok {
+		if err := validResponse.VisitSendProblemReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -96,6 +96,13 @@ func sumTemplate(_ store.TicketRequestRow, d detail) string {
 
 func sumCrossing(_ store.TicketRequestRow, d detail) string { return d.Barrier + d.term() }
 
+func sumProblem(r store.TicketRequestRow, _ detail) string {
+	if r.IglooName == "" {
+		return "A problem in Iglu"
+	}
+	return "A problem in " + r.IglooName
+}
+
 func title(word string) string {
 	if word == "" {
 		return ""

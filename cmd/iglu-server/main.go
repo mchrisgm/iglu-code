@@ -70,6 +70,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/privacy"
+	reports "github.com/mchrisgm/iglu-code/internal/problems"
 	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
@@ -1605,6 +1606,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Downloads:       downloadRequests,
 		AIProviders:     aiProviders,
 		Tickets:         tickets,
+		Problems:        reports.New(pool, api.Version()),
 		Learning:        tutorialProgress,
 		Search:          search.New(pool),
 		Pending:         invites,
@@ -1659,7 +1661,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// Who directory sync put on both sides of a barrier, and what one cuts off
 	// that was shared before (spec §5.9).
 	go monitor.OnLeader(ctx, "barrier-report", 15*time.Minute, nil, app.ReportBarriers)
-	tickets.Decide = app.DecideByTicket
+	tickets.Decide, tickets.Solved = app.DecideByTicket, app.ProblemSolved
 	go monitor.OnLeader(ctx, "ticketing", ticketing.PassEvery, nil, tickets.Pass)
 	server.Report = func() servers.Report {
 		return servers.Report{Workers: monitor.List(), Sessions: browserSessions(workspaces.OpenSessions()), OpenData: openData(), Denied: egressDenied()}

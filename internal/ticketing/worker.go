@@ -129,6 +129,11 @@ func (w *work) advance(ctx context.Context) error {
 			return err
 		}
 	}
+	if w.l.ObjectType == ProblemReport && !w.l.Attached {
+		if err := w.attach(ctx); err != nil {
+			return w.orGone(ctx, err)
+		}
+	}
 	if !row.Open && !w.l.Closing {
 		words := outcome(r)
 		if w.l.Decision != "" {
@@ -149,6 +154,22 @@ func (w *work) advance(ctx context.Context) error {
 		return w.finish(ctx, r)
 	}
 	return w.look(ctx, row)
+}
+
+// attach gives the ticket of a problem report its diagnostics, just as the
+// person who sent them saw them.
+func (w *work) attach(ctx context.Context) error {
+	text, err := store.New(w.pool).ProblemDiagnostics(ctx, w.l.ObjectID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("ticketing: read the diagnostics: %w", err)
+	}
+	if text != "" {
+		if err := w.tool.attach(ctx, w.c, w.ticket(), "iglu-diagnostics.txt", "text/plain", []byte(text)); err != nil {
+			return err
+		}
+	}
+	w.l.Attached = true
+	return w.keep(ctx)
 }
 
 func joined(a, b string) string {
@@ -208,6 +229,12 @@ func (w *work) look(ctx context.Context, row store.TicketRequestRow) error {
 		next = lookEvery
 	}
 	w.rest(next)
+	if w.l.ObjectType == ProblemReport && seen.Closed {
+		if err := w.Solved(ctx, w.l.ObjectID.String(), w.l.Number); err != nil {
+			return fmt.Errorf("ticketing: close a problem report: %w", err)
+		}
+		w.l.Closing, w.l.DoneAt = true, at(w.Now())
+	}
 	switch {
 	case !mayDecide:
 	case seen.Decision == "":

@@ -180,6 +180,9 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"SetLegalHold":                "igloos.legal_hold",
 	"RemoveLegalHold":             "igloos.legal_hold",
 	"StartSupportAccess":          "igloos.support_access",
+	"ListProblemReports":          "igloos.support_access",
+	"GetProblemReport":            "igloos.support_access",
+	"CloseProblemReport":          "igloos.support_access",
 	"CreateStatusIncident":        "status.manage",
 	"ChangeStatusIncident":        "status.manage",
 	"ClearStatusOverride":         "status.manage",
@@ -438,6 +441,8 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListAlerts": true, "GetAlert": true, "ListAlertAssignees": true, "AcknowledgeAlert": true, "AssignAlert": true, "ResolveAlert": true, "MarkAlertFalsePositive": true,
 	// The drawer's row actions check the igloo's owner themselves.
 	"GetIglooLiveDetail": true, "GetIglooPorts": true, "GetIglooProcesses": true, "StreamWorkspaceLogs": true, "SendIglooMessage": true,
+	// Problem reports show those of the people the role reaches.
+	"ListProblemReports": true, "GetProblemReport": true, "CloseProblemReport": true,
 	// Capacity lists only the people the role reaches; queue actions check the igloo's owner.
 	"GetCapacity": true, "CancelQueuedIgloo": true, "PromoteQueuedIgloo": true,
 	"ExportConfig":           true,

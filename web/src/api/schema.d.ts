@@ -7119,6 +7119,71 @@ export interface paths {
         patch: operations["changeAIProvider"];
         trace?: never;
     };
+    "/api/admin/problem-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The problems people reported.
+         * @description Needs `igloos.support_access`, and lists the reports of the people it
+         *     is held for, newest first, up to 200 and without their diagnostics
+         *     (spec §13.5). Reports from across an information barrier are left out.
+         */
+        get: operations["listProblemReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/problem-reports/{report}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One problem report, with its diagnostics.
+         * @description Needs `igloos.support_access` for the person who sent it. Each look is
+         *     in the audit log. 404 `not_found` for a report the caller may not see.
+         */
+        get: operations["getProblemReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/problem-reports/{report}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a problem report.
+         * @description Needs `igloos.support_access` for the person who sent it, who is told,
+         *     with the note. Its ticket is closed too, if it has one. 409 `closed`
+         *     when it is not open any more.
+         */
+        post: operations["closeProblemReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/integrations/ticketing": {
         parameters: {
             query?: never;
@@ -8939,6 +9004,61 @@ export interface paths {
          * @description 404 `not_found` when the caller has no open request with that id.
          */
         post: operations["withdrawAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/problem-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The problems the signed-in person reported.
+         * @description Newest first, up to 50, closed ones included and without their diagnostics (spec §13.5).
+         */
+        get: operations["listMyProblemReports"];
+        put?: never;
+        /**
+         * Gather the diagnostics of a problem report.
+         * @description Report a problem (spec §13.5), step one: the answer holds the
+         *     diagnostics, for the person to read before they send them. About one of
+         *     their own igloos these are its status, settings and events, the last
+         *     200 lines of its agent's log with secrets masked, and what the network
+         *     proxy lately refused it; in every case the browser and Iglu's version.
+         *     Never file contents, secrets or typed commands. A person has one draft:
+         *     this replaces it, and one that is not sent is deleted after a day. 404
+         *     `not_found` for an igloo that is not theirs. 409 `too_many` with 20
+         *     reports open.
+         */
+        post: operations["startProblemReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/problem-reports/{report}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send one's draft of a problem report.
+         * @description Step two: sends the draft with the person's own words. It becomes a
+         *     ticket where the firm's ticketing tool takes problem reports, and waits
+         *     for helpdesk in Iglu in every case. 404 `not_found` when the caller has
+         *     no such draft any more. 422 `invalid` without a description.
+         */
+        post: operations["sendProblemReport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12354,6 +12474,40 @@ export interface components {
             /** @description Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing. */
             webhook_ips?: string[];
             enabled: boolean;
+        };
+        /** @description A problem someone reported (spec §13.5). */
+        ProblemReport: {
+            /** Format: uuid */
+            id: string;
+            /** @description Who sent it. */
+            user: components["schemas"]["NamedRef"];
+            /**
+             * Format: uuid
+             * @description The igloo it is about, while that exists.
+             */
+            igloo_id?: string;
+            /** @description Empty when it is not about an igloo. */
+            igloo_name: string;
+            /** @description What the person wrote; empty in a draft. */
+            description: string;
+            /**
+             * @description What Iglu gathered, as plain text, in a draft and in one report.
+             *     Missing in lists, and once it is past its retention.
+             */
+            diagnostics?: string;
+            /** @enum {string} */
+            status: "draft" | "open" | "closed";
+            /**
+             * Format: date-time
+             * @description When it was sent, or a draft was made.
+             */
+            created_at: string;
+            /** Format: date-time */
+            closed_at?: string;
+            /** @description Who closed it; missing when its ticket did. */
+            closed_by?: string;
+            closed_note?: string;
+            ticket?: components["schemas"]["RequestTicket"];
         };
         /**
          * @description A kind of request that can become tickets.
@@ -19771,6 +19925,7 @@ export interface components {
          *     cannot be asked.
          */
         ChangeTicket: string;
+        ProblemReportId: string;
         /** @description Whose usage; `mine` by default. */
         UsageScope: "mine" | "groups" | "all";
         /** @description The first day; the first of this month by default. */
@@ -30408,6 +30563,91 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    listProblemReports: {
+        parameters: {
+            query?: {
+                status?: "open" | "closed";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reports: components["schemas"]["ProblemReport"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getProblemReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report: components["parameters"]["ProblemReportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemReport"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    closeProblemReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report: components["parameters"]["ProblemReportId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description What was found or done, for the person who sent it. */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The report, closed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemReport"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     listTicketConnections: {
         parameters: {
             query?: never;
@@ -34502,6 +34742,93 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listMyProblemReports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reports: components["schemas"]["ProblemReport"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    startProblemReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description The igloo it is about, if it is about one.
+                     */
+                    igloo_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemReport"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    sendProblemReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report: components["parameters"]["ProblemReportId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    description: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The report, open. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemReport"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listIglooPresets: {

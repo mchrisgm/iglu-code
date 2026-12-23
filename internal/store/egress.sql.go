@@ -130,6 +130,50 @@ func (q *Queries) EgressDecisionsOf(ctx context.Context, iglooID pgtype.UUID) ([
 	return items, nil
 }
 
+const egressDenialsOf = `-- name: EgressDenialsOf :many
+SELECT host, port, reason, minute, count FROM egress_decisions WHERE igloo_id = $1 AND reason <> '' ORDER BY minute DESC, host LIMIT $2
+`
+
+type EgressDenialsOfParams struct {
+	IglooID pgtype.UUID
+	Most    int32
+}
+
+type EgressDenialsOfRow struct {
+	Host   string
+	Port   int32
+	Reason string
+	Minute pgtype.Timestamptz
+	Count  int64
+}
+
+// What the proxy refused an igloo lately, newest first.
+func (q *Queries) EgressDenialsOf(ctx context.Context, arg EgressDenialsOfParams) ([]EgressDenialsOfRow, error) {
+	rows, err := q.db.Query(ctx, egressDenialsOf, arg.IglooID, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EgressDenialsOfRow
+	for rows.Next() {
+		var i EgressDenialsOfRow
+		if err := rows.Scan(
+			&i.Host,
+			&i.Port,
+			&i.Reason,
+			&i.Minute,
+			&i.Count,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const egressSet = `-- name: EgressSet :one
 SELECT s.id, s.name, s.description, s.domains, s.owner_id, s.review_due_at, s.version, s.created_at, s.updated_at, coalesce(u.display_name, '')::text AS owner_name
 FROM egress_sets s LEFT JOIN users u ON u.id = s.owner_id WHERE s.id = $1

@@ -132,6 +132,7 @@ var Tables = map[string]Table{
 	"sites":                    {"owner id, audience", "Hosted sites", "The person", withAccount},
 	"shares":                   {"owner and viewer ids, the owner's message, when they last looked", "Igloos shared read only", "The igloo's owner", "Until the share ends"},
 	"support_sessions":         {"user id, reason", "Support access to an igloo", "Support staff", "2 hours at most; the audit log keeps what happened"},
+	"problem_reports":          {"user id, what they wrote, the igloo's name and diagnostics (its settings, events, log lines and refused connections, the browser), who closed it and their note", "Report a problem", "The person, Iglu", "A draft 1 day; the diagnostics privacy.retention_platform_logs_days; the rest privacy.retention_downloads_days once closed"},
 	"onboarding_progress":      {"user id, welcome, checklist and What's new state, nudge choices", "First-run onboarding", "The person", withAccount},
 	"search_index":             {"people's names, emails and departments, owner ids of igloos and other objects", "Global search", "Iglu, from the objects themselves", "Until the object or person is deleted"},
 	"search_pins":              {"user id, pinned results", "Pinned search results", "The person", withAccount},

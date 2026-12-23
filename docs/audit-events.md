@@ -345,6 +345,9 @@ changes nothing and records nothing, except a refused sign-in.
 | `ticket.close` | ticket | The request is over, and Iglu closed the ticket. | as above, `outcome` |
 | `ticket.fail` | ticket | A step with the ticketing tool failed, the first time in a row; Iglu goes on trying. Outcome `failure`. | as above, `status` (what the tool answered, 0 for none), or `error` `gone` when it no longer has the ticket |
 | `ticket.decide` | ticket | A request was decided in its ticket and Iglu took the decision, or did not (outcome `denied`). The actor is who decided there, when they have an Iglu account; the request's own event follows with `source: ticket`. | as above, `decision`, and `error` when it was not taken: `own_request`, `unknown_decider`, `suspended`, `barrier`, `own_change` or what the request's page would answer |
+| `problem_report.send` | problem_report | Someone sent a [problem report](admin/ticketing.md#problem-reports) (spec §13.5). | `igloo`, when it is about one |
+| `problem_report.view` | problem_report | Helpdesk read someone's report with its diagnostics. | `user`, who sent it, and `igloo` |
+| `problem_report.close` | problem_report | Helpdesk closed a report, or closing its ticket did (`source: ticket`). | `user`, who sent it, and `igloo` |
 | `ticket.retry` | ticket | Someone with `integrations.manage` had a waiting ticket tried at once. | |
 | `ticket_mapping.change` | ticket_mapping | Someone with `integrations.manage` says what a kind of request becomes in a ticketing tool, after change approval. | `create_ticket`, `connection`, `target`, `approval_source`, `version` |
 | `ai_policy.acknowledge` | ai_provider | Someone ticks the firm's AI usage policy for a provider in the new-igloo dialog, the first time only. | `text` (the wording they ticked) |

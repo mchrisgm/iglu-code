@@ -95,6 +95,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `policies` | values of settings listed below can name people | Policies | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `privacy_erasures` | user ids, certificate | Erasure requests and certificates | Privacy officers | Kept as the record of erasure |
 | `privacy_exports` | user ids of the person and of who asked | Personal data exports waiting to be downloaded | Privacy officers, the person | 24 hours, or until downloaded |
+| `problem_reports` | user id, what they wrote, the igloo's name and diagnostics (its settings, events, log lines and refused connections, the browser), who closed it and their note | Report a problem | The person, Iglu | A draft 1 day; the diagnostics `privacy.retention_platform_logs_days`; the rest `privacy.retention_downloads_days` once closed |
 | `project_members` | user ids | Project collaborators | Project owners | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `project_repos` | a user id: who made or changed it (who added it) | Repositories linked to projects | Project owners | Until the object is deleted; the id stays a bare id once the person is gone |
 | `project_setups` | linked to a project, so its owner | New-project setup steps | Iglu | Kept with the project |

@@ -56,7 +56,16 @@ func (s *Service) Of(ctx context.Context, kind string, ids ...string) (map[strin
 // Decides says whether requests of a kind are decided in their tickets only.
 func (s *Service) Decides(ctx context.Context, kind string) (bool, error) {
 	m, err := s.Mapping(ctx, kind)
-	if err != nil || !m.CreateTicket || m.ApprovalSource != InTicket {
+	if err != nil || m.ApprovalSource != InTicket {
+		return false, err
+	}
+	return s.Makes(ctx, kind)
+}
+
+// Makes says whether requests of a kind become tickets just now.
+func (s *Service) Makes(ctx context.Context, kind string) (bool, error) {
+	m, err := s.Mapping(ctx, kind)
+	if err != nil || !m.CreateTicket {
 		return false, err
 	}
 	c, err := s.Connection(ctx, m.Connection)

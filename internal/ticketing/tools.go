@@ -45,6 +45,8 @@ type sight struct {
 	Decision string
 	// By are those who decided, as far as the tool says.
 	By []Person
+	// Closed says that the ticket is in the state that the mapping closes to.
+	Closed bool
 }
 
 // tool is what Iglu asks of a ticketing tool.
@@ -66,6 +68,12 @@ func (s *Service) tool(c Connection) tool {
 		return serviceNow{s}
 	}
 	return jira{s}
+}
+
+// closes says whether a state is the one that the mapping closes tickets to, by
+// any of its names.
+func (m Mapping) closes(names ...string) bool {
+	return m.ClosedState != "" && slices.ContainsFunc(names, func(is string) bool { return strings.EqualFold(m.ClosedState, strings.TrimSpace(is)) })
 }
 
 // decisionOf is what a mapping makes of a state, by any of its names.
@@ -207,7 +215,7 @@ func (n serviceNow) look(ctx context.Context, c Connection, t Ticket, m Mapping)
 		return sight{}, err
 	}
 	state := got.Result[field]
-	out := sight{State: cmpOr(state.Shown, state.Value), Decision: m.decisionOf(state.Value, state.Shown)}
+	out := sight{State: cmpOr(state.Shown, state.Value), Decision: m.decisionOf(state.Value, state.Shown), Closed: m.closes(state.Value, state.Shown)}
 	if out.Decision == "" {
 		return out, nil
 	}
@@ -340,7 +348,7 @@ func (j jira) look(ctx context.Context, c Connection, t Ticket, m Mapping) (sigh
 		return sight{}, err
 	}
 	state := got.Fields.Status.Name
-	out := sight{State: state, Decision: m.decisionOf(state)}
+	out := sight{State: state, Decision: m.decisionOf(state), Closed: m.closes(state)}
 	if out.Decision == "" {
 		return out, nil
 	}

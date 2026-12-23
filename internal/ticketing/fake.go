@@ -97,6 +97,22 @@ func (f *Fake) Decide(number string, by Person, decision string) error {
 	return nil
 }
 
+// Close does what a team does that settles a ticket there: it puts it in state.
+func (f *Fake) Close(number, state string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t := f.numbered(number)
+	switch {
+	case t == nil:
+		return fmt.Errorf("the fake has no ticket %s", number)
+	case t.Tool == ServiceNow:
+		t.Fields["state"] = state
+	default:
+		t.move(state, map[string]any{"displayName": "The service desk"})
+	}
+	return nil
+}
+
 func (t *FakeTicket) move(to string, author map[string]any) {
 	t.moves = append(t.moves, map[string]any{"author": author, "created": time.Now().UTC().Format("2006-01-02T15:04:05.000-0700"),
 		"items": []map[string]string{{"field": "status", "fromString": t.State, "toString": to}}})

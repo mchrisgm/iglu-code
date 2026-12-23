@@ -3416,6 +3416,35 @@ What each daily purge deleted.
 
 - `PRIMARY KEY (day)`
 
+### Table `problem_reports`
+
+Report a problem.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `user_id` | `uuid` | no |  |
+| `igloo_id` | `uuid` | yes |  |
+| `igloo_name` | `text` | no | `''::text` |
+| `diagnostics` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `status` | `text` | no | `'draft'::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `sent_at` | `timestamp with time zone` | yes |  |
+| `closed_at` | `timestamp with time zone` | yes |  |
+| `closed_by` | `uuid` | yes |  |
+| `closed_note` | `text` | no | `''::text` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (closed_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE SET NULL`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `problem_reports_closed_by`: `(closed_by) WHERE (closed_by IS NOT NULL)`
+- Index `problem_reports_igloo`: `(igloo_id) WHERE (igloo_id IS NOT NULL)`
+- Index `problem_reports_status`: `(status, sent_at DESC)`
+- Index `problem_reports_user`: `(user_id, sent_at DESC)`
+- Unique index `problem_reports_draft`: `(user_id) WHERE (status = 'draft'::text)`
+
 ### Table `project_members`
 
 Project collaborators.

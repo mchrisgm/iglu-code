@@ -260,6 +260,7 @@ var governedOperations = map[string]governedOp{
 var ungoverned = map[string]string{
 	"RevokeAdminSessions":          "ends sessions; it gives nobody anything",
 	"SignOutUser":                  "ends sessions; it gives nobody anything",
+	"CloseProblemReport":           "answers a person; it changes no setting or access",
 	"SuspendUser":                  "an urgent helpdesk action on one account (§4.2)",
 	"ReinstateUser":                "the undo of suspending",
 	"MergeUser":                    "joins two accounts of one person; minimum-admin rules still apply",

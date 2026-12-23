@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/problems"
 	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
@@ -28,6 +29,7 @@ func ticketServer(t *testing.T) (*Server, *ticketing.Fake, *pgxpool.Pool) {
 	fake := ticketing.NewFake("not-a-real-secret")
 	s.tickets = ticketing.New(pool, origin, fake)
 	s.tickets.Audit = s.audit
+	s.problems = problems.New(pool, Version())
 	s.tickets.Secrets = func(_ context.Context, name string) (string, error) {
 		if name != "ticketing-secret" {
 			return "", errors.New("no such secret")

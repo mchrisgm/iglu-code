@@ -28,6 +28,8 @@ type Service struct {
 	// Decide applies a ticket's decision to its request. A Problem is a
 	// decision Iglu does not take, "decided" one that came too late.
 	Decide func(ctx context.Context, d Decision) error
+	// Solved closes a problem report whose ticket was closed.
+	Solved func(ctx context.Context, report, ticket string) error
 	Now    func() time.Time
 
 	mu      sync.Mutex

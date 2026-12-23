@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -353,5 +354,71 @@ func TestEveryKindOfRequestHasATicketThatSaysWhatIsAsked(t *testing.T) {
 		if got := strings.ReplaceAll(made[ids[kind]], ids[kind], "ID"); got != full {
 			t.Errorf("%s: %q, want %q", kind, got, full)
 		}
+	}
+}
+
+// A problem report's ticket carries the diagnostics, and closing it closes the
+// report (spec §13.5).
+func TestAProblemReportsTicketHasItsDiagnosticsAndClosesIt(t *testing.T) {
+	d := newDesk(t)
+	connect(t, d.Service, "jira-cloud-basic")
+	solved := map[string]string{}
+	d.Solved = func(_ context.Context, report, ticket string) error {
+		solved[report] = ticket
+		d.run(t, `UPDATE problem_reports SET status = 'closed', closed_at = now() WHERE id = $1`, report)
+		return nil
+	}
+	reports := func(igloo string) string {
+		return d.row(t, `INSERT INTO problem_reports (user_id, igloo_name, diagnostics, description, status, sent_at) VALUES ($1, $2, 'Iglu 1.2.3', 'The terminal stops.', 'open', now()) RETURNING id::text`, d.dave, igloo)
+	}
+	for _, x := range []struct {
+		m             Mapping
+		closed, title string
+		igloo         string
+	}{
+		{nowMapping(ProblemReport), "3", "[Iglu] Problem report: A problem in risk-models", "risk-models"},
+		{Mapping{Kind: ProblemReport, CreateTicket: true, Connection: "jira-cloud-basic", Target: "HELP", Category: "Task", ClosedState: "Done",
+			Fields: map[string]string{"summary": "[Iglu] {request.type}: {request.summary}"}}, "Done", "[Iglu] Problem report: A problem in Iglu", ""},
+	} {
+		x.m.ApprovalSource, x.m.StateField, x.m.ApprovedStates, x.m.RejectedStates = InIglu, "", nil, nil
+		d.put(t, x.m)
+		d.run(t, `INSERT INTO problem_reports (user_id, diagnostics) VALUES ($1, 'only a draft') ON CONFLICT DO NOTHING`, d.dave)
+		id := reports(x.igloo)
+		d.pass(t)
+		made := d.fake.Tickets()
+		last := made[len(made)-1]
+		if title := fmt.Sprint(last.Fields["short_description"], last.Fields["summary"]); !strings.Contains(title, x.title) {
+			t.Errorf("the ticket is called %q", title)
+		}
+		if len(last.Files) != 1 || last.Files[0].Name != "iglu-diagnostics.txt" || string(last.Files[0].Data) != "Iglu 1.2.3" {
+			t.Fatalf("the ticket's files are %+v", last.Files)
+		}
+		if err := d.fake.Close(last.Number, x.closed); err != nil {
+			t.Fatal(err)
+		}
+		d.late += 3 * time.Minute
+		d.pass(t)
+		d.late += time.Hour
+		d.pass(t)
+		if solved[id] != last.Number {
+			t.Errorf("closing %s closed %v", last.Number, solved)
+		}
+		last = d.fake.Tickets()[len(made)-1]
+		if len(last.Files) != 1 || len(last.Comments) != 0 {
+			t.Errorf("afterwards Iglu wrote %q and %d files", last.Comments, len(last.Files))
+		}
+	}
+	if n := len(d.fake.Tickets()); n != 2 {
+		t.Errorf("%d tickets for two reports", n)
+	}
+
+	// One that helpdesk closes in Iglu closes its ticket.
+	id := reports("risk-models")
+	d.pass(t)
+	d.run(t, `UPDATE problem_reports SET status = 'closed', closed_at = now(), closed_by = $2, closed_note = 'Restarted the terminal.' WHERE id = $1`, id, d.carol)
+	d.pass(t)
+	last := d.fake.Tickets()[2]
+	if last.State != "Done" || len(last.Comments) != 1 || last.Comments[0] != "Closed in Iglu by Carol Danvers. Restarted the terminal." || solved[id] != "" {
+		t.Errorf("the ticket is %s and says %q", last.State, last.Comments)
 	}
 }

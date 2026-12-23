@@ -107,6 +107,17 @@ func (q *Queries) InsertTicketIntegration(ctx context.Context, arg InsertTicketI
 	return err
 }
 
+const problemDiagnostics = `-- name: ProblemDiagnostics :one
+SELECT diagnostics FROM problem_reports WHERE id = $1
+`
+
+func (q *Queries) ProblemDiagnostics(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, problemDiagnostics, id)
+	var diagnostics string
+	err := row.Scan(&diagnostics)
+	return diagnostics, err
+}
+
 const putTicketMapping = `-- name: PutTicketMapping :execrows
 INSERT INTO ticket_mappings (kind, create_ticket, integration_id, target, category, fields, approval_source, state_field, approved_states, rejected_states, closed_state, close_fields)
 SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12

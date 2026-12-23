@@ -1353,6 +1353,21 @@ type PrivacyPurgeRun struct {
 	ReportJson []byte
 }
 
+type ProblemReport struct {
+	ID          pgtype.UUID
+	UserID      pgtype.UUID
+	IglooID     pgtype.UUID
+	IglooName   string
+	Diagnostics string
+	Description string
+	Status      string
+	CreatedAt   pgtype.Timestamptz
+	SentAt      pgtype.Timestamptz
+	ClosedAt    pgtype.Timestamptz
+	ClosedBy    pgtype.UUID
+	ClosedNote  string
+}
+
 type Project struct {
 	ID          pgtype.UUID
 	Name        string

@@ -54,7 +54,7 @@ var Kinds = []Kind{
 	{ChangeRequest, "Change request", Request{Summary: "Change a policy: Developer-Standard", Justification: "Developers need a bigger disk."}, "/admin/changes/ID", sumChange},
 	{TeamTemplate, "Team template approval", Request{Summary: "Quant base, for Quants", Justification: "Adds the pricing library.", Igloo: "risk-models"}, "/team-templates?publish=ID", sumTemplate},
 	{BarrierCrossing, "Information barrier crossing", Request{Summary: "Research and Trading, for 7 days", Justification: "Legal asked for a joint review."}, "/admin/barriers", sumCrossing},
-	{ProblemReport, "Problem report", Request{Summary: "The terminal stops after a minute", Justification: "It started this morning. Restarting did not help.", Igloo: "risk-models"}, "/admin/problems/ID", nil},
+	{ProblemReport, "Problem report", Request{Summary: "A problem in risk-models", Justification: "The terminal stops after a minute. It started this morning. Restarting did not help.", Igloo: "risk-models"}, "/admin/problems/ID", sumProblem},
 }
 
 func kindOf(id string) (Kind, bool) {
@@ -291,7 +291,7 @@ func checkSource(m Mapping, provider string) (Mapping, error) {
 		return m, invalid("approval_source", "Choose iglu, ticket or either.")
 	case m.ApprovalSource != InIglu && m.Kind == ProblemReport:
 		return m, invalid("approval_source", "A problem report asks for no approval.")
-	case provider != ServiceNow:
+	case provider != ServiceNow || m.Kind == ProblemReport: // a report's ticket is read for its state
 		m.StateField = ""
 	case m.StateField != "" && !nowTable.MatchString(m.StateField):
 		return m, invalid("state_field", "Name the ServiceNow field, such as approval.")

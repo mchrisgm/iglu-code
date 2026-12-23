@@ -11352,6 +11352,101 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/problem-reports:
+    get:
+      operationId: listProblemReports
+      summary: The problems people reported.
+      description: |
+        Needs `igloos.support_access`, and lists the reports of the people it
+        is held for, newest first, up to 200 and without their diagnostics
+        (spec §13.5). Reports from across an information barrier are left out.
+      tags: [admin]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, closed]
+            default: open
+      responses:
+        "200":
+          description: The reports.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reports]
+                properties:
+                  reports:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ProblemReport"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/problem-reports/{report}:
+    get:
+      operationId: getProblemReport
+      summary: One problem report, with its diagnostics.
+      description: |
+        Needs `igloos.support_access` for the person who sent it. Each look is
+        in the audit log. 404 `not_found` for a report the caller may not see.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ProblemReportId"
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemReport"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/problem-reports/{report}/close:
+    post:
+      operationId: closeProblemReport
+      summary: Close a problem report.
+      description: |
+        Needs `igloos.support_access` for the person who sent it, who is told,
+        with the note. Its ticket is closed too, if it has one. 409 `closed`
+        when it is not open any more.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ProblemReportId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 1000
+                  description: What was found or done, for the person who sent it.
+      responses:
+        "200":
+          description: The report, closed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemReport"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/integrations/ticketing:
     get:
       operationId: listTicketConnections
@@ -15258,6 +15353,101 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/me/problem-reports:
+    get:
+      operationId: listMyProblemReports
+      summary: The problems the signed-in person reported.
+      description: Newest first, up to 50, closed ones included and without their diagnostics (spec §13.5).
+      tags: [me]
+      responses:
+        "200":
+          description: The reports.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reports]
+                properties:
+                  reports:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ProblemReport"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: startProblemReport
+      summary: Gather the diagnostics of a problem report.
+      description: |
+        Report a problem (spec §13.5), step one: the answer holds the
+        diagnostics, for the person to read before they send them. About one of
+        their own igloos these are its status, settings and events, the last
+        200 lines of its agent's log with secrets masked, and what the network
+        proxy lately refused it; in every case the browser and Iglu's version.
+        Never file contents, secrets or typed commands. A person has one draft:
+        this replaces it, and one that is not sent is deleted after a day. 404
+        `not_found` for an igloo that is not theirs. 409 `too_many` with 20
+        reports open.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                igloo_id:
+                  type: string
+                  format: uuid
+                  description: The igloo it is about, if it is about one.
+      responses:
+        "201":
+          description: The draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemReport"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/me/problem-reports/{report}/send:
+    post:
+      operationId: sendProblemReport
+      summary: Send one's draft of a problem report.
+      description: |
+        Step two: sends the draft with the person's own words. It becomes a
+        ticket where the firm's ticketing tool takes problem reports, and waits
+        for helpdesk in Iglu in every case. 404 `not_found` when the caller has
+        no such draft any more. 422 `invalid` without a description.
+      tags: [me]
+      parameters:
+        - $ref: "#/components/parameters/ProblemReportId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description]
+              properties:
+                description:
+                  type: string
+                  maxLength: 4000
+      responses:
+        "200":
+          description: The report, open.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemReport"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/me/igloo-presets:
     get:
@@ -20738,6 +20928,13 @@ components:
       schema:
         type: string
         maxLength: 40
+    ProblemReportId:
+      name: report
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     UsageScope:
       name: scope
       in: query
@@ -21172,6 +21369,50 @@ components:
             type: string
         enabled:
           type: boolean
+    ProblemReport:
+      type: object
+      description: A problem someone reported (spec §13.5).
+      required: [id, user, igloo_name, description, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user:
+          description: Who sent it.
+          allOf:
+            - $ref: "#/components/schemas/NamedRef"
+        igloo_id:
+          type: string
+          format: uuid
+          description: The igloo it is about, while that exists.
+        igloo_name:
+          type: string
+          description: Empty when it is not about an igloo.
+        description:
+          type: string
+          description: What the person wrote; empty in a draft.
+        diagnostics:
+          type: string
+          description: |
+            What Iglu gathered, as plain text, in a draft and in one report.
+            Missing in lists, and once it is past its retention.
+        status:
+          type: string
+          enum: [draft, open, closed]
+        created_at:
+          type: string
+          format: date-time
+          description: When it was sent, or a draft was made.
+        closed_at:
+          type: string
+          format: date-time
+        closed_by:
+          type: string
+          description: Who closed it; missing when its ticket did.
+        closed_note:
+          type: string
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
     TicketKind:
       type: string
       description: A kind of request that can become tickets.

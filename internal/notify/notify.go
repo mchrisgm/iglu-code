@@ -94,6 +94,8 @@ const (
 	TrainingOverdue       = "training.overdue"
 	JobFinished           = "job.finished"
 	JobFailed             = "job.failed"
+	ProblemReported       = "problem_report.new"
+	ProblemClosed         = "problem_report.closed"
 	AlertRaised           = "alert.raised"
 	AlertCritical         = "alert.critical"
 	IglooAlert            = "igloo.alert"
@@ -164,6 +166,8 @@ var Kinds = []Kind{
 	{DownloadTaken, "Files downloaded from your igloo", false},
 	{CrossingPending, "Barrier crossings waiting for your decision", false},
 	{CrossingDecided, "Decisions on your barrier crossings", false},
+	{ProblemReported, "Problems people report, when they make no ticket", false},
+	{ProblemClosed, "What became of a problem you reported", false},
 	{CommandsAsked, "Requests to export typed commands, waiting for your answer", false},
 	{CommandsDecided, "Answers to your requests to export typed commands", false},
 	{BarrierAttempts, "Someone information barriers keep stopping", false},

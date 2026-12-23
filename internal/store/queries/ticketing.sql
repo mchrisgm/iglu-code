@@ -101,6 +101,9 @@ SELECT count(*) FROM ticket_links WHERE done_at IS NULL AND (ticket_id = '' OR l
 -- name: RetryTicketLink :execrows
 UPDATE ticket_links SET next_at = now() WHERE id = @id AND done_at IS NULL;
 
+-- name: ProblemDiagnostics :one
+SELECT diagnostics FROM problem_reports WHERE id = @id;
+
 -- name: TicketParties :many
 SELECT display_name FROM users WHERE id = ANY(@ids::uuid[]);
 

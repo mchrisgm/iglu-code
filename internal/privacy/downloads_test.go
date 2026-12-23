@@ -95,3 +95,44 @@ func TestTicketsArePurgedAndExported(t *testing.T) {
 		t.Errorf("Ana's export has the tickets %s", got)
 	}
 }
+
+// Problem reports nobody sent go within a day, diagnostics as early as logs do,
+// and closed reports with the other requests. A legal hold keeps them, and the
+// person's export has them (spec §13.5, §21.1).
+func TestProblemReportsArePurgedAndExported(t *testing.T) {
+	pool, log := privacyDB(t)
+	ana := row(t, pool, `INSERT INTO users (display_name) VALUES ('Ana') RETURNING id::text`)
+	bob := row(t, pool, `INSERT INTO users (display_name) VALUES ('Bob') RETURNING id::text`)
+	row(t, pool, `INSERT INTO igloos (owner_id, name, legal_hold) VALUES ($1, 'held', true) RETURNING id::text`, bob)
+	report := func(who, words, status, age string) string {
+		return row(t, pool, `INSERT INTO problem_reports (user_id, igloo_name, diagnostics, description, status, created_at, sent_at, closed_at)
+			VALUES ($1, 'quant', 'log lines', $2, $3, now() - $4::interval, CASE WHEN $3 <> 'draft' THEN now() - $4::interval END, CASE WHEN $3 = 'closed' THEN now() - $4::interval END) RETURNING id::text`, who, words, status, age)
+	}
+	left := func(id string) string {
+		return row(t, pool, `SELECT coalesce((SELECT description || ': ' || diagnostics FROM problem_reports WHERE id = $1), 'gone')`, id)
+	}
+	for _, tt := range [][5]string{
+		{ana, "old draft", "draft", "25 hours", "gone"},
+		{ana, "new draft", "draft", "1 hour", "new draft: log lines"},
+		{ana, "new", "open", "1 day", "new: log lines"},
+		{ana, "waiting", "open", "1 year", "waiting: "},
+		{ana, "closed", "closed", "1 year", "closed: "},
+		{ana, "ancient", "closed", "8 years", "gone"},
+		{bob, "held", "closed", "8 years", "held: log lines"},
+	} {
+		id := report(tt[0], tt[1], tt[2], tt[3])
+		if _, err := New(pool, log, defaults{}).Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := left(id); got != tt[4] {
+			t.Errorf("%s after %s is %q, want %q", tt[1], tt[3], got, tt[4])
+		}
+	}
+	x, err := New(pool, log, defaults{}).Collect(t.Context(), ana, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(x.Sections["problem_reports"]); !strings.Contains(got, `"waiting"`) || !strings.Contains(got, `"log lines"`) || strings.Contains(got, "held") {
+		t.Errorf("Ana's export has the reports %s", got)
+	}
+}
