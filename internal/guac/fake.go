@@ -73,6 +73,7 @@ type screen struct {
 	record        *os.File
 	width, height int
 	stop          chan struct{}
+	moving        sync.Once // starts tick, once there is a picture
 
 	copies   bool
 	clip     string // the clipboard inside
@@ -127,8 +128,7 @@ func (f *Fake) enter(v *view, what string, size []string) (id string, err error)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	id, v.screen = what, f.screens[what]
-	first := v.screen == nil
-	if first {
+	if v.screen == nil {
 		f.next++
 		id = "$practice-desktop-" + strconv.Itoa(f.next)
 		v.screen = &screen{streams: map[string]string{}, width: 1024, height: 768, stop: make(chan struct{}), copies: v.params["disable-copy"] != "true"}
@@ -150,9 +150,6 @@ func (f *Fake) enter(v *view, what string, size []string) (id string, err error)
 	// guacd greets a page with a sync that its recording does not have.
 	if _, err := v.c.Write(append(Encode("ready", id), Encode("sync", now())...)); err != nil {
 		return id, err
-	}
-	if first {
-		go v.tick(f.Every)
 	}
 	return id, nil
 }
@@ -233,6 +230,7 @@ func (f *Fake) session(c net.Conn) error {
 	if err != nil {
 		return err
 	}
+	v.moving.Do(func() { go v.tick(f.Every) })
 	for {
 		in, err := r.Next()
 		if err != nil {

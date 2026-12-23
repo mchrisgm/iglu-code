@@ -50,7 +50,7 @@ export const crossingWords = (c: Pick<BarrierCrossing, 'user' | 'counterpart' | 
     ? `${c.user.name} to ${c.counterpart.name}’s ${c.resource.kind} ${c.resource.name || '(gone)'}`
     : `${c.user.name} with ${c.counterpart.name}`
 
-const kindWords: Record<BarrierSuspension['kind'], string> = { site: 'Hosted site', project: 'Project', data_source: 'Data source', igloo: 'Igloo shared or worked in together' }
+const kindWords: Record<BarrierSuspension['kind'], string> = { site: 'Hosted site', project: 'Project', data_source: 'Data source', igloo: 'Shared igloo' }
 
 /** "Hosted site margins of Pete Park". */
 export const suspensionTitle = (s: Pick<BarrierSuspension, 'kind' | 'name' | 'owners'>) =>

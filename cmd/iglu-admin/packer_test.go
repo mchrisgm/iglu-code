@@ -104,9 +104,10 @@ func (b builds) read(t *testing.T, name string) string {
 
 func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
 	ctx := context.Background()
-	b := newBuilds(t, "linux-vm", "deploy/template/provision.sh", "deploy/template/iglu-hooks/pre-commit",
+	files := []string{"deploy/template/provision.sh", "deploy/template/iglu-hooks/pre-commit",
 		"deploy/template/collab/patch.mjs", "deploy/template/collab/guard.js", "deploy/template/collab/room.js", "clients/iglu_data/iglu_data.py", "bin/iglu-agent",
-		"bin/iglu-data", "bin/clients/iglu.vsix", "bin/clients/igluaddin.tar.gz", "bin/clients/jupyterlab_iglu-1.0-py3-none-any.whl")
+		"bin/iglu-data", "bin/clients/iglu.vsix", "bin/clients/igluaddin.tar.gz", "bin/clients/jupyterlab_iglu-1.0-py3-none-any.whl"}
+	b := newBuilds(t, "linux-vm", files...)
 	pool, set, build, seen := b.pool, b.set, b.run, b.seen
 	read := func(name string) string { return b.read(t, name) }
 
@@ -132,7 +133,12 @@ func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
 	if got := read("files/build.env"); !strings.Contains(got, "FLAVOUR=linux-vm\nIGLU_URL=https://10.77.0.2:8788\nBUILD_ID=linux-vm-") {
 		t.Errorf("build.env: %s", got)
 	}
-	if !strings.Contains(read("files/iglu-internal-ca.pem"), "BEGIN CERTIFICATE") || read("files/iglu-agent") != "bin/iglu-agent" {
+	for _, file := range files {
+		if read("files/"+filepath.Base(file)) != file {
+			t.Errorf("the build VM is not given %s", file)
+		}
+	}
+	if !strings.Contains(read("files/iglu-internal-ca.pem"), "BEGIN CERTIFICATE") {
 		t.Error("the build VM is given the wrong files")
 	}
 	var vars map[string]any

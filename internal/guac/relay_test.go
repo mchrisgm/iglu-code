@@ -269,7 +269,6 @@ func TestOthersJoinADesktop(t *testing.T) {
 	pair, watch := show(join(false), Rules{Joined: true}), show(join(false), Rules{Joined: true, Watch: true}) // as if guacd did not listen
 	show(join(true), Rules{Joined: true, Watch: true})
 
-	sizes := owner.count("size")
 	watch.says("size", "500", "500")
 	watch.says("key", "120", "1")
 	pair.says("size", "500", "500")
@@ -277,9 +276,11 @@ func TestOthersJoinADesktop(t *testing.T) {
 	pair.says("key", ctrlLeft, "1")
 	pair.says("key", keyC, "1")
 	owner.until(t, "copied text", opcode("blob", "2", base64.StdEncoding.EncodeToString([]byte("a"))))
-	if owner.count("size") != sizes {
+	owner.mu.Lock()
+	if slices.ContainsFunc(owner.got, opcode("size", "0", "500", "500")) {
 		t.Error("a guest changed the size of the desktop")
 	}
+	owner.mu.Unlock()
 	for name, p := range map[string]*page{"pair": pair, "watcher": watch} {
 		pictures := p.count("sync")
 		p.until(t, "the next picture", func([]string) bool { return p.syncs() > pictures })
