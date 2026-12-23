@@ -170,6 +170,9 @@ tenant. Each of those can do everything Iglu can.
   The key is not in the database, so a copy of the database is not enough.
 - In an igloo, credentials live in memory (`/run`), are short-lived where the system allows it,
   and go when access ends. Git gets a token for one repository at a time, through a helper.
+- Iglu's own identities at GitHub and Azure DevOps only protect the branches of new repositories.
+  Their keys stay in Key Vault, or in a file on the Iglu host, and never reach an igloo. On GitHub each use
+  takes a one-hour token for a single repository.
 
 ### Code the firm did not write
 
@@ -237,6 +240,7 @@ A test checks that the tests named here exist.
 | Data credentials come only from the broker, into memory; `iglu-hostd` takes only Iglu's certificate and its own folders | `internal/datasources/broker.go`, `internal/hostd` | `TestTheDataBrokerChecksEverythingAgainAndAuditsEachIssue`, `TestSecretsNeverReachADisk`, `TestOnlyIglusClientCertificateGetsIn` |
 | Log streams are checked per source, and injected secrets are masked | `internal/api/live.go`, `internal/agent/logs.go` | `TestLogPagesNeedTheirPermission`, `TestTheConsoleFollowsLogsItsViewerMayRead`, `TestLogStreamReadsAnAllowedUnitAndMasksSecrets` |
 | The `iglu` command's tokens open tunnels to their owner's igloos and nothing else, and renewing with a used token ends the sign-in | `internal/clitoken`, `internal/tunnel` | `TestACLITokenOpensOnlyItsOwnOperations`, `TestATunnelNeedsWhatTheOwnerAndTheIglooAllow`, `TestARefreshTokenUsedTwiceEndsTheSignIn` |
+| Iglu protects branches with its own identity, on the one new repository, and says when it could not | `internal/source/protect.go`, `internal/projects/protect.go` | `TestGitHubAppProtectsTheDefaultBranch`, `TestAzureIdentityProtectsTheBranch`, `TestANewRepositorysBranchIsProtectedAfterItsFirstCommit` |
 | An AI assistant gets the tools policy allows, acts only on a preview that is still true, once, and is told no names of other people or files | `internal/api/mcp.go`, `internal/api/mcptools.go` | `TestMcpNeedsItsScopeAndTheLevelOfThePolicy`, `TestAnMcpActionNeedsItsPreviewConfirmed`, `TestAnMcpActionStaysWithinThePersonsPolicies`, `TestMcpToolsKeepSecretsAndLogsBack` |
 | An SSH connection needs a live key, its owner's own igloo, its switch and the policy, and forwards only ports policy allows | `internal/sshgate`, `internal/tunnel/ssh.go`, `internal/agent/ssh.go` | `TestWhoIsNotLetIn`, `TestAnOpenConnectionIsCut`, `TestOnlyTheIgloosOwnPortsAreForwarded`, `TestTheSSHPortOpensWithTheLocalEditor` |
 | Synced settings are encrypted, go only to their owner's igloos, and carry no other file; a dotfiles script runs as `dev` and is stopped after 5 minutes | `internal/igloos/personal.go`, `internal/agent/personal.go` | `TestExportRefusesRatherThanLeavesOut`, `TestImportWritesOnlyEditorSettings`, `TestExtensionsArePutInAsTheIgloosPolicyAllows`, `TestDotfilesStopsAScriptThatHangs`, `TestEditorSettingsOnProfile` |
@@ -262,6 +266,8 @@ These risks are known and accepted, or need the firm to do something:
 | **Admins of the systems around Iglu** (Proxmox, the host, Entra, Key Vault) can bypass it | Keep them few, separate and audited there |
 | **The audit chain shows tampering but cannot undo it.** Someone who controls the database could cut off its end and rebuild | Archive it to storage that cannot be rewritten ([audit](admin/audit.md)) |
 | **An event can be lost** if Iglu stops between a change and its record | [Issue 113](https://github.com/mchrisgm/iglu-code/issues/113) |
+| **The GitHub App's private key can administer every repository the app is installed on**, and the Azure DevOps identity can change policies where it is allowed to | Install the app only where Iglu makes repositories; allow the identity *Edit policies* and *Read* only; keep both in Key Vault |
+| **Repository administrators can remove branch protection** at the provider, and Iglu does not put it back | Let few people administer repositories; use an organisation ruleset for what must always hold |
 | **Backups hold everything.** Whoever has the database, `IGLU_ENC_KEYS` and the backup key has it all | Keep the three apart ([platform backups](admin/platform-backups.md)) |
 | **Iglu is one server.** While it is down nobody can sign in, and igloos lose the proxy | Monitor it, and test restoring it |
 

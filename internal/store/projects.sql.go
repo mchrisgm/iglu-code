@@ -79,6 +79,42 @@ func (q *Queries) ArchiveProject(ctx context.Context, id pgtype.UUID) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const claimOwedProtection = `-- name: ClaimOwedProtection :one
+UPDATE project_setups SET protect_checked_at = now() WHERE project_id = (
+    SELECT s.project_id FROM project_setups s
+    WHERE s.protect_step = 'pending' AND s.commit_step IN ('done', 'skipped')
+      AND (s.protect_checked_at IS NULL
+           OR now() - s.protect_checked_at > greatest(interval '1 minute', least(interval '1 day', (now() - s.updated_at) / 10)))
+    ORDER BY s.protect_checked_at NULLS FIRST
+    FOR UPDATE SKIP LOCKED LIMIT 1)
+RETURNING project_id
+`
+
+// The next new repository whose default branch waits for its protection
+// (spec §10.1): its starter is in, or it has none and its first commit is
+// looked for again, less often the longer it takes. The claim lets every
+// Iglu server run this.
+func (q *Queries) ClaimOwedProtection(ctx context.Context) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, claimOwedProtection)
+	var project_id pgtype.UUID
+	err := row.Scan(&project_id)
+	return project_id, err
+}
+
+const claimProtectionRetry = `-- name: ClaimProtectionRetry :one
+UPDATE project_setups SET protect_step = 'pending', protect_problem = '', protect_checked_at = now()
+WHERE project_id = $1 AND protection_profile_id <> '' AND protect_step IN ('failed', 'skipped')
+RETURNING project_id
+`
+
+// Takes a failed or skipped step to run it again; a second press gets no row.
+func (q *Queries) ClaimProtectionRetry(ctx context.Context, projectID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, claimProtectionRetry, projectID)
+	var project_id pgtype.UUID
+	err := row.Scan(&project_id)
+	return project_id, err
+}
+
 const countOwnedProjects = `-- name: CountOwnedProjects :one
 SELECT count(*) FROM projects WHERE owner_id = $1 AND archived_at IS NULL
 `
@@ -130,28 +166,33 @@ func (q *Queries) InsertProject(ctx context.Context, arg InsertProjectParams) (p
 
 const insertProjectSetup = `-- name: InsertProjectSetup :exec
 INSERT INTO project_setups (project_id, location_id, naming_rule_id, template_id, provider, full_name, visibility,
-    default_branch, repo_step, team_step, commit_step, problem)
+    default_branch, repo_step, team_step, commit_step, problem, protection_profile_id, protect_step, protect_problem)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10, $11, $12)
+    $8, $9, $10, $11, $12, $13, $14, $15)
 ON CONFLICT (project_id) DO UPDATE SET location_id = excluded.location_id, naming_rule_id = excluded.naming_rule_id,
     template_id = excluded.template_id, provider = excluded.provider, full_name = excluded.full_name,
     visibility = excluded.visibility, default_branch = excluded.default_branch, repo_step = excluded.repo_step,
-    team_step = excluded.team_step, commit_step = excluded.commit_step, problem = excluded.problem, updated_at = now()
+    team_step = excluded.team_step, commit_step = excluded.commit_step, problem = excluded.problem,
+    protection_profile_id = excluded.protection_profile_id, protect_step = excluded.protect_step,
+    protect_problem = excluded.protect_problem, protect_checked_at = NULL, updated_at = now()
 `
 
 type InsertProjectSetupParams struct {
-	ProjectID     pgtype.UUID
-	LocationID    string
-	NamingRuleID  string
-	TemplateID    string
-	Provider      string
-	FullName      string
-	Visibility    string
-	DefaultBranch string
-	RepoStep      string
-	TeamStep      string
-	CommitStep    string
-	Problem       string
+	ProjectID           pgtype.UUID
+	LocationID          string
+	NamingRuleID        string
+	TemplateID          string
+	Provider            string
+	FullName            string
+	Visibility          string
+	DefaultBranch       string
+	RepoStep            string
+	TeamStep            string
+	CommitStep          string
+	Problem             string
+	ProtectionProfileID string
+	ProtectStep         string
+	ProtectProblem      string
 }
 
 func (q *Queries) InsertProjectSetup(ctx context.Context, arg InsertProjectSetupParams) error {
@@ -168,6 +209,9 @@ func (q *Queries) InsertProjectSetup(ctx context.Context, arg InsertProjectSetup
 		arg.TeamStep,
 		arg.CommitStep,
 		arg.Problem,
+		arg.ProtectionProfileID,
+		arg.ProtectStep,
+		arg.ProtectProblem,
 	)
 	return err
 }
@@ -427,7 +471,7 @@ func (q *Queries) ProjectRepos(ctx context.Context, projectID pgtype.UUID) ([]Pr
 }
 
 const projectSetup = `-- name: ProjectSetup :one
-SELECT project_id, location_id, naming_rule_id, template_id, provider, full_name, visibility, default_branch, repo_step, team_step, commit_step, problem, updated_at FROM project_setups WHERE project_id = $1
+SELECT project_id, location_id, naming_rule_id, template_id, provider, full_name, visibility, default_branch, repo_step, team_step, commit_step, problem, updated_at, protection_profile_id, protect_step, protect_problem, protect_checked_at FROM project_setups WHERE project_id = $1
 `
 
 func (q *Queries) ProjectSetup(ctx context.Context, projectID pgtype.UUID) (ProjectSetup, error) {
@@ -447,6 +491,10 @@ func (q *Queries) ProjectSetup(ctx context.Context, projectID pgtype.UUID) (Proj
 		&i.CommitStep,
 		&i.Problem,
 		&i.UpdatedAt,
+		&i.ProtectionProfileID,
+		&i.ProtectStep,
+		&i.ProtectProblem,
+		&i.ProtectCheckedAt,
 	)
 	return i, err
 }
@@ -737,6 +785,22 @@ func (q *Queries) SetProjectOwner(ctx context.Context, arg SetProjectOwnerParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setProjectProtectStep = `-- name: SetProjectProtectStep :exec
+UPDATE project_setups SET protect_step = $1, protect_problem = $2, protect_checked_at = now()
+WHERE project_id = $3
+`
+
+type SetProjectProtectStepParams struct {
+	ProtectStep    string
+	ProtectProblem string
+	ProjectID      pgtype.UUID
+}
+
+func (q *Queries) SetProjectProtectStep(ctx context.Context, arg SetProjectProtectStepParams) error {
+	_, err := q.db.Exec(ctx, setProjectProtectStep, arg.ProtectStep, arg.ProtectProblem, arg.ProjectID)
+	return err
 }
 
 const setProjectSetupSteps = `-- name: SetProjectSetupSteps :exec

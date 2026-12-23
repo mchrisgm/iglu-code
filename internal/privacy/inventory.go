@@ -148,7 +148,7 @@ var Impersonal = []string{
 	"ai_providers", "anomaly_rules", "barrier_sides", "budget_events", "ca_bundles", "capacity_nodes", "capacity_samples", "change_approval_state",
 	"code_quality_profiles", "config_signing_keys", "custom_tutorials", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
 	"group_parents", "group_policies", "group_quota_samples", "group_spend", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
-	"package_registries", "privacy_purge_runs", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "server_keys",
+	"package_registries", "privacy_purge_runs", "branch_protection_profiles", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "server_keys",
 	"setup_progress", "site_health_checks", "status_days", "templates", "tutorial_images",
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityText, byProject, newProjectBody, previewBody, setupSummary, starterFits, stepText, type ProjectSetup, reposPath, editProjectBody, formField } from './projectView'
+import { activityText, byProject, newProjectBody, previewBody, protectionText, setupSummary, starterFits, stepText, type ProjectSetup, reposPath, editProjectBody, formField } from './projectView'
 
 const setup = (patch: Partial<ProjectSetup>): ProjectSetup => ({
   location: 'firm-github',
@@ -11,6 +11,8 @@ const setup = (patch: Partial<ProjectSetup>): ProjectSetup => ({
   team_step: 'skipped',
   commit_step: 'done',
   problem: '',
+  protect_step: 'skipped',
+  protect_problem: '',
   updated_at: '2026-12-21T10:00:00Z',
   ...patch,
 })
@@ -50,6 +52,19 @@ describe('project setup', () => {
       text: 'Repository created and set up.',
       retry: false,
     })
+  })
+})
+
+describe('branch protection of a new repository', () => {
+  it('tells none apart from skipped, and says what it waits for', () => {
+    expect(protectionText(setup({}))).toBe('None')
+    expect(protectionText(setup({ protect_problem: 'No identity.' }))).toBe('Skipped')
+    expect(protectionText(setup({ commit_step: 'pending', protect_step: 'pending' }))).toBe('After the first commit')
+    expect(protectionText(setup({ protect_step: 'pending' }))).toBe('Soon')
+    expect(protectionText(setup({ protect_step: 'done' }))).toBe('Done')
+  })
+  it('warns with Retry when the branch is left open', () => {
+    expect(setupSummary(setup({ protect_problem: 'Branch protection was skipped: no identity.' }))).toEqual({ tone: 'error', text: 'Branch protection was skipped: no identity.', retry: true })
   })
 })
 
@@ -158,6 +173,11 @@ describe('activityText', () => {
   it('reads known actions and keeps unknown ones', () => {
     expect(activityText('project.repo_add')).toBe('Added a repository')
     expect(activityText('project.future')).toBe('project.future')
+  })
+  it('never reads a failure as done', () => {
+    expect(activityText('project.initial_commit', true)).toBe('Could not commit the starter')
+    expect(activityText('project.protection_skip', true)).toBe('Left the default branch unprotected')
+    expect(activityText('project.repo_create', true)).toBe('Failed: Created the repository')
   })
 })
 

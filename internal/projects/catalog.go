@@ -77,9 +77,12 @@ type Location struct {
 	DefaultVisibility      string
 	AllowedVisibilities    []string
 	DefaultBranch          string
-	Enabled                bool
-	Version                int
-	UpdatedAt              time.Time
+	// ProtectionID is the branch protection profile each new repository
+	// gets; empty for none.
+	ProtectionID string
+	Enabled      bool
+	Version      int
+	UpdatedAt    time.Time
 }
 
 // Locations reads and changes repository locations.
@@ -124,9 +127,13 @@ func (s *Locations) Create(ctx context.Context, l Location) (Location, error) {
 	if err != nil {
 		return Location{}, err
 	}
+	if err := s.checkProtection(ctx, l); err != nil {
+		return Location{}, err
+	}
 	err = store.New(s.pool).InsertRepoLocation(ctx, store.InsertRepoLocationParams{ID: l.ID, Name: l.Name, Provider: l.Provider,
 		Org: l.Org, AdoProject: l.ADOProject, GithubTeamSlug: l.GitHubTeam, DefaultVisibility: l.DefaultVisibility,
-		AllowedVisibilities: l.AllowedVisibilities, DefaultBranch: l.DefaultBranch, Description: l.Description, Enabled: l.Enabled})
+		AllowedVisibilities: l.AllowedVisibilities, DefaultBranch: l.DefaultBranch, BranchProtectionProfileID: l.ProtectionID,
+		Description: l.Description, Enabled: l.Enabled})
 	if err != nil {
 		return Location{}, writeError(err, "repository location")
 	}
@@ -142,9 +149,13 @@ func (s *Locations) Change(ctx context.Context, l Location, version int) (Locati
 	if err != nil {
 		return Location{}, err
 	}
+	if err := s.checkProtection(ctx, l); err != nil {
+		return Location{}, err
+	}
 	_, err = store.New(s.pool).UpdateRepoLocation(ctx, store.UpdateRepoLocationParams{ID: l.ID, Name: l.Name, Provider: l.Provider,
 		Org: l.Org, AdoProject: l.ADOProject, GithubTeamSlug: l.GitHubTeam, DefaultVisibility: l.DefaultVisibility,
-		AllowedVisibilities: l.AllowedVisibilities, DefaultBranch: l.DefaultBranch, Description: l.Description, Enabled: l.Enabled,
+		AllowedVisibilities: l.AllowedVisibilities, DefaultBranch: l.DefaultBranch, BranchProtectionProfileID: l.ProtectionID,
+		Description: l.Description, Enabled: l.Enabled,
 		Version: int32(version)}) //nolint:gosec // G115: a version the caller read back, far below 2^31
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Location{}, stale("repository location")
@@ -166,6 +177,25 @@ func (s *Locations) Delete(ctx context.Context, id string) error {
 	}
 	if n == 0 {
 		return &Problem{Code: "in_use", Message: "A policy names this location. Take it out of every policy first."}
+	}
+	return nil
+}
+
+// checkProtection refuses a branch protection profile that does not exist
+// or that the location's provider cannot apply.
+func (s *Locations) checkProtection(ctx context.Context, l Location) error {
+	if l.ProtectionID == "" {
+		return nil
+	}
+	r, err := store.New(s.pool).BranchProtection(ctx, l.ProtectionID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return invalid("branch_protection_profile_id", "There is no branch protection profile with that id.")
+	}
+	if err != nil {
+		return fmt.Errorf("projects: branch protection: %w", err)
+	}
+	if msg := protectionOf(r).unfit(l.Provider); msg != "" {
+		return invalid("branch_protection_profile_id", msg)
 	}
 	return nil
 }
@@ -223,7 +253,7 @@ func checkLocation(l Location) (Location, error) {
 func locationOf(r store.RepoLocation) Location {
 	return Location{ID: r.ID, Name: r.Name, Description: r.Description, Provider: r.Provider, Org: r.Org, ADOProject: r.AdoProject,
 		GitHubTeam: r.GithubTeamSlug, DefaultVisibility: r.DefaultVisibility, AllowedVisibilities: r.AllowedVisibilities,
-		DefaultBranch: r.DefaultBranch, Enabled: r.Enabled, Version: int(r.Version), UpdatedAt: r.UpdatedAt.Time}
+		DefaultBranch: r.DefaultBranch, ProtectionID: r.BranchProtectionProfileID, Enabled: r.Enabled, Version: int(r.Version), UpdatedAt: r.UpdatedAt.Time}
 }
 
 // Template is a starter a new repository may begin from.

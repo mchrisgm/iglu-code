@@ -56,6 +56,10 @@ var catalogueRoutes = map[string]catalogueRoute{
 		r, err := im.s.namingRules.Get(im.ctx, id)
 		return r.Version, err
 	}, "", ""},
+	"branch_protection_profiles": {"branch-protection-profiles", "CreateBranchProtectionProfile", "ChangeBranchProtectionProfile", func(im *importer, id string) (int, error) {
+		p, err := im.s.protections.Get(im.ctx, id)
+		return p.Version, err
+	}, "", ""},
 	"repo_locations": {"repo-locations", "CreateRepoLocation", "ChangeRepoLocation", func(im *importer, id string) (int, error) {
 		l, err := im.s.repoLocations.Get(im.ctx, id)
 		return l.Version, err
@@ -176,7 +180,11 @@ func (im *importer) catalogueBody(o configio.Object) any {
 			b["review_due"] = due
 		}
 		return b
-	case *configio.NamingRuleFile, *configio.RepoLocationFile, *configio.RepoTemplateFile:
+	case *configio.RepoLocationFile:
+		b := *f
+		b.ProtectionID = im.catalogueID("branch_protection_profiles", f.ProtectionID)
+		return &b
+	case *configio.NamingRuleFile, *configio.ProtectionFile, *configio.RepoTemplateFile:
 		// Named as the create bodies; see configio.
 		return f
 	case *configio.SecretFile:

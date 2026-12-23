@@ -208,6 +208,9 @@ type config struct {
 	// githubClientSecret is the GitHub App's client secret, kept in the
 	// environment for the same reason.
 	githubClientSecret string
+	// githubAppKeyFile holds the GitHub App's private key, unless
+	// source.github_app_key_ref names one in Key Vault.
+	githubAppKeyFile string
 	// pveTokenSecret is the Proxmox API token's secret (spec §12.1).
 	pveTokenSecret string
 	// dataAWS is Iglu's own AWS key for S3 sources' roles (spec §8.6).
@@ -303,6 +306,11 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	cfg.entraClientSecret = getenv("IGLU_ENTRA_CLIENT_SECRET")
 	cfg.entraPushClientSecret = getenv("IGLU_ENTRA_PUSH_CLIENT_SECRET")
 	cfg.githubClientSecret = getenv("IGLU_GITHUB_CLIENT_SECRET")
+	if cfg.githubAppKeyFile = getenv("IGLU_GITHUB_APP_KEY_FILE"); cfg.githubAppKeyFile != "" {
+		if err := checkAppKey(cfg.githubAppKeyFile); err != nil {
+			problems = append(problems, err.Error())
+		}
+	}
 	cfg.pveTokenSecret = getenv("IGLU_PVE_TOKEN_SECRET")
 	// Iglu's own AWS key, which assumes S3 sources' roles (spec §8.6).
 	cfg.dataAWS = datasources.AWSKeys{AccessKeyID: getenv("IGLU_DATA_AWS_ACCESS_KEY_ID"), SecretAccessKey: getenv("IGLU_DATA_AWS_SECRET_ACCESS_KEY")}
@@ -1239,6 +1247,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords.Starters = starters
 	}
 	startIgloos()
+	branchGuard := &projects.BranchGuard{Projects: projects.New(pool), Protections: projects.NewProtections(pool), Audit: auditLog,
+		Providers: branchProtectors(config, vault, cfg.githubAppKeyFile)}
+	if cfg.mock {
+		branchGuard.Providers = mockProtectors(config)
+	}
+	go monitor.Every(ctx, "branch-protection", 15*time.Second, nil, branchGuard.Tick)
 
 	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
 	ln, err := net.Listen("tcp", mainAddr) //nolint:gosec // G102: see above
@@ -1405,7 +1419,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Quotas:         pools,
 		Capacity:       room,
 		Policies:       policies.New(pool),
-		EgressSets:     egress.NewSets(pool), NamingRules: naming.NewRules(pool), RepoLocations: projects.NewLocations(pool), RepoTemplates: repoTemplates, Projects: projects.New(pool),
+		EgressSets:     egress.NewSets(pool), NamingRules: naming.NewRules(pool), RepoLocations: projects.NewLocations(pool), BranchProtections: branchGuard.Protections, BranchGuard: branchGuard, RepoTemplates: repoTemplates, Projects: projects.New(pool),
 		Barriers:   barrierSvc,
 		Registries: packages.NewRegistries(pool),
 		Unreachable: func(ctx context.Context, host string) string {

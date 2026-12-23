@@ -544,7 +544,11 @@ type Setup struct {
 	Visibility, DefaultBranch            string
 	RepoStep, TeamStep, CommitStep       string
 	Problem                              string
-	UpdatedAt                            time.Time
+	// ProtectionID is the branch protection profile the repository gets, and
+	// ProtectStep how that went, with its own problem: a skipped step with
+	// one is a warning.
+	ProtectionID, ProtectStep, ProtectProblem string
+	UpdatedAt                                 time.Time
 }
 
 // Delete removes a project just made whose repository could not be made,
@@ -566,7 +570,8 @@ func (s *Service) SaveSetup(ctx context.Context, projectID string, st Setup) err
 	return store.New(s.pool).InsertProjectSetup(ctx, store.InsertProjectSetupParams{ProjectID: pid, LocationID: st.LocationID,
 		NamingRuleID: st.NamingRuleID, TemplateID: st.TemplateID, Provider: st.Provider, FullName: st.FullName,
 		Visibility: st.Visibility, DefaultBranch: st.DefaultBranch, RepoStep: st.RepoStep, TeamStep: st.TeamStep,
-		CommitStep: st.CommitStep, Problem: st.Problem})
+		CommitStep: st.CommitStep, Problem: st.Problem, ProtectionProfileID: st.ProtectionID,
+		ProtectStep: cmp.Or(st.ProtectStep, StepSkipped), ProtectProblem: st.ProtectProblem})
 }
 
 // Setup returns a project's setup; false when it was not made with a new
@@ -585,7 +590,8 @@ func (s *Service) Setup(ctx context.Context, projectID string) (Setup, bool, err
 	}
 	return Setup{LocationID: r.LocationID, NamingRuleID: r.NamingRuleID, TemplateID: r.TemplateID, Provider: r.Provider,
 		FullName: r.FullName, Visibility: r.Visibility, DefaultBranch: r.DefaultBranch, RepoStep: r.RepoStep,
-		TeamStep: r.TeamStep, CommitStep: r.CommitStep, Problem: r.Problem, UpdatedAt: r.UpdatedAt.Time}, true, nil
+		TeamStep: r.TeamStep, CommitStep: r.CommitStep, Problem: r.Problem, ProtectionID: r.ProtectionProfileID,
+		ProtectStep: r.ProtectStep, ProtectProblem: r.ProtectProblem, UpdatedAt: r.UpdatedAt.Time}, true, nil
 }
 
 // SetSteps records the later steps' states after a retry or a commit.

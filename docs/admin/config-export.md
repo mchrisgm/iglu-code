@@ -11,7 +11,7 @@ for the whole organisation). Its JSON body chooses what goes in:
 | Field | Values |
 |---|---|
 | `settings` | Settings category ids, or `all` |
-| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `runtimes`, `access_reviews`, `pending_users`, `igloos`, `tutorials`, `projects`, `status_components`, `barriers`, `overrides`, `usage_rates` |
+| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `branch_protection_profiles`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `runtimes`, `access_reviews`, `pending_users`, `igloos`, `tutorials`, `projects`, `status_components`, `barriers`, `overrides`, `usage_rates` |
 | `group_members` | `true` adds each group's members added by hand |
 | `policy_versions` | `current` (default) or `all`, which adds every policy's history |
 | `format` | `yaml` (default) or `json` |
@@ -103,7 +103,7 @@ The address is `GET /api/admin/{type}/{slug}/export`, with `type` one of
 `settings` (the slug is a category id), `policies`, `groups`, `roles`,
 `role-assignments` (the role's slug), `egress-sets`, `data-sources`, `package-registries`,
 `package-profiles`, `ca-bundles`, `code-quality-profiles`, `ai-providers`, `secrets-catalog`, `templates`,
-`naming-rules`, `repo-locations`, `repo-templates`, `tutorials`, `pending-users` or
+`naming-rules`, `branch-protection-profiles`, `repo-locations`, `repo-templates`, `tutorials`, `pending-users` or
 `access-reviews`. A tutorial's file names its pictures; the pictures travel in a bundle only. The slug is the one a bundle uses; the object's id works
 too. Optional
 `format=json`, `group_members=true`, `entitlements=true` and

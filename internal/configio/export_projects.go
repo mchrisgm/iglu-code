@@ -33,6 +33,16 @@ type namingRuleFile struct {
 	UserEditable   string   `json:"user_editable" yaml:"user_editable"`
 }
 
+type protectionFile struct {
+	ID                  string   `json:"id" yaml:"id"`
+	Name                string   `json:"name" yaml:"name"`
+	Description         string   `json:"description,omitempty" yaml:"description,omitempty"`
+	RequirePullRequests bool     `json:"require_pull_requests" yaml:"require_pull_requests"`
+	MinReviewers        int      `json:"min_reviewers" yaml:"min_reviewers"`
+	BlockForcePush      bool     `json:"block_force_push" yaml:"block_force_push"`
+	RequiredChecks      []string `json:"required_checks,omitempty" yaml:"required_checks,omitempty"`
+}
+
 type repoLocationFile struct {
 	ID                  string   `json:"id" yaml:"id"`
 	Name                string   `json:"name" yaml:"name"`
@@ -44,6 +54,7 @@ type repoLocationFile struct {
 	DefaultVisibility   string   `json:"default_visibility" yaml:"default_visibility"`
 	AllowedVisibilities []string `json:"allowed_visibilities" yaml:"allowed_visibilities"`
 	DefaultBranch       string   `json:"default_branch" yaml:"default_branch"`
+	ProtectionID        string   `json:"branch_protection_profile_id,omitempty" yaml:"branch_protection_profile_id,omitempty"`
 	Enabled             bool     `json:"enabled" yaml:"enabled"`
 }
 
@@ -171,6 +182,9 @@ func (e *Exporter) starterPackFiles(ctx context.Context) ([]file, error) {
 // NamingRuleFile is a bundle's namingRuleFile.
 type NamingRuleFile = namingRuleFile
 
+// ProtectionFile is a bundle's protectionFile.
+type ProtectionFile = protectionFile
+
 // RepoLocationFile is a bundle's repoLocationFile.
 type RepoLocationFile = repoLocationFile
 
@@ -197,6 +211,15 @@ func (e *Exporter) projectCatalogueFiles(ctx context.Context, kind, only string)
 				Template: r.Template, AllowedPattern: r.AllowedPattern, MinLen: r.MinLen, MaxLen: r.MaxLen, Case: r.Case,
 				Separator: r.Separator, ReservedWords: r.ReservedWords, Uniqueness: r.Uniqueness, UserEditable: r.UserEditable})
 		}
+	case "branch_protection_profiles":
+		list, err := projects.NewProtections(e.Pool).List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range list {
+			add("branch-protection-profiles", p.ID, &protectionFile{ID: p.ID, Name: p.Name, Description: p.Description,
+				RequirePullRequests: p.RequirePullRequests, MinReviewers: p.MinReviewers, BlockForcePush: p.BlockForcePush, RequiredChecks: p.RequiredChecks})
+		}
 	case "repo_locations":
 		list, err := projects.NewLocations(e.Pool).List(ctx)
 		if err != nil {
@@ -205,7 +228,7 @@ func (e *Exporter) projectCatalogueFiles(ctx context.Context, kind, only string)
 		for _, l := range list {
 			add("repo-locations", l.ID, &repoLocationFile{ID: l.ID, Name: l.Name, Description: l.Description, Provider: l.Provider,
 				Org: l.Org, ADOProject: l.ADOProject, GitHubTeamSlug: l.GitHubTeam, DefaultVisibility: l.DefaultVisibility,
-				AllowedVisibilities: l.AllowedVisibilities, DefaultBranch: l.DefaultBranch, Enabled: l.Enabled})
+				AllowedVisibilities: l.AllowedVisibilities, DefaultBranch: l.DefaultBranch, ProtectionID: l.ProtectionID, Enabled: l.Enabled})
 		}
 	case "repo_templates":
 		list, err := projects.NewTemplates(e.Pool).List(ctx)

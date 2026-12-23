@@ -184,6 +184,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_ENTRA_CLIENT_SECRET` | none | The client secret of Iglu's Microsoft Entra app registration. See [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). |
 | `IGLU_ENTRA_PUSH_CLIENT_SECRET` | none | The client secret of the push app, the second Microsoft Entra app registration that lets igloos push to Azure DevOps (`identity.entra_push_client_id`). Unset, igloos clone and fetch from Azure DevOps but cannot push. See [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). |
 | `IGLU_GITHUB_CLIENT_SECRET` | none | The client secret of the firm's GitHub App. See [Sign in with GitHub](docs/admin/sign-in-github.md). Your GitHub organisation should require two-factor authentication and SAML single sign-on. |
+| `IGLU_GITHUB_APP_KEY_FILE` | none | The path of a private key (`.pem`) of the firm's GitHub App, which Iglu protects the branches of new repositories with. The Key Vault secret named in `source.github_app_key_ref` goes first. See [Protect branches of new repositories](docs/admin/sign-in-github.md#protect-branches-of-new-repositories). |
 | `IGLU_HOSTD_NODES` | none | Each Proxmox node's `iglu-hostd`: `node=management IP` pairs separated by commas, such as `pve1=10.0.10.11,pve2=10.0.10.12`. Needed for network drives and for ending open data connections. See [iglu-hostd](docs/admin/iglu-hostd.md#connecting-iglu). |
 | `IGLU_HOSTD_CA`, `IGLU_HOSTD_CERT`, `IGLU_HOSTD_KEY` | none | Paths to `ca.crt`, `iglu.crt` and `iglu.key` from `scripts/install-hostd.sh`; required with `IGLU_HOSTD_NODES`. |
 | `IGLU_DATA_AWS_ACCESS_KEY_ID`, `IGLU_DATA_AWS_SECRET_ACCESS_KEY` | none | Iglu's own AWS (or S3-compatible) key, used to assume the role of an `s3` data source that names `role_arn` and no service account. See [Data sources](docs/admin/data-sources.md#credentials-for-igloos). |
@@ -576,8 +577,8 @@ Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-**Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), branch
-protection (§10.1), config-as-code (§13.4), anomaly alerts (§17), encryption-at-rest checks
+**Scale and convenience (P2), not built yet:** Packer VM templates (§12.7),
+config-as-code (§13.4), anomaly alerts (§17), encryption-at-rest checks
 (§18), repo-declared setup (§11.1), PR environments (§11.2), duplicate,
 transfer and export (§25), read-only sharing and support access (§12.14), cold archive, server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM

@@ -148,19 +148,11 @@ func send(ctx context.Context, client *http.Client, method, target string, heade
 	return res.StatusCode, nil
 }
 
-func (g *GitHubProvider) header(token string) http.Header {
-	h := http.Header{}
-	h.Set("Accept", "application/vnd.github+json")
-	h.Set("Authorization", "Bearer "+token)
-	h.Set("X-GitHub-Api-Version", githubAPIVersion)
-	return h
-}
-
 // Exists implements Creator with GET /repos/{owner}/{repo}: 404 is free.
 // A private repository the person cannot see also answers 404; Create
 // then finds it taken.
 func (g *GitHubProvider) Exists(ctx context.Context, token, org, _, name string) (bool, error) {
-	status, err := send(ctx, g.client, http.MethodGet, g.api+"/repos/"+url.PathEscape(org)+"/"+url.PathEscape(name), g.header(token), nil, nil)
+	status, err := send(ctx, g.client, http.MethodGet, g.api+"/repos/"+url.PathEscape(org)+"/"+url.PathEscape(name), githubHeader(token), nil, nil)
 	switch {
 	case err != nil:
 		return false, fmt.Errorf("github: %w", err)
@@ -199,10 +191,10 @@ func (g *GitHubProvider) Create(ctx context.Context, token string, r NewRepo) (R
 		if !ok {
 			return Repo{}, fmt.Errorf("github: template %q is not owner/repo", r.Template)
 		}
-		status, err = send(ctx, g.client, http.MethodPost, g.api+"/repos/"+url.PathEscape(owner)+"/"+url.PathEscape(name)+"/generate", g.header(token),
+		status, err = send(ctx, g.client, http.MethodPost, g.api+"/repos/"+url.PathEscape(owner)+"/"+url.PathEscape(name)+"/generate", githubHeader(token),
 			map[string]any{"owner": r.Org, "name": r.Name, "private": true}, &got)
 	} else {
-		status, err = send(ctx, g.client, http.MethodPost, g.api+"/orgs/"+url.PathEscape(r.Org)+"/repos", g.header(token),
+		status, err = send(ctx, g.client, http.MethodPost, g.api+"/orgs/"+url.PathEscape(r.Org)+"/repos", githubHeader(token),
 			map[string]any{"name": r.Name, "visibility": r.Visibility}, &got)
 	}
 	switch {
@@ -228,7 +220,7 @@ func (g *GitHubProvider) Create(ctx context.Context, token string, r NewRepo) (R
 func (g *GitHubProvider) AddTeam(ctx context.Context, token, org, team, name string) error {
 	status, err := send(ctx, g.client, http.MethodPut,
 		g.api+"/orgs/"+url.PathEscape(org)+"/teams/"+url.PathEscape(team)+"/repos/"+url.PathEscape(org)+"/"+url.PathEscape(name),
-		g.header(token), map[string]any{"permission": "push"}, nil)
+		githubHeader(token), map[string]any{"permission": "push"}, nil)
 	switch {
 	case err != nil:
 		return fmt.Errorf("github: %w", err)
@@ -240,13 +232,6 @@ func (g *GitHubProvider) AddTeam(ctx context.Context, token, org, team, name str
 	return fmt.Errorf("github: adding team %s to %s/%s: status %d", team, org, name, status)
 }
 
-func (a *AzureDevOpsProvider) header(token string) http.Header {
-	h := http.Header{}
-	h.Set("Accept", "application/json")
-	h.Set("Authorization", "Bearer "+token)
-	return h
-}
-
 func (a *AzureDevOpsProvider) repoPath(org, project string) string {
 	return a.api + "/" + url.PathEscape(org) + "/" + url.PathEscape(project) + "/_apis/git/repositories"
 }
@@ -254,7 +239,7 @@ func (a *AzureDevOpsProvider) repoPath(org, project string) string {
 // Exists implements Creator with Get Repository, which takes the name in
 // place of the id.
 func (a *AzureDevOpsProvider) Exists(ctx context.Context, token, org, project, name string) (bool, error) {
-	status, err := send(ctx, a.client, http.MethodGet, a.repoPath(org, project)+"/"+url.PathEscape(name)+"?api-version=7.1", a.header(token), nil, nil)
+	status, err := send(ctx, a.client, http.MethodGet, a.repoPath(org, project)+"/"+url.PathEscape(name)+"?api-version=7.1", adoHeader(token), nil, nil)
 	switch {
 	case err != nil:
 		return false, fmt.Errorf("azure devops: %w", err)
@@ -281,7 +266,7 @@ func (a *AzureDevOpsProvider) Create(ctx context.Context, token string, r NewRep
 		Name   string `json:"name"`
 		WebURL string `json:"webUrl"`
 	}
-	status, err := send(ctx, a.client, http.MethodPost, a.repoPath(r.Org, r.Project)+"?api-version=7.1", a.header(token),
+	status, err := send(ctx, a.client, http.MethodPost, a.repoPath(r.Org, r.Project)+"?api-version=7.1", adoHeader(token),
 		map[string]any{"name": r.Name}, &got)
 	switch {
 	case err != nil:

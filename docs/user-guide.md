@@ -160,6 +160,9 @@ works on it.
   of Getting started.
 - **New repository**, on the project's page, makes another repository for a project that
   exists, with the same choices. Finish any setup that is still waiting first.
+- **Branch protection.** Your firm may protect the main branch of new repositories. It starts
+  after the first commit, and from then on changes go in by pull request if the firm asks for that.
+  The project page says so, and warns when the branch could not be protected.
 - **Collaborators** see the project and can make igloos for it. Each repository still decides
   for itself who may open it, so ask its owner if a colleague cannot.
 - **Edit** changes the project's name, description or group. Its address and its repositories

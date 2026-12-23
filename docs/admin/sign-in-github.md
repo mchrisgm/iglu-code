@@ -23,7 +23,7 @@ under your organisation, with these choices:
 |---|---|
 | Callback URL | `https://<your Iglu address>/auth/callback/github` |
 | Organisation permissions | **Members: Read-only** |
-| Repository permissions | **Contents: Read-only** (Metadata: Read-only comes with it); **Administration: Read and write** if people may create repositories from projects |
+| Repository permissions | **Contents: Read-only** (Metadata: Read-only comes with it); **Administration: Read and write** if people may create repositories from projects, or Iglu protects their branches |
 | Where can this app be installed? | Only on this account |
 | Expire user authorization tokens (Optional features) | On, which is GitHub's default |
 
@@ -73,6 +73,28 @@ On start, the log says one of:
 
 The sign-in page shows **Sign in with GitHub** only when it is on and
 `identity.login_providers` includes `github`.
+
+## Protect branches of new repositories
+
+A [branch protection profile](projects.md#branch-protection) is put on by the app itself,
+so Iglu needs one of its private keys. Skip this if no repository location names a profile.
+
+1. Give the app **Administration: Read and write** and **Contents: Read-only** (above), and
+   accept the new permission on each installation if the app was already installed.
+2. On the app's page, under **Private keys**, generate a key. GitHub downloads a `.pem`
+   file and keeps no copy.
+3. Give Iglu the key in one of two ways:
+   - **Key Vault**: store the file's contents as a secret, and enter the secret's name in
+     **Admin → Settings → Source control → GitHub App private key**. To change the key,
+     store a new version of the secret. No restart is needed.
+   - **A file** on the Iglu host that only Iglu's account can read, named in
+     `IGLU_GITHUB_APP_KEY_FILE`. Iglu does not start if it cannot read the key.
+
+For each repository Iglu asks GitHub for a token that lasts an hour, covers that one
+repository and may only manage its settings and read its contents. Then it makes a
+ruleset named **Iglu branch protection**. Rulesets on private repositories
+need a paid GitHub plan; on a plan without them GitHub refuses, and the project page shows
+the reason with **Retry**.
 
 ## What Iglu checks
 

@@ -4393,6 +4393,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/branch-protection-profiles/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a branch protection profile as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportBranchProtectionProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/repo-locations/{slug}/export": {
         parameters: {
             query?: never;
@@ -6942,6 +6963,64 @@ export interface paths {
          */
         post: operations["previewName"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/branch-protection-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List branch protection profiles.
+         * @description Needs `policies.read` for any part of the organisation, so editors
+         *     of locations can choose them (spec §10.1). By name.
+         */
+        get: operations["listBranchProtectionProfiles"];
+        put?: never;
+        /**
+         * Create a branch protection profile.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     422 `invalid` names the field in `details.field`; 409
+         *     `id_taken` or `name_taken` when another has the id or the name.
+         */
+        post: operations["createBranchProtectionProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/branch-protection-profiles/{profile}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One branch protection profile.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getBranchProtectionProfile"];
+        /**
+         * Replace a branch protection profile.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     Repositories already protected keep the rules they got. 409 `stale` when it changed
+         *     since `version` was read; 422 `invalid` as for create.
+         */
+        put: operations["changeBranchProtectionProfile"];
+        post?: never;
+        /**
+         * Delete a branch protection profile.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     409 `in_use` while a location names it.
+         */
+        delete: operations["deleteBranchProtectionProfile"];
         options?: never;
         head?: never;
         patch?: never;
@@ -11864,11 +11943,19 @@ export interface components {
             commit_step: components["schemas"]["SetupStep"];
             /** @description What went wrong with the last failed step. */
             problem: string;
+            /** @description The branch protection profile the repository gets; absent for none. */
+            protection_profile?: string;
+            protect_step: components["schemas"]["SetupStep"];
+            /**
+             * @description Why the default branch is not protected: the step failed, or it was
+             *     skipped for want of an identity at the provider. Retry runs it again.
+             */
+            protect_problem: string;
             /** Format: date-time */
             updated_at: string;
         };
         /**
-         * @description pending waits on the first igloo for the project.
+         * @description pending waits on the first igloo for the project; protection waits on the first commit.
          * @enum {string}
          */
         SetupStep: "done" | "failed" | "pending" | "skipped";
@@ -11921,6 +12008,8 @@ export interface components {
                 action: string;
                 /** @description Who did it, by name. */
                 actor: string;
+                /** @description It was tried and did not happen. */
+                failed: boolean;
             }[];
             /** @description The person may link repositories, archive and (with can_share) set collaborators. */
             can_manage: boolean;
@@ -12430,7 +12519,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "anomaly_rules" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides" | "usage_rates")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "anomaly_rules" | "naming_rules" | "branch_protection_profiles" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides" | "usage_rates")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /** @description With `repo_templates`, add each uploaded starter's archive. */
@@ -15410,6 +15499,35 @@ export interface components {
             code: "pattern" | "too_short" | "too_long" | "case" | "reserved" | "provider" | "prefix" | "locked";
             message: string;
         };
+        BranchProtectionProfile: components["schemas"]["BranchProtectionProfileDraft"] & {
+            id: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description What a new repository's default branch asks for (spec §10.1). At least one rule is on. */
+        BranchProtectionProfileDraft: {
+            name: string;
+            description?: string;
+            /** @description Changes reach the branch only through a pull request. */
+            require_pull_requests: boolean;
+            /**
+             * @description Approvals a pull request needs; 0 unless pull requests are
+             *     required. Azure DevOps counts to one at least, so 0 there lets
+             *     the author's own approval count.
+             */
+            min_reviewers: number;
+            /**
+             * @description Azure DevOps does this only for a branch that takes pull requests,
+             *     so a profile with this alone cannot be used there.
+             */
+            block_force_push: boolean;
+            /**
+             * @description Status checks that must pass, by name: a GitHub job's name, or
+             *     `genre/name` of a pull request status on Azure DevOps.
+             */
+            required_checks?: string[];
+        };
         RepoLocation: components["schemas"]["RepoLocationDraft"] & {
             id: string;
             version: number;
@@ -15431,6 +15549,8 @@ export interface components {
             default_visibility?: "private" | "internal";
             allowed_visibilities?: ("private" | "internal")[];
             default_branch?: string;
+            /** @description The branch protection profile each new repository gets; empty for none. */
+            branch_protection_profile_id?: string;
             enabled?: boolean;
         };
         RepoTemplate: components["schemas"]["RepoTemplateDraft"] & {
@@ -22419,6 +22539,32 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    exportBranchProtectionProfile: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     exportRepoLocation: {
         parameters: {
             query?: {
@@ -27462,6 +27608,204 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listBranchProtectionProfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The branch protection profiles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        profiles: components["schemas"]["BranchProtectionProfile"][];
+                        /**
+                         * @description Where Iglu has an identity to protect branches with. A
+                         *     new repository elsewhere is left unprotected, with a
+                         *     warning on its project.
+                         */
+                        identities: {
+                            github: boolean;
+                            azure_devops: boolean;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createBranchProtectionProfile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchProtectionProfileDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; locations name it by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The branch protection profile. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchProtectionProfile"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getBranchProtectionProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The branch protection profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchProtectionProfile"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeBranchProtectionProfile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchProtectionProfileDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The branch protection profile after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchProtectionProfile"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteBranchProtectionProfile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listRepoLocations: {

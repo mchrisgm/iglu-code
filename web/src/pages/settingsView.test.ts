@@ -108,6 +108,7 @@ describe('catalogueLinks', () => {
     expect(catalogueLinks('projects_repositories', me(['policies.read'])).map((s) => s.to)).toEqual([
       '/admin/naming-rules',
       '/admin/repo-locations',
+      '/admin/branch-protection',
       '/admin/repo-templates',
     ])
     expect(catalogueLinks('languages_tools_quality', me(['policies.read'])).map((s) => s.name)).toEqual(['Code quality'])
