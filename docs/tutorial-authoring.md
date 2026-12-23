@@ -256,7 +256,7 @@ ids of their own that are not listed.
 | My Crossings | `profile-crossing-ask`, `profile-crossing-send`, `profile-crossings` |
 | My Data | `my-data-download`, `my-data-holds`, `my-data-locations`, `my-data-monitoring`, `my-data-notice`, `my-data-retention` |
 | My Secrets | `my-secrets-change`, `my-secrets-confirm-delete`, `my-secrets-delete`, `my-secrets-delivery`, `my-secrets-expires`, `my-secrets-list`, `my-secrets-locked`, `my-secrets-name`, `my-secrets-new`, `my-secrets-save`, `my-secrets-scope`, `my-secrets-value`, `profile-my-secrets` |
-| New Igloo | `duplicate-disk`, `edit-igloo-restart`, `edit-igloo-save`, `new-igloo-ai`, `new-igloo-billing`, `new-igloo-budget`, `new-igloo-capacity`, `new-igloo-cost`, `new-igloo-create`, `new-igloo-data`, `new-igloo-discard`, `new-igloo-gpu`, `new-igloo-kind`, `new-igloo-languages`, `new-igloo-name`, `new-igloo-pr`, `new-igloo-preset-save`, `new-igloo-presets`, `new-igloo-progress`, `new-igloo-recorded`, `new-igloo-repo`, `new-igloo-repos`, `new-igloo-reset`, `new-igloo-save-preset`, `new-igloo-start`, `new-igloo-summary`, `new-igloo-team-templates`, `new-igloo-team`, `new-igloo-template-scan`, `new-igloo-templates` |
+| New Igloo | `duplicate-disk`, `edit-igloo-restart`, `edit-igloo-save`, `new-igloo-ai`, `new-igloo-billing`, `new-igloo-budget`, `new-igloo-capacity`, `new-igloo-cost`, `new-igloo-create`, `new-igloo-data`, `new-igloo-discard`, `new-igloo-gpu`, `new-igloo-kind`, `new-igloo-languages`, `new-igloo-name`, `new-igloo-pr`, `new-igloo-preset-save`, `new-igloo-presets`, `new-igloo-progress`, `new-igloo-recorded`, `new-igloo-reset`, `new-igloo-save-preset`, `new-igloo-start`, `new-igloo-summary`, `new-igloo-team-templates`, `new-igloo-team`, `new-igloo-template-scan`, `new-igloo-templates` |
 | Notifications | `mark-all-read-button`, `notification-kinds`, `notifications-list` |
 | Nudge | `profile-learning`, `profile-nudges` |
 | Onboarding | `getting-started-dismiss`, `getting-started-finish-work`, `getting-started-new-igloo`, `getting-started-open-igloo`, `getting-started`, `help-button`, `help-learn`, `help-panel`, `help-report`, `help-section`, `help-support`, `help-welcome`, `recommended`, `required-training`, `welcome-persona`, `welcome-skip`, `welcome-tour`, `welcome`, `whats-new-dismiss`, `whats-new` |
@@ -279,6 +279,7 @@ ids of their own that are not listed.
 | Repo File | `new-igloo-repo-file` |
 | Report Problem | `report-diagnostics`, `report-problem`, `report-send`, `report-sent` |
 | Repos Page | `repo-pull-list`, `repo-pull-open`, `repo-pulls`, `repos-list`, `repos-providers`, `repos-refresh`, `repos-search` |
+| Repositories | `new-igloo-repo`, `new-igloo-repos` |
 | Reviews | `review-item-cost`, `review-item-gives`, `review-item-training`, `review-item`, `review-remove-confirm`, `reviews-bulk`, `reviews-filters`, `reviews-progress` |
 | Role Editor | `role-checklist`, `role-gives`, `role-graph`, `role-impact`, `role-name`, `role-parents`, `role-save` |
 | Roles | `new-role`, `role-delete`, `role-edit`, `role-facts`, `role-map-banner`, `role-permissions`, `roles-list`, `roles-tabs` |

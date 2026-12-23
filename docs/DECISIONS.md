@@ -12417,6 +12417,10 @@ Each has a test.
 The first script had grown from 179 kB at the P1 close to 226 kB (gzip). New igloo, Duplicate, Save as team template and three pages have
 scripts of their own now, and it is 185 kB. The dialog appears a moment after the first click on it.
 
+Small modules that several pages share travel in one file (`codeSplitting` in `web/vite.config.ts`, 50 kB gzip). Left to itself, the bundler
+gave each its own file once the dialogs were split: the live console asked for 31 and Profile for 25, and every file counts towards the 300
+requests a minute that one address may make (§31, D-020). Now no page asks for more than 9, and a check in `web/e2e/profile.spec.ts` keeps it low.
+
 ## D-947: What the first test run on `main` after row 22 showed (§12.15, §12.19, §24.1, §29.3)
 
 - **An app session whose igloo stopped keeps its row until it expires** (`ended_at`). It is audited as before and never opens the igloo again,

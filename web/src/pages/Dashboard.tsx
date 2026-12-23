@@ -4,7 +4,7 @@ import { ApiError, deleteJSON, getJSON, postJSON, sendOnce, tagSource, type Me }
 import type { components } from '../api/schema'
 import { Icon, Time, Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { MonthSoFar } from './MonthSoFar'
-import type { PickedRepo } from './NewIgloo'
+import type { PickedRepo } from './Repositories'
 import { page } from '../page'
 import { ExportIgloo } from './Export'
 import { OfferDialog, Offers, Transfer } from './Transfer'
