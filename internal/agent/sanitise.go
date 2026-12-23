@@ -96,7 +96,9 @@ func (s *Server) sanitise(w http.ResponseWriter, r *http.Request) {
 
 // cleaning is one run of clean.
 type cleaning struct {
+	// home is the folder being cleaned, and root the system it is in.
 	home  *os.Root
+	root  string
 	found map[string]*agentapi.SanitiseItem
 	// repos are the git folders in the home, and links those into the dotfiles.
 	repos, links []string
@@ -113,7 +115,7 @@ func (s *Server) clean(ctx context.Context, req agentapi.SanitiseRequest) (agent
 		return report, err
 	}
 	defer func() { _ = home.Close() }()
-	c := &cleaning{home: home, found: map[string]*agentapi.SanitiseItem{}}
+	c := &cleaning{home: home, root: s.Files.Root, found: map[string]*agentapi.SanitiseItem{}}
 	kinds := []string{agentapi.CleanHistory, agentapi.CleanSSH, agentapi.CleanGit, agentapi.CleanSignIns, agentapi.CleanDotfiles, agentapi.CleanEditor,
 		agentapi.CleanSecrets, agentapi.CleanAgent, agentapi.CleanTemp, agentapi.CleanWork, agentapi.CleanGitRemotes}
 	for _, k := range kinds {
@@ -212,7 +214,8 @@ func (c *cleaning) isDir(name string) bool {
 	return err == nil && info.IsDir()
 }
 
-// removeAll removes what a pattern matches, in folders that are really there.
+// removeAll removes what a pattern matches, in folders that are really there. A
+// link to something is refused, as what it leads to would stay.
 func (c *cleaning) removeAll(what, pattern string) error {
 	dir, base := path.Split(pattern)
 	dir = path.Clean(dir)
@@ -229,12 +232,31 @@ func (c *cleaning) removeAll(what, pattern string) error {
 			return err
 		}
 		for _, n := range names {
+			if c.leads(n) {
+				return linked(n)
+			}
 			if err := c.remove(what, n); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// leads reports whether name is a link to a file or folder. One to /dev/null,
+// or to nothing, is how people turn a history off.
+func (c *cleaning) leads(name string) bool {
+	to, err := c.home.Readlink(name)
+	if err != nil {
+		return false
+	}
+	if path.IsAbs(to) {
+		to = filepath.Join(c.root, to)
+	} else {
+		to = filepath.Join(c.home.Name(), path.Dir(name), to)
+	}
+	info, err := os.Stat(to)
+	return err == nil && (info.IsDir() || info.Mode().IsRegular()) || err != nil && !errors.Is(err, fs.ErrNotExist)
 }
 
 // match lists what is in dir under names that fit pattern. A link on the way
@@ -461,7 +483,7 @@ func (c *cleaning) outside(ctx context.Context, s *Server, req agentapi.Sanitise
 	root := s.Files.Root
 	// With sudo a person may have worked as root too.
 	if r, err := os.OpenRoot(filepath.Join(root, "root")); err == nil {
-		err = (&cleaning{home: r, found: c.found}).personal()
+		err = (&cleaning{home: r, root: root, found: c.found}).personal()
 		if err = errors.Join(err, r.Close()); err != nil {
 			return fmt.Errorf("/root: %w", err)
 		}

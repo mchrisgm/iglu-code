@@ -10965,7 +10965,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   igloo's own programs.
 - **The work folder cannot be kept while firm data is attached.** Only what is attached now is looked at: Iglu does
   not know what somebody copied earlier.
-- **A link in the way of a folder that has to be cleaned stops it**, with a sentence that says which.
+- **A link in the place of something that has to be cleaned, or on the way to it, stops it**, with a sentence that says
+  which. Removing the link would leave what it leads to. A link to nothing, or to `/dev/null`, is just removed.
 - **`POST /sanitise` belongs to agent protocol 1.** That protocol came with this same release and no agent was
   built with it before.
 - **The Proxmox call is `POST /nodes/{node}/lxc/{vmid}/template`** ("Create a Template" in the API viewer). It answers with

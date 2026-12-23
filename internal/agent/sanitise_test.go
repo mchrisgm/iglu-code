@@ -237,6 +237,22 @@ func TestSanitiseRefusesWhatItCannotClean(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, "~/work is a link"},
+		"linked sign-in details": {func(t *testing.T, p *personal) {
+			if err := os.Rename(filepath.Join(p.home, ".aws"), filepath.Join(p.home, "keys")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("/home/dev/keys", filepath.Join(p.home, ".aws")); err != nil {
+				t.Fatal(err)
+			}
+		}, "~/.aws is a link"},
+		"a linked file": {func(t *testing.T, p *personal) {
+			if err := os.Rename(filepath.Join(p.home, ".netrc"), filepath.Join(p.home, "bin/netrc")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("bin/netrc", filepath.Join(p.home, ".netrc")); err != nil {
+				t.Fatal(err)
+			}
+		}, "~/.netrc is a link"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, _ := lived(t)
@@ -256,7 +272,8 @@ func TestSanitiseRemovesLinksIntoTheDotfilesAndNeverFollowsOne(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(p.home, ".config")); err != nil {
 		t.Fatal(err)
 	}
-	for to, at := range map[string]string{"/home/dev/.dotfiles/config": ".config", outside: ".ssh-old", filepath.Join(outside, "keep"): ".lesshst"} {
+	// Nothing stays behind of what leads nowhere, as a history that is not kept.
+	for at, to := range map[string]string{".config": "/home/dev/.dotfiles/config", ".ssh-old": outside, ".cache/out": outside, ".lesshst": "/dev/null", ".pgpass": "/mnt/drive/pgpass"} {
 		if err := os.Symlink(to, filepath.Join(p.home, at)); err != nil {
 			t.Fatal(err)
 		}
@@ -264,7 +281,7 @@ func TestSanitiseRemovesLinksIntoTheDotfilesAndNeverFollowsOne(t *testing.T) {
 	if code, body, _ := p.sanitised(t, cleanRequest(t)); code != http.StatusOK {
 		t.Fatalf("%d %s", code, body)
 	}
-	if p.there(".config") || p.there(".lesshst") || !p.there(".ssh-old") {
+	if p.there(".config") || p.there(".lesshst") || p.there(".pgpass") || !p.there(".ssh-old") {
 		t.Error("the links are not as expected")
 	}
 	if b, err := os.ReadFile(filepath.Join(outside, "keep")); err != nil || string(b) != "mine" { //nolint:gosec // G304: the test's own file
