@@ -57,7 +57,7 @@ func (s *Server) update(w http.ResponseWriter, r *http.Request) {
 	}()
 	body, err := s.Update.Fetch(r.Context(), f.SHA256)
 	if err != nil {
-		http.Error(w, "the new agent cannot be fetched: "+err.Error(), http.StatusBadGateway)
+		http.Error(w, "the new agent cannot be fetched: "+err.Error(), http.StatusFailedDependency)
 		return
 	}
 	defer func() { _ = body.Close() }()
@@ -78,5 +78,6 @@ func (s *Server) refuseUpdate(w http.ResponseWriter, f release.File, err error) 
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	http.Error(w, "the new agent could not be put in place: "+err.Error(), http.StatusInternalServerError)
+	// A 4xx, for only their text reaches the admin.
+	http.Error(w, "the new agent could not be put in place: "+err.Error(), http.StatusFailedDependency)
 }

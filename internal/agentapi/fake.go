@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/release"
 )
 
 // Fake is the mock agent (spec §30): it answers as an enrolled agent in a
@@ -30,6 +32,29 @@ type Fake struct {
 	Setup func(SetupStep) (JobStart, error)
 	// Own is the person's editor settings in this igloo; nil forgets them.
 	Own *FakeSettings
+	// Agent is the agent in this igloo, which updates replace; nil is always
+	// Version, and takes none.
+	Agent *FakeAgent
+}
+
+// FakeAgent is the agent of a mock igloo.
+type FakeAgent struct {
+	mu      sync.Mutex
+	version string
+}
+
+// NewFakeAgent is an agent that can update itself.
+func NewFakeAgent(version string) *FakeAgent { return &FakeAgent{version: version} }
+
+// Update implements the agent's POST /agent/update.
+func (f Fake) Update(_ context.Context, r release.File) error {
+	if f.Agent == nil {
+		return &Refused{Status: http.StatusNotFound, Message: "this agent cannot update itself"}
+	}
+	f.Agent.mu.Lock()
+	defer f.Agent.mu.Unlock()
+	f.Agent.version = r.Version
+	return nil
 }
 
 // FakeSettings are the editor settings in a mock igloo: some a person made,
@@ -221,7 +246,13 @@ func (f Fake) Sync(context.Context) error { return nil }
 
 // Status implements the agent's GET /status.
 func (f Fake) Status(context.Context) (Status, error) {
-	return Status{Version: f.Version, UptimeSeconds: 1, DiskTotal: 10 << 30, DiskUsed: 2 << 30, Repos: append([]RepoStatus{}, f.Repos...)}, nil
+	version, protocol := f.Version, 0
+	if f.Agent != nil {
+		f.Agent.mu.Lock()
+		defer f.Agent.mu.Unlock()
+		version, protocol = f.Agent.version, Protocol
+	}
+	return Status{Version: version, Protocol: protocol, UptimeSeconds: 1, DiskTotal: 10 << 30, DiskUsed: 2 << 30, Repos: append([]RepoStatus{}, f.Repos...)}, nil
 }
 
 // Patch implements the agent's POST /patch with a made-up upgrade.

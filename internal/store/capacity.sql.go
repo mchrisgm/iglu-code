@@ -131,7 +131,7 @@ func (q *Queries) CapacityHistory(ctx context.Context, arg CapacityHistoryParams
 }
 
 const capacityNodes = `-- name: CapacityNodes :many
-SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen, drain_at, drain_note, recover_at FROM capacity_nodes ORDER BY node
+SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen, drain_at, drain_note, recover_at, hostd_version, hostd_error FROM capacity_nodes ORDER BY node
 `
 
 func (q *Queries) CapacityNodes(ctx context.Context) ([]CapacityNode, error) {
@@ -163,6 +163,8 @@ func (q *Queries) CapacityNodes(ctx context.Context) ([]CapacityNode, error) {
 			&i.DrainAt,
 			&i.DrainNote,
 			&i.RecoverAt,
+			&i.HostdVersion,
+			&i.HostdError,
 		); err != nil {
 			return nil, err
 		}
@@ -645,7 +647,7 @@ func (q *Queries) LatestCapacitySample(ctx context.Context) (CapacitySample, err
 }
 
 const lockCapacityNodes = `-- name: LockCapacityNodes :many
-SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen, drain_at, drain_note, recover_at FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE
+SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen, drain_at, drain_note, recover_at, hostd_version, hostd_error FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE
 `
 
 // The online nodes, locked for an admission check (spec §12.9 "No races").
@@ -678,6 +680,8 @@ func (q *Queries) LockCapacityNodes(ctx context.Context) ([]CapacityNode, error)
 			&i.DrainAt,
 			&i.DrainNote,
 			&i.RecoverAt,
+			&i.HostdVersion,
+			&i.HostdError,
 		); err != nil {
 			return nil, err
 		}

@@ -73,6 +73,26 @@ type AdoPushLink struct {
 	Manage       bool
 }
 
+type AgentRollout struct {
+	Version      string
+	Stage        int16
+	StartedAt    pgtype.Timestamptz
+	StartedBy    pgtype.UUID
+	StageAt      pgtype.Timestamptz
+	PausedReason string
+	PausedAt     pgtype.Timestamptz
+	CompletedAt  pgtype.Timestamptz
+}
+
+type AgentRolloutIgloo struct {
+	Version     string
+	IglooID     pgtype.UUID
+	FromVersion string
+	At          pgtype.Timestamptz
+	Ok          pgtype.Bool
+	Error       string
+}
+
 type AiPolicyAck struct {
 	UserID         pgtype.UUID
 	ProviderID     string
@@ -296,6 +316,8 @@ type CapacityNode struct {
 	DrainAt          pgtype.Timestamptz
 	DrainNote        string
 	RecoverAt        pgtype.Timestamptz
+	HostdVersion     string
+	HostdError       string
 }
 
 type CapacitySample struct {
@@ -923,6 +945,7 @@ type Igloo struct {
 	ArchiveNoticeAt      pgtype.Timestamptz
 	ArchiveIsBackup      bool
 	VmidAt               pgtype.Timestamptz
+	AgentProtocol        int32
 }
 
 type IglooDefinition struct {
