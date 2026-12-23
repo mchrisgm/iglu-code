@@ -231,7 +231,9 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	must(t, os.MkdirAll(filepath.Join(programs, "python"), 0o755))
 	must(t, os.MkdirAll(agentapi.WindowsState, 0o755))
 	exe := filepath.Join(programs, "iglu-agent.exe")
-	must(t, os.Rename(build(t, "v1.0.0", pubKey, "../../../cmd/iglu-agent"), exe))
+	program, err := os.ReadFile(build(t, "v1.0.0", pubKey, "../../../cmd/iglu-agent"))
+	must(t, err)
+	must(t, os.WriteFile(exe, program, 0o755)) // not renamed: it would stay the machine's own file, which the user's git could not run
 	run(t, "go", "build", "-buildvcs=false", "-o", filepath.Join(programs, "iglu-data.exe"), "../../../cmd/iglu-data")
 	module, err := os.ReadFile("../../../clients/iglu_data/iglu_data.py")
 	must(t, err)
@@ -245,6 +247,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	run(t, "git", "config", "--system", "safe.directory", "*")
 	run(t, "git", "config", "--system", "credential.https://"+i.ip.String()+":8788.helper", `!"C:/Program Files/Iglu/iglu-agent.exe" git-credential`)
 	run(t, "git", "config", "--system", "credential.useHttpPath", "true")
+	run(t, "git", "config", "--system", "--unset-all", "credential.helper") // Git for Windows' own would ask first
 	run(t, "sc.exe", "create", "iglu-agent", "binPath=", `"`+exe+`" -iglu `+i.url+` -build-id windows-1`, "start=", "auto")
 	run(t, "sc.exe", "failure", "iglu-agent", "reset=", "0", "actions=", "restart/2000")
 	run(t, "netsh", "advfirewall", "firewall", "add", "rule", "name=iglu-agent", "dir=in", "action=allow", "protocol=TCP", "localport=8081")
@@ -519,6 +522,9 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 			return nil
 		})
 		must(t, is(ctx, c, "v1.1.0"))
+		if got := inSession(t, session, `"C:\Program Files\Iglu\iglu-agent.exe" -version`); !strings.Contains(got, "v1.1.0") {
+			t.Errorf("the user's git cannot run the new agent: %s", got)
+		}
 	})
 
 	t.Run("a bad update is taken back", func(t *testing.T) {

@@ -405,10 +405,18 @@ func (w *Windows) proxy(ctx context.Context, cfg agentapi.Config) error {
 func (w *Windows) proxyVars() (out []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	for k, v := range proxyVars(w.cfg) {
+	for k, v := range upperProxyVars(w.cfg) {
 		out = append(out, k+"="+v)
 	}
 	return out
+}
+
+// upperProxyVars leaves out the names in small letters, which are the same
+// variables to Windows.
+func upperProxyVars(cfg agentapi.Config) map[string]string {
+	vars := proxyVars(cfg)
+	maps.DeleteFunc(vars, func(k, _ string) bool { return k != strings.ToUpper(k) })
+	return vars
 }
 
 // sessionEnv is what a session of the user has, for a program that the agent
@@ -592,7 +600,7 @@ func (w *Windows) vars() map[string]string {
 	if out == nil {
 		out = map[string]string{}
 	}
-	maps.Copy(out, proxyVars(w.cfg))
+	maps.Copy(out, upperProxyVars(w.cfg))
 	for _, p := range w.cfg.Packages {
 		switch p.Path {
 		case packageEnv:
