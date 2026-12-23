@@ -110,6 +110,7 @@ test('a pull request opens in an igloo, is brought up to date, and its igloo is 
   // Its page says the same, and keeps it: then it is a normal igloo.
   await card.getByRole('link', { name, exact: true }).click()
   await expect(page.getByText(`Pull request #${number} was closed.`)).toBeVisible()
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
   await checked(page, 'pr-page', project)
   await page.getByRole('button', { name: `Keep ${name}` }).click()
   await expect(page.getByText(`${name} is a normal igloo now.`)).toBeFocused()
