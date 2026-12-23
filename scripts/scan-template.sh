@@ -53,9 +53,10 @@ scan() {
 	return $status
 }
 
-# scan_vm VMID does the same for a virtual machine's first partition. Only a
-# template's: an igloo's owner could have made a file system that attacks the
-# node's kernel. qemu-nbd reads every kind of storage Proxmox has.
+# scan_vm VMID does the same for a virtual machine's largest partition, which is
+# the system's: with UEFI another one comes first. Only a template's: an igloo's
+# owner could have made a file system that attacks the node's kernel. qemu-nbd
+# reads every kind of storage Proxmox has.
 scan_vm() {
 	qm config "$1" | grep -q '^template: 1$' || die "$1 is not a template"
 	disk=$(qm config "$1" | sed -n 's/^scsi0: \([^,]*\).*/\1/p')
@@ -80,8 +81,12 @@ scan_vm() {
 		sleep 0.5
 	done
 	status=0
-	if mount -o ro,noload,nodev,nosuid,noexec "${nbd}p1" "$root"; then
-		report "$root" || status=$?
+	part=$(lsblk -bnrpo SIZE,TYPE,NAME "$nbd" | sort -n | awk '$2 == "part" { p = $3 } END { print p }')
+	system=$(blkid -o value -s TYPE "$part") || true
+	options=noload folder=$root
+	[ "$system" != ntfs ] || system=ntfs3 options=nodev folder="$root/Program Files" # Windows; its own patches are not files a scanner knows
+	if mount -t "$system" -o "ro,$options,nodev,nosuid,noexec" "$part" "$root"; then
+		report "$folder" || status=$?
 		umount "$root"
 	else
 		status=1
