@@ -23,8 +23,8 @@ tools, your repositories and the data you may use.
   so far** is what your igloos have cost, and a notice says when your team's budget runs low.
 - A card shows its sites, the data attached to it, when it would stop for being idle, and a red
   dot with the count when its template has critical or high vulnerabilities.
-- **More** holds **Patch now**, **Refresh secrets**, **Duplicate**, **Reset** (back to how the igloo was
-  first set up, after you confirm) and **Delete**.
+- **More** holds **Patch now**, **Refresh secrets**, **Duplicate**, **Transfer**, **Reset** (back to how
+  the igloo was first set up, after you confirm) and **Delete**.
 - **New igloo** makes one. Pick a template, give it a name, and choose its size within
   what your access allows. It can start from repositories you clone, a blank workspace, or
   a new project (with a new repository named by your firm's rules, or repositories you
@@ -57,6 +57,24 @@ and a yes is good for one copy within a week.
 
 The copy has everything in the home folder, and secrets of its own. It has no shares or hosted
 sites, and its jobs, if you copy them, are off until you turn them on.
+
+### Giving an igloo to someone else
+
+**Transfer**, under **More** on an igloo's card, offers the igloo to a colleague. If your access does not let
+you, an admin can do it for you.
+
+1. Look at the work that is not pushed yet, if Iglu lists any. It goes along, and you can't get at it afterwards.
+2. Find your colleague and read what changes for them: repositories they can't open, settings they may not
+   have, and the data, jobs and sites that don't go along.
+3. Add a message if you like, and choose **Offer igloo**.
+
+They have 7 days to accept. Until then the igloo is yours and you can withdraw the offer from your Dashboard.
+Everything on its disk goes along, so take out what they should not have, such as keys in your home folder.
+
+When someone offers you an igloo, it shows on your Dashboard and under **Approvals**. Choose **Answer** to
+read the message and the same list, then **Accept igloo** or **Decline**. If you accept, Iglu saves and stops
+it first, which can take a few minutes. Then it is yours: attach your own data sources, choose your secrets
+and start it.
 
 ## An igloo's page
 <!-- routes: /igloos/* -->
@@ -273,7 +291,8 @@ Ask for the smallest set of files that does the job: it is quicker to approve.
 
 **Approvals** appears at the top when something waits for you: a request for more access, for
 a data source, to take files out of an igloo or duplicate one, a change to your firm's settings, or two people
-asking to work across an information barrier. The oldest is first. Open one to decide it.
+asking to work across an information barrier. An igloo that someone [offers you](#giving-an-igloo-to-someone-else)
+is there too. The oldest is first. Open one to decide it.
 
 ## Approving downloads
 <!-- routes: /approvals/downloads /approvals/downloads/* -->

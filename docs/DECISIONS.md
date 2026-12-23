@@ -10857,6 +10857,23 @@ flags of an unprivileged container; and a container takes new flags only when it
   and the agent enrols again on the next start.
 - **The home folder goes along as it is.** Iglu removes what it put there. It cannot know what else
   someone keeps in it, so both dialogs say so.
+- **Only an owner under `approval`, or an admin, offers an igloo.** The admin's offer is not the owner's to
+  withdraw. The owner reads the reason and can talk to them.
+- **The barrier is judged between owner and recipient**, whoever acts. An admin who may reach both sides
+  would otherwise carry files across it.
+- **Only repositories that Iglu cloned are checked.** One that someone cloned by hand is not known to Iglu.
+  The credential broker refuses the new owner there anyway.
+- **The recipient sees only the data sources they could find in the catalogue**, and a count of the others.
+  Data access rules and secret names are left out of the settings that change, for the same reason. The
+  audit log has the full list.
+- **A disk is never made smaller**, so an igloo with a larger one than the recipient may have is refused, and
+  so is one from a template they may not use. An AI provider whose policy they have not accepted, and a
+  package profile with credentials that are not for them, are taken off.
+- **An igloo in the archive changes hands at once.** One for a pull request becomes an ordinary igloo. One
+  that another copy waits for, or that an emergency stop cut off, is refused.
+- **The recipient's own editor settings replace the old ones if they have saved any.** Their dotfiles are not
+  run in an igloo that is already set up. The project is kept only if they are in it.
+- **Closed offers are deleted after 30 days.** They hold a message and names; the audit log keeps the facts.
 
 ## D-709: Exporting work files (§25.3, §16)
 
