@@ -270,6 +270,8 @@ wins. A value that is not valid stops the server from starting.
 | `DATA_PROD_REQUIRES_APPROVAL` | `true` | `data.prod_requires_approval`: Every rule for a production source needs at least the owner's approval, whatever the policy says. |
 | `DATA_PROD_DENY_OPEN_NETWORK` | `true` | `data.prod_deny_open_network`: Igloos with open internet cannot attach production sources. |
 | `DATA_RW_ON_PROD_ALLOWED` | `false` | `data.rw_on_prod_allowed`: Whether any rule may give read-write access to a production source. Off caps every production rule at read. |
+| `SHARE_DENY_GLOBS` | `["*.pem","*.key","*.p12","*.pfx","*.jks","*.kdbx","*.ovpn","id_rsa*","id_dsa*","id_ecdsa*","id_ed25519*",".netrc","_netrc",".npmrc",".pypirc",".git-credentials",".pgpass",".aws",".azure",".gcloud",".ssh",".gnupg",".kube",".docker","*.env","credentials.json","secrets.*"]` | `sharing.deny_globs`: Name patterns of files and folders that a read-only share and support access never show, whatever the letter case. * stands for any characters and ? for one. A pattern with a / is matched from the work folder down, one without on every name. .git and .env files are always hidden. |
+| `SHARE_STARTS_IGLOO` | `false` | `sharing.share_starts_igloo`: Whether opening someone's shared files starts their saved igloo. The start counts against the owner's limits. When off, the viewer is told that the owner must start it. |
 | `AUDIT_RETENTION_DAYS` | `2555` | `privacy.retention_audit_days`: How many days audit events are kept. Older events are copied to an archive file, behind a signed checkpoint, and then deleted from the database. |
 | `COMMAND_AUDIT_RETENTION_DAYS` | `180` | `privacy.retention_command_events_days`: How many days the commands recorded in igloos' terminals are kept, where command audit applies. |
 | `IGLU_DOWNLOAD_REQUEST_TTL_HOURS` | `72` | `downloads.request_ttl_hours`: How many hours a download request waits for a decision before it expires and its files are deleted. A change counts for requests made after it. |
@@ -405,7 +407,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `audit.command_audit` | Command audit | advisory |
 | `audit.session_recording` | Desktop session recording | hard |
 | `hygiene.secret_scanning` | Secret scanning | advisory |
-| `sharing.share_view` | Share a view | hard |
+| `sharing.share_view` | Share files read only | hard |
 | `sharing.share_scope` | Share with | hard |
 | `sharing.share_max_days` | Longest share | hard |
 | `sync.settings_sync` | Settings sync | hard |
@@ -618,7 +620,7 @@ built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.m
 with its decision or issue.
 
 **Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), duplicate,
-transfer and export (§25), read-only sharing and support access (§12.14), server HA and DR
+transfer and export (§25), server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote

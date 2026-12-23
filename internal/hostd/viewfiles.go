@@ -83,7 +83,7 @@ func view(rootfs string, v hostapi.View) (hostapi.Viewed, error) {
 		rel = "."
 	}
 	if v.Read {
-		f, err := agentapi.ViewFile(home, rel)
+		f, err := agentapi.ViewFile(home, rel, agentapi.MaxFileBytes)
 		out.File = &f
 		return out, err
 	}

@@ -50,9 +50,9 @@ func ViewDir(root *os.Root, rel string) (Listing, error) {
 	return out, nil
 }
 
-// ViewFile reads the first MaxFileBytes of a regular file, as text when it
-// is UTF-8 without NUL bytes, otherwise only that it is binary.
-func ViewFile(root *os.Root, rel string) (FileContent, error) {
+// ViewFile reads the first most bytes of a regular file, as text when it is
+// UTF-8 without NUL bytes, otherwise only that it is binary.
+func ViewFile(root *os.Root, rel string, most int64) (FileContent, error) {
 	info, err := root.Lstat(rel)
 	if err != nil {
 		return FileContent{}, refusedFile(err)
@@ -65,7 +65,7 @@ func ViewFile(root *os.Root, rel string) (FileContent, error) {
 		return FileContent{}, refusedFile(err)
 	}
 	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(io.LimitReader(f, MaxFileBytes))
+	data, err := io.ReadAll(io.LimitReader(f, most))
 	if err != nil {
 		return FileContent{}, refusedFile(err)
 	}

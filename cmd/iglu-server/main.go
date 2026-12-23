@@ -555,7 +555,7 @@ func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor, 
 		Sessions: func() map[string][]live.Session {
 			by := map[string][]live.Session{}
 			for _, o := range open() {
-				by[o.IglooID] = append(by[o.IglooID], live.Session{Kind: "browser", App: o.App, Since: o.Since})
+				by[o.IglooID] = append(by[o.IglooID], live.Session{Kind: "browser", App: o.App, UserID: o.UserID, User: o.User, Since: o.Since})
 			}
 			return by
 		},
@@ -1430,6 +1430,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	if err != nil {
 		return err
 	}
+	shares := newSharing(ctx, pool, config, ents, barrierSvc, access, auditLog, notices, monitor)
 	app := api.New(api.Config{
 		Status:         statusNow,
 		StatusStore:    statusStore,
@@ -1519,6 +1520,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		},
 		Workspace:   workspaces,
 		Hosting:     sites,
+		Sharing:     shares,
 		Jobs:        jobsSvc,
 		Commands:    commands,
 		Metering:    meter,
@@ -1528,6 +1530,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Mock:        cfg.mock,
 		InsecureDev: cfg.insecureDev,
 	})
+	workspaces.Supports = app.SupportsWorkspace
 	// Who directory sync put on both sides of a barrier, and what one cuts off
 	// that was shared before (spec §5.9).
 	go monitor.Every(ctx, "barrier-report", 15*time.Minute, nil, app.ReportBarriers)
@@ -1589,10 +1592,10 @@ func barredFor(ctx context.Context, b *barriers.Service, access *roles.Service, 
 	return stop != nil, err
 }
 
-// siteBlocked records an attempt a barrier stopped at a hosted site, as the
-// API records its own: an event, which an anomaly rule counts, and an audit
-// record (spec §5.9, §17). A failure is logged: the attempt is refused either
-// way.
+// siteBlocked records an attempt a barrier stopped at a hosted site or a
+// share, as the API records its own: an event, which an anomaly rule counts,
+// and an audit record (spec §5.9, §17). A failure is logged: the attempt is
+// refused either way.
 func siteBlocked(pool *pgxpool.Pool, b *barriers.Service, log *audit.Log) func(ctx context.Context, actor, other, purpose string) {
 	return func(ctx context.Context, actor, other, purpose string) {
 		ctx = context.WithoutCancel(ctx) // a dropped connection must not lose the record

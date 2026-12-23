@@ -57,6 +57,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/search"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
+	"github.com/mchrisgm/iglu-code/internal/sharing"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/sshgate"
 	"github.com/mchrisgm/iglu-code/internal/status"
@@ -249,6 +250,9 @@ type Config struct {
 	// Workspace opens igloos' workspaces (spec §20). Nil means none can be
 	// opened.
 	Workspace *workspace.Service
+	// Sharing keeps read-only shares and support access (spec §12.14, §20).
+	// Nil shares nothing.
+	Sharing *sharing.Service
 	// Hosting keeps hosted sites (spec §24). Nil hosts nothing.
 	Hosting *hosting.Service
 	// Jobs runs commands and notebooks in igloos (spec §23); nil has none.
@@ -348,6 +352,7 @@ type Server struct {
 	pushApp        PushApp
 	workspace      *workspace.Service
 	hosting        *hosting.Service
+	sharing        *sharing.Service
 	jobs           *jobs.Service
 	commands       *commandaudit.Service
 	metering       *metering.Service
@@ -457,6 +462,7 @@ func New(cfg Config) *Server {
 		pushApp:        cfg.PushApp,
 		workspace:      cfg.Workspace,
 		hosting:        cfg.Hosting,
+		sharing:        cfg.Sharing,
 		jobs:           cfg.Jobs,
 		commands:       cfg.Commands,
 		metering:       cfg.Metering,

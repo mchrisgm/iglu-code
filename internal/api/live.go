@@ -47,7 +47,7 @@ func (s *Server) liveReach(ctx context.Context, session identity.Session) (live.
 	if err != nil {
 		return live.Reach{}, err
 	}
-	var reach live.Reach
+	reach := live.Reach{Viewer: session.UserID}
 	everywhere, centres, scopes := held.Reach("ops.live.view")
 	reach.Everywhere, reach.CostCentres = everywhere, centres
 	if reach.Groups, err = s.roles.GroupsIn(ctx, scopes); err != nil {

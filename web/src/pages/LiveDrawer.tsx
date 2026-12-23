@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
-import { ApiError, sendJSON, sendOnce } from '../api/client'
+import { Link, useOutletContext } from 'react-router'
+import { ApiError, sendJSON, sendOnce, type Me } from '../api/client'
 import { Button, Dialog, StatusBadge, TextField } from '../components'
 import { DrawerDataAndSites, DrawerSessions } from './LiveDrawerParts'
 import { DrawerCharts, DrawerPorts, DrawerProcesses } from './DrawerStats'
@@ -11,13 +11,15 @@ import { kindText, liveStatus, primaryGroup, type LiveIgloo } from './liveView'
 import { QuarantineForm } from './Quarantine'
 import { emitTutorialEvent } from './tutorialBus'
 import { StepUp } from './StepUp'
+import { SupportForm } from './SupportForm'
 import type { LogChannel, Transport } from './useLive'
 import { WorkspaceLogs } from './WorkspaceLogs'
 import './igloo-page.css'
 
-type Action = 'start' | 'stop' | 'finish' | 'message' | 'quarantine' | 'hold'
+type Asked = 'message' | 'quarantine' | 'hold' | 'support'
+type Action = 'start' | 'stop' | 'finish' | Asked
 
-const confirmText: Record<Exclude<Action, 'message' | 'quarantine' | 'hold'>, { label: string; text: (ig: LiveIgloo) => string; verb: string }> = {
+const confirmText: Record<Exclude<Action, Asked>, { label: string; text: (ig: LiveIgloo) => string; verb: string }> = {
   start: { label: 'Start', verb: 'Starting', text: (ig) => `${ig.name} starts with the size its settings ask for. ${ig.owner} can open it as soon as it is running.` },
   stop: { label: 'Stop', verb: 'Stopping', text: (ig) => `Running programs in ${ig.name} stop. Its disk is kept, so ${ig.owner}’s files are safe, and they can start it again.` },
   finish: {
@@ -40,6 +42,8 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
   const startable = ig.status === 'stopped' || ig.status === 'saved' || ig.status === 'archived'
   const quarantinable = (permissions.includes('igloos.quarantine') || permissions.includes('igloos.control')) && !ig.quarantined && ig.status !== 'deleting'
   const holdable = permissions.includes('igloos.legal_hold')
+  const me = useOutletContext<Me | undefined>()
+  const supportable = permissions.includes('igloos.support_access') && ig.ownerId !== me?.id && !ig.quarantined && ig.status !== 'deleting'
   useEffect(() => emitTutorialEvent({ event: 'dialog.opened', data: { dialog: 'live-drawer' } }), [])
 
   const fail = (fallback: string) => (error: unknown) => {
@@ -48,7 +52,7 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
     if (code === 'step_up_required') setAskSignIn(true)
     else setFailed(detail || fallback)
   }
-  const act = (what: Exclude<Action, 'message' | 'quarantine' | 'hold'>) => {
+  const act = (what: Exclude<Action, Asked>) => {
     setBusy(true)
     setFailed(undefined)
     // An admin cannot push someone else's work, so saving keeps it rather than refusing.
@@ -107,6 +111,11 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
           {running && <Button onClick={() => setDoing('finish')}>Save and stop</Button>}
           {running && <Button onClick={() => setDoing('stop')}>Stop</Button>}
           <Button onClick={() => setDoing('message')}>Message the owner</Button>
+          {supportable && (
+            <Button onClick={() => setDoing('support')} data-tour="live-support-access">
+              Support access
+            </Button>
+          )}
           {holdable && !ig.legalHold && (
             <Button onClick={() => setDoing('hold')} data-tour="live-legal-hold">
               Legal hold
@@ -162,7 +171,7 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
             </div>
           </form>
         )}
-        {doing && doing !== 'message' && doing !== 'quarantine' && doing !== 'hold' && (
+        {doing && doing !== 'message' && doing !== 'quarantine' && doing !== 'hold' && doing !== 'support' && (
           <section className="live-drawer__confirm" aria-labelledby="live-confirm">
             <h3 id="live-confirm">
               {confirmText[doing].label} {ig.name}?
@@ -203,6 +212,19 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
               </Button>
             </div>
           </form>
+        )}
+        {doing === 'support' && (
+          <SupportForm
+            igloo={ig}
+            workspace={!!me?.emergency_changes}
+            secret={permissions.includes('forensics.export')}
+            onClose={() => setDoing(undefined)}
+            onSignIn={() => setAskSignIn(true)}
+            onSent={() => {
+              setDoing(undefined)
+              setNotice('Sent for approval. Once a second admin approves it, the igloo is under Shared with me for the time you asked for.')
+            }}
+          />
         )}
         {failed && (
           <p className="notice notice--error" role="alert">

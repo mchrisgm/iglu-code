@@ -68,6 +68,11 @@ type Agent interface {
 	WorkFiles(ctx context.Context, path string) (agentapi.Listing, error)
 	StageFiles(ctx context.Context, req agentapi.StageRequest) (io.ReadCloser, error)
 	File(ctx context.Context, path string) (agentapi.FileContent, error)
+	// SharedFiles, SharedFile and SharedLog read the work folder for people
+	// it is shared with and for support staff (spec §12.14, §20).
+	SharedFiles(ctx context.Context, path string) (agentapi.Listing, error)
+	SharedFile(ctx context.Context, path string) (agentapi.FileContent, error)
+	SharedLog(ctx context.Context, dir string) (agentapi.Log, error)
 	// ListeningPorts and ApplySites serve hosted sites (spec §24.1, §24.2).
 	ListeningPorts(ctx context.Context) (agentapi.Ports, error)
 	ApplySites(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error)

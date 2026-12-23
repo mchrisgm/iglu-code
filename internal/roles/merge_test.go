@@ -46,6 +46,15 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		SELECT id, owner_id, 'nightly', 'run_now', '["true"]', '/home/dev/work', 60 FROM igloos WHERE name = 'thesis'`)
 	exec(t, f.pool, "INSERT INTO job_runs (job_id, igloo_id, owner_id, trigger, igloo_was) SELECT id, igloo_id, owner_id, 'manual', 'running' FROM jobs")
 
+	// Each shows the other an igloo, which ends; both see the admin's plan, and
+	// only the merged user sees the admin's log.
+	exec(t, f.pool, "INSERT INTO igloos (owner_id, name) VALUES ($1, 'plan'), ($1, 'log')", admin)
+	exec(t, f.pool, `INSERT INTO shares (igloo_id, grantee_user_id, created_by, created_at, expires_at)
+		SELECT i.id, u, i.owner_id, now(), now() + interval '1 day' FROM igloos i, unnest(ARRAY[$1::uuid, $2::uuid]) u
+		WHERE i.name IN ('thesis', 'plan') AND i.owner_id <> u OR i.owner_id = $1 AND i.name = 'notes' AND u = $2 OR i.name = 'log' AND u = $2`, kept, gone)
+	exec(t, f.pool, `INSERT INTO support_sessions (igloo_id, user_id, level, reason, security_investigation, created_at, expires_at)
+		SELECT id, $1, 'view', 'Help', false, now(), now() + interval '1 hour' FROM igloos WHERE name = 'plan'`, gone)
+
 	// Only the merged user has editor settings, and both have dotfiles.
 	exec(t, f.pool, `INSERT INTO user_settings_sync (id, user_id, files_enc, extensions_json, hash, updated_at) VALUES (gen_random_uuid(), $1, '\x01', '[]', '', now())`, gone)
 	exec(t, f.pool, "INSERT INTO user_dotfiles (user_id, provider, repo, script, updated_at) VALUES ($1, 'github', 'maya/mine', '', now()), ($2, 'github', 'maya-gh/other', '', now())", kept, gone)
@@ -79,6 +88,8 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		"SELECT count(*) FROM data_usage WHERE user_id = $1":                                                       1,
 		"SELECT count(*) FROM usage_samples s JOIN usage_hourly h ON h.user_id = s.user_id WHERE s.user_id = $1":   1,
 		"SELECT sum(connections) FROM egress_usage_hours WHERE user_id = $1":                                       5,
+		"SELECT count(*) FROM shares WHERE grantee_user_id = $1":                                                   2,
+		"SELECT count(*) FROM shares s JOIN igloos i ON i.id = s.igloo_id WHERE i.owner_id = $1":                   0,
 		"SELECT count(*) FROM user_settings_sync WHERE user_id = $1":                                               1,
 		"SELECT count(*) FROM user_dotfiles WHERE user_id = $1 AND repo = 'maya/mine'":                             1,
 		"SELECT count(*) FROM jobs j JOIN job_runs r ON r.job_id = j.id WHERE j.owner_id = $1 AND r.owner_id = $1": 1,

@@ -723,6 +723,23 @@ Severity that deprecates a template version. When a vulnerability scan finds som
 | Since | 0.1.0 |
 | First-start value from | the `VULN_BLOCK_SEVERITY` environment variable |
 
+### `sharing.share_starts_igloo`
+
+Opening a share starts the igloo. Whether opening someone's shared files starts their saved igloo. The start counts against the owner's limits. When off, the viewer is told that the owner must start it.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Sharing |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `SHARE_STARTS_IGLOO` environment variable |
+
 ### `igloos.max_igloos`
 
 Igloos per person. How many igloos a person may have, running and saved together.
@@ -1014,7 +1031,7 @@ Reset. Whether the person may reset their igloo to its template.
 
 ### `sharing.share_view`
 
-Share a view. Whether a person may let others watch their igloo.
+Share files read only. Whether a person may let others see the files in their igloo's work folder, without changing or downloading them.
 
 | | |
 |---|---|
@@ -1031,7 +1048,7 @@ Share a view. Whether a person may let others watch their igloo.
 
 ### `sharing.share_scope`
 
-Share with. Who a view may be shared with: people in a group the person is in, or anyone who uses Iglu.
+Share with. Who an igloo's files may be shared with: people in a group the person is in (Everyone does not count), or anyone who uses Iglu.
 
 | | |
 |---|---|
@@ -1048,7 +1065,7 @@ Share with. Who a view may be shared with: people in a group the person is in, o
 
 ### `sharing.share_max_days`
 
-Longest share. How many days a shared view may last.
+Longest share. The most days a share of an igloo's files may last. 0 leaves it at the usual 7 days.
 
 | | |
 |---|---|
@@ -2614,6 +2631,23 @@ Job logs for AI tools. Whether AI tools on a person's laptop may read the last 2
 | Since | 0.1.0 |
 
 ## Files & downloads
+
+### `sharing.deny_globs`
+
+Files never shared. Name patterns of files and folders that a read-only share and support access never show, whatever the letter case. * stands for any characters and ? for one. A pattern with a / is matched from the work folder down, one without on every name. .git and .env files are always hidden.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `["*.pem","*.key","*.p12","*.pfx","*.jks","*.kdbx","*.ovpn","id_rsa*","id_dsa*","id_ecdsa*","id_ed25519*",".netrc","_netrc",".npmrc",".pypirc",".git-credentials",".pgpass",".aws",".azure",".gcloud",".ssh",".gnupg",".kube",".docker","*.env","credentials.json","secrets.*"]` |
+| Subcategory | Sharing |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `SHARE_DENY_GLOBS` environment variable |
 
 ### `downloads.request_ttl_hours`
 
