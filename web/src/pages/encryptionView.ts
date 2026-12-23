@@ -11,6 +11,8 @@ export function itemTitle(i: EncryptionItem): string {
       return `Igloo storage ${i.name}${on}`.trim()
     case 'backup_storage':
       return `Backup storage ${i.name}${on}`
+    case 'archive_storage':
+      return `Archive storage ${i.name}${on}`
     case 'drives':
       return `Network drives${on}`
     case 'other':

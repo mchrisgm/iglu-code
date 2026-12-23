@@ -320,21 +320,29 @@ func (s *Service) admitPractice(ctx context.Context, q *store.Queries, self pgty
 
 // priority is 1 when owner is in one of capacity.priority_groups.
 func (s *Service) priority(ctx context.Context, q *store.Queries, owner pgtype.UUID) (int16, error) {
-	var names []string
-	if s.Settings != nil {
-		_ = s.Settings.Decode("capacity.priority_groups", &names) // the registry's default on a miss
-	}
-	if len(names) == 0 {
-		return 0, nil
-	}
-	for i := range names {
-		names[i] = strings.ToLower(names[i])
-	}
-	in, err := q.InPriorityGroup(ctx, store.InPriorityGroupParams{Person: owner, Names: names})
+	in, err := s.inGroupsOf(ctx, q, "capacity.priority_groups", owner)
 	if in {
 		return 1, err
 	}
 	return 0, err
+}
+
+// inGroupsOf says whether a person is in one of the groups a setting names,
+// or in a group below one.
+func (s *Service) inGroupsOf(ctx context.Context, q *store.Queries, setting string, person pgtype.UUID) (bool, error) {
+	var names []string
+	if s.Settings != nil {
+		if err := s.Settings.Decode(setting, &names); err != nil {
+			return false, err
+		}
+	}
+	if len(names) == 0 {
+		return false, nil
+	}
+	for i := range names {
+		names[i] = strings.ToLower(names[i])
+	}
+	return q.InNamedGroup(ctx, store.InNamedGroupParams{Person: person, Names: names})
 }
 
 // admitHost reports a wait when n would take the cluster past its limits:

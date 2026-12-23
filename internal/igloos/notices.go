@@ -10,9 +10,13 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// ready tells the owner a new igloo has finished building (spec §22).
-func (s *Service) ready(ctx context.Context, id pgtype.UUID) {
+// ready tells the owner an igloo has finished building (spec §22), new or
+// back from its archive.
+func (s *Service) ready(ctx context.Context, id pgtype.UUID, restored bool) {
 	s.tell(ctx, id, func(name string) notify.Notice {
+		if restored {
+			return notify.Notice{Kind: notify.IglooReady, Severity: "info", Title: name + " is back", Body: "Your igloo is restored from its archive and running. Open it from its card."}
+		}
 		return notify.Notice{Kind: notify.IglooReady, Severity: "info", Title: name + " is ready", Body: "Your new igloo has finished building. Open it from its card."}
 	})
 }
@@ -22,6 +26,15 @@ func (s *Service) broke(ctx context.Context, id pgtype.UUID, reason string) {
 	s.tell(ctx, id, func(name string) notify.Notice {
 		return notify.Notice{Kind: notify.IglooError, Severity: "warning", Title: name + " stopped with an error", Body: reason + ". Its card shows what you can do next."}
 	})
+}
+
+// failed tells the owner what went wrong, by the status it left the igloo in.
+func (s *Service) failed(ctx context.Context, id pgtype.UUID, status, reason string) {
+	if status == "error" {
+		s.broke(ctx, id, reason)
+	} else {
+		s.unharmed(ctx, id, status, reason)
+	}
 }
 
 // poolFull tells the admins the igloo subnet has no address left (spec

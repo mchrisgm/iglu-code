@@ -222,6 +222,11 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if err != nil {
 			return err
 		}
+		if n.Practice == "" { // a tutorial's igloo holds nothing of anyone's work
+			if err := s.holdNew(ctx, tx, q, id, owner); err != nil {
+				return err
+			}
+		}
 		if movedFrom.Valid {
 			if err := q.ScopePersonalSecretsToMoved(ctx, store.ScopePersonalSecretsToMovedParams{UserID: owner, MovedFrom: movedFrom, MovedTo: id}); err != nil {
 				return err
@@ -276,6 +281,23 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		s.Queued()
 	}
 	return ig, nil
+}
+
+// holdNew puts a new igloo on legal hold when its owner is in one of
+// saving.legal_hold_groups (spec §12.8). The record is Iglu's own, apart from
+// the owner's igloo.create, as the badge is for admins only.
+func (s *Service) holdNew(ctx context.Context, tx pgx.Tx, q *store.Queries, id, owner pgtype.UUID) error {
+	held, err := s.inGroupsOf(ctx, q, "saving.legal_hold_groups", owner)
+	if err != nil || !held {
+		return err
+	}
+	if _, err := q.SetLegalHold(ctx, store.SetLegalHoldParams{ID: id, LegalHold: true}); err != nil {
+		return err
+	}
+	return s.audit.Record(ctx, tx, audit.Event{
+		Action: "igloo.legal_hold", TargetType: "igloo", TargetID: id.String(), Outcome: audit.Success,
+		Details: map[string]any{"owner": owner.String(), "on": true, "reason": "its owner is in a group on legal hold"},
+	})
 }
 
 // template is the newest version of the template, if igloos may be made

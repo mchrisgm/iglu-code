@@ -92,6 +92,7 @@ In this order. Each guide names what it needs from the one before.
 | Running behind the firm's reverse proxy | [Installing](docs/admin/installing.md#behind-the-firms-reverse-proxy) |
 | Backing up and restoring Iglu: database, `IGLU_ENC_KEYS`, the backup encryption key | [Platform backups](docs/admin/platform-backups.md) |
 | Backing up and restoring igloos | [Igloo backups](docs/admin/backups.md) |
+| Moving igloos saved for long to cheaper storage | [The archive](docs/admin/archive.md) |
 | Upgrading Iglu, and going back | [Installing](docs/admin/installing.md#upgrading) |
 | When someone leaves | [Offboarding](docs/admin/offboarding.md) |
 | Incidents: freeze, emergency stop, quarantine, forensic export | [Operations](docs/admin/operations.md), [Break-glass account](docs/admin/break-glass.md) |
@@ -255,6 +256,7 @@ wins. A value that is not valid stops the server from starting.
 | `PVE_STORAGE` | `""` | `cluster.pve_storage`: The Proxmox storage igloo disks are created on. It must hold snapshots and clones, as save points need: ZFS, LVM-thin or Ceph RBD. Iglu refuses to start with any other kind. |
 | `PVE_POOL` | `"iglu"` | `cluster.pve_pool`: The Proxmox resource pool igloos are created in. Iglu's API token should have rights on this pool only. |
 | `PVE_VMID_RANGE` | `"20000-29999"` | `cluster.pve_vmid_range`: The Proxmox VM ids Iglu may give igloos, written first-last. Keep the range clear of other guests on the cluster. |
+| `PVE_ARCHIVE_STORAGE` | `""` | `saving.archive_storage`: The Proxmox storage saved igloos are moved to after a policy's Archive after. Use a Proxmox Backup Server storage with client-side encryption, for archives only, that every node can reach: on a single node's storage an igloo can resume on that node alone. Leave empty to archive nothing. Archives made before a change stay where they are. |
 | `IGLU_SUBNET` | `"10.77.0.0/22"` | `network.igloo_subnet`: The IPv4 network igloos get their fixed addresses from, such as 10.77.0.0/22. The gateway, Iglu's internal address and the resolver are never given to an igloo. Changing it does not move igloos that already have an address. |
 | `PVE_BRIDGE` | `"vmbr1"` | `network.igloo_bridge`: The Proxmox bridge (or SDN VNet) igloos are attached to. It must carry only igloo traffic. |
 | `IGLU_GATEWAY_IP` | `"10.77.0.1"` | `network.igloo_gateway`: The igloo gateway's address on the igloo subnet: the only route out, which forwards only to Iglu's services. |
@@ -616,7 +618,7 @@ built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.m
 with its decision or issue.
 
 **Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), duplicate,
-transfer and export (§25), read-only sharing and support access (§12.14), cold archive, server HA and DR
+transfer and export (§25), read-only sharing and support access (§12.14), server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote

@@ -21,7 +21,7 @@ import (
 
 // quarantinable are the statuses an igloo can be quarantined from: any that
 // is settled and not gone.
-var quarantinable = []string{"running", "stopped", "saved", "error"}
+var quarantinable = []string{"running", "stopped", "saved", "archived", "error"}
 
 // Quarantine is what a quarantined igloo's record keeps (igloos.quarantine_json).
 type Quarantine struct {
@@ -327,7 +327,7 @@ func (s *Service) requarantine(ctx context.Context, ig Igloo, stop bool, by audi
 }
 
 // Release ends a quarantine (spec §15.2): the igloo stops if it still runs
-// and becomes saved, never running, with its network cut lifted for its next
+// and becomes saved, or archived again, never running, with its network cut lifted for its next
 // start. Its forensic snapshots and its legal hold stay. The agent token,
 // revoked by the quarantine, is re-issued with a new control token by that
 // start, as every start does, before anything else talks to the agent.

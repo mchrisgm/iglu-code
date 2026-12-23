@@ -12,9 +12,10 @@ added up into hours:
 | What | How it counts |
 |---|---|
 | Cores and memory | Core hours and GB hours while the igloo runs, both what it was given and what it used of it (from Proxmox) |
-| Disk | GB hours for as long as the igloo exists, also while it is saved |
+| Disk | GB hours for as long as the igloo has a container, also while it is saved |
 | Save points and published site snapshots | GB hours. Save points are measured [on ZFS nodes](capacity.md) |
 | Backups | GB hours of the igloo's backups in Proxmox |
+| Archive | GB hours of an igloo's [archive](archive.md), instead of its disk |
 | Internet traffic | GB in and out through the egress proxy, data sources that go through it included |
 | Data sources | GB from the data gateway, shown but without a price of its own |
 | AI services | Connections to each provider, and GB |
@@ -23,7 +24,7 @@ added up into hours:
 | GPUs, Windows | GPU hours for each model, and hours of a Windows desktop |
 
 A GB is 2^30 bytes. Practice igloos from tutorials are not counted, and an igloo
-counts from when its container exists. If every Iglu server is down for some minutes, nobody is charged for them.
+counts from when its container exists until it is deleted, archived or not. If every Iglu server is down for some minutes, nobody is charged for them.
 
 Minutes are kept for 7 days. Hours are kept for `privacy.retention_usage_months` (25 unless
 changed), also after the igloo is deleted.

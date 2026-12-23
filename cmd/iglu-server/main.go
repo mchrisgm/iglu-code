@@ -1077,6 +1077,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				// Igloos of closed pull requests are stopped and later deleted
 				// (spec §11.2); webhooks make it sooner.
 				go monitor.Every(ctx, "pr-igloos", igloos.PRsEvery, nil, iglooRecords.TendPRs)
+				// Igloos saved for long move to the archive storage, and leave it
+				// again after their retention (spec §12.8).
+				go monitor.Every(ctx, "archive", igloos.ArchiveEvery, nil, iglooRecords.TendArchive)
 				// Save points count against disk quotas (spec §5.8).
 				go monitor.Every(ctx, "save-points", 15*time.Minute, nil, reconciler.MeasureSavePoints)
 				provisioner.Run(ctx)
@@ -1345,14 +1348,14 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err := room.Sample(ctx, pve.Resources, proxmox.FakeStorage, time.Now()); err != nil {
 			return err
 		}
-		publish, err := seedDemo(ctx, demo{pool: pool, igloos: iglooRecords, sites: sites, access: access, jobs: jobsSvc})
+		finish, err := seedDemo(ctx, demo{pool: pool, igloos: iglooRecords, sites: sites, access: access, jobs: jobsSvc})
 		if err != nil {
 			return err
 		}
-		if publish != nil {
+		if finish != nil {
 			go func() {
-				if err := publish(ctx); err != nil && ctx.Err() == nil {
-					slog.Error("the demo snapshot was not published", "event", "mock.demo_publish_failed", "error", err.Error())
+				if err := finish(ctx); err != nil && ctx.Err() == nil {
+					slog.Error("the demo story was not finished", "event", "mock.demo_failed", "error", err.Error())
 				}
 			}()
 		}

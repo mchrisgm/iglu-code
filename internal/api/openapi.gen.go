@@ -4433,17 +4433,20 @@ func (e StatusState) Valid() bool {
 
 // Defines values for StorageEncryptionItemKind.
 const (
-	StorageEncryptionItemKindBackupStorage StorageEncryptionItemKind = "backup_storage"
-	StorageEncryptionItemKindDatabase      StorageEncryptionItemKind = "database"
-	StorageEncryptionItemKindDrives        StorageEncryptionItemKind = "drives"
-	StorageEncryptionItemKindFolder        StorageEncryptionItemKind = "folder"
-	StorageEncryptionItemKindIglooStorage  StorageEncryptionItemKind = "igloo_storage"
-	StorageEncryptionItemKindOther         StorageEncryptionItemKind = "other"
+	StorageEncryptionItemKindArchiveStorage StorageEncryptionItemKind = "archive_storage"
+	StorageEncryptionItemKindBackupStorage  StorageEncryptionItemKind = "backup_storage"
+	StorageEncryptionItemKindDatabase       StorageEncryptionItemKind = "database"
+	StorageEncryptionItemKindDrives         StorageEncryptionItemKind = "drives"
+	StorageEncryptionItemKindFolder         StorageEncryptionItemKind = "folder"
+	StorageEncryptionItemKindIglooStorage   StorageEncryptionItemKind = "igloo_storage"
+	StorageEncryptionItemKindOther          StorageEncryptionItemKind = "other"
 )
 
 // Valid indicates whether the value is a known member of the StorageEncryptionItemKind enum.
 func (e StorageEncryptionItemKind) Valid() bool {
 	switch e {
+	case StorageEncryptionItemKindArchiveStorage:
+		return true
 	case StorageEncryptionItemKindBackupStorage:
 		return true
 	case StorageEncryptionItemKindDatabase:
@@ -10186,6 +10189,18 @@ type Igloo struct {
 	// `not_reported` until the agent answers.
 	Apps []IglooApp `json:"apps"`
 
+	// Archive An archived igloo's archive (spec §12.8), in `GET /api/igloos` and
+	// one igloo's page only. Starting the igloo restores it.
+	Archive *struct {
+		ArchivedAt time.Time `json:"archived_at"`
+
+		// DeletesAt When it is deleted with the igloo; absent while it is kept.
+		DeletesAt *time.Time `json:"deletes_at,omitempty"`
+
+		// SizeBytes What it takes on the archive storage.
+		SizeBytes int64 `json:"size_bytes"`
+	} `json:"archive,omitempty"`
+
 	// BillingGroup The team it is billed to (spec §14.2), if any.
 	BillingGroup *openapi_types.UUID `json:"billing_group,omitempty"`
 
@@ -10597,7 +10612,7 @@ type IglooPullRequest struct {
 	// DeletesAt When the igloo is deleted because of that, unless it is kept or
 	// `unpushed` is not `none`; in `GET /api/igloos` and one igloo's
 	// page only. Absent for one that Iglu does not delete, as it is on
-	// legal hold, quarantined or archived.
+	// legal hold or quarantined.
 	DeletesAt *time.Time `json:"deletes_at,omitempty"`
 
 	// Fork The repository its branch is in, when that is another one.
@@ -12498,6 +12513,18 @@ type ProvisionedIgloo struct {
 	// first push. `state` is what systemd last reported in the igloo:
 	// `not_reported` until the agent answers.
 	Apps []IglooApp `json:"apps"`
+
+	// Archive An archived igloo's archive (spec §12.8), in `GET /api/igloos` and
+	// one igloo's page only. Starting the igloo restores it.
+	Archive *struct {
+		ArchivedAt time.Time `json:"archived_at"`
+
+		// DeletesAt When it is deleted with the igloo; absent while it is kept.
+		DeletesAt *time.Time `json:"deletes_at,omitempty"`
+
+		// SizeBytes What it takes on the archive storage.
+		SizeBytes int64 `json:"size_bytes"`
+	} `json:"archive,omitempty"`
 
 	// BillingGroup The team it is billed to (spec §14.2), if any.
 	BillingGroup *openapi_types.UUID `json:"billing_group,omitempty"`
@@ -18269,6 +18296,12 @@ type AddMySshKeyJSONBody struct {
 	PublicKey string `json:"public_key"`
 }
 
+// AgeMockIglooJSONBody defines body for AgeMockIgloo for application/json ContentType.
+type AgeMockIglooJSONBody struct {
+	Days  int                `json:"days"`
+	Igloo openapi_types.UUID `json:"igloo"`
+}
+
 // ListMockPeopleParams defines parameters for ListMockPeople.
 type ListMockPeopleParams struct {
 	Provider ProviderID `form:"provider" json:"provider"`
@@ -18971,6 +19004,9 @@ type UseMySettingsSyncJSONRequestBody UseMySettingsSyncJSONBody
 
 // AddMySshKeyJSONRequestBody defines body for AddMySshKey for application/json ContentType.
 type AddMySshKeyJSONRequestBody AddMySshKeyJSONBody
+
+// AgeMockIglooJSONRequestBody defines body for AgeMockIgloo for application/json ContentType.
+type AgeMockIglooJSONRequestBody AgeMockIglooJSONBody
 
 // ChangeMockPullJSONRequestBody defines body for ChangeMockPull for application/json ContentType.
 type ChangeMockPullJSONRequestBody ChangeMockPullJSONBody
@@ -20435,6 +20471,9 @@ type ServerInterface interface {
 	// GetMyUsage What your igloos cost this month, and your team budgets.
 	// (GET /api/me/usage)
 	GetMyUsage(w http.ResponseWriter, r *http.Request)
+	// AgeMockIgloo Mock mode only. Make an igloo as old as if some days had passed.
+	// (POST /api/mock/igloo-age)
+	AgeMockIgloo(w http.ResponseWriter, r *http.Request)
 	// ListMockPeople Mock mode only. The demo people who can sign in with a provider.
 	// (GET /api/mock/people)
 	ListMockPeople(w http.ResponseWriter, r *http.Request, params ListMockPeopleParams)
@@ -36971,6 +37010,20 @@ func (siw *ServerInterfaceWrapper) GetMyUsage(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// AgeMockIgloo operation middleware
+func (siw *ServerInterfaceWrapper) AgeMockIgloo(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AgeMockIgloo(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMockPeople operation middleware
 func (siw *ServerInterfaceWrapper) ListMockPeople(w http.ResponseWriter, r *http.Request) {
 
@@ -39539,6 +39592,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/system", wrapper.GetSystemSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/pull-request", wrapper.ChangeMockPull)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/igloo-age", wrapper.AgeMockIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/overrides", wrapper.ListStatusOverrides)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/freezes", wrapper.ListFreezes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/freeze", wrapper.ListAdminFreezes)
@@ -74761,6 +74815,50 @@ func (response GetMyUsage401JSONResponse) VisitGetMyUsageResponse(w http.Respons
 	return err
 }
 
+type AgeMockIglooRequestObject struct {
+	Body *AgeMockIglooJSONRequestBody
+}
+
+type AgeMockIglooResponseObject interface {
+	VisitAgeMockIglooResponse(w http.ResponseWriter) error
+}
+
+type AgeMockIgloo204Response struct {
+}
+
+func (response AgeMockIgloo204Response) VisitAgeMockIglooResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AgeMockIgloo401JSONResponse struct{ ErrorJSONResponse }
+
+func (response AgeMockIgloo401JSONResponse) VisitAgeMockIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AgeMockIgloo404JSONResponse Error
+
+func (response AgeMockIgloo404JSONResponse) VisitAgeMockIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMockPeopleRequestObject struct {
 	Params ListMockPeopleParams
 }
@@ -80111,6 +80209,9 @@ type StrictServerInterface interface {
 	// GetMyUsage What your igloos cost this month, and your team budgets.
 	// (GET /api/me/usage)
 	GetMyUsage(ctx context.Context, request GetMyUsageRequestObject) (GetMyUsageResponseObject, error)
+	// AgeMockIgloo Mock mode only. Make an igloo as old as if some days had passed.
+	// (POST /api/mock/igloo-age)
+	AgeMockIgloo(ctx context.Context, request AgeMockIglooRequestObject) (AgeMockIglooResponseObject, error)
 	// ListMockPeople Mock mode only. The demo people who can sign in with a provider.
 	// (GET /api/mock/people)
 	ListMockPeople(ctx context.Context, request ListMockPeopleRequestObject) (ListMockPeopleResponseObject, error)
@@ -93447,6 +93548,37 @@ func (sh *strictHandler) GetMyUsage(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMyUsageResponseObject); ok {
 		if err := validResponse.VisitGetMyUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AgeMockIgloo operation middleware
+func (sh *strictHandler) AgeMockIgloo(w http.ResponseWriter, r *http.Request) {
+	var request AgeMockIglooRequestObject
+
+	var body AgeMockIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AgeMockIgloo(ctx, request.(AgeMockIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AgeMockIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AgeMockIglooResponseObject); ok {
+		if err := validResponse.VisitAgeMockIglooResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

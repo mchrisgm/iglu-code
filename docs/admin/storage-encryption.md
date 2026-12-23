@@ -15,6 +15,7 @@ everything on it.
 |---|---|
 | The storage igloos go on (`cluster.pve_storage`), on every node that has it | ZFS: the dataset has native encryption, and so has every dataset under it. LVM: every disk of the volume group is an open LUKS device |
 | The backup storage (`backup.storage`) | Proxmox Backup Server: client-side encryption is on. A folder: its file system is encrypted |
+| The [archive](archive.md) storage (`saving.archive_storage`) | The same as for the backup storage. An earlier one that still holds archives is not listed |
 | Network drives on the nodes (`/srv/iglu/drives`) | The file system it is on is encrypted. The drives' files are on their own servers |
 | Iglu's own folders: download staging, forensic bundles, configuration backups, the runtime store and the audit archive | Its file system is encrypted, on the host Iglu runs on |
 | The connection to Postgres | It stays on the same machine, or uses `sslmode=verify-full` |
@@ -195,10 +196,10 @@ first set by `REQUIRE_ENCRYPTED_STORAGE`) needs a second person's approval. Whil
 - A new igloo goes only on a node whose igloo storage was found encrypted in the last 7 days. With
   no such node it waits, and says why. The same holds for an igloo that moves.
 - Igloos already on a node stay there and keep starting.
-- Iglu does not start when the igloo storage was found encrypted on no node, when the backup storage
-  was not found encrypted on some node that has it, or when one of its own folders was not. A node
-  that is off does not count, unless its last check found the backup storage open. Iglu asks the nodes once more first, then names
-  what is missing in its log.
+- Iglu does not start when the igloo storage was found encrypted on no node, when the backup or
+  archive storage was not found encrypted on some node that has it, or when one of its own folders was
+  not. A node that is off does not count, unless its last check found that storage open. Iglu asks the
+  nodes once more first, then names what is missing in its log.
 - Iglu refuses a setting that would keep it from starting next time, such as a staging folder
   that was never checked. To move a folder, create the new one and change the setting. Iglu refuses it
   and puts `.iglu-volume` in the folder. Run the check with the new path, then change the setting
@@ -222,7 +223,7 @@ Turn it on once **Encryption status** is green. If a check fails later, the card
 | the volume group … is not there; if it is on LUKS, it may still be locked | The disk did not open at boot. Open it with `cryptsetup open`, then see why `/etc/crypttab` did not |
 | Keys are not loaded | The ZFS dataset is encrypted, but its key is not in memory, so igloos there cannot start. `zfs load-key -a` |
 | datasets under … that are not encrypted | Somebody made one with `encryption=off`. Move what is on it and remove it |
-| client-side encryption is off | Add a key to the backup storage. Backups made before stay readable without it, so delete them once new ones exist |
+| client-side encryption is off | Add a key to the backup or archive storage. Backups made before stay readable without it, so delete them once new ones exist. An archive is its igloo's only copy: resume that igloo instead, and let it be archived again |
 | Use sslmode=verify-full | Change `IGLU_DATABASE_URL`, and restart Iglu |
 
 Each report that says something new is in the audit log as `storage.checked`.

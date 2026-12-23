@@ -9369,6 +9369,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mock/igloo-age": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mock mode only. Make an igloo as old as if some days had passed.
+         * @description Moves back when the caller's own igloo was saved, archived and last
+         *     warned about, then has Iglu look after its archive (spec §12.8), so
+         *     archiving and its warnings can be tried without the wait. Answers 404
+         *     unless the server runs with `IGLU_MOCK=1` (spec §30).
+         */
+        post: operations["ageMockIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/status/overrides": {
         parameters: {
             query?: never;
@@ -12611,7 +12634,7 @@ export interface components {
              * @description When the igloo is deleted because of that, unless it is kept or
              *     `unpushed` is not `none`; in `GET /api/igloos` and one igloo's
              *     page only. Absent for one that Iglu does not delete, as it is on
-             *     legal hold, quarantined or archived.
+             *     legal hold or quarantined.
              */
             deletes_at?: string;
             /**
@@ -12923,6 +12946,24 @@ export interface components {
              * @description When a running igloo is stopped unless used; in `GET /api/igloos` only.
              */
             idle_stop_at?: string;
+            /**
+             * @description An archived igloo's archive (spec §12.8), in `GET /api/igloos` and
+             *     one igloo's page only. Starting the igloo restores it.
+             */
+            archive?: {
+                /** Format: date-time */
+                archived_at: string;
+                /**
+                 * Format: int64
+                 * @description What it takes on the archive storage.
+                 */
+                size_bytes: number;
+                /**
+                 * Format: date-time
+                 * @description When it is deleted with the igloo; absent while it is kept.
+                 */
+                deletes_at?: string;
+            };
             /** @description How many of its jobs run or wait to; absent when none, and in `GET /api/igloos` and one igloo's page only. */
             jobs_running?: number;
             /**
@@ -13013,7 +13054,7 @@ export interface components {
              * @description `other` is a folder that was checked and is none of Iglu's.
              * @enum {string}
              */
-            kind: "igloo_storage" | "backup_storage" | "drives" | "folder" | "database" | "other";
+            kind: "igloo_storage" | "backup_storage" | "archive_storage" | "drives" | "folder" | "database" | "other";
             name: string;
             /** @description The node of a storage, the path of a folder of Iglu's, or the host of the database. Empty when no node has the storage. */
             where: string;
@@ -32015,6 +32056,34 @@ export interface operations {
                     number: number;
                     /** @enum {string} */
                     do: "push" | "close" | "merge" | "reopen";
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    ageMockIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    igloo: string;
+                    days: number;
                 };
             };
         };

@@ -9,6 +9,7 @@ describe('encryption status', () => {
   it('names a storage with its node, and a folder by what is in it', () => {
     expect(itemTitle(item())).toBe('Igloo storage tank on pve1')
     expect(itemTitle(item({ kind: 'backup_storage', name: 'pbs', where: '' }))).toBe('Backup storage pbs')
+    expect(itemTitle(item({ kind: 'archive_storage', name: 'cold', where: 'pve1' }))).toBe('Archive storage cold on pve1')
     expect(itemTitle(item({ name: '', where: '' }))).toBe('Igloo storage')
     expect(itemTitle(item({ kind: 'drives', name: '/srv/iglu/drives' }))).toBe('Network drives on pve1')
     expect(itemTitle(item({ kind: 'folder', name: 'Download staging', where: '/srv/staging' }))).toBe('Download staging')

@@ -1,4 +1,5 @@
 import type { components } from '../api/schema'
+import { bytesText } from './iglooPageView'
 import { dueWords } from './reviewView'
 import { dateFormat, timeZone } from '../time'
 
@@ -46,7 +47,7 @@ export const busy = (s: IglooStatus) => !settled.includes(s)
 /** Which card buttons apply: the server refuses the rest anyway. A start or resume waiting for team capacity is not offered again. */
 export const actions = (s: IglooStatus, waiting = false) => ({
   edit: s === 'running' || s === 'stopped' || s === 'saved',
-  start: !waiting && (s === 'stopped' || s === 'saved'),
+  start: !waiting && (s === 'stopped' || s === 'saved' || s === 'archived'),
   open: s === 'running',
   stop: s === 'running',
   // Stop on an igloo in error shuts down what still runs, so it can start again (spec §12.2).
@@ -74,8 +75,27 @@ export const badgeOf = (i: Pick<Igloo, 'status' | 'setup' | 'host_unavailable'>)
 export const hostDown =
   'The server this igloo runs on is not answering. An administrator will bring it back or move the igloo to another server; changes since its last save point may be lost.'
 
-/** A saved igloo resumes where Finish work left it (spec §12.8). */
-export const startLabel = (s: IglooStatus) => (s === 'saved' ? 'Resume' : 'Start')
+/** A saved or archived igloo resumes where Finish work left it (spec §12.8). */
+export const startLabel = (s: IglooStatus) => (s === 'saved' || s === 'archived' ? 'Resume' : 'Start')
+
+type Archive = NonNullable<Igloo['archive']>
+
+/** An archive's owner was warned that it is deleted soon (spec §12.8: 14 days before). */
+export const archiveEndsSoon = (a: Archive, now: Date) => !!a.deletes_at && new Date(a.deletes_at).getTime() - now.getTime() <= 14 * 86_400_000
+
+/** Past its lifetime an igloo does not start again (spec §12.5). */
+export function lifetimeOver(createdAt: string, settings: Settings, now: Date): boolean {
+  const days = settings['igloos.max_lifetime_days']
+  return typeof days === 'number' && days > 0 && new Date(createdAt).getTime() + days * 24 * hour <= now.getTime()
+}
+
+/** What an archived igloo's owner reads about its archive. */
+export function archiveText(a: Archive, over: boolean): string {
+  const day = (at: string) => dateFormat({ dateStyle: 'medium' }).format(new Date(at))
+  const kept = `Archived on ${day(a.archived_at)}, taking ${bytesText(a.size_bytes)}.`
+  if (over) return `${kept} Its lifetime is over, so it can’t resume.${a.deletes_at ? ` It is deleted on ${day(a.deletes_at)}: ask an administrator before then if you still need its files.` : ''}`
+  return `${kept} Resuming it takes a few minutes.${a.deletes_at ? ` It is deleted on ${day(a.deletes_at)} unless you resume it before then.` : ''}`
+}
 
 /** "api on fix: 1 changed file, 3 commits not pushed". */
 export function unsavedText(r: UnsavedRepo): string {
@@ -167,10 +187,12 @@ export const restoredName = (name: string) => `${name.slice(0, 64 - '-restored'.
 export const deletable = (k: SavePoint['kind']) => k === 'save' || k === 'auto'
 
 /** The warning on an igloo whose template version is blocked (spec §12.7). */
-export function blockedText(until: string, now: Date): string {
+export function blockedText(until: string, now: Date, archived = false): string {
   const end = new Date(until)
+  if (archived && end <= now) return 'Its template version is blocked, so it can’t resume. Ask an administrator if you need its files.'
   if (end <= now) return 'Its template version is blocked, so it stays stopped. Move it to a newer version.'
   const day = dateFormat({ dateStyle: 'medium' }).format(end)
+  if (archived) return `Its template version is blocked. From ${day} it can’t resume: resume it before then and move it to a newer version.`
   return `Its template version is blocked. It will be saved and stopped on ${day}. Move it to a newer version before then.`
 }
 

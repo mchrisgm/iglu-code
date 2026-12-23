@@ -6,7 +6,7 @@ import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, 
 import { IglooData } from './IglooData'
 import { CloneRepo } from './CloneRepo'
 import { bytesText, canClone, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
-import { badgeOf, busy, editorPageAction, hostDown, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
+import { archiveText, badgeOf, busy, editorPageAction, hostDown, lifetimeOver, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
 import { PRBadge, PRNotice } from './PullRequest'
 import { useLoad } from './useLoad'
@@ -99,6 +99,7 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
     return () => clearTimeout(timer)
   }, [igloo])
   const size = sizeText(igloo.settings)
+  const over = lifetimeOver(igloo.created_at, igloo.settings, new Date())
   const jobs = useWatched<IglooJobs>(`/api/igloos/${igloo.id}/jobs`, (d) => watchJobs(d.jobs))
   // Off in the person's policies hides jobs (spec §23.2), but not those saved before. An admin who may only look gets 404.
   const noJobs = jobs.error?.status === 404 || (jobs.data?.limits.jobs === 'off' && jobs.data.jobs.length === 0)
@@ -132,6 +133,11 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
         </p>
       )}
       <PRNotice igloo={igloo} status={status} owner={me?.id === igloo.owner_id} onChanged={onChanged} />
+      {igloo.archive && status === 'archived' && (
+        <p className="notice" data-tour="igloo-archive">
+          {archiveText(igloo.archive, over)} {me?.id === igloo.owner_id && !over && <Link to="/">Resume it on the Dashboard</Link>}
+        </p>
+      )}
       {igloo.host_unavailable && (
         <p className="notice notice--error" data-tour="igloo-host-unavailable">
           {hostDown}
@@ -253,6 +259,7 @@ function UsageCharts({ id, timeframe }: { id: string; timeframe: Timeframe }) {
     )
   }
   if (data.points.length === 0) {
+    if (data.storageOnly) return <EmptyState title="In the archive">This igloo uses no CPU, memory or network, and no disk but its archive.</EmptyState>
     return <EmptyState title="Nothing recorded yet">Charts appear once the igloo has been running for a minute or two.</EmptyState>
   }
   const times = data.points.map((p) => p.time)

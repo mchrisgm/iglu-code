@@ -51,6 +51,7 @@ const (
 	IglooPRClosed         = "igloo.pr_closed"
 	IglooRuntimeFallback  = "igloo.runtime_fallback"
 	IglooRuntimeBlocked   = "igloo.runtime_blocked"
+	IglooArchive          = "igloo.archive"
 	IglooIdleSoon         = "igloo.idle_soon"
 	IglooIdleStopped      = "igloo.idle_stopped"
 	IglooAdminMessage     = "igloo.admin_message"
@@ -79,6 +80,7 @@ const (
 	IglooBudgetStopped    = "igloo.budget_stopped"
 	AddressPoolFull       = "alert.address_pool"
 	IglooMisplaced        = "alert.igloo_misplaced"
+	ArchiveFailed         = "alert.archive_failed"
 	TrainingDue           = "training.due"
 	TrainingOverdue       = "training.overdue"
 	JobFinished           = "job.finished"
@@ -125,6 +127,7 @@ var Kinds = []Kind{
 	{IglooPRClosed, "A pull request igloo stopped because its pull request closed", false},
 	{IglooRuntimeFallback, "A repository pinning a language version that is not allowed", false},
 	{IglooRuntimeBlocked, "A blocked language version in an igloo, and its switch", false},
+	{IglooArchive, "A saved igloo about to move to the archive, or an archived one about to be deleted", false},
 	{IglooIdleSoon, "An idle igloo about to be stopped", false},
 	{IglooIdleStopped, "An igloo stopped for being idle", false},
 	{IglooAdminMessage, "Messages from administrators about your igloos", false},
@@ -165,6 +168,7 @@ var Kinds = []Kind{
 	{DriveUnavailable, "A network drive you own that stopped answering for 10 minutes", true},
 	{AddressPoolFull, "No free addresses left for new igloos", false},
 	{IglooMisplaced, "An igloo Proxmox restarted on a node Iglu would not have chosen", false},
+	{ArchiveFailed, "An igloo that could not be archived, or an archive that could not be removed", false},
 }
 
 func kind(id string) (Kind, bool) {

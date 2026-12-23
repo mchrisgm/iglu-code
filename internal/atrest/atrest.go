@@ -45,12 +45,13 @@ const mostPaths = 20
 
 // What an Item is about.
 const (
-	IglooStorage  = "igloo_storage"
-	BackupStorage = "backup_storage"
-	DriveFolder   = "drives"
-	OwnFolder     = "folder"
-	Database      = "database"
-	Other         = "other"
+	IglooStorage   = "igloo_storage"
+	BackupStorage  = "backup_storage"
+	ArchiveStorage = "archive_storage"
+	DriveFolder    = "drives"
+	OwnFolder      = "folder"
+	Database       = "database"
+	Other          = "other"
 )
 
 // How an Item stands.
@@ -84,8 +85,8 @@ type Status struct {
 	CheckedAt *time.Time
 	Items     []Item
 	// Problems are what keeps Iglu from starting while encryption is
-	// required: an igloo storage no node has encrypted, a backup storage that
-	// some node has not, or a folder of Iglu's own.
+	// required: an igloo storage no node has encrypted, a storage of backups or
+	// archives that some node has not, or a folder of Iglu's own.
 	Problems []string
 }
 
@@ -226,7 +227,7 @@ func (s *Service) Check(ctx context.Context) (failed map[string]string, err erro
 	if err != nil {
 		return nil, fmt.Errorf("atrest: nodes: %w", err)
 	}
-	igloos, backups, err := s.storages(s.config)
+	storages, err := s.storages(s.config)
 	if err != nil {
 		return nil, err
 	}
@@ -241,9 +242,9 @@ func (s *Service) Check(ctx context.Context) (failed map[string]string, err erro
 		wg.Go(func() {
 			if err == nil {
 				ask := hostapi.EncryptionCheck{Storages: []string{}}
-				for _, id := range []string{igloos, backups} {
-					if id != "" && slices.Contains(n.StorageIds, id) && !slices.Contains(ask.Storages, id) {
-						ask.Storages = append(ask.Storages, id)
+				for _, st := range storages {
+					if slices.Contains(n.StorageIds, st.id) && !slices.Contains(ask.Storages, st.id) {
+						ask.Storages = append(ask.Storages, st.id)
 					}
 				}
 				var r hostapi.EncryptionReport
@@ -303,11 +304,16 @@ func (s *Service) Nodes(ctx context.Context, q *store.Queries, storage string) (
 	return true, nodes, err
 }
 
-// storages are the Proxmox storages of igloos and of their backups; either
-// may be empty.
-func (s *Service) storages(config Decode) (igloos, backups string, err error) {
-	err = errors.Join(config("cluster.pve_storage", &igloos), config("backup.storage", &backups))
-	return cmp.Or(igloos, s.Storage), backups, err
+// storage is one storage in Proxmox, and what Iglu keeps on it.
+type storage struct{ kind, id, what string }
+
+// storages are the Proxmox storages of igloos, their backups and their
+// archives. An id may be empty.
+func (s *Service) storages(config Decode) ([]storage, error) {
+	var igloos, backups, archives string
+	err := errors.Join(config("cluster.pve_storage", &igloos), config("backup.storage", &backups), config("saving.archive_storage", &archives))
+	return []storage{{IglooStorage, cmp.Or(igloos, s.Storage), "the igloo storage "}, {BackupStorage, backups, "the backup storage "},
+		{ArchiveStorage, archives, "the archive storage "}}, err
 }
 
 // Status judges everything that should be encrypted.
@@ -338,7 +344,7 @@ func (s *Service) Stops(ctx context.Context, changed map[string]json.RawMessage)
 
 func (s *Service) status(ctx context.Context, config Decode) (Status, error) {
 	var out Status
-	igloos, backups, err := s.storages(config)
+	storages, err := s.storages(config)
 	if err == nil {
 		err = config("storage.require_encrypted", &out.Required)
 	}
@@ -367,7 +373,7 @@ func (s *Service) status(ctx context.Context, config Decode) (Status, error) {
 		}
 		return nil
 	}
-	for _, st := range []struct{ kind, id, what string }{{IglooStorage, igloos, "the igloo storage "}, {BackupStorage, backups, "the backup storage "}} {
+	for _, st := range storages {
 		if st.id == "" {
 			if st.kind == IglooStorage {
 				out.Items = append(out.Items, Item{Kind: st.kind, State: Unchecked, Detail: "Set the storage that igloos go on first (cluster.pve_storage)"})
@@ -379,7 +385,7 @@ func (s *Service) status(ctx context.Context, config Decode) (Status, error) {
 		for _, n := range having(nodes, checks, st.id) {
 			item := s.judge(st.kind, st.id, n, find(func(c store.StorageCheck) bool { return c.Kind == "storage" && c.Name == st.id && c.Node == n }))
 			one = one || item.State == Encrypted
-			// A node that is off makes no backups, and nobody can check it.
+			// A node that is off writes nothing there, and nobody can check it.
 			off := slices.ContainsFunc(nodes, func(nd store.CapacityNode) bool { return nd.Node == n && !nd.Online })
 			if item.State != Encrypted && (item.State == Unencrypted || !off) {
 				not = append(not, n)
@@ -387,10 +393,10 @@ func (s *Service) status(ctx context.Context, config Decode) (Status, error) {
 			out.Items = append(out.Items, item)
 		}
 		// Placement keeps igloos off the nodes that are not encrypted. Every
-		// node makes backups.
+		// node makes backups and archives.
 		if !one {
 			out.Problems = append(out.Problems, st.what+st.id+" was not found encrypted on any node in the last 7 days")
-		} else if st.kind == BackupStorage && len(not) > 0 {
+		} else if st.kind != IglooStorage && len(not) > 0 {
 			out.Problems = append(out.Problems, st.what+st.id+" was not found encrypted on "+strings.Join(not, ", ")+" in the last 7 days")
 		}
 	}
