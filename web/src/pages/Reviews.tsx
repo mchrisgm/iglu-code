@@ -239,7 +239,8 @@ function RemoveDialog({ items, atOnce, busy, onClose, onRemove }: { items: Revie
     if (!reason.trim()) return setError('Say why, so the person and the auditors know.')
     onRemove(reason.trim())
   }
-  const title = items.length === 1 ? `Remove ${items[0].user_name ?? 'this access'}?` : `Remove ${items.length} people’s access?`
+  const template = items.length === 1 && items[0].subject_type === 'team_template' && items[0].template_detail
+  const title = template ? `Remove the team template ${template}?` : items.length === 1 ? `Remove ${items[0].user_name ?? 'this access'}?` : `Remove ${items.length} people’s access?`
   return (
     <Dialog
       open
@@ -255,6 +256,7 @@ function RemoveDialog({ items, atOnce, busy, onClose, onRemove }: { items: Revie
       }
     >
       <p>{removalWords(atOnce).dialog}</p>
+      {items.some((i) => i.subject_type === 'team_template') && <p>Removing a team template deletes all of its versions. Igloos made from it stay.</p>}
       <form id={formId} className="page__form" onSubmit={submit} noValidate>
         <TextField label="Reason" value={reason} error={error} onChange={(e) => setReason(e.target.value)} maxLength={1000} required />
       </form>

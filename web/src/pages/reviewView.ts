@@ -27,6 +27,8 @@ export function howWords(item: ReviewItem): string {
       return `Data access to ${item.data_detail ?? 'a source'}`
     case 'site':
       return `Site ${item.site_detail ?? ''} shared with the whole firm`
+    case 'team_template':
+      return `Published ${item.template_detail ?? 'a template'} as a template of ${item.group_name ?? 'a deleted group'}`
     case 'barrier_crossing':
       return `A wall crossing to work with ${item.crossing_detail ?? 'someone across a barrier'}`
     case 'pending_member':

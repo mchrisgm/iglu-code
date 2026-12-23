@@ -1399,6 +1399,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	reviews.NarrowSite = func(ctx context.Context, actor, id, reason string) error {
 		return sites.Narrow(ctx, audit.Actor{UserID: actor}, id, "private", nil, reason)
 	}
+	if iglooRecords != nil {
+		reviews.DeleteTemplate = func(ctx context.Context, actor, id string) error {
+			return iglooRecords.DeleteTeamTemplate(ctx, id, "", igloos.TemplateManager{Person: actor, All: true}, audit.Event{Actor: audit.Actor{UserID: actor}})
+		}
+	}
 	go monitor.OnLeader(ctx, "access-reviews", 15*time.Minute, nil, accessreviews.Sweeper{Reviews: reviews, Notify: notices, Holders: func(ctx context.Context, p string) ([]string, error) {
 		return access.Holders(ctx, roles.Permission(p))
 	}}.Once)
