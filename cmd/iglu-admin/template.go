@@ -67,7 +67,7 @@ func registerTemplate(ctx context.Context, args []string, getenv func(string) st
 	flags.IntVar(&t.VMID, "vmid", 0, "the template's number on Proxmox (required)")
 	flags.StringVar(&t.BuildID, "build-id", "", "the build ID build-template.sh printed (required)")
 	flags.StringVar(&t.Name, "name", "", "name shown to people (required)")
-	flags.StringVar(&t.Flavour, "flavour", "", "flavour: base, python-data or data-plus (default: the ID)")
+	flags.StringVar(&t.Flavour, "flavour", "", "flavour: base, python-data, data-plus or gpu (default: the ID)")
 	flags.StringVar(&t.Description, "description", "", "one line shown in the setup dialog")
 	flags.StringVar(&t.AgentVersion, "agent-version", "", "version of iglu-agent in the template (default: the manifest's)")
 	flags.StringVar(&t.Kind, "kind", igloos.KindContainer, "what the template is: lxc (a container) or vm_linux (a Linux virtual machine)")

@@ -40,6 +40,7 @@ const buildSecretEnv = "IGLU_PVE_BUILD_TOKEN_SECRET" //nolint:gosec // G101: the
 // each is in, its kind and its name when no earlier version has one.
 var packerFlavours = map[string]struct{ dir, kind, name string }{
 	"linux-vm": {"linux", igloos.KindLinuxVM, "Linux virtual machine"},
+	"gpu-vm":   {"linux", igloos.KindLinuxVM, "Linux virtual machine for a GPU"},
 }
 
 // The names scripts/build-template.sh allows.
@@ -66,7 +67,7 @@ func buildTemplate(ctx context.Context, args []string, getenv func(string) strin
 	var node string
 	flags := flag.NewFlagSet("template build", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	flags.StringVar(&b.flavour, "flavour", "", "what to build: linux-vm (required)")
+	flags.StringVar(&b.flavour, "flavour", "", "what to build: linux-vm or gpu-vm (required)")
 	flags.StringVar(&b.id, "id", "", "template ID (default: the flavour)")
 	flags.StringVar(&b.version, "version", "", "build version (default: the month and a number, such as 2026.12.1)")
 	flags.StringVar(&b.name, "name", "", "name shown to people (default: the previous version's)")
@@ -84,7 +85,7 @@ func buildTemplate(ctx context.Context, args []string, getenv func(string) strin
 		b.id = b.flavour
 	}
 	if !known || !templateID.MatchString(b.id) || (b.version != "" && !templateVersion.MatchString(b.version)) || flags.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "template build needs --flavour linux-vm; an ID has lower-case letters, digits and hyphens, and a version letters, digits, dots, plus and hyphens. Containers are built with scripts/build-template.sh.")
+		_, _ = fmt.Fprintln(stderr, "template build needs --flavour linux-vm or gpu-vm; an ID has lower-case letters, digits and hyphens, and a version letters, digits, dots, plus and hyphens. Containers are built with scripts/build-template.sh.")
 		return 2
 	}
 	fail := func(err error) int {
@@ -232,6 +233,7 @@ func (b *packerBuild) read(ctx context.Context, decode func(string, any) error, 
 	b.vars = map[string]any{
 		"proxmox_url": strings.TrimSuffix(b.api, "/") + "/api2/json", "skip_tls_verify": !b.verifyTLS,
 		"node": buildNode, "pool": pool, "storage": storage, "bridge": bridge, "iso_storage": isoStorage, "iso_mirror": strings.TrimSuffix(isoMirror, "/"),
+		"uefi": b.flavour == "gpu-vm",
 	}
 	return nil
 }
