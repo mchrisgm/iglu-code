@@ -241,7 +241,7 @@ ids of their own that are not listed.
 | Insecure Bar | `insecure-bar` |
 | Integrations | `ticket-connection-new`, `ticket-connections`, `ticket-mappings`, `ticket-queue`, `ticket-retry` |
 | Job Editor | `job-command`, `job-editor`, `job-name`, `job-next-runs`, `job-notebook-picker`, `job-notebook`, `job-save`, `job-schedule` |
-| Jobs | `igloo-jobs`, `job-cancel-confirm`, `job-cancel`, `job-delete-confirm`, `job-delete`, `job-edit`, `job-log`, `job-new`, `job-outputs`, `job-page`, `job-row`, `job-run-open`, `job-run-row`, `job-run`, `job-switch`, `jobs-suggested`, `my-jobs` |
+| Jobs | `igloo-jobs`, `job-cancel-confirm`, `job-cancel`, `job-delete-confirm`, `job-delete`, `job-edit`, `job-new`, `job-outputs`, `job-page`, `job-row`, `job-run-open`, `job-run-row`, `job-run`, `job-switch`, `jobs-suggested`, `my-jobs` |
 | Languages | `igloo-change-languages`, `igloo-check-pins`, `igloo-languages`, `igloo-upgrade-confirm` |
 | Learn | `learn-tutorials`, `learn-workspace` |
 | Learning Report | `learning-report-csv`, `learning-report`, `learning-tutorials` |
@@ -282,6 +282,7 @@ ids of their own that are not listed.
 | Reviews | `review-item-cost`, `review-item-gives`, `review-item-training`, `review-item`, `review-remove-confirm`, `reviews-bulk`, `reviews-filters`, `reviews-progress` |
 | Role Editor | `role-checklist`, `role-gives`, `role-graph`, `role-impact`, `role-name`, `role-parents`, `role-save` |
 | Roles | `new-role`, `role-delete`, `role-edit`, `role-facts`, `role-map-banner`, `role-permissions`, `roles-list`, `roles-tabs` |
+| Run Log | `job-log` |
 | Runtime Import | `runtimes-import` |
 | Runtime Report | `runtime-report-eol`, `runtime-report-groups`, `runtime-report-risk` |
 | Runtime Rollouts | `runtimes-rollouts` |
