@@ -218,6 +218,73 @@ func inSession(t *testing.T, session uint32, command string) string {
 	return string(raw)
 }
 
+// template turns this machine into what a build makes of a new Windows, with the
+// build's own scripts and everything they download.
+func template(t *testing.T, i *iglu, program string) {
+	t.Helper()
+	const scripts = "../../../deploy/packer/windows/"
+	cd := t.TempDir()
+	run(t, "go", "build", "-buildvcs=false", "-o", filepath.Join(cd, "iglu-data.exe"), "../../../cmd/iglu-data")
+	for name, from := range map[string]string{"iglu-agent.exe": program, "iglu_data.py": "../../../clients/iglu_data/iglu_data.py", "setup.ps1": scripts + "setup.ps1", "scan.ps1": scripts + "scan.ps1"} {
+		raw, err := os.ReadFile(from)
+		must(t, err)
+		must(t, os.WriteFile(filepath.Join(cd, name), raw, 0o600))
+	}
+	must(t, os.WriteFile(filepath.Join(cd, "iglu-internal-ca.pem"), []byte(i.ca), 0o600))
+	// The firm's own program stands for Office.
+	must(t, os.Mkdir(filepath.Join(cd, "firm"), 0o700))
+	must(t, os.WriteFile(filepath.Join(cd, "firm", "install.ps1"), []byte(`Set-Content C:\iglu-build\firm.txt "from $PSScriptRoot"`), 0o600))
+	raw, err := json.Marshal(map[string]any{"iglu_url": i.url, "build_id": "windows-1", "languages": []string{"python", "r"}, "programs": "firm"})
+	must(t, err)
+	must(t, os.WriteFile(filepath.Join(cd, "build.json"), raw, 0o600))
+	script := func(name string, args ...string) {
+		t.Helper()
+		began := time.Now()
+		out := run(t, "powershell.exe", append([]string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", filepath.Join(cd, name)}, args...)...)
+		t.Logf("%s took %s:\n%s", name, time.Since(began).Round(time.Second), out)
+	}
+	script("setup.ps1")
+	script("scan.ps1", "-Folder", `C:\Program Files\Microsoft VS Code`)
+
+	var manifest struct {
+		Apps      []string
+		Agent     string
+		Dpkg, Pip []struct{ Name, Version string }
+	}
+	raw, err = os.ReadFile(`C:\iglu-build\manifest.json`)
+	must(t, err)
+	must(t, json.Unmarshal(raw, &manifest))
+	installed := map[string]bool{}
+	for _, p := range manifest.Dpkg {
+		installed[p.Name] = p.Version != ""
+	}
+	if !slices.Equal(manifest.Apps, []string{"desktop"}) || manifest.Agent != "v1.0.0" || !installed["Git"] || !strings.HasPrefix(manifest.Dpkg[0].Version, "10.0.") || len(manifest.Pip) == 0 {
+		t.Errorf("the manifest is %s", raw)
+	}
+	for _, name := range []string{"scan.json", "sbom.cdx.json"} {
+		raw, err := os.ReadFile(`C:\iglu-build\` + name)
+		must(t, err)
+		if !json.Valid(raw) || len(raw) < 100 {
+			t.Errorf("%s is %.200s", name, raw)
+		}
+	}
+	for _, driver := range []string{"ODBC Driver 18 for SQL Server", "PostgreSQL Unicode(x64)", "MariaDB ODBC 3.2 Driver"} { // the names that DSNs use
+		k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\ODBC\ODBCINST.INI\`+driver, registry.QUERY_VALUE)
+		must(t, err)
+		dll, _, err := k.GetStringValue("Driver")
+		_ = k.Close()
+		if _, there := os.Stat(dll); err != nil || there != nil {
+			t.Errorf("the ODBC driver %s: %v, %v", driver, err, there)
+		}
+	}
+	if got := powershell(t, `(Get-CimInstance Win32_Service -Filter "Name='cloudbase-init'").StartName`); got != "LocalSystem" {
+		t.Errorf("cloudbase-init runs as %s", got)
+	}
+	if got, err := os.ReadFile(`C:\iglu-build\firm.txt`); err != nil || !strings.Contains(string(got), "firm") {
+		t.Errorf("the firm's programs: %s, %v", got, err)
+	}
+}
+
 func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	if who := run(t, "whoami"); !strings.Contains(strings.ToLower(who), "system") {
 		t.Fatalf("this runs as LocalSystem, not as %s", who)
@@ -227,30 +294,10 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	must(t, err)
 	pubKey := base64.StdEncoding.EncodeToString(pub)
 
-	// What the template does.
-	must(t, os.MkdirAll(filepath.Join(programs, "python"), 0o755))
-	must(t, os.MkdirAll(agentapi.WindowsState, 0o755))
-	exe := filepath.Join(programs, "iglu-agent.exe")
-	program, err := os.ReadFile(build(t, "v1.0.0", pubKey, "../../../cmd/iglu-agent"))
-	must(t, err)
-	must(t, os.WriteFile(exe, program, 0o755)) // not renamed: it would stay the machine's own file, which the user's git could not run
-	run(t, "go", "build", "-buildvcs=false", "-o", filepath.Join(programs, "iglu-data.exe"), "../../../cmd/iglu-data")
-	module, err := os.ReadFile("../../../clients/iglu_data/iglu_data.py")
-	must(t, err)
-	must(t, os.WriteFile(filepath.Join(programs, "python", "iglu_data.py"), module, 0o644))
-	must(t, os.WriteFile(filepath.Join(agentapi.WindowsState, "enrol.key"), []byte("build-key\n"), 0o600))
-	caFile := filepath.Join(t.TempDir(), "ca.crt")
-	must(t, os.WriteFile(caFile, []byte(i.ca), 0o600))
-	run(t, "certutil", "-addstore", "-f", "Root", caFile)
-	run(t, "git", "config", "--system", "http.sslBackend", "schannel")
-	run(t, "git", "config", "--system", "http.schannelCheckRevoke", "false")
-	run(t, "git", "config", "--system", "safe.directory", "*")
-	run(t, "git", "config", "--system", "credential.https://"+i.ip.String()+":8788.helper", `!"C:/Program Files/Iglu/iglu-agent.exe" git-credential`)
-	run(t, "git", "config", "--system", "credential.useHttpPath", "true")
-	run(t, "git", "config", "--system", "--unset-all", "credential.helper") // Git for Windows' own would ask first
-	run(t, "sc.exe", "create", "iglu-agent", "binPath=", `"`+exe+`" -iglu `+i.url+` -build-id windows-1`, "start=", "auto")
-	run(t, "sc.exe", "failure", "iglu-agent", "reset=", "0", "actions=", "restart/2000")
-	run(t, "netsh", "advfirewall", "firewall", "add", "rule", "name=iglu-agent", "dir=in", "action=allow", "protocol=TCP", "localport=8081")
+	template(t, i, build(t, "v1.0.0", pubKey, "../../../cmd/iglu-agent"))
+	must(t, os.WriteFile(filepath.Join(agentapi.WindowsState, "enrol.key"), []byte("build-key\n"), 0o600)) // seal.ps1 does this
+	run(t, "git", "config", "--system", "credential."+i.url+".helper", `!"C:/Program Files/Iglu/iglu-agent.exe" git-credential`)
+	run(t, "git", "config", "--system", "credential."+i.url+".useHttpPath", "true")
 	run(t, "sc.exe", "start", "iglu-agent")
 	t.Cleanup(func() {
 		log, _ := os.ReadFile(filepath.Join(agentapi.WindowsState, "agent.log"))

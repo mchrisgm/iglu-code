@@ -41,12 +41,25 @@ const buildSecretEnv = "IGLU_PVE_BUILD_TOKEN_SECRET" //nolint:gosec // G101: the
 var packerFlavours = map[string]struct{ dir, kind, name string }{
 	"linux-vm": {"linux", igloos.KindLinuxVM, "Linux virtual machine"},
 	"gpu-vm":   {"linux", igloos.KindLinuxVM, "Linux virtual machine for a GPU"},
+	"windows":  {"windows", igloos.KindWindowsVM, "Windows desktop"},
+}
+
+// windowsImages are the editions a build takes from the installer image unless
+// it is told, by release. They are the names inside Microsoft's images.
+var windowsImages = map[string]string{
+	"11":   "Windows 11 Enterprise",
+	"2025": "Windows Server 2025 SERVERSTANDARD",
+	"2022": "Windows Server 2022 SERVERSTANDARD",
 }
 
 // The names scripts/build-template.sh allows.
 var (
 	templateID      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 	templateVersion = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]*$`)
+	// An ISO image as Proxmox names it.
+	isoVolume = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]*:iso/[^/\s]+\.(?i:iso)$`)
+	// shortcut: English alone, whose built-in accounts and groups the answer files name; look them up by SID to take other languages.
+	windowsLanguage = regexp.MustCompile(`^en-[A-Z]{2}$`)
 )
 
 // packerBuild is one build: what the flags and the settings say.
@@ -54,10 +67,56 @@ type packerBuild struct {
 	id, version, flavour, buildID string
 	name, description, labels     string
 	repo, runtimes, out           string
+	windows                       windowsBuild
 	api, caFile, tokenID, secret  string
 	verifyTLS                     bool
 	internalIP                    string
 	vars                          map[string]any // Packer's, from the settings
+}
+
+// windowsBuild is what only a Windows template needs (spec §12.18).
+type windowsBuild struct {
+	iso, release, image, language, languages, programs string
+}
+
+// check completes the flags, and says what is wrong with them.
+func (w *windowsBuild) check() error {
+	if w.image == "" {
+		w.image = windowsImages[w.release]
+	}
+	switch {
+	case !isoVolume.MatchString(w.iso):
+		return errors.New("a Windows template needs --windows-iso, the installer image on Proxmox, such as local:iso/windows-11-enterprise.iso")
+	case windowsImages[w.release] == "":
+		return errors.New("--windows is 11, 2025 or 2022")
+	case !windowsLanguage.MatchString(w.language):
+		return errors.New("--windows-language is that of the installer image, an English one such as en-US or en-GB")
+	}
+	for _, l := range w.with() {
+		if l != "python" && l != "r" {
+			return errors.New("--with takes python and r, comma-separated")
+		}
+	}
+	if w.programs == "" {
+		return nil
+	}
+	folder, err := filepath.EvalSymlinks(w.programs)
+	if err == nil {
+		folder, err = filepath.Abs(folder)
+	}
+	if err == nil {
+		_, err = os.Stat(filepath.Join(folder, "install.ps1"))
+	}
+	w.programs = folder
+	if err != nil {
+		return fmt.Errorf("--programs is a folder with an install.ps1: %w", err)
+	}
+	return nil
+}
+
+// with are the optional languages.
+func (w *windowsBuild) with() []string {
+	return slices.DeleteFunc(strings.Split(w.languages, ","), func(l string) bool { return l == "" })
 }
 
 // buildTemplate builds a virtual machine template with Packer, then registers
@@ -67,7 +126,7 @@ func buildTemplate(ctx context.Context, args []string, getenv func(string) strin
 	var node string
 	flags := flag.NewFlagSet("template build", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	flags.StringVar(&b.flavour, "flavour", "", "what to build: linux-vm or gpu-vm (required)")
+	flags.StringVar(&b.flavour, "flavour", "", "what to build: linux-vm, gpu-vm or windows (required)")
 	flags.StringVar(&b.id, "id", "", "template ID (default: the flavour)")
 	flags.StringVar(&b.version, "version", "", "build version (default: the month and a number, such as 2026.12.1)")
 	flags.StringVar(&b.name, "name", "", "name shown to people (default: the previous version's)")
@@ -77,6 +136,12 @@ func buildTemplate(ctx context.Context, args []string, getenv func(string) strin
 	flags.StringVar(&b.runtimes, "runtimes", "", `a folder written by "iglu-admin runtimes export", to bake its language versions in`)
 	flags.StringVar(&b.out, "out", "", "the folder for the build's log, manifest, SBOM and scan (default: iglu-templates/ID-VERSION in your home folder)")
 	flags.StringVar(&node, "node", "", "the Proxmox node to build on (default: the setting templates.build_node)")
+	flags.StringVar(&b.windows.iso, "windows-iso", "", "windows: Microsoft's installer image on Proxmox, such as local:iso/windows-11-enterprise.iso (required)")
+	flags.StringVar(&b.windows.release, "windows", "11", "windows: 11, 2025 or 2022")
+	flags.StringVar(&b.windows.image, "windows-image", "", `windows: the edition's name inside the installer image (default: "Windows 11 Enterprise", or the Standard edition of a server with its desktop)`)
+	flags.StringVar(&b.windows.language, "windows-language", "en-US", "windows: the language of the installer image")
+	flags.StringVar(&b.windows.languages, "with", "", "windows: python, r or both, comma-separated")
+	flags.StringVar(&b.windows.programs, "programs", "", "windows: a folder whose install.ps1 installs your own programs, such as Office")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -85,8 +150,14 @@ func buildTemplate(ctx context.Context, args []string, getenv func(string) strin
 		b.id = b.flavour
 	}
 	if !known || !templateID.MatchString(b.id) || (b.version != "" && !templateVersion.MatchString(b.version)) || flags.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "template build needs --flavour linux-vm or gpu-vm; an ID has lower-case letters, digits and hyphens, and a version letters, digits, dots, plus and hyphens. Containers are built with scripts/build-template.sh.")
+		_, _ = fmt.Fprintln(stderr, "template build needs --flavour linux-vm, gpu-vm or windows; an ID has lower-case letters, digits and hyphens, and a version letters, digits, dots, plus and hyphens. Containers are built with scripts/build-template.sh.")
 		return 2
+	}
+	if kind.kind == igloos.KindWindowsVM {
+		if err := b.windows.check(); err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return 2
+		}
 	}
 	fail := func(err error) int {
 		_, _ = fmt.Fprintf(stderr, "%v\n", err)
@@ -232,8 +303,10 @@ func (b *packerBuild) read(ctx context.Context, decode func(string, any) error, 
 	}
 	b.vars = map[string]any{
 		"proxmox_url": strings.TrimSuffix(b.api, "/") + "/api2/json", "skip_tls_verify": !b.verifyTLS,
-		"node": buildNode, "pool": pool, "storage": storage, "bridge": bridge, "iso_storage": isoStorage, "iso_mirror": strings.TrimSuffix(isoMirror, "/"),
-		"uefi": b.flavour == "gpu-vm",
+		"node": buildNode, "pool": pool, "storage": storage, "bridge": bridge, "iso_storage": isoStorage,
+	}
+	if b.flavour != "windows" {
+		b.vars["iso_mirror"], b.vars["uefi"] = strings.TrimSuffix(isoMirror, "/"), b.flavour == "gpu-vm"
 	}
 	return nil
 }
@@ -259,14 +332,80 @@ func (b *packerBuild) prepare(work string, ca []byte) (string, error) {
 		return "", err
 	}
 
+	random := make([]byte, 36)
+	_, _ = rand.Read(random) // never fails
+	key := base64.URLEncoding.EncodeToString(random)
+	b.vars["name"] = "iglu-" + b.id
+	b.vars["description"] = fmt.Sprintf("Iglu template %s %s (%s), build %s", b.id, b.version, b.flavour, b.buildID)
+	b.vars["out"] = b.out
+	gather := b.gatherLinux
+	if b.flavour == "windows" {
+		gather = b.gatherWindows
+	}
+	files, err := gather(work, "https://"+net.JoinHostPort(b.internalIP, "8788"))
+	if err != nil {
+		return "", err
+	}
+	files["files/enrol.key"], files["files/iglu-internal-ca.pem"] = []byte(key+"\n"), ca
+	if files["vars.pkrvars.json"], err = json.Marshal(b.vars); err != nil {
+		return "", err
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(work, name), content, 0o600); err != nil {
+			return "", err
+		}
+	}
+	return key, nil
+}
+
+// gatherWindows names what the Windows build has on its CD (spec §12.18), and
+// makes the password of its Administrator.
+func (b *packerBuild) gatherWindows(work, iglu string) (map[string][]byte, error) {
+	if err := os.Mkdir(filepath.Join(work, "files"), 0o700); err != nil {
+		return nil, err
+	}
+	scripts := filepath.Join(b.repo, "deploy", "packer", "windows")
+	cd := []string{
+		filepath.Join(scripts, "bootstrap.ps1"), filepath.Join(scripts, "setup.ps1"), filepath.Join(scripts, "scan.ps1"), filepath.Join(scripts, "seal.ps1"),
+		filepath.Join(b.repo, "internal", "agent", "windows", "updates.ps1"),
+		filepath.Join(b.repo, "clients", "iglu_data", "iglu_data.py"),
+		filepath.Join(b.repo, "bin", "iglu-agent.exe"), filepath.Join(b.repo, "bin", "iglu-data.exe"),
+	}
+	for _, from := range cd {
+		if _, err := os.Stat(from); err != nil {
+			return nil, fmt.Errorf("%w; run make build in %s first", err, b.repo)
+		}
+	}
+	cd = append(cd, filepath.Join(work, "files", "iglu-internal-ca.pem"))
+	b.vars["programs"] = ""
+	if b.windows.programs != "" {
+		b.vars["programs"] = filepath.Base(b.windows.programs)
+		cd = append(cd, b.windows.programs)
+	}
+	random := make([]byte, 24)
+	_, _ = rand.Read(random) // never fails
+	for name, value := range map[string]any{
+		"windows": b.windows.release, "windows_iso": b.windows.iso, "windows_image": b.windows.image, "windows_language": b.windows.language,
+		"password": "aA1" + base64.RawURLEncoding.EncodeToString(random), // Windows asks for three kinds of characters
+		"iglu_url": iglu, "build_id": b.buildID, "languages": b.windows.with(), "cd_files": cd,
+		"enrol_key_file": filepath.Join(work, "files", "enrol.key"),
+	} {
+		b.vars[name] = value
+	}
+	return map[string][]byte{}, nil
+}
+
+// gatherLinux gathers what the Linux build VM is given, and makes Packer's way
+// in.
+func (b *packerBuild) gatherLinux(work, iglu string) (map[string][]byte, error) {
 	files := filepath.Join(work, "files")
 	if err := os.Mkdir(files, 0o700); err != nil {
-		return "", err
+		return nil, err
 	}
 	clients := filepath.Join(b.repo, "bin", "clients")
 	wheels, _ := filepath.Glob(filepath.Join(clients, "jupyterlab_iglu-*-py3-none-any.whl")) // the pattern is fixed
 	if len(wheels) == 0 {
-		return "", fmt.Errorf("no editor integrations in %s; run make clients first", clients)
+		return nil, fmt.Errorf("no editor integrations in %s; run make clients first", clients)
 	}
 	sources := []string{
 		filepath.Join(b.repo, "deploy", "template", "provision.sh"),
@@ -280,10 +419,10 @@ func (b *packerBuild) prepare(work string, ca []byte) (string, error) {
 	}
 	for _, from := range sources {
 		if _, err := os.Stat(from); err != nil {
-			return "", fmt.Errorf("%w; run make build clients in %s first", err, b.repo)
+			return nil, fmt.Errorf("%w; run make build clients in %s first", err, b.repo)
 		}
 		if err := os.Symlink(from, filepath.Join(files, filepath.Base(from))); err != nil {
-			return "", err
+			return nil, err
 		}
 	}
 	if b.runtimes != "" {
@@ -295,44 +434,27 @@ func (b *packerBuild) prepare(work string, ca []byte) (string, error) {
 			err = os.Symlink(from, filepath.Join(files, "runtimes"))
 		}
 		if err != nil {
-			return "", fmt.Errorf(`%w; write the folder with "iglu-admin runtimes export"`, err)
+			return nil, fmt.Errorf(`%w; write the folder with "iglu-admin runtimes export"`, err)
 		}
 	}
 
-	random := make([]byte, 36)
-	_, _ = rand.Read(random) // never fails
-	key := base64.URLEncoding.EncodeToString(random)
 	public, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	block, err := ssh.MarshalPrivateKey(private, "")
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	login, err := ssh.NewPublicKey(public)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	b.vars["name"] = "iglu-" + b.id
-	b.vars["description"] = fmt.Sprintf("Iglu template %s %s (%s), build %s", b.id, b.version, b.flavour, b.buildID)
-	b.vars["files"], b.vars["out"] = files, b.out
+	b.vars["files"] = files
 	b.vars["ssh_public_key"] = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(login)))
 	b.vars["ssh_private_key_file"] = filepath.Join(work, "ssh.key")
-	vars, err := json.Marshal(b.vars)
-	if err != nil {
-		return "", err
-	}
-	env := fmt.Sprintf("FLAVOUR=%s\nIGLU_URL=https://%s\nBUILD_ID=%s\n", b.flavour, net.JoinHostPort(b.internalIP, "8788"), b.buildID)
-	for name, content := range map[string][]byte{
-		"files/build.env": []byte(env), "files/enrol.key": []byte(key + "\n"), "files/iglu-internal-ca.pem": ca,
-		"ssh.key": pem.EncodeToMemory(block), "vars.pkrvars.json": vars,
-	} {
-		if err := os.WriteFile(filepath.Join(work, name), content, 0o600); err != nil {
-			return "", err
-		}
-	}
-	return key, nil
+	env := fmt.Sprintf("FLAVOUR=%s\nIGLU_URL=%s\nBUILD_ID=%s\n", b.flavour, iglu, b.buildID)
+	return map[string][]byte{"files/build.env": []byte(env), "ssh.key": pem.EncodeToMemory(block)}, nil
 }
 
 // modified is when a file last changed.

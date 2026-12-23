@@ -1,0 +1,138 @@
+# Installs what a Windows igloo has (spec §12.18), as LocalSystem, from the
+# folder it is in: the build's CD, or the one that .github/workflows/windows.yml
+# makes to try it.
+#
+# Pinned downloads are checked against the SHA-256 below. To move to a newer
+# version, change the version and its hash together.
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$build = Get-Content -Raw "$PSScriptRoot\build.json" | ConvertFrom-Json
+$programs = 'C:\Program Files\Iglu'     # agentapi.WindowsPrograms
+$state = 'C:\ProgramData\Iglu\state'    # agentapi.WindowsState
+$work = 'C:\iglu-build'
+
+function Invoke-Program([string]$file, [string[]]$arguments, [int[]]$fine = @(0, 3010)) { # 3010 asks for a restart
+    $p = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru
+    if ($p.ExitCode -notin $fine) { throw "$file $arguments ended with $($p.ExitCode)" }
+}
+
+function Get-Pinned([string]$name, [string]$url, [string]$sha256) {
+    $file = "$work\$name"
+    curl.exe --fail --silent --show-error --location --retry 3 --output $file $url
+    if ($LASTEXITCODE) { throw "$url could not be downloaded" }
+    if ((Get-FileHash -Algorithm SHA256 $file).Hash -ne $sha256) { throw "$url does not match its pinned SHA-256" }
+    Write-Host "installing $name"
+    $file
+}
+
+function Install-Msi([string]$file, [string[]]$more = @()) {
+    Invoke-Program msiexec.exe (@('/i', $file, '/qn', '/norestart') + $more)
+}
+
+# For administrators only, because the enrolment key passes through.
+New-Item -ItemType Directory -Force $work | Out-Null
+Invoke-Program icacls.exe $work, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F'
+
+Invoke-Program (Get-Pinned git.exe 'https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe' `
+        4666C08263A3D9E2B2631CC27A4B4B4FAC67CE9815470B8FE10219DC09BD8B1F) '/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+Invoke-Program (Get-Pinned vscode.exe 'https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/VSCodeSetup-x64-1.151.1.exe' `
+        1B9D5C767E96A95AC0353B98574635D33C7E90A0323E51BD4F896FA3277AC40B) '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/MERGETASKS=!runcode,addcontextmenufiles,addcontextmenufolders,associatewithfiles,addtopath'
+
+# The ODBC drivers of the data sources (spec §8.2). Microsoft's needs its C++ runtime.
+Invoke-Program (Get-Pinned vcredist.exe 'https://download.visualstudio.microsoft.com/download/pr/78d061c5-9ef3-42ab-98ed-3309d1095dc4/9C02C9ED120F671B900E6B9471D890E3B2414117A7E53F4AE2E855466FA2B7C9/VC_redist.x64.exe' `
+        9C02C9ED120F671B900E6B9471D890E3B2414117A7E53F4AE2E855466FA2B7C9) '/install', '/quiet', '/norestart' 0, 3010, 1638 # 1638: a newer one is there
+Install-Msi (Get-Pinned msodbcsql.msi 'https://download.microsoft.com/download/d624e1c6-293b-4d6f-91b8-6e515a5d6a77/amd64/1033/msodbcsql.msi' `
+        21EF69E4B942F18ACED55FA7C3A8D7263004E113A96690BAC7509645E1B1A310) IACCEPTMSODBCSQLLICENSETERMS=YES
+Install-Msi (Get-Pinned psqlodbc.msi 'https://github.com/postgresql-interfaces/psqlodbc/releases/download/REL-18_00_0009/psqlodbc_x64.msi' `
+        FF2154DB9341BA7F9EACF7DD2818A6ECE03594C0E5DC1B66693B37F685E05597)
+Install-Msi (Get-Pinned mariadb-odbc.msi 'https://dlm.mariadb.com/Connectors/odbc/connector-odbc-3.2.8/mariadb-connector-odbc-3.2.8-win64.msi' `
+        9466158B35910DE29B58592CC2FA403C37C9E4A1BF39A41B35B1334100C16C79)
+
+if ($build.languages -contains 'python') {
+    Invoke-Program (Get-Pinned python.exe 'https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe' `
+            3CC72B5A42E613A1927F9FCF8C595760164FB488EC86DB37BDA4D6C6F0E75D6E) '/quiet', 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0'
+}
+if ($build.languages -contains 'r') {
+    Invoke-Program (Get-Pinned r.exe 'https://cloud.r-project.org/bin/windows/base/old/4.6.2/R-4.6.2-win.exe' `
+            B0B0053BAA1963B6D8A28C9642D50107EF9CE2F41C8B9A90E952846C8918B38A) '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+}
+
+# cloudbase-init gives an igloo its name before it first starts, and its address
+# when it does, from the drive that Proxmox makes for cloud-init. It does nothing
+# else that such a drive may ask for: the agent does the rest.
+# https://cloudbase-init.readthedocs.io/en/latest/config.html
+Install-Msi (Get-Pinned cloudbase-init.msi 'https://www.cloudbase.it/downloads/CloudbaseInitSetup_1_1_8_x64.msi' `
+        0E7FA42E0CBC0CE7657F85730B0C6CC7AFC4087A3639DF0FF51A721A0BE19BD5) RUN_SERVICE_AS_LOCAL_SYSTEM=1
+$cloudbase = 'C:\Program Files\Cloudbase Solutions\Cloudbase-Init'
+$common = @"
+[DEFAULT]
+metadata_services=cloudbaseinit.metadata.services.configdrive.ConfigDriveService
+allow_reboot=false
+stop_service_on_exit=false
+check_latest_version=false
+logdir=$cloudbase\log\
+"@
+Set-Content -Encoding Ascii "$cloudbase\conf\cloudbase-init.conf" @"
+$common
+logfile=cloudbase-init.log
+plugins=cloudbaseinit.plugins.common.networkconfig.NetworkConfigPlugin
+"@
+Set-Content -Encoding Ascii "$cloudbase\conf\cloudbase-init-unattend.conf" @"
+$common
+logfile=cloudbase-init-unattend.log
+plugins=cloudbaseinit.plugins.common.userdata.UserDataPlugin
+user_data_plugins=cloudbaseinit.plugins.common.userdataplugins.cloudconfig.CloudConfigPlugin
+cloud_config_plugins=hostname
+"@
+
+# Iglu's own programs. Copied, not moved, so that they get this folder's rights.
+New-Item -ItemType Directory -Force "$programs\python", $state | Out-Null
+Copy-Item "$PSScriptRoot\iglu-agent.exe", "$PSScriptRoot\iglu-data.exe" $programs
+Copy-Item "$PSScriptRoot\iglu_data.py" "$programs\python"
+Import-Certificate -FilePath "$PSScriptRoot\iglu-internal-ca.pem" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+
+# git asks the agent for a credential (spec §10), for the two providers only, and
+# not its own manager. Certificates are Windows' business; lists of revoked ones
+# are mostly out of an igloo's reach. The igloo has one user, but a clone is made
+# by the agent (safe.directory).
+$git = 'C:\Program Files\Git\cmd\git.exe'
+Invoke-Program $git 'config', '--system', '--unset-all', 'credential.helper' 0, 5 # 5: there is none
+$settings = [ordered]@{ 'http.sslBackend' = 'schannel'; 'http.schannelCheckRevoke' = 'best-effort'; 'safe.directory' = '*' }
+foreach ($server in 'https://github.com', 'https://dev.azure.com') {
+    $settings["credential.$server.helper"] = '!"C:/Program Files/Iglu/iglu-agent.exe" git-credential'
+    $settings["credential.$server.useHttpPath"] = 'true'
+}
+foreach ($name in $settings.Keys) {
+    & $git config --system $name ($settings[$name] -replace '"', '\"')
+    if ($LASTEXITCODE) { throw "git config $name" }
+}
+
+# The agent's service. seal.ps1 has it start by itself.
+$service = "`"$programs\iglu-agent.exe`" -iglu $($build.iglu_url) -build-id $($build.build_id)"
+New-Service -Name iglu-agent -DisplayName 'Iglu agent' -BinaryPathName $service -StartupType Manual | Out-Null
+Invoke-Program sc.exe 'failure', 'iglu-agent', 'reset=', '0', 'actions=', 'restart/5000'
+Set-Service -Name cloudbase-init -StartupType Manual
+# Iglu reaches the agent and the desktop. Which addresses may is up to the
+# igloo's firewall on Proxmox (spec §7).
+New-NetFirewallRule -Name iglu -DisplayName 'Iglu' -Direction Inbound -Protocol TCP -LocalPort 8081, 3389 -Action Allow | Out-Null
+
+function Set-Machine([string]$key, [string]$name, $value) {
+    if (-not (Test-Path "HKLM:\$key")) { New-Item -Path "HKLM:\$key" -Force | Out-Null }
+    Set-ItemProperty -Path "HKLM:\$key" -Name $name -Value $value
+}
+Set-Machine 'SOFTWARE\Policies\Microsoft\VSCode' UpdateMode 'none' # a new template brings the next version
+# No questions and no wait at the first sign-in.
+Set-Machine 'SOFTWARE\Policies\Microsoft\Windows\OOBE' DisablePrivacyExperience 1
+Set-Machine 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' EnableFirstLogonAnimation 0
+New-Item -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Network\NewNetworkWindowOff' -Force | Out-Null
+# An igloo that falls asleep answers nobody.
+foreach ($what in '/hibernate off', '/change standby-timeout-ac 0', '/change monitor-timeout-ac 0') {
+    Invoke-Program powercfg.exe $what.Split(' ')
+}
+
+# The firm's own programs, such as Office.
+if ($build.programs) {
+    & "$PSScriptRoot\$($build.programs)\install.ps1"
+    if ($LASTEXITCODE -and $LASTEXITCODE -ne 3010) { throw "the firm's install.ps1 ended with $LASTEXITCODE" }
+}
+exit 0 # not what the last program ended with

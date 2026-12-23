@@ -1,7 +1,8 @@
 name: Windows
 
-# The agent of Windows igloos on a real Windows machine (spec §12.18): as its
-# service, with a real remote desktop session and a real file share.
+# Windows igloos on a real Windows machine (spec §12.18): what the template
+# installs, then its agent as a service, with a real remote desktop session and a
+# real file share. Sysprep and the installer itself are only tried by a build.
 on:
   pull_request:
     paths: &paths
@@ -9,6 +10,7 @@ on:
       - clients/iglu_data/**
       - cmd/iglu-agent/**
       - cmd/iglu-data/**
+      - deploy/packer/windows/**
       - internal/agent/**
       - internal/agentapi/**
       - internal/release/**
@@ -26,7 +28,7 @@ concurrency:
 jobs:
   agent:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       # Actions are pinned by commit; the comment names the release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,3 +42,6 @@ jobs:
       - name: Try the agent as LocalSystem, and sign in to its desktop
         shell: pwsh
         run: ./internal/agent/windowstest/run.ps1
+      - name: Take an igloo's name from Proxmox's cloud-init drive
+        shell: powershell
+        run: ./internal/agent/windowstest/cloudbase.ps1

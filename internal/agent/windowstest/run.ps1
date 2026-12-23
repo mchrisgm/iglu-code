@@ -14,7 +14,7 @@ set GOMODCACHE=$(go env GOMODCACHE)
 set GOPATH=$(go env GOPATH)
 set GOFLAGS=-buildvcs=false
 cd /d $PWD
-go test -count=1 -v -timeout 25m ./internal/agent/windowstest > $dir\log.txt 2>&1
+go test -count=1 -v -timeout 40m ./internal/agent/windowstest > $dir\log.txt 2>&1
 echo %errorlevel% > $dir\code.txt
 "@ | Set-Content -Encoding ascii "$dir\run.cmd"
 $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c $dir\run.cmd"
