@@ -1,6 +1,6 @@
 // Makes Iglu's copy of the Open Collaboration Tools extension (spec §12.19):
 //
-//   node patch.mjs <unpacked extension/ folder of 0.4.1>
+//   node patch.mjs <the unpacked .vsix of 0.4.1>
 //
 // run at the template build (provision.sh). Every change must find its place
 // exactly once, so another version fails here instead of shipping unguarded.
@@ -8,7 +8,7 @@ import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const dir = process.argv[2]
+const dir = join(process.argv[2], 'extension')
 const edit = (file, changes) => {
   let text = readFileSync(join(dir, file), 'utf8')
   for (const [old, by] of changes) {
@@ -72,3 +72,4 @@ for (const [key, value] of Object.entries({
   of[key].default = value
 }
 writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest, null, 2))
+edit('../extension.vsixmanifest', [['Id="open-collaboration-tools" Version="0.4.1" Publisher="typefox"', 'Id="open-collaboration" Version="0.4.1" Publisher="iglu"']])

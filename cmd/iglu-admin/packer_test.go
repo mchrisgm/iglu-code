@@ -104,7 +104,8 @@ func (b builds) read(t *testing.T, name string) string {
 
 func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
 	ctx := context.Background()
-	b := newBuilds(t, "linux-vm", "deploy/template/provision.sh", "deploy/template/iglu-hooks/pre-commit", "clients/iglu_data/iglu_data.py", "bin/iglu-agent",
+	b := newBuilds(t, "linux-vm", "deploy/template/provision.sh", "deploy/template/iglu-hooks/pre-commit",
+		"deploy/template/collab/patch.mjs", "deploy/template/collab/guard.js", "deploy/template/collab/room.js", "clients/iglu_data/iglu_data.py", "bin/iglu-agent",
 		"bin/iglu-data", "bin/clients/iglu.vsix", "bin/clients/igluaddin.tar.gz", "bin/clients/jupyterlab_iglu-1.0-py3-none-any.whl")
 	pool, set, build, seen := b.pool, b.set, b.run, b.seen
 	read := func(name string) string { return b.read(t, name) }
