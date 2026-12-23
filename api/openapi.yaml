@@ -4794,6 +4794,34 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /internal/servers:
+    get:
+      operationId: getServerAddresses
+      summary: The addresses Iglu's servers call igloos from.
+      description: |
+        Served only on the internal listener. With several servers (spec
+        §15.3) each calls an igloo from its own address, and an agent takes
+        calls from these addresses alone. It needs no token: the agent of a
+        restore drill's copy has none that works, and every igloo sees these
+        addresses in the calls it gets.
+      tags: [internal]
+      security: []
+      responses:
+        "200":
+          description: The addresses.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [addresses]
+                properties:
+                  addresses:
+                    type: array
+                    description: "`network.iglu_internal_ip`, then `network.iglu_server_ips`."
+                    items:
+                      type: string
+        "429":
+          $ref: "#/components/responses/Error"
   /internal/git-credential:
     post:
       operationId: gitCredential

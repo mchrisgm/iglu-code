@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"maps"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -209,7 +208,7 @@ func TestApplyDataRefusesValuesThatBreakOutOfTheFiles(t *testing.T) {
 		}
 	}
 
-	addr, pin, _ := serve(t, netip.MustParseAddr("127.0.0.1"))
+	addr, pin, _ := serve(t, mustLoopback())
 	c := agentapi.NewClient(addr, pin, control)
 	s := good
 	s.Host = "pg;id"

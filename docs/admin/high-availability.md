@@ -118,20 +118,25 @@ Igloos know one address for Iglu, `network.iglu_internal_ip`, where its internal
 egress proxy answer. The servers share it through keepalived: one holds it, and another takes it
 over within a few seconds when that one fails.
 
-1. Give each server an address of its own on the igloo subnet, such as `10.77.0.4` and
+1. Bring igloos made before this version of Iglu to a current agent. An older agent takes calls
+   from `10.77.0.2` alone and refuses both servers. [Build a
+   new version](templates.md#building-a-template) of each template, and let the owners [move their
+   igloos to it](templates.md#move-to-new-template). `iglu_agent_versions` in [metrics](metrics.md) shows which versions still run.
+2. Give each server an address of its own on the igloo subnet, such as `10.77.0.4` and
    `10.77.0.5`. If the first server has `10.77.0.2` itself, move it to `10.77.0.4`: `10.77.0.2`
-   becomes the shared one, and igloos and templates need no change.
-2. In Admin → Settings → Network & egress, put both in **Addresses of the Iglu servers**
+   becomes the shared one, and templates need no change.
+3. In Admin → Settings → Network & egress, put both in **Addresses of the Iglu servers**
    (`network.iglu_server_ips`). A server connects to igloos from its own address, so every igloo's
    firewall has to let both in. Restart Iglu and wait for the next reconcile pass, which changes the
-   firewalls. Iglu does not start on a host whose address is missing from the list.
-3. Let a server listen on the address while another holds it:
+   firewalls. Iglu does not start on a host whose address is missing from the list. An igloo's
+   agent asks Iglu for the list when an address it does not know calls, and every five minutes.
+4. Let a server listen on the address while another holds it:
 
    ```sh
    echo 'net.ipv4.ip_nonlocal_bind = 1' > /etc/sysctl.d/60-iglu.conf && sysctl --system
    ```
 
-4. Install keepalived and [`deploy/keepalived-servers.conf`](../../deploy/keepalived-servers.conf)
+5. Install keepalived and [`deploy/keepalived-servers.conf`](../../deploy/keepalived-servers.conf)
    on each, with your interface and address and a different `priority`.
 
 Connections through the egress proxy that are open when the address moves drop, and tools in igloos

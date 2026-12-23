@@ -127,7 +127,7 @@ func TestTheAgentServesPsAndStatsOverItsAPI(t *testing.T) {
 	proc, cg := t.TempDir(), t.TempDir()
 	write(t, cg, map[string]string{"cpu.stat": "usage_usec 0\n", "memory.current": "100\n", "memory.max": "max\n"})
 	write(t, proc, map[string]string{"1/stat": statLine("1", "init", 1, 1), "1/cmdline": "/sbin/init\x00"})
-	s := &Server{Iglu: netip.MustParseAddr("127.0.0.1"), ControlHash: agentapi.Hash(control), Now: time.Now,
+	s := &Server{Iglu: mustLoopback(), ControlHash: agentapi.Hash(control), Now: time.Now,
 		ProcRoot: proc, CgroupRoot: cg, StatsEvery: 10 * time.Millisecond, PsWindow: time.Millisecond}
 	s.Files, _ = testFiles(t)
 	ts := httptest.NewUnstartedServer(s.Handler())

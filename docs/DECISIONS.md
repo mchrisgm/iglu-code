@@ -11356,7 +11356,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   console and the limits: after a crash of Postgres it is right again in seconds, and it costs the standby
   nothing.
 - **An emergency stop names the server that carries it out** (`ops_stops.server_id`). When that one goes silent,
-  another goes on within ten seconds.
+  another goes on within ten seconds. One that names no server, because `iglu-admin` began it or it is from
+  before this version, is taken over by a server that starts, as every unfinished stop was before.
 - **`/readyz` fails on a database that is a replica**, where nothing can be saved, and says so. The load
   balancer asks `/readyz?check=database`: the whole of `/readyz` also fails while Proxmox is down, and would
   take every server out at once.
@@ -11393,6 +11394,14 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **`network.iglu_server_ips` lists the servers' own addresses**, from which they connect to agents. Igloo firewalls
   let exactly these in. A server whose address is missing from the list does not start: no igloo would answer
   it, and that would look like every igloo being broken.
+- **Agents ask Iglu which addresses to take calls from** (`GET /internal/servers`). An agent is started
+  with the shared address alone, and a list pushed to it could not come from a server it does not know yet.
+  It asks when an unknown address calls, at most every ten seconds, and every five minutes, so a server that was
+  removed is forgotten. The answer needs no token: the agent of a drill's copy has none that works, and an igloo
+  sees these addresses anyway. It comes over HTTPS with Iglu's internal CA, so another igloo cannot give it.
+- **A session key for a local editor works from the server that sent it** (`from=` in the key's line) and no
+  longer from one address in the SSH server's configuration, which would have needed a restart for each new
+  server (amends D-804).
 - **Shared folders are compared, not assumed.** Each server reports the marker of D-701 for the four folders the
   servers must share. A folder that is not shared fails a worker that names it, before somebody's download is
   missing on the other server.

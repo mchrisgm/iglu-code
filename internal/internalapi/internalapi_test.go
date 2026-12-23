@@ -147,6 +147,18 @@ func TestAnIglooEnrolsOverTheInternalListener(t *testing.T) {
 	}
 }
 
+// Spec §15.3: an agent learns here which addresses to take calls from, and
+// needs no token for it.
+func TestAnAgentLearnsWhichAddressesIgluCallsFrom(t *testing.T) {
+	svc := &igloos.Service{Internal: netip.MustParseAddr("10.77.0.2"), Servers: []netip.Addr{netip.MustParseAddr("10.77.0.4"), netip.MustParseAddr("10.77.0.5")}}
+	_, h := New(svc)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/internal/servers", nil))
+	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != `{"addresses":["10.77.0.2","10.77.0.4","10.77.0.5"]}` {
+		t.Fatalf("answer = %d %s", rec.Code, got)
+	}
+}
+
 func TestEachIglooAddressIsRateLimited(t *testing.T) {
 	_, h := New(nil)
 	var last int

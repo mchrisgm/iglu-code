@@ -22,7 +22,7 @@ const control = "control-token-0123456789abcdefghijklmnopq"
 
 // serve runs the agent's handler over TLS with a fresh certificate, and
 // returns its address and certificate fingerprint and how many syncs ran.
-func serve(t *testing.T, iglu netip.Addr) (netip.AddrPort, string, *int) {
+func serve(t *testing.T, iglu *Callers) (netip.AddrPort, string, *int) {
 	t.Helper()
 	cert, err := Certificate(t.TempDir())
 	if err != nil {
@@ -48,7 +48,7 @@ func TestAnAgentClientLeavesNoConnectionBehind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{ControlHash: agentapi.Hash(control), Started: time.Now(), Root: t.TempDir(), Now: time.Now, Iglu: netip.MustParseAddr("127.0.0.1")}
+	s := &Server{ControlHash: agentapi.Hash(control), Started: time.Now(), Root: t.TempDir(), Now: time.Now, Iglu: mustLoopback()}
 	ts := httptest.NewUnstartedServer(s.Handler())
 	ts.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}}
 	closed := make(chan struct{}, 10)
@@ -72,7 +72,7 @@ func TestAnAgentClientLeavesNoConnectionBehind(t *testing.T) {
 
 func TestIgluCallsTheAgentThroughThePinnedCertificate(t *testing.T) {
 	ctx := context.Background()
-	addr, pin, syncs := serve(t, netip.MustParseAddr("127.0.0.1"))
+	addr, pin, syncs := serve(t, mustLoopback())
 	c := agentapi.NewClient(addr, pin, control)
 
 	st, err := c.Status(ctx)
@@ -100,14 +100,14 @@ func TestIgluCallsTheAgentThroughThePinnedCertificate(t *testing.T) {
 }
 
 func TestTheAgentRefusesCallsFromAnyoneButIglu(t *testing.T) {
-	addr, pin, _ := serve(t, netip.MustParseAddr("10.77.0.1"))
+	addr, pin, _ := serve(t, &Callers{Iglu: netip.MustParseAddr("10.77.0.1")})
 	if err := agentapi.NewClient(addr, pin, control).Heartbeat(context.Background()); err == nil {
 		t.Error("the agent accepted a call from an address other than Iglu's")
 	}
 }
 
 func TestAuthorizeChecksAddressTokenAndTime(t *testing.T) {
-	iglu := netip.MustParseAddr("10.77.0.1")
+	iglu := (&Callers{Iglu: netip.MustParseAddr("10.77.0.1")}).Has
 	now := time.Unix(1_800_000_000, 0)
 	req := func(from, token string, at time.Time) *http.Request {
 		r := httptest.NewRequest(http.MethodGet, "/status", nil)
@@ -217,4 +217,4 @@ func TestEnrolReportsARefusal(t *testing.T) {
 	}
 }
 
-func mustLoopback() netip.Addr { return netip.MustParseAddr("127.0.0.1") }
+func mustLoopback() *Callers { return &Callers{Iglu: netip.MustParseAddr("127.0.0.1")} }

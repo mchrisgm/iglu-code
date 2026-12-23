@@ -16,7 +16,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   status** lists them. Read [High availability](docs/admin/high-availability.md). Every week Iglu
   restores three backups at random, apart from everything else, to see that they work; a failed drill is an
   alert. **Run `scripts/create-proxmox-role.sh` again before you upgrade**: it makes the resource pool
-  that drills need. `iglu-admin dr` brings igloos back at a second site from their backups, as the
+  that drills need. Before you add a second server, rebuild your templates and have igloos moved to them:
+  agents from before this version take calls from one server address only. `iglu-admin dr` brings igloos back at a second site from their backups, as the
   [disaster recovery runbook](docs/dr-runbook.md) describes.
 - Encryption at rest (§18): **Admin → Encryption status** shows whether the storage of igloos,
   backups and archives and Iglu's own folders are encrypted. Nodes with iglu-hostd are asked every day;

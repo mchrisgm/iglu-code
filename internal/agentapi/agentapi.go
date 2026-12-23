@@ -277,13 +277,13 @@ func Hash(secret string) []byte {
 	return sum[:]
 }
 
-// Authorize checks a call to the agent: from Iglu's address, with the
+// Authorize checks a call to the agent: from an address of Iglu's, with the
 // control token whose hash the agent keeps, stamped within MaxSkew of now.
 // It returns why the call is refused, or "" to allow it. The reason never
 // contains the token.
-func Authorize(r *http.Request, iglu netip.Addr, controlHash []byte, now time.Time) string {
+func Authorize(r *http.Request, isIglu func(netip.Addr) bool, controlHash []byte, now time.Time) string {
 	src, err := netip.ParseAddrPort(r.RemoteAddr)
-	if err != nil || src.Addr().Unmap() != iglu.Unmap() {
+	if err != nil || !isIglu(src.Addr()) {
 		return "the call did not come from Iglu"
 	}
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")

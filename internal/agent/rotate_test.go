@@ -22,7 +22,7 @@ func TestRotateSwapsTheTokensAndShutsTheOldControlTokenOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	s := &Server{Iglu: netip.MustParseAddr("127.0.0.1"), ControlHash: agentapi.Hash(control), Dir: dir, Root: dir, Now: time.Now, Started: time.Now()}
+	s := &Server{Iglu: mustLoopback(), ControlHash: agentapi.Hash(control), Dir: dir, Root: dir, Now: time.Now, Started: time.Now()}
 	ts := httptest.NewUnstartedServer(s.Handler())
 	ts.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}}
 	ts.StartTLS()
