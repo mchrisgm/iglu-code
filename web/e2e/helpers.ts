@@ -11,7 +11,7 @@ export function clientAddress(name: string): string {
 const skipOnboarding = (page: Page) =>
   page.route('**/api/me/onboarding', (route) =>
     route.request().method() === 'GET'
-      ? route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: true, steps: [], whats_new: [], persona: 'developer', group_welcomes: [], welcome_note: '', path: [], required: [], nudges: false, nudges_off: false, nudges_dismissed: [] } })
+      ? route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: true, steps: [], whats_new: [], persona: 'developer', group_welcomes: [], welcome_note: '', path: [], required: [], nudges: false, nudges_off: false, nudges_dismissed: [], pull_requests: true } })
       : route.continue(),
   )
 

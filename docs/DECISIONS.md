@@ -11032,3 +11032,69 @@ flags of an unprivileged container; and a container takes new flags only when it
   each other and the server never became ready.
 - **A lower `pool_max_conns` in the URL is raised to 20**, and a higher one is kept. Postgres allows 100
   connections by default.
+
+## D-818: Which pull requests open in an igloo, and how they are checked out (§11.2)
+
+- **The igloo keeps its pull request in `pr_ref_json`**, a column that has been there since the first
+  igloos, so this needs no migration. Next to the spec's five fields it holds what the card shows
+  and what the clean-up needs: title, address, newest known commit, state, when it closed.
+- **Iglu asks the provider as the igloo's owner**, for the list, for opening one and for every later look.
+  Nobody learns of a pull request they could not open at the provider.
+- **It is checked out on a branch of its own, `pr-12`**, so the igloo can also hold the repository's branches.
+  GitHub gives `refs/pull/12/head`; Azure DevOps gives the source branch. When the branch is in the
+  same repository, a push from `pr-12` goes to it.
+- **Pull requests from forks are off by default and stay limited when on.** Their settings file and setup
+  steps are never used, because D-814 trusts a repository's own branches only. GitHub serves a fork's
+  commits through the main repository. Azure DevOps does not, so there Iglu clones the fork, if the
+  person may.
+- **Fetching and updating run no git hooks.** A repository can point git at hooks in its own files, and an
+  update would then run the pull request's new one, with the reviewer's token at hand, before they
+  looked at it.
+- **`defaults.pr_size` only makes the igloo smaller.** Each part is the lower of the person's usual size
+  and the policy's value, 2 cores and 4 GB when nobody set it. The person can change it in the dialog
+  within their policy.
+- **One repository per igloo.** Create refuses `repos` next to `pr`.
+
+## D-819: What happens to the igloo when its pull request closes (§11.2)
+
+- **Each closing stops the igloo once.** An owner who starts it again keeps it running until it is
+  deleted. Opening the pull request again clears the clock.
+- **Work that is on no remote keeps the igloo, and so does not knowing.** The agent looks at every
+  repository in the work folder, at commits on every branch and at stashes, and Iglu notes the answer
+  each time the igloo stops. The owner is told once, and can delete the igloo in the usual way, by
+  typing its name. That is the spec's explicit confirmation.
+- **Merged is final** at both providers, so Iglu stops asking about a merged one. A closed one is asked about again before
+  the deletion, and a provider that does not answer puts the deletion off.
+- **The last look is under the igloo's own lock.** The igloo stays when its owner chose **Keep**, or the pull
+  request was opened again, a moment earlier.
+- **Losing access says nothing about the pull request.** An igloo whose owner can no longer read the
+  repository is left alone while its pull request was open when last seen. One already known to be
+  closed is still cleaned up.
+- **A copy of the igloo is a normal one**: a restored backup, or a move to a newer template.
+- **Keep needs room under `igloos.max_igloos`** and changes the kind from `pr` to `normal`. The badge goes too.
+
+## D-820: "Update to latest" (§11.2)
+
+- **Only the owner may do it**, since Iglu fetches with the owner's own access. Admins with
+  `igloos.control` may still stop the igloo or keep it.
+- **It lists what would be lost and does nothing until the person agrees.** The agent checks again just
+  before the reset, so work saved between the question and the update is safe. An agreed update deletes
+  changed files and unpushed commits of the pull request's branch. Other branches and stashes stay,
+  so they alone do not make it ask.
+- **Setup steps do not run again.** They may have changed what the person set up since; **Retry setup** and
+  the terminal are there for that.
+
+## D-821: Webhooks only say where to look (§11.2, §28)
+
+- **An event names a pull request, and Iglu looks it up itself.** Its state in the payload is not used. An
+  event that is forged, old or sent twice costs one lookup.
+- **GitHub signs with HMAC-SHA256, Azure DevOps sends a user name and password**
+  ([GitHub](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries),
+  [Azure DevOps](https://learn.microsoft.com/en-us/azure/devops/service-hooks/services/webhooks)).
+  The user name is always `iglu`. Both secrets are in Key Vault, and Iglu keeps a value it read for one
+  minute. Without a secret the address answers 404.
+- **The Azure DevOps organisation is left out of the match**, because events carry it only inside addresses that
+  come in several forms. A project and repository of the same name in another organisation is then
+  looked up for nothing.
+- **Answer first, look after.** Iglu answers 202 and looks the pull request up in the background, four at a time and for two
+  minutes at most. What it misses, the look every ten minutes finds.

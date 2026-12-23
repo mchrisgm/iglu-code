@@ -272,7 +272,7 @@ func fits(def registry.Definition, kind Kind) bool {
 	switch def.Key {
 	case "data.data_access_restrict":
 		return kind == Restrict
-	case "data.data_access", "defaults.dialog":
+	case "data.data_access", "defaults.dialog", "defaults.pr_size":
 		return kind == Grant
 	}
 	return kind == Grant || def.Merge != registry.MergePreference

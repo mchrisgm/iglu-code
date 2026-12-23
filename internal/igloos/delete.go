@@ -20,7 +20,11 @@ var deletable = []string{"queued", "running", "stopped", "saved", "error"}
 // deleting until recovery puts it in error, and deleting it again finishes
 // the job. An igloo on legal hold is kept.
 func (s *Service) Delete(ctx context.Context, id string, by audit.Event) (Igloo, error) {
-	return s.act(ctx, id, by, &action{
+	return s.act(ctx, id, by, s.deletion())
+}
+
+func (s *Service) deletion() *action {
+	return &action{
 		name: "delete", from: deletable, to: "deleting", detail: "Deleting",
 		check: func(ctx context.Context, ig Igloo) error {
 			if ig.LegalHold {
@@ -29,7 +33,7 @@ func (s *Service) Delete(ctx context.Context, id string, by audit.Event) (Igloo,
 			return s.awaited(ctx, ig)
 		},
 		work: s.deleteWork,
-	})
+	}
 }
 
 // awaited refuses a delete while a new igloo is still to be built from one

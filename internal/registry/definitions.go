@@ -4,7 +4,7 @@ import "github.com/mchrisgm/iglu-code/internal/agentapi"
 
 // definitions is the registry: the global settings, then the policy fields,
 // then the defaults block built from them.
-var definitions = append(append(globalSettings, policyFields...), dialogDefaults(policyFields))
+var definitions = append(append(globalSettings, policyFields...), dialogDefaults(policyFields), prSize(policyFields))
 
 // globalSettings are added by the feature that reads each one, with its key in
 // the spec's matching category (spec §5.7).
@@ -242,6 +242,66 @@ var globalSettings = []Definition{
 		FourEyes:    &yes, // it widens what runs in people's igloos
 		Since:       "0.1.0",
 		EnvSeed:     "TRUSTED_REPO_PATTERNS",
+	},
+	{
+		Key:         "source.allow_fork_prs",
+		Label:       "Open pull requests from forks",
+		Help:        "Whether a pull request igloo may be made for a pull request that comes from another repository. Its code may be from somebody who may not write to the repository, and it runs in the igloo of whoever opens it.",
+		Type:        TypeBool,
+		Default:     false,
+		Category:    "source_control",
+		Subcategory: "Pull request igloos",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // it widens what runs in people's igloos
+		Since:       "0.1.0",
+		EnvSeed:     "ALLOW_FORK_PRS",
+	},
+	{
+		Key:         "source.pr_igloo_grace_hours",
+		Label:       "Delete a closed pull request's igloos after",
+		Help:        "How many hours after a pull request is merged or closed its igloos are deleted. They are saved and stopped at once, and kept when their owner keeps them, when they hold work that is not pushed, and while they are on legal hold.",
+		Type:        TypeInt,
+		Default:     24,
+		Min:         new(1.0),
+		Max:         new(8760.0),
+		Unit:        "hours",
+		Category:    "source_control",
+		Subcategory: "Pull request igloos",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+		EnvSeed:     "PR_IGLOO_GRACE_HOURS",
+	},
+	{
+		Key:         "source.github_webhook_secret_ref",
+		Label:       "GitHub webhook secret",
+		Help:        "The name of the Key Vault secret that GitHub signs its webhooks to /webhooks/github with. Iglu then hears at once that a pull request was merged or closed. Leave empty to turn the webhook off: Iglu still looks every 10 minutes.",
+		Type:        TypeString,
+		Pattern:     `^$|^[0-9A-Za-z-]{1,127}$`,
+		Default:     "",
+		Category:    "source_control",
+		Subcategory: "Pull request igloos",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+	},
+	{
+		Key:         "source.ado_webhook_secret_ref",
+		Label:       "Azure DevOps webhook password",
+		Help:        "The name of the Key Vault secret holding the password that Azure DevOps service hooks send to /webhooks/ado, with the user name iglu. Leave empty to turn the webhook off: Iglu still looks every 10 minutes.",
+		Type:        TypeString,
+		Pattern:     `^$|^[0-9A-Za-z-]{1,127}$`,
+		Default:     "",
+		Category:    "source_control",
+		Subcategory: "Pull request igloos",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
 	},
 	{
 		Key:         "source.ado_identity_client_id",

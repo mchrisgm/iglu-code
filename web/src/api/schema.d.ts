@@ -669,6 +669,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/repos/pulls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The open pull requests of a repository the signed-in person may clone.
+         * @description Spec §11.2, read at the provider with the person's own access. A
+         *     repository outside what `GET /api/repos` lists is 404.
+         */
+        get: operations["listRepoPulls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/source/{provider}/repo-config": {
         parameters: {
             query?: never;
@@ -1990,6 +2011,102 @@ export interface paths {
          *     provider again. `Idempotency-Key` as for start.
          */
         post: operations["cloneIntoIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/pr/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring a pull request igloo to the pull request's newest commit.
+         * @description Spec §11.2, "Update to latest": fetches the pull request and resets
+         *     its branch to the new commit, with the owner's own access, so only
+         *     the owner may. Work in the repository that is not pushed answers 409
+         *     `unsaved_work` with `details.repos`; send `anyway` to discard it. The
+         *     igloo moves to `cloning` at once and is `running` again when git is
+         *     done. The repository's setup steps do not run again. 409 `no_pr` for
+         *     an igloo without a pull request.
+         */
+        post: operations["updateIglooPr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/pr/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep a pull request igloo as a normal one.
+         * @description Spec §11.2, "Keep": the igloo counts against `igloos.max_igloos` from
+         *     now on and is never cleaned up with its pull request. 409
+         *     `igloo_limit` when its owner has as many igloos as they may, `no_pr`
+         *     when it is a normal igloo already.
+         */
+        post: operations["keepIglooPr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * GitHub says that a pull request changed.
+         * @description Optional (spec §11.2): without it Iglu looks every 10 minutes. Needs
+         *     `source.github_webhook_secret_ref`; 404 without it. The body is
+         *     checked against `X-Hub-Signature-256` (HMAC-SHA256 with that secret).
+         *     A `pull_request` event makes Iglu look the pull request up at once;
+         *     nothing else in the body is used, and other events do nothing.
+         */
+        post: operations["gitHubWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/ado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Azure DevOps says that a pull request changed.
+         * @description As `/webhooks/github`, for an Azure DevOps service hook's
+         *     `git.pullrequest.updated` and `git.pullrequest.merged` events. Needs
+         *     `source.ado_webhook_secret_ref`: the hook signs in with basic
+         *     authentication, as `iglu` with that secret as the password.
+         */
+        post: operations["azureDevOpsWebhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8944,6 +9061,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mock/pull-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mock mode only. Close, merge or push to a demo pull request.
+         * @description Changes the pull request at the simulated provider and has Iglu look
+         *     it up, as a webhook would. Answers 404 unless the server runs with
+         *     `IGLU_MOCK=1` (spec §30).
+         */
+        post: operations["changeMockPull"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/status/overrides": {
         parameters: {
             query?: never;
@@ -10429,6 +10568,8 @@ export interface components {
             completed_at?: string;
         };
         Onboarding: {
+            /** @description The person may open pull requests in igloos (spec §11.2), which the Dashboard's quick start then offers. */
+            pull_requests: boolean;
             /**
              * @description Whether the person has been through the welcome flow.
              * @enum {string}
@@ -10856,7 +10997,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off" | "settings.imported" | "settings.extensions" | "settings.not_saved" | "settings.failed" | "dotfiles.applied" | "dotfiles.failed" | "setup.step_ended" | "setup.done" | "setup.extensions";
+            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.pr_update" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off" | "settings.imported" | "settings.extensions" | "settings.not_saved" | "settings.failed" | "dotfiles.applied" | "dotfiles.failed" | "setup.step_ended" | "setup.done" | "setup.extensions";
             /** @description Who asked, for an action or a settings edit. */
             by?: string;
             /** @description The action that a done or failed event ends. */
@@ -11348,6 +11489,16 @@ export interface components {
             billing_group?: string;
             /** @description Cloned when the igloo first starts. Leave out for a blank workspace. */
             repos?: components["schemas"]["CloneRequest"][];
+            /**
+             * @description Make it a pull request igloo (spec §11.2): one that checks this
+             *     pull request out, counts against `igloos.max_pr_igloos` and goes
+             *     when the pull request closes. Leave `repos` out then. Size
+             *     settings left out are the smaller ones of the choices' `pr`.
+             *     403 `pr_not_allowed` without `source.pr_environments`, 404 for an
+             *     unknown pull request, 409 `pr_closed`, `pr_fork` or
+             *     `pr_igloo_limit`.
+             */
+            pr?: components["schemas"]["PullRequestRef"];
             /** @description Igloo setting key → chosen value, as for validate-settings. */
             settings: {
                 [key: string]: unknown;
@@ -11791,6 +11942,8 @@ export interface components {
                 running: number;
                 max_running: number;
             };
+            /** @description Absent when the person may not open pull requests in igloos. */
+            pr?: components["schemas"]["PullRequestChoices"];
             /**
              * @description The pooled cores quota with the least room up the group your
              *     igloos are billed to (spec §5.8), shown beside the sliders as
@@ -12098,6 +12251,83 @@ export interface components {
             checked: boolean;
             repos: components["schemas"]["UnsavedRepo"][];
         };
+        PullRequestRef: {
+            provider: components["schemas"]["SourceProvider"];
+            /** @description The full name of the repository the pull request is in. */
+            repo: string;
+            number: number;
+        };
+        PullRequest: {
+            number: number;
+            title: string;
+            author: string;
+            source_branch: string;
+            target_branch: string;
+            /** @description Its page at the provider. */
+            url: string;
+            draft: boolean;
+            /** @description The repository its branch is in when that is another one; those open in an igloo only when `forks` says so. */
+            fork?: string;
+            /**
+             * @description How its checks stand; absent when it has none, or the person cannot read them.
+             * @enum {string}
+             */
+            checks?: "passed" | "failed" | "running";
+        };
+        /** @description What opening a pull request in an igloo gives a person (spec §11.2). */
+        PullRequestChoices: {
+            /** @description Pull request igloos they have now. */
+            igloos: number;
+            max_igloos: number;
+            /** @description Pull requests from another repository may be opened too. */
+            forks: boolean;
+            /** @description How long after its pull request closed such an igloo is deleted. */
+            grace_hours: number;
+            /** @description The size settings such an igloo starts from, by key. */
+            size: {
+                [key: string]: number;
+            };
+        };
+        /** @description The pull request an igloo is for (spec §11.2). */
+        IglooPullRequest: {
+            provider: components["schemas"]["SourceProvider"];
+            repo: string;
+            number: number;
+            title: string;
+            url: string;
+            source_branch: string;
+            target_branch: string;
+            /** @description The repository its branch is in, when that is another one. */
+            fork?: string;
+            /**
+             * @description As Iglu last saw it.
+             * @enum {string}
+             */
+            state: "open" | "closed" | "merged";
+            /** @description The commit the igloo checked out last; empty before the first time. */
+            head_sha: string;
+            /** @description The pull request's newest commit that Iglu knows of. "Update to latest" has something to do when it is another one than `head_sha`. */
+            latest_sha: string;
+            /**
+             * Format: date-time
+             * @description When Iglu saw that it is no longer open.
+             */
+            closed_at?: string;
+            /**
+             * Format: date-time
+             * @description When the igloo is deleted because of that, unless it is kept or
+             *     `unpushed` is not `none`; in `GET /api/igloos` and one igloo's
+             *     page only. Absent for one that Iglu does not delete, as it is on
+             *     legal hold, quarantined or archived.
+             */
+            deletes_at?: string;
+            /**
+             * @description Whether the igloo holds work that is on no remote, as it last
+             *     stopped; `unknown` while it runs, and when that could not be told.
+             * @enum {string}
+             */
+            unpushed: "none" | "some" | "unknown";
+        };
         UnsavedRepo: {
             /** @description The repository's folder under the work folder. */
             dir: string;
@@ -12106,6 +12336,8 @@ export interface components {
             changed: number;
             /** @description Commits ahead of the remote branch, or on no remote. */
             unpushed: number;
+            /** @description Commits on no remote that are on other branches, and stashed changes. */
+            elsewhere: number;
             /** @description The first 20 changed files, as git status names them. */
             files: string[];
         };
@@ -12329,6 +12561,8 @@ export interface components {
                 /** Format: date-time */
                 deletes_at: string;
             };
+            /** @description The pull request it is for; absent on a normal igloo. */
+            pr?: components["schemas"]["IglooPullRequest"];
             /**
              * Format: uuid
              * @description The project the igloo was made for, if any (spec §10.1).
@@ -17397,6 +17631,39 @@ export interface operations {
             502: components["responses"]["Error"];
         };
     };
+    listRepoPulls: {
+        parameters: {
+            query: {
+                provider: components["schemas"]["SourceProvider"];
+                /** @description The repository's full name, as listed. */
+                repo: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pull requests, newest first, at most 100. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The person may open pull requests in igloos (`source.pr_environments`). */
+                        may_open: boolean;
+                        /** @description Those from another repository may be opened too (`source.allow_fork_prs`). */
+                        forks: boolean;
+                        pulls: components["schemas"]["PullRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
     getRepoConfig: {
         parameters: {
             query: {
@@ -17481,9 +17748,11 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     listTutorials: {
@@ -19149,6 +19418,138 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    updateIglooPr: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Discard work in the repository that is not pushed. */
+                    anyway?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    keepIglooPr: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    gitHubWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Hub-Signature-256"?: string;
+                "X-GitHub-Event"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Taken. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    azureDevOpsWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Taken. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     validateSettings: {
@@ -30557,6 +30958,36 @@ export interface operations {
                     };
                 };
             };
+            404: components["responses"]["Error"];
+        };
+    };
+    changeMockPull: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    provider: components["schemas"]["SourceProvider"];
+                    repo: string;
+                    number: number;
+                    /** @enum {string} */
+                    do: "push" | "close" | "merge" | "reopen";
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };
     };

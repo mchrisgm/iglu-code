@@ -28,9 +28,14 @@ type gitRun struct {
 	refuse string
 	prints []string
 	wait   chan struct{}
+	// real, when set, runs them instead.
+	real func(ctx context.Context, argv, env []string, watch io.Writer) ([]byte, error)
 }
 
-func (g *gitRun) run(_ context.Context, argv, env []string, watch io.Writer) ([]byte, error) {
+func (g *gitRun) run(ctx context.Context, argv, env []string, watch io.Writer) ([]byte, error) {
+	if g.real != nil {
+		return g.real(ctx, argv, env, watch)
+	}
 	g.argv, g.env = argv, env
 	g.calls = append(g.calls, argv)
 	// Only the clone is watched.

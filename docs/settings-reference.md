@@ -1352,6 +1352,23 @@ Pre-selected dialog values. Values the new-igloo dialog starts with, such as the
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `defaults.pr_size`
+
+Size of pull request igloos. The size the dialog starts with for an igloo that reviews a pull request, where it is smaller than the person's usual size. A part left out is as usual. A suggestion: the person can change it within what they are allowed.
+
+| | |
+|---|---|
+| Type | object: igloos.cores (int, min 0, merge preference); igloos.memory_mb (int, min 0, in MB, merge preference); igloos.disk_gb (int, min 0, in GB, merge preference) |
+| Default | `{"igloos.cores":2,"igloos.memory_mb":4096}` |
+| Subcategory | Dialog defaults |
+| Scopes | global, policy, user_override |
+| Policy merge | fieldwise |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Templates
 
 ### `templates.publish_team`
@@ -2245,6 +2262,72 @@ Trusted repositories. The repositories whose .iglu.yml or devcontainer.json may 
 | Sensitive | no |
 | Since | 0.1.0 |
 | First-start value from | the `TRUSTED_REPO_PATTERNS` environment variable |
+
+### `source.allow_fork_prs`
+
+Open pull requests from forks. Whether a pull request igloo may be made for a pull request that comes from another repository. Its code may be from somebody who may not write to the repository, and it runs in the igloo of whoever opens it.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Pull request igloos |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `ALLOW_FORK_PRS` environment variable |
+
+### `source.pr_igloo_grace_hours`
+
+Delete a closed pull request's igloos after. How many hours after a pull request is merged or closed its igloos are deleted. They are saved and stopped at once, and kept when their owner keeps them, when they hold work that is not pushed, and while they are on legal hold.
+
+| | |
+|---|---|
+| Type | int, min 1, max 8760, in hours |
+| Default | `24` |
+| Subcategory | Pull request igloos |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `PR_IGLOO_GRACE_HOURS` environment variable |
+
+### `source.github_webhook_secret_ref`
+
+GitHub webhook secret. The name of the Key Vault secret that GitHub signs its webhooks to /webhooks/github with. Iglu then hears at once that a pull request was merged or closed. Leave empty to turn the webhook off: Iglu still looks every 10 minutes.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Pull request igloos |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `source.ado_webhook_secret_ref`
+
+Azure DevOps webhook password. The name of the Key Vault secret holding the password that Azure DevOps service hooks send to /webhooks/ado, with the user name iglu. Leave empty to turn the webhook off: Iglu still looks every 10 minutes.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Pull request igloos |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
 
 ### `source.ado_identity_client_id`
 

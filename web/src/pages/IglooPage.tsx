@@ -6,8 +6,9 @@ import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, 
 import { IglooData } from './IglooData'
 import { CloneRepo } from './CloneRepo'
 import { bytesText, canClone, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
-import { badgeOf, editorPageAction, hostDown, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
+import { badgeOf, busy, editorPageAction, hostDown, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
+import { PRBadge, PRNotice } from './PullRequest'
 import { useLoad } from './useLoad'
 import { useOwnLive } from './useOwnLive'
 import { HostingTab } from './Hosting'
@@ -70,10 +71,10 @@ function IglooDetails({ id }: { id: string }) {
       </main>
     )
   }
-  return <IglooOverview igloo={loaded.data} />
+  return <IglooOverview igloo={loaded.data} onChanged={loaded.refresh} />
 }
 
-function IglooOverview({ igloo }: { igloo: Igloo }) {
+function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => void }) {
   const me = useOutletContext<Me | undefined>()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab')
@@ -87,6 +88,16 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
   const done = () => setDeep(undefined)
   const live = useOwnLive(igloo.id)
   const status = (live.igloo?.status as Igloo['status'] | undefined) ?? igloo.status
+  // Stopping, or an update that ended, changes what Iglu knows of its pull request.
+  useEffect(() => {
+    if (igloo.pr && status !== igloo.status) onChanged()
+  }, [status])
+  // An update can be over between two live figures, which then never show it.
+  useEffect(() => {
+    if (!igloo.pr || !busy(igloo.status)) return
+    const timer = setTimeout(onChanged, 2000)
+    return () => clearTimeout(timer)
+  }, [igloo])
   const size = sizeText(igloo.settings)
   const jobs = useWatched<IglooJobs>(`/api/igloos/${igloo.id}/jobs`, (d) => watchJobs(d.jobs))
   // Off in the person's policies hides jobs (spec §23.2), but not those saved before. An admin who may only look gets 404.
@@ -100,6 +111,7 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
       <div className="igloo-page__head">
         <h1>{igloo.name}</h1>
         <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
+        {igloo.pr && <PRBadge pr={igloo.pr} />}
         {igloo.practice && <StatusBadge tone="info">Practice</StatusBadge>}
         {igloo.crossing && (
           <span data-tour="igloo-crossing" title={`${igloo.crossing.barrier.name}: ${igloo.crossing.reason}`}>
@@ -119,6 +131,7 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
           {practiceText(igloo.practice.deletes_at, new Date())}
         </p>
       )}
+      <PRNotice igloo={igloo} status={status} owner={me?.id === igloo.owner_id} onChanged={onChanged} />
       {igloo.host_unavailable && (
         <p className="notice notice--error" data-tour="igloo-host-unavailable">
           {hostDown}
