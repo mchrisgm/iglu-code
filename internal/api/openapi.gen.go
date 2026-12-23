@@ -11195,6 +11195,9 @@ type Onboarding struct {
 	// Persona The person's persona (spec §4.2); empty asks them in the welcome.
 	Persona OnboardingPersona `json:"persona"`
 
+	// PullRequests The person may open pull requests in igloos (spec §11.2), which the Dashboard's quick start then offers.
+	PullRequests bool `json:"pull_requests"`
+
 	// Required The tutorials the person's policies require (`learning.required_tutorials`), with where they are in each (spec §29.3).
 	Required []RequiredTraining `json:"required"`
 
@@ -11927,7 +11930,7 @@ type PullRequest struct {
 	Checks *PullRequestChecks `json:"checks,omitempty"`
 	Draft  bool               `json:"draft"`
 
-	// Fork The repository its branch is in when that is another one; those open in an igloo only when the choices' `pr` says so.
+	// Fork The repository its branch is in when that is another one; those open in an igloo only when `forks` says so.
 	Fork         *string `json:"fork,omitempty"`
 	Number       int     `json:"number"`
 	SourceBranch string  `json:"source_branch"`
@@ -11945,6 +11948,9 @@ type PullRequestChecks string
 type PullRequestChoices struct {
 	// Forks Pull requests from another repository may be opened too.
 	Forks bool `json:"forks"`
+
+	// GraceHours How long after its pull request closed such an igloo is deleted.
+	GraceHours int `json:"grace_hours"`
 
 	// Igloos Pull request igloos they have now.
 	Igloos    int `json:"igloos"`
@@ -73681,7 +73687,12 @@ type ListRepoPullsResponseObject interface {
 }
 
 type ListRepoPulls200JSONResponse struct {
-	Pulls []PullRequest `json:"pulls"`
+	// Forks Those from another repository may be opened too (`source.allow_fork_prs`).
+	Forks bool `json:"forks"`
+
+	// MayOpen The person may open pull requests in igloos (`source.pr_environments`).
+	MayOpen bool          `json:"may_open"`
+	Pulls   []PullRequest `json:"pulls"`
 }
 
 func (response ListRepoPulls200JSONResponse) VisitListRepoPullsResponse(w http.ResponseWriter) error {

@@ -132,9 +132,13 @@ func (s *Service) changePR(ctx context.Context, id pgtype.UUID, change func(*PR)
 	return now, err
 }
 
-// checkedOut keeps the commit an igloo's pull request is at.
+// checkedOut keeps the commit an igloo's pull request is at: the newest known
+// when head is empty, as from the simulated agent of mock mode.
 func (s *Service) checkedOut(ctx context.Context, id pgtype.UUID, head string) error {
 	_, err := s.changePR(ctx, id, func(p *PR) {
+		if head == "" {
+			head = p.LatestSHA
+		}
 		p.HeadSHA = head
 		if p.State == source.Open {
 			p.LatestSHA = head

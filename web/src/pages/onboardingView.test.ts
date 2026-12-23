@@ -14,6 +14,7 @@ const base: Onboarding = {
   nudges: true,
   nudges_off: false,
   nudges_dismissed: [],
+  pull_requests: false,
   steps: [
     { id: 'create', done: true, done_at: '2026-12-21T10:00:00Z' },
     { id: 'open', done: false },

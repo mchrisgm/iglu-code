@@ -1055,8 +1055,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [pulls]
+                required: [may_open, forks, pulls]
                 properties:
+                  may_open:
+                    type: boolean
+                    description: The person may open pull requests in igloos (`source.pr_environments`).
+                  forks:
+                    type: boolean
+                    description: Those from another repository may be opened too (`source.allow_fork_prs`).
                   pulls:
                     type: array
                     items:
@@ -18126,8 +18132,11 @@ components:
         completed_at: {type: string, format: date-time}
     Onboarding:
       type: object
-      required: [welcome, tour_mandatory, steps, checklist_dismissed, whats_new, persona, group_welcomes, welcome_note, path, required, nudges, nudges_off, nudges_dismissed]
+      required: [welcome, tour_mandatory, steps, checklist_dismissed, whats_new, persona, group_welcomes, welcome_note, path, required, nudges, nudges_off, nudges_dismissed, pull_requests]
       properties:
+        pull_requests:
+          type: boolean
+          description: The person may open pull requests in igloos (spec §11.2), which the Dashboard's quick start then offers.
         welcome:
           type: string
           enum: [pending, done, skipped]
@@ -20820,7 +20829,7 @@ components:
         draft: {type: boolean}
         fork:
           type: string
-          description: The repository its branch is in when that is another one; those open in an igloo only when the choices' `pr` says so.
+          description: The repository its branch is in when that is another one; those open in an igloo only when `forks` says so.
         checks:
           type: string
           description: How its checks stand; absent when it has none, or the person cannot read them.
@@ -20829,7 +20838,7 @@ components:
     PullRequestChoices:
       type: object
       description: What opening a pull request in an igloo gives a person (spec §11.2).
-      required: [igloos, max_igloos, forks, size]
+      required: [igloos, max_igloos, forks, grace_hours, size]
       properties:
         igloos:
           type: integer
@@ -20839,6 +20848,9 @@ components:
         forks:
           type: boolean
           description: Pull requests from another repository may be opened too.
+        grace_hours:
+          type: integer
+          description: How long after its pull request closed such an igloo is deleted.
         size:
           type: object
           description: The size settings such an igloo starts from, by key.

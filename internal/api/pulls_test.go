@@ -41,7 +41,7 @@ func exec(t *testing.T, pool *pgxpool.Pool, sql string) {
 const dashboardPR = `"template_id":"base","pr":{"provider":"github","repo":"firm/risk-dashboard","number":12}`
 
 func TestAPersonSeesARepositorysOpenPullRequests(t *testing.T) {
-	s, _ := repoServer(t)
+	s, pool := repoServer(t)
 	dave := signIn(t, s, "microsoft", "dave")
 	path := "/api/repos/pulls?provider=github&repo="
 	if rec := call(s, http.MethodGet, path+"firm/risk-dashboard"); rec.Code != http.StatusUnauthorized {
@@ -57,6 +57,28 @@ func TestAPersonSeesARepositorysOpenPullRequests(t *testing.T) {
 	if len(pulls) != 3 || !pulls[0].Draft || pulls[1].Number != 12 || pulls[1].Author == "" || pulls[1].SourceBranch != "previous-close" || pulls[1].TargetBranch != "main" ||
 		deref(pulls[1].Checks) != PullChecksPassed || pulls[1].Fork != nil || deref(pulls[2].Fork) != "contractor/risk-dashboard" {
 		t.Errorf("pull requests = %+v", pulls)
+	}
+
+	// Seeing them does not mean they may be opened, and the Dashboard offers that only to who may.
+	may := func() (out struct {
+		MayOpen, Forks, Offered bool
+	}) {
+		t.Helper()
+		got := decode[ListRepoPulls200JSONResponse](t, call(s, http.MethodGet, path+"firm/risk-dashboard", dave))
+		out.MayOpen, out.Forks = got.MayOpen, got.Forks
+		out.Offered = decode[Onboarding](t, call(s, http.MethodGet, "/api/me/onboarding", dave)).PullRequests
+		return out
+	}
+	if got := may(); got.MayOpen || got.Forks || got.Offered {
+		t.Errorf("without the entitlement = %+v", got)
+	}
+	letPRs(t, s, pool, "0")
+	if got := may(); got.MayOpen || got.Offered {
+		t.Errorf("with none allowed = %+v", got)
+	}
+	letPRs(t, s, pool, "1")
+	if got := may(); !got.MayOpen || got.Forks || !got.Offered {
+		t.Errorf("with one allowed = %+v", got)
 	}
 }
 

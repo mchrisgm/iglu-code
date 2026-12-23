@@ -82,6 +82,7 @@ export function unsavedText(r: UnsavedRepo): string {
   const held = []
   if (r.changed > 0) held.push(`${r.changed} changed ${r.changed === 1 ? 'file' : 'files'}`)
   if (r.unpushed > 0) held.push(`${r.unpushed} ${r.unpushed === 1 ? 'commit' : 'commits'} not pushed`)
+  if (r.elsewhere > 0) held.push(`${r.elsewhere} ${r.elsewhere === 1 ? 'commit' : 'commits'} not pushed on other branches or stashed`)
   return `${r.branch ? `${r.dir} on ${r.branch}` : r.dir}: ${held.join(', ')}`
 }
 

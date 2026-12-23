@@ -10568,6 +10568,8 @@ export interface components {
             completed_at?: string;
         };
         Onboarding: {
+            /** @description The person may open pull requests in igloos (spec §11.2), which the Dashboard's quick start then offers. */
+            pull_requests: boolean;
             /**
              * @description Whether the person has been through the welcome flow.
              * @enum {string}
@@ -12264,7 +12266,7 @@ export interface components {
             /** @description Its page at the provider. */
             url: string;
             draft: boolean;
-            /** @description The repository its branch is in when that is another one; those open in an igloo only when the choices' `pr` says so. */
+            /** @description The repository its branch is in when that is another one; those open in an igloo only when `forks` says so. */
             fork?: string;
             /**
              * @description How its checks stand; absent when it has none, or the person cannot read them.
@@ -12279,6 +12281,8 @@ export interface components {
             max_igloos: number;
             /** @description Pull requests from another repository may be opened too. */
             forks: boolean;
+            /** @description How long after its pull request closed such an igloo is deleted. */
+            grace_hours: number;
             /** @description The size settings such an igloo starts from, by key. */
             size: {
                 [key: string]: number;
@@ -17646,6 +17650,10 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description The person may open pull requests in igloos (`source.pr_environments`). */
+                        may_open: boolean;
+                        /** @description Those from another repository may be opened too (`source.allow_fork_prs`). */
+                        forks: boolean;
                         pulls: components["schemas"]["PullRequest"][];
                     };
                 };

@@ -34,7 +34,18 @@ func (s *Server) ListRepoPulls(ctx context.Context, request ListRepoPullsRequest
 		slog.WarnContext(ctx, "the pull requests could not be listed", "event", "source.pulls_failed", "provider", request.Params.Provider, "error", err.Error())
 		return ListRepoPulls502JSONResponse{Error: "provider_unavailable", Message: "The pull requests could not be listed just now. Try again in a minute."}, nil
 	}
+	ents, err := s.entitlements.For(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	may, err := s.prChoices(ents, 0)
+	if err != nil {
+		return nil, err
+	}
 	out := ListRepoPulls200JSONResponse{Pulls: make([]PullRequest, len(pulls))}
+	if may != nil {
+		out.MayOpen, out.Forks = may.MaxIgloos > 0, may.Forks
+	}
 	for i, p := range pulls {
 		out.Pulls[i] = PullRequest{Number: p.Number, Title: p.Title, Author: p.Author, SourceBranch: p.Source, TargetBranch: p.Target,
 			Url: p.WebURL, Draft: p.Draft, Fork: optional(p.Fork), Checks: (*PullRequestChecks)(optional(p.Checks))}
@@ -73,7 +84,8 @@ func (s *Server) prChoices(ents map[string]entitlements.Field, now int64) (*Pull
 	if err != nil {
 		return nil, err
 	}
-	out := PullRequestChoices{Igloos: int(now), MaxIgloos: entitled[int](ents, "igloos.max_pr_igloos"), Size: size}
+	out := PullRequestChoices{Igloos: int(now), MaxIgloos: entitled[int](ents, "igloos.max_pr_igloos"),
+		GraceHours: int(s.igloos.PRGrace().Hours()), Size: size}
 	return &out, s.settings.Decode("source.allow_fork_prs", &out.Forks)
 }
 

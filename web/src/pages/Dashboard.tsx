@@ -5,6 +5,8 @@ import type { components } from '../api/schema'
 import { Icon, Time, Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { MonthSoFar } from './MonthSoFar'
 import { NewIgloo, type PickedRepo } from './NewIgloo'
+import type { PickedPR } from './prView'
+import { PRBadge, PRNotice } from './PullRequest'
 import { GettingStarted } from './Onboarding'
 import { byProject, type Project } from './projectView'
 import { SavedDefinitions } from './SavedDefinitions'
@@ -32,10 +34,10 @@ export function Dashboard() {
   const [failed, setFailed] = useState(false)
   const [said, setSaid] = useState('')
   const [making, setMaking] = useState<QuickStart | true>()
-  const [persona, setPersona] = useState<components['schemas']['Onboarding']['persona']>()
+  const [first, setFirst] = useState<components['schemas']['Onboarding']>()
   useEffect(() => {
     // Without it the quick starts keep their usual order.
-    getJSON<components['schemas']['Onboarding']>('/api/me/onboarding').then((o) => setPersona(o.persona), () => undefined)
+    getJSON<components['schemas']['Onboarding']>('/api/me/onboarding').then(setFirst, () => undefined)
   }, [])
   const known = useRef(new Map<string, Igloo['status']>())
   const [projects, setProjects] = useState<Project[]>()
@@ -46,13 +48,13 @@ export function Dashboard() {
     if (deep) setParams({}, { replace: true })
   }, [])
   // The palette's New igloo (spec §29.2) arrives as navigation state, cleared so a reload does not open it again.
-  const [repo, setRepo] = useState<PickedRepo>()
+  const [picked, setPicked] = useState<{ repo?: PickedRepo; pr?: PickedPR }>()
   const { state } = useLocation()
   const navigate = useNavigate()
   useEffect(() => {
-    const asked = state as { newIgloo?: boolean; repo?: PickedRepo } | null
+    const asked = state as { newIgloo?: boolean; repo?: PickedRepo; pr?: PickedPR } | null
     if (asked?.newIgloo) {
-      setRepo(asked.repo)
+      setPicked({ repo: asked.repo, pr: asked.pr })
       setMaking(true)
       navigate('.', { replace: true, state: null })
     }
@@ -140,11 +142,16 @@ export function Dashboard() {
       {igloos && (
         <div className="dashboard__quick" role="group" aria-label="Quick start" data-tour="quick-start">
           <span className="rows__meta">Quick start:</span>
-          {quickStarts(persona ?? '').map((q) => (
+          {quickStarts(first?.persona ?? '').map((q) => (
             <Button key={q.id} onClick={() => setMaking(q.id)} data-tour={`quick-start-${q.id}`}>
               {q.label}
             </Button>
           ))}
+          {first?.pull_requests && (
+            <Link to="/repos" className="btn btn--secondary" data-tour="quick-start-pr">
+              Open a PR to review
+            </Link>
+          )}
         </div>
       )}
       <GettingStarted onNewIgloo={() => setMaking(true)} firstIgloo={step.first?.id} openIgloo={step.open?.id} onFinish={step.finish && (() => setFinishAsked(step.finish?.id))} />
@@ -199,7 +206,7 @@ export function Dashboard() {
         </div>
       )}
       <SavedDefinitions onProvisioned={load} />
-      {making && <NewIgloo start={making === true ? undefined : making} taken={igloos?.map((i) => i.name) ?? []} repo={repo} onClose={() => (setMaking(undefined), setRepo(undefined))} onCreated={() => load()} />}
+      {making && <NewIgloo start={making === true ? undefined : making} taken={igloos?.map((i) => i.name) ?? []} repo={picked?.repo} pr={picked?.pr} onClose={() => (setMaking(undefined), setPicked(undefined))} onCreated={() => load()} />}
     </main>
   )
 }
@@ -300,6 +307,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askF
       }
       aside={
         <>
+          {igloo.pr && <PRBadge pr={igloo.pr} />}
           {igloo.practice && <StatusBadge tone="info">Practice</StatusBadge>}
           <StatusBadge tone={badgeOf(igloo).tone}>{badgeOf(igloo).label}</StatusBadge>
         </>
@@ -437,6 +445,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askF
           </Button>
         </div>
       )}
+      <PRNotice igloo={igloo} owner onChanged={onChanged} onDelete={can.remove ? () => setDeleting(true) : undefined} />
       {igloo.finish_after_jobs && (
         <div className="notice igloo__waiting" role="status" data-tour="igloo-finish-after-jobs">
           <p>Finishes work once its jobs have ended.</p>
