@@ -1102,6 +1102,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - The first page loads less: large dialogs come when they are first opened.
 - The tab of an igloo that stopped keeps saying so, with **Start it?**. After a few minutes it had said "Nothing to open here".
 - A tutorial's quiz counts an answer that was slow to save, or could not be saved the first time.
+- An igloo no longer waits a minute and a half for a JupyterLab that hangs while it stops.
 - A dialog that is opened again right after it closed stays open.
 - Hosted sites and the editors of guests no longer fail to start because an outgoing connection of the igloo holds their port. This
   comes with the next build of your templates.

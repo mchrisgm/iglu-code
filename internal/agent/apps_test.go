@@ -97,7 +97,7 @@ func TestAppsRunAsUnitsAndChangeLive(t *testing.T) {
 		"etc/iglu/jupyter/jupyter_server_config.json": `"files_handler_class": null`,
 		"etc/jupyter/labconfig/page_config.json":      `"@jupyterlab/filebrowser-extension:download": true`,
 		"etc/iglu/jupyter/iglu_jupyter.py":            `raise HTTPError(403`,
-		"etc/systemd/system/iglu-jupyterlab.service":  "PYTHONPATH=/etc/iglu/jupyter",
+		"etc/systemd/system/iglu-jupyterlab.service":  "PYTHONPATH=/etc/iglu/jupyter\nTimeoutStopSec=15\n",
 	} {
 		if !strings.Contains(read(file), want) {
 			t.Errorf("%s lacks %q:\n%s", file, want, read(file))

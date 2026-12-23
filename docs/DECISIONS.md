@@ -12428,5 +12428,8 @@ requests a minute that one address may make (§31, D-020). Now no page asks for 
   "Nothing to open here" as soon as the cookie was checked again. Without the row the host must not say more, as it would tell strangers which igloos exist.
 - **Templates keep ports 40000 to 41999 from outgoing connections** (`net.ipv4.ip_local_reserved_ports`). They lie in the range that Linux
   takes such ports from. Igloos of older templates try again, as they did.
+- **JupyterLab gets 15 seconds to stop** (`TimeoutStopSec`), then systemd ends it. Told to stop while it saves a shared notebook, it finishes the save
+  and can then wait for ever for an idle thread of AnyIO, a library it uses (one stop in several hundred). With systemd's own 90 seconds, an igloo or a changed setting
+  waited that long.
 - **A tutorial sends its saves one after the other**, each with every answer so far, because the server keeps the last one.
 - **The Go tests may take 30 minutes and a CI job 40** (20 and 25 before). On a slow CI machine `internal/api` needed 19 minutes and 56 seconds.
