@@ -421,10 +421,10 @@ func TestAnEndedSitesAccessLogIsForgotten(t *testing.T) {
 	if err := f.svc.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(f.svc.Tail(ended.ID, logSize)); n != 0 {
+	if n := len(f.svc.logs.tail(ended.ID)); n != 0 {
 		t.Errorf("an ended site still keeps %d requests", n)
 	}
-	if n := len(f.svc.Tail(kept.ID, logSize)); n != 1 {
+	if n := len(f.svc.logs.tail(kept.ID)); n != 1 {
 		t.Errorf("a live site keeps %d requests, want 1", n)
 	}
 }

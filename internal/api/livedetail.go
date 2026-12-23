@@ -59,7 +59,11 @@ func (s *Server) GetIglooLiveDetail(ctx context.Context, request GetIglooLiveDet
 		site := LiveIglooSite{Id: r.SiteID.Bytes, Name: r.Name, Exposure: LiveIglooSiteExposure(r.Exposure), State: r.State, Address: r.Address, Requests: r.Requests, Errors: r.Errors}
 		if logs && s.hosting != nil {
 			recent := []SiteRequest{}
-			for _, l := range s.hosting.Tail(r.SiteID, recentRequests) {
+			tail, err := s.hosting.Tail(ctx, r.SiteID, recentRequests)
+			if err != nil {
+				return nil, err
+			}
+			for _, l := range tail {
 				recent = append(recent, SiteRequest{At: l.At, Method: l.Method, Path: l.Path, Status: l.Status, Ms: l.Ms, Viewer: l.Viewer})
 			}
 			site.Recent = &recent

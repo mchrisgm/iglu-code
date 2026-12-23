@@ -141,7 +141,7 @@ func (s *Service) Narrow(ctx context.Context, by audit.Actor, id, exposure strin
 		return s.record(ctx, tx, by, "site.change", updated, details)
 	})
 	if err == nil {
-		s.bump()
+		s.Touch()
 		s.tell(ctx, owner, Notice{Kind: NoticeChanged, Title: name + " was narrowed by an admin", Body: reason})
 	}
 	return err
@@ -172,7 +172,7 @@ func (s *Service) Suspend(ctx context.Context, by audit.Actor, id, reason string
 		return s.record(ctx, tx, by, "site.suspend", row, map[string]any{"reason": reason})
 	})
 	if err == nil {
-		s.bump()
+		s.Touch()
 		if suspended {
 			s.tell(ctx, owner, Notice{Kind: NoticeChanged, Title: name + " was suspended by an admin", Body: reason})
 		}

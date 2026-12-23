@@ -32,15 +32,16 @@ func (s *Server) ListPlatformLogs(ctx context.Context, request ListPlatformLogsR
 		f.Event = *p.Event
 	}
 	var lines []platformlog.Line
+	var err error
 	switch {
 	case s.platformLogs == nil:
 	case p.Until == nil:
-		lines = s.platformLogs.Ring.Before(0, limit, f.Keep())
+		lines, err = platformlog.Source{Ring: s.platformLogs.Ring, Keep: f.Keep()}.Before(ctx, 0, limit)
 	default:
-		var err error
-		if lines, err = s.platformLogs.Before(ctx, *p.Until, f, limit); err != nil {
-			return nil, err
-		}
+		lines, err = s.platformLogs.Before(ctx, *p.Until, f, limit)
+	}
+	if err != nil {
+		return nil, err
 	}
 	out := ListPlatformLogs200JSONResponse{Lines: logLines(lines)}
 	if len(lines) == limit {
@@ -145,7 +146,9 @@ func (s *Server) ringPage(ctx context.Context, ring *platformlog.Ring, p ListEgr
 	}
 	var lines []platformlog.Line
 	if ring != nil {
-		lines = ring.Before(deref(p.Before), limit, keep)
+		if lines, err = (platformlog.Source{Ring: ring, Keep: keep}).Before(ctx, deref(p.Before), limit); err != nil {
+			return page, nil, nil, err
+		}
 	}
 	page.Lines = logLines(lines)
 	if len(lines) == limit {

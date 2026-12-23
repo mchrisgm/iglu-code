@@ -170,6 +170,9 @@ type Console struct {
 	// Feed reads the audited actions of the events feed after a cursor, as
 	// Sampler.Feed does; nil sends none, as for an owner's own view.
 	Feed func(ctx context.Context, reach Reach, after int64) ([]Event, int64, error)
+	// Changed gives a channel that closes when the viewer's reach may have
+	// changed, so it is asked for at once; nil waits for the next Recheck.
+	Changed func() <-chan struct{}
 	// Done ends the console when the server stops.
 	Done <-chan struct{}
 	// Activity reads the viewer's own actions after a cursor, for the
@@ -185,8 +188,16 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 	if c.Topics == nil {
 		c.Topics = DefaultTopics
 	}
+	if c.Changed == nil {
+		c.Changed = func() <-chan struct{} { return nil }
+	}
+	changed := c.Changed() // before Reach, so a change meanwhile is not missed
 	reach, err := c.Reach(ctx)
 	if err != nil {
+		return err
+	}
+	again := func() (err error) {
+		reach, err = c.Reach(ctx)
 		return err
 	}
 	logs := &logTail{sources: map[string]LogSource{}, cursors: map[string]int64{}, refused: map[string]bool{}}
@@ -238,8 +249,14 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 				c.Hidden = *ctl.Hidden
 				tick.Reset(interval())
 			}
+		case <-changed:
+			changed = c.Changed()
+			if err := again(); err != nil {
+				return err
+			}
+			clear(logs.sources)
 		case <-recheck.C:
-			if reach, err = c.Reach(ctx); err != nil {
+			if err := again(); err != nil {
 				return err
 			}
 			clear(logs.sources)

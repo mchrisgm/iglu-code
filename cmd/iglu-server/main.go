@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -559,7 +560,7 @@ func browserSessions(open []workspace.OpenSession) map[string][]live.Session {
 // liveSampler reads what the live operations console shows (spec §19.5):
 // containers from Proxmox, igloos and sign-ins from the database, workers,
 // open workspaces and egress denials from every server's memory.
-func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor, server *servers.Server, platform func(context.Context) (live.Platform, error), siteAddress func(string) string, open func() map[string][]live.Session) *live.Sampler {
+func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor, server *servers.Server, platform func(context.Context) (live.Platform, error), siteAddress func(string) string, open func() map[string][]live.Session, relay *live.Relay) *live.Sampler {
 	return live.NewSampler(live.Sources{
 		Resources: pve.Resources,
 		Platform:  platform,
@@ -588,6 +589,7 @@ func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor, 
 			}
 			return by
 		},
+		Relay: relay,
 	}.WithDatabase(store.New(pool)))
 }
 
@@ -677,11 +679,19 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	server := servers.New(pool, api.Version())
 	monitor.Leader = server
 	health := func() []workers.Worker { return server.Workers(monitor.List()) }
+	// While others run, their consoles and this one's show everybody's lines
+	// and what the leader samples of the cluster.
+	many := func() bool { return len(server.Known()) > 1 }
+	relay := live.NewRelay(store.New(pool), func() bool { term, _ := server.Term(); return term != nil })
 	go monitor.Every(ctx, "settings", settingsReload, nil, config.Load)
 	platformLogs := platformlog.NewArchive(ring, pool)
 	// The egress proxy's decisions, the data broker's answers and requests to
 	// hosted sites, for the live console only (spec §19.5).
 	egressLogs, dataLogs, edgeLogs := platformlog.New(consoleLogLines), platformlog.New(consoleLogLines), platformlog.New(consoleLogLines)
+	rings := map[string]*platformlog.Ring{"platform": ring, "egress": egressLogs, "data": dataLogs, "edge": edgeLogs}
+	for source, r := range rings {
+		r.Share(pool, source, many)
+	}
 	dataEvents := datasources.NewEventLog(api.NewLogger(dataLogs), consoleLogRate)
 	go monitor.Every(ctx, "platform-logs", 5*time.Second, nil, platformLogs.Flush)
 	pve, err := connectProxmox(ctx, cfg.mock, cfg.pveTokenSecret, config.Decode)
@@ -868,6 +878,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents)}
 	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
 	sites.Budgeted, sites.Budget = meter.Budgeted, meter.Stop
+	sites.Everywhere = siteRequests(edgeLogs, many)
 	sites.DLP, sites.Ask, downloadRequests.Publish = downloadRequests.Scanner, downloadRequests.Submit, sites.PublishApproved
 	// One instance: credentials kept for a session live in its memory, for the broker.
 	dataCreds := datasources.NewCredentials(pool, cfg.keys)
@@ -910,7 +921,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		iglooRecords.BaseURL = cfg.baseURL
-		liveConsole = liveSampler(pool, pve, monitor, server, livePlatform(room, config, controls), func(name string) string { return sites.Address(name) }, func() map[string][]live.Session { return browserSessions(workspaces.OpenSessions()) })
+		liveConsole = liveSampler(pool, pve, monitor, server, livePlatform(room, config, controls), func(name string) string { return sites.Address(name) }, func() map[string][]live.Session { return browserSessions(workspaces.OpenSessions()) }, relay)
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
@@ -1042,8 +1053,6 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				return h.FlushFlows(ctx, f)
 			}
 		}
-		ents.Changed = reconciler.Wake
-		followSites(sites, reconciler.Wake)
 		if cfg.mock {
 			editors.jobs = mockJobs(ctx, pool, internalSrv.Job)
 			editors.typed = commands.Take
@@ -1112,18 +1121,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}()
 		}
 	}
-	// Anything that can change who may open a site has the edge check again.
-	wake := ents.Changed
-	ents.Changed = func() {
-		sites.Touch()
-		if wake != nil {
-			wake()
-		}
-	}
 	ents.Listening = func(up bool) { monitor.Up("entitlements", up) }
 	monitor.Register("entitlements")
-	// Started once ents.Changed and ents.Listening are set, which it reads.
-	go ents.Run(ctx)
 	if cfg.auditArchive == "" {
 		slog.Warn("AUDIT_ARCHIVE_DIR is not set, so old audit events are kept forever", "event", "audit.archive_unset")
 	}
@@ -1348,6 +1347,19 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}}.Once)
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor, edgeLogs)
 	tunnels := newTunnels(ctx, pool, siteEdge, iglooRecords, auditLog, monitor)
+	// What changes in the database, through any server, is acted on at once
+	// (spec §15.3): signing out or losing access closes what a person has open.
+	var changed, checked workers.Bell
+	ents.Changed = onChange(monitor, relay, sites, &changed)
+	go ents.Run(ctx)
+	go onSettled(ctx, &changed, workspaces.Recheck, checked.Ring, func() {
+		if tunnels != nil {
+			tunnels.Recheck()
+		}
+		monitor.Wake("tunnels")
+		monitor.Wake("egress-recheck")
+	})
+	shareConsole(ctx, monitor, liveConsole, slices.Collect(maps.Values(rings)))
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime
 	if cfg.mock {
@@ -1541,16 +1553,17 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}
 			return allowed
 		},
-		Workspace:   workspaces,
-		Hosting:     sites,
-		Jobs:        jobsSvc,
-		Commands:    commands,
-		Metering:    meter,
-		Alerts:      alertSvc,
-		Live:        liveConsole,
-		Done:        ctx.Done(),
-		Mock:        cfg.mock,
-		InsecureDev: cfg.insecureDev,
+		Workspace:     workspaces,
+		Hosting:       sites,
+		Jobs:          jobsSvc,
+		Commands:      commands,
+		Metering:      meter,
+		Alerts:        alertSvc,
+		Live:          liveConsole,
+		AccessChanged: checked.Heard,
+		Done:          ctx.Done(),
+		Mock:          cfg.mock,
+		InsecureDev:   cfg.insecureDev,
 	})
 	// Who directory sync put on both sides of a barrier, and what one cuts off
 	// that was shared before (spec §5.9).

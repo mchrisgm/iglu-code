@@ -98,6 +98,14 @@ func (s *Server) Term() (term context.Context, changed <-chan struct{}) {
 	return s.term, s.changed
 }
 
+// Wake has the leader run one of its background workers now, for a change
+// made here. Should it get lost, the worker's next turn finds the change.
+func (s *Server) Wake(ctx context.Context, name string) {
+	if _, err := s.pool.Exec(ctx, "SELECT pg_notify('iglu_changes', 'worker:' || $1::text)", name); err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "the leading server was not woken", "event", "servers.wake_failed", "worker", name, "error", err.Error())
+	}
+}
+
 // Run beats, and leads when no other server does, until ctx ends. It then
 // gives up leading at once, so another server takes over within one beat.
 func (s *Server) Run(ctx context.Context) {

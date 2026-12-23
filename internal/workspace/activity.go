@@ -105,19 +105,22 @@ func (c *watched) Close() error {
 }
 
 // keepChecking calls end once still says a connection's cookie no longer lets
-// it in, until done closes.
-func keepChecking[T any](done <-chan T, every time.Duration, still func() bool, end func()) {
+// it in, until done closes. It asks every so often, and when changed says so.
+func keepChecking[T any](done <-chan T, every time.Duration, changed func() <-chan struct{}, still func() bool, end func()) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
+	news := changed()
 	for {
 		select {
 		case <-done:
 			return
+		case <-news:
+			news = changed() // before it looks, so a change meanwhile is not missed
 		case <-tick.C:
-			if !still() {
-				end()
-				return
-			}
+		}
+		if !still() {
+			end()
+			return
 		}
 	}
 }
@@ -143,7 +146,9 @@ type hijackWatch struct {
 	active func()
 	still  func() bool // whether the cookie still lets the browser in
 	every  time.Duration
-	open   func(c *watched) (gone func()) // records the open socket; may be nil
+	// changed gives a channel that closes when still may have changed.
+	changed func() <-chan struct{}
+	open    func(c *watched) (gone func()) // records the open socket; may be nil
 }
 
 func (w hijackWatch) Hijack() (net.Conn, *bufio.ReadWriter, error) {
@@ -155,7 +160,7 @@ func (w hijackWatch) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if w.open != nil {
 		wc.gone = w.open(wc)
 	}
-	go keepChecking(wc.closed, w.every, w.still, func() { _ = wc.Close() })
+	go keepChecking(wc.closed, w.every, w.changed, w.still, func() { _ = wc.Close() })
 	return wc, brw, nil
 }
 

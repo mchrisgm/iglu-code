@@ -22,6 +22,8 @@ type Service struct {
 	pool    *store.DB
 	queries *store.Queries
 
+	loading sync.Mutex // a Load that began earlier must not end later
+
 	mu     sync.RWMutex
 	values map[string]json.RawMessage // stored values that passed validation
 	seeds  map[string]json.RawMessage // what the environment names as first-start values
@@ -38,6 +40,8 @@ func New(pool *pgxpool.Pool) *Service {
 // the registry, is logged and skipped, so the built-in default applies and a
 // bad row never stops the server.
 func (s *Service) Load(ctx context.Context) error {
+	s.loading.Lock()
+	defer s.loading.Unlock()
 	rows, err := s.queries.ListSettings(ctx)
 	if err != nil {
 		return fmt.Errorf("settings: load: %w", err)

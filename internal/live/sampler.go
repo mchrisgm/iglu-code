@@ -52,7 +52,9 @@ type Sources struct {
 	Feed func(ctx context.Context, reach Reach, after int64) ([]Event, int64, error)
 	// Detail reads an igloo's attachments and sites with this hour's counts.
 	Detail func(ctx context.Context, igloo pgtype.UUID, since time.Time) (Detail, error)
-	Now    func() time.Time
+	// Relay carries samples between servers; nil for a server that is alone.
+	Relay *Relay
+	Now   func() time.Time
 }
 
 // Reach is whose igloos a console may see: everyone, or the people in some
@@ -97,6 +99,9 @@ type Sampler struct {
 	// failed is why the last sample failed, at failedAt; nil after a good one.
 	failed   error
 	failedAt time.Time
+	// relayed is the sample that Relay had last, and relayedAt when it was read.
+	relayed   int64
+	relayedAt time.Time
 }
 
 // stale is how old the last sample may be for the next to carry on from it.
@@ -291,6 +296,9 @@ func appendLast[T any](values []T, v T) []T {
 func (s *Sampler) Fresh(ctx context.Context) (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.src.Relay != nil && !s.src.Relay.Leads() {
+		return s.fromLeader(ctx)
+	}
 	if !s.snapshot.SampledAt.IsZero() && s.src.Now().Sub(s.snapshot.SampledAt) < Every {
 		return s.snapshot, nil
 	}

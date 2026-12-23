@@ -89,7 +89,7 @@ func (s *Server) auditLiveOpen(ctx context.Context, session identity.Session, re
 func (s *Server) liveConsole(ctx context.Context, session identity.Session, send func(context.Context, string, any) error) live.Console {
 	fresh := s.liveSession(ctx, &session)
 	return live.Console{
-		Sampler: s.live, Send: send, Done: s.liveDone, Every: s.liveEvery, Recheck: s.liveRecheck,
+		Sampler: s.live, Send: send, Done: s.liveDone, Every: s.liveEvery, Recheck: s.liveRecheck, Changed: s.accessChanged,
 		Activity: s.activityOf(session.UserID),
 		Reach: func(ctx context.Context) (live.Reach, error) {
 			if err := fresh(ctx); err != nil {
@@ -112,7 +112,7 @@ func (s *Server) liveConsole(ctx context.Context, session identity.Session, send
 func (s *Server) ownConsole(ctx context.Context, session identity.Session, send func(context.Context, string, any) error) live.Console {
 	fresh := s.liveSession(ctx, &session)
 	return live.Console{
-		Sampler: s.live, Send: send, Done: s.liveDone, Every: s.liveEvery, Recheck: s.liveRecheck, Topics: live.OwnerTopics,
+		Sampler: s.live, Send: send, Done: s.liveDone, Every: s.liveEvery, Recheck: s.liveRecheck, Changed: s.accessChanged, Topics: live.OwnerTopics,
 		Activity: s.activityOf(session.UserID),
 		Reach: func(ctx context.Context) (live.Reach, error) {
 			if err := fresh(ctx); err != nil {

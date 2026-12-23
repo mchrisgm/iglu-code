@@ -60,7 +60,7 @@ type Detail struct {
 const logSize = 200
 
 // accessLogs keep each site's last requests in memory.
-// shortcut: per Iglu instance and lost on restart; the counts in site_viewers and site_request_hours are durable.
+// shortcut: lost on restart, and while several servers run (Service.Everywhere) a busy edge pushes a site's requests out sooner; the counts in site_viewers and site_request_hours are durable.
 type accessLogs struct {
 	mu    sync.Mutex
 	sites map[pgtype.UUID][]Request
@@ -117,7 +117,10 @@ func (s *Service) Detail(ctx context.Context, site Site) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
-	d := Detail{Viewers: viewers, Requests: s.logs.tail(site.ID)}
+	d := Detail{Viewers: viewers}
+	if d.Requests, err = s.Tail(ctx, site.ID, logSize); err != nil {
+		return Detail{}, err
+	}
 	for h := now.Add(-23 * time.Hour); !h.After(now); h = h.Add(time.Hour) {
 		hour := Hour{Hour: h}
 		for _, r := range rows {
@@ -193,9 +196,14 @@ func diff(before, after []byte) (added, changed, removed int) {
 	return added, changed, len(old)
 }
 
-// Tail is a site's last n requests this instance saw, newest first, for the
+// Tail is a site's last n requests, newest first, for its owner's page and the
 // live console drawer (spec §19.5).
-func (s *Service) Tail(site pgtype.UUID, n int) []Request {
+func (s *Service) Tail(ctx context.Context, site pgtype.UUID, n int) ([]Request, error) {
+	if s.Everywhere != nil {
+		if t, many, err := s.Everywhere(ctx, site, n); many || err != nil {
+			return t, err
+		}
+	}
 	t := s.logs.tail(site)
-	return t[:min(n, len(t))]
+	return t[:min(n, len(t))], nil
 }

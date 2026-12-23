@@ -240,6 +240,10 @@ type Config struct {
 	// Environment says which bootstrap values the server was started with
 	// (see Environment). Their values never reach this package.
 	Environment map[string]bool
+	// AccessChanged gives a channel that closes when somebody may have lost
+	// access, so open live consoles are checked at once; nil leaves it to
+	// their check every minute.
+	AccessChanged func() <-chan struct{}
 	// StepUpWindow returns the identity.step_up_window setting: how long
 	// after a sign-in an admin may still change things (spec §4). Nil means
 	// 10 minutes.
@@ -362,6 +366,7 @@ type Server struct {
 	liveDone       <-chan struct{}
 	liveEvery      time.Duration // zero is live.DeltaEvery; tests shorten it
 	liveRecheck    time.Duration // zero is a minute; tests shorten it
+	accessChanged  func() <-chan struct{}
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
@@ -468,6 +473,7 @@ func New(cfg Config) *Server {
 		liveSeats:      live.Seats{Open: metrics.LiveConsoles},
 		ownSeats:       live.Seats{Total: live.MaxOwnTotal},
 		liveDone:       cfg.Done,
+		accessChanged:  cfg.AccessChanged,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,

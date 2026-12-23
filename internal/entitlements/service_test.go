@@ -222,7 +222,11 @@ func TestForIsCachedUntilARelatedChange(t *testing.T) {
 func TestCatalogueAndGrantChangesAreAnnounced(t *testing.T) {
 	s, pool := newService(t)
 	changed := make(chan struct{}, 100)
-	s.Changed = func() { changed <- struct{}{} }
+	s.Changed = func(what string) {
+		if what != "" { // it says so once it listens
+			changed <- struct{}{}
+		}
+	}
 	go s.Run(t.Context())
 	eventually(t, "listening", s.cache.listening)
 	exec(t, pool, `INSERT INTO egress_sets (id, name, domains, review_due_at) VALUES ('news', 'News', '{example.com}', now())`)

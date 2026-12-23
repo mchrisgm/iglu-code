@@ -117,7 +117,10 @@ type fakeLeader struct {
 	term    context.Context
 	end     context.CancelFunc
 	changed chan struct{}
+	woken   chan string
 }
+
+func (f *fakeLeader) Wake(_ context.Context, name string) { f.woken <- name }
 
 func (f *fakeLeader) Term() (context.Context, <-chan struct{}) {
 	f.mu.Lock()
@@ -176,6 +179,36 @@ func TestWorkOnTheLeaderFollowsTheLead(t *testing.T) {
 		leader.lead(ctx, false)
 		<-ended
 		state("standby")
+	}
+	cancel()
+	<-done
+}
+
+// A change made on a server that stands by wakes the work where it is done.
+func TestAWakeReachesTheServerThatLeads(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	leader := &fakeLeader{changed: make(chan struct{}), woken: make(chan string, 1)}
+	m := New()
+	m.Leader = leader
+	ran, wake, done := make(chan struct{}, 10), make(chan struct{}, 1), make(chan struct{})
+	go func() {
+		defer close(done)
+		m.OnLeader(ctx, "drain", time.Hour, wake, func(context.Context) error { ran <- struct{}{}; return nil })
+	}()
+	wake <- struct{}{}
+	if name := <-leader.woken; name != "drain" {
+		t.Errorf("the leader was asked to run %q", name)
+	}
+	if len(ran) != 0 {
+		t.Error("the work was done on the server that stands by")
+	}
+	leader.lead(ctx, true)
+	<-ran           // at once
+	m.Wake("drain") // as another server's wake arrives here
+	select {
+	case <-ran:
+	case <-time.After(5 * time.Second):
+		t.Error("another server's wake did not run the pass")
 	}
 	cancel()
 	<-done
