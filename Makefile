@@ -118,6 +118,7 @@ test-web: build clients-deps ## Vitest, Playwright against the built server in m
 	npm --prefix web test
 	npm --prefix web run e2e
 	npm --prefix $(VSCODE_IGLU) test
+	node --test deploy/template/collab/*.test.mjs
 	python3 -m unittest discover -s $(JUPYTERLAB_IGLU)/tests
 	python3 -m unittest discover -s clients/iglu_data/tests
 	@# shortcut: CI has no R, so the RStudio addin's checks run only where Rscript is installed; add R to CI with the template build.
