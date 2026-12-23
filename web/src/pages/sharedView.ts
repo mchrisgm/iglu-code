@@ -22,7 +22,7 @@ const badges = {
 export const stateBadge = (v: SharedView) => badges[v.state]
 
 /** What the visitor may do, in a badge. */
-export const looksInWords = (v: SharedView) => (v.kind === 'share' ? 'Read only' : `Support access: ${v.level === 'workspace' ? 'workspace' : 'files'}`)
+export const looksInWords = (v: SharedView) => (v.kind !== 'support' ? 'Read only' : `Support access: ${v.level === 'workspace' ? 'workspace' : 'files'}`)
 
 /** The folders to open so that a file shows in the tree. */
 export const openFolders = (path: string) => {
