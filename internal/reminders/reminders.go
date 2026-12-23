@@ -137,7 +137,7 @@ func (r *Reminders) escalated(ctx context.Context, now time.Time) error {
 		}
 		to := slices.DeleteFunc(slices.Clone(deciders), func(id string) bool { return id == q.UserID.String() })
 		errs = append(errs, r.once(ctx, "access_request:"+q.ID.String()+"/escalated", to, notify.Notice{
-			Kind: notify.AccessRequestPending, Link: "/requests",
+			Kind: notify.AccessRequestPending, Link: "/requests", Asks: "access_request",
 			Title: q.UserName + "’s request is waiting for helpdesk",
 			Body:  fmt.Sprintf("%s, for %d days. Their group owners have not decided it in two business days.", accessrequests.Summary(q.Field, q.Value), q.Days),
 		}))

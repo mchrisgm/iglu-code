@@ -950,7 +950,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	tickets := ticketing.New(pool, cfg.baseURL, ticketTools)
 	tickets.Secrets = keptSecrets(vault)
 	tickets.Audit = auditLog
-	go monitor.OnLeader(ctx, "ticketing", ticketing.PassEvery, nil, tickets.Pass)
+	notices.InTicket = tickets.Decides
 	controls := ops.New(pool)
 	controls.ServerID = server.ID
 	controls.Audit, controls.Notices, controls.Settings = auditLog, notices, config
@@ -1659,6 +1659,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// Who directory sync put on both sides of a barrier, and what one cuts off
 	// that was shared before (spec §5.9).
 	go monitor.OnLeader(ctx, "barrier-report", 15*time.Minute, nil, app.ReportBarriers)
+	tickets.Decide = app.DecideByTicket
+	go monitor.OnLeader(ctx, "ticketing", ticketing.PassEvery, nil, tickets.Pass)
 	server.Report = func() servers.Report {
 		return servers.Report{Workers: monitor.List(), Sessions: browserSessions(workspaces.OpenSessions()), OpenData: openData(), Denied: egressDenied()}
 	}

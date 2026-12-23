@@ -25,7 +25,10 @@ type Service struct {
 	BaseURL string
 	// Audit records what happens to tickets.
 	Audit *audit.Log
-	Now   func() time.Time
+	// Decide applies a ticket's decision to its request. A Problem is a
+	// decision Iglu does not take, "decided" one that came too late.
+	Decide func(ctx context.Context, d Decision) error
+	Now    func() time.Time
 
 	mu      sync.Mutex
 	bearers map[string]bearer // by connection and version

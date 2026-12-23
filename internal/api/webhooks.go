@@ -65,15 +65,20 @@ func (s *Server) webhookBody(ctx context.Context, provider string, body io.Reade
 	return raw, nil, nil
 }
 
+// signedWith says whether signature is "sha256=" and the HMAC of raw.
+func signedWith(secret, signature string, raw []byte) bool {
+	sum, ok := strings.CutPrefix(signature, "sha256=")
+	got, err := hex.DecodeString(sum)
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(raw)
+	return ok && err == nil && hmac.Equal(got, mac.Sum(nil))
+}
+
 // GitHubWebhook takes a GitHub webhook's events.
 // https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries
 func (s *Server) GitHubWebhook(ctx context.Context, request GitHubWebhookRequestObject) (GitHubWebhookResponseObject, error) {
 	raw, no, err := s.webhookBody(ctx, source.GitHub, request.Body, func(secret string, raw []byte) bool {
-		sum, ok := strings.CutPrefix(deref(request.Params.XHubSignature256), "sha256=")
-		got, err := hex.DecodeString(sum)
-		mac := hmac.New(sha256.New, []byte(secret))
-		mac.Write(raw)
-		return ok && err == nil && hmac.Equal(got, mac.Sum(nil))
+		return signedWith(secret, deref(request.Params.XHubSignature256), raw)
 	})
 	if err != nil {
 		return nil, err

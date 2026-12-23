@@ -2593,6 +2593,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/jira": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Jira says that an issue changed.
+         * @description Optional (spec §13.5): without it Iglu reads a ticket that decides
+         *     every 2 minutes. Needs a Jira connection with a webhook secret; 404
+         *     without one. The body is checked against `X-Hub-Signature`
+         *     (HMAC-SHA256 with that secret). Iglu then reads the ticket at once;
+         *     nothing the event says of it is believed.
+         */
+        post: operations["jiraWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/servicenow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * ServiceNow says that a record changed.
+         * @description As `/webhooks/jira`, for an outbound REST message of ServiceNow, which
+         *     signs nothing: it sends the connection's webhook secret in
+         *     `X-Iglu-Webhook-Secret`, from one of the addresses the connection
+         *     lists. The body is JSON with the record's `sys_id` or `number`.
+         */
+        post: operations["serviceNowWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/validate-settings": {
         parameters: {
             query?: never;
@@ -23171,6 +23218,64 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Taken. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    jiraWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Hub-Signature"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Taken. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    serviceNowWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Iglu-Webhook-Secret"?: string;
+            };
             path?: never;
             cookie?: never;
         };

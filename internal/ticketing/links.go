@@ -53,6 +53,23 @@ func (s *Service) Of(ctx context.Context, kind string, ids ...string) (map[strin
 	return out, nil
 }
 
+// Decides says whether requests of a kind are decided in their tickets only.
+func (s *Service) Decides(ctx context.Context, kind string) (bool, error) {
+	m, err := s.Mapping(ctx, kind)
+	if err != nil || !m.CreateTicket || m.ApprovalSource != InTicket {
+		return false, err
+	}
+	c, err := s.Connection(ctx, m.Connection)
+	return c.Enabled, err
+}
+
+// Exempt says whether changes of a kind get no ticket and are decided in Iglu
+// alone: those to ticketing itself, so that a broken tool cannot keep Iglu from
+// being set right (D-715). The view ticket_requests leaves the same ones out.
+func Exempt(changeKind string) bool {
+	return changeKind == "ticket_integration" || changeKind == "ticket_mapping"
+}
+
 // Waiting is a ticket in the retry queue: one still to be made, or one whose
 // last step failed.
 type Waiting struct {

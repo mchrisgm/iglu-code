@@ -22,7 +22,6 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
-	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -45,7 +44,7 @@ func downloadIgloo(t *testing.T, s *Server, pool *pgxpool.Pool, level, rules str
 	staging = t.TempDir()
 	s.downloads = downloads.New(pool, staging, func() time.Duration { return 72 * time.Hour })
 	s.downloads.Holders, s.downloads.Audit = s.roles.HoldersOver, s.audit
-	s.downloads.Notify = notify.New(pool)
+	s.downloads.Notify = s.notify
 	var r downloads.Rules
 	if err := json.Unmarshal([]byte(rules), &r); err != nil {
 		t.Fatal(err)

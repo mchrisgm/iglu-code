@@ -355,6 +355,9 @@ func (s *Server) DecideTemplatePublish(ctx context.Context, request DecideTempla
 	} else if no != nil {
 		return *no, nil
 	}
+	if no, err = s.inTicket(ctx, ticketing.TeamTemplate, x.ID.String()); no != nil || err != nil {
+		return no, err
+	}
 	x, err = s.igloos.DecidePublishing(ctx, x.ID.String(), request.Body.Approve, deref(request.Body.Reason), manager, s.adminEvent(ctx))
 	if r, ok := teamTemplateRefusal(err); ok {
 		return r, nil

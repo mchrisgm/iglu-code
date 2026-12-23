@@ -56,6 +56,9 @@ func (s *Server) quarantinedNow(ctx context.Context, id pgtype.UUID) (Quarantine
 
 func (s *Server) adminEvent(ctx context.Context) audit.Event {
 	session, _ := currentSession(ctx)
+	if session.UserID == "" { // someone in a ticketing tool whom Iglu does not know (§13.5)
+		return audit.Event{RequestID: RequestID(ctx)}
+	}
 	return audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}
 }
 

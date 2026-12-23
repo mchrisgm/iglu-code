@@ -149,7 +149,7 @@ var mergedColumns = map[string]string{
 	"template_publishes.requested_by":    "moved",
 	"template_publish_groups.decided_by": "kept",
 	"download_approvers.user_id":         "moved; dropped where the user kept already approves, or asked",
-	"ticket_links.decider_id":           "moved",
+	"ticket_links.decider_id":            "moved",
 	"download_decisions.approver_id":     "moved; dropped where the user kept already decided",
 }
 

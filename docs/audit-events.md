@@ -16,6 +16,9 @@ else, and a renamed action keeps its old name working in filters.
   the event is lost ([#113](https://github.com/mchrisgm/iglu-code/issues/113)).
 - An action taken from a page an editor's deep link opened (spec §12.20) carries
   `source: editor` in its details, unless the event names a `source` of its own.
+- A decision taken from a ServiceNow or Jira ticket (spec §13.5) carries `source: ticket`
+  and the ticket's number as `client`. The actor is who decided there, when they have an
+  Iglu account; without one, only the request itself names them.
 
 ## Actions
 
@@ -341,6 +344,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `ticket.sync` | ticket | The ticket's state there changed. | as above, `from`, `to` |
 | `ticket.close` | ticket | The request is over, and Iglu closed the ticket. | as above, `outcome` |
 | `ticket.fail` | ticket | A step with the ticketing tool failed, the first time in a row; Iglu goes on trying. Outcome `failure`. | as above, `status` (what the tool answered, 0 for none), or `error` `gone` when it no longer has the ticket |
+| `ticket.decide` | ticket | A request was decided in its ticket and Iglu took the decision, or did not (outcome `denied`). The actor is who decided there, when they have an Iglu account; the request's own event follows with `source: ticket`. | as above, `decision`, and `error` when it was not taken: `own_request`, `unknown_decider`, `suspended`, `barrier`, `own_change` or what the request's page would answer |
 | `ticket.retry` | ticket | Someone with `integrations.manage` had a waiting ticket tried at once. | |
 | `ticket_mapping.change` | ticket_mapping | Someone with `integrations.manage` says what a kind of request becomes in a ticketing tool, after change approval. | `create_ticket`, `connection`, `target`, `approval_source`, `version` |
 | `ai_policy.acknowledge` | ai_provider | Someone ticks the firm's AI usage policy for a provider in the new-igloo dialog, the first time only. | `text` (the wording they ticked) |

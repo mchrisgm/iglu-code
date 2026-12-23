@@ -3968,6 +3968,73 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /webhooks/jira:
+    post:
+      operationId: jiraWebhook
+      summary: Jira says that an issue changed.
+      description: |
+        Optional (spec §13.5): without it Iglu reads a ticket that decides
+        every 2 minutes. Needs a Jira connection with a webhook secret; 404
+        without one. The body is checked against `X-Hub-Signature`
+        (HMAC-SHA256 with that secret). Iglu then reads the ticket at once;
+        nothing the event says of it is believed.
+      tags: [webhooks]
+      security: []
+      parameters:
+        - name: X-Hub-Signature
+          in: header
+          schema: {type: string, maxLength: 100}
+      requestBody:
+        required: true
+        content:
+          "*/*":
+            schema: {type: string, format: binary}
+      responses:
+        "202":
+          description: Taken.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /webhooks/servicenow:
+    post:
+      operationId: serviceNowWebhook
+      summary: ServiceNow says that a record changed.
+      description: |
+        As `/webhooks/jira`, for an outbound REST message of ServiceNow, which
+        signs nothing: it sends the connection's webhook secret in
+        `X-Iglu-Webhook-Secret`, from one of the addresses the connection
+        lists. The body is JSON with the record's `sys_id` or `number`.
+      tags: [webhooks]
+      security: []
+      parameters:
+        - name: X-Iglu-Webhook-Secret
+          in: header
+          schema: {type: string, maxLength: 1000}
+      requestBody:
+        required: true
+        content:
+          "*/*":
+            schema: {type: string, format: binary}
+      responses:
+        "202":
+          description: Taken.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /api/igloos/validate-settings:
     post:
       operationId: validateSettings

@@ -139,7 +139,7 @@ func (s *Server) requestCrossing(ctx context.Context, user, other, reason string
 		return BarrierCrossing{}, nil, err
 	}
 	s.record(ctx, crossingEvent("barrier.crossing_request", c))
-	s.tell(ctx, s.holders(ctx, "barriers.cross_approve", c.User), notify.Notice{Kind: notify.CrossingPending, Link: "/admin/barriers",
+	s.tell(ctx, s.holders(ctx, "barriers.cross_approve", c.User), notify.Notice{Kind: notify.CrossingPending, Link: "/admin/barriers", Asks: ticketing.BarrierCrossing,
 		Title: c.UserName + " asks to cross " + c.Barrier, Body: withWhom(c) + " for " + strconv.Itoa(c.Days) + " days: " + c.Reason})
 	return crossingRow(c), nil, nil
 }
@@ -150,6 +150,11 @@ func (s *Server) DecideBarrierCrossing(ctx context.Context, request DecideBarrie
 	note := ""
 	if request.Body != nil {
 		note = deref(request.Body.Note)
+	}
+	if request.Decision != DecideBarrierCrossingParamsDecisionRevoke {
+		if no, err := s.inTicket(ctx, ticketing.BarrierCrossing, request.Id.String()); no != nil || err != nil {
+			return no, err
+		}
 	}
 	var c barriers.Crossing
 	var err error
@@ -165,17 +170,22 @@ func (s *Server) DecideBarrierCrossing(ctx context.Context, request DecideBarrie
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, crossingEvent("barrier.crossing_"+string(request.Decision), c))
-	n := notify.Notice{Kind: notify.CrossingDecided, Link: "/profile", Title: "Your crossing of " + c.Barrier + " was " + crossingWords[request.Decision],
+	s.crossingDecided(ctx, c, request.Decision, note, session.DisplayName)
+	return DecideBarrierCrossing200JSONResponse(crossingRow(c)), nil
+}
+
+// crossingDecided is what follows a decision by someone.
+func (s *Server) crossingDecided(ctx context.Context, c barriers.Crossing, decision DecideBarrierCrossingParamsDecision, note, by string) {
+	s.record(ctx, crossingEvent("barrier.crossing_"+string(decision), c))
+	n := notify.Notice{Kind: notify.CrossingDecided, Link: "/profile", Title: "Your crossing of " + c.Barrier + " was " + crossingWords[decision],
 		Body: withWhom(c) + "."}
-	if request.Decision != DecideBarrierCrossingParamsDecisionApprove {
+	if decision != DecideBarrierCrossingParamsDecisionApprove {
 		n.Severity = "warning"
 	}
 	if note != "" {
-		n.Body += " " + session.DisplayName + " wrote: " + note
+		n.Body += " " + by + " wrote: " + note
 	}
 	s.tell(ctx, []string{c.User}, n)
-	return DecideBarrierCrossing200JSONResponse(crossingRow(c)), nil
 }
 
 // withWhom says what a crossing opens: "With Pete Park", or "To the site

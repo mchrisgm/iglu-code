@@ -240,6 +240,27 @@ func (q *Queries) SweepTicketLinks(ctx context.Context) error {
 	return err
 }
 
+const ticketChanged = `-- name: TicketChanged :exec
+WITH changed AS (
+    UPDATE ticket_links SET next_at = now()
+    WHERE connection_id = $1 AND done_at IS NULL AND ticket_id <> '' AND tries = 0 AND $2::text IN (ticket_id, number)
+    RETURNING id
+)
+SELECT pg_notify('iglu_changes', 'worker:ticketing') FROM changed
+`
+
+type TicketChangedParams struct {
+	ConnectionID string
+	Ticket       string
+}
+
+// Has the worker read a ticket at once. One that waits for another try, or
+// that is being worked on, is left alone.
+func (q *Queries) TicketChanged(ctx context.Context, arg TicketChangedParams) error {
+	_, err := q.db.Exec(ctx, ticketChanged, arg.ConnectionID, arg.Ticket)
+	return err
+}
+
 const ticketIntegration = `-- name: TicketIntegration :one
 SELECT id, name, provider, base_url, auth, username, cloud_id, secret_ref, webhook_secret_ref, webhook_ips, enabled, version, created_at, updated_at FROM ticket_integrations WHERE id = $1
 `
@@ -337,6 +358,30 @@ func (q *Queries) TicketMappings(ctx context.Context) ([]TicketMapping, error) {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ticketParties = `-- name: TicketParties :many
+SELECT display_name FROM users WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) TicketParties(ctx context.Context, ids []pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, ticketParties, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var display_name string
+		if err := rows.Scan(&display_name); err != nil {
+			return nil, err
+		}
+		items = append(items, display_name)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -497,7 +542,7 @@ const ticketsOf = `-- name: TicketsOf :many
 SELECT i.id::uuid AS object_id, coalesce(l.provider, c.provider, '')::text AS provider, coalesce(l.number, '')::text AS number,
     coalesce(l.url, '')::text AS url, coalesce(l.state, '')::text AS state, l.synced_at, coalesce(l.decision, '')::text AS decision,
     coalesce(u.display_name, l.decided_by, '')::text AS decided_by, coalesce(l.problem, '')::text AS problem,
-    coalesce(m.create_ticket AND c.enabled AND m.approval_source = 'ticket' AND (l.id IS NULL OR l.connection_id = m.integration_id AND l.done_at IS NULL), false)::boolean AS decides
+    coalesce(m.create_ticket AND c.enabled AND m.approval_source = 'ticket' AND (l.id IS NULL OR l.connection_id = m.integration_id AND l.done_at IS NULL AND l.decision = ''), false)::boolean AS decides
 FROM unnest($1::uuid[]) AS i(id)
 LEFT JOIN ticket_links l ON l.object_type = $2 AND l.object_id = i.id
 LEFT JOIN users u ON u.id = l.decider_id
@@ -525,7 +570,8 @@ type TicketsOfRow struct {
 }
 
 // The tickets of these requests of a kind, those still to be noted as well.
-// decides says that only the ticket decides.
+// decides says that only the ticket decides: Iglu does again once it took the
+// ticket's decision, as a transfer can fail after it.
 func (q *Queries) TicketsOf(ctx context.Context, arg TicketsOfParams) ([]TicketsOfRow, error) {
 	rows, err := q.db.Query(ctx, ticketsOf, arg.Ids, arg.Kind)
 	if err != nil {

@@ -732,9 +732,14 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return fail("storing the request", err)
 	}
 	s.record(ctx, changeEvent("change_request.propose", cr))
+	asks := ticketing.ChangeRequest
+	if ticketing.Exempt(cr.Kind) {
+		asks = ""
+	}
 	s.tell(ctx, s.holders(ctx, "changes.approve", session.UserID), notify.Notice{
 		Kind:  notify.ChangeRequestPending,
 		Title: session.DisplayName + " proposed a change",
+		Asks:  asks,
 		Body:  changeSummary(cr) + " " + cr.Reason,
 		Link:  "/admin/changes",
 	})
@@ -978,29 +983,41 @@ func (s *Server) WithdrawChangeRequest(ctx context.Context, request WithdrawChan
 func (s *Server) RejectChangeRequest(ctx context.Context, request RejectChangeRequestRequestObject) (RejectChangeRequestResponseObject, error) {
 	me, _ := currentSession(ctx)
 	id := request.Change.String()
-	comment, err := changes.CheckText("a comment for the author", request.Body.Comment, true)
-	var cr changes.Request
-	if err == nil {
-		err = s.changes.InTx(ctx, func(ctx context.Context) error {
-			open, err := s.changes.Open(ctx, id, me.UserID)
-			if p, ok := errors.AsType[*changes.Problem](err); err != nil && (!ok || p.Code != "stale") {
-				return err // a stale request can still be turned down
-			}
-			return s.changes.Decide(ctx, open, changes.Rejected, me.UserID, comment, "", nil)
-		})
+	if no, err := s.inTicket(ctx, ticketing.ChangeRequest, id); no != nil || err != nil {
+		return no, err
 	}
+	comment, err := changes.CheckText("a comment for the author", request.Body.Comment, true)
 	if r, ok := changeRefusal(err); ok {
 		return r, nil
 	}
-	if err != nil {
-		return nil, err
+	cr, no, err := s.rejectChange(ctx, id, me.UserID, comment)
+	if no != nil || err != nil {
+		return no, err
 	}
-	if cr, err = s.changes.Get(ctx, id); err != nil {
-		return nil, err
+	return RejectChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+}
+
+func (s *Server) rejectChange(ctx context.Context, id, by, comment string) (changes.Request, *refused, error) {
+	err := s.changes.InTx(ctx, func(ctx context.Context) error {
+		open, err := s.changes.Open(ctx, id, by)
+		if p, ok := errors.AsType[*changes.Problem](err); err != nil && (!ok || p.Code != "stale") {
+			return err // a stale request can still be turned down
+		}
+		return s.changes.Decide(ctx, open, changes.Rejected, by, comment, "", nil)
+	})
+	if r, ok := changeRefusal(err); ok {
+		return changes.Request{}, &r, nil
+	}
+	if err != nil {
+		return changes.Request{}, nil, err
+	}
+	cr, err := s.changes.Get(ctx, id)
+	if err != nil {
+		return cr, nil, err
 	}
 	s.record(ctx, changeEvent("change_request.reject", cr))
 	s.tellAuthor(ctx, cr, "Your change was rejected", "warning")
-	return RejectChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+	return cr, nil, nil
 }
 
 // ReviewChangeRequest records a second person's look at a change that
@@ -1042,12 +1059,24 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 	if r, ok := changeRefusal(err); ok {
 		return r, nil
 	}
+	if no, err := s.inTicket(ctx, ticketing.ChangeRequest, id); no != nil || err != nil {
+		return no, err
+	}
+	cr, no, err := s.applyChange(ctx, id, me.UserID, comment)
+	if no != nil || err != nil {
+		return no, err
+	}
+	return ApproveChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+}
+
+// applyChange approves a pending request as by, and applies it.
+func (s *Server) applyChange(ctx context.Context, id, by, comment string) (changes.Request, *refused, error) {
 	// stale is set when the request can no longer apply as written. That is
 	// stored after the transaction is undone, and answered with 409.
 	var stale string
 	var refusal json.RawMessage
-	err = s.changes.InTx(ctx, func(in context.Context) error {
-		cr, err := s.changes.Open(in, id, me.UserID)
+	err := s.changes.InTx(ctx, func(in context.Context) error {
+		cr, err := s.changes.Open(in, id, by)
 		if err != nil {
 			return err
 		}
@@ -1062,7 +1091,7 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 			stale = "This version of Iglu no longer has the operation it runs."
 		}
 		if stale == "" {
-			self, err := s.forSelf(in, cr, me.UserID)
+			self, err := s.forSelf(in, cr, by)
 			if err != nil {
 				return err
 			}
@@ -1097,7 +1126,7 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 			return errStale
 		}
 		after, target := s.afterOf(as, rp, g, path, cr.Body, rec, cr.TargetID)
-		if err := s.changes.Decide(in, cr, changes.Applied, me.UserID, comment, target, after); err != nil {
+		if err := s.changes.Decide(in, cr, changes.Applied, by, comment, target, after); err != nil {
 			return err
 		}
 		cr.TargetID = target
@@ -1109,7 +1138,7 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 	})
 	if errors.Is(err, errStale) {
 		if err := s.changes.MarkStale(ctx, id, stale); err != nil {
-			return nil, err
+			return changes.Request{}, nil, err
 		}
 		r := refused{status: http.StatusConflict, body: Error{Error: "stale", Message: "This change request is stale. " + stale + " Its author has to withdraw it and propose the change again."}}
 		if len(refusal) > 0 {
@@ -1120,24 +1149,24 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 		if cr, err := s.changes.Get(ctx, id); err == nil {
 			s.tellAuthor(ctx, cr, "Your change can no longer be applied", "warning")
 		}
-		return r, nil
+		return changes.Request{}, &r, nil
 	}
 	if r, ok := changeRefusal(err); ok {
-		return r, nil
+		return changes.Request{}, &r, nil
 	}
 	if err != nil {
-		return nil, err
+		return changes.Request{}, nil, err
 	}
 	s.committed(ctx)
 	cr, err := s.changes.Get(ctx, id)
 	if err != nil {
-		return nil, err
+		return cr, nil, err
 	}
 	s.tellAuthor(ctx, cr, "Your change was approved and applied", "")
-	return ApproveChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+	return cr, nil, nil
 }
 
-// errStale leaves ApproveChangeRequest's transaction when the request
+// errStale leaves applyChange's transaction when the request
 // cannot apply as written.
 var errStale = errors.New("api: the change request is stale")
 

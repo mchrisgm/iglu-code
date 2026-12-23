@@ -138,6 +138,10 @@ type Approver struct {
 	// Any says whether they may decide this person's requests whoever the
 	// policy names (downloads.approve_any over them); nil when they may not.
 	Any func(ctx context.Context, requester string) (bool, error)
+	// Ticket says that it was decided in a ticketing tool, which chooses who
+	// may (spec §13.5), and that this is the whole decision. UserID is "" for
+	// someone Iglu does not know.
+	Ticket bool
 }
 
 // may says whether the approver may decide a request of requester's that
@@ -146,6 +150,9 @@ type Approver struct {
 func (s *Service) may(ctx context.Context, by Approver, requester string, named bool) (bool, error) {
 	if requester == by.UserID {
 		return false, nil
+	}
+	if by.Ticket {
+		return true, nil
 	}
 	if !named {
 		if by.Any == nil {

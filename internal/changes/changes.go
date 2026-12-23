@@ -319,9 +319,10 @@ func (s *Service) Open(ctx context.Context, id, deciderID string) (Request, erro
 // same object stale when the change applied.
 func (s *Service) Decide(ctx context.Context, r Request, status, deciderID, comment, targetID string, after json.RawMessage) error {
 	var rid, decider pgtype.UUID
-	if err := errors.Join(rid.Scan(r.ID), decider.Scan(deciderID)); err != nil {
+	if err := rid.Scan(r.ID); err != nil {
 		return fmt.Errorf("changes: decide: %w", err)
 	}
+	_ = decider.Scan(deciderID) // "" is someone in a ticketing tool whom Iglu does not know (§13.5)
 	q := store.New(s.db)
 	n, err := q.DecideChangeRequest(ctx, store.DecideChangeRequestParams{Status: status, DecidedBy: decider, DecisionComment: comment,
 		TargetID: targetID, AfterJson: after, ID: rid})

@@ -128,6 +128,9 @@ func (s *Server) DecideAccessRequest(ctx context.Context, request DecideAccessRe
 	if session.AuthProvider == identity.Microsoft && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		return stepUpRequired, nil
 	}
+	if no, err := s.inTicket(ctx, ticketing.AccessRequest, request.Id.String()); no != nil || err != nil {
+		return no, err
+	}
 	r, err := s.accessRequests.Decide(ctx, request.Id.String(), s.decider(session), request.Body.Approve, deref(request.Body.Note))
 	if refused, ok := accessRefusal(err); ok {
 		return refused, nil
@@ -135,12 +138,17 @@ func (s *Server) DecideAccessRequest(ctx context.Context, request DecideAccessRe
 	if err != nil {
 		return nil, err
 	}
-	// Storing the grant wakes the reconcile loop, through the triggers on overrides (migration 00019).
+	s.accessDecided(ctx, r)
+	out, err := accessRequest(r)
+	return DecideAccessRequest200JSONResponse(out), err
+}
+
+// accessDecided is what follows a decision. Storing the grant wakes the
+// reconcile loop, through the triggers on overrides (migration 00019).
+func (s *Server) accessDecided(ctx context.Context, r accessrequests.Request) {
 	s.tellRequester(ctx, r)
 	s.record(ctx, audit.Event{Action: "access_request.decide", TargetType: "access_request", TargetID: r.ID, Outcome: audit.Success,
 		Details: map[string]any{"status": r.Status, "field": r.Field, "value": r.Value, "days": r.Days, "note": r.Note, "grant_expires_at": r.GrantExpiresAt}})
-	out, err := accessRequest(r)
-	return DecideAccessRequest200JSONResponse(out), err
 }
 
 // decider is the session as someone deciding access requests: owning groups
@@ -222,6 +230,7 @@ func (s *Server) tellDeciders(ctx context.Context, session identity.Session, r a
 	}
 	s.tell(ctx, deciders, notify.Notice{
 		Kind:  notify.AccessRequestPending,
+		Asks:  ticketing.AccessRequest,
 		Title: session.DisplayName + " asked for access",
 		Body:  requestSummary(r) + " " + r.Justification,
 		Link:  "/requests",

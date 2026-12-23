@@ -21398,6 +21398,16 @@ type GitHubWebhookParams struct {
 	XGitHubEvent     *string `json:"X-GitHub-Event,omitempty"`
 }
 
+// JiraWebhookParams defines parameters for JiraWebhook.
+type JiraWebhookParams struct {
+	XHubSignature *string `json:"X-Hub-Signature,omitempty"`
+}
+
+// ServiceNowWebhookParams defines parameters for ServiceNowWebhook.
+type ServiceNowWebhookParams struct {
+	XIgluWebhookSecret *string `json:"X-Iglu-Webhook-Secret,omitempty"`
+}
+
 // DecideAccessRequestJSONRequestBody defines body for DecideAccessRequest for application/json ContentType.
 type DecideAccessRequestJSONRequestBody DecideAccessRequestJSONBody
 
@@ -23761,6 +23771,12 @@ type ServerInterface interface {
 	// GitHubWebhook GitHub says that a pull request changed.
 	// (POST /webhooks/github)
 	GitHubWebhook(w http.ResponseWriter, r *http.Request, params GitHubWebhookParams)
+	// JiraWebhook Jira says that an issue changed.
+	// (POST /webhooks/jira)
+	JiraWebhook(w http.ResponseWriter, r *http.Request, params JiraWebhookParams)
+	// ServiceNowWebhook ServiceNow says that a record changed.
+	// (POST /webhooks/servicenow)
+	ServiceNowWebhook(w http.ResponseWriter, r *http.Request, params ServiceNowWebhookParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -44050,6 +44066,88 @@ func (siw *ServerInterfaceWrapper) GitHubWebhook(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// JiraWebhook operation middleware
+func (siw *ServerInterfaceWrapper) JiraWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params JiraWebhookParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-Hub-Signature" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Hub-Signature")]; found {
+		var XHubSignature string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Hub-Signature", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Hub-Signature", valueList[0], &XHubSignature, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Hub-Signature", Err: err})
+			return
+		}
+
+		params.XHubSignature = &XHubSignature
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JiraWebhook(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ServiceNowWebhook operation middleware
+func (siw *ServerInterfaceWrapper) ServiceNowWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ServiceNowWebhookParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-Iglu-Webhook-Secret" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Iglu-Webhook-Secret")]; found {
+		var XIgluWebhookSecret string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Iglu-Webhook-Secret", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Iglu-Webhook-Secret", valueList[0], &XIgluWebhookSecret, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Iglu-Webhook-Secret", Err: err})
+			return
+		}
+
+		params.XIgluWebhookSecret = &XIgluWebhookSecret
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ServiceNowWebhook(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -44285,6 +44383,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/pr/keep", wrapper.KeepIglooPr)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/webhooks/github", wrapper.GitHubWebhook)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/webhooks/ado", wrapper.AzureDevOpsWebhook)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/webhooks/jira", wrapper.JiraWebhook)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/webhooks/servicenow", wrapper.ServiceNowWebhook)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/usage", wrapper.GetUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/usage/export", wrapper.ExportUsage)
@@ -88767,6 +88867,182 @@ func (response GitHubWebhook503JSONResponse) VisitGitHubWebhookResponse(w http.R
 	return err
 }
 
+type JiraWebhookRequestObject struct {
+	Params      JiraWebhookParams
+	ContentType string
+	Body        io.Reader
+}
+
+type JiraWebhookResponseObject interface {
+	VisitJiraWebhookResponse(w http.ResponseWriter) error
+}
+
+type JiraWebhook202Response struct {
+}
+
+func (response JiraWebhook202Response) VisitJiraWebhookResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type JiraWebhook400JSONResponse struct{ ErrorJSONResponse }
+
+func (response JiraWebhook400JSONResponse) VisitJiraWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JiraWebhook401JSONResponse Error
+
+func (response JiraWebhook401JSONResponse) VisitJiraWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JiraWebhook404JSONResponse Error
+
+func (response JiraWebhook404JSONResponse) VisitJiraWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JiraWebhook413JSONResponse Error
+
+func (response JiraWebhook413JSONResponse) VisitJiraWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JiraWebhook503JSONResponse Error
+
+func (response JiraWebhook503JSONResponse) VisitJiraWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ServiceNowWebhookRequestObject struct {
+	Params      ServiceNowWebhookParams
+	ContentType string
+	Body        io.Reader
+}
+
+type ServiceNowWebhookResponseObject interface {
+	VisitServiceNowWebhookResponse(w http.ResponseWriter) error
+}
+
+type ServiceNowWebhook202Response struct {
+}
+
+func (response ServiceNowWebhook202Response) VisitServiceNowWebhookResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type ServiceNowWebhook400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ServiceNowWebhook400JSONResponse) VisitServiceNowWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ServiceNowWebhook401JSONResponse Error
+
+func (response ServiceNowWebhook401JSONResponse) VisitServiceNowWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ServiceNowWebhook404JSONResponse Error
+
+func (response ServiceNowWebhook404JSONResponse) VisitServiceNowWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ServiceNowWebhook413JSONResponse Error
+
+func (response ServiceNowWebhook413JSONResponse) VisitServiceNowWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ServiceNowWebhook503JSONResponse Error
+
+func (response ServiceNowWebhook503JSONResponse) VisitServiceNowWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListAccessRequestsToDecide The open requests the signed-in person may decide now.
@@ -90566,6 +90842,12 @@ type StrictServerInterface interface {
 	// GitHubWebhook GitHub says that a pull request changed.
 	// (POST /webhooks/github)
 	GitHubWebhook(ctx context.Context, request GitHubWebhookRequestObject) (GitHubWebhookResponseObject, error)
+	// JiraWebhook Jira says that an issue changed.
+	// (POST /webhooks/jira)
+	JiraWebhook(ctx context.Context, request JiraWebhookRequestObject) (JiraWebhookResponseObject, error)
+	// ServiceNowWebhook ServiceNow says that a record changed.
+	// (POST /webhooks/servicenow)
+	ServiceNowWebhook(ctx context.Context, request ServiceNowWebhookRequestObject) (ServiceNowWebhookResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -107356,6 +107638,64 @@ func (sh *strictHandler) GitHubWebhook(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GitHubWebhookResponseObject); ok {
 		if err := validResponse.VisitGitHubWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// JiraWebhook operation middleware
+func (sh *strictHandler) JiraWebhook(w http.ResponseWriter, r *http.Request, params JiraWebhookParams) {
+	var request JiraWebhookRequestObject
+
+	request.Params = params
+	request.ContentType = r.Header.Get("Content-Type")
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.JiraWebhook(ctx, request.(JiraWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "JiraWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(JiraWebhookResponseObject); ok {
+		if err := validResponse.VisitJiraWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ServiceNowWebhook operation middleware
+func (sh *strictHandler) ServiceNowWebhook(w http.ResponseWriter, r *http.Request, params ServiceNowWebhookParams) {
+	var request ServiceNowWebhookRequestObject
+
+	request.Params = params
+	request.ContentType = r.Header.Get("Content-Type")
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ServiceNowWebhook(ctx, request.(ServiceNowWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ServiceNowWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ServiceNowWebhookResponseObject); ok {
+		if err := validResponse.VisitServiceNowWebhookResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

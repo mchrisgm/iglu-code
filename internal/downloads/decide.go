@@ -86,19 +86,21 @@ func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bo
 		case row.Status != "pending":
 			return &Problem{Code: "decided", Message: "This request is already " + row.Status + "."}
 		}
-		n, err := q.InsertDownloadDecision(ctx, store.InsertDownloadDecisionParams{RequestID: row.ID, ApproverID: pgUUID(approver), Approve: approve, Comment: comment})
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return &Problem{Code: "decided", Message: "You have already decided this request. A second approval must come from someone else."}
+		if approver != "" { // the request's ticket names someone Iglu does not know
+			n, err := q.InsertDownloadDecision(ctx, store.InsertDownloadDecisionParams{RequestID: row.ID, ApproverID: pgUUID(approver), Approve: approve, Comment: comment})
+			if err != nil {
+				return err
+			}
+			if n == 0 && !by.Ticket {
+				return &Problem{Code: "decided", Message: "You have already decided this request. A second approval must come from someone else."}
+			}
 		}
 		if !approve {
 			settled = "rejected"
 			return q.DecideDownload(ctx, store.DecideDownloadParams{ID: row.ID, Status: "rejected"})
 		}
 		count, err := q.CountDownloadApprovals(ctx, row.ID)
-		if err != nil || count < int64(row.ApprovalsNeeded) {
+		if err != nil || count < int64(row.ApprovalsNeeded) && !by.Ticket {
 			return err
 		}
 		var rules Rules

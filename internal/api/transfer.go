@@ -593,11 +593,23 @@ func (s *Server) AcceptTransfer(ctx context.Context, request AcceptTransferReque
 	} else if no != nil {
 		return *no, nil
 	}
-	r, c, err := s.checkTransfer(ctx, session, ig, session.UserID)
+	if no, err := s.inTicket(ctx, ticketing.Transfer, request.Id.String()); no != nil || err != nil {
+		return no, err
+	}
+	if no, err := s.handOver(ctx, session, o, ig); no != nil || err != nil {
+		return no, err
+	}
+	o, err = s.igloos.Offer(ctx, request.Id.String())
+	return AcceptTransfer202JSONResponse(transferOffer(o, session, false)), err
+}
+
+// handOver gives an offered igloo to whom it is offered.
+func (s *Server) handOver(ctx context.Context, session identity.Session, o igloos.Offer, ig igloos.Igloo) (*refused, error) {
+	r, c, err := s.checkTransfer(ctx, session, ig, o.TransferOffer.ToUserID.String())
 	if err != nil {
 		return nil, err
 	} else if !c.Ok {
-		return *notTaken(c), nil
+		return notTaken(c), nil
 	}
 	by := s.adminEvent(ctx)
 	_, err = s.igloos.AcceptOffer(ctx, o, r, func(ctx context.Context) error {
@@ -607,12 +619,9 @@ func (s *Server) AcceptTransfer(ctx context.Context, request AcceptTransferReque
 		return s.jobs.CancelAll(ctx, by.Actor, ig.ID, "Cancelled because the igloo goes to someone else.")
 	}, by)
 	if no, ok := transferRefusal(err); ok {
-		return no, nil
+		return &no, nil
 	}
-	if err == nil {
-		o, err = s.igloos.Offer(ctx, request.Id.String())
-	}
-	return AcceptTransfer202JSONResponse(transferOffer(o, session, false)), err
+	return nil, err
 }
 
 // DeclineTransfer turns an offer down.

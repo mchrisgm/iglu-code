@@ -130,7 +130,11 @@ func (w *work) advance(ctx context.Context) error {
 		}
 	}
 	if !row.Open && !w.l.Closing {
-		w.l.Closing, w.l.Comment = true, joined(w.l.Comment, outcome(r))
+		words := outcome(r)
+		if w.l.Decision != "" {
+			words = "Iglu took this decision: " + w.l.Decision + "."
+		}
+		w.l.Closing, w.l.Comment = true, joined(w.l.Comment, words)
 	}
 	if w.l.Comment != "" {
 		if err := w.tool.comment(ctx, w.c, w.ticket(), w.l.Comment); err != nil {
@@ -144,7 +148,7 @@ func (w *work) advance(ctx context.Context) error {
 	if w.l.Closing {
 		return w.finish(ctx, r)
 	}
-	return w.look(ctx)
+	return w.look(ctx, row)
 }
 
 func joined(a, b string) string {
@@ -186,8 +190,9 @@ func (w *work) create(ctx context.Context, r Request) error {
 	return w.keep(ctx, w.event("ticket.create", audit.Success, nil))
 }
 
-// look reads the ticket's state.
-func (w *work) look(ctx context.Context) error {
+// look reads the ticket's state, and takes its decision where the ticket may
+// decide.
+func (w *work) look(ctx context.Context, row store.TicketRequestRow) error {
 	seen, err := w.tool.look(ctx, w.c, w.ticket(), w.m)
 	if err != nil {
 		return w.orGone(ctx, err)
@@ -197,11 +202,23 @@ func (w *work) look(ctx context.Context) error {
 		events = append(events, w.event("ticket.sync", audit.Success, map[string]any{"from": was, "to": clip(seen.State, 100)}))
 	}
 	w.l.State, w.l.SyncedAt = clip(seen.State, 100), at(w.Now())
+	mayDecide := cmp.Or(w.m.ApprovalSource, InIglu) != InIglu && w.l.Decision == ""
 	next := lookSeldom
-	if cmp.Or(w.m.ApprovalSource, InIglu) != InIglu || w.l.ObjectType == ProblemReport {
+	if mayDecide || w.l.ObjectType == ProblemReport {
 		next = lookEvery
 	}
 	w.rest(next)
+	switch {
+	case !mayDecide:
+	case seen.Decision == "":
+		w.l.Refused = ""
+	default:
+		more, err := w.decide(ctx, seen, row)
+		if err != nil {
+			return err
+		}
+		events = append(events, more...)
+	}
 	return w.keep(ctx, events...)
 }
 

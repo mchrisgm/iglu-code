@@ -76,11 +76,12 @@ WHERE r.kind = @kind AND r.id = @id;
 
 -- name: TicketsOf :many
 -- The tickets of these requests of a kind, those still to be noted as well.
--- decides says that only the ticket decides.
+-- decides says that only the ticket decides: Iglu does again once it took the
+-- ticket's decision, as a transfer can fail after it.
 SELECT i.id::uuid AS object_id, coalesce(l.provider, c.provider, '')::text AS provider, coalesce(l.number, '')::text AS number,
     coalesce(l.url, '')::text AS url, coalesce(l.state, '')::text AS state, l.synced_at, coalesce(l.decision, '')::text AS decision,
     coalesce(u.display_name, l.decided_by, '')::text AS decided_by, coalesce(l.problem, '')::text AS problem,
-    coalesce(m.create_ticket AND c.enabled AND m.approval_source = 'ticket' AND (l.id IS NULL OR l.connection_id = m.integration_id AND l.done_at IS NULL), false)::boolean AS decides
+    coalesce(m.create_ticket AND c.enabled AND m.approval_source = 'ticket' AND (l.id IS NULL OR l.connection_id = m.integration_id AND l.done_at IS NULL AND l.decision = ''), false)::boolean AS decides
 FROM unnest(@ids::uuid[]) AS i(id)
 LEFT JOIN ticket_links l ON l.object_type = @kind AND l.object_id = i.id
 LEFT JOIN users u ON u.id = l.decider_id
@@ -99,3 +100,16 @@ SELECT count(*) FROM ticket_links WHERE done_at IS NULL AND (ticket_id = '' OR l
 
 -- name: RetryTicketLink :execrows
 UPDATE ticket_links SET next_at = now() WHERE id = @id AND done_at IS NULL;
+
+-- name: TicketParties :many
+SELECT display_name FROM users WHERE id = ANY(@ids::uuid[]);
+
+-- name: TicketChanged :exec
+-- Has the worker read a ticket at once. One that waits for another try, or
+-- that is being worked on, is left alone.
+WITH changed AS (
+    UPDATE ticket_links SET next_at = now()
+    WHERE connection_id = @connection_id AND done_at IS NULL AND ticket_id <> '' AND tries = 0 AND @ticket::text IN (ticket_id, number)
+    RETURNING id
+)
+SELECT pg_notify('iglu_changes', 'worker:ticketing') FROM changed;

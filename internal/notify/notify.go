@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -206,6 +207,10 @@ type Notice struct {
 	Link string
 	// Severity is info or warning; a critical kind is always critical.
 	Severity string
+	// Asks is the kind of request (ticketing.AccessRequest and so on) that the
+	// notice asks its readers to decide, if any. Nobody hears of those that
+	// only their ticket decides (spec §13.5).
+	Asks string
 }
 
 // Notification is a notice as its recipient reads it.
@@ -221,7 +226,12 @@ type Notification struct {
 }
 
 // Service stores and reads notices.
-type Service struct{ pool *store.DB }
+type Service struct {
+	pool *store.DB
+	// InTicket says whether only its ticket decides a kind of request; nil
+	// without ticketing.
+	InTicket func(ctx context.Context, kind string) (bool, error)
+}
 
 // New returns a Service.
 func New(pool *pgxpool.Pool) *Service { return &Service{pool: store.Route(pool)} }
@@ -244,13 +254,31 @@ func uuids(ids []string) ([]pgtype.UUID, error) {
 // Send gives n to each listed person who is active and has not muted its
 // kind, and returns how many got it.
 func (s *Service) Send(ctx context.Context, users []string, n Notice) (int, error) {
+	if s.elsewhere(ctx, n) {
+		return 0, nil
+	}
 	return send(ctx, store.New(s.pool), users, n)
+}
+
+// elsewhere says whether n asks for a decision that is made in a ticket.
+func (s *Service) elsewhere(ctx context.Context, n Notice) bool {
+	if n.Asks == "" || s.InTicket == nil {
+		return false
+	}
+	in, err := s.InTicket(ctx, n.Asks)
+	if err != nil { // better one notice too many
+		slog.WarnContext(ctx, "it is not known where a request is decided", "event", "notify.ticketing_failed", "kind", n.Asks, "error", err.Error())
+	}
+	return in
 }
 
 // SendOnce sends n unless a notice with the same key was sent before, and
 // says whether it sent it. The key and the notices are written together, so
 // two instances running the same timed pass send it once.
 func (s *Service) SendOnce(ctx context.Context, key string, users []string, n Notice) (bool, error) {
+	if s.elsewhere(ctx, n) {
+		return false, nil
+	}
 	sent := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
