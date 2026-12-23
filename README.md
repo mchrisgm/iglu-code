@@ -96,7 +96,9 @@ In this order. Each guide names what it needs from the one before.
 | Upgrading Iglu, and going back | [Installing](docs/admin/installing.md#upgrading) |
 | When someone leaves | [Offboarding](docs/admin/offboarding.md) |
 | Incidents: freeze, emergency stop, quarantine, forensic export | [Operations](docs/admin/operations.md), [Break-glass account](docs/admin/break-glass.md) |
-| The encryption key register, and rotating keys | [Encryption keys](docs/admin/encryption-keys.md) |
+| Encrypting disks and backups, and the Encryption status card | [Encryption at rest](docs/admin/storage-encryption.md) |
+| Every key: where it is, who holds it, how to replace it | [Key register](#key-register), below |
+| Rotating the keys of Iglu's own encryption | [Encryption keys](docs/admin/encryption-keys.md) |
 | Setting up a cluster: network, shared storage, gateway pair, node labels | [Cluster](docs/admin/cluster.md), [More than one node](docs/admin/network.md#more-than-one-node) |
 | Draining and patching nodes, and a node that fails | [Cluster](docs/admin/cluster.md) |
 | Monitoring and alerts | [Alerts](docs/admin/alerts.md), [Metrics](docs/admin/metrics.md), [Live console](docs/admin/live-console.md), [Status page](docs/admin/status-page.md) |
@@ -191,7 +193,6 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_DATA_AWS_ACCESS_KEY_ID`, `IGLU_DATA_AWS_SECRET_ACCESS_KEY` | none | Iglu's own AWS (or S3-compatible) key, used to assume the role of an `s3` data source that names `role_arn` and no service account. See [Data sources](docs/admin/data-sources.md#credentials-for-igloos). |
 | `IGLU_PVE_TOKEN_SECRET` | none | The secret of the Proxmox API token named in `cluster.pve_token_id`. Needed once `cluster.pve_url` is set. See [Proxmox](docs/admin/proxmox.md). |
 | `IGLU_FORENSIC_EXPORT_PATH` | none (mock mode: a folder in the temporary directory) | Where forensic bundles of quarantined igloos are written on the Iglu host. Put it on an encrypted volume. Unset, exports are refused. See [Operations](docs/admin/operations.md#quarantine). |
-| `IGLU_DOWNLOAD_STAGING_PATH` | none (mock mode: a folder in the temporary directory) | The download staging store: files a person asked to download wait here for approval (spec §16.2). Put it on an encrypted volume, and with several Iglu instances on storage they all share. Personal data exports wait here too. Unset, both are refused. See [Download approval](docs/admin/downloads.md). |
 | `ROLE_MAP` | none | Gives built-in roles to Microsoft Entra groups at the first start: comma-separated `role=group object ID` entries, such as `admin=0f1e2d3c-…`. Read once; after that roles are managed in Iglu. See [Roles and admins](docs/admin/roles.md). In mock mode it defaults to the demo cast's roles. |
 | `IGLU_BOOTSTRAP_ADMIN_UPNS` | none | Emergency admin list: comma-separated Microsoft sign-in names (UPNs) that hold the `admin` role whatever roles are stored. For first setup and for getting back in; Iglu logs a warning at every use. Remove it afterwards. See [Roles and admins](docs/admin/roles.md). |
 | `AUDIT_LOG_FILE` | none | An absolute path, such as `/var/log/iglu/audit.jsonl`, that receives a copy of every audit event as one JSON line, for a SIEM to pick up. Lines carry user IDs, not names or addresses. Each day the file is renamed with its date (`audit-2026-12-18.jsonl`). Give each Iglu instance its own path. See [Audit log](docs/admin/audit.md). |
@@ -246,6 +247,8 @@ wins. A value that is not valid stops the server from starting.
 | `ADMIN_SESSION_HOURS` | `4` | `admins.admin_session_hours`: How many hours after signing in a session that holds a role ends, however active it is. Such a session also ends after 15 minutes without use. The general session lifetime and idle timeout still apply where they are shorter. A change applies to sessions that already exist. |
 | `MIN_ADMINS` | `2` | `admins.min_admins`: How many people must hold the admin role at all times. Iglu refuses to take the role away from someone when fewer would be left. People who cannot use the role do not count: suspended people, accounts outside the admin account rule, and roles that are scoped, expired or eligible (switched on only for a few hours at a time). |
 | `REQUIRE_FOUR_EYES` | `true` | `admins.require_four_eyes`: When on, a change to policies, roles, settings marked for it and the catalogues waits as a change request until someone else with the approver role approves it. Turn it off only in a small deployment that cannot spare a second person: every change then applies at once, and the admin pages say so. Until two people can approve, Iglu is in bootstrap mode and changes apply at once whatever this says. |
+| `REQUIRE_ENCRYPTED_STORAGE` | `false` | `storage.require_encrypted`: Iglu makes igloos only on nodes whose igloo storage was found encrypted in the last 7 days, and does not start when that storage, the backup or archive storage or a folder of its own was not. Iglu refuses to turn this on until every one of them is. |
+| `IGLU_DOWNLOAD_STAGING_PATH` | `""` | `storage.staging_path`: The absolute path of the folder on the Iglu host where files wait while a download is approved. Put it on an encrypted volume, and with several Iglu servers on one they share. Empty means nobody can ask for a download, and direct ones pass through the system's temporary folder. Files waiting in the old folder do not move along. |
 | `PVE_URL` | `""` | `cluster.pve_url`: The address of the Proxmox VE API, such as https://pve1.firm.example:8006. Iglu creates and runs igloos through it. The API token's secret is set in the environment as IGLU_PVE_TOKEN_SECRET. Leave empty until Proxmox is connected; no igloo can be created before. |
 | `PVE_TOKEN_ID` | `""` | `cluster.pve_token_id`: The API token Iglu signs in to Proxmox with, written user@realm!token-name. Give it only the privileges in the admin guide, on the igloo pool. |
 | `PVE_VERIFY_TLS` | `true` | `cluster.pve_verify_tls`: When on, Iglu checks the Proxmox API's certificate against the system's trusted roots, or against the CA bundle below if one is set. Turn it off only on a test cluster: anyone between Iglu and Proxmox could then read the API token. |
@@ -562,6 +565,29 @@ Iglu backs up igloos through Proxmox ([Igloo backups](docs/admin/backups.md)). B
 Iglu itself, its database and keys, is yours to set up: [Platform
 backups](docs/admin/platform-backups.md).
 
+## Key register
+
+Every key Iglu works with. The holder is a suggestion: write the names in your own copy, and keep a
+copy of each key marked *vault* in the firm's vault, apart from backups.
+
+| Key | Where it lives | Holder | Replace it by | If it is lost |
+|---|---|---|---|---|
+| `IGLU_ENC_KEYS`, for secrets in the database (*vault*) | The Iglu servers' environment | Platform team | Adding a new key in front and running `iglu-admin rotate-keys` ([guide](docs/admin/encryption-keys.md#rotating-a-key)) | Stored sign-ins, agent tokens, people's secrets and published sites cannot be read again. Names in the audit log are gone for good |
+| Disk keys of ZFS or LUKS (*vault*) | A file only root reads on each node and on the Iglu host, or sealed by the TPM | Infrastructure team | `zfs change-key`, or `cryptsetup luksAddKey` and then `luksRemoveKey` ([guide](docs/admin/storage-encryption.md)) | Everything on those disks |
+| Proxmox Backup Server encryption key (*vault* and an offline copy) | `/etc/pve/priv/storage/<storage>.enc` on the cluster | Infrastructure team | A new key in Datacenter → Storage. Older backups still need the old one, so keep it until they have expired | Every backup made with it |
+| Private key of the GitHub App | Key Vault (`source.github_app_key_ref`), or the file in `IGLU_GITHUB_APP_KEY_FILE` | Owners of the GitHub organisation | Making a second key in the App's settings, changing the secret, then deleting the first | Nothing: make a new one. Until then new repositories get no branch protection |
+| Client secrets of the GitHub App and of Entra (sign-in app and push app) | `IGLU_GITHUB_CLIENT_SECRET`, `IGLU_ENTRA_CLIENT_SECRET`, `IGLU_ENTRA_PUSH_CLIENT_SECRET` | Identity team | Adding a second secret at the provider, changing the environment, restarting, then deleting the first. Entra's expire, so note the date | Nobody can sign in with that provider, or push to Azure DevOps, until a new one is set |
+| Entra secret or certificate Iglu opens Key Vault with | `AZURE_CLIENT_SECRET`, or the file in `AZURE_CLIENT_CERTIFICATE_PATH` | Identity team | The same way | Igloos get no secrets from Key Vault until a new one is set |
+| Service identity for Azure DevOps | Key Vault (`source.ado_identity_secret_ref`) | Identity team | The same way | New Azure DevOps repositories get no branch policies until a new one is set |
+| Proxmox API token | `IGLU_PVE_TOKEN_SECRET` | Infrastructure team | Making a second token for the same Proxmox user, changing `cluster.pve_token_id` and the environment, then deleting the first ([guide](docs/admin/proxmox.md#create-the-api-token)) | Iglu cannot start or stop igloos until a new one is set |
+| The agent TLS CA: Iglu's internal CA, which signs the certificate igloo agents check when they reach Iglu | The database, sealed with `IGLU_ENC_KEYS`. Valid 10 years | Nobody: Iglu makes it and it never leaves | It cannot be replaced in place: a new one means new templates | Every template needs the new CA and a rebuild ([guide](docs/admin/proxmox.md#templates-and-enrolment)), and agents in running igloos no longer trust Iglu |
+| CA of `iglu-hostd` (`ca.key`), offline (*vault*) | Where `scripts/install-hostd.sh ca` was run, never on a node or on Iglu | Infrastructure team | Making a new CA and installing each node again ([guide](docs/admin/iglu-hostd.md#certificates)). Certificates last 825 days | No certificate for a new node, until a new CA is on all of them |
+| Key that signs configuration exports and forensic bundles | Key Vault (`configio.signing_key_ref`), or the database, sealed | Platform team | A new seed in the secret ([guide](docs/admin/config-export.md#the-signing-key)) | New bundles are signed by a new key, and importing one signed by the old key asks for an extra confirmation |
+| Token of the configuration repository | Key Vault (`configio.git_token_ref`) | Platform team | Making a second token, changing the secret, then deleting the first | Changes are committed once a new one is set |
+| Secrets of the webhooks Iglu receives from GitHub and Azure DevOps | Key Vault (`source.github_webhook_secret_ref`, `source.ado_webhook_secret_ref`) | Platform team | Changing the Key Vault secret and the webhook at the provider together | Iglu refuses their events, and hears of closed pull requests within 10 minutes instead of at once |
+| Secret that signs what Iglu sends to the alert webhook | `IGLU_ALERT_WEBHOOK_SECRET` | Security team | Changing it on the servers and at the receiver together | Alerts reach nobody outside Iglu until a new one is set |
+| Host key of the SSH gateway | The database, sealed | Nobody: Iglu makes it | Not needed while the database is safe | People's SSH programs warn once that the gateway's key has changed |
+
 ## Patching Proxmox nodes
 
 Patch one node at a time: drain it in Admin → Cluster, run `scripts/patch-node.sh` on it
@@ -591,8 +617,7 @@ Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-**Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), encryption-at-rest checks
-(§18), duplicate,
+**Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), duplicate,
 transfer and export (§25), read-only sharing and support access (§12.14), server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).

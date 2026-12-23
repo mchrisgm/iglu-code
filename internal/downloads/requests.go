@@ -175,7 +175,7 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 	ask.Justification = strings.TrimSpace(ask.Justification)
 	switch {
 	case s.Dir == "":
-		return Request{}, &Problem{Code: "unavailable", Message: "Iglu has no download staging store set up. Ask an admin to set IGLU_DOWNLOAD_STAGING_PATH."}
+		return Request{}, &Problem{Code: "unavailable", Message: "Iglu has no download staging store set up. Ask an admin to set the download staging folder in Settings."}
 	case level == "off":
 		return Request{}, &Problem{Code: "download_off", Message: "This igloo does not allow downloads."}
 	case ask.Site == nil && (len(ask.Paths) == 0 || len(ask.Paths) > agentapi.MaxStagedFiles):

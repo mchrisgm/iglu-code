@@ -11,7 +11,7 @@ const shoot = async (page: Page, name: string, project: string) => {
 test('an admin works through the first-run setup wizard', async ({ page }, testInfo) => {
   const project = testInfo.project.name
   // Each project confirms its own step, since the two share one install.
-  const mine = project === 'desktop' ? 'Review the security defaults' : 'Run the storage encryption check'
+  const mine = project === 'desktop' ? 'Review the security defaults' : 'Connect Proxmox and run the network verification'
   await signInAs(page, 'Microsoft', 'Carol Clark')
   await page.evaluate(() => localStorage.setItem('iglu.setup-opened', '1'))
   await page.goto('/admin/roles')

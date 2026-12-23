@@ -952,6 +952,22 @@ Each Proxmox node's size as the capacity sampler last read it (migration `00114`
 | `drain_note` | `text` | no | While draining or recovering: why the next igloo could not move, such as no node with room; at most 500 characters. |
 | `recover_at` | `timestamptz` | yes | When an admin confirmed this failed node powered off and started recovering its igloos (D-251); cleared once none is left or the node is back. |
 
+### `storage_checks`
+
+What the last encryption check of each host found (migration `00700`, §18, D-700): one row per
+Proxmox storage and per folder. Reports come from iglu-hostd or from
+`iglu-admin storage import-check`. A row counts for 7 days and is deleted after 30.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `node`, `kind`, `name` | `text` | no | Primary key: the host, `storage` or `path`, and the storage's name or the folder's path on that host. |
+| `type` | `text` | no | The storage's type, such as `zfspool`. |
+| `marker` | `text` | no | What Iglu wrote into its own folder (`.iglu-volume`), which tells that folder apart from others. |
+| `encrypted`, `cipher`, `keys_loaded` | `boolean`, `text`, `boolean` | no | The finding. |
+| `detail` | `text` | no | What was looked at, or what is wrong. |
+| `source` | `text` | no | `node` or `import`. |
+| `checked_at` | `timestamptz` | no | When the check ran on the host. |
+
 ### `capacity_samples`
 
 The cluster's size, committed and used capacity every minute (migration `00114`,
@@ -4023,6 +4039,26 @@ Status overrides.
 
 - `PRIMARY KEY (component)`
 - `FOREIGN KEY (set_by) REFERENCES users(id) ON DELETE SET NULL`
+
+### Table `storage_checks`
+
+Which storages and folders were found encrypted at rest.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `node` | `text` | no |  |
+| `kind` | `text` | no |  |
+| `name` | `text` | no |  |
+| `type` | `text` | no | `''::text` |
+| `marker` | `text` | no | `''::text` |
+| `encrypted` | `boolean` | no |  |
+| `cipher` | `text` | no | `''::text` |
+| `keys_loaded` | `boolean` | no |  |
+| `detail` | `text` | no | `''::text` |
+| `source` | `text` | no |  |
+| `checked_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (node, kind, name)`
 
 ### Table `templates`
 

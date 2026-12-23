@@ -256,6 +256,49 @@ func TestTemplateImportScanStoresTheSummaryDeprecatesAndAlertsAdmins(t *testing.
 	}
 }
 
+// What scripts/check-storage-encryption.sh prints goes in here (spec §18).
+func TestStorageImportCheckStoresAndAuditsTheReport(t *testing.T) {
+	ctx := context.Background()
+	url := databaseWithToken(t)
+	pool, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	report := `{"version":1,"node":"pve1","checked_at":"` + time.Now().UTC().Format(time.RFC3339) + `",
+		"storages":[{"id":"igloos","type":"lvmthin","encrypted":true,"cipher":"aes-xts-plain64","keys_loaded":true,"detail":"LUKS2"},
+		            {"id":"backups","type":"dir","encrypted":false,"cipher":"","keys_loaded":false,"detail":"/dev/sdb1 is not encrypted"}],
+		"paths":[{"path":"/srv/iglu/drives","marker":"","encrypted":true,"cipher":"aes-xts-plain64","keys_loaded":true,"detail":"LUKS2"}]}`
+	env := map[string]string{"IGLU_DATABASE_URL": url, "IGLU_ENC_KEYS": oldKey, "stdin": report}
+	code, out, errs := admin(env, "storage", "import-check")
+	if code != 0 || out != "Stored the check of pve1: 2 of 3 encrypted.\nNot encrypted: backups (/dev/sdb1 is not encrypted)\n" {
+		t.Fatalf("code %d\n%s\n%s", code, out, errs)
+	}
+	var kept int
+	var audited string
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM storage_checks WHERE node = 'pve1' AND source = 'import'),
+		(SELECT details_json::text FROM audit_events WHERE action = 'storage.checked')`).Scan(&kept, &audited); err != nil {
+		t.Fatal(err)
+	}
+	if kept != 3 || !strings.Contains(audited, `"unencrypted": ["backups"]`) {
+		t.Errorf("kept %d, audit %s", kept, audited)
+	}
+	if code, _, _ := admin(env, "storage", "import-check", "report.json"); code != 2 {
+		t.Errorf("a file name as an argument gave %d", code)
+	}
+	// A node's SSH key may speak for that node only.
+	if code, _, errs := admin(env, "storage", "import-check", "--node", "pve2"); code != 1 || !strings.Contains(errs, "pve1") {
+		t.Errorf("a report on another node gave %d %s", code, errs)
+	}
+	if code, _, errs := admin(env, "storage", "import-check", "--node", "pve1"); code != 0 {
+		t.Errorf("a report on its own node gave %d %s", code, errs)
+	}
+	env["stdin"] = "check-storage-encryption: run this as root"
+	if code, _, errs := admin(env, "storage", "import-check"); code != 1 || !strings.Contains(errs, "check-storage-encryption.sh") {
+		t.Errorf("not a report gave %d %s", code, errs)
+	}
+}
+
 func TestTemplateRegisterImportsTheManifestAndSBOM(t *testing.T) {
 	ctx := context.Background()
 	url := databaseWithToken(t)

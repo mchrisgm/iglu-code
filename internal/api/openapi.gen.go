@@ -4431,6 +4431,63 @@ func (e StatusState) Valid() bool {
 	}
 }
 
+// Defines values for StorageEncryptionItemKind.
+const (
+	StorageEncryptionItemKindArchiveStorage StorageEncryptionItemKind = "archive_storage"
+	StorageEncryptionItemKindBackupStorage  StorageEncryptionItemKind = "backup_storage"
+	StorageEncryptionItemKindDatabase       StorageEncryptionItemKind = "database"
+	StorageEncryptionItemKindDrives         StorageEncryptionItemKind = "drives"
+	StorageEncryptionItemKindFolder         StorageEncryptionItemKind = "folder"
+	StorageEncryptionItemKindIglooStorage   StorageEncryptionItemKind = "igloo_storage"
+	StorageEncryptionItemKindOther          StorageEncryptionItemKind = "other"
+)
+
+// Valid indicates whether the value is a known member of the StorageEncryptionItemKind enum.
+func (e StorageEncryptionItemKind) Valid() bool {
+	switch e {
+	case StorageEncryptionItemKindArchiveStorage:
+		return true
+	case StorageEncryptionItemKindBackupStorage:
+		return true
+	case StorageEncryptionItemKindDatabase:
+		return true
+	case StorageEncryptionItemKindDrives:
+		return true
+	case StorageEncryptionItemKindFolder:
+		return true
+	case StorageEncryptionItemKindIglooStorage:
+		return true
+	case StorageEncryptionItemKindOther:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StorageEncryptionItemState.
+const (
+	Encrypted   StorageEncryptionItemState = "encrypted"
+	Stale       StorageEncryptionItemState = "stale"
+	Unchecked   StorageEncryptionItemState = "unchecked"
+	Unencrypted StorageEncryptionItemState = "unencrypted"
+)
+
+// Valid indicates whether the value is a known member of the StorageEncryptionItemState enum.
+func (e StorageEncryptionItemState) Valid() bool {
+	switch e {
+	case Encrypted:
+		return true
+	case Stale:
+		return true
+	case Unchecked:
+		return true
+	case Unencrypted:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TemplateChoiceApps.
 const (
 	TemplateChoiceAppsDesktop    TemplateChoiceApps = "desktop"
@@ -13921,6 +13978,57 @@ type StatusPage struct {
 // StatusState defines model for StatusState.
 type StatusState string
 
+// StorageCheckFailure defines model for StorageCheckFailure.
+type StorageCheckFailure struct {
+	Node   string `json:"node"`
+	Reason string `json:"reason"`
+}
+
+// StorageEncryption defines model for StorageEncryption.
+type StorageEncryption struct {
+	// CheckedAt When the last check ran; absent before the first.
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
+
+	// Encrypted Whether every item was found encrypted in the last 7 days, but for those of kind `other`.
+	Encrypted bool `json:"encrypted"`
+
+	// Failed The nodes that did not answer the check just asked for.
+	Failed []StorageCheckFailure   `json:"failed"`
+	Items  []StorageEncryptionItem `json:"items"`
+
+	// Problems What keeps Iglu from starting while encryption is required, or would.
+	Problems []string `json:"problems"`
+
+	// Required Whether encrypted storage is required (`storage.require_encrypted`).
+	Required bool `json:"required"`
+}
+
+// StorageEncryptionItem defines model for StorageEncryptionItem.
+type StorageEncryptionItem struct {
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
+	Cipher    string     `json:"cipher"`
+
+	// Detail What the check looked at, or what is wrong.
+	Detail     string `json:"detail"`
+	KeysLoaded bool   `json:"keys_loaded"`
+
+	// Kind `other` is a folder that was checked and is none of Iglu's.
+	Kind StorageEncryptionItemKind `json:"kind"`
+	Name string                    `json:"name"`
+
+	// State `stale` was encrypted when last checked, more than 7 days ago.
+	State StorageEncryptionItemState `json:"state"`
+
+	// Where The node of a storage, the path of a folder of Iglu's, or the host of the database. Empty when no node has the storage.
+	Where string `json:"where"`
+}
+
+// StorageEncryptionItemKind `other` is a folder that was checked and is none of Iglu's.
+type StorageEncryptionItemKind string
+
+// StorageEncryptionItemState `stale` was encrypted when last checked, more than 7 days ago.
+type StorageEncryptionItemState string
+
 // SystemCheck defines model for SystemCheck.
 type SystemCheck struct {
 	// Error Why it fails; empty when it works.
@@ -19817,6 +19925,12 @@ type ServerInterface interface {
 	// ListStatusOverrides The status page's overrides in force.
 	// (GET /api/admin/status/overrides)
 	ListStatusOverrides(w http.ResponseWriter, r *http.Request)
+	// GetStorageEncryption Whether what Iglu keeps is encrypted at rest.
+	// (GET /api/admin/storage-encryption)
+	GetStorageEncryption(w http.ResponseWriter, r *http.Request)
+	// CheckStorageEncryption Ask every node now whether its storage is encrypted.
+	// (POST /api/admin/storage-encryption/check)
+	CheckStorageEncryption(w http.ResponseWriter, r *http.Request)
 	// GetSystemStatus The platform's health, versions and background workers.
 	// (GET /api/admin/system-status)
 	GetSystemStatus(w http.ResponseWriter, r *http.Request)
@@ -31701,6 +31815,34 @@ func (siw *ServerInterfaceWrapper) ListStatusOverrides(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// GetStorageEncryption operation middleware
+func (siw *ServerInterfaceWrapper) GetStorageEncryption(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStorageEncryption(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckStorageEncryption operation middleware
+func (siw *ServerInterfaceWrapper) CheckStorageEncryption(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckStorageEncryption(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSystemStatus operation middleware
 func (siw *ServerInterfaceWrapper) GetSystemStatus(w http.ResponseWriter, r *http.Request) {
 
@@ -39171,6 +39313,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/export", wrapper.ExportAuditEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/export", wrapper.ExportConfig)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/import", wrapper.ImportConfig)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/storage-encryption", wrapper.GetStorageEncryption)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/storage-encryption/check", wrapper.CheckStorageEncryption)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-backups", wrapper.GetConfigBackups)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-git", wrapper.GetConfigGit)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/config-git/propose", wrapper.ProposeConfigFromGit)
@@ -62187,6 +62331,132 @@ func (response ListStatusOverrides403JSONResponse) VisitListStatusOverridesRespo
 	return err
 }
 
+type GetStorageEncryptionRequestObject struct {
+}
+
+type GetStorageEncryptionResponseObject interface {
+	VisitGetStorageEncryptionResponse(w http.ResponseWriter) error
+}
+
+type GetStorageEncryption200JSONResponse StorageEncryption
+
+func (response GetStorageEncryption200JSONResponse) VisitGetStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStorageEncryption401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetStorageEncryption401JSONResponse) VisitGetStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStorageEncryption403JSONResponse Error
+
+func (response GetStorageEncryption403JSONResponse) VisitGetStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStorageEncryption404JSONResponse Error
+
+func (response GetStorageEncryption404JSONResponse) VisitGetStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckStorageEncryptionRequestObject struct {
+}
+
+type CheckStorageEncryptionResponseObject interface {
+	VisitCheckStorageEncryptionResponse(w http.ResponseWriter) error
+}
+
+type CheckStorageEncryption200JSONResponse StorageEncryption
+
+func (response CheckStorageEncryption200JSONResponse) VisitCheckStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckStorageEncryption401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CheckStorageEncryption401JSONResponse) VisitCheckStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckStorageEncryption403JSONResponse Error
+
+func (response CheckStorageEncryption403JSONResponse) VisitCheckStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckStorageEncryption404JSONResponse Error
+
+func (response CheckStorageEncryption404JSONResponse) VisitCheckStorageEncryptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSystemStatusRequestObject struct {
 }
 
@@ -79393,6 +79663,12 @@ type StrictServerInterface interface {
 	// ListStatusOverrides The status page's overrides in force.
 	// (GET /api/admin/status/overrides)
 	ListStatusOverrides(ctx context.Context, request ListStatusOverridesRequestObject) (ListStatusOverridesResponseObject, error)
+	// GetStorageEncryption Whether what Iglu keeps is encrypted at rest.
+	// (GET /api/admin/storage-encryption)
+	GetStorageEncryption(ctx context.Context, request GetStorageEncryptionRequestObject) (GetStorageEncryptionResponseObject, error)
+	// CheckStorageEncryption Ask every node now whether its storage is encrypted.
+	// (POST /api/admin/storage-encryption/check)
+	CheckStorageEncryption(ctx context.Context, request CheckStorageEncryptionRequestObject) (CheckStorageEncryptionResponseObject, error)
 	// GetSystemStatus The platform's health, versions and background workers.
 	// (GET /api/admin/system-status)
 	GetSystemStatus(ctx context.Context, request GetSystemStatusRequestObject) (GetSystemStatusResponseObject, error)
@@ -88255,6 +88531,54 @@ func (sh *strictHandler) ListStatusOverrides(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListStatusOverridesResponseObject); ok {
 		if err := validResponse.VisitListStatusOverridesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetStorageEncryption operation middleware
+func (sh *strictHandler) GetStorageEncryption(w http.ResponseWriter, r *http.Request) {
+	var request GetStorageEncryptionRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetStorageEncryption(ctx, request.(GetStorageEncryptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStorageEncryption")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetStorageEncryptionResponseObject); ok {
+		if err := validResponse.VisitGetStorageEncryptionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckStorageEncryption operation middleware
+func (sh *strictHandler) CheckStorageEncryption(w http.ResponseWriter, r *http.Request) {
+	var request CheckStorageEncryptionRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CheckStorageEncryption(ctx, request.(CheckStorageEncryptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckStorageEncryption")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckStorageEncryptionResponseObject); ok {
+		if err := validResponse.VisitCheckStorageEncryptionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

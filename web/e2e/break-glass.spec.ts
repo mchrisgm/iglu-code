@@ -1,19 +1,9 @@
-import { createHash, createHmac } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
-import { expect, overflow, scan, settled, signInAs, test } from './helpers'
+import { createHmac } from 'node:crypto'
+import { expect, igluAdmin, overflow, scan, settled, signInAs, test } from './helpers'
 
 // The break-glass account is one per Iglu, switched on from the host CLI, so
 // this runs once (desktop) and checks the phone layout by resizing.
-const database = process.env.IGLU_TEST_DATABASE_URL ?? 'postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable'
-// The fixed mock-mode key iglu-server uses when IGLU_ENC_KEYS is not set.
-const mockKey = 'mock:' + createHash('sha256').update('iglu mock mode: not a secret').digest('base64')
-
-function admin(...args: string[]): string {
-  return execFileSync('../bin/iglu-admin', ['breakglass', ...args], {
-    env: { ...process.env, IGLU_DATABASE_URL: database, IGLU_ENC_KEYS: mockKey, IGLU_BASE_URL: 'http://localhost:8787' },
-    encoding: 'utf8',
-  })
-}
+const admin = (...args: string[]) => igluAdmin(['breakglass', ...args])
 
 // RFC 6238, as an authenticator app computes it.
 function totp(secret: string, at = Date.now()): string {
