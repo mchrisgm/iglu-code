@@ -2594,6 +2594,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/jira": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Jira says that an issue changed.
+         * @description Optional (spec §13.5): without it Iglu reads a ticket that decides
+         *     every 2 minutes. Needs a Jira connection with a webhook secret; 404
+         *     without one. The body is checked against `X-Hub-Signature`
+         *     (HMAC-SHA256 with that secret). Iglu then reads the ticket at once;
+         *     nothing the event says of it is believed.
+         */
+        post: operations["jiraWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/servicenow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * ServiceNow says that a record changed.
+         * @description As `/webhooks/jira`, for an outbound REST message of ServiceNow, which
+         *     signs nothing: it sends the connection's webhook secret in
+         *     `X-Iglu-Webhook-Secret`, from one of the addresses the connection
+         *     lists. The body is JSON with the record's `sys_id` or `number`.
+         */
+        post: operations["serviceNowWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/validate-settings": {
         parameters: {
             query?: never;
@@ -5304,6 +5351,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/ticket-integrations/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a ticketing connection as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportTicketConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ticket-mappings/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export what a kind of request becomes as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportTicketMapping"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/dlp-patterns/{slug}/export": {
         parameters: {
             query?: never;
@@ -5743,6 +5832,29 @@ export interface paths {
          *     another invitation holds the account.
          */
         post: operations["lookUpPendingUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pending-users/{pending}/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an open invitation's message to an onboarding ticket.
+         * @description As changing it. The message becomes a comment on a ticket that the
+         *     firm's ticketing tool already has (spec §4.2, §13.5). 409 `stale` when
+         *     the invitation is no longer open; 422 `invalid` when no connected tool
+         *     has the ticket, or it can't be asked.
+         */
+        post: operations["messagePendingUserTicket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7172,6 +7284,262 @@ export interface paths {
          *     since `version` was read; 422 `invalid` as for create.
          */
         patch: operations["changeAIProvider"];
+        trace?: never;
+    };
+    "/api/admin/problem-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The problems people reported.
+         * @description Needs `igloos.support_access`, and lists the reports of the people it
+         *     is held for, newest first, up to 200 and without their diagnostics
+         *     (spec §13.5). Reports from across an information barrier are left out.
+         */
+        get: operations["listProblemReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/problem-reports/{report}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One problem report, with its diagnostics.
+         * @description Needs `igloos.support_access` for the person who sent it. Each look is
+         *     in the audit log. 404 `not_found` for a report the caller may not see.
+         */
+        get: operations["getProblemReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/problem-reports/{report}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a problem report.
+         * @description Needs `igloos.support_access` for the person who sent it, who is told,
+         *     with the note. Its ticket is closed too, if it has one. 409 `closed`
+         *     when it is not open any more.
+         */
+        post: operations["closeProblemReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the connections to ticketing tools.
+         * @description Needs `integrations.manage` (spec §13.5). By name. Secrets are named by
+         *     their Key Vault names, never shown.
+         */
+        get: operations["listTicketConnections"];
+        put?: never;
+        /**
+         * Add a connection to ServiceNow or Jira.
+         * @description Needs `integrations.manage` and a sign-in from the last few minutes,
+         *     and goes through change approval, which for ticketing itself always
+         *     happens in Iglu. 422 `invalid` names the field in `details.field`; 409
+         *     `id_taken` or `name_taken`.
+         */
+        post: operations["createTicketConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing/mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What each kind of request becomes in a ticketing tool.
+         * @description Needs `integrations.manage` (spec §13.5). Every kind is there; one that
+         *     nobody has mapped yet has version 0 and makes no tickets.
+         */
+        get: operations["listTicketMappings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing/mappings/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The ticket a sample request would become.
+         * @description Needs `integrations.manage`. Checks a mapping as saving does, saves
+         *     nothing, and asks no ticketing tool.
+         */
+        post: operations["previewTicketMapping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing/mappings/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One kind's mapping.
+         * @description Needs `integrations.manage`.
+         */
+        get: operations["getTicketMapping"];
+        /**
+         * Say what a kind of request becomes in a ticketing tool.
+         * @description Needs `integrations.manage` and a sign-in from the last few minutes,
+         *     and goes through change approval, which for ticketing itself always
+         *     happens in Iglu. Open requests of the kind get their tickets too. 409
+         *     `stale` when it changed since `version` was read; 422 `invalid` names
+         *     the field in `details.field`.
+         */
+        put: operations["putTicketMapping"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing/retry-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tickets that have not reached the ticketing tools.
+         * @description Needs `integrations.manage` (spec §13.5). Tickets still to be made, and
+         *     those whose last step failed, the oldest first, up to 200. They say
+         *     nothing about the request itself, which not every admin may read.
+         */
+        get: operations["listTicketRetryQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing/retry-queue/{ticket}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try a waiting ticket again now.
+         * @description Needs `integrations.manage`; no recent sign-in, because Iglu would try
+         *     by itself within ten minutes. Audited as `ticket.retry`.
+         */
+        post: operations["retryTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing/{connection}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One connection to a ticketing tool.
+         * @description Needs `integrations.manage`.
+         */
+        get: operations["getTicketConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Replace a connection to a ticketing tool.
+         * @description Needs `integrations.manage` and a sign-in from the last few minutes,
+         *     and goes through change approval, which for ticketing itself always
+         *     happens in Iglu. Its provider stays. Turned off, no tickets are made or
+         *     read, and the requests mapped to it are decided in Iglu. 409 `stale`
+         *     when it changed since `version` was read; 422 `invalid` as for create.
+         */
+        patch: operations["changeTicketConnection"];
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing/{connection}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in to a ticketing tool and read something.
+         * @description Needs `integrations.manage`; no recent sign-in, because it changes
+         *     nothing. ServiceNow is asked for one task, Jira for the account Iglu
+         *     signs in with. Audited as `ticket_integration.test`.
+         */
+        post: operations["testTicketConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/admin/ca-bundles": {
@@ -8810,6 +9178,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/problem-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The problems the signed-in person reported.
+         * @description Newest first, up to 50, closed ones included and without their diagnostics (spec §13.5).
+         */
+        get: operations["listMyProblemReports"];
+        put?: never;
+        /**
+         * Gather the diagnostics of a problem report.
+         * @description Report a problem (spec §13.5), step one: the answer holds the
+         *     diagnostics, for the person to read before they send them. About one of
+         *     their own igloos these are its status, settings and events, the last
+         *     200 lines of its agent's log with secrets masked, and what the network
+         *     proxy lately refused it; in every case the browser and Iglu's version.
+         *     Never file contents, secrets or typed commands. A person has one draft:
+         *     this replaces it, and one that is not sent is deleted after a day. 404
+         *     `not_found` for an igloo that is not theirs. 409 `too_many` with 20
+         *     reports open.
+         */
+        post: operations["startProblemReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/problem-reports/{report}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send one's draft of a problem report.
+         * @description Step two: sends the draft with the person's own words. It becomes a
+         *     ticket where the firm's ticketing tool takes problem reports, and waits
+         *     for helpdesk in Iglu in every case. 404 `not_found` when the caller has
+         *     no such draft any more. 422 `invalid` without a description.
+         */
+        post: operations["sendProblemReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/igloo-presets": {
         parameters: {
             query?: never;
@@ -10256,6 +10679,49 @@ export interface paths {
          *     `IGLU_MOCK=1` (spec §30).
          */
         post: operations["changeMockPull"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mock/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mock mode only. The tickets in the simulated ServiceNow and Jira.
+         * @description Newest first, since the server started. Answers 404 unless the server
+         *     runs with `IGLU_MOCK=1` (spec §30).
+         */
+        get: operations["listMockTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mock/tickets/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mock mode only. Approve, reject or close a simulated ticket.
+         * @description Does what a person does there, and tells Iglu that the ticket changed,
+         *     as a webhook would. Answers 404 for a number that is not there, and
+         *     unless the server runs with `IGLU_MOCK=1` (spec §30).
+         */
+        post: operations["changeMockTicket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12121,6 +12587,228 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description The ticket of a request in the firm's ticketing tool (spec §13.5).
+         *     Missing when requests of its kind make no tickets.
+         */
+        RequestTicket: {
+            provider: components["schemas"]["TicketProvider"];
+            /** @description What people call it, such as REQ0010003 or OPS-12. */
+            number?: string;
+            /** @description Where it opens in the ticketing tool. */
+            url?: string;
+            /** @description Its state there when Iglu last looked. */
+            state?: string;
+            /** Format: date-time */
+            synced_at?: string;
+            /** @description The ticketing tool does not have it yet; Iglu goes on trying. */
+            pending: boolean;
+            /** @description The request is decided in the ticket, and nowhere else. */
+            decides: boolean;
+            /**
+             * @description The decision that Iglu took from the ticket.
+             * @enum {string}
+             */
+            decision?: "approved" | "rejected";
+            /** @description Who made that decision in the ticketing tool. */
+            decided_by?: string;
+            /** @description What is wrong with the ticket, for the people on the request. */
+            problem?: string;
+        };
+        /** @description A ticket that has not reached the ticketing tool yet, or whose last step failed. */
+        WaitingTicket: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["TicketKind"];
+            connection: string;
+            connection_name: string;
+            provider: components["schemas"]["TicketProvider"];
+            number?: string;
+            url?: string;
+            tries: number;
+            /** Format: date-time */
+            next_at: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description What went wrong at the last try; empty before the first. */
+            error: string;
+        };
+        /** @description A connection to a ticketing tool (spec §13.5). */
+        TicketConnection: {
+            id: string;
+            provider: components["schemas"]["TicketProvider"];
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            /** @description Where people open the tool, such as `https://firm.service-now.com`. An https address. */
+            base_url: string;
+            /**
+             * @description `oauth` client credentials (ServiceNow, Jira Cloud), `basic` an
+             *     account with a password or an API token, `token` a personal access
+             *     token (Jira Data Center).
+             * @enum {string}
+             */
+            auth: "oauth" | "basic" | "token";
+            /** @description The client id with `oauth`, the account with `basic`; empty with `token`. */
+            username: string;
+            /** @description Jira Cloud's id of the site, needed with `oauth`; empty otherwise. */
+            cloud_id: string;
+            /** @description The Key Vault name of the client secret, password or token. */
+            secret_ref: string;
+            /** @description The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks. */
+            webhook_secret_ref: string;
+            /** @description Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing. */
+            webhook_ips: string[];
+            enabled: boolean;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        TicketConnectionDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            /** @description Where people open the tool, such as `https://firm.service-now.com`. An https address. */
+            base_url: string;
+            /**
+             * @description `oauth` client credentials (ServiceNow, Jira Cloud), `basic` an
+             *     account with a password or an API token, `token` a personal access
+             *     token (Jira Data Center).
+             * @enum {string}
+             */
+            auth: "oauth" | "basic" | "token";
+            /** @description The client id with `oauth`, the account with `basic`; empty with `token`. */
+            username?: string;
+            /** @description Jira Cloud's id of the site, needed with `oauth`; empty otherwise. */
+            cloud_id?: string;
+            /** @description The Key Vault name of the client secret, password or token. */
+            secret_ref: string;
+            /** @description The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks. */
+            webhook_secret_ref?: string;
+            /** @description Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing. */
+            webhook_ips?: string[];
+            enabled: boolean;
+        };
+        /** @description A problem someone reported (spec §13.5). */
+        ProblemReport: {
+            /** Format: uuid */
+            id: string;
+            /** @description Who sent it. */
+            user: components["schemas"]["NamedRef"];
+            /**
+             * Format: uuid
+             * @description The igloo it is about, while that exists.
+             */
+            igloo_id?: string;
+            /** @description Empty when it is not about an igloo. */
+            igloo_name: string;
+            /** @description What the person wrote; empty in a draft. */
+            description: string;
+            /**
+             * @description What Iglu gathered, as plain text, in a draft and in one report.
+             *     Missing in lists, and once it is past its retention.
+             */
+            diagnostics?: string;
+            /** @enum {string} */
+            status: "draft" | "open" | "closed";
+            /**
+             * Format: date-time
+             * @description When it was sent, or a draft was made.
+             */
+            created_at: string;
+            /** Format: date-time */
+            closed_at?: string;
+            /** @description Who closed it; missing when its ticket did. */
+            closed_by?: string;
+            closed_note?: string;
+            ticket?: components["schemas"]["RequestTicket"];
+        };
+        /**
+         * @description A kind of request that can become tickets.
+         * @enum {string}
+         */
+        TicketKind: "access_request" | "data_access_request" | "download_request" | "transfer" | "change_request" | "template_publish" | "barrier_crossing" | "problem_report";
+        /** @description What one kind of request becomes in a ticketing tool (spec §13.5). */
+        TicketMapping: {
+            kind: components["schemas"]["TicketKind"];
+            create_ticket: boolean;
+            /** @description The connection's id. */
+            connection: string;
+            /** @description The ServiceNow table, such as `sc_request`, or the key of the Jira project. */
+            target: string;
+            /** @description The ServiceNow category, which may be empty, or the Jira issue type. */
+            category: string;
+            /**
+             * @description Each field of the tool with the template of its value, such as
+             *     `{request.type}: {request.summary}`. A value that is a JSON object
+             *     or list is sent as one.
+             */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * @description Where requests of this kind are decided. With `either` the first decision wins.
+             * @enum {string}
+             */
+            approval_source: "iglu" | "ticket" | "either";
+            /** @description The ServiceNow field that holds the decision, such as `approval`; empty for Jira, whose status does. */
+            state_field: string;
+            approved_states: string[];
+            rejected_states: string[];
+            /** @description What a ticket becomes once its request is over; empty leaves it to people. A problem report ends when its ticket is there. */
+            closed_state: string;
+            /** @description What else is set then; `{outcome}`, `{decided_by}` and `{comment}` can be named too. */
+            close_fields: {
+                [key: string]: string;
+            };
+            /** @description 0 for one nobody has written. */
+            version: number;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        TicketMappingDraft: {
+            create_ticket: boolean;
+            /** @description The connection's id. */
+            connection: string;
+            /** @description The ServiceNow table, such as `sc_request`, or the key of the Jira project. */
+            target: string;
+            /** @description The ServiceNow category, which may be empty, or the Jira issue type. */
+            category?: string;
+            /**
+             * @description Each field of the tool with the template of its value, such as
+             *     `{request.type}: {request.summary}`. A value that is a JSON object
+             *     or list is sent as one.
+             */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * @description Where requests of this kind are decided. With `either` the first decision wins.
+             * @enum {string}
+             */
+            approval_source: "iglu" | "ticket" | "either";
+            /** @description The ServiceNow field that holds the decision, such as `approval`; empty for Jira, whose status does. */
+            state_field?: string;
+            approved_states?: string[];
+            rejected_states?: string[];
+            /** @description What a ticket becomes once its request is over; empty leaves it to people. A problem report ends when its ticket is there. */
+            closed_state?: string;
+            /** @description What else is set then; `{outcome}`, `{decided_by}` and `{comment}` can be named too. */
+            close_fields?: {
+                [key: string]: string;
+            };
+        };
+        TicketPreview: {
+            /** @description The connection's name. */
+            connection: string;
+            provider: components["schemas"]["TicketProvider"];
+            target: string;
+            category: string;
+            /** @description The fields as the tool would get them. */
+            fields: {
+                [key: string]: unknown;
+            };
+        };
+        /** @enum {string} */
+        TicketProvider: "servicenow" | "jira_cloud" | "jira_dc";
         TutorialSummary: {
             id: string;
             version: number;
@@ -13402,6 +14090,7 @@ export interface components {
             after?: unknown;
         };
         TransferOffer: {
+            ticket?: components["schemas"]["RequestTicket"];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -14041,6 +14730,7 @@ export interface components {
         };
         /** @description The making of one version of a team template (spec §12.16). */
         TemplatePublish: {
+            ticket?: components["schemas"]["RequestTicket"];
             /** Format: uuid */
             id: string;
             template: string;
@@ -15276,7 +15966,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "anomaly_rules" | "naming_rules" | "branch_protection_profiles" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides" | "usage_rates")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "anomaly_rules" | "naming_rules" | "branch_protection_profiles" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides" | "usage_rates" | "ticket_integrations" | "ticket_mappings")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /** @description With `repo_templates`, add each uploaded starter's archive. */
@@ -15578,6 +16268,13 @@ export interface components {
              *     may not when it also gives a role or a group outside theirs.
              */
             can_change: boolean;
+            /**
+             * @description What to send the person: where Iglu is, how to sign in, and the
+             *     welcome note. Only when reading one open invitation.
+             */
+            invite_message?: string;
+            /** @description Whether a ticketing tool is connected, to put the message on a ticket. Only when reading one open invitation. */
+            takes_ticket?: boolean;
             /** Format: date-time */
             last_lookup_at?: string;
             version: number;
@@ -16083,6 +16780,7 @@ export interface components {
             steps: components["schemas"]["EntitlementStep"][];
         };
         AccessRequest: {
+            ticket?: components["schemas"]["RequestTicket"];
             /** Format: uuid */
             id: string;
             field: string;
@@ -16110,6 +16808,7 @@ export interface components {
             grant_expires_at?: string;
         };
         PendingAccessRequest: {
+            ticket?: components["schemas"]["RequestTicket"];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -16324,6 +17023,7 @@ export interface components {
          *     applied and is kept for the record (spec §13.1).
          */
         ChangeRequest: {
+            ticket?: components["schemas"]["RequestTicket"];
             /** Format: uuid */
             id: string;
             /** @description Who proposed it. Missing once their account is gone. */
@@ -16343,6 +17043,8 @@ export interface components {
             /** @description The object with the change. Missing when the change deletes it. */
             after?: unknown;
             reason: string;
+            /** @description The ServiceNow change an emergency was made under, if a number was asked for. */
+            ticket_ref?: string;
             status: components["schemas"]["ChangeRequestStatus"];
             /**
              * @description How it came to apply: `four_eyes` through a second person; at once
@@ -17542,6 +18244,7 @@ export interface components {
             igloos?: string[];
         };
         DataAccessRequest: {
+            ticket?: components["schemas"]["RequestTicket"];
             /** Format: uuid */
             id: string;
             requester: components["schemas"]["PersonRef"];
@@ -17664,6 +18367,7 @@ export interface components {
             masked: string;
         };
         DownloadRequest: {
+            ticket?: components["schemas"]["RequestTicket"];
             /**
              * @description `files` takes files out of the igloo. `duplicate` asks for leave to
              *     duplicate it once (spec §25.1): it names no files and gives no link.
@@ -18201,6 +18905,7 @@ export interface components {
         };
         /** @description A time-boxed crossing of an information barrier between two people, or by one to a resource of the other's (spec §5.9). */
         BarrierCrossing: {
+            ticket?: components["schemas"]["RequestTicket"];
             /** Format: uuid */
             id: string;
             barrier: components["schemas"]["NamedRef"];
@@ -18514,6 +19219,21 @@ export interface components {
             description: string;
             /** @description Whether an assignment can limit it to part of the organisation. If not, it counts only in a global assignment. */
             scopeable: boolean;
+        };
+        /** @description A ticket in the simulated ServiceNow or Jira (spec §30). */
+        MockTicket: {
+            provider: components["schemas"]["TicketProvider"];
+            /** @description The table, or the project's key. */
+            target: string;
+            number: string;
+            state: string;
+            /** @description What Iglu filled in, as text. */
+            fields: {
+                [key: string]: string;
+            };
+            comments: string[];
+            /** @description The names of what is attached. */
+            files: string[];
         };
         MockPerson: {
             /** @description Pass as `code` to the callback to sign in as this person. */
@@ -19592,6 +20312,15 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
+        /**
+         * @description The number of the ServiceNow change an emergency is made under, such
+         *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+         *     on (spec §13.5), except for changes to ticketing itself. 422
+         *     `change_number` when ServiceNow does not have it as an open change, or
+         *     cannot be asked.
+         */
+        ChangeTicket: string;
+        ProblemReportId: string;
         /** @description Whose usage; `mine` by default. */
         UsageScope: "mine" | "groups" | "all";
         /** @description The first day; the first of this month by default. */
@@ -23072,6 +23801,64 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    jiraWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Hub-Signature"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Taken. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    serviceNowWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Iglu-Webhook-Secret"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Taken. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     validateSettings: {
         parameters: {
             query?: never;
@@ -24280,6 +25067,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -24350,6 +25145,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 id: string;
@@ -24391,6 +25194,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 id: string;
@@ -24493,6 +25304,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -24587,6 +25406,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 id: string;
@@ -25241,6 +26068,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -25351,6 +26186,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 tutorial: string;
@@ -25403,6 +26246,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 tutorial: string;
@@ -26664,6 +27515,58 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    exportTicketConnection: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportTicketMapping: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     exportDLPPattern: {
         parameters: {
             query?: {
@@ -27026,6 +27929,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 group: string;
@@ -27087,6 +27998,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 group: string;
@@ -27153,6 +28072,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -27198,6 +28125,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -27297,6 +28232,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 pending: components["parameters"]["PendingID"];
@@ -27352,6 +28295,44 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    messagePendingUserTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending: components["parameters"]["PendingID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Such as RITM0010009 in ServiceNow or OPS-12 in Jira. */
+                    number: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Where the message is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        connection_name: string;
+                        number: string;
+                        url: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     previewPendingFirstDay: {
@@ -27500,6 +28481,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -27570,6 +28559,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 group: string;
@@ -27611,6 +28608,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 group: string;
@@ -28272,6 +29277,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 group: string;
@@ -28384,6 +29397,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 group: string;
@@ -28433,6 +29454,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 group: string;
@@ -28513,6 +29542,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 group: string;
@@ -28572,6 +29609,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 group: string;
@@ -28637,6 +29682,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 group: string;
@@ -28731,6 +29784,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 group: string;
@@ -28777,6 +29838,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 group: string;
@@ -28824,6 +29893,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 group: string;
@@ -28889,6 +29966,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -28962,6 +30047,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 profile: string;
@@ -29013,6 +30106,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 profile: string;
@@ -29133,6 +30234,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -29206,6 +30315,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 profile: string;
@@ -29538,6 +30655,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -29613,6 +30738,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 rule: string;
@@ -29664,6 +30797,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 rule: string;
@@ -29729,6 +30870,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -29802,6 +30951,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 pattern: string;
@@ -29877,6 +31034,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -29979,6 +31144,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 provider: string;
@@ -30009,6 +31182,473 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listProblemReports: {
+        parameters: {
+            query?: {
+                status?: "open" | "closed";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reports: components["schemas"]["ProblemReport"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getProblemReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report: components["parameters"]["ProblemReportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemReport"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    closeProblemReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report: components["parameters"]["ProblemReportId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description What was found or done, for the person who sent it. */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The report, closed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemReport"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listTicketConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        connections: components["schemas"]["TicketConnection"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createTicketConnection: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketConnectionDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes. */
+                    id: string;
+                    provider: components["schemas"]["TicketProvider"];
+                };
+            };
+        };
+        responses: {
+            /** @description The connection. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketConnection"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listTicketMappings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mappings, and what their templates can name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        mappings: components["schemas"]["TicketMapping"][];
+                        /** @description What a template can name between braces, such as `requester.upn`. */
+                        placeholders: string[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    previewTicketMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketMappingDraft"] & {
+                    kind: components["schemas"]["TicketKind"];
+                };
+            };
+        };
+        responses: {
+            /** @description The ticket. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketPreview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getTicketMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["TicketKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mapping. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketMapping"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putTicketMapping: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
+            };
+            path: {
+                kind: components["schemas"]["TicketKind"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketMappingDraft"] & {
+                    /** @description The version when it was read; 0 for one nobody has written. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The mapping after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketMapping"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listTicketRetryQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The retry queue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tickets: components["schemas"]["WaitingTicket"][];
+                        total: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    retryTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is tried within seconds. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getTicketConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketConnection"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeTicketConnection: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
+            };
+            path: {
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketConnectionDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The connection after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketConnection"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    testTicketConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the test found; a failed test is still a 200. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        /** @description Whom Iglu is signed in as, or what went wrong. */
+                        message: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listCABundles: {
@@ -30054,6 +31694,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -30127,6 +31775,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 bundle: string;
@@ -30178,6 +31834,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 bundle: string;
@@ -30243,6 +31907,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -30316,6 +31988,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 secret: string;
@@ -30367,6 +32047,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 secret: string;
@@ -30432,6 +32120,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -30530,6 +32226,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 registry: string;
@@ -30581,6 +32285,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 registry: string;
@@ -30846,6 +32558,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 group: string;
@@ -31020,6 +32740,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -31065,6 +32793,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 id: string;
@@ -31131,6 +32867,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -31201,6 +32945,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 id: string;
@@ -31364,6 +33116,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -31471,6 +33231,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 source: string;
@@ -31522,6 +33290,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 source: string;
@@ -31587,6 +33363,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -31660,6 +33444,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 set: string;
@@ -31711,6 +33503,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 set: string;
@@ -31776,6 +33576,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -31849,6 +33657,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 rule: string;
@@ -31900,6 +33716,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 rule: string;
@@ -32002,6 +33826,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -32075,6 +33907,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 profile: string;
@@ -32126,6 +33966,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 profile: string;
@@ -32191,6 +34039,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -32264,6 +34120,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 location: string;
@@ -32315,6 +34179,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 location: string;
@@ -32380,6 +34252,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -32486,6 +34366,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 template: string;
@@ -32537,6 +34425,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 template: string;
@@ -32602,6 +34498,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -32694,6 +34598,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 policy: string;
@@ -32745,6 +34657,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 policy: string;
@@ -33195,6 +35115,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path?: never;
             cookie?: never;
@@ -33435,6 +35363,93 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listMyProblemReports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reports: components["schemas"]["ProblemReport"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    startProblemReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description The igloo it is about, if it is about one.
+                     */
+                    igloo_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemReport"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    sendProblemReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report: components["parameters"]["ProblemReportId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    description: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The report, open. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemReport"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listIglooPresets: {
@@ -34794,6 +36809,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 lang: string;
@@ -34845,6 +36868,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 template: string;
@@ -34895,6 +36926,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 template: components["parameters"]["TeamTemplateId"];
@@ -35204,6 +37243,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 kind: components["parameters"]["VersionedKind"];
@@ -35282,6 +37329,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 user: string;
@@ -35339,6 +37394,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 user: string;
@@ -35407,6 +37470,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 /** @description A registry key, such as `igloos.max_running_igloos`. */
@@ -35535,6 +37606,61 @@ export interface operations {
                     number: number;
                     /** @enum {string} */
                     do: "push" | "close" | "merge" | "reopen";
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listMockTickets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tickets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tickets: components["schemas"]["MockTicket"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeMockTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    do: "approve" | "reject" | "close";
+                    /** @description The code of the demo person who does it. Without one it is someone whom Iglu does not know. */
+                    by?: string;
                 };
             };
         };
@@ -36410,6 +38536,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 igloo: string;
@@ -36532,6 +38666,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 /** @description A component's id, such as `egress` or `node-2`. */
@@ -36578,6 +38720,14 @@ export interface operations {
                  *     organisation may (403 `forbidden`), and only with a reason.
                  */
                 "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+                /**
+                 * @description The number of the ServiceNow change an emergency is made under, such
+                 *     as `CHG0030001`. Needed while `change_requests.require_ticket_ref` is
+                 *     on (spec §13.5), except for changes to ticketing itself. 422
+                 *     `change_number` when ServiceNow does not have it as an open change, or
+                 *     cannot be asked.
+                 */
+                "Iglu-Change-Ticket"?: components["parameters"]["ChangeTicket"];
             };
             path: {
                 /** @description A component's id, such as `egress` or `node-2`. */

@@ -23,6 +23,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 // catalogueRoutes are where each catalogue kind is created and changed, and
@@ -92,6 +93,10 @@ var catalogueRoutes = map[string]catalogueRoute{
 		d, err := im.s.dataSources.Get(im.ctx, slug)
 		return d.Version, err
 	}, "slug", ""},
+	"ticket_integrations": {"integrations/ticketing", "CreateTicketConnection", "ChangeTicketConnection", func(im *importer, id string) (int, error) {
+		c, err := im.s.tickets.Connection(im.ctx, id)
+		return c.Version, err
+	}, "", http.MethodPatch},
 }
 
 // catalogueID follows an entry kept beside Iglu's under a new id.
@@ -184,7 +189,7 @@ func (im *importer) catalogueBody(o configio.Object) any {
 		b := *f
 		b.ProtectionID = im.catalogueID("branch_protection_profiles", f.ProtectionID)
 		return &b
-	case *configio.NamingRuleFile, *configio.ProtectionFile, *configio.RepoTemplateFile:
+	case *configio.NamingRuleFile, *configio.ProtectionFile, *configio.RepoTemplateFile, *configio.TicketIntegrationFile:
 		// Named as the create bodies; see configio.
 		return f
 	case *configio.SecretFile:
@@ -598,6 +603,36 @@ func (im *importer) projects(objects []configio.Object) error {
 		}
 		im.s.record(im.ctx, audit.Event{Action: "project.import", TargetType: "project", TargetID: id, Outcome: audit.Success,
 			Details: map[string]any{"name": f.Name, "owner": f.Owner}})
+		im.note(o.Path, action)
+	}
+	return nil
+}
+
+// ticketMappings writes what each kind of request becomes through their route.
+// A kind has one mapping, so there is none to keep beside it.
+func (im *importer) ticketMappings(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		f := o.Value.(*configio.TicketMappingFile)
+		m, err := im.s.tickets.Mapping(im.ctx, f.Kind)
+		if p := (*ticketing.Problem)(nil); errors.As(err, &p) {
+			return &stepRefused{o.Path, p.Message}
+		}
+		if err != nil {
+			return err
+		}
+		if m.Version > 0 {
+			action = ImportResultAppliedActionUpdate
+		}
+		body := PutTicketMappingJSONRequestBody{CreateTicket: f.CreateTicket, Connection: im.catalogueID("ticket_integrations", f.Connection), Target: f.Target,
+			Category: &f.Category, Fields: f.Fields, ApprovalSource: PutTicketMappingJSONBodyApprovalSource(f.ApprovalSource), StateField: &f.StateField,
+			ApprovedStates: &f.ApprovedStates, RejectedStates: &f.RejectedStates, ClosedState: &f.ClosedState, CloseFields: &f.CloseFields, Version: m.Version}
+		if _, err := im.call(o.Path, "PutTicketMapping", http.MethodPut, "/api/admin/integrations/ticketing/mappings/"+url.PathEscape(f.Kind), body); err != nil {
+			return err
+		}
 		im.note(o.Path, action)
 	}
 	return nil

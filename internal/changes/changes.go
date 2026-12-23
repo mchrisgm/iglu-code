@@ -67,6 +67,9 @@ type Request struct {
 	Body             json.RawMessage
 	Before, After    json.RawMessage
 	Reason           string
+	// TicketRef is the ServiceNow change an emergency was made under, if
+	// Iglu asks for one (spec §13.5).
+	TicketRef string
 	// Impact is the analysis made when it was proposed (Compare), or nil.
 	Impact *Impact
 	Status string
@@ -100,7 +103,7 @@ type Draft struct {
 	Kind, TargetID           string
 	Operation, Method, Path  string
 	Body, Before, After      json.RawMessage
-	Reason                   string
+	Reason, TicketRef        string
 	// Impact is what Compare found, or nil.
 	Impact *Impact
 	// Mode is how it applies. With FourEyes the request waits as pending;
@@ -230,7 +233,7 @@ func (s *Service) Create(ctx context.Context, d Draft) (Request, error) {
 	id, err := store.New(s.db).InsertChangeRequest(ctx, store.InsertChangeRequestParams{
 		AuthorID: author, AuthorProvider: d.AuthorProvider, Kind: d.Kind, TargetID: d.TargetID,
 		Operation: d.Operation, Method: d.Method, Path: d.Path, Body: d.Body,
-		BeforeJson: d.Before, AfterJson: d.After, Reason: d.Reason, ImpactJson: impact, Status: status, Mode: string(d.Mode),
+		BeforeJson: d.Before, AfterJson: d.After, Reason: d.Reason, ImpactJson: impact, Status: status, Mode: string(d.Mode), TicketRef: d.TicketRef,
 		ExpiresAt: pgtype.Timestamptz{Time: s.now().AddDate(0, 0, days), Valid: true},
 	})
 	if err != nil {
@@ -319,9 +322,10 @@ func (s *Service) Open(ctx context.Context, id, deciderID string) (Request, erro
 // same object stale when the change applied.
 func (s *Service) Decide(ctx context.Context, r Request, status, deciderID, comment, targetID string, after json.RawMessage) error {
 	var rid, decider pgtype.UUID
-	if err := errors.Join(rid.Scan(r.ID), decider.Scan(deciderID)); err != nil {
+	if err := rid.Scan(r.ID); err != nil {
 		return fmt.Errorf("changes: decide: %w", err)
 	}
+	_ = decider.Scan(deciderID) // "" is someone in a ticketing tool whom Iglu does not know (§13.5)
 	q := store.New(s.db)
 	n, err := q.DecideChangeRequest(ctx, store.DecideChangeRequestParams{Status: status, DecidedBy: decider, DecisionComment: comment,
 		TargetID: targetID, AfterJson: after, ID: rid})
@@ -427,7 +431,7 @@ func fromRow(c store.ChangeRequest, author, decider string) Request {
 	r := Request{
 		ID: c.ID.String(), Author: author, AuthorProvider: c.AuthorProvider, Kind: c.Kind, TargetID: c.TargetID,
 		Operation: c.Operation, Method: c.Method, Path: c.Path, Body: c.Body, Before: c.BeforeJson, After: c.AfterJson,
-		Reason: c.Reason, Status: c.Status, Mode: Mode(c.Mode), StaleReason: c.StaleReason,
+		Reason: c.Reason, TicketRef: c.TicketRef, Status: c.Status, Mode: Mode(c.Mode), StaleReason: c.StaleReason,
 		CreatedAt: c.CreatedAt.Time, ExpiresAt: c.ExpiresAt.Time, DecidedBy: decider, DecisionComment: c.DecisionComment,
 	}
 	if c.AuthorID.Valid {

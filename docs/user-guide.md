@@ -541,10 +541,26 @@ security team, who may ask you about it. For some things, such as a GPU nobody u
 first and says what happens next. An igloo that contacts a mining pool is cut off at once: its page
 says it is under review.
 
-## Requests and reviews
-<!-- routes: /requests /reviews -->
+## Report a problem
+<!-- routes: -->
 
-**Requests** holds what people in your groups have asked for, for you to approve or refuse.
+Choose **Report a problem** on your igloo's page, at the end of this help, or from search. Say what you did,
+what you expected and what happened instead.
+
+Iglu gathers some diagnostics and shows them to you first: the igloo's status, settings and events,
+the last lines its agent logged, the connections it refused lately, and your browser. They hold no file contents,
+secrets or commands. Only what you see there is sent, once you choose **Send report**.
+
+Helpdesk gets it, or your firm's ticketing tool if Iglu is connected to one. Your reports are at the end
+of **Requests**, with their ticket, and you get a notice when one is closed.
+
+## Requests and reviews
+<!-- routes: /requests /reviews /mock/tickets -->
+
+**Requests** holds what people in your groups have asked for, for you to approve or refuse, and
+your own requests for data and problem reports. A request that your firm decides in its ticketing tool shows
+its ticket, and cannot be decided here. In the demo the ticketing tools are simulated: a ticket opens a page
+of Iglu's, where you can decide it as anyone.
 **Reviews** holds the access reviews you owe: confirm who should keep their access, and
 remove the rest.
 

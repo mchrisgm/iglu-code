@@ -56,6 +56,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/sshgate"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 const origin = "https://iglu.firm.example"
@@ -140,6 +141,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Profiles:          packages.NewProfiles(pool),
 		CodeQuality:       codequality.NewProfiles(pool),
 		AIProviders:       aiproviders.New(pool),
+		Tickets:           ticketing.New(pool, origin, ticketing.NewFake("unset")),
 		Learning:          learning.NewProgress(pool),
 		Search:            search.New(pool),
 		Pending:           invites,

@@ -64,6 +64,8 @@ var purposes = map[string]string{
 	"upgrades":                   "Each server's upgrades, and the release it ran before",
 	"storage_checks":             "Which storages and folders were found encrypted at rest",
 	"team_template_groups":       "Which groups each team template is shared with",
+	"ticket_integrations":        "The connections to ServiceNow and Jira, with the names of their secrets",
+	"ticket_mappings":            "What each kind of request becomes in a ticketing tool",
 	"tutorial_images":            "Pictures in custom tutorials",
 	"goose_db_version":           "Which migrations have run",
 }

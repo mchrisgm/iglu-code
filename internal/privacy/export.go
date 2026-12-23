@@ -47,7 +47,7 @@ type AuditEvent struct {
 
 // sectionOrder is the order the summary shows the sections in.
 var sectionOrder = []string{"profile", "identities", "groups", "groups_owned", "projects", "roles", "role_activations", "overrides", "access_grants", "invitation",
-	"sessions", "cli_sign_ins", "ssh_keys", "tunnels", "editor_settings", "dotfiles", "igloos", "shares", "support_access", "transfer_offers", "igloo_exports", "team_templates", "template_requests", "template_decisions", "saved_configurations", "jobs", "job_runs", "downloads", "download_decisions", "tutorials", "training_due", "onboarding", "search",
+	"sessions", "cli_sign_ins", "ssh_keys", "tunnels", "editor_settings", "dotfiles", "igloos", "shares", "support_access", "transfer_offers", "igloo_exports", "team_templates", "template_requests", "template_decisions", "saved_configurations", "jobs", "job_runs", "downloads", "download_decisions", "tickets", "problem_reports", "tutorials", "training_due", "onboarding", "search",
 	"access_requests", "change_requests", "barrier_crossings", "access_reviews", "data_access_requests", "data_access_grants",
 	"personal_secrets", "data_sign_ins", "data_credentials_issued", "azure_devops_link", "ai_policy_acknowledgements",
 	CommandEvents, SessionRecordings, Alerts, "sign_in_places", "usage", "metered", "connection_log", "data_usage", "notifications", "muted_notifications", "hosted_sites", "sites_visited"}

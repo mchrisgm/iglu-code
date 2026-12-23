@@ -44,6 +44,9 @@ test('an admin invites someone before their first sign-in', async ({ page }, tes
   await expect(page.getByText('Not found yet')).toBeVisible()
   await expect(page.locator('[data-tour="pending-facts"]')).toContainText('Analysts')
   await expect(page.getByRole('textbox', { name: 'Invite message' })).toHaveValue(new RegExp(`Microsoft account, ${email.replace(/\./g, '\\.')}`))
+  await page.getByRole('textbox', { name: 'Onboarding ticket' }).fill('RITM0010042')
+  await page.getByRole('button', { name: 'Add to ticket' }).click()
+  await expect(page.getByText('Added to RITM0010042 in ServiceNow.')).toBeVisible()
   await check(page)
   await shot(page, 'pending-user', project)
 

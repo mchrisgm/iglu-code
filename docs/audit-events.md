@@ -16,6 +16,9 @@ else, and a renamed action keeps its old name working in filters.
   the event is lost ([#113](https://github.com/mchrisgm/iglu-code/issues/113)).
 - An action taken from a page an editor's deep link opened (spec §12.20) carries
   `source: editor` in its details, unless the event names a `source` of its own.
+- A decision taken from a ServiceNow or Jira ticket (spec §13.5) carries `source: ticket`
+  and the ticket's number as `client`. The actor is who decided there, when they have an
+  Iglu account; without one, only the request itself names them.
 
 ## Actions
 
@@ -99,7 +102,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `change_approval.off` | setting | The server started with change approval switched off (`REQUIRE_FOUR_EYES=false` or the setting); no actor. | |
 | `change_request.approve` | change_request | An approver approves it; it applies in the same transaction, recorded under its own action with its author as the actor. | `kind`, `target`, `operation`, `mode` |
 | `change_request.reject` | change_request | An approver rejects it. | `kind`, `target`, `operation`, `mode` |
-| `change_request.emergency` | change_request | An admin applies a change at once as an emergency, with a reason; the change itself is recorded under its own action. | `kind`, `target`, `operation`, `mode` |
+| `change_request.emergency` | change_request | An admin applies a change at once as an emergency, with a reason; the change itself is recorded under its own action. | `kind`, `target`, `operation`, `mode`, and `change_number` when Iglu asked for a ServiceNow change |
 | `change_request.review` | change_request | A second person reviews an emergency change, or a bootstrap change once bootstrap mode is over. | `kind`, `target`, `operation`, `mode` |
 | `change_request.withdraw` | change_request | Its author takes it back. | `kind`, `target`, `operation`, `mode` |
 | `access_review.create` | access_review | Someone with `reviews.manage` schedules an access review (spec §13.3). | `group_ids` (absent: everything), `reviewer_rule`, `cadence`, `due_at` |
@@ -341,9 +344,22 @@ changes nothing and records nothing, except a refused sign-in.
 | `site.access_summary` | site | Once a day, per viewer who opened it since the last summary (§24.6). | `viewer`, `requests`, `last_seen` |
 | `site.name_reserve` / `site.name_release` | site_name | Someone with `hosting.names.manage` reserves a name (for everyone or one group) or frees a held one. | `group`, `reason` |
 | `ai_provider.create` / `ai_provider.change` | ai_provider | Someone with `settings.manage` adds an AI provider to the catalogue or changes one (spec §12.11), after change approval. | `name`, `version`, `egress_domains`, `extension_ids`, `via_gateway`, `enabled` |
+| `ticket_integration.create` / `ticket_integration.change` | ticket_integration | Someone with `integrations.manage` adds or changes a connection to ServiceNow or Jira (spec §13.5), after change approval. | `name`, `provider`, `base_url`, `auth`, `enabled`, `version` |
+| `ticket_integration.test` | ticket_integration | Someone with `integrations.manage` tests a connection. Outcome `failure` when it does not work. | `error` when it failed |
+| `ticket.create` | ticket | Iglu made the ticket of a request in ServiceNow or Jira (spec §13.5). | `object_type` and `object_id` (the request), `connection`, `ticket` (its number) |
+| `ticket.sync` | ticket | The ticket's state there changed. | as above, `from`, `to` |
+| `ticket.close` | ticket | The request is over, and Iglu closed the ticket. | as above, `outcome` |
+| `ticket.fail` | ticket | A step with the ticketing tool failed, the first time in a row; Iglu goes on trying. Outcome `failure`. | as above, `status` (what the tool answered, 0 for none), or `error` `gone` when it no longer has the ticket |
+| `ticket.decide` | ticket | A request was decided in its ticket and Iglu took the decision, or did not (outcome `denied`). The actor is who decided there, when they have an Iglu account; the request's own event follows with `source: ticket`. | as above, `decision`, and `error` when it was not taken: `own_request`, `unknown_decider`, `suspended`, `barrier`, `own_change` or what the request's page would answer |
+| `problem_report.send` | problem_report | Someone sent a [problem report](admin/ticketing.md#problem-reports) (spec §13.5). | `igloo`, when it is about one |
+| `problem_report.view` | problem_report | Helpdesk read someone's report with its diagnostics. | `user`, who sent it, and `igloo` |
+| `problem_report.close` | problem_report | Helpdesk closed a report, or closing its ticket did (`source: ticket`). | `user`, who sent it, and `igloo` |
+| `ticket.retry` | ticket | Someone with `integrations.manage` had a waiting ticket tried at once. | |
+| `ticket_mapping.change` | ticket_mapping | Someone with `integrations.manage` says what a kind of request becomes in a ticketing tool, after change approval. | `create_ticket`, `connection`, `target`, `approval_source`, `version` |
 | `ai_policy.acknowledge` | ai_provider | Someone ticks the firm's AI usage policy for a provider in the new-igloo dialog, the first time only. | `text` (the wording they ticked) |
 | `pending_user.invite` / `pending_user.change` | pending_user | Someone with `users.preprovision` sets a person up by email before their first sign-in, or changes the invitation (spec §4.2). One that gives roles waits for change approval. | `groups`, `roles`, `github_login`, `persona`, `active_from`, `expires_at`, `lookup` |
 | `pending_user.lookup` | pending_user | Someone asks the directory about an open invitation again, or *Iglu* does in its daily retry of those not found yet. | `result` (`found`, `not_found`, `failed`); `reason` (`exists`, `taken`) when the account already signs in or another invitation holds it |
+| `pending_user.message_ticket` | pending_user | Someone adds an open invitation's message to an onboarding ticket (spec §4.2, §13.5). | `connection`, `ticket` (its number) |
 | `pending_user.revoke` | pending_user | Someone closes an open invitation; the person can no longer claim it. | |
 | `pending_user.claim` | pending_user | A person's first sign-in claims the invitation it matches, in the same transaction (spec §4.2). The actor is the new user. | `match_method` (`oid`, `email`, `github_login`, `github_email`), `user`, `invited_by`, `groups`, `roles`, `applied` (false when they signed in before their start date), `active_from` |
 | `pending_user.start` | pending_user | *Iglu* gives a person who signed in early their groups and roles on their start date. | as `pending_user.claim` |

@@ -88,6 +88,15 @@ test('the igloo page shows usage charts, disk usage by folder and events', async
   await expect(page.locator('.igloo-page__head')).toContainText('Running', { timeout: 20_000 })
   await expect(folders.getByRole('listitem').first()).toContainText('notes')
 
+  // Report a problem starts with this igloo, and shows what would be sent (spec §13.5).
+  await page.getByRole('main').getByRole('button', { name: 'Report a problem' }).click()
+  const report = page.getByRole('dialog', { name: 'Report a problem' })
+  await expect(report.getByRole('combobox', { name: 'About' }).locator('option:checked')).toHaveText(name)
+  await expect(report.locator('[data-tour="report-diagnostics"]')).toContainText(name)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await report.getByRole('button', { name: 'Cancel' }).click()
+
   await page.evaluate(async (name) => {
     const { igloos } = (await (await fetch('/api/igloos')).json()) as { igloos: { id: string; name: string }[] }
     for (const i of igloos.filter((i) => i.name === name)) await fetch(`/api/igloos/${i.id}?confirm=${i.name}`, { method: 'DELETE' })

@@ -112,6 +112,7 @@ describe('catalogueLinks', () => {
       '/admin/repo-templates',
     ])
     expect(catalogueLinks('languages_tools_quality', me(['policies.read'])).map((s) => s.name)).toEqual(['Code quality'])
+    expect(catalogueLinks('integrations', me(['integrations.manage'])).map((s) => s.to)).toEqual(['/admin/integrations'])
     expect(catalogueLinks('projects_repositories', me([]))).toEqual([])
     expect(catalogueLinks('igloos_resources', me(['policies.read']))).toEqual([])
   })

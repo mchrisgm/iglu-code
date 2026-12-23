@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PendingUser } from '../api/client'
-import { briefValue, directoryBadge, importBadge, inviteBodyOf, inviteDraftOf, inviteMessage, tutorialsOf } from './pendingView'
+import { briefValue, directoryBadge, importBadge, inviteBodyOf, inviteDraftOf, tutorialsOf } from './pendingView'
 
 describe('pending users', () => {
   it('says what the directory found', () => {
@@ -15,15 +15,6 @@ describe('pending users', () => {
     expect(importBadge({ status: 'ok', lookup: 'found', display_name: 'Sam Singh', department: 'Risk' }).text).toBe('Found in directory: Sam Singh, Risk')
     expect(importBadge({ status: 'ok', lookup: 'not_found' }).text).toBe('Not found yet')
     expect(importBadge({ status: 'error' })).toEqual({ tone: 'danger', text: 'Conflict' })
-  })
-
-  it('writes an invite message with the sign-in and the welcome note', () => {
-    const text = inviteMessage({ email: 'sam@firm.example', github_login: '', welcome_note: 'Welcome, Sam.', active_from: '2027-01-06' }, 'https://iglu.firm.example')
-    expect(text).toContain('https://iglu.firm.example')
-    expect(text).toContain('Microsoft account, sam@firm.example')
-    expect(text).toContain('Your access starts on')
-    expect(text.endsWith('Welcome, Sam.')).toBe(true)
-    expect(inviteMessage({ email: 'h@x.example', github_login: 'hugo-hale', welcome_note: '', active_from: undefined }, 'https://i')).toContain('GitHub as hugo-hale')
   })
 
   it('sends only what was filled in', () => {

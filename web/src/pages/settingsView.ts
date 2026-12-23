@@ -44,10 +44,11 @@ const scopeName: Record<string, string> = { policy: 'Set per group', user_overri
 /** Where else a setting can be given a value, beyond the one for everyone that this screen shows. */
 export const otherScopes = (def: SettingDefinition): string[] => def.scopes.flatMap((scope) => scopeName[scope] ?? [])
 
-// The catalogues the spec files under a settings category (§10.1, §12.21); their pages are Admin entries.
+// The catalogues the spec files under a settings category (§10.1, §12.21, §13.5); their pages are Admin entries.
 const catalogues: Record<string, string[]> = {
   projects_repositories: ['Naming rules', 'Repository locations', 'Branch protection', 'Repository templates'],
   languages_tools_quality: ['Code quality'],
+  integrations: ['Integrations'],
 }
 
 /** The catalogue pages to link from a settings category, for someone who may read them. */

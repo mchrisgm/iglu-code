@@ -221,6 +221,7 @@ class Sidebar extends Widget {
           'div',
           { className: 'iglu-Actions' },
           button('Help', () => openLink(i.links.help), 'Open Iglu’s help'),
+          ...(i.links.report ? [button('Report a problem', () => openLink(i.links.report!))] : []),
           button('Keyboard shortcuts', this.shortcuts),
           button('Open the igloo in Iglu', () => openLink(i.links.igloo)),
         ),

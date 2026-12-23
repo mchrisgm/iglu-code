@@ -145,7 +145,8 @@ var mockAIProviders = []struct {
 //nolint:gosec // G101: mock mode's published fake values
 var mockVault = secrets.Fake{"demo-market-data-reader": "mock-demo-reader", "market-data-api-key": "mock-market-data-key", "market-news-api-key": "mock-market-news-key", "trades-uat-password": "mock-trades-uat",
 	"research-drive-reader": `{"username":"svc_research","password":"mock-research-drive"}`, "trades-uat-reader": `{"username":"svc_trades_uat","password":"mock-trades-uat-reader"}`,
-	"refdata-reader": `{"username":"svc_refdata","password":"mock-refdata"}`, "config-repo-token": "mock-config-repo"}
+	"refdata-reader": `{"username":"svc_refdata","password":"mock-refdata"}`, "config-repo-token": "mock-config-repo",
+	"ticketing-secret": "mock-ticketing", "ticketing-webhooks": "mock-ticketing-webhooks"}
 
 // mockCatalogue is the seed secrets catalogue.
 var mockCatalogue = []struct {
@@ -199,7 +200,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			for _, e := range existing {
 				ids[e.Name] = e.ID
 			}
-			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockCommands(ctx, pool), seedMockUsage(ctx, pool, ids), seedMockAlerts(ctx, pool, ids), seedMockGPUs(ctx, pool))
+			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockCommands(ctx, pool), seedMockUsage(ctx, pool, ids), seedMockAlerts(ctx, pool, ids), seedMockGPUs(ctx, pool), seedMockTicketing(ctx, pool))
 		}
 	}
 	// Analysts' lighter code-quality profile (spec §30): notebooks stripped and
@@ -314,7 +315,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock group %s link: %w", t.Name, err)
 		}
 	}
-	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockCommands(ctx, pool), seedMockUsage(ctx, pool, groupIDs), seedMockAlerts(ctx, pool, groupIDs), seedMockUpgrades(ctx, pool), seedMockGPUs(ctx, pool))
+	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockCommands(ctx, pool), seedMockUsage(ctx, pool, groupIDs), seedMockAlerts(ctx, pool, groupIDs), seedMockUpgrades(ctx, pool), seedMockGPUs(ctx, pool), seedMockTicketing(ctx, pool))
 }
 
 // seedMockInvitations is spec §30's pending people: Sam, found in the

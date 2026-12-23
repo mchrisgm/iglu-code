@@ -108,7 +108,7 @@ SELECT id, display_name FROM users;
 -- name: FindUsersByNames :many
 -- The people whose email, or whose login at any sign-in provider, is one of
 -- the names. The names are lower case.
-SELECT DISTINCT n.name::text AS name, u.id, u.display_name
+SELECT DISTINCT n.name::text AS name, u.id, u.display_name, u.status
 FROM unnest(@names::text[]) AS n(name)
 JOIN users u ON lower(u.email) = n.name
     OR EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND lower(i.login) = n.name);

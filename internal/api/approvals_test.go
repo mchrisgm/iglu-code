@@ -5,12 +5,19 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// One list holds every kind of request, for the people who may decide it and
-// for nobody else, the person who asked included (spec §16.2, §28).
-func TestMyApprovalsListsWhatEachPersonMayDecide(t *testing.T) {
-	s, pool := changeServer(t)
+// everyAsk is one request of Bob's of nearly every kind, and a change Frank
+// proposed, each waiting for its approvers.
+type everyAsk struct {
+	igloo, name                                             string
+	frank, bob, pete, erin, dave, jane, fiona, quinn, carol *http.Cookie
+}
+
+func askEverything(t *testing.T, s *Server, pool *pgxpool.Pool) everyAsk {
+	t.Helper()
 	frank := signIn(t, s, "microsoft", "frank") // policy admin: catalogue and policies
 	bob := signIn(t, s, "microsoft", "bob")
 	pete := signIn(t, s, "microsoft", "pete")
@@ -19,7 +26,7 @@ func TestMyApprovalsListsWhatEachPersonMayDecide(t *testing.T) {
 	jane := signIn(t, s, "microsoft", "jane") // helpdesk
 	fiona := signIn(t, s, "microsoft", "fiona")
 	quinn := signIn(t, s, "microsoft", "quinn") // compliance
-	signIn(t, s, "microsoft", "carol")          // the second approver that ends bootstrap mode
+	carol := signIn(t, s, "microsoft", "carol") // the second approver that ends bootstrap mode
 	bobID, peteID := userID(t, pool, "Bob Brown"), userID(t, pool, "Pete Park")
 	igloo, _ := downloadIgloo(t, s, pool, "approval", approvalRules)
 	var name string
@@ -67,6 +74,15 @@ func TestMyApprovalsListsWhatEachPersonMayDecide(t *testing.T) {
 	if rec := propose(s, http.MethodPost, "/api/admin/policies", `{"name":"Developers","kind":"grant","fields":{"igloos.cores":8}}`, "Bigger igloos", frank); rec.Code != http.StatusAccepted {
 		t.Fatalf("propose = %d %s", rec.Code, rec.Body)
 	}
+	return everyAsk{igloo, name, frank, bob, pete, erin, dave, jane, fiona, quinn, carol}
+}
+
+// One list holds every kind of request, for the people who may decide it and
+// for nobody else, the person who asked included (spec §16.2, §28).
+func TestMyApprovalsListsWhatEachPersonMayDecide(t *testing.T) {
+	s, pool := changeServer(t)
+	a := askEverything(t, s, pool)
+	frank, bob, pete, erin, dave, jane, fiona, quinn, name := a.frank, a.bob, a.pete, a.erin, a.dave, a.jane, a.fiona, a.quinn, a.name
 
 	for _, c := range []struct {
 		name string

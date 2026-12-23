@@ -13,12 +13,15 @@ import (
 
 	"github.com/google/uuid"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/projects"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 // ListBarrierCrossings is the crossings register (spec §5.9).
@@ -27,7 +30,8 @@ func (s *Server) ListBarrierCrossings(ctx context.Context, _ ListBarrierCrossing
 	if err != nil {
 		return nil, err
 	}
-	return ListBarrierCrossings200JSONResponse{Crossings: crossingRows(all)}, nil
+	rows, err := s.crossingRows(ctx, all)
+	return ListBarrierCrossings200JSONResponse{Crossings: rows}, err
 }
 
 // ListMyBarrierCrossings lists the crossings the caller is part of.
@@ -40,7 +44,8 @@ func (s *Server) ListMyBarrierCrossings(ctx context.Context, _ ListMyBarrierCros
 	if err != nil {
 		return nil, err
 	}
-	return ListMyBarrierCrossings200JSONResponse{Crossings: crossingRows(mine)}, nil
+	rows, err := s.crossingRows(ctx, mine)
+	return ListMyBarrierCrossings200JSONResponse{Crossings: rows}, err
 }
 
 // RequestBarrierCrossing asks for the caller to cross a barrier.
@@ -134,7 +139,7 @@ func (s *Server) requestCrossing(ctx context.Context, user, other, reason string
 		return BarrierCrossing{}, nil, err
 	}
 	s.record(ctx, crossingEvent("barrier.crossing_request", c))
-	s.tell(ctx, s.holders(ctx, "barriers.cross_approve", c.User), notify.Notice{Kind: notify.CrossingPending, Link: "/admin/barriers",
+	s.tell(ctx, s.holders(ctx, "barriers.cross_approve", c.User), notify.Notice{Kind: notify.CrossingPending, Link: "/admin/barriers", Asks: ticketing.BarrierCrossing,
 		Title: c.UserName + " asks to cross " + c.Barrier, Body: withWhom(c) + " for " + strconv.Itoa(c.Days) + " days: " + c.Reason})
 	return crossingRow(c), nil, nil
 }
@@ -145,6 +150,11 @@ func (s *Server) DecideBarrierCrossing(ctx context.Context, request DecideBarrie
 	note := ""
 	if request.Body != nil {
 		note = deref(request.Body.Note)
+	}
+	if request.Decision != DecideBarrierCrossingParamsDecisionRevoke {
+		if no, err := s.inTicket(ctx, ticketing.BarrierCrossing, request.Id.String()); no != nil || err != nil {
+			return no, err
+		}
 	}
 	var c barriers.Crossing
 	var err error
@@ -160,17 +170,22 @@ func (s *Server) DecideBarrierCrossing(ctx context.Context, request DecideBarrie
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, crossingEvent("barrier.crossing_"+string(request.Decision), c))
-	n := notify.Notice{Kind: notify.CrossingDecided, Link: "/profile", Title: "Your crossing of " + c.Barrier + " was " + crossingWords[request.Decision],
+	s.crossingDecided(ctx, c, request.Decision, note, session.DisplayName)
+	return DecideBarrierCrossing200JSONResponse(crossingRow(c)), nil
+}
+
+// crossingDecided is what follows a decision by someone.
+func (s *Server) crossingDecided(ctx context.Context, c barriers.Crossing, decision DecideBarrierCrossingParamsDecision, note, by string) {
+	s.record(ctx, crossingEvent("barrier.crossing_"+string(decision), c))
+	n := notify.Notice{Kind: notify.CrossingDecided, Link: "/profile", Title: "Your crossing of " + c.Barrier + " was " + crossingWords[decision],
 		Body: withWhom(c) + "."}
-	if request.Decision != DecideBarrierCrossingParamsDecisionApprove {
+	if decision != DecideBarrierCrossingParamsDecisionApprove {
 		n.Severity = "warning"
 	}
 	if note != "" {
-		n.Body += " " + session.DisplayName + " wrote: " + note
+		n.Body += " " + by + " wrote: " + note
 	}
 	s.tell(ctx, []string{c.User}, n)
-	return DecideBarrierCrossing200JSONResponse(crossingRow(c)), nil
 }
 
 // withWhom says what a crossing opens: "With Pete Park", or "To the site
@@ -213,12 +228,12 @@ func (s *Server) ExportBarrierCrossings(ctx context.Context, _ ExportBarrierCros
 		ContentLength: int64(buf.Len())}, nil
 }
 
-func crossingRows(in []barriers.Crossing) []BarrierCrossing {
+func (s *Server) crossingRows(ctx context.Context, in []barriers.Crossing) ([]BarrierCrossing, error) {
 	out := make([]BarrierCrossing, len(in))
 	for i, c := range in {
 		out[i] = crossingRow(c)
 	}
-	return out
+	return out, withTickets(ctx, s, ticketing.BarrierCrossing, out, func(r *BarrierCrossing) (openapi_types.UUID, **RequestTicket) { return r.Id, &r.Ticket })
 }
 
 func crossingRow(c barriers.Crossing) BarrierCrossing {

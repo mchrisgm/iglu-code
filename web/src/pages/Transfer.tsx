@@ -7,6 +7,7 @@ import type { Igloo } from './iglooView'
 import { PersonPicker } from './PersonPicker'
 import { Unsaved, useUnsaved } from './SavePoints'
 import { StepUp } from './StepUp'
+import { Ticket } from './Ticket'
 import { changesOf, offerLine, repoWord, settingLine, stopText, type TransferCheck, type TransferChoices, type TransferOffer } from './iglooTransferView'
 import { useLoad } from './useLoad'
 
@@ -276,9 +277,11 @@ export function OfferDialog({ id, me, onClose, onChanged }: { id: string; me: st
             <Button loading={doing === 'decline'} disabled={doing === 'accept'} onClick={() => answer('decline')} data-tour="transfer-decline">
               Decline
             </Button>
-            <Button variant="primary" loading={doing === 'accept'} disabled={!offer.check?.ok || doing === 'decline'} onClick={() => answer('accept')} data-tour="transfer-accept">
-              Accept igloo
-            </Button>
+            {!offer.ticket?.decides && (
+              <Button variant="primary" loading={doing === 'accept'} disabled={!offer.check?.ok || doing === 'decline'} onClick={() => answer('accept')} data-tour="transfer-accept">
+                Accept igloo
+              </Button>
+            )}
           </>
         ) : (
           <Button onClick={onClose}>Close</Button>
@@ -301,13 +304,14 @@ export function OfferDialog({ id, me, onClose, onChanged }: { id: string; me: st
             {moving && ' Iglu saves and stops it first, which can take a few minutes. You can close this.'}
           </p>
           {offer.message && <p className="rows__source">“{offer.message}”</p>}
+          <Ticket ticket={offer.ticket} />
           {offer.status === 'open' && (
             <p className="page__hint">
               Ends <Time at={offer.expires_at}>{`on ${when(new Date(offer.expires_at))}`}</Time>.
             </p>
           )}
           {offer.problem && offer.status === 'open' && <p className="notice notice--error">The last try did not work: {offer.problem}</p>}
-          {asked && <p>If you accept, Iglu saves and stops the igloo and makes it yours. It then counts against your limits, and its files are yours to look after, its home folder included.</p>}
+          {asked && !offer.ticket?.decides && <p>If you accept, Iglu saves and stops the igloo and makes it yours. It then counts against your limits, and its files are yours to look after, its home folder included.</p>}
           {offer.check && <Checked check={offer.check} igloo={offer.igloo_name} to={mine ? undefined : offer.to.name} />}
           {mine && offer.status === 'accepted' && (
             <p>

@@ -35,7 +35,7 @@ func (s *Server) record(ctx context.Context, e audit.Event) {
 		return // a change being tried, then undone: nothing happened
 	}
 	if e.Actor.UserID == "" {
-		if session, ok := currentSession(ctx); ok {
+		if session, ok := currentSession(ctx); ok && session.UserID != "" { // "" is someone in a ticketing tool (§13.5)
 			e.Actor = s.auditActor(ctx, session)
 		}
 	}

@@ -30,6 +30,8 @@ const Groups = page(() => import('./pages/Groups'), 'Groups')
 const GroupQuotasPage = page(() => import('./pages/GroupQuotas'), 'GroupQuotasPage')
 const Notifications = page(() => import('./pages/Notifications'), 'Notifications')
 const Decide = page(() => import('./pages/Decide'), 'Decide')
+const Problems = page(() => import('./pages/Problems'), 'Problems')
+const ProblemPage = page(() => import('./pages/Problems'), 'ProblemPage')
 const TeamTemplates = page(() => import('./pages/TeamTemplates'), 'TeamTemplates')
 const Reviews = page(() => import('./pages/Reviews'), 'Reviews')
 const AccessReviewPage = page(() => import('./pages/AccessReviews'), 'AccessReviewPage')
@@ -69,6 +71,10 @@ const Operations = page(() => import('./pages/Operations'), 'Operations')
 const PackageProfilePage = page(() => import('./pages/PackageProfiles'), 'PackageProfilePage')
 const PackageProfiles = page(() => import('./pages/PackageProfiles'), 'PackageProfiles')
 const AIProviderPage = page(() => import('./pages/AIProviders'), 'AIProviderPage')
+const Integrations = page(() => import('./pages/Integrations'), 'Integrations')
+const TicketConnectionPage = page(() => import('./pages/TicketConnection'), 'TicketConnectionPage')
+const MockTickets = page(() => import('./pages/MockTickets'), 'MockTickets')
+const TicketMappingPage = page(() => import('./pages/TicketMapping'), 'TicketMappingPage')
 const AIProviders = page(() => import('./pages/AIProviders'), 'AIProviders')
 const PendingUserPage = page(() => import('./pages/PendingUsers'), 'PendingUserPage')
 const PendingUsers = page(() => import('./pages/PendingUsers'), 'PendingUsers')
@@ -235,6 +241,12 @@ function App() {
         <Route path="admin/code-quality/report" element={<CodeQualityReport />} />
         <Route path="admin/code-quality/:id" element={<CodeQualityProfilePage />} />
         <Route path="admin/code-quality/:id/history" element={<HistoryPage kind="code_quality_profile" />} />
+        <Route path="mock/tickets" element={<MockTickets />} />
+        <Route path="admin/integrations" element={<Integrations />} />
+        <Route path="admin/integrations/mappings/:kind" element={<TicketMappingPage />} />
+        <Route path="admin/integrations/mappings/:id/history" element={<HistoryPage kind="ticket_mapping" />} />
+        <Route path="admin/integrations/:id" element={<TicketConnectionPage />} />
+        <Route path="admin/integrations/:id/history" element={<HistoryPage kind="ticket_integration" />} />
         <Route path="admin/ai-providers" element={<AIProviders />} />
         <Route path="admin/ai-providers/usage" element={<AIUsage />} />
         <Route path="admin/ai-providers/:id" element={<AIProviderPage />} />
@@ -262,6 +274,8 @@ function App() {
         <Route path="admin/system" element={<SystemStatus />} />
         <Route path="admin/upgrades" element={<Upgrades />} />
         <Route path="admin/live" element={<Live />} />
+        <Route path="admin/problems" element={<Problems />} />
+        <Route path="admin/problems/:id" element={<ProblemPage />} />
         <Route path="admin/alerts" element={<Alerts />} />
         <Route path="admin/alerts/rules" element={<AlertRules />} />
         <Route path="admin/alerts/rules/:id" element={<AlertRulePage />} />

@@ -31,6 +31,7 @@ describe('search options', () => {
     expect(labels).toContain('Go to Admin → Groups')
     expect(labels).not.toContain('Go to Admin → Settings')
     expect(labels).toContain('Finish all my running igloos')
+    expect(labels).toContain('Report a problem')
   })
 
   it('offers Team templates only to someone who sees any', () => {

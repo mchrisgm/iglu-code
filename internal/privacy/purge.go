@@ -208,6 +208,12 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
 				return q.PurgePlatformLogs(ctx, store.PurgePlatformLogsParams{Before: b, MaxRows: m})
 			},
+			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
+				return q.PurgeProblemDiagnostics(ctx, store.PurgeProblemDiagnosticsParams{Before: b, MaxRows: m})
+			},
+			func(ctx context.Context, q *store.Queries, _ pgtype.Timestamptz, _ int32) (int64, error) {
+				return q.PurgeProblemDrafts(ctx)
+			},
 		}},
 		{Notifications, notices, []table{
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
@@ -220,6 +226,12 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 		{Downloads, downloads, []table{
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
 				return q.PurgeDownloadRequests(ctx, store.PurgeDownloadRequestsParams{Before: b, MaxRows: m})
+			},
+			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
+				return q.PurgeProblemReports(ctx, store.PurgeProblemReportsParams{Before: b, MaxRows: m})
+			},
+			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
+				return q.PurgeTicketLinks(ctx, store.PurgeTicketLinksParams{Before: b, MaxRows: m})
 			},
 		}},
 		{Usage, usageBefore, []table{

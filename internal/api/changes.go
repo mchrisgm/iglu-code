@@ -26,6 +26,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 // governedOp says how an operation goes through change approval (spec
@@ -236,6 +237,9 @@ var governedOperations = map[string]governedOp{
 	"ChangeCodeQualityProfile": {kind: "code_quality_profile", target: 4, view: own},
 	"CreateAIProvider":         {kind: "ai_provider"},
 	"ChangeAIProvider":         {kind: "ai_provider", target: 4, view: own},
+	"CreateTicketConnection":   {kind: "ticket_integration"},
+	"ChangeTicketConnection":   {kind: "ticket_integration", target: 5, view: own},
+	"PutTicketMapping":         {kind: "ticket_mapping", target: 6, view: own},
 	// Publishing a tutorial waits for a second approver only with
 	// learning.publish_needs_approval (spec §29.3); it is versioned either way.
 	"CreateTutorial":       {kind: "tutorial", when: tutorialNeedsApproval, always: true},
@@ -256,6 +260,7 @@ var governedOperations = map[string]governedOp{
 var ungoverned = map[string]string{
 	"RevokeAdminSessions":          "ends sessions; it gives nobody anything",
 	"SignOutUser":                  "ends sessions; it gives nobody anything",
+	"CloseProblemReport":           "answers a person; it changes no setting or access",
 	"SuspendUser":                  "an urgent helpdesk action on one account (§4.2)",
 	"ReinstateUser":                "the undo of suspending",
 	"MergeUser":                    "joins two accounts of one person; minimum-admin rules still apply",
@@ -269,9 +274,13 @@ var ungoverned = map[string]string{
 	"PreviewTutorial":              "a question asked with POST; it changes nothing",
 	"RevokePendingUser":            "closes an invitation; it gives nobody anything",
 	"LookUpPendingUser":            "asks the directory again; it gives nobody anything",
+	"MessagePendingUserTicket":     "puts a comment on a ticket in the firm's own tool; it gives nobody anything",
 	"ExportConfig":                 "reads the configuration into a bundle with POST; it changes nothing",
 	"TestPackageRegistry":          "tries a registry's connection; it changes nothing",
 	"TestDataSource":               "tries a data source's connection; it changes nothing",
+	"TestTicketConnection":         "tries a ticketing tool's connection; it changes nothing",
+	"PreviewTicketMapping":         "a question asked with POST; it changes nothing",
+	"RetryTicket":                  "does now what Iglu does by itself within minutes",
 	"SetGroupOwners":               "owners manage members, which access reviews cover (§13.1)",
 	"ProvisionUserIglooDefinition": "builds what the person saved, within their own entitlements, and tells them (§13.4)",
 	"SendIglooMessage":             "a notice to an igloo's owner; it changes no setting or access",
@@ -441,6 +450,17 @@ func tutorialNeedsApproval(_ context.Context, s *Server, _ string, _ []byte) (bo
 func membershipNeedsApproval(_ context.Context, s *Server, _ string, _ []byte) (bool, error) {
 	var on bool
 	err := s.settings.Decode("admins.membership_changes_need_approval", &on)
+	return on, err
+}
+
+// needsChangeNumber says whether an emergency change of a kind needs the
+// number of a ServiceNow change (spec §13.5).
+func (s *Server) needsChangeNumber(kind string) (bool, error) {
+	if s.tickets == nil || ticketing.Exempt(kind) {
+		return false, nil
+	}
+	var on bool
+	err := s.settings.Decode("change_requests.require_ticket_ref", &on)
 	return on, err
 }
 
@@ -637,16 +657,31 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			mode = changes.Emergency
 		}
 	}
+	numbered, err := s.needsChangeNumber(g.kind)
+	if err != nil {
+		return fail("reading change_requests.require_ticket_ref", err)
+	}
 	reason, err := url.PathUnescape(r.Header.Get("Iglu-Change-Reason"))
 	if err == nil {
 		reason, err = changes.CheckText("a reason for this change", reason, mode == changes.FourEyes || mode == changes.Emergency)
 	}
 	if p, ok := errors.AsType[*changes.Problem](err); ok {
-		WriteError(w, http.StatusUnprocessableEntity, p.Code, p.Message+" A second person reads it.", map[string]any{"emergency": !waits}) // whether the prompt may offer one
+		WriteError(w, http.StatusUnprocessableEntity, p.Code, p.Message+" A second person reads it.", map[string]any{"emergency": !waits, "change_number": numbered}) // whether the prompt may offer one, and what it asks for
 		return true
 	} else if err != nil {
 		WriteError(w, http.StatusUnprocessableEntity, "invalid", "The reason is not percent-encoded text.", nil)
 		return true
+	}
+
+	number := ""
+	if numbered && mode == changes.Emergency {
+		number, err = s.tickets.OpenChange(ctx, r.Header.Get("Iglu-Change-Ticket"))
+		if p, ok := errors.AsType[*ticketing.Problem](err); ok {
+			WriteError(w, http.StatusUnprocessableEntity, p.Code, p.Message, nil)
+			return true
+		} else if err != nil {
+			return fail("checking the change number", err)
+		}
 	}
 
 	rp := replay{session: session, trial: mode == changes.FourEyes, later: new([]func(string) error)}
@@ -669,7 +704,7 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return true
 	}
 	d := changes.Draft{AuthorID: session.UserID, AuthorProvider: string(session.AuthProvider), Kind: g.kind, TargetID: segment(path, g.target),
-		Operation: operation, Method: r.Method, Path: target, Body: body, Before: before, Reason: reason, Mode: mode}
+		Operation: operation, Method: r.Method, Path: target, Body: body, Before: before, Reason: reason, TicketRef: number, Mode: mode}
 	d.After, d.TargetID = s.afterOf(in, rp, g, path, body, rec, d.TargetID)
 	now, err := s.changes.Snapshot(in)
 	if err != nil {
@@ -700,7 +735,11 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			s.record(ctx, changeEvent("change_request.apply", cr)) // no second person saw it (§13.1)
 		}
 		if mode == changes.Emergency {
-			s.record(ctx, changeEvent("change_request.emergency", cr))
+			e := changeEvent("change_request.emergency", cr)
+			if number != "" {
+				e.Details["change_number"] = number
+			}
+			s.record(ctx, e)
 			s.tell(ctx, s.holders(ctx, "changes.approve", session.UserID), notify.Notice{
 				Kind:     notify.ChangeRequestPending,
 				Title:    session.DisplayName + " made an emergency change",
@@ -726,9 +765,14 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return fail("storing the request", err)
 	}
 	s.record(ctx, changeEvent("change_request.propose", cr))
+	asks := ticketing.ChangeRequest
+	if ticketing.Exempt(cr.Kind) {
+		asks = ""
+	}
 	s.tell(ctx, s.holders(ctx, "changes.approve", session.UserID), notify.Notice{
 		Kind:  notify.ChangeRequestPending,
 		Title: session.DisplayName + " proposed a change",
+		Asks:  asks,
 		Body:  changeSummary(cr) + " " + cr.Reason,
 		Link:  "/admin/changes",
 	})
@@ -774,29 +818,10 @@ func changeEvent(action string, cr changes.Request) audit.Event {
 		Details: map[string]any{"kind": cr.Kind, "target": cr.TargetID, "operation": cr.Operation, "mode": string(cr.Mode)}}
 }
 
-// kindNames are the kinds of governed object in words, for notices.
-var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of objects, not credentials
-	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
-	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
-	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas", "usage_rates": "usage rates", "budget": "a group's budget",
-	"egress_set": "an egress set", "naming_rule": "a naming rule", "branch_protection_profile": "a branch protection profile", "repo_location": "a repository location", "repo_template": "a repository template", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "pending_user": "an invitation", "ai_provider": "an AI provider", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
-	"runtime_version": "a runtime version", "status_component": "a component's state on the status page", "barrier": "an information barrier", "code_quality_profile": "a code-quality profile", "dlp_pattern": "a DLP pattern", "anomaly_rule": "an anomaly rule", "tutorial": "a tutorial", "legal_hold": "a legal hold", "support_access": "support access to someone's workspace",
-	"config_import": "a configuration import",
-}
-
-// changeSummary says what a request changes in words: "A change to a policy."
+// changeSummary says what a request changes in words: "It changes a policy."
 func changeSummary(cr changes.Request) string {
-	name, ok := kindNames[cr.Kind]
-	if !ok {
-		name = cr.Kind
-	}
-	switch {
-	case cr.Method == http.MethodDelete:
-		return "It removes " + name + "."
-	case cr.TargetID == "" && cr.Kind != "settings":
-		return "It adds " + name + "."
-	}
-	return "It changes " + name + "."
+	verb, object := changes.InWords(cr.Kind, cr.Method, cr.TargetID)
+	return "It " + verb + "s " + object + "."
 }
 
 // changeViewer is what the caller may do with change requests, worked out
@@ -833,7 +858,7 @@ func (v changeViewer) row(cr changes.Request) ChangeRequest {
 		Stale: cr.StaleReason != "", StaleReason: cr.StaleReason, CreatedAt: cr.CreatedAt, ExpiresAt: cr.ExpiresAt,
 		DecidedAt: cr.DecidedAt, DecisionComment: cr.DecisionComment, AppliedAt: cr.AppliedAt,
 		CanWithdraw: cr.Status == changes.Pending && cr.AuthorID == v.me.UserID,
-		NeedsReview: cr.NeedsReview(v.bootstrapOver), ReviewedAt: cr.ReviewedAt, ReviewComment: cr.ReviewComment,
+		NeedsReview: cr.NeedsReview(v.bootstrapOver), ReviewedAt: cr.ReviewedAt, ReviewComment: cr.ReviewComment, TicketRef: optional(cr.TicketRef),
 	}
 	_ = out.Id.Scan(cr.ID) // ids come from the database
 	ref := func(id, name string) *NamedRef {
@@ -945,7 +970,7 @@ func (s *Server) ListChangeRequests(ctx context.Context, request ListChangeReque
 	for _, cr := range list {
 		out = append(out, viewer.row(cr))
 	}
-	return ListChangeRequests200JSONResponse{ChangeRequests: out}, nil
+	return ListChangeRequests200JSONResponse{ChangeRequests: out}, withTickets(ctx, s, ticketing.ChangeRequest, out, changeTicket)
 }
 
 // GetChangeRequest shows one change request.
@@ -964,7 +989,8 @@ func (s *Server) GetChangeRequest(ctx context.Context, request GetChangeRequestR
 	if err != nil {
 		return nil, err
 	}
-	return GetChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+	row, err := withTicket(ctx, s, ticketing.ChangeRequest, s.changeRow(ctx, cr), changeTicket)
+	return GetChangeRequest200JSONResponse(row), err
 }
 
 // WithdrawChangeRequest takes back the caller's own pending request.
@@ -990,29 +1016,41 @@ func (s *Server) WithdrawChangeRequest(ctx context.Context, request WithdrawChan
 func (s *Server) RejectChangeRequest(ctx context.Context, request RejectChangeRequestRequestObject) (RejectChangeRequestResponseObject, error) {
 	me, _ := currentSession(ctx)
 	id := request.Change.String()
-	comment, err := changes.CheckText("a comment for the author", request.Body.Comment, true)
-	var cr changes.Request
-	if err == nil {
-		err = s.changes.InTx(ctx, func(ctx context.Context) error {
-			open, err := s.changes.Open(ctx, id, me.UserID)
-			if p, ok := errors.AsType[*changes.Problem](err); err != nil && (!ok || p.Code != "stale") {
-				return err // a stale request can still be turned down
-			}
-			return s.changes.Decide(ctx, open, changes.Rejected, me.UserID, comment, "", nil)
-		})
+	if no, err := s.inTicket(ctx, ticketing.ChangeRequest, id); no != nil || err != nil {
+		return no, err
 	}
+	comment, err := changes.CheckText("a comment for the author", request.Body.Comment, true)
 	if r, ok := changeRefusal(err); ok {
 		return r, nil
 	}
-	if err != nil {
-		return nil, err
+	cr, no, err := s.rejectChange(ctx, id, me.UserID, comment)
+	if no != nil || err != nil {
+		return no, err
 	}
-	if cr, err = s.changes.Get(ctx, id); err != nil {
-		return nil, err
+	return RejectChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+}
+
+func (s *Server) rejectChange(ctx context.Context, id, by, comment string) (changes.Request, *refused, error) {
+	err := s.changes.InTx(ctx, func(ctx context.Context) error {
+		open, err := s.changes.Open(ctx, id, by)
+		if p, ok := errors.AsType[*changes.Problem](err); err != nil && (!ok || p.Code != "stale") {
+			return err // a stale request can still be turned down
+		}
+		return s.changes.Decide(ctx, open, changes.Rejected, by, comment, "", nil)
+	})
+	if r, ok := changeRefusal(err); ok {
+		return changes.Request{}, &r, nil
+	}
+	if err != nil {
+		return changes.Request{}, nil, err
+	}
+	cr, err := s.changes.Get(ctx, id)
+	if err != nil {
+		return cr, nil, err
 	}
 	s.record(ctx, changeEvent("change_request.reject", cr))
 	s.tellAuthor(ctx, cr, "Your change was rejected", "warning")
-	return RejectChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+	return cr, nil, nil
 }
 
 // ReviewChangeRequest records a second person's look at a change that
@@ -1054,12 +1092,24 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 	if r, ok := changeRefusal(err); ok {
 		return r, nil
 	}
+	if no, err := s.inTicket(ctx, ticketing.ChangeRequest, id); no != nil || err != nil {
+		return no, err
+	}
+	cr, no, err := s.applyChange(ctx, id, me.UserID, comment)
+	if no != nil || err != nil {
+		return no, err
+	}
+	return ApproveChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+}
+
+// applyChange approves a pending request as by, and applies it.
+func (s *Server) applyChange(ctx context.Context, id, by, comment string) (changes.Request, *refused, error) {
 	// stale is set when the request can no longer apply as written. That is
 	// stored after the transaction is undone, and answered with 409.
 	var stale string
 	var refusal json.RawMessage
-	err = s.changes.InTx(ctx, func(in context.Context) error {
-		cr, err := s.changes.Open(in, id, me.UserID)
+	err := s.changes.InTx(ctx, func(in context.Context) error {
+		cr, err := s.changes.Open(in, id, by)
 		if err != nil {
 			return err
 		}
@@ -1074,7 +1124,7 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 			stale = "This version of Iglu no longer has the operation it runs."
 		}
 		if stale == "" {
-			self, err := s.forSelf(in, cr, me.UserID)
+			self, err := s.forSelf(in, cr, by)
 			if err != nil {
 				return err
 			}
@@ -1109,7 +1159,7 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 			return errStale
 		}
 		after, target := s.afterOf(as, rp, g, path, cr.Body, rec, cr.TargetID)
-		if err := s.changes.Decide(in, cr, changes.Applied, me.UserID, comment, target, after); err != nil {
+		if err := s.changes.Decide(in, cr, changes.Applied, by, comment, target, after); err != nil {
 			return err
 		}
 		cr.TargetID = target
@@ -1121,7 +1171,7 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 	})
 	if errors.Is(err, errStale) {
 		if err := s.changes.MarkStale(ctx, id, stale); err != nil {
-			return nil, err
+			return changes.Request{}, nil, err
 		}
 		r := refused{status: http.StatusConflict, body: Error{Error: "stale", Message: "This change request is stale. " + stale + " Its author has to withdraw it and propose the change again."}}
 		if len(refusal) > 0 {
@@ -1132,24 +1182,24 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 		if cr, err := s.changes.Get(ctx, id); err == nil {
 			s.tellAuthor(ctx, cr, "Your change can no longer be applied", "warning")
 		}
-		return r, nil
+		return changes.Request{}, &r, nil
 	}
 	if r, ok := changeRefusal(err); ok {
-		return r, nil
+		return changes.Request{}, &r, nil
 	}
 	if err != nil {
-		return nil, err
+		return changes.Request{}, nil, err
 	}
 	s.committed(ctx)
 	cr, err := s.changes.Get(ctx, id)
 	if err != nil {
-		return nil, err
+		return cr, nil, err
 	}
 	s.tellAuthor(ctx, cr, "Your change was approved and applied", "")
-	return ApproveChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+	return cr, nil, nil
 }
 
-// errStale leaves ApproveChangeRequest's transaction when the request
+// errStale leaves applyChange's transaction when the request
 // cannot apply as written.
 var errStale = errors.New("api: the change request is stale")
 

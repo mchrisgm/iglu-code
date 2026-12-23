@@ -160,7 +160,8 @@ func (im *importer) run(objects []configio.Object) error {
 		{"repo_template_archives", im.starterPacks}, {"repo_templates", im.catalogues("repo_templates")},
 		{"settings", im.settings}, {"usage_rates", im.usageRates}, {"tutorial_images", im.tutorialImages}, {"tutorials", im.tutorials}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups},
 		{"data_sources", im.catalogues("data_sources")}, {"anomaly_rules", im.catalogues("anomaly_rules")}, {"role_assignments", im.assignments},
-		{"templates", im.templates}, {"runtimes", im.runtimes}, {"access_reviews", im.accessReviews}, {"pending_users", im.pendingUsers}, {"barriers", im.barriers}, {"overrides", im.overrides}, {"igloos", im.igloos}, {"presets", im.presets}, {"projects", im.projects}, {"status_components", im.statusOverrides}} {
+		{"templates", im.templates}, {"runtimes", im.runtimes}, {"access_reviews", im.accessReviews}, {"pending_users", im.pendingUsers}, {"barriers", im.barriers}, {"overrides", im.overrides}, {"igloos", im.igloos}, {"presets", im.presets}, {"projects", im.projects}, {"status_components", im.statusOverrides},
+		{"ticket_integrations", im.catalogues("ticket_integrations")}, {"ticket_mappings", im.ticketMappings}} {
 		if err := step.apply(byKind[step.kind]); err != nil {
 			return err
 		}

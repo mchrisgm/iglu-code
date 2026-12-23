@@ -64,8 +64,6 @@ list nor the list of tables with no personal data, so a new store can't be misse
 		fmt.Fprintf(&b, "| %s | `%s` | %v %s | | |\n", r.Type, r.Key, d.Default, d.Unit)
 	}
 	b.WriteString(`
-The links from downloads to tickets come with ticketing (P2).
-
 ## DPIA template
 
 Copy this section into the firm's DPIA record and fill it in.

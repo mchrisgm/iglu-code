@@ -252,6 +252,10 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 	switch kind {
 	case "naming_rules", "branch_protection_profiles", "repo_locations", "repo_templates":
 		return e.projectCatalogueFiles(ctx, kind, only)
+	case "ticket_integrations":
+		return e.ticketConnectionFiles(ctx, only)
+	case "ticket_mappings":
+		return e.ticketMappingFiles(ctx, only)
 	case "egress_sets":
 		list, err := e.EgressSets.List(ctx)
 		if err != nil {

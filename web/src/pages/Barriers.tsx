@@ -19,6 +19,7 @@ import { FindPerson } from './GiveRole'
 import { ObjectTabs } from './History'
 import './shell.css'
 import { StepUp } from './StepUp'
+import { Ticket } from './Ticket'
 import { useLoad } from './useLoad'
 import { dateFormat } from '../time'
 
@@ -162,7 +163,8 @@ export function CrossingRow({ crossing: c, decide }: { crossing: BarrierCrossing
       </div>
       <p className="rows__wrap">{c.reason}</p>
       {c.note && <p className="rows__wrap page__hint">Note: {c.note}</p>}
-      {decide && (c.status === 'pending' || c.status === 'approved') && (
+      <Ticket ticket={c.ticket} />
+      {decide && ((c.status === 'pending' && !c.ticket?.decides) || c.status === 'approved') && (
         <div className="settings__actions">
           {c.status === 'pending' && (
             <>

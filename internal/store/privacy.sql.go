@@ -517,6 +517,10 @@ SELECT (json_build_object(
       FROM data_access_requests r JOIN data_sources d ON d.id = r.source_id WHERE $1 IN (r.user_id, r.owner_decided_by, r.manager_decided_by)),
   'data_access_grants', (SELECT coalesce(json_agg(json_build_object('source', d.name, 'mode', g.mode, 'approved_at', g.approved_at, 'expires_at', g.expires_at, 'revoked_at', g.revoked_at) ORDER BY g.approved_at), '[]')
       FROM data_access_grants g JOIN data_sources d ON d.id = g.source_id WHERE g.user_id = $1),
+  'tickets', (SELECT coalesce(json_agg(json_build_object('request', l.object_type, 'tool', l.provider, 'number', l.number, 'url', l.url, 'state', l.state, 'created_at', l.created_at, 'requested_by_them', r.requester_id IS NOT DISTINCT FROM $1, 'decided_by_them', l.decider_id IS NOT DISTINCT FROM $1) ORDER BY l.created_at), '[]')
+      FROM ticket_links l LEFT JOIN ticket_requests r ON r.kind = l.object_type AND r.id = l.object_id WHERE $1 IN (r.requester_id, l.decider_id)),
+  'problem_reports', (SELECT coalesce(json_agg(json_build_object('igloo', nullif(p.igloo_name, ''), 'description', p.description, 'diagnostics', CASE WHEN p.user_id = $1 THEN p.diagnostics END, 'status', p.status, 'created_at', p.created_at, 'closed_at', p.closed_at, 'closed_note', p.closed_note, 'reported_by_them', p.user_id = $1, 'closed_by_them', p.closed_by IS NOT DISTINCT FROM $1) ORDER BY p.created_at), '[]')
+      FROM problem_reports p WHERE $1 IN (p.user_id, p.closed_by)),
   'overrides', (SELECT coalesce(json_agg(json_build_object('settings', o.fields, 'reason', o.reason, 'expires_at', o.expires_at, 'created_at', o.created_at) ORDER BY o.created_at), '[]')
       FROM user_overrides o WHERE o.user_id = $1),
   'access_grants', (SELECT coalesce(json_agg(json_build_object('field', g.field, 'value', g.value, 'created_at', g.created_at, 'expires_at', g.expires_at) ORDER BY g.created_at), '[]')
@@ -813,6 +817,29 @@ type PurgeSiteViewersParams struct {
 
 func (q *Queries) PurgeSiteViewers(ctx context.Context, arg PurgeSiteViewersParams) (int64, error) {
 	result, err := q.db.Exec(ctx, purgeSiteViewers, arg.Before, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const purgeTicketLinks = `-- name: PurgeTicketLinks :execrows
+DELETE FROM ticket_links WHERE id IN (
+    SELECT l.id FROM ticket_links l LEFT JOIN ticket_requests r ON r.kind = l.object_type AND r.id = l.object_id
+    WHERE l.done_at IS NOT NULL AND (r.id IS NULL OR l.created_at < $1
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND h.owner_id = r.requester_id))
+    LIMIT $2)
+`
+
+type PurgeTicketLinksParams struct {
+	Before  pgtype.Timestamptz
+	MaxRows int32
+}
+
+// Closed tickets past their retention, unless the requester's igloos are on
+// legal hold, and those of requests that are gone.
+func (q *Queries) PurgeTicketLinks(ctx context.Context, arg PurgeTicketLinksParams) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeTicketLinks, arg.Before, arg.MaxRows)
 	if err != nil {
 		return 0, err
 	}

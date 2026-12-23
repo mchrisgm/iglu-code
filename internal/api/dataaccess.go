@@ -17,6 +17,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 // dataView is what a person's rules give them over the catalogue (§8.3).
@@ -270,7 +271,8 @@ func (s *Server) dataRequests(ctx context.Context, rs []datasources.Request) ([]
 			Status: DataAccessRequestStatus(r.Status), OwnerDecidedBy: person(r.OwnerDecidedBy, names), ManagerDecidedBy: person(r.ManagerDecidedBy, names),
 			DecidedAt: r.DecidedAt, Note: r.Note, CreatedAt: r.CreatedAt})
 	}
-	return out, nil
+	err = withTickets(ctx, s, ticketing.DataAccessRequest, out, func(r *DataAccessRequest) (openapi_types.UUID, **RequestTicket) { return r.Id, &r.Ticket })
+	return out, err
 }
 
 // CreateDataAccessRequest asks for access to a source.
@@ -331,7 +333,7 @@ func (s *Server) CreateDataAccessRequest(ctx context.Context, request CreateData
 	if deciders, err = s.sameSide(ctx, session.UserID, without(deciders, session.UserID)); err != nil {
 		return nil, err
 	}
-	s.tell(ctx, deciders, notify.Notice{Kind: notify.DataRequestPending, Link: "/requests",
+	s.tell(ctx, deciders, notify.Notice{Kind: notify.DataRequestPending, Link: "/requests", Asks: ticketing.DataAccessRequest,
 		Title: session.DisplayName + " asked for " + src.Name,
 		Body:  fmt.Sprintf("%s access for %d days. %s", modeWords[r.Mode], r.Days, r.Justification)})
 	out, err := s.dataRequests(ctx, []datasources.Request{r})
@@ -423,6 +425,9 @@ func (s *Server) DecideDataAccessRequest(ctx context.Context, request DecideData
 	if time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		return stepUpRequired, nil
 	}
+	if no, err := s.inTicket(ctx, ticketing.DataAccessRequest, request.Id.String()); no != nil || err != nil {
+		return no, err
+	}
 	// Approvers are not fixed when a request is made, and a barrier may stand
 	// since: nobody decides across one (spec §5.9).
 	queue, err := s.dataAccess.ToDecide(ctx, session.UserID)
@@ -449,6 +454,18 @@ func (s *Server) DecideDataAccessRequest(ctx context.Context, request DecideData
 	if err != nil {
 		return nil, err
 	}
+	if err := s.dataDecided(ctx, r, g, session.DisplayName); err != nil {
+		return nil, err
+	}
+	out, err := s.dataRequests(ctx, []datasources.Request{r})
+	if err != nil {
+		return nil, err
+	}
+	return DecideDataAccessRequest200JSONResponse(out[0]), nil
+}
+
+// dataDecided is what follows a decision by someone.
+func (s *Server) dataDecided(ctx context.Context, r datasources.Request, g *datasources.Grant, by string) error {
 	details := map[string]any{"status": r.Status, "source": r.Source, "mode": r.Mode, "days": r.Days, "note": r.Note}
 	if g != nil {
 		details["grant_id"], details["grant_expires_at"] = g.ID, g.ExpiresAt
@@ -456,7 +473,7 @@ func (s *Server) DecideDataAccessRequest(ctx context.Context, request DecideData
 	s.record(ctx, audit.Event{Action: "data_request.decide", TargetType: "data_access_request", TargetID: r.ID, Outcome: audit.Success, Details: details})
 	if r.Status == "approved" {
 		if err := s.attachApproved(ctx, r); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if r.Status != "pending" {
@@ -467,15 +484,11 @@ func (s *Server) DecideDataAccessRequest(ctx context.Context, request DecideData
 			n.Title, n.Severity = "Your data access request was denied", "warning"
 		}
 		if r.Note != "" {
-			n.Body += ". " + session.DisplayName + " wrote: " + r.Note
+			n.Body += ". " + by + " wrote: " + r.Note
 		}
 		s.tell(ctx, []string{r.UserID}, n)
 	}
-	out, err := s.dataRequests(ctx, []datasources.Request{r})
-	if err != nil {
-		return nil, err
-	}
-	return DecideDataAccessRequest200JSONResponse(out[0]), nil
+	return nil
 }
 
 var dataRequestStatus = map[string]int{

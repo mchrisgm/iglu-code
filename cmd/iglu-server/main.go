@@ -71,6 +71,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/privacy"
+	reports "github.com/mchrisgm/iglu-code/internal/problems"
 	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
@@ -85,6 +86,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/sshgate"
 	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 	"github.com/mchrisgm/iglu-code/internal/webui"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 	"github.com/mchrisgm/iglu-code/internal/workspace"
@@ -473,7 +475,7 @@ func metricsState(pool *pgxpool.Pool, records *igloos.Service, pools *quotas.Ser
 	}
 }
 
-// featureCounts reads the gauges of change requests, drives and sites.
+// featureCounts reads the gauges of change requests, drives, sites and tickets.
 func featureCounts(ctx context.Context, q *store.Queries, state *metrics.State) error {
 	changes, err := q.ChangeRequestCounts(ctx)
 	if err != nil {
@@ -497,6 +499,11 @@ func featureCounts(ctx context.Context, q *store.Queries, state *metrics.State) 
 	for _, r := range sites {
 		state.Sites = append(state.Sites, metrics.SiteCount{Exposure: r.Exposure, State: r.State, Sites: int(r.Sites)})
 	}
+	tickets, err := q.TicketQueueLength(ctx)
+	if err != nil {
+		return err
+	}
+	state.Tickets = int(tickets)
 	gpus, err := q.GPUUseByModel(ctx)
 	if err != nil {
 		return err
@@ -946,6 +953,21 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 	}
+	// ServiceNow and Jira (spec §13.5).
+	var ticketTools http.RoundTripper
+	var mockTickets *ticketing.Fake
+	if cfg.mock {
+		mockTickets = ticketing.NewFake(mockVault["ticketing-secret"])
+		ticketTools = mockTickets
+	}
+	tickets := ticketing.New(pool, cfg.baseURL, ticketTools)
+	if cfg.mock {
+		tickets.MockPage = cfg.baseURL + "/mock/tickets"
+		mockTickets.Open(ticketing.ServiceNow, "sc_req_item", "RITM0010042", "New starter: Sam Silva, Analysts")
+	}
+	tickets.Secrets = keptSecrets(vault)
+	tickets.Audit = auditLog
+	notices.InTicket = tickets.Decides
 	controls := ops.New(pool)
 	controls.ServerID = server.ID
 	controls.Audit, controls.Notices, controls.Settings = auditLog, notices, config
@@ -1611,6 +1633,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		DLPPatterns:     downloads.NewPatterns(pool),
 		Downloads:       downloadRequests,
 		AIProviders:     aiProviders,
+		Tickets:         tickets,
+		Problems:        reports.New(pool, api.Version()),
 		Learning:        tutorialProgress,
 		Search:          search.New(pool),
 		Pending:         invites,
@@ -1631,6 +1655,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		PushApp:         pushApp,
 		WebhookSecret:   webhookSecrets(config, vault),
 		MockPulls:       mockPulls,
+		MockTickets:     mockTickets,
 		Notify:          notices,
 		PlatformLogs:    platformLogs,
 		EgressLogs:      egressLogs,
@@ -1665,6 +1690,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// Who directory sync put on both sides of a barrier, and what one cuts off
 	// that was shared before (spec §5.9).
 	go monitor.OnLeader(ctx, "barrier-report", 15*time.Minute, nil, app.ReportBarriers)
+	tickets.Decide, tickets.Solved = app.DecideByTicket, app.ProblemSolved
+	go monitor.OnLeader(ctx, "ticketing", ticketing.PassEvery, nil, tickets.Pass)
 	server.Report = func() servers.Report {
 		return servers.Report{Workers: monitor.List(), Sessions: browserSessions(workspaces.OpenSessions()), OpenData: openData(), Denied: egressDenied()}
 	}

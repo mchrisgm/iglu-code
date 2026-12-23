@@ -33,7 +33,7 @@ import (
 
 // Kinds are the object types a bundle can hold, besides settings.
 var Kinds = []string{"policies", "groups", "roles", "role_assignments", "egress_sets", "package_registries", "package_profiles",
-	"ca_bundles", "secrets", "data_sources", "code_quality_profiles", "naming_rules", "branch_protection_profiles", "repo_locations", "repo_templates", "ai_providers", "dlp_patterns", "anomaly_rules", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "tutorials", "projects", "status_components", "barriers", "overrides", "usage_rates"}
+	"ca_bundles", "secrets", "data_sources", "code_quality_profiles", "naming_rules", "branch_protection_profiles", "repo_locations", "repo_templates", "ai_providers", "dlp_patterns", "anomaly_rules", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "tutorials", "projects", "status_components", "barriers", "overrides", "usage_rates", "ticket_integrations", "ticket_mappings"}
 
 // Selection is what to export.
 type Selection struct {

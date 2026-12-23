@@ -23,18 +23,21 @@ export class ApiError extends Error {
   }
 }
 
-/** What a governed change carries when it is saved (spec §13.1): the author's reason, and for an admin whether it applies now as an emergency. */
-export type ChangeReason = { reason: string; emergency: boolean }
+/** What a governed change carries when it is saved (spec §13.1): the author's reason, and for an admin whether it applies now as an emergency, under which ServiceNow change. */
+export type ChangeReason = { reason: string; emergency: boolean; changeNumber?: string }
 
-let askReason: ((emergency: boolean) => Promise<ChangeReason | undefined>) | undefined
+/** What the server lets the author choose: some changes always wait, and an emergency can need a ServiceNow change number (§13.5). After a refused number it says why, and what was given. */
+export type ChangeQuestion = { emergency: boolean; changeNumber: boolean; refused?: { why: string; given: ChangeReason } }
+
+type AskReason = (question: ChangeQuestion) => Promise<ChangeReason | undefined>
+let askReason: AskReason | undefined
 let proposed: ((changeRequestID: string) => void) | undefined
 
 /**
  * Lets the page ask for a reason when the server needs one, and hear when a
- * change was sent for approval instead of applied. `ask` is told whether the
- * change may be an emergency: some always wait. Returns the undo.
+ * change was sent for approval instead of applied. Returns the undo.
  */
-export function handleChangeApproval(ask: (emergency: boolean) => Promise<ChangeReason | undefined>, sent: (changeRequestID: string) => void): () => void {
+export function handleChangeApproval(ask: AskReason, sent: (changeRequestID: string) => void): () => void {
   askReason = ask
   proposed = sent
   return () => {
@@ -70,14 +73,16 @@ const fetched = (path: string, init?: RequestInit) => {
 async function call(path: string, init?: RequestInit): Promise<Response> {
   let res = await fetched(path, init)
   // A change that needs a second person needs a reason: ask, then send it again with one.
-  const refusal = res.status === 422 && askReason ? ((await res.clone().json().catch(() => undefined)) as { error?: string; details?: { emergency?: boolean } } | undefined) : undefined
-  if (askReason && refusal?.error === 'reason_required') {
-    const given = await askReason(refusal.details?.emergency !== false)
-    if (given) {
-      const headers: Record<string, string> = { ...(init?.headers as Record<string, string> | undefined), 'Iglu-Change-Reason': encodeURIComponent(given.reason) }
-      if (given.emergency) headers['Iglu-Change-Emergency'] = 'true'
-      res = await fetched(path, { ...init, headers })
-    }
+  for (let given: ChangeReason | undefined; askReason && res.status === 422; ) {
+    const refusal = (await res.clone().json().catch(() => undefined)) as { error?: string; message?: string; details?: { emergency?: boolean; change_number?: boolean } } | undefined
+    if (refusal?.error === 'reason_required') given = await askReason({ emergency: refusal.details?.emergency !== false, changeNumber: refusal.details?.change_number === true })
+    else if (refusal?.error === 'change_number' && given) given = await askReason({ emergency: true, changeNumber: true, refused: { why: refusal.message ?? '', given } })
+    else break
+    if (!given) break
+    const headers: Record<string, string> = { ...(init?.headers as Record<string, string> | undefined), 'Iglu-Change-Reason': encodeURIComponent(given.reason) }
+    if (given.emergency) headers['Iglu-Change-Emergency'] = 'true'
+    if (given.emergency && given.changeNumber) headers['Iglu-Change-Ticket'] = given.changeNumber
+    res = await fetched(path, { ...init, headers })
   }
   // Sent for approval, not applied (202 with a change request; other 202s, such as an igloo starting, are answers as usual).
   const sent = res.status === 202 ? ((await res.clone().json().catch(() => undefined)) as { change_request?: { id?: string } } | undefined)?.change_request : undefined

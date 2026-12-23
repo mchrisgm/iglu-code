@@ -17,6 +17,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 func TestTheMockOrganisationIsSeededOnceAndGrantsWhatSection30Says(t *testing.T) {
@@ -71,6 +72,14 @@ func TestTheMockOrganisationIsSeededOnceAndGrantsWhatSection30Says(t *testing.T)
 		if v := string(got[c.key].Value); v != c.want {
 			t.Errorf("%s %s = %s, want %s", c.group, c.key, v, c.want)
 		}
+	}
+	// Problem reports become incidents in the simulated ServiceNow (spec §30).
+	tickets := ticketing.New(pool, "", nil)
+	if connections, err := tickets.Connections(ctx); err != nil || len(connections) != 2 {
+		t.Errorf("ticketing connections %+v: %v", connections, err)
+	}
+	if m, err := tickets.Mapping(ctx, ticketing.ProblemReport); err != nil || !m.CreateTicket || m.Connection != "servicenow" || m.Version != 1 {
+		t.Errorf("problem reports become %+v: %v", m, err)
 	}
 	// Rates, a budget on each team and three months of usage, once (spec §30).
 	config := settings.New(pool)

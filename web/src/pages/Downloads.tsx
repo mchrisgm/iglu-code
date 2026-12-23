@@ -5,6 +5,7 @@ import type { components } from '../api/schema'
 import { Button, ButtonLink, Checkbox, EmptyState, ErrorState, Skeleton, StatusBadge, Time } from '../components'
 import { bytesText } from './iglooPageView'
 import { exportText, filesText, linkReady, maxFiles, statusNames, statusTone, toggled, within, type DownloadExport, type DownloadPreview, type DownloadRequest, type ManifestFile } from './downloadsView'
+import { Ticket } from './Ticket'
 import { useLoad } from './useLoad'
 import './dashboard.css'
 import './downloads.css'
@@ -255,6 +256,7 @@ function Requests({ requests, withIgloo }: { requests: DownloadRequest[]; withIg
             </div>
             {r.export?.problem && <p className="settings__help">{r.export.problem}</p>}
             {r.export && r.export.left_out > 0 && <LeftOut made={r.export} />}
+            <Ticket ticket={r.ticket} />
           </div>
           {linkReady(r, now) && (
             <ButtonLink href={`/api/downloads/${r.id}/file`} download variant="primary">
@@ -351,6 +353,7 @@ export function DownloadApprovals() {
                     Asked <Time at={r.created_at}>{when(new Date(r.created_at))}</Time>
                   </span>
                 </div>
+                <Ticket ticket={r.ticket} />
               </li>
             ))}
           </ul>
@@ -412,6 +415,7 @@ export function DownloadApprovalPage() {
         )}
         {r.approvals_needed > 1 && <span>Two approvers needed</span>}
       </p>
+      <Ticket ticket={r.ticket} />
       {r.site && r.status === 'pending' && (
         <p className="notice" data-tour="download-site">
           Approving puts {r.file_count === 1 ? 'this file' : `these ${r.file_count} files`} online at once as the site {r.site.name}. {r.site.summary}
@@ -482,7 +486,7 @@ export function DownloadApprovalPage() {
           </ul>
         </section>
       )}
-      {r.status === 'pending' && <DecisionForm id={r.id} onDone={loaded.retry} />}
+      {r.status === 'pending' && !r.ticket?.decides && <DecisionForm id={r.id} onDone={loaded.retry} />}
     </main>
   )
 }

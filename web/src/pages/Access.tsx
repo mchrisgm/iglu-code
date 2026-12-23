@@ -6,6 +6,7 @@ import { decidedBy, fromWords } from './policyView'
 import { SettingControl } from './SettingControl'
 import { parse, toInput, type Input } from './settingsEdit'
 import { showValue } from './settingsView'
+import { Ticket } from './Ticket'
 import { useLoad } from './useLoad'
 import { dateFormat } from '../time'
 
@@ -244,6 +245,7 @@ function MyRequests({ defs, asked }: { defs: SettingDefinition[]; asked: boolean
                   </div>
                   <p className="rows__source">{r.justification}</p>
                   {r.note && <p className="rows__source">Note: {r.note}</p>}
+                  <Ticket ticket={r.ticket} />
                 </div>
                 {r.status === 'pending' && (
                   <Button variant="ghost" aria-label={`Withdraw the request for ${d?.label ?? r.field}`} loading={withdrawing === r.id} onClick={() => withdraw(r.id)}>
