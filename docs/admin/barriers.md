@@ -60,6 +60,8 @@ Iglu checks a barrier wherever one person reaches another or their igloo:
   one is refused, and one who comes to stand across it loses the project. Two
   collaborators across a barrier from each other do not see each other on the
   project's page.
+- Nobody is [invited into an igloo](collaboration.md) across a barrier, and two guests with a barrier between them are not in one
+  session: the second cannot be invited. When a barrier comes to stand between people in a session, the guest is out within a minute.
 - Access requests never go to a group owner or helpdesk member across a barrier.
 - Data access requests are not sent to a source owner or manager across a barrier:
   they are not told, do not see it and cannot decide it.

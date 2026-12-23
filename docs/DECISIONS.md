@@ -3509,7 +3509,7 @@ themselves, "including nested groups". It does not say what
   `src/node/http.ts`, checked 2026-12-18); `SetXForwarded` sets `X-Forwarded-Host` to
   the workspace host, so its check passes without `--trusted-origins`. Every response gets `X-Frame-Options: DENY`, a second
   `Content-Security-Policy` header holding only `frame-ancestors 'none'` (code-server's
-  own CSP is left as is; browsers enforce both), `nosniff`, `no-referrer` and, on the
+  own CSP is left as is; browsers enforce both; one page is an exception, D-942), `nosniff`, `no-referrer` and, on the
   workspace domain, HSTS.
 - **Routing.** The server sends a request to the workspace host before the API's
   middleware when its host is `<short>.<IGLU_WORKSPACE_DOMAIN>` (or, in path mode, its
@@ -9533,7 +9533,7 @@ real. D-180 to D-186 record what the fixes decided.
 - Not done: a long HTTP response already in flight is not cut, the SSH relay and
   collaboration channels were not checked (#354), and flushing the node's connection
   table on a cut is still the spec gap in #359. *Amended by D-191: responses in flight
-  are cut; the SSH relay and collaboration channels are not built yet.*
+  are cut. D-934 cuts the connections of collaboration guests too.*
 
 ## D-182: Failed actions, stuck igloos and idle time (§12.1, §12.2, §12.5)
 
@@ -11548,8 +11548,8 @@ simulated tool that follows these pages.
   came between.
 - **Only opening a file, a list of commits or a workspace counts as an attempt across a barrier.** A page left open asks
   again every 30 seconds and would otherwise tell compliance of an attempt each time.
-- **Commands typed there are recorded as the owner's** until row 22 brings `IGLU_SESSION_USER`: the apps run
-  as one user in one igloo. The audit log says who had the workspace open.
+- **Commands typed there are recorded under the name of the support staff** since D-936, which gives them an editor and a
+  terminal of their own. JupyterLab and RStudio still run as the owner; the audit log says who had them open.
 
 ## D-814: Which repositories may set igloos up, and what counts as the file (§11.1)
 
@@ -12241,3 +12241,117 @@ simulated tool that follows these pages.
 
 - `windows.licensing_model` is a note for the firm. `windows.licences` is a number of igloos, whatever they are licensed by, because that is
   the only thing Iglu can count. More Windows igloos than that give admins a warning and stop nobody. 0 warns from the first.
+
+## D-934: Sessions, roles and who may be in one (§12.19, §5.9)
+
+- **One session for each igloo**, with at most 10 guests, because each can have an editor and a terminal running there. It is deleted when it
+  ends; the audit log is the history.
+- **What a guest may do is worked out each time they do something**: the role they were invited in, held to the owner's policies and the igloo's own setting
+  as they are now. So a policy that changes works at once, and a guest goes back to what they had when it changes back.
+- **`collab.audience: same_group` leaves out *Everyone***, as sharing does (D-703).
+- **A barrier counts between guests too.** The spec says barriers apply. Two guests in one igloo see what the other does, so the second is
+  refused, or kept out when the barrier comes later.
+- **What a guest has open is checked again** whenever a session changes and every 30 seconds. Someone who is removed, or whose igloo is cut off,
+  loses their open connections at once, or within those 30 seconds when only a policy changed.
+- **A guest with nothing open for 10 minutes is away.** They may come back until their time is over. A session that nobody is left in ends.
+- **`collab.require_tutorials` is a policy field**, like the ones for sites and team templates (§29.3).
+- **Everything is off until a policy says otherwise**, as the spec's default for `collaboration` is `off`.
+- **A person's first two sign-ins may cross.** The browser test of this row signed the same new person in twice at one moment, and one was
+  refused. The second now uses what the first made.
+
+## D-935: The collaboration server and the shared editor (§12.19)
+
+Checked on 2026-12-23 against the published packages, and tried with real editors.
+
+- **Versions**: the Open VSX extension `typefox.open-collaboration-tools` 0.4.1, pinned by SHA-256 in `provision.sh`, and the npm package
+  `open-collaboration-server` 0.3.1, pinned by `deploy/collab/package-lock.json`. The two work together.
+- **Iglu builds the server's image itself.** The project's published image is from June 2024. `start.mjs` refuses to start without a key: the
+  server would otherwise take one that anybody can read in its source.
+- **Nobody signs in there.** Iglu signs a pass for each person with `IGLU_COLLAB_KEY`, which the server checks. It is an environment variable
+  and no Key Vault name, because the server reads the same file and has no way into Key Vault.
+- **The extension trusts everyone in a session alike**, so Iglu changes it at the template build (`deploy/template/collab/patch.mjs`). Each
+  editor asks `guard.js` before it acts on a message. The role is part of the signed pass, and the server says who sent a message. So a guest
+  who watches cannot change files whatever their own editor does, paths outside the work folder and hidden names are
+  refused, and nobody types into the owner's terminal. `patch.mjs` fails the build when the extension is not the one it knows.
+- **Nobody passes a code around.** `room.js` opens the room in the owner's editor while someone is invited, and joins it in a guest's. With
+  two windows open, the owner's newest one is shared.
+- **Messages between editors are encrypted by the extension.** The server sees who is in a session and no files. It keeps nothing.
+- **Igloos of older template versions have no shared editor.** Their guests' VS Code stays empty. A new template version brings it.
+
+## D-936: A guest's own editor and terminal (§12.19, §12.13, §20)
+
+- **Each guest gets a code-server of their own inside the igloo.** The owner's has no users: whoever is in it has the owner's terminal, files
+  and extensions. The guest's holds nothing but what the owner's editor sends it.
+- **It is locked in.** `iglu-agent guest-editor` gives up everything before it starts code-server: it becomes a user that owns nothing, with
+  Landlock and `no_new_privs`, and keeps its own folder and one port on the loopback. Landlock can limit TCP since Linux 6.7, which Proxmox VE has
+  since 8.2. On an older kernel the editor does not start.
+- **`shortcut:` Landlock does not limit UDP or name lookups**, so a guest's editor could look names up at the igloo's resolver. It has nothing of the igloo to tell.
+- **A guest's terminal is a ttyd of their own**, as the igloo's user `dev`, with `IGLU_SESSION_USER` set to their id. A person can change a variable, so
+  command audit does not go by it. The agent finds the terminal's systemd unit in the process's cgroup, which only root can change.
+- **Support staff get the same two**, without the locks, because their access is to the whole workspace (§20). What they type is now recorded
+  under their own name. This settles what D-705 left open, but for JupyterLab and RStudio, which run once, as the owner.
+- **The agent runs these, and stops them** when Iglu says the person is out. When it cannot stop one, it goes on trying and says so.
+
+## D-937: How editors reach the collaboration server (§12.19, §7)
+
+- **Through Iglu's egress proxy and nothing else.** A relay in the agent, on the loopback, takes each editor's connection, puts that person's pass
+  in and goes out through the proxy. No editor sees a pass, its own included.
+- **The proxy lets an igloo reach `collab.server_url` only while someone is invited into it.** That address may be on Iglu's own host, which the
+  proxy refuses for everything else. The setting therefore needs a second approver. Link-local and multicast addresses stay refused.
+- **Never in the network mode `none`.** The spec opens nothing there, so VS Code is not offered to guests of such an igloo.
+
+## D-938: JupyterLab for guests (§12.19)
+
+- **There is one JupyterLab, and it runs as the owner.** Jupyter Server has no roles of its own, so Iglu's workspace proxy decides by what each
+  request is. It has a list of what guests may read and do, and refuses the rest.
+- **Someone who watches gets every message of a shared document and changes nothing.** The proxy reads the messages of
+  `jupyter-collaboration` and drops those that change it. That is why the template pins 5.0.4: its messages are the ones Iglu knows.
+- **Running a cell needs `collab.pair_terminal`.** The spec asks for that switch for terminals. A notebook cell runs any command, as the
+  owner, and nobody records it, so without this the switch would be easy to pass by.
+- **Guests who may not run code are told that there are no kernels.** JupyterLab then asks once for each notebook, and they choose **No Kernel**.
+- **Jupyter's own terminals are closed to guests and to support staff.** They would run as the owner. Both have a terminal of their own.
+- **No uploads by guests**: they bring in no files that the owner's own rules did not let in. Hidden names are left out of folders.
+- **Guests are named by a header** that only the proxy can set, so cursors carry the right names.
+- **Two faults found on the way** kept JupyterLab from working for owners: Jupyter's cross-site check looks for a cookie that Iglu's proxy
+  takes away, and it compares the `Origin` with a host it does not know. Iglu's own check of the origin takes their place. RStudio may have a fault
+  of the same kind (D-433); no real RStudio was tried.
+
+## D-939: Files, RStudio and the desktop (§12.19)
+
+- **RStudio is replaced by the read-only file viewer** of shares (D-703). Open-source RStudio serves one person, and a second browser takes the
+  session away from the first. The viewer is offered to every guest, as **Look at the files**.
+- **A guest joins the owner's connection in `guacd`**, by its id
+  ([the protocol](https://guacamole.apache.org/doc/1.6.0/gug/guacamole-protocol.html#joining-an-existing-connection)). So they see what the owner sees, and
+  nothing while the owner has it closed.
+- **`guacd` keeps a desktop until its last viewer leaves.** Iglu ends the guests' views when the owner's ends, and tells `guacd` so, because it
+  takes 15 seconds to notice by itself.
+- **Guests who pair use the keyboard and the mouse only with `collab.pair_terminal`**: a keyboard opens a command prompt. Clipboard and
+  files stay out of every guest's reach.
+- **A slow viewer slows the picture for all**, because `guacd` waits for each. The guide says so.
+- **With several servers each has its own `guacd`** (`shortcut:` in `internal/desktop/desktop.go`). A guest gets in when one of their tries reaches the
+  owner's server.
+
+## D-940: What people see, and mock mode (§12.19, §19.5, §30)
+
+- **The banner is a small script that the workspace proxy adds to every app's page**, for owner and guests, as RStudio and the terminal have no place of their own for it. An app's
+  own content policy stays: the script comes from the same address as the app.
+- **Guests have a page of their own** at `/sessions/<id>`, with **Join session**, the apps and **Leave session**. The notice leads there and not
+  into an app, so that joining is something they do.
+- **The live console lists guests among an igloo's sessions.** Whoever holds `igloos.control` for the owner can take one out. The strip at the
+  top has no count of its own for them.
+- **Mock mode has a fake collaboration server** with one shared file for each igloo. It checks the same signed passes as the real one, and lets
+  someone who watches only read. Ines Ito, Karl Kaya and Lola Lee are there to try it with.
+
+## D-941: Invitations outside the owner's groups (§13.5)
+
+- **They go out at once, unless the mapping of collaboration invites says that the ticket decides.** The spec names this kind in its
+  list of tickets and asks for no approval in Iglu. So there is no page to approve them on, and the mapping does not offer *Either*.
+- **An approval lasts a week**, for the role and the length it was asked for. The igloo may have stopped by the time the ticket is decided.
+- **Giving such a guest more than the ticket approved needs a new ticket.**
+
+## D-942: One page of code-server may be framed (§20)
+
+- The spec asks for `frame-ancestors 'none'` on every workspace page. code-server frames one page of its own, for extensions that run in the browser, and
+  waits for it before it asks an extension for files. Forbidding that left browser extensions switched off, and a guest's list of
+  files empty for ever.
+- **That one path answers with `frame-ancestors 'self'`.** Only the same igloo's editor can frame it. Every other page keeps `'none'`.

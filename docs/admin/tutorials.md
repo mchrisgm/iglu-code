@@ -119,7 +119,8 @@ invited with a later start date use practice igloos before then.
 
 `templates.require_tutorials` lists tutorials to pass before someone may publish a
 [team template](team-templates.md), and `hosting.require_tutorials` those before
-[firm-wide sharing](hosting.md#training-before-firm-wide-sharing).
+[firm-wide sharing](hosting.md#training-before-firm-wide-sharing). `collab.require_tutorials` lists those before
+inviting anyone into an igloo ([live collaboration](collaboration.md)).
 
 ## Nudges
 

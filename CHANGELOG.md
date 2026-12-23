@@ -11,6 +11,13 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Live collaboration (§12.19): an owner whose policy allows it invites colleagues into a running igloo, to watch or to work in it, for a
+  limited time. They open VS Code, JupyterLab, the files or a Windows desktop under their own names, and with **Guest terminals** a
+  terminal of their own. Every app shows who is there. The live console lists guests and can take one out. Invitations of people outside the
+  owner's groups can wait for a ticket. It is off until a policy sets **Live collaboration**. VS Code needs the new collaboration
+  server (the Compose profile `collab`), `IGLU_COLLAB_KEY` and **Collaboration server**. Read
+  [Live collaboration](docs/admin/collaboration.md). **Rebuild your templates**: igloos of older versions cannot share VS Code.
+- Commands that support staff type in an igloo are recorded under their own name (§12.13, §20). They get an editor and a terminal of their own there.
 - Windows igloos (§12.18): an igloo can be a virtual machine with Windows 11 or Windows Server, whose desktop opens in the
   browser, with no password to know. Policies decide who may have one, whether text and files may go in and out, and
   whether the screen is recorded for command auditors. Data sources appear as ODBC sources and network drives. It
@@ -1077,6 +1084,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- JupyterLab works for igloo owners behind Iglu's proxy: notebooks run and are saved. Its own cross-site check refused everything
+  that changes something, because Iglu keeps its cookies back.
+- Extensions of VS Code that run in the browser start. Iglu had forbidden the page that code-server frames for them.
+- Two sign-ins at the same moment by someone new to Iglu both succeed. One of them used to fail.
 - The nightly scan of a template that starts by UEFI, such as `gpu-vm`, read its boot partition and found nothing.
   It reads the system's partition now. Copy the new `scripts/scan-template.sh` to your nodes.
 - An igloo starts again after going back to a save point from before its last start. Rebuild your

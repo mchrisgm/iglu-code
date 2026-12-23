@@ -82,6 +82,13 @@ System status and names the folder.
 
 `AUDIT_LOG_FILE` is each server's own copy of the same events. Collect one of them.
 
+### Programs beside each server
+
+Run `guacd` for [Windows desktops](windows-igloos.md#2-run-guacd) and the
+[collaboration server](collaboration.md#2-run-the-collaboration-server) on every server that has Iglu, with the same settings and
+the same `IGLU_COLLAB_KEY`. Both keep nothing. Someone invited to look at a desktop sees it once they reach the server that the owner's
+browser is connected to. The page tries every few seconds, so spreading by turn gets them there.
+
 ### The load balancer
 
 Send people to any server; they need not stay on the same one. In front of

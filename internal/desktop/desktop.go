@@ -353,6 +353,7 @@ type session struct {
 // dial opens the desktop, or a guest's view of the one that is open.
 func (x *session) dial(ctx context.Context, v Visitor, address string) (*guac.Conn, error) {
 	if x.may.guest() {
+		// shortcut: each server has a guacd of its own, so with several a guest gets in once their next try reaches the owner's; have the servers pass views on if people wait long.
 		con, err := guac.Join(ctx, address, x.shown, x.may.watch)
 		if _, gone := errors.AsType[*guac.Problem](err); gone {
 			return nil, tunnel.Refuse(tunnel.OwnerLeft, endings[tunnel.OwnerLeft])

@@ -237,8 +237,10 @@ In every mode:
   resolved one. A name is refused when it resolves to an address that is
   not public (private, loopback, link-local, shared or reserved). The proxy connects
   to the address it checked, so a name cannot be pointed inside the firm. The
-  exceptions are attached data sources (inside `data.allowed_cidrs`) and the
-  internal registries and AI gateways below.
+  exceptions are attached data sources (inside `data.allowed_cidrs`), the
+  internal registries and AI gateways below, and the
+  [collaboration server](collaboration.md#2-run-the-collaboration-server), which may be on Iglu's own host. An igloo
+  reaches that one only while someone is invited into it, and never in the mode `none`.
 - `https://` goes through `CONNECT`; plain `http://` is forwarded without the
   igloo's address.
 - A stopped, quarantined or unknown igloo gets nothing.

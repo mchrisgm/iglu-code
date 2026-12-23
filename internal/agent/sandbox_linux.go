@@ -74,6 +74,7 @@ func guestEditorArgs(dir string) []string {
 
 // landlock gives up every file but those above and dir, and every TCP port
 // but port. A rule for something that is not there is left out.
+// shortcut: Landlock has no rule for UDP, so a guest's editor can ask the igloo's resolver for names; limit it when Landlock can.
 func landlock(dir string, port uint64) error {
 	abi, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, 0, 0, unix.LANDLOCK_CREATE_RULESET_VERSION)
 	if errno != 0 || abi < landlockNet {

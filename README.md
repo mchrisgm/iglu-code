@@ -89,6 +89,7 @@ In this order. Each guide names what it needs from the one before.
 |---|---|
 | Building templates, scanning them and the monthly rebuild | [Template versions](docs/admin/templates.md) |
 | Igloos that are virtual machines: allowing them, saving running programs, what differs | [Virtual machine igloos](docs/admin/vm-igloos.md) |
+| Working in one igloo together | [Live collaboration](docs/admin/collaboration.md) |
 | Igloos with Windows: licences, the desktop gateway, building the template, recording | [Windows igloos](docs/admin/windows-igloos.md), [Licensing decisions for IT](#licensing-decisions-for-it) |
 | Igloos with a graphics card: preparing the nodes, sharing or splitting cards, policies, driver updates | [Graphics cards](docs/admin/gpu.md) |
 | Letting people share the igloos they set up as templates | [Team templates](docs/admin/team-templates.md) |
@@ -696,11 +697,10 @@ alerts to a SIEM or a chat channel.
 
 ## Not implemented
 
-Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1) are
+Iglu is built in three tiers (spec §0). All three are
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-**Scale and convenience (P2), not built yet:** live collaboration (§12.19).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote
 MCP endpoint (§26.4), which an AI assistant would reach over HTTPS and sign in to with OAuth:
 `iglu mcp` runs on the person's own computer.
