@@ -115,7 +115,7 @@ type nowRecord struct {
 }
 
 func (n serviceNow) ticket(c Connection, table string, r nowRecord) Ticket {
-	return Ticket{ID: r.ID, Number: r.Number, Target: table, URL: c.BaseURL + "/" + table + ".do?sys_id=" + url.QueryEscape(r.ID)}
+	return Ticket{ID: r.ID, Number: r.Number, Target: table, URL: n.s.page(c, "/"+table+".do?sys_id="+url.QueryEscape(r.ID), r.Number)}
 }
 
 func (n serviceNow) test(ctx context.Context, c Connection) (string, error) {
@@ -375,7 +375,7 @@ func (j jira) create(ctx context.Context, c Connection, project, issueType, _ st
 	if got.ID == "" || got.Key == "" {
 		return Ticket{}, &Fault{Message: "Jira did not say which issue it made.", Down: true}
 	}
-	return Ticket{ID: got.ID, Number: got.Key, Target: project, URL: c.BaseURL + "/browse/" + url.PathEscape(got.Key)}, nil
+	return Ticket{ID: got.ID, Number: got.Key, Target: project, URL: j.s.page(c, "/browse/"+url.PathEscape(got.Key), got.Key)}, nil
 }
 
 // find finds nothing: Jira has no field that every project lets Iglu set and
@@ -443,7 +443,7 @@ func (j jira) named(ctx context.Context, c Connection, number string) (Ticket, b
 	if missing(err) || err == nil && got.ID == "" {
 		return Ticket{}, false, nil
 	}
-	return Ticket{ID: got.ID, Number: got.Key, URL: c.BaseURL + "/browse/" + url.PathEscape(got.Key)}, err == nil, err
+	return Ticket{ID: got.ID, Number: got.Key, URL: j.s.page(c, "/browse/"+url.PathEscape(got.Key), got.Key)}, err == nil, err
 }
 
 func (j jira) comment(ctx context.Context, c Connection, t Ticket, text string) error {

@@ -205,13 +205,13 @@ func (s *Server) ChangeMockPull(ctx context.Context, request ChangeMockPullReque
 	}
 	b := request.Body
 	switch b.Do {
-	case Push:
+	case ChangeMockPullJSONBodyDoPush:
 		s.mockPulls.Push(b.Repo, b.Number)
-	case Close:
+	case ChangeMockPullJSONBodyDoClose:
 		s.mockPulls.Set(b.Repo, b.Number, source.Closed)
-	case Merge:
+	case ChangeMockPullJSONBodyDoMerge:
 		s.mockPulls.Set(b.Repo, b.Number, source.Merged)
-	case Reopen:
+	case ChangeMockPullJSONBodyDoReopen:
 		s.mockPulls.Set(b.Repo, b.Number, source.Open)
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)

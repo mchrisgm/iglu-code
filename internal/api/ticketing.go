@@ -9,7 +9,6 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
-	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
@@ -141,11 +140,7 @@ func (s *Server) PreviewTicketMapping(ctx context.Context, request PreviewTicket
 	if err != nil {
 		return nil, err
 	}
-	out := PreviewTicketMapping200JSONResponse{Connection: p.Connection.Name, Provider: TicketProvider(p.Connection.Provider), Target: p.Target, Category: p.Category, Fields: p.Fields}
-	if text, ok := p.Fields["description"].(string); ok {
-		out.DescriptionHtml = string(status.Markdown(text))
-	}
-	return out, nil
+	return PreviewTicketMapping200JSONResponse{Connection: p.Connection.Name, Provider: TicketProvider(p.Connection.Provider), Target: p.Target, Category: p.Category, Fields: p.Fields}, nil
 }
 
 // ExportTicketConnection exports a connection as YAML.

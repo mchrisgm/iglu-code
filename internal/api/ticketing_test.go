@@ -122,7 +122,7 @@ func TestAdminsChooseWhatARequestBecomes(t *testing.T) {
 	rec := send(s, http.MethodPost, ticketPath+"/mappings/preview", preview, carol)
 	got := decode[TicketPreview](t, rec)
 	if rec.Code != http.StatusOK || got.Connection != "ServiceNow" || got.Target != "sc_request" ||
-		got.Fields["short_description"] != "Access request: Cores per igloo: 8, for 30 days" || !strings.Contains(got.DescriptionHtml, "<p>") {
+		got.Fields["short_description"] != "Access request: Cores per igloo: 8, for 30 days" {
 		t.Errorf("preview = %d %s", rec.Code, rec.Body)
 	}
 	if m := decode[TicketMapping](t, send(s, http.MethodGet, mapping, "", carol)); m.Version != 0 {
@@ -388,7 +388,7 @@ func TestAnInviteMessageGoesToAnOnboardingTicket(t *testing.T) {
 	if got := decode[PendingUser](t, send(s, http.MethodGet, path, "", carol)); !deref(got.TakesTicket) {
 		t.Error("a connected tool is not offered")
 	}
-	fake.Open(ticketing.ServiceNow, "sc_req_item", "RITM0010009")
+	fake.Open(ticketing.ServiceNow, "sc_req_item", "RITM0010009", "New starter")
 	if rec := send(s, http.MethodPost, path+"/ticket", `{"number":"RITM0010009"}`, dave); rec.Code != http.StatusForbidden {
 		t.Errorf("a person without the permission = %d", rec.Code)
 	}

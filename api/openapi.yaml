@@ -17812,6 +17812,68 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/mock/tickets:
+    get:
+      operationId: listMockTickets
+      summary: Mock mode only. The tickets in the simulated ServiceNow and Jira.
+      description: |
+        Newest first, since the server started. Answers 404 unless the server
+        runs with `IGLU_MOCK=1` (spec §30).
+      tags: [mock]
+      responses:
+        "200":
+          description: The tickets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tickets]
+                properties:
+                  tickets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MockTicket"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/mock/tickets/{number}:
+    post:
+      operationId: changeMockTicket
+      summary: Mock mode only. Approve, reject or close a simulated ticket.
+      description: |
+        Does what a person does there, and tells Iglu that the ticket changed,
+        as a webhook would. Answers 404 for a number that is not there, and
+        unless the server runs with `IGLU_MOCK=1` (spec §30).
+      tags: [mock]
+      parameters:
+        - name: number
+          in: path
+          required: true
+          schema: {type: string, maxLength: 100}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [do]
+              properties:
+                do:
+                  type: string
+                  enum: [approve, reject, close]
+                by:
+                  type: string
+                  maxLength: 100
+                  description: The code of the demo person who does it. Without one it is someone whom Iglu does not know.
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/mock/igloo-age:
     post:
       operationId: ageMockIgloo
@@ -21570,7 +21632,7 @@ components:
             type: string
     TicketPreview:
       type: object
-      required: [connection, provider, target, category, fields, description_html]
+      required: [connection, provider, target, category, fields]
       properties:
         connection:
           type: string
@@ -21585,9 +21647,6 @@ components:
           type: object
           description: The fields as the tool would get them.
           additionalProperties: true
-        description_html:
-          type: string
-          description: The description read as Markdown, as safe HTML; empty without one.
     TicketProvider:
       type: string
       enum: [servicenow, jira_cloud, jira_dc]
@@ -31175,6 +31234,34 @@ components:
           description: >-
             Whether an assignment can limit it to part of the organisation. If
             not, it counts only in a global assignment.
+    MockTicket:
+      type: object
+      description: A ticket in the simulated ServiceNow or Jira (spec §30).
+      required: [provider, target, number, state, fields, comments, files]
+      properties:
+        provider:
+          $ref: "#/components/schemas/TicketProvider"
+        target:
+          type: string
+          description: The table, or the project's key.
+        number:
+          type: string
+        state:
+          type: string
+        fields:
+          type: object
+          description: What Iglu filled in, as text.
+          additionalProperties:
+            type: string
+        comments:
+          type: array
+          items:
+            type: string
+        files:
+          type: array
+          description: The names of what is attached.
+          items:
+            type: string
     MockPerson:
       type: object
       required: [code, name, login, note]

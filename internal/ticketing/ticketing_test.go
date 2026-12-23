@@ -256,8 +256,8 @@ func TestACommentGoesToATicketByItsNumber(t *testing.T) {
 	if on, err := s.Connected(ctx); !on || err != nil {
 		t.Errorf("not connected: %v, %v", on, err)
 	}
-	fake.Open(ServiceNow, "incident", "INC0020001")
-	fake.Open(JiraCloud, "HR", "HR-7") // the fake has one Jira for both
+	fake.Open(ServiceNow, "incident", "INC0020001", "Laptop")
+	fake.Open(JiraCloud, "HR", "HR-7", "Sam starts") // the fake has one Jira for both
 	for given, want := range map[string]string{" inc0020001 ": "INC0020001", "hr-7": "HR-7"} {
 		ticket, c, err := s.CommentOn(ctx, given, "Hello [code]Sam[/code]")
 		if err != nil || ticket.Number != want || !strings.HasPrefix(ticket.URL, c.BaseURL+"/") {

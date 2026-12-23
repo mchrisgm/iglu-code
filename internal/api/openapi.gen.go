@@ -7877,22 +7877,43 @@ func (e ExportMyConfigurationParamsFormat) Valid() bool {
 
 // Defines values for ChangeMockPullJSONBodyDo.
 const (
-	Close  ChangeMockPullJSONBodyDo = "close"
-	Merge  ChangeMockPullJSONBodyDo = "merge"
-	Push   ChangeMockPullJSONBodyDo = "push"
-	Reopen ChangeMockPullJSONBodyDo = "reopen"
+	ChangeMockPullJSONBodyDoClose  ChangeMockPullJSONBodyDo = "close"
+	ChangeMockPullJSONBodyDoMerge  ChangeMockPullJSONBodyDo = "merge"
+	ChangeMockPullJSONBodyDoPush   ChangeMockPullJSONBodyDo = "push"
+	ChangeMockPullJSONBodyDoReopen ChangeMockPullJSONBodyDo = "reopen"
 )
 
 // Valid indicates whether the value is a known member of the ChangeMockPullJSONBodyDo enum.
 func (e ChangeMockPullJSONBodyDo) Valid() bool {
 	switch e {
-	case Close:
+	case ChangeMockPullJSONBodyDoClose:
 		return true
-	case Merge:
+	case ChangeMockPullJSONBodyDoMerge:
 		return true
-	case Push:
+	case ChangeMockPullJSONBodyDoPush:
 		return true
-	case Reopen:
+	case ChangeMockPullJSONBodyDoReopen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeMockTicketJSONBodyDo.
+const (
+	ChangeMockTicketJSONBodyDoApprove ChangeMockTicketJSONBodyDo = "approve"
+	ChangeMockTicketJSONBodyDoClose   ChangeMockTicketJSONBodyDo = "close"
+	ChangeMockTicketJSONBodyDoReject  ChangeMockTicketJSONBodyDo = "reject"
+)
+
+// Valid indicates whether the value is a known member of the ChangeMockTicketJSONBodyDo enum.
+func (e ChangeMockTicketJSONBodyDo) Valid() bool {
+	switch e {
+	case ChangeMockTicketJSONBodyDoApprove:
+		return true
+	case ChangeMockTicketJSONBodyDoClose:
+		return true
+	case ChangeMockTicketJSONBodyDoReject:
 		return true
 	default:
 		return false
@@ -13171,6 +13192,23 @@ type MockPerson struct {
 	Note string `json:"note"`
 }
 
+// MockTicket A ticket in the simulated ServiceNow or Jira (spec §30).
+type MockTicket struct {
+	Comments []string `json:"comments"`
+
+	// Fields What Iglu filled in, as text.
+	Fields map[string]string `json:"fields"`
+
+	// Files The names of what is attached.
+	Files    []string       `json:"files"`
+	Number   string         `json:"number"`
+	Provider TicketProvider `json:"provider"`
+	State    string         `json:"state"`
+
+	// Target The table, or the project's key.
+	Target string `json:"target"`
+}
+
 // Money defines model for Money.
 type Money struct {
 	Amount   float64 `json:"amount"`
@@ -16436,9 +16474,6 @@ type TicketPreview struct {
 
 	// Connection The connection's name.
 	Connection string `json:"connection"`
-
-	// DescriptionHtml The description read as Markdown, as safe HTML; empty without one.
-	DescriptionHtml string `json:"description_html"`
 
 	// Fields The fields as the tool would get them.
 	Fields   map[string]any `json:"fields"`
@@ -21831,6 +21866,16 @@ type ChangeMockPullJSONBody struct {
 // ChangeMockPullJSONBodyDo defines model for ChangeMockPullJSONBody.Do.
 type ChangeMockPullJSONBodyDo string
 
+// ChangeMockTicketJSONBody defines body for ChangeMockTicket for application/json ContentType.
+type ChangeMockTicketJSONBody struct {
+	// By The code of the demo person who does it. Without one it is someone whom Iglu does not know.
+	By *string                    `json:"by,omitempty"`
+	Do ChangeMockTicketJSONBodyDo `json:"do"`
+}
+
+// ChangeMockTicketJSONBodyDo defines model for ChangeMockTicketJSONBody.Do.
+type ChangeMockTicketJSONBodyDo string
+
 // ListNotificationsParams defines parameters for ListNotifications.
 type ListNotificationsParams struct {
 	Before *openapi_types.UUID `form:"before,omitempty" json:"before,omitempty"`
@@ -22645,6 +22690,9 @@ type AgeMockIglooJSONRequestBody AgeMockIglooJSONBody
 
 // ChangeMockPullJSONRequestBody defines body for ChangeMockPull for application/json ContentType.
 type ChangeMockPullJSONRequestBody ChangeMockPullJSONBody
+
+// ChangeMockTicketJSONRequestBody defines body for ChangeMockTicket for application/json ContentType.
+type ChangeMockTicketJSONRequestBody ChangeMockTicketJSONBody
 
 // PreviewNameJSONRequestBody defines body for PreviewName for application/json ContentType.
 type PreviewNameJSONRequestBody = NamePreviewRequest
@@ -24283,6 +24331,12 @@ type ServerInterface interface {
 	// ChangeMockPull Mock mode only. Close, merge or push to a demo pull request.
 	// (POST /api/mock/pull-request)
 	ChangeMockPull(w http.ResponseWriter, r *http.Request)
+	// ListMockTickets Mock mode only. The tickets in the simulated ServiceNow and Jira.
+	// (GET /api/mock/tickets)
+	ListMockTickets(w http.ResponseWriter, r *http.Request)
+	// ChangeMockTicket Mock mode only. Approve, reject or close a simulated ticket.
+	// (POST /api/mock/tickets/{number})
+	ChangeMockTicket(w http.ResponseWriter, r *http.Request, number string)
 	// PreviewName Render and check a name.
 	// (POST /api/naming/preview)
 	PreviewName(w http.ResponseWriter, r *http.Request)
@@ -44141,6 +44195,46 @@ func (siw *ServerInterfaceWrapper) ChangeMockPull(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListMockTickets operation middleware
+func (siw *ServerInterfaceWrapper) ListMockTickets(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMockTickets(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeMockTicket operation middleware
+func (siw *ServerInterfaceWrapper) ChangeMockTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "number" -------------
+	var number string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeMockTicket(w, r, number)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PreviewName operation middleware
 func (siw *ServerInterfaceWrapper) PreviewName(w http.ResponseWriter, r *http.Request) {
 
@@ -47342,6 +47436,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/system", wrapper.GetSystemSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/pull-request", wrapper.ChangeMockPull)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/tickets", wrapper.ListMockTickets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/tickets/{number}", wrapper.ChangeMockTicket)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/igloo-age", wrapper.AgeMockIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/overrides", wrapper.ListStatusOverrides)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/freezes", wrapper.ListFreezes)
@@ -86822,6 +86918,102 @@ func (response ChangeMockPull404JSONResponse) VisitChangeMockPullResponse(w http
 	return err
 }
 
+type ListMockTicketsRequestObject struct {
+}
+
+type ListMockTicketsResponseObject interface {
+	VisitListMockTicketsResponse(w http.ResponseWriter) error
+}
+
+type ListMockTickets200JSONResponse struct {
+	Tickets []MockTicket `json:"tickets"`
+}
+
+func (response ListMockTickets200JSONResponse) VisitListMockTicketsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMockTickets401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMockTickets401JSONResponse) VisitListMockTicketsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMockTickets404JSONResponse Error
+
+func (response ListMockTickets404JSONResponse) VisitListMockTicketsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMockTicketRequestObject struct {
+	Number string `json:"number"`
+	Body   *ChangeMockTicketJSONRequestBody
+}
+
+type ChangeMockTicketResponseObject interface {
+	VisitChangeMockTicketResponse(w http.ResponseWriter) error
+}
+
+type ChangeMockTicket204Response struct {
+}
+
+func (response ChangeMockTicket204Response) VisitChangeMockTicketResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ChangeMockTicket401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeMockTicket401JSONResponse) VisitChangeMockTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMockTicket404JSONResponse Error
+
+func (response ChangeMockTicket404JSONResponse) VisitChangeMockTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PreviewNameRequestObject struct {
 	Body *PreviewNameJSONRequestBody
 }
@@ -93653,6 +93845,12 @@ type StrictServerInterface interface {
 	// ChangeMockPull Mock mode only. Close, merge or push to a demo pull request.
 	// (POST /api/mock/pull-request)
 	ChangeMockPull(ctx context.Context, request ChangeMockPullRequestObject) (ChangeMockPullResponseObject, error)
+	// ListMockTickets Mock mode only. The tickets in the simulated ServiceNow and Jira.
+	// (GET /api/mock/tickets)
+	ListMockTickets(ctx context.Context, request ListMockTicketsRequestObject) (ListMockTicketsResponseObject, error)
+	// ChangeMockTicket Mock mode only. Approve, reject or close a simulated ticket.
+	// (POST /api/mock/tickets/{number})
+	ChangeMockTicket(ctx context.Context, request ChangeMockTicketRequestObject) (ChangeMockTicketResponseObject, error)
 	// PreviewName Render and check a name.
 	// (POST /api/naming/preview)
 	PreviewName(ctx context.Context, request PreviewNameRequestObject) (PreviewNameResponseObject, error)
@@ -108651,6 +108849,63 @@ func (sh *strictHandler) ChangeMockPull(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeMockPullResponseObject); ok {
 		if err := validResponse.VisitChangeMockPullResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMockTickets operation middleware
+func (sh *strictHandler) ListMockTickets(w http.ResponseWriter, r *http.Request) {
+	var request ListMockTicketsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMockTickets(ctx, request.(ListMockTicketsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMockTickets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMockTicketsResponseObject); ok {
+		if err := validResponse.VisitListMockTicketsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeMockTicket operation middleware
+func (sh *strictHandler) ChangeMockTicket(w http.ResponseWriter, r *http.Request, number string) {
+	var request ChangeMockTicketRequestObject
+
+	request.Number = number
+
+	var body ChangeMockTicketJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeMockTicket(ctx, request.(ChangeMockTicketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeMockTicket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeMockTicketResponseObject); ok {
+		if err := validResponse.VisitChangeMockTicketResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

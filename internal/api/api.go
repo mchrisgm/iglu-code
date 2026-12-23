@@ -250,6 +250,9 @@ type Config struct {
 	// MockPulls changes the simulated providers' pull requests (spec §30);
 	// nil outside mock mode.
 	MockPulls *source.MockPulls
+	// MockTickets is the simulated ServiceNow and Jira (spec §30); nil outside
+	// mock mode.
+	MockTickets *ticketing.Fake
 	// PushApp is the Azure DevOps push app (D-169, 5c); nil when it is not
 	// configured.
 	PushApp PushApp
@@ -400,6 +403,7 @@ type Server struct {
 	// webhook being looked into.
 	webhookSecret func(ctx context.Context, provider string) (string, error)
 	mockPulls     *source.MockPulls
+	mockTickets   *ticketing.Fake
 	lookups       chan struct{}
 	mux           *http.ServeMux
 	handler       http.Handler // mux behind the standard middleware
@@ -508,6 +512,7 @@ func New(cfg Config) *Server {
 		insecureDev:    cfg.InsecureDev,
 		webhookSecret:  cfg.WebhookSecret,
 		mockPulls:      cfg.MockPulls,
+		mockTickets:    cfg.MockTickets,
 		lookups:        make(chan struct{}, 4),
 		mux:            http.NewServeMux(),
 	}

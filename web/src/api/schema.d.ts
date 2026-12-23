@@ -10539,6 +10539,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mock/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mock mode only. The tickets in the simulated ServiceNow and Jira.
+         * @description Newest first, since the server started. Answers 404 unless the server
+         *     runs with `IGLU_MOCK=1` (spec §30).
+         */
+        get: operations["listMockTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mock/tickets/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mock mode only. Approve, reject or close a simulated ticket.
+         * @description Does what a person does there, and tells Iglu that the ticket changed,
+         *     as a webhook would. Answers 404 for a number that is not there, and
+         *     unless the server runs with `IGLU_MOCK=1` (spec §30).
+         */
+        post: operations["changeMockTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mock/igloo-age": {
         parameters: {
             query?: never;
@@ -12617,8 +12660,6 @@ export interface components {
             fields: {
                 [key: string]: unknown;
             };
-            /** @description The description read as Markdown, as safe HTML; empty without one. */
-            description_html: string;
         };
         /** @enum {string} */
         TicketProvider: "servicenow" | "jira_cloud" | "jira_dc";
@@ -18899,6 +18940,21 @@ export interface components {
             description: string;
             /** @description Whether an assignment can limit it to part of the organisation. If not, it counts only in a global assignment. */
             scopeable: boolean;
+        };
+        /** @description A ticket in the simulated ServiceNow or Jira (spec §30). */
+        MockTicket: {
+            provider: components["schemas"]["TicketProvider"];
+            /** @description The table, or the project's key. */
+            target: string;
+            number: string;
+            state: string;
+            /** @description What Iglu filled in, as text. */
+            fields: {
+                [key: string]: string;
+            };
+            comments: string[];
+            /** @description The names of what is attached. */
+            files: string[];
         };
         MockPerson: {
             /** @description Pass as `code` to the callback to sign in as this person. */
@@ -37053,6 +37109,61 @@ export interface operations {
                     number: number;
                     /** @enum {string} */
                     do: "push" | "close" | "merge" | "reopen";
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listMockTickets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tickets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tickets: components["schemas"]["MockTicket"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeMockTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    do: "approve" | "reject" | "close";
+                    /** @description The code of the demo person who does it. Without one it is someone whom Iglu does not know. */
+                    by?: string;
                 };
             };
         };

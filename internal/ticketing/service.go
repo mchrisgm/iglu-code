@@ -3,6 +3,7 @@ package ticketing
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -23,6 +24,9 @@ type Service struct {
 	Secrets func(ctx context.Context, name string) (string, error)
 	// BaseURL is Iglu's own address, for links.
 	BaseURL string
+	// MockPage is where tickets open in mock mode (spec §30), whose tools have
+	// no pages of their own; empty otherwise.
+	MockPage string
 	// Audit records what happens to tickets.
 	Audit *audit.Log
 	// Decide applies a ticket's decision to its request. A Problem is a
@@ -50,4 +54,12 @@ func (s *Service) Test(ctx context.Context, id string) (string, error) {
 		return "", err
 	}
 	return s.tool(c).test(ctx, c)
+}
+
+// page is where people open the ticket called number, at path in its tool.
+func (s *Service) page(c Connection, path, number string) string {
+	if s.MockPage != "" {
+		return s.MockPage + "?number=" + url.QueryEscape(number)
+	}
+	return c.BaseURL + path
 }

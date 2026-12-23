@@ -26,6 +26,9 @@ type Fake struct {
 	mu      sync.Mutex
 	tickets []*FakeTicket
 	tokens  int
+	// started keeps the ids of one start apart from those that Iglu still
+	// remembers from an earlier one.
+	started int64
 }
 
 // FakeTicket is one ticket in the fake.
@@ -48,7 +51,7 @@ type FakeFile struct {
 // NewFake returns a Fake with two ServiceNow changes: CHG0030001, which is
 // open, and CHG0030002, which is closed.
 func NewFake(secret string) *Fake {
-	f := &Fake{Secret: secret}
+	f := &Fake{Secret: secret, started: time.Now().Unix()}
 	for i, active := range []string{"true", "false"} {
 		f.tickets = append(f.tickets, &FakeTicket{Tool: ServiceNow, Target: "change_request", ID: fmt.Sprintf("%032x", i+1),
 			Number: fmt.Sprintf("CHG%07d", 30001+i), Fields: map[string]any{"active": active, "short_description": "Upgrade the core switch"}})
@@ -57,10 +60,10 @@ func NewFake(secret string) *Fake {
 }
 
 // Open puts a ticket there that Iglu did not make.
-func (f *Fake) Open(tool, target, number string) {
+func (f *Fake) Open(tool, target, number, title string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.tickets = append(f.tickets, &FakeTicket{Tool: tool, Target: target, ID: fmt.Sprint(90000 + len(f.tickets)), Number: number, Fields: map[string]any{}, State: "New"})
+	f.tickets = append(f.tickets, &FakeTicket{Tool: tool, Target: target, ID: fmt.Sprint(90000 + len(f.tickets)), Number: number, Fields: map[string]any{"short_description": title}, State: "New"})
 }
 
 // Tickets are copies of the tickets made since the start, the oldest first.
@@ -74,6 +77,20 @@ func (f *Fake) Tickets() []FakeTicket {
 			c.Comments, c.Files = slices.Clone(t.Comments), slices.Clone(t.Files)
 			out = append(out, c)
 		}
+	}
+	return out
+}
+
+// Texts are what Iglu filled in, as text.
+func (t FakeTicket) Texts() map[string]string {
+	out := map[string]string{}
+	for k, v := range t.Fields {
+		text := words(v)
+		if text == "" {
+			raw, _ := json.Marshal(v) // it came as JSON
+			text = string(raw)
+		}
+		out[k] = text
 	}
 	return out
 }
@@ -257,7 +274,7 @@ func (f *Fake) serviceNow(w http.ResponseWriter, r *http.Request, path []string)
 			prefix = "TKT"
 		}
 		n := len(f.tickets) + 1
-		t := &FakeTicket{Tool: ServiceNow, Target: table, ID: fmt.Sprintf("%032x", n), Number: fmt.Sprintf("%s%07d", prefix, 10000+n), Fields: body, State: "requested"}
+		t := &FakeTicket{Tool: ServiceNow, Target: table, ID: fmt.Sprintf("%016x%016x", f.started, n), Number: fmt.Sprintf("%s%07d", prefix, 10000+n), Fields: body, State: "requested"}
 		f.tickets = append(f.tickets, t)
 		reply(w, http.StatusCreated, map[string]any{"result": map[string]string{"sys_id": t.ID, "number": t.Number}})
 		return
@@ -324,7 +341,7 @@ func (f *Fake) jira(w http.ResponseWriter, r *http.Request, path []string, cloud
 		project, _ := body.Fields["project"].(map[string]any)
 		key := fmt.Sprint(project["key"])
 		n := len(f.tickets) + 1
-		t := &FakeTicket{Tool: JiraCloud, Target: key, ID: fmt.Sprint(10000 + n), Number: fmt.Sprintf("%s-%d", key, n), Fields: body.Fields, State: "To Do"}
+		t := &FakeTicket{Tool: JiraCloud, Target: key, ID: fmt.Sprintf("%d%05d", f.started, n), Number: fmt.Sprintf("%s-%d", key, n), Fields: body.Fields, State: "To Do"}
 		f.tickets = append(f.tickets, t)
 		reply(w, http.StatusCreated, map[string]string{"id": t.ID, "key": t.Number, "self": "https://jira.example/rest/api/3/issue/" + t.ID})
 		return

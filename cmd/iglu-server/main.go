@@ -945,10 +945,16 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	// ServiceNow and Jira (spec §13.5).
 	var ticketTools http.RoundTripper
+	var mockTickets *ticketing.Fake
 	if cfg.mock {
-		ticketTools = ticketing.NewFake(mockVault["ticketing-secret"])
+		mockTickets = ticketing.NewFake(mockVault["ticketing-secret"])
+		ticketTools = mockTickets
 	}
 	tickets := ticketing.New(pool, cfg.baseURL, ticketTools)
+	if cfg.mock {
+		tickets.MockPage = cfg.baseURL + "/mock/tickets"
+		mockTickets.Open(ticketing.ServiceNow, "sc_req_item", "RITM0010042", "New starter: Sam Silva, Analysts")
+	}
 	tickets.Secrets = keptSecrets(vault)
 	tickets.Audit = auditLog
 	notices.InTicket = tickets.Decides
@@ -1627,6 +1633,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		PushApp:         pushApp,
 		WebhookSecret:   webhookSecrets(config, vault),
 		MockPulls:       mockPulls,
+		MockTickets:     mockTickets,
 		Notify:          notices,
 		PlatformLogs:    platformLogs,
 		EgressLogs:      egressLogs,
