@@ -420,6 +420,14 @@ func (p *Provisioner) shutIn(ctx context.Context, id pgtype.UUID, as apart, node
 		return err
 	}
 	vm := proxmox.IsVM(have)
+	if passesGPU(have) { // Proxmox lets only root take it off
+		if err := p.svc.setGPUs(ctx, node, vmid, pgtype.UUID{}, have); err != nil {
+			return err
+		}
+		if have, err = pve.Config(ctx, node, vmid); err != nil {
+			return err
+		}
+	}
 	if !vm && p.svc.Drives != nil { // Proxmox lets only root take a bind mount off
 		if host, err := p.svc.Drives.Hosts.For(node); err == nil {
 			if _, err := host.Bind(ctx, hostapi.Binds{VMID: vmid, Binds: []hostapi.Bind{}}); err != nil {

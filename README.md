@@ -89,6 +89,7 @@ In this order. Each guide names what it needs from the one before.
 |---|---|
 | Building templates, scanning them and the monthly rebuild | [Template versions](docs/admin/templates.md) |
 | Igloos that are virtual machines: allowing them, saving running programs, what differs | [Virtual machine igloos](docs/admin/vm-igloos.md) |
+| Igloos with a graphics card: preparing the nodes, sharing or splitting cards, policies, driver updates | [Graphics cards](docs/admin/gpu.md) |
 | Letting people share the igloos they set up as templates | [Team templates](docs/admin/team-templates.md) |
 | Every environment variable | [Environment](#environment), below |
 | Running behind the firm's reverse proxy | [Installing](docs/admin/installing.md#behind-the-firms-reverse-proxy) |

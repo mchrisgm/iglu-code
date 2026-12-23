@@ -33,6 +33,10 @@ tools, your repositories and the data you may use.
   already have), which it makes first and then carries on with. For a repository you can
   also give a ref (a commit, a tag, or for example `refs/pull/12/head`) to check out; a
   large clone shows how far it has got.
+- **GPU**, in the same dialog, offers the graphics cards you may use with the template you picked, and how many
+  are free. The igloo has its card while it runs. **Finish** when you are done, so that the next person can have
+  it. If none is free, your igloo waits its turn. On a shared card, keep to your share of its memory: Iglu warns
+  you if you use more, and saves and stops the igloo 10 minutes later.
 - **Open** takes you into a running igloo in your browser: VS Code, JupyterLab, RStudio or
   the terminal, as your access allows.
 - **Finish** saves your files and installed tools and stops the igloo, so it costs nothing

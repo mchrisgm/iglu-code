@@ -122,7 +122,11 @@ func (s *Server) statsStream(w http.ResponseWriter, r *http.Request) {
 		case <-tick.C:
 		}
 		next := s.readUsage()
-		if enc.Encode(sample(prev, next)) != nil || rc.Flush() != nil {
+		now := sample(prev, next)
+		if g := s.readGPU(r.Context()); g.Cards > 0 {
+			now.GPU = &g
+		}
+		if enc.Encode(now) != nil || rc.Flush() != nil {
 			return
 		}
 		prev = next

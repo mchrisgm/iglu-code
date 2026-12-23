@@ -22,9 +22,9 @@ func (s *Service) Nodes(ctx context.Context, now time.Time) ([]store.ClusterNode
 	return store.New(s.pool).ClusterNodes(ctx, pgtype.Timestamptz{Time: now.Add(-OfflineAfter), Valid: true})
 }
 
-// SetLabels sets a node's labels and GPU count.
-func (s *Service) SetLabels(ctx context.Context, node string, labels []string, gpus int) error {
-	_, err := store.New(s.pool).SetClusterNodeLabels(ctx, store.SetClusterNodeLabelsParams{Node: node, Labels: labels, Gpus: int32(min(max(gpus, 0), 64))}) // #nosec G115 -- clamped to 0..64
+// SetLabels sets a node's labels.
+func (s *Service) SetLabels(ctx context.Context, node string, labels []string) error {
+	_, err := store.New(s.pool).SetClusterNodeLabels(ctx, store.SetClusterNodeLabelsParams{Node: node, Labels: labels})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNoNode
 	}

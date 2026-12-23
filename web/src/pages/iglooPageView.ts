@@ -26,7 +26,7 @@ export type ChartData = { title: string; series: ChartSeries[]; max: number; for
 const last = (values: (number | null)[]) => [...values].reverse().find((v) => v !== null) ?? null
 
 /**
- * The four charts of spec §19.3. The scale tops out at the igloo's own limit
+ * The four charts of spec §19.3, and the GPU's where there is one. The scale tops out at the igloo's own limit
  * where there is one (all its cores, its memory, its disk), so a full chart
  * means a full igloo. A saved igloo has only its disk.
  */
@@ -40,6 +40,7 @@ export function charts(points: GraphPoint[], storageOnly: boolean): ChartData[] 
     { title: 'Memory', series: [{ name: 'In use', values: of((p) => p.memory) }], max: last(of((p) => p.memoryMax)) ?? 0, format: bytesText },
     disk,
     { title: 'Network', series: [{ name: 'In', values: netIn }, { name: 'Out', values: netOut }], max: 0, format: rateText },
+    ...gpuChart(points.map((p) => p.gpu), points.map((p) => p.gpuMemory)),
   ]
 }
 
@@ -161,12 +162,18 @@ export function cleanupHint(usage: DiskUsage): string {
   return `${top.name} is the largest folder, at ${bytesText(top.bytes)}. Delete what you no longer need there, or keep large data on a network drive, to free space.`
 }
 
+/** The igloo's GPUs: how much of the time they work, and how full their memory is. No chart without one, and no line where the driver does not say, as for a slice (spec §12.17). */
+function gpuChart(use: (number | null | undefined)[], memory: (number | null | undefined)[]): ChartData[] {
+  const series = [{ name: 'Busy', values: use }, { name: 'Memory', values: memory }].filter((s) => s.values.some((v) => v != null)).map((s) => ({ ...s, values: s.values.map((v) => v ?? null) }))
+  return series.length ? [{ title: 'GPU', series, max: 1, format: percentText }] : []
+}
+
 export type StatsSample = components['schemas']['IglooStatsSample']
 
 /** Samples the drawer keeps: 5 minutes at one every 5 seconds. */
 export const samplesKept = 60
 
-/** The drawer's 5-second charts (spec §19.5): CPU, memory, network and disk I/O. */
+/** The drawer's 5-second charts (spec §19.5): CPU, memory, network and disk I/O, and the GPU where there is one. */
 export function liveCharts(samples: StatsSample[]): ChartData[] {
   const of = (pick: (s: StatsSample) => number) => samples.map(pick)
   const memoryMax = samples.at(-1)?.memory_max ?? 0
@@ -175,6 +182,7 @@ export function liveCharts(samples: StatsSample[]): ChartData[] {
     { title: 'Memory', series: [{ name: 'In use', values: of((s) => s.memory) }], max: memoryMax, format: bytesText },
     { title: 'Network', series: [{ name: 'In', values: of((s) => s.net_in) }, { name: 'Out', values: of((s) => s.net_out) }], max: 0, format: rateText },
     { title: 'Disk I/O', series: [{ name: 'Read', values: of((s) => s.disk_read) }, { name: 'Write', values: of((s) => s.disk_write) }], max: 0, format: rateText },
+    ...gpuChart(samples.map((s) => s.gpu?.use), samples.map((s) => s.gpu && s.gpu.memory / (s.gpu.memory_max || 1))),
   ]
 }
 

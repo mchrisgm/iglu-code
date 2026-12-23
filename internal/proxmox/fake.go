@@ -177,6 +177,8 @@ func (f *Fake) Migrate(_ context.Context, req MigrateRequest) (string, error) {
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("target node '%s' is not online", req.Target)}
 	case c.Status == "running" && (!c.VM || !req.Online):
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "CT is running - use online migration or restart mode"}
+	case c.hasPCI():
+		return f.startTask("qmigrate", req.VMID, "migration aborted: cannot migrate VM "+strconv.Itoa(req.VMID)+" with local resources: hostpci0"), nil
 	case c.Status == "running" && len(c.Snapshots) > 0 && !bool(f.storages[0].Shared):
 		return f.startTask("qmigrate", req.VMID, "migration aborted: online storage migration not possible if non-replicated snapshot exists"), nil
 	}
@@ -228,6 +230,35 @@ func (f *Fake) SetDocker(vmid int, on bool) error {
 	}
 	return nil
 }
+
+// PassGPUs gives a stopped guest the named cards of its node and takes any
+// others away, as iglu-hostd does as root there (spec §12.17).
+func (f *Fake) PassGPUs(vmid int, cards []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, ok := f.containers[vmid]
+	if !ok {
+		return fmt.Errorf("CT %d does not exist", vmid)
+	}
+	if c.Status == "running" {
+		return fmt.Errorf("CT %d is running", vmid)
+	}
+	maps.DeleteFunc(c.Config, func(k string, _ []string) bool { return passed.MatchString(k) })
+	for i, card := range cards {
+		if c.VM {
+			c.Config.Set("hostpci"+strconv.Itoa(i), "mapping="+card+",pcie=1")
+			continue
+		}
+		c.Config.Set("dev"+strconv.Itoa(i), "/dev/nvidia-"+card+",mode=0666")
+	}
+	return nil
+}
+
+// passed is a device of the node in a guest's configuration.
+var passed = regexp.MustCompile(`^(hostpci|dev)\d+$`)
+
+// hasPCI says whether a VM has a card of its node.
+func (c *FakeContainer) hasPCI() bool { return c.Config.Has("hostpci0") }
 
 // SetNodeStatus sets an added node's status: online or offline.
 func (f *Fake) SetNodeStatus(name, status string) {
@@ -417,6 +448,11 @@ func (f *Fake) Configure(_ context.Context, node string, vmid int, values url.Va
 	if slices.Contains(values["delete"], "features") && strings.Contains(c.Config.Get("features"), "keyctl=1") {
 		return &Error{Kind: Denied, Op: "PUT config", Status: http.StatusForbidden, Message: "changing feature flags (except nesting) is only allowed for root@pam"}
 	}
+	for _, k := range append(slices.Collect(maps.Keys(values)), strings.Split(strings.Join(values["delete"], ","), ",")...) {
+		if passed.MatchString(k) {
+			return &Error{Kind: Denied, Op: "PUT config", Status: http.StatusForbidden, Message: "changing " + k + " is only allowed for root@pam"}
+		}
+	}
 	for _, k := range []string{"hostname", "swap", "features", "unprivileged"} {
 		if c.VM && values.Has(k) {
 			return &Error{Kind: Invalid, Op: "PUT config", Status: http.StatusBadRequest, Fields: map[string]string{k: "property is not defined in schema and the schema does not allow additional properties"}}
@@ -590,6 +626,9 @@ func (f *Fake) snapshot(node string, vmid int, name, description string, ram boo
 	}
 	if !configID.MatchString(name) || len(name) > 40 {
 		return "", &Error{Kind: Failed, Op: "POST snapshot", Status: http.StatusBadRequest, Message: "snapname: invalid configuration ID '" + name + "'"}
+	}
+	if ram && c.Status == "running" && c.hasPCI() {
+		return f.startTask("qmsnapshot", vmid, "cannot save the state of a VM with a passed-through device"), nil
 	}
 	c.Snapshots = append(c.Snapshots, name)
 	if c.notes == nil {

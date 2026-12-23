@@ -8909,6 +8909,102 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/gpus:
+    get:
+      operationId: listGpuOffers
+      summary: The GPUs the caller's igloos may have, and how many are free.
+      description: |
+        The kinds of GPU on the cluster that the caller's policies allow
+        (`gpu.mode`, `gpu.models`, `gpu.max_per_igloo`), as the new-igloo
+        dialog shows them: "1 of 2 A100 slices free" (spec §12.17). An igloo
+        that asks for one that is in use waits for it.
+      tags: [igloos]
+      responses:
+        "200":
+          description: The kinds of GPU, by model.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [offers]
+                properties:
+                  offers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GpuOffer"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/admin/gpus:
+    get:
+      operationId: listGpus
+      summary: The cluster's graphics cards.
+      description: |
+        Every NVIDIA card iglu-hostd found on a node, read every minute, with
+        what an admin uses it for and which igloos hold it (spec §12.17).
+        Needs `ops.live.view`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The cards, by node and address.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [gpus]
+                properties:
+                  gpus:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Gpu"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeGpu
+      summary: Choose what a graphics card is used for.
+      description: |
+        `shared` is for several container igloos at once, `mig` gives each a
+        slice of the card, `dedicated` gives the whole card to one virtual
+        machine, and `off` keeps it from igloos. A card that igloos hold keeps
+        its use. Iglu splits a card itself; what else its use needs, such as a
+        driver on the node, `state_reason` says. Needs `cluster.manage`.
+        Recorded as `cluster.gpu.change`.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, mode]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                mode:
+                  $ref: "#/components/schemas/GpuUse"
+                mig_profile:
+                  type: string
+                  maxLength: 40
+                  description: With `mig`, the size of every slice, one of the card's `mig_profiles`.
+      responses:
+        "200":
+          description: The card as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Gpu"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/cluster/nodes/{node}/drain:
     post:
       operationId: drainClusterNode
@@ -9085,7 +9181,7 @@ paths:
   /api/admin/cluster/nodes/{node}:
     patch:
       operationId: changeClusterNode
-      summary: Set a node's labels and GPU count.
+      summary: Set a node's labels.
       description: |
         Labels such as `gpu`, `windows` or `fast-disk` steer placement
         (spec §15.3): lowercase letters, digits and dashes, up to 32
@@ -9100,7 +9196,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [labels, gpus]
+              required: [labels]
               properties:
                 labels:
                   type: array
@@ -9108,10 +9204,6 @@ paths:
                   items:
                     type: string
                     pattern: "^[a-z0-9][a-z0-9-]{0,31}$"
-                gpus:
-                  type: integer
-                  minimum: 0
-                  maximum: 64
       responses:
         "200":
           description: The node as it now is.
@@ -21366,6 +21458,26 @@ components:
           type: number
         disk_write:
           type: number
+        gpu:
+          $ref: "#/components/schemas/GpuUsage"
+    GpuUsage:
+      type: object
+      additionalProperties: false
+      description: How busy an igloo's GPUs are, taken together; absent without one. A shared card counts what every igloo on it does (spec §12.17).
+      required: [cards, memory, memory_max]
+      properties:
+        cards:
+          type: integer
+        use:
+          type: number
+          description: The share of the time a program ran on them, 0 to 1; absent where the driver does not say, as for a slice.
+        memory:
+          type: integer
+          format: int64
+          description: Bytes in use.
+        memory_max:
+          type: integer
+          format: int64
     IglooPort:
       type: object
       additionalProperties: false
@@ -21639,7 +21751,7 @@ components:
       type: object
       additionalProperties: false
       description: One row of the console's igloos table. Usage is null while the container is not running.
-      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, jobs, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed, practice, alerts, alertSeverity]
+      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, gpu, gpuMemory, dataSources, sites, jobs, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed, practice, alerts, alertSeverity]
       properties:
         alerts:
           type: integer
@@ -21725,7 +21837,17 @@ components:
             type: string
         gpus:
           type: integer
-          description: How many GPUs it has.
+          description: How many GPUs it holds.
+        gpu:
+          type: number
+          format: double
+          nullable: true
+          description: The share of the time its GPUs work, 0 to 1 (spec §12.17); null where its agent cannot say, as for a slice.
+        gpuMemory:
+          type: number
+          format: double
+          nullable: true
+          description: The share of their memory in use.
         dataSources:
           type: array
           description: The data sources attached to it (spec §8); PROD ones show red.
@@ -21962,6 +22084,14 @@ components:
           format: double
           nullable: true
           description: Bytes per second written to disk.
+        gpu:
+          type: number
+          format: double
+          description: The share of the time its GPUs worked, 0 to 1 (spec §12.17); absent without one, and where its agent cannot say.
+        gpuMemory:
+          type: number
+          format: double
+          description: The share of its GPUs' memory in use, 0 to 1.
     CloneRequest:
       type: object
       additionalProperties: false
@@ -23472,7 +23602,7 @@ components:
     TemplateVersion:
       type: object
       description: One built version of an igloo template (spec §12.7).
-      required: [id, version, name, description, flavour, status, vmid, built_at, agent_version, igloos, kind]
+      required: [id, version, name, description, flavour, status, vmid, built_at, agent_version, igloos, kind, gpu_driver]
       properties:
         kind:
           $ref: "#/components/schemas/WorkspaceKind"
@@ -23497,6 +23627,9 @@ components:
         agent_version:
           type: string
           description: The agent in the template; empty when the build did not record it.
+        gpu_driver:
+          type: string
+          description: The NVIDIA driver version in a GPU template (spec §12.17); empty without GPU software.
         blocked_at:
           type: string
           format: date-time
@@ -23951,7 +24084,7 @@ components:
       description: |
         The version of a template new igloos get: the newest that is not
         blocked, or the newest when every version is (spec §12.7).
-      required: [id, version, name, description, flavour, status, allowed, for_analysts, apps, kind]
+      required: [id, version, name, description, flavour, status, allowed, for_analysts, apps, kind, gpu_driver]
       properties:
         id:
           type: string
@@ -23986,6 +24119,9 @@ components:
         for_analysts:
           type: boolean
           description: The flavour is meant for analysts (python-data and data-plus), so the dialog tags it "Recommended for analysts" (spec §6).
+        gpu_driver:
+          type: string
+          description: The NVIDIA driver version a GPU template was built with, which the node's must equal; empty without GPU software (spec §12.17).
         vulnerabilities:
           $ref: "#/components/schemas/SeverityCounts"
           description: Findings by severity in the version's newest scan; absent until one is imported.
@@ -27237,6 +27373,97 @@ components:
         cores: {type: integer}
         memory_mb: {type: integer}
         idle_minutes: {type: integer}
+    GpuUse:
+      type: string
+      description: What a graphics card is used for (spec §12.17).
+      enum: ["off", shared, dedicated, mig]
+    GpuOffer:
+      type: object
+      description: A kind of GPU people can ask for (spec §12.17).
+      required: [mode, model, driver, memory_mb, free, total, most]
+      properties:
+        mode:
+          type: string
+          enum: [shared, dedicated, mig]
+        model:
+          type: string
+          description: As `gpu.models` names it. A slice has its card's name and its size, such as A100-PCIE-40GB 3g.20gb.
+        driver:
+          type: string
+          description: The NVIDIA driver version a container's template must be built with; empty for a whole card, which brings its own.
+        memory_mb:
+          type: integer
+          description: The memory one igloo has, its share of a shared card.
+        free:
+          type: integer
+          description: How many igloos can have one now.
+        total:
+          type: integer
+        most:
+          type: integer
+          description: The most one igloo can have, on one node and under the caller's policies.
+    Gpu:
+      type: object
+      description: A graphics card as Admin → Cluster shows it (spec §12.17).
+      required: [id, node, pci_address, model, memory_gb, driver, mode, mig_capable, mig_profile, mig_profiles, state, state_reason, places, held, holders]
+      properties:
+        id:
+          type: string
+          format: uuid
+        node:
+          type: string
+        pci_address:
+          type: string
+        model:
+          type: string
+        memory_gb:
+          type: integer
+        driver:
+          type: string
+          description: The node's NVIDIA driver version; empty while the card is kept for virtual machines.
+        mode:
+          $ref: "#/components/schemas/GpuUse"
+        mig_capable:
+          type: boolean
+          description: The card can be split into slices.
+        mig_profile:
+          type: string
+          description: The size of its slices, with `mig`.
+        mig_profiles:
+          type: array
+          description: The slice sizes it can have; empty until it is first split.
+          items:
+            type: string
+        state:
+          type: string
+          enum: [ready, not_ready, missing]
+        state_reason:
+          type: string
+          description: What it still needs.
+        places:
+          type: integer
+          description: How many igloos can hold it at once.
+        held:
+          type: integer
+        holders:
+          type: array
+          description: The igloos that hold it; empty for callers without `cluster.manage`.
+          items:
+            $ref: "#/components/schemas/GpuHolder"
+    GpuHolder:
+      type: object
+      required: [id, name, owner_name, slice]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner_name:
+          type: string
+        slice:
+          type: string
+          description: Which slice of the card, by its number on the node; empty for the whole card.
     ClusterNode:
       type: object
       description: A Proxmox node as Admin → Cluster shows it (spec §15.3).
@@ -27271,6 +27498,7 @@ components:
           format: int64
         gpus:
           type: integer
+          description: The graphics cards iglu-hostd found there (spec §12.17).
         storage_ids:
           type: array
           items:

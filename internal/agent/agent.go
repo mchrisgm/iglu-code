@@ -101,6 +101,9 @@ type Server struct {
 	// StatsEvery and PsWindow override agentapi.StatsEvery and the second
 	// GET /ps measures over (tests).
 	StatsEvery, PsWindow time.Duration
+	// SMI answers `nvidia-smi -q -x` (smi when nil; tests set it).
+	SMI  func(ctx context.Context) ([]byte, error)
+	gpus gpuState
 
 	// changing is held for reading by the calls that a restart would cut
 	// short, and for writing while the agent replaces itself.
@@ -182,6 +185,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /work-archive", s.restore)
 	mux.HandleFunc("GET /stats/stream", s.statsStream)
 	mux.HandleFunc("GET /ps", s.ps)
+	mux.HandleFunc("GET /gpu", s.gpu)
 	mux.HandleFunc("POST /rotate", s.rotate)
 	mux.HandleFunc("POST /sanitise", s.sanitise)
 	mux.HandleFunc("GET /files", s.files)

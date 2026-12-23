@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 
@@ -141,6 +142,14 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			return Igloo{}, err
 		}
 	}
+	if err := s.checkGPU(ctx, template.ID, template.Version, n.Settings); err != nil {
+		if n.RestoreFrom == "" && n.Copy == nil && n.Import == nil {
+			return Igloo{}, err
+		}
+		// What comes back or is copied matters more than the GPU it had.
+		n.Settings = maps.Clone(n.Settings)
+		n.Settings["gpu.mode"] = json.RawMessage(`"none"`)
+	}
 	settings, err := json.Marshal(n.Settings)
 	if err != nil {
 		return Igloo{}, err
@@ -247,7 +256,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		case count.Running >= int64(n.MaxRunning):
 			return &Refusal{Code: "running_limit", Message: "You have as many running igloos as you may. Stop one first, or ask for more."}
 		}
-		size := needOf(settings, nil, true)
+		size := needOf(settings, true)
 		size.practice = n.Practice != ""
 		if size.spot, err = spotOf(ctx, q, pgtype.UUID{}, template.ID, template.Version, ""); err != nil {
 			return err
@@ -303,7 +312,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if wt != nil { // it waits for its team's capacity (spec §5.8)
 			ig, _, err = s.enqueue(ctx, q, id, "create", "", wt)
 		} else {
-			if err = placed(ctx, q, id, at, true); err != nil {
+			if err = s.placed(ctx, q, id, at, true); err != nil {
 				return err
 			}
 			ig, err = q.IglooByID(ctx, id)

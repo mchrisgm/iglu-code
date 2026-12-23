@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { alertBadge, applyDelta, columns, csvField, durationText, eventLink, eventText, filterIgloos, flags, groups, haltText, historyLength, nodeBadge, noFilters, parseViews, sessionText, sortIgloos, sparkline, toCSV, windowed, withView, type LiveIgloo, type Snapshot } from './liveView'
+import { alertBadge, applyDelta, columns, csvField, durationText, eventLink, eventText, filterIgloos, flags, gpuCell, groups, haltText, historyLength, nodeBadge, noFilters, parseViews, sessionText, sortIgloos, sparkline, toCSV, windowed, withView, type LiveIgloo, type Snapshot } from './liveView'
 
 const igloo = (over: Partial<LiveIgloo>): LiveIgloo => ({
   id: 'a', name: 'alpha', status: 'running', kind: 'lxc', owner: 'Alice Adams', ownerId: 'u1', groups: [], template: 'python', version: '1',
   node: 'pve1', ip: '10.0.0.2', uptime: 60, idle: 0, cpu: 0.1, memory: 100, memoryMax: 400, netIn: null, netOut: null, disk: 0.2,
-  apps: [], gpus: 0, dataSources: [], sites: [], jobs: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false, practice: false,
+  apps: [], gpus: 0, gpu: null, gpuMemory: null, dataSources: [], sites: [], jobs: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false, practice: false,
   quarantined: false, legalHold: false, alerts: 0, alertSeverity: '', ...over,
 })
 
@@ -156,6 +156,10 @@ describe('sessions, sites and flags', () => {
     expect(alertBadge(igloo({ alerts: 1, alertSeverity: 'low' }))).toEqual({ label: '1 alert', tone: 'neutral', title: '1 unresolved alert, low' })
     expect(parseViews(JSON.stringify([{ name: 'a', filters: { alerts: true } }]))[0].filters.alerts).toBe(true)
   })
+  it('says how busy the GPUs of an igloo are, where that is known', () => {
+    expect([{}, { gpus: 1 }, { gpus: 2, gpu: 0.654 }].map((o) => gpuCell(igloo(o)))).toEqual(['–', '1', '2 · 65%'])
+  })
+
   it('sorts by how many sessions an igloo has', () => {
     const s = { kind: 'browser' as const, userId: 'u1', user: 'Alice Adams', since: '2026-12-21T10:00:00Z' }
     const rows = [igloo({ id: 'a', sessions: [] }), igloo({ id: 'b', name: 'beta', sessions: [{ ...s, app: 'vscode' }, { ...s, app: 'jupyter' }, { ...s, id: 't1', kind: 'tunnel', app: 'port 8501' }] })]

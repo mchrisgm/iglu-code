@@ -22,7 +22,7 @@ echo "$*" >>"$SEEN/args"
 [ "$1" = build ] || exit 0
 env >"$SEEN/env"
 cp vars.pkrvars.json ssh.key "$SEEN/"
-cp -RL files "$SEEN/files"
+cp -RLT files "$SEEN/files"
 [ ! -e "$SEEN/fail" ] || { echo "Error creating VM"; exit 1; }
 out=$(sed -n 's/.*"out":"\([^"]*\)".*/\1/p' vars.pkrvars.json)
 echo '{"agent": "1.2.3", "apps": ["vscode"], "dpkg": [{"name": "bash", "version": "5.2"}]}' >"$out/manifest.json"
@@ -137,6 +137,9 @@ func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
 	}
 	if got := read("vars.pkrvars.json"); !strings.Contains(got, `"node":"pve3"`) || !strings.Contains(got, time.Now().UTC().Format("2006.1.")+"2 (linux-vm)") {
 		t.Errorf("the second build's variables: %s", got)
+	}
+	if code, _, errs := build("--flavour", "gpu-vm", "--version", "1"); code != 1 || !strings.Contains(read("files/build.env"), "FLAVOUR=gpu-vm\n") || !strings.Contains(read("vars.pkrvars.json"), `"name":"iglu-gpu-vm"`) || !strings.Contains(read("vars.pkrvars.json"), `"uefi":true`) {
+		t.Errorf("a virtual machine for a GPU: exit %d, %s", code, errs)
 	}
 	var n int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM templates").Scan(&n); err != nil || n != 1 {

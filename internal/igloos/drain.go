@@ -3,6 +3,7 @@ package igloos
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -31,58 +32,68 @@ var errRunningQuarantine = &Refusal{"kept", "It is quarantined and still running
 // so its agent comes back with fresh secrets as at any start (D-248). A running
 // VM moves while its programs run, and does as a container where Proxmox cannot
 // do that, such as with save points on a node's own storage. A stopped or saved
-// igloo only moves. It shows as moving throughout and ends where it was.
+// igloo only moves. It shows as moving throughout and ends where it was, unless
+// no other node has a free GPU for it: then it waits for one, stopped.
 func (s *Service) MoveOff(ctx context.Context, id string, by audit.Event) (Igloo, error) {
 	var to placement
-	return s.act(ctx, id, by, &action{
-		name: "move_off", from: drainable, to: "moving", detail: "Moving to another node",
-		check: func(ctx context.Context, ig Igloo) (err error) {
-			if ig.Status == "quarantined" {
-				// Moving it would mean stopping it: that is security's call.
-				if running, err := s.containerRuns(ctx, ig); err != nil || running {
-					return cmp.Or(err, error(errRunningQuarantine))
-				}
-				// It cannot start before a release, so no drive is mounted for it.
-				to, err = s.placeAway(ctx, ig)
-				return err
+	a := &action{name: "move_off", from: drainable, to: "moving", detail: "Moving to another node", chosen: &to}
+	a.check = func(ctx context.Context, ig Igloo) (err error) {
+		if ig.Status == "quarantined" {
+			// Moving it would mean stopping it: that is security's call.
+			if running, err := s.containerRuns(ctx, ig); err != nil || running {
+				return cmp.Or(err, error(errRunningQuarantine))
 			}
-			to, err = s.placeWithDrives(ctx, ig)
+			// It cannot start before a release, so no drive is mounted for it.
+			to, err = s.placeAway(ctx, ig, gpuAsk{})
 			return err
-		},
-		work: func(ctx context.Context, ig Igloo, was string) error {
-			if was == "running" && IsVM(ig.WorkspaceKind) {
-				err := s.move(ctx, &ig, to.node, true)
-				if err == nil {
-					return nil
-				}
-				slog.WarnContext(ctx, "a virtual machine could not move while it runs, so it restarts on the other node", "event", "cluster.live_move_failed", "node", to.node, "igloo_id", ig.ID.String(), "error", err.Error())
+		}
+		var held gpuAsk
+		if ig.Status == "running" {
+			held = heldGPU(ig.GpuJson)
+		}
+		var no *Refusal
+		if to, err = s.placeWithDrives(ctx, ig, held); held.count == 0 || !errors.As(err, &no) {
+			return err
+		}
+		if to, err = s.placeWithDrives(ctx, ig, gpuAsk{}); err == nil {
+			a.done, a.next = "stopped", s.startNext(id, by)
+		}
+		return err
+	}
+	a.work = func(ctx context.Context, ig Igloo, was string) error {
+		if was == "running" && IsVM(ig.WorkspaceKind) && !hasGPU(ig) {
+			err := s.move(ctx, &ig, to.node, true)
+			if err == nil {
+				return nil
 			}
-			if was == "running" {
-				if err := s.stopWork(ctx, ig); err != nil {
-					return err
-				}
-			}
-			if err := s.move(ctx, &ig, to.node, false); err != nil {
-				if was == "quarantined" {
-					return intact(was, err) // a failed move must not end the quarantine
-				}
+			slog.WarnContext(ctx, "a virtual machine could not move while it runs, so it restarts on the other node", "event", "cluster.live_move_failed", "node", to.node, "igloo_id", ig.ID.String(), "error", err.Error())
+		}
+		if was == "running" {
+			if err := s.stopWork(ctx, ig); err != nil {
 				return err
 			}
-			if was == "running" {
-				return s.startWork(ctx, ig)
+		}
+		if err := s.move(ctx, &ig, to.node, false); err != nil {
+			if was == "quarantined" {
+				return intact(was, err) // a failed move must not end the quarantine
 			}
-			return nil
-		},
-	})
+			return err
+		}
+		if was == "running" && a.next == nil {
+			return s.startWork(ctx, ig)
+		}
+		return nil
+	}
+	return s.act(ctx, id, by, a)
 }
 
 // placeWithDrives picks a node as placeAway does, and has it mount the
 // igloo's drives before anything moves; one that cannot is passed over.
-func (s *Service) placeWithDrives(ctx context.Context, ig Igloo) (placement, error) {
+func (s *Service) placeWithDrives(ctx context.Context, ig Igloo, gpu gpuAsk) (placement, error) {
 	var tried []string
 	var why error
 	for {
-		to, err := s.placeAway(ctx, ig, tried...)
+		to, err := s.placeAway(ctx, ig, gpu, tried...)
 		if err != nil {
 			if why != nil {
 				err = &Refusal{"no_node", why.Error() + ". " + err.Error()}
@@ -101,11 +112,12 @@ func (s *Service) placeWithDrives(ctx context.Context, ig Igloo) (placement, err
 	}
 }
 
-// placeAway picks the node an igloo moves to, never its own (spec §15.3).
+// placeAway picks the node an igloo moves to, never its own (spec §15.3), one
+// with gpu free.
 // shortcut: the choice is not held until the move ends, so a start placed in
 // between can take the same room; admission's ratios still bound each node.
 // Holding it needs a reservation row per move.
-func (s *Service) placeAway(ctx context.Context, ig Igloo, not ...string) (p placement, err error) {
+func (s *Service) placeAway(ctx context.Context, ig Igloo, gpu gpuAsk, not ...string) (p placement, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		nodes, err := q.LockCapacityNodes(ctx)
@@ -116,12 +128,16 @@ func (s *Service) placeAway(ctx context.Context, ig Igloo, not ...string) (p pla
 		if err != nil {
 			return err
 		}
-		n := needOf(ig.SettingsJson, ig.GpuJson, false)
+		n := needOf(ig.SettingsJson, false)
+		n.gpu = gpu
 		if n.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 			return err
 		}
 		loads, err := s.loadsOf(ctx, q, nodes, committed)
 		if err != nil {
+			return err
+		}
+		if err := s.withGPUs(ctx, q, loads, n, ig.ID); err != nil {
 			return err
 		}
 		others := slices.DeleteFunc(loads, func(l nodeLoad) bool { return l.Node == ig.Node || slices.Contains(not, l.Node) })
@@ -130,7 +146,7 @@ func (s *Service) placeAway(ctx context.Context, ig Igloo, not ...string) (p pla
 		if p, why = place(others, n, storage, cpu, mem, s.Now()); why != "" {
 			return &Refusal{"no_node", why}
 		}
-		return placed(ctx, q, ig.ID, p, false)
+		return nil
 	})
 	return p, err
 }
@@ -224,12 +240,15 @@ func (s *Service) WarnDrain(ctx context.Context, node string, at time.Time) erro
 			when = fmt.Sprintf("in about %d minutes", int(wait.Minutes()))
 		}
 		s.tell(ctx, ig.ID, func(name string) notify.Notice {
-			if IsVM(ig.WorkspaceKind) {
+			if IsVM(ig.WorkspaceKind) && !ig.HasGpu {
 				return notify.Notice{Kind: notify.IglooHostMaintenance, Severity: "info", Title: name + " will move " + when,
 					Body: "Its server needs maintenance, so Iglu will move it to another server while your programs run. If that is not possible, Iglu stops it, moves it and starts it again. Commit or save your work before then; files on its disk are kept."}
 			}
-			return notify.Notice{Kind: notify.IglooHostMaintenance, Severity: "warning", Title: name + " will restart " + when,
-				Body: "Its server needs maintenance, so Iglu will stop it, move it to another server and start it again. Commit or save your work before then; files on its disk are kept."}
+			body := "Its server needs maintenance, so Iglu will stop it, move it to another server and start it again. Commit or save your work before then; files on its disk are kept."
+			if ig.HasGpu {
+				body += " If no other server has a free GPU for it, it starts once one is free."
+			}
+			return notify.Notice{Kind: notify.IglooHostMaintenance, Severity: "warning", Title: name + " will restart " + when, Body: body}
 		})
 	}
 	return nil

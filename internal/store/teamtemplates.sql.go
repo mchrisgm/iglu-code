@@ -369,10 +369,10 @@ func (q *Queries) InsertPublishGroups(ctx context.Context, arg InsertPublishGrou
 const insertTeamTemplate = `-- name: InsertTeamTemplate :exec
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version, package_manifest_json,
     sbom_ref, sbom_json, vuln_summary_json, scanned_at, apps, node_labels, min_role,
-    scope, owner_group_id, author_id, author_groups, based_on_template_id, based_on_version, version_note, disk_gb)
+    scope, owner_group_id, author_id, author_groups, based_on_template_id, based_on_version, version_note, disk_gb, gpu_driver)
 SELECT p.template_id, $1, coalesce((SELECT o.name FROM templates o WHERE o.id = p.template_id AND o.deleted_at IS NULL LIMIT 1), p.name), p.description, b.flavour, p.template_vmid, p.id::text, p.enrol_key_hash, b.agent_version, coalesce(p.manifest_json, b.package_manifest_json),
     $2, $3, coalesce(p.vuln_summary_json, '{}'), CASE WHEN p.vuln_summary_json IS NOT NULL THEN p.scanned_at END, b.apps, b.node_labels, b.min_role,
-    'team', p.owner_group_id, p.requested_by, $4::uuid[], p.based_on_template_id, p.based_on_version, p.version_note, p.disk_gb
+    'team', p.owner_group_id, p.requested_by, $4::uuid[], p.based_on_template_id, p.based_on_version, p.version_note, p.disk_gb, b.gpu_driver
 FROM template_publishes p JOIN templates b ON b.id = p.based_on_template_id AND b.version = p.based_on_version
 WHERE p.id = $5
 `

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
@@ -258,10 +259,21 @@ func TestADrillTakesDrivesAndDevicesOffAndStartsNothingThatKeepsOne(t *testing.T
 	f.agents(t, testKey)
 	ig := f.get(t, id)
 	node := hostapi.NewFake()
+	node.OnGPUs = func(_ string, g hostapi.GuestGPUs) error { return f.fake.PassGPUs(g.VMID, nil) }
 	f.Drives = &datasources.Drives{Hosts: node.Hosts()}
 	// The igloo had a second disk, a GPU and a second network card when it was
 	// backed up.
-	if err := f.fake.Configure(ctx, ig.Node, int(ig.Vmid.Int32), map[string][]string{"mp1": {"local-zfs:subvol-1,mp=/srv"}, "dev0": {"/dev/nvidia0"}, "net1": {"name=eth1,bridge=vmbr0"}}); err != nil {
+	if err := f.fake.Configure(ctx, ig.Node, int(ig.Vmid.Int32), map[string][]string{"mp1": {"local-zfs:subvol-1,mp=/srv"}, "net1": {"name=eth1,bridge=vmbr0"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.fake.PassGPUs(int(ig.Vmid.Int32), []string{"0000:3b:00.0"}); err == nil {
+		t.Fatal("a running container got a GPU")
+	}
+	if _, err := f.Stop(ctx, id.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if err := f.fake.PassGPUs(int(ig.Vmid.Int32), []string{"0000:3b:00.0"}); err != nil {
 		t.Fatal(err)
 	}
 	f.fake.BackUp(int(ig.Vmid.Int32), "pbs", time.Now())
@@ -273,6 +285,7 @@ func TestADrillTakesDrivesAndDevicesOffAndStartsNothingThatKeepsOne(t *testing.T
 	}
 
 	p.svc.pve = keepsMounts{f.fake}
+	node.OnGPUs = nil
 	if _, err := f.StartDrill(ctx, pgtype.UUID{}); err != nil {
 		t.Fatal(err)
 	}

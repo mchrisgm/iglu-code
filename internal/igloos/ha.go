@@ -68,7 +68,7 @@ func (s *Service) SyncHA(ctx context.Context) error {
 	keep := map[int]bool{}
 	for _, ig := range igs {
 		vmid := int(ig.Vmid)
-		if !on {
+		if !on || ig.Gpu {
 			continue
 		}
 		keep[vmid] = true
@@ -154,11 +154,14 @@ func (s *Service) unplaceable(ctx context.Context, q *store.Queries, id, node st
 	if err != nil {
 		return "", err
 	}
-	n := needOf(ig.SettingsJson, ig.GpuJson, false)
+	n := needOf(ig.SettingsJson, false)
 	if n.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 		return "", err
 	}
 	loads, err := s.loadsOf(ctx, q, nodes, committed)
+	if err == nil {
+		err = s.withGPUs(ctx, q, loads, n, ig.ID)
+	}
 	if err != nil {
 		return "", err
 	}

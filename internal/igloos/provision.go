@@ -403,6 +403,14 @@ func (b *build) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// A copy or a backup brings the GPU of where it was taken.
+	came, err := pve.Config(ctx, node, vmid)
+	if err == nil {
+		err = svc.setGPUs(ctx, node, vmid, pgtype.UUID{}, came)
+	}
+	if err != nil {
+		return err
+	}
 	if target != node {
 		err = b.do(ctx, "move", "Moving to "+target, func() error {
 			upid, err := pve.Migrate(ctx, proxmox.MigrateRequest{Node: node, VMID: vmid, Target: target})
@@ -495,11 +503,14 @@ func (b *build) run(ctx context.Context) error {
 		return err
 	}
 	err = b.do(ctx, "start", "Starting", func() error {
-		upid, err := pve.Start(ctx, node, vmid)
-		if err != nil {
-			return err
+		have, err := pve.Config(ctx, node, vmid)
+		if err == nil {
+			err = svc.setGPUs(ctx, node, vmid, b.id, have)
 		}
-		return pve.Wait(ctx, upid)
+		if err == nil {
+			err = svc.task(ctx, func() (string, error) { return pve.Start(ctx, node, vmid) })
+		}
+		return svc.release(ctx, b.id, err)
 	})
 	if err != nil {
 		return err

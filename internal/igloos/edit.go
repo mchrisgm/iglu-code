@@ -75,6 +75,15 @@ func (s *Service) EditSettings(ctx context.Context, id string, by audit.Event, s
 			Message: fmt.Sprintf("A disk can grow but not shrink. Keep it at %d GB or more.", was.DiskGB)}
 	}
 	maps.Copy(stored, settings)
+	for _, k := range []string{"gpu.mode", "gpu.models", "gpu.max_per_igloo"} {
+		if _, changed := changes[k]; !changed {
+			continue
+		}
+		if err := s.checkGPU(ctx, ig.TemplateID, ig.TemplateVersion, stored); err != nil {
+			return Igloo{}, nil, err
+		}
+		break
+	}
 	raw, err := json.Marshal(stored)
 	if err != nil {
 		return Igloo{}, nil, err

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Creates the Proxmox user, role and API token Iglu uses (spec §12.1, §31).
 # Run it once as root on any node of the cluster:
-#   [IGLU_DATA=1] [IGLU_HA=1] [DRILL_POOL=iglu-drill] scripts/create-proxmox-role.sh [pool] [storage] [bridge] [backup storage] [archive storage] [export storage]
+#   [IGLU_DATA=1] [IGLU_HA=1] [IGLU_GPU=1] [DRILL_POOL=iglu-drill] scripts/create-proxmox-role.sh [pool] [storage] [bridge] [backup storage] [archive storage] [export storage]
 #   TEMPLATE_BUILDER=1 [ISO_STORAGE=local] [BUILD_BRIDGE=vmbr0] scripts/create-proxmox-role.sh [pool] [storage]
 # It prints the token secret once; put it in Iglu's environment as
 # IGLU_PVE_TOKEN_SECRET and set cluster.pve_token_id to iglu@pve!iglu.
@@ -80,6 +80,15 @@ done
 if [ "${IGLU_HA:-}" = 1 ]; then
   pveum role add IgluHA -privs "Sys.Audit Sys.Console" 2>/dev/null || pveum role modify IgluHA -privs "Sys.Audit Sys.Console"
   pveum acl modify / -user iglu@pve -role IgluHA -propagate 0
+fi
+
+# Virtual machines with a graphics card (spec §12.17): iglu-hostd puts the card
+# in, as root, through a PCI mapping. Proxmox checks Mapping.Use on it when
+# Iglu copies, restores or imports such a machine. The role has no
+# VM.Config.HWType, so the token cannot add a device to a machine itself.
+if [ "${IGLU_GPU:-}" = 1 ]; then
+  pveum role add IgluGPU -privs "Mapping.Use" 2>/dev/null || pveum role modify IgluGPU -privs "Mapping.Use"
+  pveum acl modify /mapping/pci -user iglu@pve -role IgluGPU
 fi
 
 # Data sources reached directly (spec §7.2, §8.6): Proxmox checks Sys.Audit on

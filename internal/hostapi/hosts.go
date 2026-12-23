@@ -42,6 +42,9 @@ type Host interface {
 	AdoptGuest(ctx context.Context, a Adopt) error
 	ViewFiles(ctx context.Context, v View) (Viewed, error)
 	CheckEncryption(ctx context.Context, c EncryptionCheck) (EncryptionReport, error)
+	GPUs(ctx context.Context) (GPUs, error)
+	SetMIG(ctx context.Context, m MIG) error
+	SetGPUs(ctx context.Context, g GuestGPUs) error
 	Version(ctx context.Context) (string, error)
 	Update(ctx context.Context, f release.File, program io.Reader) error
 	ScanTemplate(ctx context.Context, r ScanRequest) (TemplateScan, error)
@@ -159,6 +162,11 @@ type Fake struct {
 	// Versions are the versions of the nodes' iglu-hostd, by node; Update
 	// changes them.
 	Versions map[string]string
+	// Cards are the graphics cards of each node; SetMIG changes them. OnGPUs,
+	// if set, carries out each set_gpus, as pct and qm would.
+	Cards     map[string]GPUs
+	OnGPUs    func(node string, g GuestGPUs) error
+	guestGPUs map[int][]GPURef
 }
 
 // NewFake returns an empty Fake.

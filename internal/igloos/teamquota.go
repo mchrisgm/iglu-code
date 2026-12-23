@@ -18,25 +18,19 @@ import (
 
 // need is what an igloo adds to its billing group's pooled use.
 type need struct {
-	cores, memoryMB, igloos, diskGB, gpus int
-	spot                                  // where it may go, for placement (spec §15.3)
+	cores, memoryMB, igloos, diskGB int
+	gpu                             gpuAsk
+	spot                            // where it may go, for placement (spec §15.3)
 	// practice igloos take from the practice pool, not a team's (spec §29.3).
 	practice bool
 }
 
-// needOf reads an igloo's size from its settings and GPU columns; creating
-// adds its disk too, while starting a stopped or saved one does not (its
-// disk is counted already).
-func needOf(settings, gpu []byte, creating bool) need {
+// needOf reads an igloo's size from its settings; creating adds its disk too,
+// while starting a stopped or saved one does not (its disk is counted already).
+func needOf(settings []byte, creating bool) need {
 	var s sizes
 	_ = json.Unmarshal(settings, &s) // written by Iglu; a size it lacks counts as 0
-	var g struct {
-		Count int `json:"count"`
-	}
-	if len(gpu) > 0 {
-		_ = json.Unmarshal(gpu, &g)
-	}
-	n := need{cores: s.Cores, memoryMB: s.MemoryMB, igloos: 1, gpus: g.Count}
+	n := need{cores: s.Cores, memoryMB: s.MemoryMB, igloos: 1, gpu: gpuAskOf(settings)}
 	if creating {
 		n.diskGB = s.DiskGB
 	}
@@ -58,6 +52,9 @@ type wait struct {
 	reason string
 	// priority is 1 when the owner is in a priority group (spec §12.9).
 	priority int16
+	// gpu is the lane it waits in when only a GPU is short, so that requests
+	// that ask for none go past it.
+	gpu string
 }
 
 // admitTeam reports a wait when n would take any group up the billing
@@ -91,10 +88,14 @@ func admitTeam(ctx context.Context, q *store.Queries, self, group pgtype.UUID, p
 			{l.RunningMemoryGb, (int(used.RunningMemoryMb) + 1023) / 1024, (n.memoryMB + 1023) / 1024, "GB of memory"},
 			{l.RunningIgloos, int(used.RunningIgloos), n.igloos, "running igloos"},
 			{l.TotalDiskGb, int(used.TotalDiskGb), n.diskGB, "GB of disk"},
-			{l.Gpus, int(used.Gpus), n.gpus, "GPUs"},
+			{l.Gpus, int(used.Gpus), n.gpu.count, "GPUs"},
 		} {
 			if r.limit.Valid && r.adds > 0 && r.used+r.adds > int(r.limit.Int32) {
-				return &wait{group: l.GroupID, reason: fmt.Sprintf("Waiting for team capacity: %s is using %d of %d %s.", c.GroupName, r.used, r.limit.Int32, r.unit)}, nil
+				w := &wait{group: l.GroupID, reason: fmt.Sprintf("Waiting for team capacity: %s is using %d of %d %s.", c.GroupName, r.used, r.limit.Int32, r.unit)}
+				if r.unit == "GPUs" {
+					w.gpu = n.gpu.lane()
+				}
+				return w, nil
 			}
 		}
 	}
@@ -102,14 +103,14 @@ func admitTeam(ctx context.Context, q *store.Queries, self, group pgtype.UUID, p
 		return nil, nil
 	}
 	// First in, first out per team (D-236): a smaller request waits its turn.
-	ahead, err := q.TeamWaitAhead(ctx, store.TeamWaitAheadParams{ID: self, Priority: priority, Groups: groups})
+	ahead, err := q.TeamWaitAhead(ctx, store.TeamWaitAheadParams{ID: self, Priority: priority, Groups: groups, Gpu: n.gpu.lane()})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &wait{group: ahead, reason: "Waiting for team capacity: requests made earlier go first."}, nil
+	return &wait{group: ahead, gpu: n.gpu.lane(), reason: "Waiting for team capacity: requests made earlier go first."}, nil
 }
 
 // queueTimeout is how long a request may wait for admission
@@ -125,13 +126,13 @@ func (s *Service) queueTimeout() int {
 // enqueue puts an igloo in the admission queue in q's transaction; one
 // already waiting keeps its place, and fresh is false.
 func (s *Service) enqueue(ctx context.Context, q *store.Queries, id pgtype.UUID, action, savePoint string, w *wait) (ig Igloo, fresh bool, err error) {
-	p := store.WaitIglooParams{ID: id, WaitAction: action, WaitGroupID: w.group, WaitReason: w.reason, TimeoutMinutes: int32(s.queueTimeout()), WaitPriority: w.priority} //nolint:gosec // the setting is bounded
+	p := store.WaitIglooParams{ID: id, WaitAction: action, WaitGroupID: w.group, WaitReason: w.reason, TimeoutMinutes: int32(s.queueTimeout()), WaitPriority: w.priority, WaitGpu: w.gpu} //nolint:gosec // the setting is bounded
 	if savePoint != "" {
 		p.WaitSavePoint = pgtype.Text{String: savePoint, Valid: true}
 	}
 	ig, err = q.WaitIgloo(ctx, p)
 	if errors.Is(err, pgx.ErrNoRows) {
-		ig, err = q.UpdateIglooWait(ctx, store.UpdateIglooWaitParams{ID: id, WaitGroupID: w.group, WaitReason: w.reason})
+		ig, err = q.UpdateIglooWait(ctx, store.UpdateIglooWaitParams{ID: id, WaitGroupID: w.group, WaitReason: w.reason, WaitGpu: w.gpu})
 		return ig, false, err
 	}
 	return ig, err == nil, err
@@ -167,15 +168,20 @@ func (s *Service) CancelWait(ctx context.Context, id string, by audit.Event) (Ig
 // AdmitWaiting goes through the admission queue, oldest first, letting in
 // what fits now and failing what has waited too long (spec §5.8, §12.9).
 // Once a request for a group does not fit, later ones for it wait too, so
-// the queue stays first in, first out.
+// the queue stays first in, first out; one that waits for a GPU holds back only
+// those that wait for the same.
 func (s *Service) AdmitWaiting(ctx context.Context) error {
 	waits, err := store.New(s.pool).IglooWaits(ctx)
 	if err != nil {
 		return err
 	}
-	blocked := map[pgtype.UUID]bool{}
+	type queue struct {
+		group pgtype.UUID
+		gpu   string
+	}
+	blocked := map[queue]bool{}
 	for _, w := range waits {
-		if w.WaitGroupID.Valid && blocked[w.WaitGroupID] {
+		if w.WaitGroupID.Valid && (blocked[queue{w.WaitGroupID, ""}] || blocked[queue{w.WaitGroupID, w.WaitGpu}]) {
 			continue
 		}
 		if !s.Now().Before(w.WaitUntil.Time) {
@@ -188,12 +194,14 @@ func (s *Service) AdmitWaiting(ctx context.Context) error {
 		switch {
 		case errors.As(admitErr, &no):
 			err = errors.Join(err, s.endWait(ctx, w.ID, no.Message))
+		case errors.As(admitErr, &busy) && busy.Status == "moving":
+			// A drain moves its disk; it keeps its place meanwhile.
 		case errors.As(admitErr, &busy):
 			err = errors.Join(err, s.endWait(ctx, w.ID, "The igloo was busy when its turn came, so it was not started."))
 		case admitErr != nil:
 			err = errors.Join(err, admitErr)
 		case waiting:
-			blocked[w.WaitGroupID] = true
+			blocked[queue{w.WaitGroupID, w.WaitGpu}] = true
 		}
 	}
 	return err
@@ -219,6 +227,10 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 			return false, err
 		}
 	}
+	gpu, err := s.gpuAllowed(ctx, made.OwnerID, made.SettingsJson)
+	if err != nil {
+		return false, err
+	}
 	still := false
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -232,8 +244,8 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 		if err := s.frozen(ctx, ig.OwnerID, ig.TemplateID); err != nil {
 			return err
 		}
-		size := needOf(ig.SettingsJson, nil, true)
-		size.practice = ig.Practice
+		size := needOf(ig.SettingsJson, true)
+		size.practice, size.gpu = ig.Practice, gpu
 		if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ""); err != nil {
 			return err
 		}
@@ -249,7 +261,7 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 		if err := q.AdmitWaitingCreate(ctx, w.ID); err != nil {
 			return err
 		}
-		if err := placed(ctx, q, ig.ID, at, true); err != nil {
+		if err := s.placed(ctx, q, ig.ID, at, true); err != nil {
 			return err
 		}
 		return s.audit.Record(ctx, tx, audit.Event{Action: "igloo.admit", TargetType: "igloo", TargetID: w.ID.String(), Outcome: audit.Success,
@@ -373,12 +385,12 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 		return nil, placement{}, err
 	}
 	ahead, err := q.CountHostWaitsAhead(ctx, store.CountHostWaitsAheadParams{ID: self, Priority: priority,
-		PastCreates: required && n.current != "" && !slices.Contains(encrypted, n.current)})
+		PastCreates: required && n.current != "" && !slices.Contains(encrypted, n.current), Gpu: n.gpu.lane()})
 	if err != nil {
 		return nil, placement{}, err
 	}
 	if ahead > 0 {
-		return &wait{reason: "Waiting for capacity: requests made earlier go first."}, placement{}, nil
+		return &wait{gpu: n.gpu.lane(), reason: "Waiting for capacity: requests made earlier go first."}, placement{}, nil
 	}
 	used, err := q.ClusterCommitment(ctx)
 	if err != nil {
@@ -395,6 +407,9 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 		return &wait{reason: fmt.Sprintf("Waiting for capacity: %d of %d igloos are running.", used.RunningIgloos, running)}, placement{}, nil
 	}
 	if len(nodes) == 0 {
+		if n.gpu.count > 0 {
+			return &wait{gpu: n.gpu.lane(), reason: "Waiting until Iglu has seen the servers and their GPUs."}, placement{}, nil
+		}
 		if !required {
 			return nil, placement{}, nil
 		}
@@ -441,12 +456,22 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 	if err != nil {
 		return nil, placement{}, err
 	}
+	if err := s.withGPUs(ctx, q, loads, n, self); err != nil {
+		return nil, placement{}, err
+	}
 	storage, _, _ := s.placing()
 	p, why := place(loads, n, storage, cpu, mem, s.Now())
-	if why != "" {
-		return &wait{reason: why}, p, nil
+	if why == "" {
+		return nil, p, nil
 	}
-	return nil, p, nil
+	w := &wait{reason: why}
+	for i := range loads {
+		loads[i].noGPU = ""
+	}
+	if _, other := place(loads, n, storage, cpu, mem, s.Now()); other == "" {
+		w.gpu = n.gpu.lane() // only the GPU is short
+	}
+	return w, p, nil
 }
 
 // encrypted is Encrypted for the igloo storage.
@@ -477,7 +502,7 @@ func (s *Service) loadsOf(ctx context.Context, q *store.Queries, nodes []store.C
 		}
 		for _, c := range committed {
 			if c.Node == nd.Node {
-				loads[i].cores, loads[i].memoryMB, loads[i].gpus, loads[i].mine = int(c.Cores), c.MemoryMb, int(c.Gpus), int(c.Mine)
+				loads[i].cores, loads[i].memoryMB, loads[i].mine = int(c.Cores), c.MemoryMb, int(c.Mine)
 			}
 		}
 	}
@@ -497,15 +522,20 @@ func (s *Service) placing() (storage string, cpu, mem float64) {
 }
 
 // Positions gives each waiting igloo's place in the admission queue,
-// counted from 1 (spec §12.9 "Waiting for capacity (position N)").
+// counted from 1 (spec §12.9 "Waiting for capacity (position N)"). A request
+// that waits for a GPU is ahead only of those that wait for the same.
 func (s *Service) Positions(ctx context.Context) (map[string]int, error) {
 	waits, err := store.New(s.pool).IglooWaits(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]int, len(waits))
-	for i, w := range waits {
-		out[w.ID.String()] = i + 1
+	out, ahead := make(map[string]int, len(waits)), map[string]int{}
+	for _, w := range waits {
+		ahead[w.WaitGpu]++
+		out[w.ID.String()] = ahead[w.WaitGpu]
+		if w.WaitGpu != "" {
+			out[w.ID.String()] += ahead[""]
+		}
 	}
 	return out, nil
 }

@@ -61,6 +61,8 @@ type Agent interface {
 	Pins(ctx context.Context) (agentapi.Pins, error)
 	StatsStream(ctx context.Context, fn func(agentapi.StatsSample) error) error
 	Processes(ctx context.Context) (agentapi.Processes, error)
+	// GPU says how busy the igloo's graphics cards are (spec §12.17).
+	GPU(ctx context.Context) (agentapi.GPU, error)
 	// Update has the agent become a newer one of itself (spec §15.4).
 	Update(ctx context.Context, u agentapi.Update) error
 	// Rotate gives the agent a new agent token and control token (§12.3).

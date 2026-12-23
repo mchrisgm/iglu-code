@@ -16,7 +16,8 @@ func (s *Service) savePrograms(ctx context.Context, ig Igloo, name, note string)
 	var settings struct {
 		Keep bool `json:"saving.vm_ram_snapshots"`
 	}
-	if !IsVM(ig.WorkspaceKind) || json.Unmarshal(ig.SettingsJson, &settings) != nil || !settings.Keep {
+	// Proxmox cannot keep the memory of a machine that has a card of the node.
+	if !IsVM(ig.WorkspaceKind) || hasGPU(ig) || json.Unmarshal(ig.SettingsJson, &settings) != nil || !settings.Keep {
 		return false
 	}
 	s.flush(ctx, ig) // for a start without the memory, should that fail

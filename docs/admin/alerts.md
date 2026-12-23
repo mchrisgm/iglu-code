@@ -66,7 +66,8 @@ Things to know about them:
 - **Usual** is what a person, or a site, moves in a busy hour: the 95th percentile of the last 14
   days (7 for sites), worked out once a day. It takes 3 days of use, and 7 for nights. Until
   then only the fixed limits count, and nights not at all.
-- **GPU idle** has nothing to measure until igloos can have GPUs (§12.17).
+- **GPU idle** measures the igloo's whole card. On a [shared card](gpu.md) the work of the others counts too, and
+  a slice is never found idle, because NVIDIA does not measure how busy one is.
 - **Suspicious command** sees only igloos with [command audit](command-audit.md) on. A keyword
   must start a word, and one of several parts must also end one: `| sh` does not find
   `| sha256sum`. A single word finds longer ones too: `xmrig` finds `xmrigDaemon`.

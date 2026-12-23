@@ -37,13 +37,15 @@ const countHostWaitsAhead = `-- name: CountHostWaitsAhead :one
 WITH me AS (SELECT w.wait_priority, w.wait_since, w.id FROM igloos w WHERE w.id = $1::uuid AND w.wait_action IS NOT NULL)
 SELECT count(*)::int FROM igloos i LEFT JOIN me ON true
 WHERE i.wait_action IS NOT NULL AND i.wait_group_id IS NULL AND i.id IS DISTINCT FROM $1::uuid
-  AND CASE WHEN me.id IS NULL THEN i.wait_priority >= $2::smallint
+  AND i.wait_gpu IN ('', $2::text)
+  AND CASE WHEN me.id IS NULL THEN i.wait_priority >= $3::smallint
            ELSE (-i.wait_priority, i.wait_since, i.id) < (-me.wait_priority, me.wait_since, me.id) END
-  AND NOT ($3::boolean AND i.wait_action = 'create')
+  AND NOT ($4::boolean AND i.wait_action = 'create')
 `
 
 type CountHostWaitsAheadParams struct {
 	ID          pgtype.UUID
+	Gpu         string
 	Priority    int16
 	PastCreates bool
 }
@@ -52,16 +54,22 @@ type CountHostWaitsAheadParams struct {
 // the queue's order, or, when @id is not waiting, those a new request of
 // @priority would queue behind (spec §12.9). @past_creates leaves new igloos
 // out: they wait for encrypted storage, and @id has its disk on another
-// (spec §18).
+// (spec §18). One that waits for a GPU is ahead only of those that ask for
+// the same.
 func (q *Queries) CountHostWaitsAhead(ctx context.Context, arg CountHostWaitsAheadParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countHostWaitsAhead, arg.ID, arg.Priority, arg.PastCreates)
+	row := q.db.QueryRow(ctx, countHostWaitsAhead,
+		arg.ID,
+		arg.Gpu,
+		arg.Priority,
+		arg.PastCreates,
+	)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
 }
 
 const deleteWaitingCreate = `-- name: DeleteWaitingCreate :one
-DELETE FROM igloos WHERE id = $1 AND status = 'waiting' RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, import_node, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at, agent_protocol, programs_point, agent_rolled_back
+DELETE FROM igloos WHERE id = $1 AND status = 'waiting' RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, import_node, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at, agent_protocol, programs_point, agent_rolled_back, wait_gpu
 `
 
 // A cancelled create: nothing was made for it, so its record goes.
@@ -140,6 +148,7 @@ func (q *Queries) DeleteWaitingCreate(ctx context.Context, id pgtype.UUID) (Iglo
 		&i.AgentProtocol,
 		&i.ProgramsPoint,
 		&i.AgentRolledBack,
+		&i.WaitGpu,
 	)
 	return i, err
 }
@@ -151,7 +160,7 @@ UPDATE igloos SET status = CASE WHEN status = 'waiting' THEN 'error' ELSE status
     archive_notice = CASE WHEN archived_at IS NULL THEN archive_notice ELSE '' END,
     wait_action = NULL, wait_save_point = NULL, wait_group_id = NULL, wait_reason = '', wait_since = NULL, wait_until = NULL, wait_priority = 0
 WHERE id = $2 AND wait_action IS NOT NULL
-RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, import_node, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at, agent_protocol, programs_point, agent_rolled_back
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, import_node, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at, agent_protocol, programs_point, agent_rolled_back, wait_gpu
 `
 
 type EndIglooWaitParams struct {
@@ -238,12 +247,13 @@ func (q *Queries) EndIglooWait(ctx context.Context, arg EndIglooWaitParams) (Igl
 		&i.AgentProtocol,
 		&i.ProgramsPoint,
 		&i.AgentRolledBack,
+		&i.WaitGpu,
 	)
 	return i, err
 }
 
 const iglooWaits = `-- name: IglooWaits :many
-SELECT id, wait_action, wait_save_point, wait_group_id, wait_until FROM igloos WHERE wait_action IS NOT NULL
+SELECT id, wait_action, wait_save_point, wait_group_id, wait_until, wait_gpu FROM igloos WHERE wait_action IS NOT NULL
 ORDER BY wait_priority DESC, wait_since, id
 `
 
@@ -253,6 +263,7 @@ type IglooWaitsRow struct {
 	WaitSavePoint pgtype.Text
 	WaitGroupID   pgtype.UUID
 	WaitUntil     pgtype.Timestamptz
+	WaitGpu       string
 }
 
 // The admission queue: promoted requests, then priority groups', then the
@@ -272,6 +283,7 @@ func (q *Queries) IglooWaits(ctx context.Context) ([]IglooWaitsRow, error) {
 			&i.WaitSavePoint,
 			&i.WaitGroupID,
 			&i.WaitUntil,
+			&i.WaitGpu,
 		); err != nil {
 			return nil, err
 		}
@@ -307,7 +319,7 @@ func (q *Queries) InNamedGroup(ctx context.Context, arg InNamedGroupParams) (boo
 }
 
 const lockWaitingCreate = `-- name: LockWaitingCreate :one
-SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, import_node, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at, agent_protocol, programs_point, agent_rolled_back FROM igloos WHERE id = $1 AND status = 'waiting' FOR UPDATE
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, import_node, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at, agent_protocol, programs_point, agent_rolled_back, wait_gpu FROM igloos WHERE id = $1 AND status = 'waiting' FOR UPDATE
 `
 
 func (q *Queries) LockWaitingCreate(ctx context.Context, id pgtype.UUID) (Igloo, error) {
@@ -385,12 +397,13 @@ func (q *Queries) LockWaitingCreate(ctx context.Context, id pgtype.UUID) (Igloo,
 		&i.AgentProtocol,
 		&i.ProgramsPoint,
 		&i.AgentRolledBack,
+		&i.WaitGpu,
 	)
 	return i, err
 }
 
 const promoteIglooWait = `-- name: PromoteIglooWait :one
-UPDATE igloos SET wait_priority = 2 WHERE id = $1 AND wait_action IS NOT NULL RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, import_node, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at, agent_protocol, programs_point, agent_rolled_back
+UPDATE igloos SET wait_priority = 2 WHERE id = $1 AND wait_action IS NOT NULL RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, import_node, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at, agent_protocol, programs_point, agent_rolled_back, wait_gpu
 `
 
 // An admin moves a waiting request to the front (spec §12.9).
@@ -469,6 +482,7 @@ func (q *Queries) PromoteIglooWait(ctx context.Context, id pgtype.UUID) (Igloo, 
 		&i.AgentProtocol,
 		&i.ProgramsPoint,
 		&i.AgentRolledBack,
+		&i.WaitGpu,
 	)
 	return i, err
 }
@@ -477,7 +491,8 @@ const teamWaitAhead = `-- name: TeamWaitAhead :one
 WITH me AS (SELECT w.wait_priority, w.wait_since, w.id FROM igloos w WHERE w.id = $2::uuid AND w.wait_action IS NOT NULL)
 SELECT i.wait_group_id FROM igloos i LEFT JOIN me ON true
 WHERE i.wait_action IS NOT NULL AND i.wait_group_id = ANY($1::uuid[]) AND i.id IS DISTINCT FROM $2::uuid
-  AND CASE WHEN me.id IS NULL THEN i.wait_priority >= $3::smallint
+  AND (i.wait_gpu = '' OR $3::text <> '')
+  AND CASE WHEN me.id IS NULL THEN i.wait_priority >= $4::smallint
            ELSE (-i.wait_priority, i.wait_since, i.id) < (-me.wait_priority, me.wait_since, me.id) END
 ORDER BY i.wait_priority DESC, i.wait_since, i.id
 LIMIT 1
@@ -486,141 +501,44 @@ LIMIT 1
 type TeamWaitAheadParams struct {
 	Groups   []pgtype.UUID
 	ID       pgtype.UUID
+	Gpu      string
 	Priority int16
 }
 
 // The group of the first request waiting for one of @groups' pooled quotas
-// ahead of @id, ordered as CountHostWaitsAhead does (spec §5.8).
+// ahead of @id, ordered as CountHostWaitsAhead does (spec §5.8). One that
+// waits for the team's GPUs is ahead only of those that ask for one.
 func (q *Queries) TeamWaitAhead(ctx context.Context, arg TeamWaitAheadParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, teamWaitAhead, arg.Groups, arg.ID, arg.Priority)
+	row := q.db.QueryRow(ctx, teamWaitAhead,
+		arg.Groups,
+		arg.ID,
+		arg.Gpu,
+		arg.Priority,
+	)
 	var wait_group_id pgtype.UUID
 	err := row.Scan(&wait_group_id)
 	return wait_group_id, err
 }
 
 const updateIglooWait = `-- name: UpdateIglooWait :one
-UPDATE igloos SET wait_group_id = $1, wait_reason = $2
-WHERE id = $3 AND wait_action IS NOT NULL
-RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, import_node, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at, agent_protocol, programs_point, agent_rolled_back
+UPDATE igloos SET wait_group_id = $1, wait_reason = $2, wait_gpu = $3
+WHERE id = $4 AND wait_action IS NOT NULL
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, import_node, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at, agent_protocol, programs_point, agent_rolled_back, wait_gpu
 `
 
 type UpdateIglooWaitParams struct {
 	WaitGroupID pgtype.UUID
 	WaitReason  string
+	WaitGpu     string
 	ID          pgtype.UUID
 }
 
 // A request still waiting, for a new reason: it keeps its place and timeout.
 func (q *Queries) UpdateIglooWait(ctx context.Context, arg UpdateIglooWaitParams) (Igloo, error) {
-	row := q.db.QueryRow(ctx, updateIglooWait, arg.WaitGroupID, arg.WaitReason, arg.ID)
-	var i Igloo
-	err := row.Scan(
-		&i.ID,
-		&i.OwnerID,
-		&i.Name,
-		&i.Description,
-		&i.Kind,
-		&i.WorkspaceKind,
-		&i.Node,
-		&i.AppsJson,
-		&i.GpuJson,
-		&i.PrRefJson,
-		&i.TemplateID,
-		&i.TemplateVersion,
-		&i.Vmid,
-		&i.Ip,
-		&i.Mac,
-		&i.Status,
-		&i.StatusAt,
-		&i.StatusDetail,
-		&i.Error,
-		&i.SettingsJson,
-		&i.SettingsHash,
-		&i.BillingGroupID,
-		&i.AgentTokenHash,
-		&i.AgentCertFingerprint,
-		&i.AgentVersion,
-		&i.RepoRefsJson,
-		&i.LegalHold,
-		&i.QuarantineJson,
-		&i.SavedAt,
-		&i.ArchiveRef,
-		&i.CreatedAt,
-		&i.LastActiveAt,
-		&i.ExpiresAt,
-		&i.AgentControlSealed,
-		&i.ShortID,
-		&i.DeliveredSecrets,
-		&i.ProjectID,
-		&i.DataFilesHash,
-		&i.PolicyVersionsJson,
-		&i.WaitAction,
-		&i.WaitSavePoint,
-		&i.WaitGroupID,
-		&i.WaitReason,
-		&i.WaitSince,
-		&i.WaitUntil,
-		&i.WaitPriority,
-		&i.RestoreFrom,
-		&i.Practice,
-		&i.PracticeTutorial,
-		&i.NetworkCutAt,
-		&i.MovedFrom,
-		&i.RuntimesJson,
-		&i.ScmProviders,
-		&i.SavePointsBytes,
-		&i.FinishAfterJobs,
-		&i.BackupsBytes,
-		&i.BackupGapSince,
-		&i.DuplicateFrom,
-		&i.ImportNode,
-		&i.ArchivedAt,
-		&i.ArchiveVmid,
-		&i.ArchiveNode,
-		&i.ArchiveIp,
-		&i.ArchiveBytes,
-		&i.ArchiveNotice,
-		&i.ArchiveNoticeAt,
-		&i.ArchiveIsBackup,
-		&i.VmidAt,
-		&i.AgentProtocol,
-		&i.ProgramsPoint,
-		&i.AgentRolledBack,
-	)
-	return i, err
-}
-
-const waitIgloo = `-- name: WaitIgloo :one
-UPDATE igloos SET
-    status = CASE WHEN $1::text = 'create' THEN 'waiting' ELSE status END,
-    wait_action = $1::text, wait_save_point = $2, wait_group_id = $3,
-    wait_reason = $4, wait_since = now(), wait_until = now() + make_interval(mins => $5::int),
-    wait_priority = $6
-WHERE id = $7 AND wait_action IS NULL
-RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, import_node, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at, agent_protocol, programs_point, agent_rolled_back
-`
-
-type WaitIglooParams struct {
-	WaitAction     string
-	WaitSavePoint  pgtype.Text
-	WaitGroupID    pgtype.UUID
-	WaitReason     string
-	TimeoutMinutes int32
-	WaitPriority   int16
-	ID             pgtype.UUID
-}
-
-// Puts an igloo in the admission queue (spec §5.8, §12.9). A create waits as
-// a 'waiting' igloo; a start or resume keeps its status. Asking again while
-// it waits keeps its place.
-func (q *Queries) WaitIgloo(ctx context.Context, arg WaitIglooParams) (Igloo, error) {
-	row := q.db.QueryRow(ctx, waitIgloo,
-		arg.WaitAction,
-		arg.WaitSavePoint,
+	row := q.db.QueryRow(ctx, updateIglooWait,
 		arg.WaitGroupID,
 		arg.WaitReason,
-		arg.TimeoutMinutes,
-		arg.WaitPriority,
+		arg.WaitGpu,
 		arg.ID,
 	)
 	var i Igloo
@@ -696,6 +614,120 @@ func (q *Queries) WaitIgloo(ctx context.Context, arg WaitIglooParams) (Igloo, er
 		&i.AgentProtocol,
 		&i.ProgramsPoint,
 		&i.AgentRolledBack,
+		&i.WaitGpu,
+	)
+	return i, err
+}
+
+const waitIgloo = `-- name: WaitIgloo :one
+UPDATE igloos SET
+    status = CASE WHEN $1::text = 'create' THEN 'waiting' ELSE status END,
+    wait_action = $1::text, wait_save_point = $2, wait_group_id = $3,
+    wait_reason = $4, wait_since = now(), wait_until = now() + make_interval(mins => $5::int),
+    wait_priority = $6, wait_gpu = $7
+WHERE id = $8 AND wait_action IS NULL
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, import_node, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at, agent_protocol, programs_point, agent_rolled_back, wait_gpu
+`
+
+type WaitIglooParams struct {
+	WaitAction     string
+	WaitSavePoint  pgtype.Text
+	WaitGroupID    pgtype.UUID
+	WaitReason     string
+	TimeoutMinutes int32
+	WaitPriority   int16
+	WaitGpu        string
+	ID             pgtype.UUID
+}
+
+// Puts an igloo in the admission queue (spec §5.8, §12.9). A create waits as
+// a 'waiting' igloo; a start or resume keeps its status. Asking again while
+// it waits keeps its place.
+func (q *Queries) WaitIgloo(ctx context.Context, arg WaitIglooParams) (Igloo, error) {
+	row := q.db.QueryRow(ctx, waitIgloo,
+		arg.WaitAction,
+		arg.WaitSavePoint,
+		arg.WaitGroupID,
+		arg.WaitReason,
+		arg.TimeoutMinutes,
+		arg.WaitPriority,
+		arg.WaitGpu,
+		arg.ID,
+	)
+	var i Igloo
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.Kind,
+		&i.WorkspaceKind,
+		&i.Node,
+		&i.AppsJson,
+		&i.GpuJson,
+		&i.PrRefJson,
+		&i.TemplateID,
+		&i.TemplateVersion,
+		&i.Vmid,
+		&i.Ip,
+		&i.Mac,
+		&i.Status,
+		&i.StatusAt,
+		&i.StatusDetail,
+		&i.Error,
+		&i.SettingsJson,
+		&i.SettingsHash,
+		&i.BillingGroupID,
+		&i.AgentTokenHash,
+		&i.AgentCertFingerprint,
+		&i.AgentVersion,
+		&i.RepoRefsJson,
+		&i.LegalHold,
+		&i.QuarantineJson,
+		&i.SavedAt,
+		&i.ArchiveRef,
+		&i.CreatedAt,
+		&i.LastActiveAt,
+		&i.ExpiresAt,
+		&i.AgentControlSealed,
+		&i.ShortID,
+		&i.DeliveredSecrets,
+		&i.ProjectID,
+		&i.DataFilesHash,
+		&i.PolicyVersionsJson,
+		&i.WaitAction,
+		&i.WaitSavePoint,
+		&i.WaitGroupID,
+		&i.WaitReason,
+		&i.WaitSince,
+		&i.WaitUntil,
+		&i.WaitPriority,
+		&i.RestoreFrom,
+		&i.Practice,
+		&i.PracticeTutorial,
+		&i.NetworkCutAt,
+		&i.MovedFrom,
+		&i.RuntimesJson,
+		&i.ScmProviders,
+		&i.SavePointsBytes,
+		&i.FinishAfterJobs,
+		&i.BackupsBytes,
+		&i.BackupGapSince,
+		&i.DuplicateFrom,
+		&i.ImportNode,
+		&i.ArchivedAt,
+		&i.ArchiveVmid,
+		&i.ArchiveNode,
+		&i.ArchiveIp,
+		&i.ArchiveBytes,
+		&i.ArchiveNotice,
+		&i.ArchiveNoticeAt,
+		&i.ArchiveIsBackup,
+		&i.VmidAt,
+		&i.AgentProtocol,
+		&i.ProgramsPoint,
+		&i.AgentRolledBack,
+		&i.WaitGpu,
 	)
 	return i, err
 }

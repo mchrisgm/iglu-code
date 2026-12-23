@@ -74,7 +74,7 @@ func (s *Server) SetTemplateStatus(ctx context.Context, request SetTemplateStatu
 }
 
 func templateRow(t igloos.TemplateVersion) TemplateVersion {
-	row := TemplateVersion{Id: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, Flavour: t.Flavour,
+	row := TemplateVersion{Id: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, Flavour: t.Flavour, GpuDriver: t.GpuDriver,
 		Status: TemplateStatus(t.Status), Vmid: int(t.Vmid), BuiltAt: t.BuiltAt.Time, AgentVersion: t.AgentVersion, Igloos: int(t.Igloos),
 		Kind: WorkspaceKind(t.Kind)}
 	if t.BlockedAt.Valid {

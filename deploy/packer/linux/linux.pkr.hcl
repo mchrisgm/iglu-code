@@ -2,9 +2,10 @@
 # §12.18), with HashiCorp's Proxmox plugin: Debian from its installer image,
 # then the same provisioning as the container templates.
 #
-# "iglu-admin template build --flavour linux-vm" runs it, with the variables
-# from Iglu's settings; docs/admin/templates.md walks through that. The API
-# token comes from PROXMOX_USERNAME and PROXMOX_TOKEN in the environment.
+# "iglu-admin template build" runs it for the flavours linux-vm and gpu-vm, which
+# adds NVIDIA's driver (spec §12.17), with the variables from Iglu's settings;
+# docs/admin/templates.md walks through that. The API token comes from
+# PROXMOX_USERNAME and PROXMOX_TOKEN in the environment.
 packer {
   required_version = ">= 1.11.0"
   required_plugins {
@@ -61,6 +62,12 @@ variable "cpu_type" {
   description = "The processor igloos see. Every node must offer it, or they cannot move while running."
 }
 
+variable "uefi" {
+  type        = bool
+  default     = false
+  description = "Whether the machine starts by UEFI, which Proxmox advises for one that gets a graphics card."
+}
+
 variable "name" {
   type        = string
   description = "The template's name on Proxmox."
@@ -96,7 +103,7 @@ locals {
   debian     = "12.15.0"
   iso_sha256 = "cd4462c06aa8892e692c0c4b9c17802f38c8ab8690e85cbfb5ccaa5956e9af17"
 
-  preseed = templatefile("${abspath(path.root)}/preseed.cfg", { ssh_public_key = var.ssh_public_key })
+  preseed = templatefile("${abspath(path.root)}/preseed.cfg", { ssh_public_key = var.ssh_public_key, uefi = var.uefi })
 }
 
 source "proxmox-iso" "linux" {
@@ -112,6 +119,7 @@ source "proxmox-iso" "linux" {
 
   os              = "l26"
   machine         = "q35"
+  bios            = var.uefi ? "ovmf" : "seabios"
   cpu_type        = var.cpu_type
   cores           = 4
   memory          = 4096
@@ -125,6 +133,16 @@ source "proxmox-iso" "linux" {
     disk_size    = "20G"
     discard      = true
     io_thread    = true
+  }
+  # Without the keys of Secure Boot: NVIDIA's modules are built in the machine,
+  # and nobody has signed them.
+  dynamic "efi_config" {
+    for_each = var.uefi ? [1] : []
+    content {
+      efi_storage_pool  = var.storage
+      efi_type          = "4m"
+      pre_enrolled_keys = false
+    }
   }
   network_adapters {
     model  = "virtio"
@@ -147,11 +165,12 @@ source "proxmox-iso" "linux" {
   # system's: its network card is eth0, by which the agent knows the igloo.
   http_content = { "/preseed.cfg" = local.preseed }
   boot_wait    = "10s"
-  boot_command = [
-    "<esc><wait3>",
-    "/install.amd/vmlinuz initrd=/install.amd/initrd.gz auto=true priority=critical ",
+  boot_command = [ # UEFI starts the image's GRUB, a BIOS its ISOLINUX
+    var.uefi ? "c<wait3>linux /install.amd/vmlinuz " : "<esc><wait3>/install.amd/vmlinuz initrd=/install.amd/initrd.gz ",
+    "auto=true priority=critical ",
     "url=http://{{ .HTTPIP }}:{{ .HTTPPort }}/preseed.cfg preseed/url/checksum=${md5(local.preseed)} ",
     "--- quiet net.ifnames=0<enter>",
+    var.uefi ? "<wait3>initrd /install.amd/initrd.gz<enter><wait10>boot<enter>" : "",
   ]
 
   ssh_username         = "root"

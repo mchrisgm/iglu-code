@@ -340,7 +340,7 @@ func TestTheLiveSnapshotCarriesAppsDataSitesAndTemplateFlags(t *testing.T) {
 			('base', '2', 'Base', 'base', 'current', 9001, now()),
 			('old', '1', 'Old', 'base', 'blocked', 9002, now());
 		INSERT INTO igloos (owner_id, name, status, template_id, template_version, apps_json, gpu_json)
-			SELECT id, 'bobs', 'stopped', 'base', '1', '["vscode","jupyter"]'::jsonb, '{"count":2}'::jsonb FROM users WHERE display_name = 'Bob Brown'
+			SELECT id, 'bobs', 'running', 'base', '1', '["vscode","jupyter"]'::jsonb, '{"count":2}'::jsonb FROM users WHERE display_name = 'Bob Brown'
 			UNION ALL SELECT id, 'ninas', 'stopped', 'old', '1', '[]'::jsonb, '{}'::jsonb FROM users WHERE display_name = 'Nina Nash';
 		UPDATE igloos SET practice = true, practice_tutorial = 'welcome' WHERE name = 'ninas';
 		INSERT INTO data_sources (slug, name, type, owner_user_ids, environment, classification, auth_modes_allowed, discoverable) VALUES

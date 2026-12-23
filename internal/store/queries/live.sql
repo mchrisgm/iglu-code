@@ -20,7 +20,7 @@ SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_versi
                 '{}')::text[] AS group_names,
        -- The columns that came with later rows (26g): apps, GPUs, data
        -- sources (PROD shown red), live sites, and the template and setup flags.
-       i.apps_json, coalesce((i.gpu_json->>'count')::int, 0)::int AS gpus,
+       i.apps_json, CASE WHEN i.status IN ('waiting', 'stopped', 'saved', 'archived') THEN 0 ELSE coalesce((i.gpu_json->>'count')::int, 0) END::int AS gpus,
        coalesce((SELECT json_agg(json_build_object('slug', d.slug, 'name', d.name, 'prod', d.environment = 'prod') ORDER BY d.name)
                  FROM data_attachments a JOIN data_sources d ON d.id = a.source_id WHERE a.igloo_id = i.id), '[]')::jsonb AS data_sources,
        coalesce((SELECT json_agg(json_build_object('id', s.id, 'name', s.name, 'exposure', s.exposure, 'state', s.state) ORDER BY s.name)

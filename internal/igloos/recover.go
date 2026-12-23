@@ -35,7 +35,7 @@ func (s *Service) RecoverIgloo(ctx context.Context, id string, by audit.Event) (
 	var to placement
 	var b *Backup
 	var from string
-	a := &action{name: "recover", from: recoverable, to: "moving", detail: "Recovering on another node", details: map[string]any{}}
+	a := &action{name: "recover", from: recoverable, to: "moving", detail: "Recovering on another node", details: map[string]any{}, chosen: &to}
 	a.check = func(ctx context.Context, ig Igloo) error {
 		if !ig.Vmid.Valid || ig.Node == "" {
 			return &Refusal{"no_container", "This igloo has no container to recover."}
@@ -44,11 +44,22 @@ func (s *Service) RecoverIgloo(ctx context.Context, id string, by audit.Event) (
 		if err != nil {
 			return err
 		}
-		// Proxmox HA never holds a quarantined igloo, so that one is by hand.
-		if ig.Status != "quarantined" && s.autoRecover([]store.CapacityNode{dead}) {
+		// Proxmox HA never holds a quarantined igloo or one with a GPU, so those
+		// are by hand.
+		if ig.Status != "quarantined" && !hasGPU(ig) && s.autoRecover([]store.CapacityNode{dead}) {
 			return ErrHARecovers
 		}
-		if to, err = s.placeAway(ctx, ig); err != nil {
+		storage, _, _ := s.placing()
+		shared := storage != "" && slices.Contains(dead.SharedStorageIds, storage)
+		var gpu gpuAsk
+		if ig.Status == "running" {
+			gpu = heldGPU(ig.GpuJson)
+		} else if !shared { // it starts from its backup
+			if gpu, err = s.gpuAllowed(ctx, ig.OwnerID, ig.SettingsJson); err != nil {
+				return err
+			}
+		}
+		if to, err = s.placeAway(ctx, ig, gpu); err != nil {
 			return err
 		}
 		if s.Drives == nil {
@@ -57,10 +68,8 @@ func (s *Service) RecoverIgloo(ctx context.Context, id string, by audit.Event) (
 		if _, err := s.Drives.Hosts.For(to.node); err != nil {
 			return &Refusal{"no_hostd", to.node + " has no iglu-hostd to take the igloo over."}
 		}
-		storage, _, _ := s.placing()
 		from = ig.Node
 		a.details["node"], a.details["to"] = from, to.node
-		shared := storage != "" && slices.Contains(dead.SharedStorageIds, storage)
 		// Recovery starts a running igloo, and any it restores from a backup,
 		// so a freeze or a suspension refuses it as it refuses a start.
 		if !shared || ig.Status == "running" {
@@ -160,7 +169,14 @@ func (s *Service) restoreHere(ctx context.Context, ig Igloo, b Backup) error {
 	if err := q.ForgetAgent(ctx, ig.ID); err != nil {
 		return err
 	}
-	return s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) })
+	have, err := s.pve.Config(ctx, ig.Node, int(ig.Vmid.Int32))
+	if err == nil {
+		err = s.setGPUs(ctx, ig.Node, int(ig.Vmid.Int32), ig.ID, have)
+	}
+	if err == nil {
+		err = s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) })
+	}
+	return s.release(ctx, ig.ID, err)
 }
 
 // RecoverNodes recovers the igloos of failed nodes an admin marked for

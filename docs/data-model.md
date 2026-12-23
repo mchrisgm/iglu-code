@@ -943,7 +943,7 @@ Each Proxmox node's size as the capacity sampler last read it (migration `00114`
 | `state` | `text` | no | Admin → Cluster (migration `00117`, §15.3, D-246): `active`, `draining` or `maintenance`. Offline is not stored: a node not seen online for 2 minutes shows as `offline`. |
 | `state_reason`, `state_at` | `text`, `timestamptz` | no, yes | Why and when an admin last changed the state. |
 | `labels` | `text[]` | no | Labels such as `gpu`, `windows` or `fast-disk`, at most 20, which placement matches. |
-| `gpus` | `integer` | no | GPUs the node has, 0 to 64, as an admin entered it. |
+| `gpus` | `integer` | no | No longer read: the count comes from the table `gpus`. A later release drops it (docs/compatibility.md). |
 | `storage_ids` | `text[]` | no | The Proxmox storages on the node, from each sample. |
 | `shared_storage_ids` | `text[]` | no | Of those, the ones Proxmox marks shared: an igloo on one moves without copying its disk. |
 | `template_vmids` | `integer[]` | no | The templates on the node: where a new igloo is cloned before any move. |
@@ -2430,6 +2430,47 @@ Which migrations have run.
 
 - `PRIMARY KEY (id)`
 
+### Table `gpu_allocations`
+
+Which igloo has which GPU.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `gpu_id` | `uuid` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `slice` | `text` | no | `''::text` |
+| `allocated_at` | `timestamp with time zone` | no | `now()` |
+| `over_since` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (gpu_id, slice, igloo_id)`
+- `FOREIGN KEY (gpu_id) REFERENCES gpus(id) ON DELETE CASCADE`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- Index `gpu_allocations_igloo`: `(igloo_id)`
+
+### Table `gpus`
+
+The graphics cards of each Proxmox node, and what they are used for.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `node` | `text` | no |  |
+| `pci_address` | `text` | no |  |
+| `model` | `text` | no | `''::text` |
+| `memory_gb` | `integer` | no | `0` |
+| `driver` | `text` | no | `''::text` |
+| `mig_capable` | `boolean` | no | `false` |
+| `mode` | `text` | no | `'off'::text` |
+| `mig_profile` | `text` | no | `''::text` |
+| `mig_profiles` | `text[]` | no | `'{}'::text[]` |
+| `slices_json` | `jsonb` | no | `'[]'::jsonb` |
+| `state` | `text` | no | `'ready'::text` |
+| `state_reason` | `text` | no | `''::text` |
+| `seen_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `gpus_node_pci_address_key`: `(node, pci_address)`
+
 ### Table `grants`
 
 Granted access requests.
@@ -2904,6 +2945,7 @@ Igloos.
 | `agent_protocol` | `integer` | no | `0` |
 | `programs_point` | `text` | yes |  |
 | `agent_rolled_back` | `boolean` | no | `false` |
+| `wait_gpu` | `text` | no | `''::text` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`
@@ -4424,6 +4466,7 @@ What igloos are made from.
 | `container_gone_at` | `timestamp with time zone` | yes |  |
 | `rescanned_at` | `timestamp with time zone` | yes |  |
 | `kind` | `text` | no | `'lxc'::text` |
+| `gpu_driver` | `text` | no | `''::text` |
 
 - `PRIMARY KEY (id, version)`
 - `FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE SET NULL`
@@ -4664,6 +4707,7 @@ Metering.
 | `gpus` | `integer` | no | `0` |
 | `windows` | `boolean` | no | `false` |
 | `gpu_used` | `real` | yes |  |
+| `gpu_memory_used` | `real` | yes |  |
 
 - `PRIMARY KEY (igloo_id, minute)`
 - Index `usage_samples_minute`: `(minute)`

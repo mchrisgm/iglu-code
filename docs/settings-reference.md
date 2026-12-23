@@ -787,6 +787,22 @@ Debian installer mirror. Where template builds download Debian's installer from:
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `gpu.shared_per_card`
+
+Igloos per shared GPU. How many running igloos may share one GPU. Each may use this share of the card's memory; one that uses more for 10 minutes is saved and stopped. A lower number leaves igloos that already run alone.
+
+| | |
+|---|---|
+| Type | int, min 1, max 16 |
+| Default | `4` |
+| Subcategory | GPUs |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `templates.build_token_id`
 
 API token for template builds. The Proxmox API token template builds sign in with, written user@realm!token-name. It may do more than Iglu's own token, so keep the two apart; scripts/create-proxmox-role.sh makes it when TEMPLATE_BUILDER=1 is set.
@@ -1297,7 +1313,7 @@ GPU. How an igloo may use a GPU: not at all, a shared GPU, a MIG slice of one, o
 
 ### `gpu.models`
 
-GPU models. The GPU models an igloo may have, by model name.
+GPU models. The GPU models an igloo may have, as Admin → Cluster names them; * stands for any text. A slice has its card's name and its size, such as A100-PCIE-40GB 3g.20gb, so A100* allows both.
 
 | | |
 |---|---|
@@ -1314,7 +1330,7 @@ GPU models. The GPU models an igloo may have, by model name.
 
 ### `gpu.max_per_igloo`
 
-GPUs per igloo. How many GPUs one igloo may have.
+GPUs per igloo. How many GPUs, or slices of one, an igloo may have.
 
 | | |
 |---|---|

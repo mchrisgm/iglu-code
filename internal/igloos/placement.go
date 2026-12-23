@@ -32,6 +32,8 @@ type spot struct {
 	// drives: it has network drives attached, so only a node with
 	// iglu-hostd can take it.
 	drives bool
+	// driver is the version of the GPU driver in its template.
+	driver string
 	// archive is the storage an archived igloo is restored from, which its
 	// node must reach: holder, where the archive was made, or any node when
 	// the storage is shared.
@@ -42,13 +44,17 @@ type spot struct {
 type placement struct {
 	node string
 	why  string
+	gpus []gpuUnit
 }
 
 // nodeLoad is one node as placement weighs it.
 type nodeLoad struct {
 	store.CapacityNode
-	cores, gpus, mine int
-	memoryMB          int64
+	cores, mine int
+	memoryMB    int64
+	// gpus are the cards the igloo would get there; noGPU is why it cannot.
+	gpus  []gpuUnit
+	noGPU string
 	// hostd: the node has an iglu-hostd to mount drives with.
 	hostd bool
 	// open: encrypted storage is required, and this node's was not found so.
@@ -99,8 +105,8 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 			reason = "no " + missing(nd.Labels, n.labels) + " label"
 		case n.vm && slices.Contains(nd.Labels, noVMs):
 			reason = "takes no virtual machines"
-		case n.gpus > 0 && int(nd.Gpus)-nd.gpus < n.gpus:
-			reason = "no free GPU"
+		case nd.noGPU != "":
+			reason = nd.noGPU
 		case storage != "" && !slices.Contains(nd.StorageIds, storage):
 			reason = "no " + storage + " storage"
 		case nd.open && nd.Node != there:
@@ -141,7 +147,7 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 			best = f
 		}
 	}
-	p.node = best.Node
+	p.node, p.gpus = best.Node, best.gpus
 	p.why = fmt.Sprintf("%s: %.0f%% committed after placing it, %d of the owner's igloos there", best.Node, best.share*100, best.mine)
 	if len(skipped) > 0 {
 		p.why += "; skipped " + summary(skipped)
@@ -198,18 +204,21 @@ func spotOf(ctx context.Context, q *store.Queries, id pgtype.UUID, template, ver
 	if errors.Is(err, pgx.ErrNoRows) {
 		return spot{current: current, drives: drives}, nil
 	}
-	sp := spot{labels: t.NodeLabels, vm: IsVM(t.Kind), current: current, drives: drives}
+	sp := spot{labels: t.NodeLabels, vm: IsVM(t.Kind), current: current, drives: drives, driver: t.GpuDriver}
 	if current == "" {
 		sp.template = t.Vmid
 	}
 	return sp, err
 }
 
-// placed records the node placement chose, and why, in the igloo's events
-// (spec §15.3); for a new igloo it also becomes the node the provisioner
-// puts its container on. A placement with no node, before the sampler has
-// seen one, records nothing.
-func placed(ctx context.Context, q *store.Queries, id pgtype.UUID, p placement, fresh bool) error {
+// placed gives the igloo the GPUs placement chose, and records the node, and
+// why, in its events (spec §15.3); for a new igloo it also becomes the node the
+// provisioner puts its container on. A placement with no node, before the
+// sampler has seen one, records none.
+func (s *Service) placed(ctx context.Context, q *store.Queries, id pgtype.UUID, p placement, fresh bool) error {
+	if err := s.allocate(ctx, q, id, p); err != nil {
+		return err
+	}
 	if p.node == "" {
 		return nil
 	}
@@ -234,9 +243,19 @@ func (s *Service) movingFirst(node string, work func(context.Context, Igloo, str
 }
 
 // move migrates ig to node and records where it now is. It must have stopped,
-// unless it is a VM that moves online, while its programs run.
+// unless it is a VM that moves online, while its programs run. Its GPU stays
+// behind: Proxmox does not move a VM that has one.
 func (s *Service) move(ctx context.Context, ig *Igloo, node string, online bool) error {
 	q := store.New(s.pool)
+	if !online {
+		have, err := s.pve.Config(ctx, ig.Node, int(ig.Vmid.Int32))
+		if err != nil {
+			return err
+		}
+		if err := s.setGPUs(ctx, ig.Node, int(ig.Vmid.Int32), pgtype.UUID{}, have); err != nil {
+			return err
+		}
+	}
 	err := s.telling(ctx, *ig, "Moving to "+node, func() (string, error) {
 		return s.pve.Migrate(ctx, proxmox.MigrateRequest{Node: ig.Node, VMID: int(ig.Vmid.Int32), Target: node, Online: online})
 	})

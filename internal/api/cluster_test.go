@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -96,9 +97,9 @@ func TestTheClusterPageListsNodesAndAdminsLabelThem(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rec := send(s, http.MethodPatch, "/api/admin/cluster/nodes/pve2", `{"labels":["gpu","fast-disk","gpu"],"gpus":2}`, carol)
+	rec := send(s, http.MethodPatch, "/api/admin/cluster/nodes/pve2", `{"labels":["gpu","fast-disk","gpu"]}`, carol)
 	changed := decode[ClusterNode](t, rec)
-	if len(changed.Labels) != 2 || changed.Labels[0] != "gpu" || changed.Gpus != 2 {
+	if len(changed.Labels) != 2 || changed.Labels[0] != "gpu" {
 		t.Errorf("labelled = %+v", changed)
 	}
 	if err := s.capacity.Sample(ctx, read(true), "local-zfs", time.Now()); err != nil {
@@ -108,15 +109,15 @@ func TestTheClusterPageListsNodesAndAdminsLabelThem(t *testing.T) {
 	if again.State != "active" || len(again.Labels) != 2 {
 		t.Errorf("labels survive a sample and the node is back = %+v", again)
 	}
-	for body, want := range map[string]int{`{"labels":["GPU"],"gpus":0}`: 400, `{"labels":[],"gpus":65}`: 400} {
+	for body, want := range map[string]int{`{"labels":["GPU"]}`: 400, `{"labels":["` + strings.Repeat("a", 33) + `"]}`: 400} {
 		if rec := send(s, http.MethodPatch, "/api/admin/cluster/nodes/pve2", body, carol); rec.Code != want {
 			t.Errorf("%s = %d", body, rec.Code)
 		}
 	}
-	if rec := send(s, http.MethodPatch, "/api/admin/cluster/nodes/nope", `{"labels":[],"gpus":0}`, carol); rec.Code != http.StatusNotFound {
+	if rec := send(s, http.MethodPatch, "/api/admin/cluster/nodes/nope", `{"labels":[]}`, carol); rec.Code != http.StatusNotFound {
 		t.Errorf("an unknown node = %d", rec.Code)
 	}
-	if rec := send(s, http.MethodPatch, "/api/admin/cluster/nodes/pve2", `{"labels":[],"gpus":0}`, dave); rec.Code != http.StatusForbidden {
+	if rec := send(s, http.MethodPatch, "/api/admin/cluster/nodes/pve2", `{"labels":[]}`, dave); rec.Code != http.StatusForbidden {
 		t.Errorf("without cluster.manage = %d", rec.Code)
 	}
 	var audited int

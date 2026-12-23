@@ -15,9 +15,10 @@ ODBC drivers for SQL Server, PostgreSQL and MariaDB, `sqlcmd` and `psql`, OpenSS
 server, turned off until an igloo [allows a local editor](local-editor.md), a `dev` user
 without sudo, and Debian security updates through the egress proxy), `python-data`
 (adds Python 3.12 from uv, JupyterLab, pandas, papermill and the VS Code Python and
-Jupyter extensions) and `data-plus` (adds the Oracle Instant Client with SQL*Plus, the
+Jupyter extensions), `data-plus` (adds the Oracle Instant Client with SQL*Plus, the
 MariaDB and SQLite clients, and the Python `oracledb`, SQLAlchemy, psycopg and pyodbc
-packages).
+packages) and `gpu` (`python-data` with NVIDIA's libraries and PyTorch, for one version of
+the [nodes' driver](gpu.md#3-build-a-template)).
 
 Every template ships Iglu's editor integrations (spec §12.20). Build them once per
 release with `make clients`, which needs Node.js, Python 3 with `build` and R, and puts
@@ -36,7 +37,7 @@ IGLU_URL=https://<network.iglu_internal_ip>:8788 AGENT=bin/iglu-agent CA=iglu-in
 `CA` comes from `iglu-admin internal-ca` on the Iglu host. Optional variables: `VMID`
 (default: the next free id), `STORAGE` (`local-lvm`), `BRIDGE` (`vmbr0`; the build
 downloads packages through it, with DHCP), `OSTEMPLATE`, `TEMPLATE_ID` (default: the
-flavour), `OUT` (`/root/iglu-templates`), `CLIENTS` (`bin/clients`) and `DATA_HELPER` (the `iglu-data` binary, default beside `AGENT`; `make build` puts both in `bin/`). The version defaults to the year, month and
+flavour), `GPU_DRIVER` (for `gpu`; default this node's), `OUT` (`/root/iglu-templates`), `CLIENTS` (`bin/clients`) and `DATA_HELPER` (the `iglu-data` binary, default beside `AGENT`; `make build` puts both in `bin/`). The version defaults to the year, month and
 build number, such as `2026.12.1`; give a second argument to choose it.
 
 The script creates an unprivileged container, runs `deploy/template/provision.sh` in
@@ -51,8 +52,8 @@ A template whose igloos need particular hardware names the node labels they need
 admin has given those labels in Admin → [Cluster](cluster.md#placement).
 
 Downloads are pinned to a version and SHA-256 at the top of `provision.sh`: code-server,
-gitleaks, mise, uv, ttyd, RStudio Server and the Oracle Instant Client. Debian and Microsoft packages are
-checked by apt against their repositories' signing keys. To move to a newer version,
+gitleaks, mise, uv, ttyd, RStudio Server, the Oracle Instant Client and the key of NVIDIA's repository. Debian,
+Microsoft and NVIDIA packages are checked by apt against their repositories' signing keys. To move to a newer version,
 change the version and its hash together.
 
 The image also holds what other features need: the git credential helper, the `iglu-data`
@@ -103,7 +104,8 @@ Then, for each flavour:
 A template for [virtual machine igloos](vm-igloos.md) is built by
 [Packer](https://developer.hashicorp.com/packer), started on the Iglu host with
 `iglu-admin template build`. The flavour `linux-vm` is Debian 12 with everything
-`python-data` has. Packer makes a virtual machine on a node, lets Debian's installer
+`python-data` has, and `gpu-vm` adds NVIDIA's driver and PyTorch for a machine with a
+[whole graphics card](gpu.md). Packer makes a virtual machine on a node, lets Debian's installer
 answer its own questions, runs the same `provision.sh` as the containers, scans the result
 with Trivy, cleans it and turns it into a template. The command then registers the template
 and stores its scan, so nothing has to be copied between machines.

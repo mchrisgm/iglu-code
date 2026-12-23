@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import { drainText, hostdText, nodeLoadText, recoverText, nodeState, parseLabels, seenText, type ClusterNode, type ClusterNodes, type NodeIgloo, type Orphan } from './clusterView'
+import { ClusterGPUs } from './ClusterGPUs'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 
@@ -117,6 +118,7 @@ export function Cluster() {
           })}
         </ul>
       )}
+      <ClusterGPUs canManage={can_manage} />
       {can_manage && <Orphans />}
       {editing && (
         <EditLabels
@@ -353,17 +355,14 @@ function Recover({ node, onClose, onDone }: { node: ClusterNode; onClose: () => 
 
 function EditLabels({ node, onClose, onSaved }: { node: ClusterNode; onClose: () => void; onSaved: (n: ClusterNode) => void }) {
   const [text, setText] = useState(node.labels.join(', '))
-  const [gpus, setGpus] = useState(String(node.gpus))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const parsed = parseLabels(text)
-  const count = Number(gpus)
-  const gpuError = Number.isInteger(count) && count >= 0 && count <= 64 ? '' : 'Enter a whole number from 0 to 64.'
   const save = () => {
-    if ('error' in parsed || gpuError) return
+    if ('error' in parsed) return
     setBusy(true)
     setError('')
-    sendJSON<ClusterNode>('PATCH', `/api/admin/cluster/nodes/${encodeURIComponent(node.name)}`, { labels: parsed.labels, gpus: count }).then(onSaved, (e: unknown) => {
+    sendJSON<ClusterNode>('PATCH', `/api/admin/cluster/nodes/${encodeURIComponent(node.name)}`, { labels: parsed.labels }).then(onSaved, (e: unknown) => {
       setBusy(false)
       setError((e instanceof ApiError && e.detail) || 'That did not work. Check your connection and try again.')
     })
@@ -378,7 +377,7 @@ function EditLabels({ node, onClose, onSaved }: { node: ClusterNode; onClose: ()
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={save} loading={busy} disabled={'error' in parsed || !!gpuError} data-tour="cluster-labels-save">
+          <Button onClick={save} loading={busy} disabled={'error' in parsed} data-tour="cluster-labels-save">
             Save labels
           </Button>
         </>
@@ -396,7 +395,6 @@ function EditLabels({ node, onClose, onSaved }: { node: ClusterNode; onClose: ()
         error={'error' in parsed ? parsed.error : undefined}
         onChange={(e) => setText(e.target.value)}
       />
-      <TextField label="GPUs" type="number" min={0} max={64} value={gpus} error={gpuError || undefined} onChange={(e) => setGpus(e.target.value)} />
     </Dialog>
   )
 }

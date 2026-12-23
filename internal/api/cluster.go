@@ -42,14 +42,14 @@ func (s *Server) ListClusterNodes(ctx context.Context, _ ListClusterNodesRequest
 	return out, nil
 }
 
-// ChangeClusterNode sets a node's labels and GPU count (spec §15.3).
+// ChangeClusterNode sets a node's labels (spec §15.3).
 func (s *Server) ChangeClusterNode(ctx context.Context, request ChangeClusterNodeRequestObject) (ChangeClusterNodeResponseObject, error) {
 	b := request.Body
 	bad := func(msg string) (ChangeClusterNodeResponseObject, error) {
 		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request", Message: msg}})
 	}
-	if b == nil || b.Gpus < 0 || b.Gpus > 64 {
-		return bad("Send the labels and a GPU count from 0 to 64.")
+	if b == nil {
+		return bad("Send the labels.")
 	}
 	if len(b.Labels) > 20 {
 		return bad("A node has at most 20 labels.")
@@ -68,14 +68,14 @@ func (s *Server) ChangeClusterNode(ctx context.Context, request ChangeClusterNod
 	if s.capacity == nil {
 		return refusedAnswer(noNode)
 	}
-	err := s.capacity.SetLabels(ctx, request.Node, labels, b.Gpus)
+	err := s.capacity.SetLabels(ctx, request.Node, labels)
 	if errors.Is(err, capacity.ErrNoNode) {
 		return refusedAnswer(noNode)
 	} else if err != nil {
 		return nil, err
 	}
 	s.record(ctx, audit.Event{Action: "cluster.node.change", TargetType: "node", TargetID: request.Node, Outcome: audit.Success,
-		Details: map[string]any{"labels": labels, "gpus": b.Gpus}})
+		Details: map[string]any{"labels": labels}})
 	n, err := s.clusterNode(ctx, request.Node)
 	if err != nil || n == nil {
 		return refusedAnswer(noNode)

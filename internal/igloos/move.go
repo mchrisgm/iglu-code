@@ -167,7 +167,13 @@ func (s *Service) wake(ctx context.Context, ig *Igloo) error {
 	if n == 0 {
 		return fmt.Errorf("%s changed status, so its work folder was not read", ig.Name)
 	}
-	err = s.prepareDrives(ctx, ig.ID, ig.OwnerID, ig.TemplateID, ig.SettingsJson, ig.Node, int(ig.Vmid.Int32))
+	have, err := s.pve.Config(ctx, ig.Node, int(ig.Vmid.Int32))
+	if err == nil { // a copy needs no GPU, and the one it had may be another's now
+		err = s.setGPUs(ctx, ig.Node, int(ig.Vmid.Int32), pgtype.UUID{}, have)
+	}
+	if err == nil {
+		err = s.prepareDrives(ctx, ig.ID, ig.OwnerID, ig.TemplateID, ig.SettingsJson, ig.Node, int(ig.Vmid.Int32))
+	}
 	if err == nil {
 		err = s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) })
 	}

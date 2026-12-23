@@ -5910,6 +5910,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/gpus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The GPUs the caller's igloos may have, and how many are free.
+         * @description The kinds of GPU on the cluster that the caller's policies allow
+         *     (`gpu.mode`, `gpu.models`, `gpu.max_per_igloo`), as the new-igloo
+         *     dialog shows them: "1 of 2 A100 slices free" (spec §12.17). An igloo
+         *     that asks for one that is in use waits for it.
+         */
+        get: operations["listGpuOffers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/gpus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The cluster's graphics cards.
+         * @description Every NVIDIA card iglu-hostd found on a node, read every minute, with
+         *     what an admin uses it for and which igloos hold it (spec §12.17).
+         *     Needs `ops.live.view`.
+         */
+        get: operations["listGpus"];
+        /**
+         * Choose what a graphics card is used for.
+         * @description `shared` is for several container igloos at once, `mig` gives each a
+         *     slice of the card, `dedicated` gives the whole card to one virtual
+         *     machine, and `off` keeps it from igloos. A card that igloos hold keeps
+         *     its use. Iglu splits a card itself; what else its use needs, such as a
+         *     driver on the node, `state_reason` says. Needs `cluster.manage`.
+         *     Recorded as `cluster.gpu.change`.
+         */
+        put: operations["changeGpu"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/cluster/nodes/{node}/drain": {
         parameters: {
             query?: never;
@@ -6042,7 +6096,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Set a node's labels and GPU count.
+         * Set a node's labels.
          * @description Labels such as `gpu`, `windows` or `fast-disk` steer placement
          *     (spec §15.3): lowercase letters, digits and dashes, up to 32
          *     characters, at most 20. Needs `cluster.manage`. Recorded as
@@ -12557,6 +12611,20 @@ export interface components {
             net_out: number;
             disk_read: number;
             disk_write: number;
+            gpu?: components["schemas"]["GpuUsage"];
+        };
+        /** @description How busy an igloo's GPUs are, taken together; absent without one. A shared card counts what every igloo on it does (spec §12.17). */
+        GpuUsage: {
+            cards: number;
+            /** @description The share of the time a program ran on them, 0 to 1; absent where the driver does not say, as for a slice. */
+            use?: number;
+            /**
+             * Format: int64
+             * @description Bytes in use.
+             */
+            memory: number;
+            /** Format: int64 */
+            memory_max: number;
         };
         IglooPort: {
             port: number;
@@ -12771,8 +12839,18 @@ export interface components {
             disk: number | null;
             /** @description The workspace apps it runs (spec §12.15). */
             apps: string[];
-            /** @description How many GPUs it has. */
+            /** @description How many GPUs it holds. */
             gpus: number;
+            /**
+             * Format: double
+             * @description The share of the time its GPUs work, 0 to 1 (spec §12.17); null where its agent cannot say, as for a slice.
+             */
+            gpu: number | null;
+            /**
+             * Format: double
+             * @description The share of their memory in use.
+             */
+            gpuMemory: number | null;
             /** @description The data sources attached to it (spec §8); PROD ones show red. */
             dataSources: {
                 slug: string;
@@ -12944,6 +13022,16 @@ export interface components {
              * @description Bytes per second written to disk.
              */
             diskWrite: number | null;
+            /**
+             * Format: double
+             * @description The share of the time its GPUs worked, 0 to 1 (spec §12.17); absent without one, and where its agent cannot say.
+             */
+            gpu?: number;
+            /**
+             * Format: double
+             * @description The share of its GPUs' memory in use, 0 to 1.
+             */
+            gpuMemory?: number;
         };
         CloneRequest: {
             provider: components["schemas"]["SourceProvider"];
@@ -13944,6 +14032,8 @@ export interface components {
             built_at: string;
             /** @description The agent in the template; empty when the build did not record it. */
             agent_version: string;
+            /** @description The NVIDIA driver version in a GPU template (spec §12.17); empty without GPU software. */
+            gpu_driver: string;
             /**
              * Format: date-time
              * @description When the version was blocked; absent unless it is blocked.
@@ -14226,6 +14316,8 @@ export interface components {
             flavour: string;
             /** @description The flavour is meant for analysts (python-data and data-plus), so the dialog tags it "Recommended for analysts" (spec §6). */
             for_analysts: boolean;
+            /** @description The NVIDIA driver version a GPU template was built with, which the node's must equal; empty without GPU software (spec §12.17). */
+            gpu_driver: string;
             /** @description Findings by severity in the version's newest scan; absent until one is imported. */
             vulnerabilities?: components["schemas"]["SeverityCounts"];
         };
@@ -16384,6 +16476,62 @@ export interface components {
             memory_mb: number;
             idle_minutes: number;
         };
+        /**
+         * @description What a graphics card is used for (spec §12.17).
+         * @enum {string}
+         */
+        GpuUse: "off" | "shared" | "dedicated" | "mig";
+        /** @description A kind of GPU people can ask for (spec §12.17). */
+        GpuOffer: {
+            /** @enum {string} */
+            mode: "shared" | "dedicated" | "mig";
+            /** @description As `gpu.models` names it. A slice has its card's name and its size, such as A100-PCIE-40GB 3g.20gb. */
+            model: string;
+            /** @description The NVIDIA driver version a container's template must be built with; empty for a whole card, which brings its own. */
+            driver: string;
+            /** @description The memory one igloo has, its share of a shared card. */
+            memory_mb: number;
+            /** @description How many igloos can have one now. */
+            free: number;
+            total: number;
+            /** @description The most one igloo can have, on one node and under the caller's policies. */
+            most: number;
+        };
+        /** @description A graphics card as Admin → Cluster shows it (spec §12.17). */
+        Gpu: {
+            /** Format: uuid */
+            id: string;
+            node: string;
+            pci_address: string;
+            model: string;
+            memory_gb: number;
+            /** @description The node's NVIDIA driver version; empty while the card is kept for virtual machines. */
+            driver: string;
+            mode: components["schemas"]["GpuUse"];
+            /** @description The card can be split into slices. */
+            mig_capable: boolean;
+            /** @description The size of its slices, with `mig`. */
+            mig_profile: string;
+            /** @description The slice sizes it can have; empty until it is first split. */
+            mig_profiles: string[];
+            /** @enum {string} */
+            state: "ready" | "not_ready" | "missing";
+            /** @description What it still needs. */
+            state_reason: string;
+            /** @description How many igloos can hold it at once. */
+            places: number;
+            held: number;
+            /** @description The igloos that hold it; empty for callers without `cluster.manage`. */
+            holders: components["schemas"]["GpuHolder"][];
+        };
+        GpuHolder: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            owner_name: string;
+            /** @description Which slice of the card, by its number on the node; empty for the whole card. */
+            slice: string;
+        };
         /** @description A Proxmox node as Admin → Cluster shows it (spec §15.3). */
         ClusterNode: {
             name: string;
@@ -16404,6 +16552,7 @@ export interface components {
             storage_gb: number;
             /** Format: int64 */
             storage_used_gb: number;
+            /** @description The graphics cards iglu-hostd found there (spec §12.17). */
             gpus: number;
             storage_ids: string[];
             /**
@@ -27388,6 +27537,88 @@ export interface operations {
             403: components["responses"]["Error"];
         };
     };
+    listGpuOffers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The kinds of GPU, by model. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        offers: components["schemas"]["GpuOffer"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listGpus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cards, by node and address. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        gpus: components["schemas"]["Gpu"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    changeGpu: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    id: string;
+                    mode: components["schemas"]["GpuUse"];
+                    /** @description With `mig`, the size of every slice, one of the card's `mig_profiles`. */
+                    mig_profile?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The card as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gpu"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     drainClusterNode: {
         parameters: {
             query?: never;
@@ -27555,7 +27786,6 @@ export interface operations {
             content: {
                 "application/json": {
                     labels: string[];
-                    gpus: number;
                 };
             };
         };

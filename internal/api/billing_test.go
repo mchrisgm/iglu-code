@@ -145,6 +145,13 @@ func TestTheDialogShowsTheCostAndTheBudget(t *testing.T) {
 	if e := got.Estimate; e == nil || e.Currency != "GBP" || e.HoursPerDay != 8 || e.Days != 21 || e.Monthly < 47.03 || e.Monthly > 47.05 {
 		t.Errorf("estimate = %+v", e)
 	}
+	// A shared GPU has a price of its own: £1 for each of those 168 hours.
+	f.exec(t, `WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('GPUs', 'grant', '{"gpu.mode": "shared", "gpu.models": ["*"], "gpu.max_per_igloo": 1}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`)
+	f.exec(t, `UPDATE usage_rates SET per_gpu_hour_json = '{"Tesla T4": 9, "Tesla T4 (shared)": 1}'`)
+	if e := check(`{"settings":{"igloos.cores":4,"igloos.memory_mb":8192,"igloos.disk_gb":20,"gpu.mode":"shared","gpu.models":["Tesla T4"],"gpu.max_per_igloo":1}}`).Estimate; e == nil || e.Monthly-got.Estimate.Monthly < 167.9 || e.Monthly-got.Estimate.Monthly > 168.1 {
+		t.Errorf("with a GPU = %+v", e)
+	}
 	if b := got.Budgets; b == nil || len(*b) != 1 || (*b)[0].Group.Name != "Quant" || (*b)[0].Percent != 70 {
 		t.Errorf("budgets = %+v", b)
 	}
