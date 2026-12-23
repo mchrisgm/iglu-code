@@ -238,7 +238,7 @@ func TestTheArchiveAndExportStoragesMustBeEncryptedOnEveryNode(t *testing.T) {
 		if got := states(status(t, s)); !slices.Contains(got, kind+"_storage cold@pve1: encrypted") || !slices.Contains(got, kind+"_storage cold@pve2: encrypted") {
 			t.Fatalf("the nodes were not asked about it: %q", got)
 		}
-		imported(t, s, report("pve2", now.Add(time.Minute), "igloos", "open:cold"))
+		imported(t, s, report("pve2", now.Add(4*time.Minute), "igloos", "open:cold")) // after the node's own, however slow the tests are
 		if st := status(t, s); len(st.Problems) != 1 || !strings.Contains(st.Problems[0], "the "+kind+" storage cold was not found encrypted on pve2") {
 			t.Errorf("problems %q", st.Problems)
 		}
