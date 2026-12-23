@@ -135,3 +135,28 @@ func TestFreezesCoverTheirScopeOnceInForce(t *testing.T) {
 		t.Fatalf("open freezes = %d %v, want the scheduled and the template one", len(open), err)
 	}
 }
+
+// A freeze of an official template holds the igloos of the team templates made
+// of it too (spec §12.16, §15.1), and a stop reaches them.
+func TestAFreezeAndAStopOfATemplateReachItsTeamTemplates(t *testing.T) {
+	ctx := context.Background()
+	s, pool := newService(t)
+	row(t, pool, `INSERT INTO templates (id, version, name, flavour, vmid) VALUES ('base', '1', 'Base', 'base', 9000) RETURNING id`)
+	row(t, pool, `INSERT INTO templates (id, version, name, flavour, vmid, scope, based_on_template_id, based_on_version) VALUES ('team-quant-0001', '1', 'quant', 'base', 9001, 'team', 'base', '1') RETURNING id`)
+	anna := row(t, pool, `INSERT INTO users (display_name) VALUES ('Anna') RETURNING id::text`)
+	var owner pgtype.UUID
+	_ = owner.Scan(anna)
+	theirs := row(t, pool, `INSERT INTO igloos (owner_id, name, status, vmid, template_id, template_version) VALUES ($1, 'mine', 'running', 21000, 'team-quant-0001', '1') RETURNING id::text`, anna)
+	reached, err := s.inScope(ctx, StopDraft{Scope: ScopeTemplates, Targets: []string{"base"}})
+	if err != nil || len(reached) != 1 || reached[0].ID.String() != theirs {
+		t.Errorf("a stop reaches %+v, %v", reached, err)
+	}
+	if _, err := s.Freeze(ctx, Freeze{Scope: ScopeTemplates, Targets: []string{"base"}, Message: "Base is held", StartsAt: time.Now().Add(-time.Minute)}, anna); err != nil {
+		t.Fatal(err)
+	}
+	for template, want := range map[string]string{"base": "Base is held", "team-quant-0001": "Base is held", "python-data": ""} {
+		if msg, err := s.Frozen(ctx, owner, template); err != nil || msg != want {
+			t.Errorf("%s: %q, %v", template, msg, err)
+		}
+	}
+}

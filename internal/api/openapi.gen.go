@@ -218,6 +218,7 @@ const (
 	AccessReviewItemSubjectTypePendingMember   AccessReviewItemSubjectType = "pending_member"
 	AccessReviewItemSubjectTypeRoleAssignment  AccessReviewItemSubjectType = "role_assignment"
 	AccessReviewItemSubjectTypeSite            AccessReviewItemSubjectType = "site"
+	AccessReviewItemSubjectTypeTeamTemplate    AccessReviewItemSubjectType = "team_template"
 )
 
 // Valid indicates whether the value is a known member of the AccessReviewItemSubjectType enum.
@@ -240,6 +241,8 @@ func (e AccessReviewItemSubjectType) Valid() bool {
 	case AccessReviewItemSubjectTypeRoleAssignment:
 		return true
 	case AccessReviewItemSubjectTypeSite:
+		return true
+	case AccessReviewItemSubjectTypeTeamTemplate:
 		return true
 	default:
 		return false
@@ -574,6 +577,7 @@ const (
 	ApprovalKindDuplicate ApprovalKind = "duplicate"
 	ApprovalKindExport    ApprovalKind = "export"
 	ApprovalKindPublish   ApprovalKind = "publish"
+	ApprovalKindTemplate  ApprovalKind = "template"
 	ApprovalKindTransfer  ApprovalKind = "transfer"
 )
 
@@ -595,6 +599,8 @@ func (e ApprovalKind) Valid() bool {
 	case ApprovalKindExport:
 		return true
 	case ApprovalKindPublish:
+		return true
+	case ApprovalKindTemplate:
 		return true
 	case ApprovalKindTransfer:
 		return true
@@ -1002,6 +1008,51 @@ func (e ChangeRequestStatus) Valid() bool {
 	case ChangeRequestStatusRejected:
 		return true
 	case ChangeRequestStatusWithdrawn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CleanedFilesKind.
+const (
+	CleanedFilesKindAgentToken      CleanedFilesKind = "agent_token"
+	CleanedFilesKindDotfiles        CleanedFilesKind = "dotfiles"
+	CleanedFilesKindEditorSettings  CleanedFilesKind = "editor_settings"
+	CleanedFilesKindGitCredentials  CleanedFilesKind = "git_credentials"
+	CleanedFilesKindGitRemotes      CleanedFilesKind = "git_remotes"
+	CleanedFilesKindHistory         CleanedFilesKind = "history"
+	CleanedFilesKindPersonalSecrets CleanedFilesKind = "personal_secrets"
+	CleanedFilesKindSignIns         CleanedFilesKind = "sign_ins"
+	CleanedFilesKindSsh             CleanedFilesKind = "ssh"
+	CleanedFilesKindTemporaryFiles  CleanedFilesKind = "temporary_files"
+	CleanedFilesKindWork            CleanedFilesKind = "work"
+)
+
+// Valid indicates whether the value is a known member of the CleanedFilesKind enum.
+func (e CleanedFilesKind) Valid() bool {
+	switch e {
+	case CleanedFilesKindAgentToken:
+		return true
+	case CleanedFilesKindDotfiles:
+		return true
+	case CleanedFilesKindEditorSettings:
+		return true
+	case CleanedFilesKindGitCredentials:
+		return true
+	case CleanedFilesKindGitRemotes:
+		return true
+	case CleanedFilesKindHistory:
+		return true
+	case CleanedFilesKindPersonalSecrets:
+		return true
+	case CleanedFilesKindSignIns:
+		return true
+	case CleanedFilesKindSsh:
+		return true
+	case CleanedFilesKindTemporaryFiles:
+		return true
+	case CleanedFilesKindWork:
 		return true
 	default:
 		return false
@@ -1898,14 +1949,15 @@ func (e EntitlementStepLayer) Valid() bool {
 
 // Defines values for ErasureBlockerCode.
 const (
-	ErasureBlockerCodeActiveIgloo   ErasureBlockerCode = "active_igloo"
-	ErasureBlockerCodeBreakGlass    ErasureBlockerCode = "break_glass"
-	ErasureBlockerCodeGroupOwner    ErasureBlockerCode = "group_owner"
-	ErasureBlockerCodeIglooExport   ErasureBlockerCode = "igloo_export"
-	ErasureBlockerCodeInvestigation ErasureBlockerCode = "investigation"
-	ErasureBlockerCodeLegalHold     ErasureBlockerCode = "legal_hold"
-	ErasureBlockerCodeOpenAlert     ErasureBlockerCode = "open_alert"
-	ErasureBlockerCodeProjectOwner  ErasureBlockerCode = "project_owner"
+	ErasureBlockerCodeActiveIgloo     ErasureBlockerCode = "active_igloo"
+	ErasureBlockerCodeBreakGlass      ErasureBlockerCode = "break_glass"
+	ErasureBlockerCodeGroupOwner      ErasureBlockerCode = "group_owner"
+	ErasureBlockerCodeIglooExport     ErasureBlockerCode = "igloo_export"
+	ErasureBlockerCodeInvestigation   ErasureBlockerCode = "investigation"
+	ErasureBlockerCodeLegalHold       ErasureBlockerCode = "legal_hold"
+	ErasureBlockerCodeOpenAlert       ErasureBlockerCode = "open_alert"
+	ErasureBlockerCodeProjectOwner    ErasureBlockerCode = "project_owner"
+	ErasureBlockerCodeTemplatePublish ErasureBlockerCode = "template_publish"
 )
 
 // Valid indicates whether the value is a known member of the ErasureBlockerCode enum.
@@ -1926,6 +1978,8 @@ func (e ErasureBlockerCode) Valid() bool {
 	case ErasureBlockerCodeOpenAlert:
 		return true
 	case ErasureBlockerCodeProjectOwner:
+		return true
+	case ErasureBlockerCodeTemplatePublish:
 		return true
 	default:
 		return false
@@ -3062,19 +3116,19 @@ func (e LiveIglooSiteExposure) Valid() bool {
 
 // Defines values for LiveSessionKind.
 const (
-	Browser LiveSessionKind = "browser"
-	Ssh     LiveSessionKind = "ssh"
-	Tunnel  LiveSessionKind = "tunnel"
+	LiveSessionKindBrowser LiveSessionKind = "browser"
+	LiveSessionKindSsh     LiveSessionKind = "ssh"
+	LiveSessionKindTunnel  LiveSessionKind = "tunnel"
 )
 
 // Valid indicates whether the value is a known member of the LiveSessionKind enum.
 func (e LiveSessionKind) Valid() bool {
 	switch e {
-	case Browser:
+	case LiveSessionKindBrowser:
 		return true
-	case Ssh:
+	case LiveSessionKindSsh:
 		return true
-	case Tunnel:
+	case LiveSessionKindTunnel:
 		return true
 	default:
 		return false
@@ -3227,10 +3281,11 @@ func (e NameViolationCode) Valid() bool {
 
 // Defines values for NamingRuleAppliesTo.
 const (
-	NamingRuleAppliesToIgloo   NamingRuleAppliesTo = "igloo"
-	NamingRuleAppliesToProject NamingRuleAppliesTo = "project"
-	NamingRuleAppliesToRepo    NamingRuleAppliesTo = "repo"
-	NamingRuleAppliesToSite    NamingRuleAppliesTo = "site"
+	NamingRuleAppliesToIgloo    NamingRuleAppliesTo = "igloo"
+	NamingRuleAppliesToProject  NamingRuleAppliesTo = "project"
+	NamingRuleAppliesToRepo     NamingRuleAppliesTo = "repo"
+	NamingRuleAppliesToSite     NamingRuleAppliesTo = "site"
+	NamingRuleAppliesToTemplate NamingRuleAppliesTo = "template"
 )
 
 // Valid indicates whether the value is a known member of the NamingRuleAppliesTo enum.
@@ -3243,6 +3298,8 @@ func (e NamingRuleAppliesTo) Valid() bool {
 	case NamingRuleAppliesToRepo:
 		return true
 	case NamingRuleAppliesToSite:
+		return true
+	case NamingRuleAppliesToTemplate:
 		return true
 	default:
 		return false
@@ -3329,10 +3386,11 @@ func (e NamingRuleUserEditable) Valid() bool {
 
 // Defines values for NamingRuleDraftAppliesTo.
 const (
-	NamingRuleDraftAppliesToIgloo   NamingRuleDraftAppliesTo = "igloo"
-	NamingRuleDraftAppliesToProject NamingRuleDraftAppliesTo = "project"
-	NamingRuleDraftAppliesToRepo    NamingRuleDraftAppliesTo = "repo"
-	NamingRuleDraftAppliesToSite    NamingRuleDraftAppliesTo = "site"
+	NamingRuleDraftAppliesToIgloo    NamingRuleDraftAppliesTo = "igloo"
+	NamingRuleDraftAppliesToProject  NamingRuleDraftAppliesTo = "project"
+	NamingRuleDraftAppliesToRepo     NamingRuleDraftAppliesTo = "repo"
+	NamingRuleDraftAppliesToSite     NamingRuleDraftAppliesTo = "site"
+	NamingRuleDraftAppliesToTemplate NamingRuleDraftAppliesTo = "template"
 )
 
 // Valid indicates whether the value is a known member of the NamingRuleDraftAppliesTo enum.
@@ -3345,6 +3403,8 @@ func (e NamingRuleDraftAppliesTo) Valid() bool {
 	case NamingRuleDraftAppliesToRepo:
 		return true
 	case NamingRuleDraftAppliesToSite:
+		return true
+	case NamingRuleDraftAppliesToTemplate:
 		return true
 	default:
 		return false
@@ -3585,45 +3645,63 @@ func (e OnboardingUpdateWelcome) Valid() bool {
 	}
 }
 
+// Defines values for PackageChangeFrom.
+const (
+	PackageChangeFromApt    PackageChangeFrom = "apt"
+	PackageChangeFromPython PackageChangeFrom = "python"
+)
+
+// Valid indicates whether the value is a known member of the PackageChangeFrom enum.
+func (e PackageChangeFrom) Valid() bool {
+	switch e {
+	case PackageChangeFromApt:
+		return true
+	case PackageChangeFromPython:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PackageEcosystem.
 const (
-	Apt     PackageEcosystem = "apt"
-	Cargo   PackageEcosystem = "cargo"
-	Conda   PackageEcosystem = "conda"
-	Cran    PackageEcosystem = "cran"
-	Go      PackageEcosystem = "go"
-	Gradle  PackageEcosystem = "gradle"
-	Maven   PackageEcosystem = "maven"
-	Npm     PackageEcosystem = "npm"
-	Nuget   PackageEcosystem = "nuget"
-	Openvsx PackageEcosystem = "openvsx"
-	Pip     PackageEcosystem = "pip"
+	PackageEcosystemApt     PackageEcosystem = "apt"
+	PackageEcosystemCargo   PackageEcosystem = "cargo"
+	PackageEcosystemConda   PackageEcosystem = "conda"
+	PackageEcosystemCran    PackageEcosystem = "cran"
+	PackageEcosystemGo      PackageEcosystem = "go"
+	PackageEcosystemGradle  PackageEcosystem = "gradle"
+	PackageEcosystemMaven   PackageEcosystem = "maven"
+	PackageEcosystemNpm     PackageEcosystem = "npm"
+	PackageEcosystemNuget   PackageEcosystem = "nuget"
+	PackageEcosystemOpenvsx PackageEcosystem = "openvsx"
+	PackageEcosystemPip     PackageEcosystem = "pip"
 )
 
 // Valid indicates whether the value is a known member of the PackageEcosystem enum.
 func (e PackageEcosystem) Valid() bool {
 	switch e {
-	case Apt:
+	case PackageEcosystemApt:
 		return true
-	case Cargo:
+	case PackageEcosystemCargo:
 		return true
-	case Conda:
+	case PackageEcosystemConda:
 		return true
-	case Cran:
+	case PackageEcosystemCran:
 		return true
-	case Go:
+	case PackageEcosystemGo:
 		return true
-	case Gradle:
+	case PackageEcosystemGradle:
 		return true
-	case Maven:
+	case PackageEcosystemMaven:
 		return true
-	case Npm:
+	case PackageEcosystemNpm:
 		return true
-	case Nuget:
+	case PackageEcosystemNuget:
 		return true
-	case Openvsx:
+	case PackageEcosystemOpenvsx:
 		return true
-	case Pip:
+	case PackageEcosystemPip:
 		return true
 	default:
 		return false
@@ -3870,6 +3948,78 @@ func (e ProvisionedIglooStatus) Valid() bool {
 	case ProvisionedIglooStatusStopping:
 		return true
 	case ProvisionedIglooStatusWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublishTemplateChoicesCode.
+const (
+	PublishTemplateChoicesCodeArchived        PublishTemplateChoicesCode = "archived"
+	PublishTemplateChoicesCodeBusy            PublishTemplateChoicesCode = "busy"
+	PublishTemplateChoicesCodeKept            PublishTemplateChoicesCode = "kept"
+	PublishTemplateChoicesCodeNoGroups        PublishTemplateChoicesCode = "no_groups"
+	PublishTemplateChoicesCodeNotSaved        PublishTemplateChoicesCode = "not_saved"
+	PublishTemplateChoicesCodeOff             PublishTemplateChoicesCode = "off"
+	PublishTemplateChoicesCodeOldAgent        PublishTemplateChoicesCode = "old_agent"
+	PublishTemplateChoicesCodePractice        PublishTemplateChoicesCode = "practice"
+	PublishTemplateChoicesCodePublishing      PublishTemplateChoicesCode = "publishing"
+	PublishTemplateChoicesCodeTemplateBlocked PublishTemplateChoicesCode = "template_blocked"
+	PublishTemplateChoicesCodeTemplateGone    PublishTemplateChoicesCode = "template_gone"
+	PublishTemplateChoicesCodeTutorials       PublishTemplateChoicesCode = "tutorials"
+	PublishTemplateChoicesCodeVm              PublishTemplateChoicesCode = "vm"
+)
+
+// Valid indicates whether the value is a known member of the PublishTemplateChoicesCode enum.
+func (e PublishTemplateChoicesCode) Valid() bool {
+	switch e {
+	case PublishTemplateChoicesCodeArchived:
+		return true
+	case PublishTemplateChoicesCodeBusy:
+		return true
+	case PublishTemplateChoicesCodeKept:
+		return true
+	case PublishTemplateChoicesCodeNoGroups:
+		return true
+	case PublishTemplateChoicesCodeNotSaved:
+		return true
+	case PublishTemplateChoicesCodeOff:
+		return true
+	case PublishTemplateChoicesCodeOldAgent:
+		return true
+	case PublishTemplateChoicesCodePractice:
+		return true
+	case PublishTemplateChoicesCodePublishing:
+		return true
+	case PublishTemplateChoicesCodeTemplateBlocked:
+		return true
+	case PublishTemplateChoicesCodeTemplateGone:
+		return true
+	case PublishTemplateChoicesCodeTutorials:
+		return true
+	case PublishTemplateChoicesCodeVm:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublishTemplateChoicesMode.
+const (
+	PublishTemplateChoicesModeAuto          PublishTemplateChoicesMode = "auto"
+	PublishTemplateChoicesModeOff           PublishTemplateChoicesMode = "off"
+	PublishTemplateChoicesModeOwnerApproval PublishTemplateChoicesMode = "owner_approval"
+)
+
+// Valid indicates whether the value is a known member of the PublishTemplateChoicesMode enum.
+func (e PublishTemplateChoicesMode) Valid() bool {
+	switch e {
+	case PublishTemplateChoicesModeAuto:
+		return true
+	case PublishTemplateChoicesModeOff:
+		return true
+	case PublishTemplateChoicesModeOwnerApproval:
 		return true
 	default:
 		return false
@@ -5013,6 +5163,69 @@ func (e TemplateChoiceStatus) Valid() bool {
 	}
 }
 
+// Defines values for TemplatePublishStatus.
+const (
+	TemplatePublishStatusCleaning  TemplatePublishStatus = "cleaning"
+	TemplatePublishStatusCopying   TemplatePublishStatus = "copying"
+	TemplatePublishStatusDenied    TemplatePublishStatus = "denied"
+	TemplatePublishStatusFailed    TemplatePublishStatus = "failed"
+	TemplatePublishStatusPacking   TemplatePublishStatus = "packing"
+	TemplatePublishStatusPublished TemplatePublishStatus = "published"
+	TemplatePublishStatusQueued    TemplatePublishStatus = "queued"
+	TemplatePublishStatusScanning  TemplatePublishStatus = "scanning"
+	TemplatePublishStatusWaiting   TemplatePublishStatus = "waiting"
+	TemplatePublishStatusWithdrawn TemplatePublishStatus = "withdrawn"
+)
+
+// Valid indicates whether the value is a known member of the TemplatePublishStatus enum.
+func (e TemplatePublishStatus) Valid() bool {
+	switch e {
+	case TemplatePublishStatusCleaning:
+		return true
+	case TemplatePublishStatusCopying:
+		return true
+	case TemplatePublishStatusDenied:
+		return true
+	case TemplatePublishStatusFailed:
+		return true
+	case TemplatePublishStatusPacking:
+		return true
+	case TemplatePublishStatusPublished:
+		return true
+	case TemplatePublishStatusQueued:
+		return true
+	case TemplatePublishStatusScanning:
+		return true
+	case TemplatePublishStatusWaiting:
+		return true
+	case TemplatePublishStatusWithdrawn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TemplatePublishGroupDecision.
+const (
+	TemplatePublishGroupDecisionApproved TemplatePublishGroupDecision = "approved"
+	TemplatePublishGroupDecisionDenied   TemplatePublishGroupDecision = "denied"
+	TemplatePublishGroupDecisionNone     TemplatePublishGroupDecision = "none"
+)
+
+// Valid indicates whether the value is a known member of the TemplatePublishGroupDecision enum.
+func (e TemplatePublishGroupDecision) Valid() bool {
+	switch e {
+	case TemplatePublishGroupDecisionApproved:
+		return true
+	case TemplatePublishGroupDecisionDenied:
+		return true
+	case TemplatePublishGroupDecisionNone:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TemplateStatus.
 const (
 	TemplateStatusBlocked    TemplateStatus = "blocked"
@@ -5076,6 +5289,8 @@ const (
 	SetupDone             TimelineEventKind = "setup.done"
 	SetupExtensions       TimelineEventKind = "setup.extensions"
 	SetupStepEnded        TimelineEventKind = "setup.step_ended"
+	TemplatePublished     TimelineEventKind = "template.published"
+	TemplateRequested     TimelineEventKind = "template.requested"
 	TransferAccepted      TimelineEventKind = "transfer.accepted"
 	TransferDeclined      TimelineEventKind = "transfer.declined"
 	TransferExpired       TimelineEventKind = "transfer.expired"
@@ -5165,6 +5380,10 @@ func (e TimelineEventKind) Valid() bool {
 	case SetupExtensions:
 		return true
 	case SetupStepEnded:
+		return true
+	case TemplatePublished:
+		return true
+	case TemplateRequested:
 		return true
 	case TransferAccepted:
 		return true
@@ -6560,10 +6779,11 @@ func (e GetLearningReportParamsFormat) Valid() bool {
 
 // Defines values for CreateNamingRuleJSONBodyAppliesTo.
 const (
-	CreateNamingRuleJSONBodyAppliesToIgloo   CreateNamingRuleJSONBodyAppliesTo = "igloo"
-	CreateNamingRuleJSONBodyAppliesToProject CreateNamingRuleJSONBodyAppliesTo = "project"
-	CreateNamingRuleJSONBodyAppliesToRepo    CreateNamingRuleJSONBodyAppliesTo = "repo"
-	CreateNamingRuleJSONBodyAppliesToSite    CreateNamingRuleJSONBodyAppliesTo = "site"
+	CreateNamingRuleJSONBodyAppliesToIgloo    CreateNamingRuleJSONBodyAppliesTo = "igloo"
+	CreateNamingRuleJSONBodyAppliesToProject  CreateNamingRuleJSONBodyAppliesTo = "project"
+	CreateNamingRuleJSONBodyAppliesToRepo     CreateNamingRuleJSONBodyAppliesTo = "repo"
+	CreateNamingRuleJSONBodyAppliesToSite     CreateNamingRuleJSONBodyAppliesTo = "site"
+	CreateNamingRuleJSONBodyAppliesToTemplate CreateNamingRuleJSONBodyAppliesTo = "template"
 )
 
 // Valid indicates whether the value is a known member of the CreateNamingRuleJSONBodyAppliesTo enum.
@@ -6576,6 +6796,8 @@ func (e CreateNamingRuleJSONBodyAppliesTo) Valid() bool {
 	case CreateNamingRuleJSONBodyAppliesToRepo:
 		return true
 	case CreateNamingRuleJSONBodyAppliesToSite:
+		return true
+	case CreateNamingRuleJSONBodyAppliesToTemplate:
 		return true
 	default:
 		return false
@@ -6662,10 +6884,11 @@ func (e CreateNamingRuleJSONBodyUserEditable) Valid() bool {
 
 // Defines values for ChangeNamingRuleJSONBodyAppliesTo.
 const (
-	ChangeNamingRuleJSONBodyAppliesToIgloo   ChangeNamingRuleJSONBodyAppliesTo = "igloo"
-	ChangeNamingRuleJSONBodyAppliesToProject ChangeNamingRuleJSONBodyAppliesTo = "project"
-	ChangeNamingRuleJSONBodyAppliesToRepo    ChangeNamingRuleJSONBodyAppliesTo = "repo"
-	ChangeNamingRuleJSONBodyAppliesToSite    ChangeNamingRuleJSONBodyAppliesTo = "site"
+	ChangeNamingRuleJSONBodyAppliesToIgloo    ChangeNamingRuleJSONBodyAppliesTo = "igloo"
+	ChangeNamingRuleJSONBodyAppliesToProject  ChangeNamingRuleJSONBodyAppliesTo = "project"
+	ChangeNamingRuleJSONBodyAppliesToRepo     ChangeNamingRuleJSONBodyAppliesTo = "repo"
+	ChangeNamingRuleJSONBodyAppliesToSite     ChangeNamingRuleJSONBodyAppliesTo = "site"
+	ChangeNamingRuleJSONBodyAppliesToTemplate ChangeNamingRuleJSONBodyAppliesTo = "template"
 )
 
 // Valid indicates whether the value is a known member of the ChangeNamingRuleJSONBodyAppliesTo enum.
@@ -6678,6 +6901,8 @@ func (e ChangeNamingRuleJSONBodyAppliesTo) Valid() bool {
 	case ChangeNamingRuleJSONBodyAppliesToRepo:
 		return true
 	case ChangeNamingRuleJSONBodyAppliesToSite:
+		return true
+	case ChangeNamingRuleJSONBodyAppliesToTemplate:
 		return true
 	default:
 		return false
@@ -7773,11 +7998,14 @@ type AccessReviewItem struct {
 	// SiteDetail For a hosted site shared firm-wide (spec §24), its name.
 	SiteDetail *string `json:"site_detail,omitempty"`
 
-	// SubjectId The group of a membership, the person of an override, or the grant, role assignment, wall crossing, data access grant or hosted site. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns.
+	// SubjectId The group of a membership, the person of an override, or the grant, role assignment, wall crossing, data access grant, hosted site or team template. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns.
 	SubjectId string `json:"subject_id"`
 
 	// SubjectType How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
 	SubjectType AccessReviewItemSubjectType `json:"subject_type"`
+
+	// TemplateDetail For a team template (spec §12.16), its name. `group_name` is the group it belongs to and `user_name` who published it last. Removing it deletes all of its versions; igloos made from them stay.
+	TemplateDetail *string `json:"template_detail,omitempty"`
 
 	// Training The person's required training (spec §29.3), shown beside them in
 	// access reviews (§13.3). Left out when their policies require none.
@@ -8359,8 +8587,8 @@ type Approval struct {
 
 	// Subject What it is about: the setting's label, the data source, how many
 	// files from which igloo, the site to publish, the igloo to
-	// duplicate, export or take over, the change's operation, or the
-	// barrier.
+	// duplicate, export or take over, the team template, the change's
+	// operation, or the barrier.
 	Subject string `json:"subject"`
 }
 
@@ -9067,8 +9295,10 @@ type ChargebackLine struct {
 	Name string `json:"name"`
 
 	// Used What was used. A GB is 2^30 bytes.
-	Used UsageAmounts       `json:"used"`
-	User openapi_types.UUID `json:"user"`
+	Used UsageAmounts `json:"used"`
+
+	// User Missing on the line that adds up the disks of team templates, which are billed to their group.
+	User *openapi_types.UUID `json:"user,omitempty"`
 }
 
 // ChargebackStatement defines model for ChargebackStatement.
@@ -9082,6 +9312,16 @@ type ChargebackStatement struct {
 	// Total What it cost, by what is charged for.
 	Total UsageCost `json:"total"`
 }
+
+// CleanedFiles What was taken out of a copied igloo of one kind, without names (spec §12.16).
+type CleanedFiles struct {
+	Bytes int64            `json:"bytes"`
+	Files int              `json:"files"`
+	Kind  CleanedFilesKind `json:"kind"`
+}
+
+// CleanedFilesKind defines model for CleanedFiles.Kind.
+type CleanedFilesKind string
 
 // CliIgloo defines model for CliIgloo.
 type CliIgloo struct {
@@ -12611,6 +12851,10 @@ type Me struct {
 	// decide, decided or not, which opens the Reviews page.
 	ReviewItems int `json:"review_items"`
 
+	// TeamTemplates Whether a team template (spec §12.16) is shared with this person,
+	// or they made or decide one, which shows the Team templates page.
+	TeamTemplates *bool `json:"team_templates,omitempty"`
+
 	// WelcomeNote The note their invitation left them, shown with the start date.
 	WelcomeNote *string `json:"welcome_note,omitempty"`
 }
@@ -12944,6 +13188,17 @@ type NewRoleAssignment struct {
 	Scope AssignmentScope `json:"scope"`
 }
 
+// NextTemplateChoice A team template the caller can publish a next version of (spec §12.16).
+type NextTemplateChoice struct {
+	Group  string   `json:"group"`
+	Groups []string `json:"groups"`
+	Id     string   `json:"id"`
+	Name   string   `json:"name"`
+
+	// Version Its newest version.
+	Version string `json:"version"`
+}
+
 // NodeIgloo An igloo on a node, as recovery lists it (spec §15.3).
 type NodeIgloo struct {
 	Id        openapi_types.UUID `json:"id"`
@@ -13093,6 +13348,21 @@ type OnboardingUpdatePersona string
 
 // OnboardingUpdateWelcome `pending` restarts the welcome from the help menu.
 type OnboardingUpdateWelcome string
+
+// PackageChange defines model for PackageChange.
+type PackageChange struct {
+	From PackageChangeFrom `json:"from"`
+	Name string            `json:"name"`
+
+	// Now The version in the team template; absent for a removed package.
+	Now *string `json:"now,omitempty"`
+
+	// Was The version in the official template; absent for a new package.
+	Was *string `json:"was,omitempty"`
+}
+
+// PackageChangeFrom defines model for PackageChange.From.
+type PackageChangeFrom string
 
 // PackageEcosystem defines model for PackageEcosystem.
 type PackageEcosystem string
@@ -13775,6 +14045,52 @@ type ProvisionedIgloo struct {
 
 // ProvisionedIglooStatus `waiting` is a new igloo waiting for capacity (see `waiting`).
 type ProvisionedIglooStatus string
+
+// PublishTemplateChoices defines model for PublishTemplateChoices.
+type PublishTemplateChoices struct {
+	// BasedOn The official template and version the igloo came from.
+	BasedOn string `json:"based_on"`
+
+	// Code Why not, when `may` is false.
+	Code *PublishTemplateChoicesCode `json:"code,omitempty"`
+
+	// Groups The groups the caller can share a new template with.
+	Groups []NamedRef `json:"groups"`
+
+	// LockedTutorials Tutorials still to pass before publishing (`templates.require_tutorials`, spec §29.3).
+	LockedTutorials []GateTutorial `json:"locked_tutorials"`
+
+	// Max How many they may (`templates.max_team_templates`).
+	Max int `json:"max"`
+
+	// May Whether the caller can save the igloo as a team template now.
+	May bool `json:"may"`
+
+	// MayKeepWork False while firm data is attached, whose rules a template's igloos would not follow.
+	MayKeepWork bool `json:"may_keep_work"`
+
+	// Mode The caller's `templates.publish_team`.
+	Mode       PublishTemplateChoicesMode `json:"mode"`
+	NamingRule *NamingRule                `json:"naming_rule,omitempty"`
+
+	// Publish The making of one version of a team template (spec §12.16).
+	Publish *TemplatePublish `json:"publish,omitempty"`
+
+	// Templates The team templates of groups the caller is in, to publish a next version of.
+	Templates []NextTemplateChoice `json:"templates"`
+
+	// Used How many team templates the caller has published.
+	Used int `json:"used"`
+
+	// Why The same in words.
+	Why *string `json:"why,omitempty"`
+}
+
+// PublishTemplateChoicesCode Why not, when `may` is false.
+type PublishTemplateChoicesCode string
+
+// PublishTemplateChoicesMode The caller's `templates.publish_team`.
+type PublishTemplateChoicesMode string
 
 // PullRequest defines model for PullRequest.
 type PullRequest struct {
@@ -15375,6 +15691,69 @@ type TeamIgloos struct {
 	StopAfterMinutes int `json:"stop_after_minutes"`
 }
 
+// TeamTemplate A team template with its versions, newest first (spec §12.16).
+type TeamTemplate struct {
+	Description string `json:"description"`
+
+	// Group The group it belongs to; absent once that is deleted.
+	Group *NamedRef `json:"group,omitempty"`
+
+	// Groups The groups it is shared with.
+	Groups []NamedRef `json:"groups"`
+	Id     string     `json:"id"`
+
+	// MayManage The caller owns the group it belongs to.
+	MayManage bool `json:"may_manage"`
+
+	// MayUse The caller may make igloos from it: they are in one of its groups
+	// and may use the official template below it.
+	MayUse   bool                  `json:"may_use"`
+	Name     string                `json:"name"`
+	Versions []TeamTemplateVersion `json:"versions"`
+}
+
+// TeamTemplateOrigin Whose a team template is and where it came from (spec §12.16).
+type TeamTemplateOrigin struct {
+	// Author Who published the version; empty once they are erased.
+	Author string `json:"author"`
+
+	// BasedOn The official template and version below it, such as python-data 2026.12.1.
+	BasedOn string `json:"based_on"`
+
+	// Group The group it belongs to; empty once that is deleted.
+	Group string `json:"group"`
+
+	// MinDiskGb The smallest disk an igloo made from it can have.
+	MinDiskGb int `json:"min_disk_gb"`
+
+	// Note What its author said is new.
+	Note *string `json:"note,omitempty"`
+
+	// StatusNote Why Iglu deprecated the version.
+	StatusNote *string `json:"status_note,omitempty"`
+}
+
+// TeamTemplateVersion defines model for TeamTemplateVersion.
+type TeamTemplateVersion struct {
+	// BaseBlocked The official template version below it is blocked, so it can't be current again.
+	BaseBlocked bool      `json:"base_blocked"`
+	BuiltAt     time.Time `json:"built_at"`
+
+	// Igloos How many igloos were made from it.
+	Igloos int `json:"igloos"`
+
+	// Origin Whose a team template is and where it came from (spec §12.16).
+	Origin    TeamTemplateOrigin `json:"origin"`
+	ScannedAt *time.Time         `json:"scanned_at,omitempty"`
+	Status    TemplateStatus     `json:"status"`
+	Version   string             `json:"version"`
+
+	// Vulnerabilities The newest vulnerability scan of a template version (spec §12.7):
+	// findings by severity, how many of those have a fix available, and the
+	// worst twenty. Absent until a scan is imported.
+	Vulnerabilities *TemplateVulnerabilities `json:"vulnerabilities,omitempty"`
+}
+
 // TemplateCVE defines model for TemplateCVE.
 type TemplateCVE struct {
 	// Fixed The version that fixes it; empty when there is none yet.
@@ -15390,7 +15769,9 @@ type TemplateCVE struct {
 // TemplateChoice The version of a template new igloos get: the newest that is not
 // blocked, or the newest when every version is (spec §12.7).
 type TemplateChoice struct {
-	// Allowed In the person's `igloos.allowed_templates`, and of a kind in their `workspace.kinds`; a blocked template is never offered.
+	// Allowed In the person's `igloos.allowed_templates`, and of a kind in their
+	// `workspace.kinds`; a blocked template is never offered. Team
+	// templates are listed only for whoever may use them.
 	Allowed bool `json:"allowed"`
 
 	// Apps The workspace apps the version ships (spec §12.15); an igloo made from it may run only these.
@@ -15404,11 +15785,14 @@ type TemplateChoice struct {
 
 	// Kind What an igloo is (spec §12.18), as its template says: a container
 	// (`lxc`), a Linux virtual machine or a Windows one.
-	Kind            WorkspaceKind        `json:"kind"`
-	Name            string               `json:"name"`
-	Status          TemplateChoiceStatus `json:"status"`
-	Version         string               `json:"version"`
-	Vulnerabilities *SeverityCounts      `json:"vulnerabilities,omitempty"`
+	Kind   WorkspaceKind        `json:"kind"`
+	Name   string               `json:"name"`
+	Status TemplateChoiceStatus `json:"status"`
+
+	// Team Whose a team template is and where it came from (spec §12.16).
+	Team            *TeamTemplateOrigin `json:"team,omitempty"`
+	Version         string              `json:"version"`
+	Vulnerabilities *SeverityCounts     `json:"vulnerabilities,omitempty"`
 }
 
 // TemplateChoiceApps defines model for TemplateChoice.Apps.
@@ -15424,6 +15808,74 @@ type TemplateCodeServer struct {
 	Id         string `json:"id"`
 	Version    string `json:"version"`
 }
+
+// TemplatePublish The making of one version of a team template (spec §12.16).
+type TemplatePublish struct {
+	Author  string `json:"author"`
+	BasedOn string `json:"based_on"`
+
+	// Cleaned What was taken out of the copy; only when read one by one.
+	Cleaned     *[]CleanedFiles `json:"cleaned,omitempty"`
+	CreatedAt   time.Time       `json:"created_at"`
+	Description string          `json:"description"`
+
+	// Detail Why it failed, was withdrawn, waits longer or needs an answer although it may publish by itself.
+	Detail *string `json:"detail,omitempty"`
+
+	// Group The group it belongs to.
+	Group  *string                `json:"group,omitempty"`
+	Groups []TemplatePublishGroup `json:"groups"`
+	Id     openapi_types.UUID     `json:"id"`
+
+	// Igloo The igloo it is made of.
+	Igloo    string `json:"igloo"`
+	KeepWork bool   `json:"keep_work"`
+
+	// MayDecide The caller can answer for at least one of its groups.
+	MayDecide   bool   `json:"may_decide"`
+	MayWithdraw bool   `json:"may_withdraw"`
+	Name        string `json:"name"`
+
+	// NextVersion It is a next version of a template that is there already.
+	NextVersion bool   `json:"next_version"`
+	Note        string `json:"note"`
+
+	// Packages The packages that differ from the official template's; only when
+	// read one by one, and absent when the scan could not list them.
+	Packages *[]PackageChange `json:"packages,omitempty"`
+
+	// ScanProblem Why there is no scan.
+	ScanProblem *string               `json:"scan_problem,omitempty"`
+	Status      TemplatePublishStatus `json:"status"`
+	StatusAt    time.Time             `json:"status_at"`
+	Template    string                `json:"template"`
+
+	// Version The version it became.
+	Version *string `json:"version,omitempty"`
+
+	// Vulnerabilities The newest vulnerability scan of a template version (spec §12.7):
+	// findings by severity, how many of those have a fix available, and the
+	// worst twenty. Absent until a scan is imported.
+	Vulnerabilities *TemplateVulnerabilities `json:"vulnerabilities,omitempty"`
+}
+
+// TemplatePublishStatus defines model for TemplatePublish.Status.
+type TemplatePublishStatus string
+
+// TemplatePublishGroup defines model for TemplatePublishGroup.
+type TemplatePublishGroup struct {
+	DecidedAt *time.Time                   `json:"decided_at,omitempty"`
+	DecidedBy *string                      `json:"decided_by,omitempty"`
+	Decision  TemplatePublishGroupDecision `json:"decision"`
+	Name      string                       `json:"name"`
+
+	// Owners How many people other than the author can answer for it as its owners.
+	Owners int     `json:"owners"`
+	Reason *string `json:"reason,omitempty"`
+}
+
+// TemplatePublishGroupDecision defines model for TemplatePublishGroup.Decision.
+type TemplatePublishGroupDecision string
 
 // TemplateStatus defines model for TemplateStatus.
 type TemplateStatus string
@@ -15451,7 +15903,10 @@ type TemplateVersion struct {
 	// ScannedAt When the newest vulnerability scan was imported; absent until one is.
 	ScannedAt *time.Time     `json:"scanned_at,omitempty"`
 	Status    TemplateStatus `json:"status"`
-	Version   string         `json:"version"`
+
+	// Team Whose a team template is and where it came from (spec §12.16).
+	Team    *TeamTemplateOrigin `json:"team,omitempty"`
+	Version string              `json:"version"`
 
 	// Vmid The template's number on Proxmox.
 	Vmid int `json:"vmid"`
@@ -15478,7 +15933,7 @@ type TimelineEvent struct {
 	Action *string   `json:"action,omitempty"`
 	At     time.Time `json:"at"`
 
-	// By Who asked, for an action, a settings edit or a transfer offer, or who took the igloo over.
+	// By Who asked, for an action, a settings edit, a transfer offer or a team template, or who took the igloo over.
 	By *string `json:"by,omitempty"`
 
 	// Error Why something failed, or what an alert noticed.
@@ -15516,7 +15971,7 @@ type TimelineEvent struct {
 	// Step The name of a setup step that ended.
 	Step *string `json:"step,omitempty"`
 
-	// What What the reconcile loop put right, or the name of the rule an alert came from.
+	// What What the reconcile loop put right, or the name of the rule an alert came from or of the team template made of the igloo.
 	What *string `json:"what,omitempty"`
 }
 
@@ -16126,10 +16581,10 @@ type UsageRow struct {
 	// Currency Such as GBP. Empty for usage from before the first rates, which has no price.
 	Currency string `json:"currency"`
 
-	// Igloos How many igloos it adds up.
+	// Igloos How many igloos it adds up. Team templates, whose disks are billed to their group, are not among them.
 	Igloos int `json:"igloos"`
 
-	// Key The month, day, id or cost centre. Empty for igloos billed to no group.
+	// Key The month, day, id or cost centre. Empty for igloos billed to no group, and by person for team templates.
 	Key string `json:"key"`
 
 	// Label A name to show. Empty when there is none, such as for a deleted group.
@@ -16268,6 +16723,15 @@ type SiteId = openapi_types.UUID
 
 // StatusComponentId defines model for StatusComponentId.
 type StatusComponentId = string
+
+// TeamTemplateId defines model for TeamTemplateId.
+type TeamTemplateId = string
+
+// TemplatePublishId defines model for TemplatePublishId.
+type TemplatePublishId = openapi_types.UUID
+
+// TemplateVersionName defines model for TemplateVersionName.
+type TemplateVersionName = string
 
 // TransferId defines model for TransferId.
 type TransferId = openapi_types.UUID
@@ -19182,6 +19646,22 @@ type SetStatusOverrideParams struct {
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
+// DeleteAnyTeamTemplateVersionParams defines parameters for DeleteAnyTeamTemplateVersion.
+type DeleteAnyTeamTemplateVersionParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
 // ExportTemplateParams defines parameters for ExportTemplate.
 type ExportTemplateParams struct {
 	Format *ExportTemplateParamsFormat `form:"format,omitempty" json:"format,omitempty"`
@@ -19691,6 +20171,30 @@ type UpdateIglooPrParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// PublishTemplateJSONBody defines body for PublishTemplate for application/json ContentType.
+type PublishTemplateJSONBody struct {
+	Description *string `json:"description,omitempty"`
+
+	// Group The group a new template belongs to, one of `groups`.
+	Group *openapi_types.UUID `json:"group,omitempty"`
+
+	// Groups The groups to share a new template with. The caller is a member of each.
+	Groups *[]openapi_types.UUID `json:"groups,omitempty"`
+
+	// KeepWork Keep the work folder, without the remotes of its repositories.
+	KeepWork *bool `json:"keep_work,omitempty"`
+
+	// Name A new template's name, which follows the caller's `templates.naming_rule`.
+	Name *string `json:"name,omitempty"`
+
+	// Note What is new in this version.
+	Note *string `json:"note,omitempty"`
+
+	// Template The team template to make the next version of. It keeps its
+	// name, its description unless one is sent, and its groups.
+	Template *string `json:"template,omitempty"`
+}
+
 // RefreshIglooSecretsParams defines parameters for RefreshIglooSecrets.
 type RefreshIglooSecretsParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
@@ -20091,6 +20595,28 @@ type GetRepoConfigParams struct {
 
 	// Ref A branch, tag or commit; the default branch when left out.
 	Ref *string `form:"ref,omitempty" json:"ref,omitempty"`
+}
+
+// ChangeTeamTemplateJSONBody defines body for ChangeTeamTemplate for application/json ContentType.
+type ChangeTeamTemplateJSONBody struct {
+	Description string `json:"description"`
+
+	// Groups The groups it stays shared with; left out, they stay as they are.
+	Groups *[]openapi_types.UUID `json:"groups,omitempty"`
+	Name   string                `json:"name"`
+}
+
+// SetTeamTemplateStatusJSONBody defines body for SetTeamTemplateStatus for application/json ContentType.
+type SetTeamTemplateStatusJSONBody struct {
+	Status TemplateStatus `json:"status"`
+}
+
+// DecideTemplatePublishJSONBody defines body for DecideTemplatePublish for application/json ContentType.
+type DecideTemplatePublishJSONBody struct {
+	Approve bool `json:"approve"`
+
+	// Reason Needed for a denial.
+	Reason *string `json:"reason,omitempty"`
 }
 
 // GetUsageParams defines parameters for GetUsage.
@@ -20622,6 +21148,9 @@ type MoveIglooJSONRequestBody MoveIglooJSONBody
 // UpdateIglooPrJSONRequestBody defines body for UpdateIglooPr for application/json ContentType.
 type UpdateIglooPrJSONRequestBody UpdateIglooPrJSONBody
 
+// PublishTemplateJSONRequestBody defines body for PublishTemplate for application/json ContentType.
+type PublishTemplateJSONRequestBody PublishTemplateJSONBody
+
 // ResetIglooJSONRequestBody defines body for ResetIgloo for application/json ContentType.
 type ResetIglooJSONRequestBody ResetIglooJSONBody
 
@@ -20741,6 +21270,15 @@ type UpdateSiteJSONRequestBody = SiteDraft
 
 // PublishSiteJSONRequestBody defines body for PublishSite for application/json ContentType.
 type PublishSiteJSONRequestBody PublishSiteJSONBody
+
+// ChangeTeamTemplateJSONRequestBody defines body for ChangeTeamTemplate for application/json ContentType.
+type ChangeTeamTemplateJSONRequestBody ChangeTeamTemplateJSONBody
+
+// SetTeamTemplateStatusJSONRequestBody defines body for SetTeamTemplateStatus for application/json ContentType.
+type SetTeamTemplateStatusJSONRequestBody SetTeamTemplateStatusJSONBody
+
+// DecideTemplatePublishJSONRequestBody defines body for DecideTemplatePublish for application/json ContentType.
+type DecideTemplatePublishJSONRequestBody DecideTemplatePublishJSONBody
 
 // SaveTutorialProgressJSONRequestBody defines body for SaveTutorialProgress for application/json ContentType.
 type SaveTutorialProgressJSONRequestBody = TutorialProgressUpdate
@@ -21665,6 +22203,9 @@ type ServerInterface interface {
 	// GetSystemStatus The platform's health, versions and background workers.
 	// (GET /api/admin/system-status)
 	GetSystemStatus(w http.ResponseWriter, r *http.Request)
+	// DeleteAnyTeamTemplateVersion Delete a version of any team template.
+	// (DELETE /api/admin/team-templates/{template}/versions/{version})
+	DeleteAnyTeamTemplateVersion(w http.ResponseWriter, r *http.Request, template TeamTemplateId, version TemplateVersionName, params DeleteAnyTeamTemplateVersionParams)
 	// ListTemplates List every template version.
 	// (GET /api/admin/templates)
 	ListTemplates(w http.ResponseWriter, r *http.Request)
@@ -21968,6 +22509,12 @@ type ServerInterface interface {
 	// UpdateIglooPr Bring a pull request igloo to the pull request's newest commit.
 	// (POST /api/igloos/{id}/pr/update)
 	UpdateIglooPr(w http.ResponseWriter, r *http.Request, id IglooId, params UpdateIglooPrParams)
+	// GetPublishTemplateChoices What the owner of an igloo can choose when they save it as a team template.
+	// (GET /api/igloos/{id}/publish-template)
+	GetPublishTemplateChoices(w http.ResponseWriter, r *http.Request, id IglooId)
+	// PublishTemplate Save an igloo as a team template.
+	// (POST /api/igloos/{id}/publish-template)
+	PublishTemplate(w http.ResponseWriter, r *http.Request, id IglooId)
 	// RefreshIglooSecrets Fetch a running igloo's secrets again.
 	// (POST /api/igloos/{id}/refresh-secrets)
 	RefreshIglooSecrets(w http.ResponseWriter, r *http.Request, id IglooId, params RefreshIglooSecretsParams)
@@ -22397,6 +22944,27 @@ type ServerInterface interface {
 	// GetRepoConfig What a repository's own settings file asks for.
 	// (GET /api/source/{provider}/repo-config)
 	GetRepoConfig(w http.ResponseWriter, r *http.Request, provider SourceProvider, params GetRepoConfigParams)
+	// ListTeamTemplates The team templates the signed-in person may see, and their publishing.
+	// (GET /api/team-templates)
+	ListTeamTemplates(w http.ResponseWriter, r *http.Request)
+	// ChangeTeamTemplate Change a team template's name, description or groups.
+	// (PATCH /api/team-templates/{template})
+	ChangeTeamTemplate(w http.ResponseWriter, r *http.Request, template TeamTemplateId)
+	// DeleteTeamTemplateVersion Delete a version of a team template.
+	// (DELETE /api/team-templates/{template}/versions/{version})
+	DeleteTeamTemplateVersion(w http.ResponseWriter, r *http.Request, template TeamTemplateId, version TemplateVersionName)
+	// SetTeamTemplateStatus Mark a version of a team template current, deprecated or blocked.
+	// (PUT /api/team-templates/{template}/versions/{version}/status)
+	SetTeamTemplateStatus(w http.ResponseWriter, r *http.Request, template TeamTemplateId, version TemplateVersionName)
+	// GetTemplatePublish One publishing of a team template, with what its approvers look at.
+	// (GET /api/template-publishes/{publish})
+	GetTemplatePublish(w http.ResponseWriter, r *http.Request, publish TemplatePublishId)
+	// DecideTemplatePublish Approve or deny a team template.
+	// (POST /api/template-publishes/{publish}/decision)
+	DecideTemplatePublish(w http.ResponseWriter, r *http.Request, publish TemplatePublishId)
+	// WithdrawTemplatePublish Stop publishing a team template.
+	// (POST /api/template-publishes/{publish}/withdraw)
+	WithdrawTemplatePublish(w http.ResponseWriter, r *http.Request, publish TemplatePublishId)
 	// ListTransfers The open transfer offers the signed-in person is part of.
 	// (GET /api/transfers)
 	ListTransfers(w http.ResponseWriter, r *http.Request)
@@ -34037,6 +34605,84 @@ func (siw *ServerInterfaceWrapper) GetSystemStatus(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteAnyTeamTemplateVersion operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAnyTeamTemplateVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template" -------------
+	var template TeamTemplateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", r.PathValue("template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version" -------------
+	var version TemplateVersionName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteAnyTeamTemplateVersionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAnyTeamTemplateVersion(w, r, template, version, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTemplates operation middleware
 func (siw *ServerInterfaceWrapper) ListTemplates(w http.ResponseWriter, r *http.Request) {
 
@@ -37331,6 +37977,58 @@ func (siw *ServerInterfaceWrapper) UpdateIglooPr(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateIglooPr(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPublishTemplateChoices operation middleware
+func (siw *ServerInterfaceWrapper) GetPublishTemplateChoices(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPublishTemplateChoices(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PublishTemplate operation middleware
+func (siw *ServerInterfaceWrapper) PublishTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PublishTemplate(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -41062,6 +41760,194 @@ func (siw *ServerInterfaceWrapper) GetRepoConfig(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListTeamTemplates operation middleware
+func (siw *ServerInterfaceWrapper) ListTeamTemplates(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTeamTemplates(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeTeamTemplate operation middleware
+func (siw *ServerInterfaceWrapper) ChangeTeamTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template" -------------
+	var template TeamTemplateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", r.PathValue("template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeTeamTemplate(w, r, template)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteTeamTemplateVersion operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTeamTemplateVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template" -------------
+	var template TeamTemplateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", r.PathValue("template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version" -------------
+	var version TemplateVersionName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTeamTemplateVersion(w, r, template, version)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetTeamTemplateStatus operation middleware
+func (siw *ServerInterfaceWrapper) SetTeamTemplateStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template" -------------
+	var template TeamTemplateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", r.PathValue("template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version" -------------
+	var version TemplateVersionName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetTeamTemplateStatus(w, r, template, version)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTemplatePublish operation middleware
+func (siw *ServerInterfaceWrapper) GetTemplatePublish(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "publish" -------------
+	var publish TemplatePublishId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "publish", r.PathValue("publish"), &publish, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "publish", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTemplatePublish(w, r, publish)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DecideTemplatePublish operation middleware
+func (siw *ServerInterfaceWrapper) DecideTemplatePublish(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "publish" -------------
+	var publish TemplatePublishId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "publish", r.PathValue("publish"), &publish, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "publish", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideTemplatePublish(w, r, publish)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WithdrawTemplatePublish operation middleware
+func (siw *ServerInterfaceWrapper) WithdrawTemplatePublish(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "publish" -------------
+	var publish TemplatePublishId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "publish", r.PathValue("publish"), &publish, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "publish", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WithdrawTemplatePublish(w, r, publish)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTransfers operation middleware
 func (siw *ServerInterfaceWrapper) ListTransfers(w http.ResponseWriter, r *http.Request) {
 
@@ -42213,6 +43099,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/transfers/{id}/accept", wrapper.AcceptTransfer)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/transfers/{id}/decline", wrapper.DeclineTransfer)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/transfers/{id}/withdraw", wrapper.WithdrawTransfer)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/publish-template", wrapper.GetPublishTemplateChoices)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/publish-template", wrapper.PublishTemplate)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/team-templates", wrapper.ListTeamTemplates)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/team-templates/{template}", wrapper.ChangeTeamTemplate)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/team-templates/{template}/versions/{version}", wrapper.DeleteTeamTemplateVersion)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/team-templates/{template}/versions/{version}/status", wrapper.SetTeamTemplateStatus)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/template-publishes/{publish}", wrapper.GetTemplatePublish)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/template-publishes/{publish}/decision", wrapper.DecideTemplatePublish)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/template-publishes/{publish}/withdraw", wrapper.WithdrawTemplatePublish)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/duplicate", wrapper.GetDuplicateChoices)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/duplicate", wrapper.DuplicateIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/duplicate-request", wrapper.RequestDuplicate)
@@ -42593,6 +43488,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/updates", wrapper.CheckRuntimeUpdates)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/runtimes/{lang}/{version}/status", wrapper.SetRuntimeStatus)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/templates/{template}/versions/{version}/status", wrapper.SetTemplateStatus)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/team-templates/{template}/versions/{version}", wrapper.DeleteAnyTeamTemplateVersion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides", wrapper.ListOverrides)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/change-requests", wrapper.ListChangeRequests)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/change-requests/{change}", wrapper.GetChangeRequest)
@@ -66886,6 +67782,80 @@ func (response GetSystemStatus403JSONResponse) VisitGetSystemStatusResponse(w ht
 	return err
 }
 
+type DeleteAnyTeamTemplateVersionRequestObject struct {
+	Template TeamTemplateId      `json:"template"`
+	Version  TemplateVersionName `json:"version"`
+	Params   DeleteAnyTeamTemplateVersionParams
+}
+
+type DeleteAnyTeamTemplateVersionResponseObject interface {
+	VisitDeleteAnyTeamTemplateVersionResponse(w http.ResponseWriter) error
+}
+
+type DeleteAnyTeamTemplateVersion202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteAnyTeamTemplateVersion202JSONResponse) VisitDeleteAnyTeamTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnyTeamTemplateVersion204Response struct {
+}
+
+func (response DeleteAnyTeamTemplateVersion204Response) VisitDeleteAnyTeamTemplateVersionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAnyTeamTemplateVersion401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteAnyTeamTemplateVersion401JSONResponse) VisitDeleteAnyTeamTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnyTeamTemplateVersion403JSONResponse Error
+
+func (response DeleteAnyTeamTemplateVersion403JSONResponse) VisitDeleteAnyTeamTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnyTeamTemplateVersion404JSONResponse Error
+
+func (response DeleteAnyTeamTemplateVersion404JSONResponse) VisitDeleteAnyTeamTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTemplatesRequestObject struct {
 }
 
@@ -74461,6 +75431,149 @@ func (response UpdateIglooPr409JSONResponse) VisitUpdateIglooPrResponse(w http.R
 type UpdateIglooPr422JSONResponse Error
 
 func (response UpdateIglooPr422JSONResponse) VisitUpdateIglooPrResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublishTemplateChoicesRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type GetPublishTemplateChoicesResponseObject interface {
+	VisitGetPublishTemplateChoicesResponse(w http.ResponseWriter) error
+}
+
+type GetPublishTemplateChoices200JSONResponse PublishTemplateChoices
+
+func (response GetPublishTemplateChoices200JSONResponse) VisitGetPublishTemplateChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublishTemplateChoices401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetPublishTemplateChoices401JSONResponse) VisitGetPublishTemplateChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublishTemplateChoices404JSONResponse Error
+
+func (response GetPublishTemplateChoices404JSONResponse) VisitGetPublishTemplateChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishTemplateRequestObject struct {
+	Id   IglooId `json:"id"`
+	Body *PublishTemplateJSONRequestBody
+}
+
+type PublishTemplateResponseObject interface {
+	VisitPublishTemplateResponse(w http.ResponseWriter) error
+}
+
+type PublishTemplate202JSONResponse TemplatePublish
+
+func (response PublishTemplate202JSONResponse) VisitPublishTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishTemplate401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PublishTemplate401JSONResponse) VisitPublishTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishTemplate403JSONResponse Error
+
+func (response PublishTemplate403JSONResponse) VisitPublishTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishTemplate404JSONResponse Error
+
+func (response PublishTemplate404JSONResponse) VisitPublishTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishTemplate409JSONResponse Error
+
+func (response PublishTemplate409JSONResponse) VisitPublishTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishTemplate422JSONResponse Error
+
+func (response PublishTemplate422JSONResponse) VisitPublishTemplateResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -83576,6 +84689,483 @@ func (response GetRepoConfig502JSONResponse) VisitGetRepoConfigResponse(w http.R
 	return err
 }
 
+type ListTeamTemplatesRequestObject struct {
+}
+
+type ListTeamTemplatesResponseObject interface {
+	VisitListTeamTemplatesResponse(w http.ResponseWriter) error
+}
+
+type ListTeamTemplates200JSONResponse struct {
+	Publishes []TemplatePublish `json:"publishes"`
+	Templates []TeamTemplate    `json:"templates"`
+}
+
+func (response ListTeamTemplates200JSONResponse) VisitListTeamTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeamTemplates401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListTeamTemplates401JSONResponse) VisitListTeamTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTeamTemplateRequestObject struct {
+	Template TeamTemplateId `json:"template"`
+	Body     *ChangeTeamTemplateJSONRequestBody
+}
+
+type ChangeTeamTemplateResponseObject interface {
+	VisitChangeTeamTemplateResponse(w http.ResponseWriter) error
+}
+
+type ChangeTeamTemplate200JSONResponse TeamTemplate
+
+func (response ChangeTeamTemplate200JSONResponse) VisitChangeTeamTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTeamTemplate401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeTeamTemplate401JSONResponse) VisitChangeTeamTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTeamTemplate403JSONResponse Error
+
+func (response ChangeTeamTemplate403JSONResponse) VisitChangeTeamTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTeamTemplate404JSONResponse Error
+
+func (response ChangeTeamTemplate404JSONResponse) VisitChangeTeamTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTeamTemplate409JSONResponse Error
+
+func (response ChangeTeamTemplate409JSONResponse) VisitChangeTeamTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTeamTemplate422JSONResponse Error
+
+func (response ChangeTeamTemplate422JSONResponse) VisitChangeTeamTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTeamTemplateVersionRequestObject struct {
+	Template TeamTemplateId      `json:"template"`
+	Version  TemplateVersionName `json:"version"`
+}
+
+type DeleteTeamTemplateVersionResponseObject interface {
+	VisitDeleteTeamTemplateVersionResponse(w http.ResponseWriter) error
+}
+
+type DeleteTeamTemplateVersion204Response struct {
+}
+
+func (response DeleteTeamTemplateVersion204Response) VisitDeleteTeamTemplateVersionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteTeamTemplateVersion401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteTeamTemplateVersion401JSONResponse) VisitDeleteTeamTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTeamTemplateVersion403JSONResponse Error
+
+func (response DeleteTeamTemplateVersion403JSONResponse) VisitDeleteTeamTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTeamTemplateVersion404JSONResponse Error
+
+func (response DeleteTeamTemplateVersion404JSONResponse) VisitDeleteTeamTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTeamTemplateStatusRequestObject struct {
+	Template TeamTemplateId      `json:"template"`
+	Version  TemplateVersionName `json:"version"`
+	Body     *SetTeamTemplateStatusJSONRequestBody
+}
+
+type SetTeamTemplateStatusResponseObject interface {
+	VisitSetTeamTemplateStatusResponse(w http.ResponseWriter) error
+}
+
+type SetTeamTemplateStatus200JSONResponse TeamTemplate
+
+func (response SetTeamTemplateStatus200JSONResponse) VisitSetTeamTemplateStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTeamTemplateStatus401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetTeamTemplateStatus401JSONResponse) VisitSetTeamTemplateStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTeamTemplateStatus403JSONResponse Error
+
+func (response SetTeamTemplateStatus403JSONResponse) VisitSetTeamTemplateStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTeamTemplateStatus404JSONResponse Error
+
+func (response SetTeamTemplateStatus404JSONResponse) VisitSetTeamTemplateStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTeamTemplateStatus409JSONResponse Error
+
+func (response SetTeamTemplateStatus409JSONResponse) VisitSetTeamTemplateStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTemplatePublishRequestObject struct {
+	Publish TemplatePublishId `json:"publish"`
+}
+
+type GetTemplatePublishResponseObject interface {
+	VisitGetTemplatePublishResponse(w http.ResponseWriter) error
+}
+
+type GetTemplatePublish200JSONResponse TemplatePublish
+
+func (response GetTemplatePublish200JSONResponse) VisitGetTemplatePublishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTemplatePublish401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetTemplatePublish401JSONResponse) VisitGetTemplatePublishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTemplatePublish404JSONResponse Error
+
+func (response GetTemplatePublish404JSONResponse) VisitGetTemplatePublishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideTemplatePublishRequestObject struct {
+	Publish TemplatePublishId `json:"publish"`
+	Body    *DecideTemplatePublishJSONRequestBody
+}
+
+type DecideTemplatePublishResponseObject interface {
+	VisitDecideTemplatePublishResponse(w http.ResponseWriter) error
+}
+
+type DecideTemplatePublish200JSONResponse TemplatePublish
+
+func (response DecideTemplatePublish200JSONResponse) VisitDecideTemplatePublishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideTemplatePublish401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DecideTemplatePublish401JSONResponse) VisitDecideTemplatePublishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideTemplatePublish403JSONResponse Error
+
+func (response DecideTemplatePublish403JSONResponse) VisitDecideTemplatePublishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideTemplatePublish404JSONResponse Error
+
+func (response DecideTemplatePublish404JSONResponse) VisitDecideTemplatePublishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideTemplatePublish409JSONResponse Error
+
+func (response DecideTemplatePublish409JSONResponse) VisitDecideTemplatePublishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideTemplatePublish422JSONResponse Error
+
+func (response DecideTemplatePublish422JSONResponse) VisitDecideTemplatePublishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawTemplatePublishRequestObject struct {
+	Publish TemplatePublishId `json:"publish"`
+}
+
+type WithdrawTemplatePublishResponseObject interface {
+	VisitWithdrawTemplatePublishResponse(w http.ResponseWriter) error
+}
+
+type WithdrawTemplatePublish200JSONResponse TemplatePublish
+
+func (response WithdrawTemplatePublish200JSONResponse) VisitWithdrawTemplatePublishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawTemplatePublish401JSONResponse struct{ ErrorJSONResponse }
+
+func (response WithdrawTemplatePublish401JSONResponse) VisitWithdrawTemplatePublishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawTemplatePublish404JSONResponse Error
+
+func (response WithdrawTemplatePublish404JSONResponse) VisitWithdrawTemplatePublishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawTemplatePublish409JSONResponse Error
+
+func (response WithdrawTemplatePublish409JSONResponse) VisitWithdrawTemplatePublishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTransfersRequestObject struct {
 }
 
@@ -85894,6 +87484,9 @@ type StrictServerInterface interface {
 	// GetSystemStatus The platform's health, versions and background workers.
 	// (GET /api/admin/system-status)
 	GetSystemStatus(ctx context.Context, request GetSystemStatusRequestObject) (GetSystemStatusResponseObject, error)
+	// DeleteAnyTeamTemplateVersion Delete a version of any team template.
+	// (DELETE /api/admin/team-templates/{template}/versions/{version})
+	DeleteAnyTeamTemplateVersion(ctx context.Context, request DeleteAnyTeamTemplateVersionRequestObject) (DeleteAnyTeamTemplateVersionResponseObject, error)
 	// ListTemplates List every template version.
 	// (GET /api/admin/templates)
 	ListTemplates(ctx context.Context, request ListTemplatesRequestObject) (ListTemplatesResponseObject, error)
@@ -86197,6 +87790,12 @@ type StrictServerInterface interface {
 	// UpdateIglooPr Bring a pull request igloo to the pull request's newest commit.
 	// (POST /api/igloos/{id}/pr/update)
 	UpdateIglooPr(ctx context.Context, request UpdateIglooPrRequestObject) (UpdateIglooPrResponseObject, error)
+	// GetPublishTemplateChoices What the owner of an igloo can choose when they save it as a team template.
+	// (GET /api/igloos/{id}/publish-template)
+	GetPublishTemplateChoices(ctx context.Context, request GetPublishTemplateChoicesRequestObject) (GetPublishTemplateChoicesResponseObject, error)
+	// PublishTemplate Save an igloo as a team template.
+	// (POST /api/igloos/{id}/publish-template)
+	PublishTemplate(ctx context.Context, request PublishTemplateRequestObject) (PublishTemplateResponseObject, error)
 	// RefreshIglooSecrets Fetch a running igloo's secrets again.
 	// (POST /api/igloos/{id}/refresh-secrets)
 	RefreshIglooSecrets(ctx context.Context, request RefreshIglooSecretsRequestObject) (RefreshIglooSecretsResponseObject, error)
@@ -86626,6 +88225,27 @@ type StrictServerInterface interface {
 	// GetRepoConfig What a repository's own settings file asks for.
 	// (GET /api/source/{provider}/repo-config)
 	GetRepoConfig(ctx context.Context, request GetRepoConfigRequestObject) (GetRepoConfigResponseObject, error)
+	// ListTeamTemplates The team templates the signed-in person may see, and their publishing.
+	// (GET /api/team-templates)
+	ListTeamTemplates(ctx context.Context, request ListTeamTemplatesRequestObject) (ListTeamTemplatesResponseObject, error)
+	// ChangeTeamTemplate Change a team template's name, description or groups.
+	// (PATCH /api/team-templates/{template})
+	ChangeTeamTemplate(ctx context.Context, request ChangeTeamTemplateRequestObject) (ChangeTeamTemplateResponseObject, error)
+	// DeleteTeamTemplateVersion Delete a version of a team template.
+	// (DELETE /api/team-templates/{template}/versions/{version})
+	DeleteTeamTemplateVersion(ctx context.Context, request DeleteTeamTemplateVersionRequestObject) (DeleteTeamTemplateVersionResponseObject, error)
+	// SetTeamTemplateStatus Mark a version of a team template current, deprecated or blocked.
+	// (PUT /api/team-templates/{template}/versions/{version}/status)
+	SetTeamTemplateStatus(ctx context.Context, request SetTeamTemplateStatusRequestObject) (SetTeamTemplateStatusResponseObject, error)
+	// GetTemplatePublish One publishing of a team template, with what its approvers look at.
+	// (GET /api/template-publishes/{publish})
+	GetTemplatePublish(ctx context.Context, request GetTemplatePublishRequestObject) (GetTemplatePublishResponseObject, error)
+	// DecideTemplatePublish Approve or deny a team template.
+	// (POST /api/template-publishes/{publish}/decision)
+	DecideTemplatePublish(ctx context.Context, request DecideTemplatePublishRequestObject) (DecideTemplatePublishResponseObject, error)
+	// WithdrawTemplatePublish Stop publishing a team template.
+	// (POST /api/template-publishes/{publish}/withdraw)
+	WithdrawTemplatePublish(ctx context.Context, request WithdrawTemplatePublishRequestObject) (WithdrawTemplatePublishResponseObject, error)
 	// ListTransfers The open transfer offers the signed-in person is part of.
 	// (GET /api/transfers)
 	ListTransfers(ctx context.Context, request ListTransfersRequestObject) (ListTransfersResponseObject, error)
@@ -95369,6 +96989,34 @@ func (sh *strictHandler) GetSystemStatus(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+// DeleteAnyTeamTemplateVersion operation middleware
+func (sh *strictHandler) DeleteAnyTeamTemplateVersion(w http.ResponseWriter, r *http.Request, template TeamTemplateId, version TemplateVersionName, params DeleteAnyTeamTemplateVersionParams) {
+	var request DeleteAnyTeamTemplateVersionRequestObject
+
+	request.Template = template
+	request.Version = version
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteAnyTeamTemplateVersion(ctx, request.(DeleteAnyTeamTemplateVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAnyTeamTemplateVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAnyTeamTemplateVersionResponseObject); ok {
+		if err := validResponse.VisitDeleteAnyTeamTemplateVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListTemplates operation middleware
 func (sh *strictHandler) ListTemplates(w http.ResponseWriter, r *http.Request) {
 	var request ListTemplatesRequestObject
@@ -98221,6 +99869,65 @@ func (sh *strictHandler) UpdateIglooPr(w http.ResponseWriter, r *http.Request, i
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateIglooPrResponseObject); ok {
 		if err := validResponse.VisitUpdateIglooPrResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPublishTemplateChoices operation middleware
+func (sh *strictHandler) GetPublishTemplateChoices(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request GetPublishTemplateChoicesRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPublishTemplateChoices(ctx, request.(GetPublishTemplateChoicesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPublishTemplateChoices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPublishTemplateChoicesResponseObject); ok {
+		if err := validResponse.VisitGetPublishTemplateChoicesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PublishTemplate operation middleware
+func (sh *strictHandler) PublishTemplate(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request PublishTemplateRequestObject
+
+	request.Id = id
+
+	var body PublishTemplateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PublishTemplate(ctx, request.(PublishTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PublishTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PublishTemplateResponseObject); ok {
+		if err := validResponse.VisitPublishTemplateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -102144,6 +103851,209 @@ func (sh *strictHandler) GetRepoConfig(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRepoConfigResponseObject); ok {
 		if err := validResponse.VisitGetRepoConfigResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTeamTemplates operation middleware
+func (sh *strictHandler) ListTeamTemplates(w http.ResponseWriter, r *http.Request) {
+	var request ListTeamTemplatesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTeamTemplates(ctx, request.(ListTeamTemplatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTeamTemplates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTeamTemplatesResponseObject); ok {
+		if err := validResponse.VisitListTeamTemplatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeTeamTemplate operation middleware
+func (sh *strictHandler) ChangeTeamTemplate(w http.ResponseWriter, r *http.Request, template TeamTemplateId) {
+	var request ChangeTeamTemplateRequestObject
+
+	request.Template = template
+
+	var body ChangeTeamTemplateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeTeamTemplate(ctx, request.(ChangeTeamTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeTeamTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeTeamTemplateResponseObject); ok {
+		if err := validResponse.VisitChangeTeamTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteTeamTemplateVersion operation middleware
+func (sh *strictHandler) DeleteTeamTemplateVersion(w http.ResponseWriter, r *http.Request, template TeamTemplateId, version TemplateVersionName) {
+	var request DeleteTeamTemplateVersionRequestObject
+
+	request.Template = template
+	request.Version = version
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteTeamTemplateVersion(ctx, request.(DeleteTeamTemplateVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteTeamTemplateVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteTeamTemplateVersionResponseObject); ok {
+		if err := validResponse.VisitDeleteTeamTemplateVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetTeamTemplateStatus operation middleware
+func (sh *strictHandler) SetTeamTemplateStatus(w http.ResponseWriter, r *http.Request, template TeamTemplateId, version TemplateVersionName) {
+	var request SetTeamTemplateStatusRequestObject
+
+	request.Template = template
+	request.Version = version
+
+	var body SetTeamTemplateStatusJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetTeamTemplateStatus(ctx, request.(SetTeamTemplateStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetTeamTemplateStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetTeamTemplateStatusResponseObject); ok {
+		if err := validResponse.VisitSetTeamTemplateStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTemplatePublish operation middleware
+func (sh *strictHandler) GetTemplatePublish(w http.ResponseWriter, r *http.Request, publish TemplatePublishId) {
+	var request GetTemplatePublishRequestObject
+
+	request.Publish = publish
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTemplatePublish(ctx, request.(GetTemplatePublishRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTemplatePublish")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTemplatePublishResponseObject); ok {
+		if err := validResponse.VisitGetTemplatePublishResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecideTemplatePublish operation middleware
+func (sh *strictHandler) DecideTemplatePublish(w http.ResponseWriter, r *http.Request, publish TemplatePublishId) {
+	var request DecideTemplatePublishRequestObject
+
+	request.Publish = publish
+
+	var body DecideTemplatePublishJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DecideTemplatePublish(ctx, request.(DecideTemplatePublishRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecideTemplatePublish")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecideTemplatePublishResponseObject); ok {
+		if err := validResponse.VisitDecideTemplatePublishResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WithdrawTemplatePublish operation middleware
+func (sh *strictHandler) WithdrawTemplatePublish(w http.ResponseWriter, r *http.Request, publish TemplatePublishId) {
+	var request WithdrawTemplatePublishRequestObject
+
+	request.Publish = publish
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.WithdrawTemplatePublish(ctx, request.(WithdrawTemplatePublishRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WithdrawTemplatePublish")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WithdrawTemplatePublishResponseObject); ok {
+		if err := validResponse.VisitWithdrawTemplatePublishResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

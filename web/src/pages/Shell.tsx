@@ -86,6 +86,11 @@ export function Shell() {
                 Jobs
               </Link>
             )}
+            {me.data.team_templates && (
+              <Link to="/team-templates" className="topbar__link" aria-current={pathname === '/team-templates' ? 'page' : undefined} data-tour="team-templates-link">
+                Team templates
+              </Link>
+            )}
             <Link to="/shared" className="topbar__link" aria-current={pathname === '/shared' || pathname.startsWith('/shared/') ? 'page' : undefined} data-tour="shared-link">
               Shared with me
             </Link>

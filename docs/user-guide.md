@@ -23,8 +23,8 @@ tools, your repositories and the data you may use.
   so far** is what your igloos have cost, and a notice says when your team's budget runs low.
 - A card shows its sites, the data attached to it, when it would stop for being idle, and a red
   dot with the count when its template has critical or high vulnerabilities.
-- **More** holds **Patch now**, **Refresh secrets**, **Duplicate**, **Transfer**, **Export**, **Reset**
-  (back to how the igloo was first set up, after you confirm) and **Delete**.
+- **More** holds **Patch now**, **Refresh secrets**, **Duplicate**, **Transfer**, **Export**,
+  **Save as team template**, **Reset** (back to how the igloo was first set up, after you confirm) and **Delete**.
 - **New igloo** makes one. Pick a template, give it a name, and choose its size within
   what your access allows. If you may use both a **container** and a **virtual machine**, choose
   under **Kind**: a container suits most work, and a virtual machine is for Docker, kernel modules and
@@ -60,6 +60,20 @@ and a yes is good for one copy within a week.
 
 The copy has everything in the home folder, and secrets of its own. It has no shares or hosted
 sites, and its jobs, if you copy them, are off until you turn them on.
+
+### An igloo as a template for your team
+
+If you set up an igloo that colleagues could start from, you can save it as a **team template**, where your
+access allows it.
+
+1. Take passwords and keys out of your scripts and notebooks. Iglu can't find those.
+2. Stop or save the igloo, then choose **Save as team template** under **More**.
+3. Give it a name, choose the group it belongs to and any others that may use it, and say what is in it.
+4. Tick **Keep the work folder** only if your files should go along. They are removed otherwise.
+
+Iglu works on a copy, so your igloo stays as it is. From the copy it removes your keys, sign-ins, history, dotfiles and editor
+settings. An owner of each group then looks at it, and you get a notice when they have decided. To
+publish a newer version later, do the same and choose the template under **Save it as**.
 
 ### Giving an igloo to someone else
 
@@ -257,6 +271,17 @@ igloo's page writes such a file from an igloo you like.
 A repository without the file but with a `.devcontainer/devcontainer.json` works too: Iglu takes its
 extensions, `postCreateCommand` and `forwardPorts`, and says which other keys it ignores.
 
+## Team templates
+<!-- routes: /team-templates -->
+
+**Team templates** lists the templates that colleagues made for your groups, and how far your own are. To
+start from one, choose **New igloo** and look under **Team templates** in the dialog. If it says that you can't make
+igloos from it now, its version is blocked or your access lacks the official template it is based on.
+
+If you own a group, you look after its templates here. Before you **Approve** one, look at who made it, what was
+removed, which packages are new and what the scan found. Then you can **Edit** it, **Deprecate** or **Block** a version, or
+**Delete** it. Igloos made from it stay.
+
 ## Shared with me
 <!-- routes: /shared /shared/* -->
 
@@ -319,7 +344,7 @@ it, use `tar --zstd -xf <file>`.
 <!-- routes: /approvals -->
 
 **Approvals** appears at the top when something waits for you: a request for more access, for
-a data source, to take files out of an igloo or duplicate one, a change to your firm's settings, or two people
+a data source, to take files out of an igloo or duplicate one, to share a [team template](#team-templates), a change to your firm's settings, or two people
 asking to work across an information barrier. An igloo that someone [offers you](#giving-an-igloo-to-someone-else)
 is there too. The oldest is first. Open one to decide it.
 

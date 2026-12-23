@@ -569,7 +569,7 @@ func (q *Queries) UpgradeNodes(ctx context.Context) ([]UpgradeNodesRow, error) {
 const upgradeTemplates = `-- name: UpgradeTemplates :many
 SELECT t.id, t.version, t.agent_version,
        coalesce((SELECT min(i.agent_protocol) FROM igloos i WHERE i.agent_version = t.agent_version AND i.agent_version <> ''), -1)::int AS protocol
-FROM templates t WHERE t.status <> 'blocked' ORDER BY t.id, t.version
+FROM templates t WHERE t.status <> 'blocked' AND t.deleted_at IS NULL ORDER BY t.id, t.version
 `
 
 type UpgradeTemplatesRow struct {

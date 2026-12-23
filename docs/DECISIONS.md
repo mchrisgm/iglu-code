@@ -10941,6 +10941,102 @@ flags of an unprivileged container; and a container takes new flags only when it
   deletes a file there that it has no record of.
 - **A file on a node that left the cluster counts as removed**, or it would block that erasure for good.
 
+## D-711: How a team template is made (§12.16)
+
+- **A copy is cleaned, and a copy of that becomes the template.** The spec's "full-clones the sanitised
+  snapshot" is this second clone. Files deleted from a disk can be read from its free blocks, so the
+  disk that held them never becomes a template.
+- **It is made of a saved or stopped igloo**, as the spec says "from a saved igloo". Its disk is then whole,
+  and the person's programs are not writing to it.
+- **The copy boots shut in**, as in a restore drill: its firewall lets it reach Iglu alone, and its agent enrols
+  again under an identity of its own. The request to clean names the copy's network address, so no other
+  igloo cleans itself by mistake.
+- **The agent removes more than the spec lists.** The sign-ins of the usual tools (cloud commands, package
+  managers, database clients, AI assistants), what the person did as root, the cron spools and the journal go too. A
+  template with somebody's `~/.aws` in it is what the list is there to prevent.
+- **What Docker and Podman keep goes too**, images included. A container's settings often hold a password, its
+  volumes hold data, and the scan does not look into images. Igloos fetch or build their images again.
+- **The Iglu CA is replaced with the current one.** The spec removes the pin. Without any the agent of a new
+  igloo could not check Iglu.
+- **The report counts, and names nothing.** Approvers see how many files of each kind went. File names can
+  be personal as well.
+- **What an install script copied somewhere else stays**, and so does a password in a script. The dialog and the
+  guide say it. Looking for secrets in every file would seem to promise more than it can keep.
+- **An author with `sudo` could mislead the agent that cleans.** Nothing inside an igloo can prevent that. The guide
+  says who should not have both rights; the second copy, the scan and the approval do not rely on the
+  igloo's own programs.
+- **The work folder cannot be kept while firm data is attached.** Only what is attached now is looked at: Iglu does
+  not know what somebody copied earlier.
+- **Both are checked again when the copy begins**, as the request may have waited while its author started the igloo or
+  attached data. It then fails with the reason. A server that stops during this first copy leaves the igloo in
+  error, as with a duplicate, and the author asks again; the later steps begin again by themselves.
+- **A link in the place of something that has to be cleaned, or on the way to it, stops it**, with a sentence that says
+  which. Removing the link would leave what it leads to. A link to nothing, or to `/dev/null`, is just removed.
+- **`POST /sanitise` belongs to agent protocol 1.** That protocol came with this same release and no agent was
+  built with it before.
+- **The Proxmox call is `POST /nodes/{node}/lxc/{vmid}/template`** ("Create a Template" in the API viewer). It answers with
+  a task or with nothing, depending on the version, so Iglu takes both and then looks whether the
+  container is a template. It was tried against the simulated Proxmox only.
+- **Virtual machine igloos are refused.** The spec speaks of containers and `/home/dev`.
+
+## D-712: Who approves a team template, and versions (§12.16)
+
+- **Every group's owners answer**, also when the author owns one of them: nobody approves their own. For a group
+  that nobody else owns, someone with `catalog.templates.manage` answers.
+- **`auto` falls back to approval** when the scan found a critical vulnerability with a fix, as the spec says,
+  and also when there was no scan. "Nobody looked" is not "nothing found".
+- **Versions count 1, 2, 3.** The date in an official version says when it was rebuilt; here the author's note says
+  what is new. A deleted version keeps its number, so that an igloo's "version 2" means one thing.
+- **A next version keeps the name and the groups**, needs membership of the group it belongs to, and is approved by
+  every group again. Sharing with one more group needs a new template, or its owners would get versions they
+  have not seen.
+- **The id is `team-<name>-<4 hex digits>`.** Two groups can use the same name. Official ids may not start with `team-`.
+  An id is never given out twice, since igloos and rules name a template by it.
+- **The built-in group Everyone is not offered.** A template for the whole firm is an official one.
+- **An unanswered one is withdrawn after 30 days**, and one that came to nothing is kept for 90. The clean copy's
+  container goes at once.
+- **The leading server makes them one after the other.** After a server stopped, the work begins again from the
+  start, three times at most. A freeze holds it up and does not fail it.
+
+## D-713: Who may use a team template, and barriers (§12.16, §5.9)
+
+- **Membership and the base.** Someone needs a group it is shared with, and the official template it came from in
+  their `igloos.allowed_templates`. A `team-…` id in that list opens nothing, or an edit of a policy would
+  get round the approval.
+- **A barrier looks at the authors' groups** of all versions, as they were when each was published, and at the group it
+  belongs to. No crossing opens it: a crossing is for two people and some days, and a template's igloos stay.
+  A group's owner on the other side neither sees nor manages it, and nobody across publishes its next version. The same
+  holds while it waits for approval: such an owner counts as none, so a manager of templates may answer instead.
+- **Data rules do not take a team template for its base.** A rule that says "only from `python-data`" is about an
+  image the firm built.
+- **Freeze and emergency stop of an official template include what came from it.** Someone who stops a template does it
+  because of what is in it.
+- **Two policy fields are new:** `templates.naming_rule`, for the naming rule that §12.16 mentions, and
+  `templates.require_tutorials`, for §29.3's list of what training can unlock. Both start empty.
+- **The Team templates link shows only to people with something there**: one they can see, make, manage or decide.
+
+## D-714: Looking after team templates (§12.16, §13.3, §14)
+
+- **Only an admin lifts a block**, since a block may be an admin's. Owners of the group do the rest.
+- **`current` is refused while the official version below is blocked.** Otherwise one click would undo what the block
+  was for.
+- **They are scanned every night like official ones**, by Iglu through iglu-hostd, one at a time. Proxmox locks a template
+  while its disk is mounted, so an igloo that is made from it then waits up to the time a scan may take.
+- **A new name follows the naming rules of the owner who gives it.**
+- **Deleting keeps the row and removes the container** once no igloo is being made from it. Igloos made from it stay, and
+  their agents can still enrol, but such an igloo cannot be copied, handed over or restored as new: a copy
+  needs a template that is there. An admin's delete is a governed change; an owner's is not, as with
+  their members.
+- **The group pays for the disk**, by its size in GB, from a usage row without a person, until the container is gone. It does
+  not count towards the pooled `total_disk_gb`, which queues igloos: a template would hold up people's work.
+- **Access reviews ask the owners of the group** whatever rule the campaign has for other items. When only the author owns
+  it, or the group is gone, an admin is asked. Removing means every version.
+- **They outlive their author.** An erased author leaves an empty name. A publishing that is still open holds the erasure up
+  until it ends, because its copy still has their files.
+- **`template_publishes.control_sealed` is not rotated.** It is the token of a copy's agent and is erased when the copy
+  is clean.
+- **A configuration export leaves them out**: they are disks that exist on one cluster.
+
 ## D-800: The iglu command signs in with the OAuth device flow (§24.7, §15.4)
 
 - **RFC 8628, word for word.** `POST /api/device/code`, `/token` and `/revoke` take and give

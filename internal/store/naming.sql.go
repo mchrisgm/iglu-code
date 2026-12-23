@@ -14,7 +14,8 @@ import (
 const deleteNamingRule = `-- name: DeleteNamingRule :execrows
 DELETE FROM naming_rules r WHERE r.id = $1
   AND NOT EXISTS (SELECT 1 FROM policies p WHERE p.fields->'projects.naming_rules' @> to_jsonb(r.id)
-      OR p.fields->'igloos.naming_rule' @> to_jsonb(r.id) OR p.fields->'hosting.naming_rule' @> to_jsonb(r.id))
+      OR p.fields->'igloos.naming_rule' @> to_jsonb(r.id) OR p.fields->'hosting.naming_rule' @> to_jsonb(r.id)
+      OR p.fields->'templates.naming_rule' @> to_jsonb(r.id))
 `
 
 // Deletes a rule only while no policy names it.

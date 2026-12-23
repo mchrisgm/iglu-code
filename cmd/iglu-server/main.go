@@ -947,6 +947,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
+		iglooRecords.Groups, iglooRecords.Barriers = memberships, barrierSvc
+		if cfg.mock { // the made-up agents know no other
+			iglooRecords.TemplateKey = func() string { return mockEnrolKey }
+		}
 		iglooRecords.Encrypted = encryption.Nodes
 		iglooRecords.Frozen, iglooRecords.Budget, iglooRecords.KeptAwake = controls.Frozen, meter.Stop, sites.KeptAwake
 		privacySvc.DeleteIgloo = func(ctx context.Context, id string, by audit.Event) error {
@@ -978,6 +982,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				cfg.hostFake.OnDocker = func(d hostapi.Docker) error { return fake.SetDocker(d.VMID, d.On) }
 				cfg.hostFake.OnAdopt = func(node string, a hostapi.Adopt) error { return fake.Adopt(a.VMID, node) }
 				cfg.hostFake.Snapshots = mockSavePoints(fake)
+				cfg.hostFake.Scan = mockTemplateScan
 			}
 		}
 		var pvePool, storage string
@@ -1151,6 +1156,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				// Backups picked at random are restored apart from everything else,
 				// to see that they work (spec §15.3).
 				go monitor.OnLeader(ctx, "restore-drills", igloos.DrillEvery, iglooRecords.DrillWoken(), provisioner.TendDrills)
+				// Igloos that people save as team templates are copied, cleaned and
+				// scanned (spec §12.16).
+				go monitor.OnLeader(ctx, "team-templates", igloos.PublishEvery, iglooRecords.PublishWoken(), provisioner.TendPublishes)
 				// People's extensions and dotfiles go into their new igloos, and
 				// their editor settings come out of running ones (spec §26.1, §26.2).
 				go monitor.OnLeader(ctx, "personal-settings", 15*time.Second, nil, iglooRecords.TendPersonal(make(chan struct{}, 8)))
@@ -1391,6 +1399,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// sites are there to narrow.
 	reviews.NarrowSite = func(ctx context.Context, actor, id, reason string) error {
 		return sites.Narrow(ctx, audit.Actor{UserID: actor}, id, "private", nil, reason)
+	}
+	if iglooRecords != nil {
+		reviews.DeleteTemplate = func(ctx context.Context, actor, id string) error {
+			return iglooRecords.DeleteTeamTemplate(ctx, id, "", igloos.TemplateManager{Person: actor, All: true}, audit.Event{Actor: audit.Actor{UserID: actor}})
+		}
 	}
 	go monitor.OnLeader(ctx, "access-reviews", 15*time.Minute, nil, accessreviews.Sweeper{Reviews: reviews, Notify: notices, Holders: func(ctx context.Context, p string) ([]string, error) {
 		return access.Holders(ctx, roles.Permission(p))

@@ -102,32 +102,36 @@ func (s *Service) drillDue(ctx context.Context) (bool, error) {
 	return !next.After(s.Now()), err
 }
 
-// drills is the one run of drills this server has under way.
-type drills struct {
+// beside is work that takes longer than a pass of a worker may: hours, on large
+// disks. It runs beside the passes, once at a time.
+type beside struct {
 	mu   sync.Mutex
 	busy bool
 	err  error
 }
 
-// TendDrills starts the drill that is due or asked for, and goes on with one
-// that was cut short. A drill takes hours on large disks, longer than a pass of
-// a worker may, so it runs beside the passes, and the next one gives its error.
-func (p *Provisioner) TendDrills(ctx context.Context) error {
-	p.drills.mu.Lock()
-	defer p.drills.mu.Unlock()
-	if p.drills.busy {
+// run begins the work unless it is under way, and gives the error it last ended
+// with.
+func (b *beside) run(ctx context.Context, work func(context.Context) error) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.busy {
 		return nil
 	}
-	err := p.drills.err
-	p.drills.busy, p.drills.err = true, nil
+	err := b.err
+	b.busy, b.err = true, nil
 	go func() {
-		err := p.drill(ctx)
-		p.drills.mu.Lock()
-		defer p.drills.mu.Unlock()
-		p.drills.busy, p.drills.err = false, err
+		err := work(ctx)
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.busy, b.err = false, err
 	}()
 	return err
 }
+
+// TendDrills starts the drill that is due or asked for, and goes on with one
+// that was cut short.
+func (p *Provisioner) TendDrills(ctx context.Context) error { return p.drills.run(ctx, p.drill) }
 
 // drill does what there is to do: it removes what an earlier run left on the
 // cluster, then takes the open drill to its end.
@@ -358,7 +362,9 @@ func (p *Provisioner) tryBackup(ctx context.Context, x store.RestoreDrillSample)
 	if err != nil {
 		return false, err
 	}
-	ip, mac, err := network.AllocateDrill(ctx, svc.pool, p.network, x.ID)
+	ip, mac, err := network.AllocateApart(ctx, svc.pool, p.network, x.ID, func(q *store.Queries, ip netip.Addr, mac net.HardwareAddr) (int64, error) {
+		return q.SetDrillAddress(ctx, store.SetDrillAddressParams{Ip: &ip, Mac: mac, ID: x.ID})
+	})
 	if err != nil {
 		return false, err
 	}
@@ -379,7 +385,8 @@ func (p *Provisioner) tryBackup(ctx context.Context, x store.RestoreDrillSample)
 	if err != nil {
 		return false, fmt.Errorf("the backup could not be restored: %w", err)
 	}
-	if err := p.shutIn(ctx, x.ID, node, vmid, ip, mac); err != nil {
+	as := apart{tag: drillTag, hostname: "iglu-drill-" + strconv.Itoa(vmid), description: "Iglu restore drill " + x.ID.String()}
+	if err := p.shutIn(ctx, x.ID, as, node, vmid, ip, mac); err != nil {
 		return true, err
 	}
 	if err := q.DrillBooted(ctx, x.ID); err != nil {
@@ -400,9 +407,13 @@ func (s *Service) drillPool() (string, error) {
 	return pool, s.Settings.Decode("dr.drill_pool", &pool)
 }
 
-// shutIn makes the restored container the drill's and closes it off, before it
-// starts. One that keeps something that reaches outside is not started.
-func (p *Provisioner) shutIn(ctx context.Context, id pgtype.UUID, node string, vmid int, ip netip.Addr, mac net.HardwareAddr) error {
+// apart is how a copy of an igloo that is shut in is known on the cluster.
+type apart struct{ tag, hostname, description string }
+
+// shutIn turns a copy of an igloo, such as one a drill restored, into something
+// of its own and closes it off, before it starts: it can talk to Iglu alone. One
+// that keeps something that reaches outside is not started.
+func (p *Provisioner) shutIn(ctx context.Context, id pgtype.UUID, as apart, node string, vmid int, ip netip.Addr, mac net.HardwareAddr) error {
 	pve := p.svc.pve
 	have, err := pve.Config(ctx, node, vmid)
 	if err != nil {
@@ -424,8 +435,8 @@ func (p *Provisioner) shutIn(ctx context.Context, id pgtype.UUID, node string, v
 	}
 	values := network.Guest(p.network, ip, mac, vm)
 	for key, value := range map[string]string{
-		nameKey(vm): "iglu-drill-" + strconv.Itoa(vmid), "description": "Iglu restore drill " + id.String(),
-		"onboot": "0", "tags": "iglu;" + drillTag, "cores": strconv.Itoa(drillCores), "memory": strconv.Itoa(drillMemoryMB),
+		nameKey(vm): as.hostname, "description": as.description,
+		"onboot": "0", "tags": "iglu;" + as.tag, "cores": strconv.Itoa(drillCores), "memory": strconv.Itoa(drillMemoryMB),
 	} {
 		values.Set(key, value)
 	}
@@ -449,7 +460,7 @@ func (p *Provisioner) shutIn(ctx context.Context, id pgtype.UUID, node string, v
 			return fmt.Errorf("the restored igloo's firewall could not be closed: %w", err)
 		}
 	}
-	if _, err := network.Apply(ctx, pve, node, vmid, network.Drill(p.network, id)); err != nil {
+	if _, err := network.Apply(ctx, pve, node, vmid, network.Apart(p.network, id)); err != nil {
 		return fmt.Errorf("the restored igloo's firewall could not be closed: %w", err)
 	}
 	return nil
@@ -466,44 +477,66 @@ func reachesOut(config map[string]string) []string {
 	return out
 }
 
+// enrolled is what the agent of a copy that is shut in enrolled with.
+type enrolled struct {
+	ip          *netip.Addr
+	fingerprint string
+	control     []byte // sealed; nil until it did
+}
+
+// agentOf waits for a started copy's agent to enrol, and returns the way to it.
+// read says how far it is; sealedFor is what its control token is sealed to.
+func (p *Provisioner) agentOf(ctx context.Context, sealedFor []byte, read func() (enrolled, error)) (Agent, error) {
+	svc := p.svc
+	for deadline := time.Now().Add(p.drillWait); ; {
+		x, err := read()
+		if err != nil {
+			return nil, err
+		}
+		if x.control != nil {
+			control, err := svc.keys.Open(x.control, sealedFor)
+			if err != nil {
+				return nil, err
+			}
+			return svc.Dial(netip.AddrPortFrom(*x.ip, agentapi.Port), x.fingerprint, string(control)), nil
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("the restored igloo started, but its agent did not enrol within %d minutes", int(p.drillWait.Minutes()))
+		}
+		if err := svc.pause(ctx); err != nil {
+			return nil, err
+		}
+	}
+}
+
+// pause waits a moment before something is tried again.
+func (s *Service) pause(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(s.retry):
+		return nil
+	}
+}
+
 // readDrill waits for the started container's agent to enrol, and lists the
 // work folder through it.
 func (p *Provisioner) readDrill(ctx context.Context, id pgtype.UUID) error {
-	svc, q := p.svc, store.New(p.svc.pool)
-	pause := func() error {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(svc.retry):
-			return nil
-		}
-	}
-	var x store.RestoreDrillSample
-	for deadline := time.Now().Add(p.drillWait); x.ControlSealed == nil; {
-		if time.Now().After(deadline) {
-			return fmt.Errorf("the restored igloo started, but its agent did not enrol within %d minutes", int(p.drillWait.Minutes()))
-		}
-		if err := pause(); err != nil {
-			return err
-		}
-		var err error
-		if x, err = q.DrillSample(ctx, id); err != nil {
-			return err
-		}
-	}
-	control, err := svc.keys.Open(x.ControlSealed, drillContext(id))
+	agent, err := p.agentOf(ctx, drillContext(id), func() (enrolled, error) {
+		x, err := store.New(p.svc.pool).DrillSample(ctx, id)
+		return enrolled{x.Ip, x.CertFingerprint, x.ControlSealed}, err
+	})
 	if err != nil {
 		return err
 	}
-	agent := svc.Dial(netip.AddrPortFrom(*x.Ip, agentapi.Port), x.CertFingerprint, string(control))
-	for deadline := time.Now().Add(svc.agentWait); ; {
+	for deadline := time.Now().Add(p.svc.agentWait); ; {
 		if _, err = agent.WorkFiles(ctx, ""); err == nil {
 			return nil
 		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("the agent enrolled, but /home/dev/work could not be read: %w", err)
 		}
-		if err := pause(); err != nil {
+		if err := p.svc.pause(ctx); err != nil {
 			return err
 		}
 	}

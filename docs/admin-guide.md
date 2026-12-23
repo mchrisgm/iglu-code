@@ -174,6 +174,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | Guide | What it covers |
 |---|---|
 | [Template versions](admin/templates.md) | Building, scanning, retiring templates |
+| [Team templates](admin/team-templates.md) | Letting people share the igloo they set up, what is removed from it, who approves it |
 | [Language versions](admin/runtimes.md) | Which Python, Node or R versions igloos may use |
 | [Workspace apps](admin/workspace-apps.md) | VS Code, JupyterLab, RStudio, the terminal |
 | [Editor integrations](admin/editor-integrations.md) | What Iglu adds inside the editors |

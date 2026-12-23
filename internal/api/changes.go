@@ -121,6 +121,12 @@ func statusOverride(view []byte, path string) json.RawMessage {
 	return inList(view, "overrides", segment(path, 5), "component")
 }
 
+func templateVersions(string) string { return "/api/admin/templates" }
+
+func templateVersion(view []byte, path string) json.RawMessage {
+	return inList(view, "templates", segment(path, 4)+"@"+segment(path, 6), "id", "version")
+}
+
 // governedOperations lists the operations in the spec's scope. Every other
 // operation that changes something is named in ungoverned, with the reason
 // (a test holds the two lists against the routes).
@@ -215,9 +221,8 @@ var governedOperations = map[string]governedOp{
 	// one version marks pending changes to the template's other versions stale
 	// too; their authors propose them again. Give the version its own target if
 	// that proves a nuisance.
-	"SetTemplateStatus": {kind: "template_version", target: 4, view: first(3), pick: func(view []byte, path string) json.RawMessage {
-		return inList(view, "templates", segment(path, 4)+"@"+segment(path, 6), "id", "version")
-	}},
+	"SetTemplateStatus":            {kind: "template_version", target: 4, view: templateVersions, pick: templateVersion},
+	"DeleteAnyTeamTemplateVersion": {kind: "template_version", target: 4, view: templateVersions, pick: templateVersion},
 	// Publishing and blocking a runtime version (spec §12.22, §13.1).
 	// shortcut: the target names the language, as for templates.
 	"SetRuntimeStatus": {kind: "runtime_version", target: 4, view: first(3), pick: func(view []byte, path string) json.RawMessage {

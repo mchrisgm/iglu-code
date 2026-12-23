@@ -607,6 +607,75 @@ func TestOldFirmWideSitesAreReviewed(t *testing.T) {
 	}
 }
 
+// Spec §13.3: the owners of its group review a team template, whatever the
+// campaign's rule, but not one they published themselves.
+func TestTeamTemplatesAreReviewedByTheOwnersOfTheirGroup(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	olga, mia, admin := person(t, pool, "Olga"), person(t, pool, "Mia"), person(t, pool, "Admin")
+	quants := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
+	risk := row(t, pool, `INSERT INTO groups (name) VALUES ('Risk') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`, quants, olga)
+	version := func(id, version, name, group, author, age string) {
+		sqlDo(t, pool, `INSERT INTO templates (id, version, name, flavour, vmid, scope, owner_group_id, author_id, based_on_template_id, based_on_version, built_at, deleted_at)
+			VALUES ($1, $2, $3, 'base', 9000 + (SELECT count(*) FROM templates), 'team', $4, $5, 'base', '1', now() - $6::interval, CASE WHEN $1 = 'team-gone' THEN now() END)`,
+			id, version, name, group, author, age)
+	}
+	version("team-tools", "1", "quant-tools", quants, olga, "2 days")
+	version("team-tools", "2", "quant-tools", quants, mia, "1 day")
+	version("team-own", "1", "own", quants, olga, "1 day")
+	version("team-risk", "1", "risk", risk, mia, "1 day")
+	version("team-gone", "1", "gone", quants, mia, "1 day")
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	s.RemoveNow = func(context.Context) bool { return true }
+	var deleted []string
+	s.DeleteTemplate = func(_ context.Context, actor, id string) error {
+		deleted = append(deleted, actor+" "+id)
+		return nil
+	}
+	review := func(d Draft) map[string]Item {
+		t.Helper()
+		d.Name, d.ReviewerRule, d.Cadence, d.StartAt, d.DueAt, d.AutoAction = "Quarter", "managers", "quarterly", day0, day0.AddDate(0, 0, 7), "keep"
+		c, err := s.Create(ctx, d, admin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all, err := s.Items(ctx, c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]Item{}
+		for _, i := range all {
+			if i.SubjectType == "team_template" {
+				out[i.SubjectID] = i
+			}
+		}
+		return out
+	}
+	if got := review(Draft{GroupIDs: []string{risk}}); len(got) != 1 || got["team-risk"].ReviewerPool != PoolAdmins {
+		t.Errorf("a review of Risk has %+v", got)
+	}
+	got := review(Draft{})
+	if len(got) != 3 {
+		t.Fatalf("items = %+v", got)
+	}
+	tools := got["team-tools"]
+	if tools.GroupName != "Quants" || tools.UserID != mia || tools.ReviewerID != olga || tools.TemplateDetail != "quant-tools" {
+		t.Errorf("item = %+v", tools)
+	}
+	if own := got["team-own"]; own.ReviewerID != "" || own.ReviewerPool != PoolAdmins {
+		t.Errorf("Olga's own is reviewed by %+v", own)
+	}
+	if _, err := s.Decide(ctx, tools.ID, Reviewer{UserID: olga}, Action{Decision: "remove", Reason: "Unused"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := olga + " team-tools"; len(deleted) != 1 || deleted[0] != want {
+		t.Errorf("deleted %v, want %q", deleted, want)
+	}
+}
+
 func TestNobodyReviewsARoleTheyHoldThroughAGroup(t *testing.T) {
 	pool := newPool(t)
 	ctx := t.Context()

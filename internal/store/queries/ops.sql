@@ -21,9 +21,11 @@ SELECT DISTINCT id FROM templates WHERE id = ANY(@ids::text[]);
 
 -- name: StopCandidates :many
 -- Igloos with a container that an emergency stop could reach (spec §15.1).
-SELECT id, name, owner_id, template_id, vmid, status FROM igloos
-WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'creating', 'deleting', 'archived')
-ORDER BY id;
+-- An igloo of a team template also counts to the official one below it.
+SELECT i.id, i.name, i.owner_id, i.template_id, coalesce(t.based_on_template_id, '')::text AS based_on, i.vmid, i.status
+FROM igloos i LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE i.vmid IS NOT NULL AND i.status NOT IN ('queued', 'creating', 'deleting', 'archived')
+ORDER BY i.id;
 
 -- name: InsertStop :one
 INSERT INTO ops_stops (scope, targets, mode, reason, created_by, server_id)

@@ -238,6 +238,46 @@ func TestPracticeIgloosAndRequestsNotYetBuiltAreNotMetered(t *testing.T) {
 	}
 }
 
+// Spec §12.16: the disk of a team template is billed to its group.
+func TestATeamTemplatesDiskIsBilledToItsGroup(t *testing.T) {
+	f := newFixture(t)
+	f.inForce(t, "2026-12-01 00:00Z", rates())
+	f.exec(t, `INSERT INTO templates (id, version, name, flavour, vmid, build_id, scope, owner_group_id, author_id, based_on_template_id, based_on_version, disk_gb)
+		VALUES ('team-quant-1a2b', '1', 'quant', 'base', 9001, gen_random_uuid()::text, 'team', $1, $2, 'base', '2026.12.1', 48)`, f.quant, f.owner)
+	f.minutes(t, 60)
+	// Deleted, but its container is still there; then it is gone.
+	f.exec(t, `UPDATE templates SET deleted_at = now() WHERE scope = 'team'`)
+	f.minutes(t, 60)
+	f.exec(t, `UPDATE templates SET container_gone_at = now() WHERE scope = 'team'`)
+	f.minutes(t, 60)
+	if got := f.row(t, `SELECT string_agg(igloo_name || ' ' || cost_centre || ' ' || disk_gb_hours_rootfs || ' ' || cpu_core_hours_alloc, ', ' ORDER BY hour)
+		FROM usage_hourly WHERE user_id IS NULL AND billing_group_id = $1`, f.quant); got != "quant 1 100 48 0, quant 1 100 48 0" {
+		t.Errorf("billed %q", got)
+	}
+
+	rows, err := f.svc.Report(t.Context(), december(), "user")
+	if err != nil || len(rows) != 2 || rows[1].Key != "" || rows[1].Label != "Team templates" || rows[1].Igloos != 0 || !near(rows[1].Cost.Total, 0.4) {
+		t.Errorf("by person: %+v %v", rows, err)
+	}
+	rows, err = f.svc.Report(t.Context(), december(), "group")
+	if err != nil || len(rows) != 1 || rows[0].Label != "Quant" || rows[0].Igloos != 1 {
+		t.Errorf("by group: %+v %v", rows, err)
+	}
+	lines, err := f.svc.Monthly(t.Context(), december())
+	if err != nil || len(lines) != 2 || lines[1].Key != "" || lines[1].Label != "Team templates" || lines[1].CostCentre != "100" {
+		t.Errorf("chargeback: %+v %v", lines, err)
+	}
+	var hours int
+	if err := f.svc.EachHour(t.Context(), december(), func(h HourRow) error {
+		if h.UserID == "" && h.IglooName == "quant 1" && h.GroupName == "Quant" {
+			hours++
+		}
+		return nil
+	}); err != nil || hours != 2 {
+		t.Errorf("%d hours of the template, %v", hours, err)
+	}
+}
+
 func TestAGapInTheFoldingIsMadeUp(t *testing.T) {
 	f := newFixture(t)
 	f.minutes(t, 5)

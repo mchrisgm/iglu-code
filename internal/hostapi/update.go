@@ -51,5 +51,5 @@ func (c *Client) Update(ctx context.Context, f release.File, program io.Reader) 
 	req.Header.Set("Content-Type", "application/octet-stream")
 	long := *c.http
 	long.Timeout = UpdateTimeout
-	return send(&long, req, nil)
+	return send(&long, req, mostAnswer, nil)
 }

@@ -94,6 +94,9 @@ type Agent interface {
 	CancelJob(ctx context.Context, run string) error
 	FreezeJobs(ctx context.Context) error
 	JobLog(ctx context.Context, run string) ([]byte, error)
+	// Sanitise takes what is personal out of a copy of an igloo, to make a
+	// team template of it (spec §12.16).
+	Sanitise(ctx context.Context, req agentapi.SanitiseRequest) (agentapi.SanitiseReport, error)
 	// RunSetup starts a setup step of a cloned repository (spec §11.1).
 	RunSetup(ctx context.Context, s agentapi.SetupStep) error
 }
@@ -529,6 +532,18 @@ func (s *Service) AgentOf(ig Igloo) (Agent, error) {
 	return s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
 }
 
+// statusOf asks an agent for its status until it answers, for up to agentWait.
+func (s *Service) statusOf(ctx context.Context, agent Agent) (st agentapi.Status, err error) {
+	for deadline := time.Now().Add(s.agentWait); ; {
+		if st, err = agent.Status(ctx); err == nil || time.Now().After(deadline) {
+			return st, err
+		}
+		if err := s.pause(ctx); err != nil {
+			return st, err
+		}
+	}
+}
+
 // awaitAgent asks the igloo's agent for its status until it answers, for up to
 // agentWait (it starts serving a moment after the igloo starts), and records
 // its version. The agent of an igloo that went back to a save point enrols
@@ -551,10 +566,8 @@ func (s *Service) awaitAgent(ctx context.Context, id pgtype.UUID) (Igloo, Agent,
 		if time.Now().After(deadline) {
 			return ig, nil, err
 		}
-		select {
-		case <-ctx.Done():
-			return ig, nil, ctx.Err()
-		case <-time.After(s.retry):
+		if err := s.pause(ctx); err != nil {
+			return ig, nil, err
 		}
 	}
 	return ig, agent, store.New(s.pool).SetIglooAgentVersion(ctx, agentVersion(id, st))

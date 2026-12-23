@@ -117,6 +117,10 @@ it straight away. Passes of required tutorials and the unlocks are audited.
 `learning.practice_before_start` (Settings → General → Learning) lets people
 invited with a later start date use practice igloos before then.
 
+`templates.require_tutorials` lists tutorials to pass before someone may publish a
+[team template](team-templates.md), and `hosting.require_tutorials` those before
+[firm-wide sharing](hosting.md#training-before-firm-wide-sharing).
+
 ## Nudges
 
 Where `learning.nudges` is on (the default), a feature's page shows a "New to this?"

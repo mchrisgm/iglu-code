@@ -21,7 +21,7 @@ const choices = (): Promise<Choices> =>
       () => [],
     ),
     getJSON<{ templates: TemplateVersion[] }>('/api/admin/templates').then(
-      (t) => [...new Map(t.templates.map((v) => [v.id, { id: v.id, name: v.name }])).values()],
+      (t) => [...new Map(t.templates.map((v) => [v.id, { id: v.id, name: v.team ? `${v.name} (team template)` : v.name }])).values()],
       () => [],
     ),
   ]).then(([groups, templates]) => ({ groups, templates }))

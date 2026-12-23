@@ -80,7 +80,9 @@ type Item struct {
 	// DataDetail says, for a data grant, which source and access.
 	DataDetail string
 	// SiteDetail names a firm-wide hosted site.
-	SiteDetail                               string
+	SiteDetail string
+	// TemplateDetail names a team template.
+	TemplateDetail                           string
 	ReviewerID, ReviewerName, ReviewerPool   string
 	Decision, Reason, DecidedBy, DeciderName string
 	DecidedAt, AppliedAt                     *time.Time
@@ -139,6 +141,8 @@ type Service struct {
 	KeepAdmins func(ctx context.Context, tx pgx.Tx, change func() error) error
 	// NarrowSite makes a hosted site private as actor; the owner is told why.
 	NarrowSite func(ctx context.Context, actor, id, reason string) error
+	// DeleteTemplate deletes a team template, all of its versions, as actor.
+	DeleteTemplate func(ctx context.Context, actor, id string) error
 	// RemoveNow says whether a removal takes effect when it is decided
 	// rather than when the campaign closes (admins.review_remove_immediately).
 	RemoveNow func(ctx context.Context) bool
@@ -333,7 +337,7 @@ func (s *Service) items(ctx context.Context, p store.ReviewItemsParams) ([]Item,
 			GroupID: idOf(i.GroupID), GroupName: r.GroupName, UserID: idOf(i.UserID), UserName: r.UserName,
 			LastLoginAt: when(r.LastLoginAt), ReviewerID: idOf(i.ReviewerID), ReviewerName: r.ReviewerName,
 			ReviewerPool: i.ReviewerPool, Decision: i.Decision.String, Reason: i.Reason, DecidedBy: idOf(i.DecidedBy),
-			DeciderName: r.DeciderName, DecidedAt: when(i.DecidedAt), AppliedAt: when(i.AppliedAt), ApplyError: i.ApplyError, CrossingDetail: r.CrossingDetail, DataDetail: r.DataDetail, SiteDetail: r.SiteDetail})
+			DeciderName: r.DeciderName, DecidedAt: when(i.DecidedAt), AppliedAt: when(i.AppliedAt), ApplyError: i.ApplyError, CrossingDetail: r.CrossingDetail, DataDetail: r.DataDetail, SiteDetail: r.SiteDetail, TemplateDetail: r.TemplateDetail})
 	}
 	return out, nil
 }

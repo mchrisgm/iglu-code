@@ -169,6 +169,36 @@ type Viewed struct {
 	File    *agentapi.FileContent `json:"file,omitempty"`
 }
 
+// ScanTimeout bounds one scan_template, which runs a scanner and syft.
+const ScanTimeout = 30 * time.Minute
+
+// ScanRequest is scan_template: a team template's container (spec §12.16).
+type ScanRequest struct {
+	VMID int `json:"vmid"`
+}
+
+// Check says what cannot be used in r, if anything.
+func (r ScanRequest) Check() error { return View{VMID: r.VMID}.Check() }
+
+// TemplatePackage is one installed package.
+type TemplatePackage struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Arch    string `json:"arch,omitempty"`
+}
+
+// TemplateScan is scan_template's answer. Report is trivy's or grype's own
+// JSON and SBOM is syft's CycloneDX, each empty when the node could not make
+// it; Problem then says why there is no Report.
+type TemplateScan struct {
+	Scanner string            `json:"scanner"`
+	Report  json.RawMessage   `json:"report,omitempty"`
+	Problem string            `json:"problem,omitempty"`
+	SBOM    json.RawMessage   `json:"sbom,omitempty"`
+	Dpkg    []TemplatePackage `json:"dpkg"`
+	Pip     []TemplatePackage `json:"pip"`
+}
+
 // Adopt is adopt_guest: the node's iglu-hostd takes over a container whose
 // node has failed, by moving its configuration in /etc/pve to its own node
 // (spec §15.3; Proxmox's manual recovery for guests on shared storage).
@@ -501,13 +531,31 @@ func (c *Client) ViewFiles(ctx context.Context, v View) (Viewed, error) {
 	return out, err
 }
 
+// ScanTemplate scans a team template's files. It takes minutes.
+func (c *Client) ScanTemplate(ctx context.Context, r ScanRequest) (TemplateScan, error) {
+	long := *c.http
+	long.Timeout = ScanTimeout
+	var out TemplateScan
+	// A report describes each of a few thousand findings at length.
+	err := (&Client{base: c.base, http: &long}).callUpTo(ctx, 256<<20, "scan_template", r, &out)
+	return out, err
+}
+
 // FlushFlows ends established flows from an igloo to a target; none to end
 // is fine.
 func (c *Client) FlushFlows(ctx context.Context, f Flows) error {
 	return c.call(ctx, "conntrack_flush", f, nil)
 }
 
+// mostAnswer bounds an answer: the longest is a folder of 2,000 entries.
+const mostAnswer = 8 << 20
+
 func (c *Client) call(ctx context.Context, action string, in, out any) error {
+	return c.callUpTo(ctx, mostAnswer, action, in, out)
+}
+
+// callUpTo is call for an answer of at most most bytes.
+func (c *Client) callUpTo(ctx context.Context, most int64, action string, in, out any) error {
 	body, err := json.Marshal(in)
 	if err != nil {
 		return err
@@ -517,10 +565,10 @@ func (c *Client) call(ctx context.Context, action string, in, out any) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	return send(c.http, req, out)
+	return send(c.http, req, most, out)
 }
 
-func send(hc *http.Client, req *http.Request, out any) error {
+func send(hc *http.Client, req *http.Request, most int64, out any) error {
 	resp, err := hc.Do(req)
 	if err != nil {
 		return err
@@ -533,6 +581,5 @@ func send(hc *http.Client, req *http.Request, out any) error {
 	if out == nil {
 		return nil
 	}
-	// The longest answer is a folder of 2,000 entries.
-	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(out)
+	return json.NewDecoder(io.LimitReader(resp.Body, most)).Decode(out)
 }

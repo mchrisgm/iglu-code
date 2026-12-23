@@ -13,6 +13,7 @@ import { PRBadge, PRNotice } from './PullRequest'
 import { GettingStarted } from './Onboarding'
 import { byProject, type Project } from './projectView'
 import { SavedDefinitions } from './SavedDefinitions'
+import { SaveAsTemplate } from './SaveAsTemplate'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
 import { archiveEndsSoon, archiveText, chipReach, pendingItems, sectionsOf, vulnText, actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, hostDown, keepsPrograms, kindName, lifetimeOver, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo, pollEvery } from './iglooView'
 import { decidable, type ReviewItem } from './reviewView'
@@ -271,6 +272,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, o
   const [finishing, setFinishing] = useState(false)
   const [points, setPoints] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [publishing, setPublishing] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [editing, setEditing] = useState(false)
   const [moving, setMoving] = useState(false)
@@ -599,6 +601,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, o
                   Export
                 </Button>
               )}
+              {can.savePoints && !igloo.practice && (
+                <Button variant="ghost" onClick={() => setPublishing(true)} data-tour="igloo-save-as-template">
+                  Save as team template
+                </Button>
+              )}
               {(can.savePoints || igloo.status === 'archived') && !igloo.practice && (
                 <Button variant="ghost" onClick={onTransfer} data-tour="igloo-transfer">
                   Transfer
@@ -629,6 +636,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, o
         />
       )}
       {exporting && <ExportIgloo igloo={igloo} onClose={() => setExporting(false)} />}
+      {publishing && <SaveAsTemplate igloo={igloo} onClose={() => setPublishing(false)} />}
       {points && (
         <SavePoints
           igloo={igloo}

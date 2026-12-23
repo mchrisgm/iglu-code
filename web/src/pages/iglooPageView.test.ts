@@ -54,6 +54,8 @@ describe('eventText', () => {
     expect(eventText({ at: '', kind: 'action.failed', action: 'start', error: 'no room' })).toBe('Start failed: no room')
     expect(eventText({ at: '', kind: 'placement', what: 'pve2: 40% committed after placing it' })).toBe('Placed on pve2: 40% committed after placing it')
     expect(eventText({ at: '', kind: 'moved', what: 'pve1 to pve2' })).toBe('Moved from pve1 to pve2')
+    expect(eventText({ at: '', kind: 'template.requested', by: 'Kim Khan', what: 'quant-base' })).toBe('Saving as the team template quant-base asked for by Kim Khan')
+    expect(eventText({ at: '', kind: 'template.published', what: 'quant-base' })).toBe('The team template quant-base was published')
     expect(eventText({ at: '', kind: 'setup.step_ended', step: 'Install', result: 'succeeded' })).toBe('Setup step Install finished')
     expect(eventText({ at: '', kind: 'setup.step_ended', step: 'Install', result: 'failed', error: 'It exited with code 2.' })).toBe('Setup step Install failed: It exited with code 2.')
     expect(eventText({ at: '', kind: 'setup.done', repo: 'firm/risk' })).toBe('Finished the setup firm/risk asks for')

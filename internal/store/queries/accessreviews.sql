@@ -99,7 +99,7 @@ SELECT sqlc.embed(i), c.name AS campaign_name, c.due_at, c.status AS campaign_st
        u.last_login_at,
        (SELECT max(gi.last_active_at) FROM igloos gi WHERE gi.owner_id = i.user_id)::timestamptz AS last_igloo_activity_at,
        coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name)
-                 FROM group_policies gp JOIN policies p ON p.id = gp.policy_id WHERE gp.group_id = i.group_id), '[]')::jsonb AS group_policies,
+                 FROM group_policies gp JOIN policies p ON p.id = gp.policy_id WHERE gp.group_id = i.group_id AND i.subject_type <> 'team_template'), '[]')::jsonb AS group_policies,
        coalesce((SELECT coalesce(cu.display_name, 'someone') || CASE WHEN bc.counterpart_json->>'type' = 'resource'
                      THEN ' (one ' || (bc.counterpart_json->>'kind') || ' only)' ELSE '' END || ', across ' || b.name
                  FROM barrier_crossings bc JOIN barriers b ON b.id = bc.barrier_id
@@ -108,7 +108,8 @@ SELECT sqlc.embed(i), c.name AS campaign_name, c.due_at, c.status AS campaign_st
        coalesce((SELECT ds.name || ' (' || replace(dg.mode, '_', '-') || ')'
                  FROM data_access_grants dg JOIN data_sources ds ON ds.id = dg.source_id
                  WHERE i.subject_type = 'data_grant' AND dg.id::text = i.subject_id), '')::text AS data_detail,
-       coalesce((SELECT s.name FROM sites s WHERE i.subject_type = 'site' AND s.id::text = i.subject_id), '')::text AS site_detail
+       coalesce((SELECT s.name FROM sites s WHERE i.subject_type = 'site' AND s.id::text = i.subject_id), '')::text AS site_detail,
+       coalesce((SELECT t.name FROM templates t WHERE i.subject_type = 'team_template' AND t.id = i.subject_id ORDER BY t.built_at DESC LIMIT 1), '')::text AS template_detail
 FROM access_review_items i
 JOIN access_review_campaigns c ON c.id = i.campaign_id
 LEFT JOIN groups g ON g.id = i.group_id
@@ -222,6 +223,13 @@ SELECT id, owner_id FROM sites
 WHERE ended_at IS NULL AND exposure = 'firm' AND (expires_at IS NULL OR expires_at > now())
   AND created_at < @before
 ORDER BY name;
+
+-- name: ReviewTeamTemplates :many
+-- The team templates of the groups a campaign reviews, each with the author of
+-- its newest version (spec §12.16, §13.3).
+SELECT DISTINCT ON (id) id, owner_group_id, author_id FROM templates
+WHERE scope = 'team' AND deleted_at IS NULL AND (sqlc.narg(groups)::uuid[] IS NULL OR owner_group_id = ANY (sqlc.narg(groups)::uuid[]))
+ORDER BY id, built_at DESC, version DESC;
 
 -- name: HoldsRolesThrough :one
 -- Whether the person holds the roles given to this group.

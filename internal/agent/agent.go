@@ -78,6 +78,9 @@ type Server struct {
 	// Dev runs a program as the dev user in dir (AsDev outside tests), for
 	// the person's editor settings and dotfiles (spec §26.1, §26.2).
 	Dev func(ctx context.Context, dir string, argv []string) ([]byte, error)
+	// StopDev ends the dev user's programs (StopDev outside tests), before
+	// sanitise removes what they write.
+	StopDev func(ctx context.Context) error
 	// SSH is the igloo's SSH server for Iglu's gateway (spec §26.3).
 	SSH *SSH
 	// Jobs runs jobs (spec §23).
@@ -180,6 +183,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /stats/stream", s.statsStream)
 	mux.HandleFunc("GET /ps", s.ps)
 	mux.HandleFunc("POST /rotate", s.rotate)
+	mux.HandleFunc("POST /sanitise", s.sanitise)
 	mux.HandleFunc("GET /files", s.files)
 	mux.HandleFunc("GET /file", s.file)
 	mux.HandleFunc("GET /shared/files", s.sharedFiles)

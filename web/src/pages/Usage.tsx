@@ -184,7 +184,7 @@ function UsageRows({ by, rows, label, to }: { by: string; rows: UsageRow[]; labe
               </span>
             )}
             <div className="rows__meta">
-              {by !== 'igloo' && <span>{r.igloos === 1 ? '1 igloo' : `${r.igloos} igloos`}</span>}
+              {by !== 'igloo' && r.igloos > 0 && <span>{r.igloos === 1 ? '1 igloo' : `${r.igloos} igloos`}</span>}
               {usedText(r.used).map((t) => (
                 <span key={t}>{t}</span>
               ))}

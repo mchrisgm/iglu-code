@@ -80,6 +80,10 @@
   border: 0;
 }
 
+.new-igloo__group > h4 {
+  margin: 0;
+}
+
 .new-igloo__group > legend,
 .new-igloo__pick > legend {
   margin-bottom: var(--space-2);

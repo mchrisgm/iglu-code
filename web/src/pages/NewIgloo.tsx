@@ -19,6 +19,7 @@ import { busy, kindName, recordingText, statusLabel, type Igloo, type WorkspaceK
 import { changedSettings, choiceWord, cloneProgress, type Drawn, fieldsOf, forKind, progress, quickStart, recording, rstudioWithoutR, ruledName, sections, startOfProject, startTemplate, suggestName, summary, withinSizes, withShippedApps } from './newIglooView'
 import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
+import { madeBy } from './teamTemplateView'
 import { severityText } from './templateView'
 import { emitTutorialEvent } from './tutorialBus'
 import { Nudge } from './Nudge'
@@ -199,7 +200,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
   const [project, setProject] = useState(given)
   const formId = useId()
   const usable = choices.templates.filter((t) => t.allowed && t.status !== 'blocked')
-  const [quick] = useState(() => quickStart(start, usable, loaded.ents.get('workspace.apps')?.value))
+  const [quick] = useState(() => quickStart(start, usable.filter((t) => !t.team), loaded.ents.get('workspace.apps')?.value))
   const kindOf = (id: string): WorkspaceKind => choices.templates.find((t) => t.id === id)?.kind ?? 'lxc'
   // What a repository's file can suggest (spec §11.1) is held together, so a suggestion is made and undone as one.
   const [draft, setDraft] = useState<Draft>(() => {
@@ -225,6 +226,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
   const ents = useMemo(() => forKind(loaded.ents, kind), [loaded.ents, kind])
   const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
   const kinds = [...new Set(usable.map((t) => t.kind))]
+  const ofKind = choices.templates.filter((t) => kinds.length < 2 || t.kind === kind)
   // The policy grants secret patterns; the dialog offers the catalogue entries they match (spec §12.10).
   // Apps are those the policy allows that the template ships (spec §12.15).
   const pickable = useMemo(
@@ -360,7 +362,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
   const [have, most] = pr ? [choices.pr?.igloos ?? 0, choices.pr?.max_igloos ?? 0] : [choices.counts.igloos, choices.counts.max_igloos]
   const full = !editing && have >= most
   const edits = editing && changedSettings(choices.fields, defaults, chosen())
-  const least = copy ? diskFor(copy.choices, source) : 0
+  const least = copy ? diskFor(copy.choices, source) : editing ? 0 : (choices.templates.find((t) => t.id === template)?.team?.min_disk_gb ?? 0)
   const small = disk < least
   const stops = copy ? stopFor(copy.choices, copy.igloo.status, source) : 'no'
   const stopped = editing
@@ -377,6 +379,45 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
       if (code === 'settings_not_allowed' && Array.isArray(details.violations)) return setViolations(details.violations as Violation[])
       setProblem({ other: (status && detail) || 'Unable to save the settings. Check your connection and try again.' })
     })
+  }
+
+  // A team template carries what was installed in it, so a smaller disk would not hold it.
+  const pickTemplate = (t: Choices['templates'][number]) => {
+    changed(setTemplate)(t.id)
+    if (t.team && Number(settings['igloos.disk_gb']) < t.team.min_disk_gb) setDraft((d) => ({ ...d, settings: { ...d.settings, 'igloos.disk_gb': t.team!.min_disk_gb } }))
+  }
+  const templateCard = (t: Choices['templates'][number]) => {
+    const off = !t.allowed || t.status === 'blocked'
+    return (
+      <label key={t.id} className={`new-igloo__template${off ? ' new-igloo__template--off' : ''}`}>
+        <input
+          type="radio"
+          name={`${formId}-template`}
+          value={t.id}
+          checked={template === t.id}
+          disabled={off}
+          onChange={() => {
+            pickTemplate(t)
+            emitTutorialEvent({ event: 'dialog.field_set', data: { field: 'template', value: t.id } })
+          }}
+        />
+        <span className="new-igloo__template-head">
+          <strong>{t.name}</strong>
+          <StatusBadge tone="neutral">{t.team ? `version ${t.version}` : t.version}</StatusBadge>
+          {kinds.length < 2 && t.kind !== 'lxc' && <StatusBadge tone="neutral">{kindName[t.kind]}</StatusBadge>}
+          {t.status !== 'current' && <StatusBadge tone={t.status === 'blocked' ? 'danger' : 'info'}>{choiceWord(t.status)}</StatusBadge>}
+        </span>
+        {t.for_analysts && <span className="new-igloo__tag">Recommended for analysts</span>}
+        {template === t.id && draft.suggestion?.gave.template === t.id && <FromRepo />}
+        {t.team && <span className="new-igloo__template-text">{madeBy(t.team)}</span>}
+        <span className="new-igloo__template-text">
+          {off ? (t.allowed ? 'Blocked: igloos cannot be made from it.' : 'Not one you may use.') : t.description}
+        </span>
+        <span className="new-igloo__template-text" data-tour="new-igloo-template-scan">
+          {t.vulnerabilities ? `Vulnerabilities: ${severityText(t.vulnerabilities)}` : 'Not scanned yet'}
+        </span>
+      </label>
+    )
   }
 
   const create = (e: FormEvent) => {
@@ -549,39 +590,12 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                 {choices.templates.length === 0 ? (
                   <p className="page__hint">No templates are registered yet. Ask IT to add one.</p>
                 ) : (
-                  <div className="new-igloo__templates">
-                    {choices.templates.filter((t) => kinds.length < 2 || t.kind === kind).map((t) => {
-                      const off = !t.allowed || t.status === 'blocked'
-                      return (
-                        <label key={t.id} className={`new-igloo__template${off ? ' new-igloo__template--off' : ''}`}>
-                          <input
-                            type="radio"
-                            name={`${formId}-template`}
-                            value={t.id}
-                            checked={template === t.id}
-                            disabled={off}
-                            onChange={() => {
-                              changed(setTemplate)(t.id)
-                              emitTutorialEvent({ event: 'dialog.field_set', data: { field: 'template', value: t.id } })
-                            }}
-                          />
-                          <span className="new-igloo__template-head">
-                            <strong>{t.name}</strong>
-                            <StatusBadge tone="neutral">{t.version}</StatusBadge>
-                            {kinds.length < 2 && t.kind !== 'lxc' && <StatusBadge tone="neutral">{kindName[t.kind]}</StatusBadge>}
-                            {t.status !== 'current' && <StatusBadge tone={t.status === 'blocked' ? 'danger' : 'info'}>{choiceWord(t.status)}</StatusBadge>}
-                          </span>
-                          {t.for_analysts && <span className="new-igloo__tag">Recommended for analysts</span>}
-                          {template === t.id && draft.suggestion?.gave.template === t.id && <FromRepo />}
-                          <span className="new-igloo__template-text">
-                            {off ? (t.allowed ? 'Blocked: igloos cannot be made from it.' : 'Not one you may use.') : t.description}
-                          </span>
-                          <span className="new-igloo__template-text" data-tour="new-igloo-template-scan">
-                            {t.vulnerabilities ? `Vulnerabilities: ${severityText(t.vulnerabilities)}` : 'Not scanned yet'}
-                          </span>
-                        </label>
-                      )
-                    })}
+                  <div className="new-igloo__templates">{ofKind.filter((t) => !t.team).map(templateCard)}</div>
+                )}
+                {ofKind.some((t) => t.team) && (
+                  <div className="new-igloo__group" role="group" aria-labelledby={`${formId}-teams`} data-tour="new-igloo-team-templates">
+                    <h4 id={`${formId}-teams`}>Team templates</h4>
+                    <div className="new-igloo__templates">{ofKind.filter((t) => t.team).map(templateCard)}</div>
                   </div>
                 )}
               </fieldset>}
@@ -754,7 +768,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
         )}
         {small && (
           <p className="notice notice--error" role="alert" data-tour="duplicate-disk">
-            Choose a disk of at least {least} GB. A copy can’t have a smaller one than what it is copied from.
+            Choose a disk of at least {least} GB. {copy ? 'A copy can’t have a smaller one than what it is copied from.' : 'The team template takes up that much.'}
           </p>
         )}
         {violations.length > 0 && (

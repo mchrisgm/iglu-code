@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 
@@ -193,6 +194,12 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			return Igloo{}, err
 		}
 	}
+	if n.Copy == nil && n.Import == nil && n.RestoreFrom == "" { // else it has a disk already
+		var gb int
+		if raw, ok := n.Settings["igloos.disk_gb"]; ok && json.Unmarshal(raw, &gb) == nil && gb < int(template.DiskGb) {
+			return Igloo{}, &Refusal{"disk_too_small", fmt.Sprintf("An igloo made from %s needs a disk of at least %d GB.", template.Name, template.DiskGb)}
+		}
+	}
 	var importNode pgtype.Text
 	if n.Import != nil {
 		if status, err := store.New(s.pool).UserStatus(ctx, owner); err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -317,6 +324,9 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		}
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.create", "igloo", id.String(), audit.Success
 		by.Details = map[string]any{"name": n.Name, "owner": n.Owner, "template": template.ID, "version": template.Version, "repos": len(n.Repos), "runtimes": n.Runtimes}
+		if template.Scope == "team" {
+			by.Details["based_on"] = template.BasedOnTemplateID
+		}
 		if n.MovedFrom != "" {
 			by.Details["moved_from"] = n.MovedFrom
 		}

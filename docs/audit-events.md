@@ -214,6 +214,15 @@ changes nothing and records nothing, except a refused sign-in.
 | `runtime.status` | runtime | Any other change of a runtime version's status. | `from`, `status` |
 | `template.status` | template | An admin marks a template version current, deprecated or blocked (spec §12.7). The target is the template and version, such as `base 2026.12.1`. | `from`, `status` |
 | `template.scan` | template | `iglu-admin template import-scan` stores a version's vulnerability scan (spec §12.7). The actor is the system, as for other commands run on the host. | `scanner`, `counts`, `fixable`, `threshold`, `deprecated` |
+| `team_template.request` | team_template | Someone saves their igloo as a [team template](admin/team-templates.md) (spec §12.16). Every event of its making has `publish` (its ID), `name`, `igloo` and `author`. | `groups`, `keep_work`, `note`, `mode` |
+| `team_template.clean` | team_template | The copy's agent removed what is personal. No actor. | `report`: how many files and bytes of each kind |
+| `team_template.scan` | team_template | The node's iglu-hostd scanned it, or could not. No actor. | `scanner`, `counts`, `fixable`, `problem` |
+| `team_template.approve`, `team_template.deny` | team_template | An owner of its groups, or a manager of templates, answers. | `for_groups`, `reason` |
+| `team_template.publish` | team_template | A version is published: by the last approval, or by Iglu for a policy with `auto`. | `version`, `based_on`, `mode` |
+| `team_template.withdraw`, `team_template.fail` | team_template | Its author withdraws it, or Iglu does after 30 days without an answer; or it could not be made or published (`failure`). | `error` for a failure |
+| `team_template.status` | team_template | Someone who looks after it marks a version current, deprecated or blocked, or Iglu deprecates it. | `name`, `group`, `version`, `from`, `status`; `why` from Iglu |
+| `team_template.edit` | team_template | Its name, description or groups change. | `name`, `was`, `group`, `groups` |
+| `team_template.delete` | team_template | A version is deleted, or all of them. | `name`, `group`, `version` and `igloos`, or `versions` |
 | `igloo.commands_lost` | igloo | An igloo's agent dropped recorded commands because Iglu did not answer, either for long enough to fill its store of 5,000 or when the igloo stopped (`failure`). No actor. | `owner`, `count` |
 | `igloo.patch` | igloo | Someone asks for an igloo's security updates ("Patch now"): its owner, or an admin with `igloos.control`. Recorded when the action begins; the packages changed, or the failure, are in the igloo's `patch.done` or `patch.failed` event and the owner's notice. | `owner`, `from` |
 | `igloo.runtime.upgrade` | igloo | Someone upgrades an igloo's default version of a language to a newer release line ("Upgrade Python 3.12 → 3.13", spec §12.22): its owner, or an admin with `igloos.control`. Recorded when the action begins, after the unpushed-work check. | `owner`, `from` (the igloo's status), `lang`, `from_version`, `to_version`, `save_point` |

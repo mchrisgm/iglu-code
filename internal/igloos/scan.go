@@ -182,7 +182,7 @@ func ImportScan(ctx context.Context, pool *pgxpool.Pool, threshold, id, version 
 		return false, err
 	}
 	over := sum.OverThreshold(threshold)
-	was, err := store.New(pool).StoreTemplateScan(ctx, store.StoreTemplateScanParams{ID: id, Version: version, Summary: raw, Deprecate: over})
+	was, err := store.New(pool).StoreTemplateScan(ctx, store.StoreTemplateScanParams{ID: id, Version: version, Summary: raw, Deprecate: over, Note: "A scan found vulnerabilities that have a fix available."})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, &Refusal{Code: "not_found", Message: "There is no version " + version + " of template " + id + "."}
 	}

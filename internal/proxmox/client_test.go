@@ -471,6 +471,23 @@ func TestResourcesCarryUsage(t *testing.T) {
 	}
 }
 
+func TestMakeTemplateTakesATaskOrNone(t *testing.T) {
+	const upid = "UPID:pve1:0000ABCD:00000001:65000000:vztemplate:20000:iglu@pve!api:"
+	for answer, want := range map[string]string{`"` + upid + `"`: upid, "null": ""} {
+		var method, path string
+		c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			method, path = r.Method, r.URL.Path
+			_, _ = io.WriteString(w, `{"data":`+answer+`}`)
+		})
+		if got, err := c.MakeTemplate(context.Background(), "pve1", 20000); err != nil || got != want {
+			t.Errorf("answer %s gave %q, %v", answer, got, err)
+		}
+		if method != http.MethodPost || path != "/api2/json/nodes/pve1/lxc/20000/template" {
+			t.Errorf("%s %s", method, path)
+		}
+	}
+}
+
 func TestDeleteBackupNamesTheVolumeAndTakesATaskOrNone(t *testing.T) {
 	const upid = "UPID:pve1:0000ABCD:00000001:65000000:imgdel:20000@pbs:iglu@pve!api:"
 	for answer, want := range map[string]string{`"` + upid + `"`: upid, "null": ""} {

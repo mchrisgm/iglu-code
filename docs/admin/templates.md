@@ -3,7 +3,8 @@
 An igloo is cloned from a template, and a template is rebuilt from time to time, so
 each build is a **version** (`base 2026.12.1`). Every igloo remembers the version it
 was built from. Registering a build is covered in
-[Proxmox](proxmox.md#templates-and-enrolment).
+[Proxmox](proxmox.md#templates-and-enrolment). Templates that people make of their own igloos
+are [team templates](team-templates.md).
 
 ## Building a template
 
@@ -249,7 +250,8 @@ The grace period counts from the first time a version was blocked. Marking it
 
 New igloos take the newest build of a template. If that build is blocked they are
 refused, so block an old version, not the newest one, unless you mean to stop new
-igloos from that template.
+igloos from that template. Blocking a version also deprecates every
+[team template](team-templates.md#looking-after-them) that came from it.
 
 ## Vulnerability scans
 

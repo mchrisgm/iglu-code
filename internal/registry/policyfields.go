@@ -164,6 +164,10 @@ var policyFields = []Definition{
 		Type: TypeEnum, Allowed: []string{"off", "owner_approval", "auto"}, Default: "off", Category: "templates", Subcategory: "Team templates", Merge: MergeMostPermissive, Control: ControlHard}),
 	policy(Definition{Key: "templates.max_team_templates", Label: "Team templates", Help: "How many team templates a person may publish.",
 		Type: TypeInt, Default: 0, Min: zero, Category: "templates", Subcategory: "Team templates", Merge: MergeMax, Control: ControlHard}),
+	policy(Definition{Key: "templates.naming_rule", Label: "Team template naming rules", Help: "The naming rules team template names follow, by rule ID. A name must follow one of them. None means any valid name.",
+		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "templates", Subcategory: "Team templates", Merge: MergeUnion, Control: ControlHard}),
+	policy(Definition{Key: "templates.require_tutorials", Label: "Tutorials before publishing", Help: "Tutorial IDs a person must have passed before they may publish a team template. Every group's list adds up.",
+		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "templates", Subcategory: "Team templates", Merge: MergeUnion, Control: ControlHard}),
 
 	// Collaboration.
 	policy(Definition{Key: "collab.collaboration", Label: "Live collaboration", Help: "Whether others may join an igloo live: not at all, to watch, or to edit alongside the owner.",

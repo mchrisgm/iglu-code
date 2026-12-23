@@ -236,12 +236,16 @@ func (s *Server) importIgloo(ctx context.Context, session identity.Session, b Im
 		return answer{}, err
 	}
 	ents, t, err := s.forTemplate(ctx, ents, n.Template)
+	if err != nil {
+		return answer{}, err
+	}
+	allowed, err := s.mayUseTemplate(ctx, to, ents, n.Template)
 	switch vm := proxmox.VMBackup(e.File); {
 	case err != nil:
 		return answer{}, err
 	case t.ID != "" && vm != igloos.IsVM(t.Kind):
 		return refusedAnswer(invalid("template_id", "This file holds "+map[bool]string{true: "a virtual machine", false: "a container"}[vm]+", and the template makes "+workspaceKinds[t.Kind]+"."))
-	case !mayUse(ents, n.Template, cmp.Or(t.Kind, igloos.KindContainer)):
+	case !allowed || !mayHave(ents, cmp.Or(t.Kind, igloos.KindContainer)):
 		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "template_not_allowed", Message: "They may not use the igloo's template."}})
 	}
 	if n.Settings, err = s.settingsFor(ctx, to, ents, n.Settings); err != nil {
