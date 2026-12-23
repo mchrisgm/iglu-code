@@ -70,7 +70,7 @@ func (s *Service) Tend(ctx context.Context) error {
 
 // tend applies the rules to one locked site, and says what to tell its owner.
 func (s *Service) tend(ctx context.Context, q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) ([]Notice, error) {
-	now := s.Now()
+	now, link := s.Now(), sitePage(old.ID.String())
 	end := func(state, reason, action, title string) ([]Notice, error) {
 		return []Notice{{Kind: NoticeChanged, Title: title, Body: reason}}, s.end(ctx, q, tx, lifecycle, old, state, reason, action)
 	}
@@ -91,7 +91,7 @@ func (s *Service) tend(ctx context.Context, q *store.Queries, tx pgx.Tx, old sto
 		if err != nil {
 			return nil, err
 		}
-		return []Notice{{Kind: NoticeChanged, Title: old.Name + " is back online", Body: "What kept it suspended no longer applies."}},
+		return []Notice{{Kind: NoticeChanged, Title: old.Name + " is back online", Body: "What kept it suspended no longer applies.", Link: link}},
 			s.record(ctx, tx, lifecycle, "site.unsuspend", row, nil)
 	}
 	if held != "" {
@@ -99,7 +99,7 @@ func (s *Service) tend(ctx context.Context, q *store.Queries, tx pgx.Tx, old sto
 		if err != nil {
 			return nil, err
 		}
-		return []Notice{{Kind: NoticeChanged, Title: old.Name + " was suspended", Body: held}},
+		return []Notice{{Kind: NoticeChanged, Title: old.Name + " was suspended", Body: held, Link: link}},
 			s.record(ctx, tx, lifecycle, "site.suspend", row, map[string]any{"reason": held})
 	}
 	var notes []Notice
@@ -120,7 +120,7 @@ func (s *Service) tend(ctx context.Context, q *store.Queries, tx pgx.Tx, old sto
 		if err := s.record(ctx, tx, lifecycle, "site.change", updated, details); err != nil {
 			return nil, err
 		}
-		notes = append(notes, Notice{Kind: NoticeChanged, Title: old.Name + " was narrowed to fit your policies", Body: why})
+		notes = append(notes, Notice{Kind: NoticeChanged, Title: old.Name + " was narrowed to fit your policies", Body: why, Link: link})
 		old = updated
 	}
 	if old.ExpiresAt.Valid && !old.WarnedAt.Valid && old.ExpiresAt.Time.Sub(now) <= 24*time.Hour {
@@ -128,7 +128,7 @@ func (s *Service) tend(ctx context.Context, q *store.Queries, tx pgx.Tx, old sto
 			return nil, err
 		}
 		notes = append(notes, Notice{Kind: NoticeExpiring, Title: old.Name + " expires " + old.ExpiresAt.Time.Format("2 Jan 15:04"),
-			Body: "Extend it on the site's page to keep it shared."})
+			Body: "Extend it on the site's page to keep it shared.", Link: link})
 	}
 	return notes, nil
 }
@@ -364,7 +364,7 @@ func (s *Service) checkOne(ctx context.Context, q *store.Queries, site store.Sit
 		return false, err
 	}
 	if state == "down" {
-		s.tell(ctx, site.OwnerID.String(), Notice{Kind: NoticeChanged, Title: site.Name + " is down",
+		s.tell(ctx, site.OwnerID.String(), Notice{Kind: NoticeChanged, Title: site.Name + " is down", Link: sitePage(site.ID.String()),
 			Body: fmt.Sprintf("Its health path %s failed %d times in a row. Viewers see a page saying it is down until it answers again.", site.HealthPath, downAfter)})
 	}
 	return true, nil

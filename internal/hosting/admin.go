@@ -142,7 +142,7 @@ func (s *Service) Narrow(ctx context.Context, by audit.Actor, id, exposure strin
 	})
 	if err == nil {
 		s.Touch()
-		s.tell(ctx, owner, Notice{Kind: NoticeChanged, Title: name + " was narrowed by an admin", Body: reason})
+		s.tell(ctx, owner, Notice{Kind: NoticeChanged, Title: name + " was narrowed by an admin", Body: reason, Link: sitePage(id)})
 	}
 	return err
 }
@@ -174,7 +174,7 @@ func (s *Service) Suspend(ctx context.Context, by audit.Actor, id, reason string
 	if err == nil {
 		s.Touch()
 		if suspended {
-			s.tell(ctx, owner, Notice{Kind: NoticeChanged, Title: name + " was suspended by an admin", Body: reason})
+			s.tell(ctx, owner, Notice{Kind: NoticeChanged, Title: name + " was suspended by an admin", Body: reason, Link: sitePage(id)})
 		}
 	}
 	return err
@@ -281,9 +281,9 @@ const (
 
 func (s *Service) tell(ctx context.Context, user string, n Notice) {
 	if s.Notify != nil && user != "" {
-		if n.Link == "" {
-			n.Link = "/"
-		}
 		s.Notify(ctx, []string{user}, n)
 	}
 }
+
+// sitePage is where a site is managed, which is gone once the site has ended.
+func sitePage(id string) string { return "/sites/" + id }
