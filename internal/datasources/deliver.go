@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -106,7 +107,7 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 		}
 		if status == "attached" && IsDrive(src.Type) {
 			switch st := drives[src.Slug]; {
-			case ch.Igloo.Kind == KindWindowsVM: // still attached, or it would not be tried again
+			case ch.Igloo.Kind == entitlements.KindWindowsVM: // still attached, or it would not be tried again
 				reason = st.Problem
 				if drives == nil { // its agent did not answer
 					reason = at.StatusReason
@@ -169,7 +170,7 @@ func (d *Delivery) closesSoon(ctx context.Context, ch Check, at Attachment) (str
 // allowed networks.
 func (d *Delivery) reach(ctx context.Context, src Source, allowed []netip.Prefix, kind string) (Reach, error) {
 	r := Reach{Slug: src.Slug}
-	drive := IsDrive(src.Type) && kind != KindWindowsVM // the node's to reach
+	drive := IsDrive(src.Type) && kind != entitlements.KindWindowsVM // the node's to reach
 	for _, t := range src.Targets {
 		if t.Proxied {
 			r.Proxied = append(r.Proxied, t)
@@ -260,7 +261,7 @@ func fileOf(src Source, use Use, kind string) agentapi.DataSource {
 		}
 		put("driver", c.Driver)
 	case "smb": // a drive that the host mounts (§8.5), as nfs: the files only name them
-		if kind == KindWindowsVM { // it connects the drive itself, and gets slashes for what the files cannot carry
+		if kind == entitlements.KindWindowsVM { // it connects the drive itself, and gets slashes for what the files cannot carry
 			paths := use.Subpaths
 			if len(paths) == 0 {
 				paths = c.SubpathsAllowed

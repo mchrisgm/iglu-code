@@ -23,6 +23,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -203,6 +204,9 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo, 
 		if l.Jobs == "off" {
 			l.Why = "Jobs are off in this igloo's settings."
 		}
+	}
+	if ig.WorkspaceKind == entitlements.KindWindowsVM {
+		l.Jobs, l.Why = "off", "Jobs run in Linux igloos only."
 	}
 	if l.Jobs != "off" && (l.MaxConcurrent < 1 || l.MaxHours < 1) {
 		l.Jobs, l.Why = "off", "Your policies allow jobs, but none at once or for no time. Ask your administrator to raise Jobs at once and Longest job."

@@ -21,6 +21,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 )
@@ -462,6 +463,9 @@ func (s *Service) locked(ctx context.Context, id string, fn func(q *store.Querie
 func (s *Service) check(ctx context.Context, q *store.Queries, ig store.Igloo, l Limits, old store.Site, d Draft) (store.Site, error) {
 	if l.Zone == "" {
 		return store.Site{}, refuse("no_zone", "Hosting has no web zone yet. An admin sets one in Settings → Hosting & web names.")
+	}
+	if ig.WorkspaceKind == entitlements.KindWindowsVM {
+		return store.Site{}, refuse("windows", "Windows igloos cannot host sites. Use a Linux igloo for this one.")
 	}
 	if !l.Enabled {
 		return store.Site{}, refuse("not_entitled", "Hosting sites is not part of your access.")

@@ -340,17 +340,11 @@ type Igloo struct {
 	// AnyHours passes every hours window: a drive outside its window is
 	// still bound at a start, closed (spec §8.4).
 	AnyHours bool
-	// Kind is what the igloo is: a container unless it is KindLinuxVM or
-	// KindWindowsVM. Sudo is whether its user is an administrator.
+	// Kind is what the igloo is, as entitlements.KindWindowsVM; "" is a
+	// container. Sudo is whether its user is an administrator.
 	Kind string
 	Sudo bool
 }
-
-// The kinds of virtual machine, as the templates name them (spec §12.18).
-const (
-	KindLinuxVM   = "vm_linux"
-	KindWindowsVM = "vm_windows"
-)
 
 var (
 	downloadRank = map[string]int{"off": 0, "approval": 1, "on": 2}

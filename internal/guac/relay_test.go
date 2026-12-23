@@ -107,6 +107,7 @@ func opcode(want ...string) func([]string) bool {
 	return func(i []string) bool { return len(i) >= len(want) && slices.Equal(i[:len(want)], want) }
 }
 
+//nolint:gosec // G101: made up for the test
 var windows = Desktop{Host: "10.0.0.9", Port: 3389, User: "iglu", Password: "aA1-secret-of-the-igloo", CertSHA256: strings.Repeat("ab", 32), Width: 1280, Height: 800, DPI: 96, Timezone: "Europe/London"}
 
 func listen(t *testing.T) net.Listener {
@@ -138,7 +139,7 @@ func begin(t *testing.T, ctx context.Context, address string, d Desktop, rules R
 	t.Cleanup(func() {
 		p.Close()
 		select {
-		case <-ended:
+		case <-ended: //nolint:errcheck // the tests that care read it first
 		case <-time.After(10 * time.Second):
 			t.Error("the relay goes on without a browser")
 		}
@@ -281,7 +282,7 @@ func TestFilesGoInAndOutThroughTheRules(t *testing.T) {
 		p.says("end", stream)
 		late := time.Now().Add(10 * time.Second)
 		for {
-			if b, _ := os.ReadFile(filepath.Join(folder, name)); len(b) == len(want) {
+			if b, _ := os.ReadFile(filepath.Join(folder, name)); len(b) == len(want) { //nolint:gosec // G304: the test's own folder
 				break
 			}
 			if time.Now().After(late) {

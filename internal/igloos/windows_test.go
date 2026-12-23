@@ -14,6 +14,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
 // builtWindows builds an igloo from a Windows template through to running.
@@ -50,6 +51,10 @@ func TestAWindowsIglooGetsAPasswordNobodySees(t *testing.T) {
 	var plain bool
 	if err := f.pool.QueryRow(context.Background(), `SELECT position($1::bytea IN secret_enc) > 0 FROM vm_credentials`, []byte(password)).Scan(&plain); err != nil || plain {
 		t.Errorf("the password is kept as it is: %v, %v", plain, err)
+	}
+	rules := f.guest(t, id).Rules
+	if i := slices.IndexFunc(rules, func(r proxmox.Rule) bool { return r.Dport == "3389" }); len(rules) != 6 || i < 0 || rules[i].Source != "10.77.0.2" || rules[i].Action != "ACCEPT" {
+		t.Errorf("firewall %+v", rules)
 	}
 	// It runs its desktop, and nothing that a Linux igloo has.
 	if len(d.apps) != 1 || !slices.Equal(d.apps[0].Apps, []string{"desktop"}) || len(d.sites)+len(d.editor)+len(d.hooks) != 0 {

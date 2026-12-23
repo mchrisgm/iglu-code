@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -122,7 +123,7 @@ func (b *Broker) issue(ctx context.Context, r Requester, slug, purpose string) (
 	}
 	// The node signs in to a drive, or the agent of a Windows igloo: nobody
 	// else needs the password of what may be a shared account.
-	if IsDrive(src.Type) && (ch.Igloo.Kind != KindWindowsVM || purpose != agentapi.DriveMountPurpose) {
+	if IsDrive(src.Type) && (ch.Igloo.Kind != entitlements.KindWindowsVM || purpose != agentapi.DriveMountPurpose) {
 		return Issue{}, errDrive
 	}
 	var ig, sid, owner pgtype.UUID

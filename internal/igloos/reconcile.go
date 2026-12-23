@@ -530,7 +530,7 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 	if !t.NetworkCut {
 		restored = "the baseline firewall was restored"
 		var err error
-		if want, err = r.svc.firewall(ctx, r.network, t.ID, settings); err != nil {
+		if want, err = r.svc.firewall(ctx, r.network, t.ID, t.WorkspaceKind, settings); err != nil {
 			return nil, err
 		}
 	}

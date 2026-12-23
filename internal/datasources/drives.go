@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -173,7 +174,7 @@ func (d *Drives) Prepare(ctx context.Context, t DriveTarget) error {
 		return err
 	}
 	attached, err := d.Broker.Checker.Access.Attachments(ctx, t.IglooID)
-	if err != nil || ch.Igloo.Kind == KindLinuxVM || ch.Igloo.Kind == KindWindowsVM { // it has no mount points
+	if err != nil || ch.Igloo.Kind == entitlements.KindLinuxVM || ch.Igloo.Kind == entitlements.KindWindowsVM { // it has no mount points
 		return err
 	}
 	binds := []hostapi.Bind{}
@@ -253,7 +254,7 @@ func (d *Drives) Reach(ctx context.Context, t DriveTarget) error {
 	}
 	ch.Igloo.AnyHours = true // a closed window still binds the drive at a start
 	attached, err := d.Broker.Checker.Access.Attachments(ctx, t.IglooID)
-	if err != nil || ch.Igloo.Kind == KindWindowsVM { // it connects them itself, wherever it is
+	if err != nil || ch.Igloo.Kind == entitlements.KindWindowsVM { // it connects them itself, wherever it is
 		return err
 	}
 	for _, at := range attached {

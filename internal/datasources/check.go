@@ -141,7 +141,7 @@ func (c *Checker) For(ctx context.Context, owner, iglooID, template string, sett
 	var cmdAudit, recording string
 	_ = json.Unmarshal(settings["audit.command_audit"], &cmdAudit)
 	_ = json.Unmarshal(settings["audit.session_recording"], &recording)
-	ig.CommandAudit = cmdAudit == "commands" || recording == "on" && ig.Kind == KindWindowsVM // its equivalent there (§12.18)
+	ig.CommandAudit = cmdAudit == "commands" || recording == "on" && ig.Kind == entitlements.KindWindowsVM // its equivalent there (§12.18)
 	_ = json.Unmarshal(settings["features.sudo"], &ig.Sudo)
 	if c.Passed != nil {
 		if ig.Tutorials, err = c.Passed(ctx, owner); err != nil {
@@ -278,11 +278,11 @@ const (
 
 func notInMachine(ig Igloo, src Source, use Use) string {
 	switch {
-	case ig.Kind == KindLinuxVM && IsDrive(src.Type):
+	case ig.Kind == entitlements.KindLinuxVM && IsDrive(src.Type):
 		return NoMachineDrives
-	case ig.Kind == KindWindowsVM && src.Type == "nfs":
+	case ig.Kind == entitlements.KindWindowsVM && src.Type == "nfs":
 		return NoWindowsNFS
-	case ig.Kind == KindWindowsVM && ig.Sudo && use.AuthMode == "service":
+	case ig.Kind == entitlements.KindWindowsVM && ig.Sudo && use.AuthMode == "service":
 		return NoWindowsAdmin
 	}
 	return ""
