@@ -108,10 +108,11 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `search_recent` | user id, recently opened results | Recent search results | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `secret_scan_events` | linked to an igloo, so its owner | Secret-scan finding ids (never the secret) | Igloos | Until the igloo is deleted |
 | `secrets_catalog` | owner user id | The secrets catalogue (names only) | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
-| `server_instances` | the igloos whose workspace is open, while it is | The Iglu servers that share the database, for each other | Iglu's servers | Replaced every 5 seconds; gone when the server stops, or a day after it went silent. Never in the WAL, a backup or a replica |
+| `server_instances` | the igloos whose workspace is open and who has it open, while it is | The Iglu servers that share the database, for each other | Iglu's servers | Replaced every 5 seconds; gone when the server stops, or a day after it went silent. Never in the WAL, a backup or a replica |
 | `sessions` | user id, IP, user agent | Signed-in sessions | The person's browser | `identity.session_lifetime` |
 | `setting_ceilings` | a user id: who made or changed it | Setting ceilings | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `settings` | a user id: who made or changed it; values listed below can name people | Settings | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
+| `shares` | owner and viewer ids, the owner's message, when they last looked | Igloos shared read only | The igloo's owner | Until the share ends |
 | `sign_in_events` | user id of who signed in (none for a failure), provider, address range (/16 or /32), country | Telling failed sign-ins and new places | Sign-ins | 90 days |
 | `site_blobs` | linked to a site, so its owner | Published snapshot files | The site's owner | Until the site is deleted |
 | `site_names` | a user id: who made or changed it | Web names | Owners, admins | `hosting.name_cooldown_days` after release |
@@ -125,6 +126,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `status_incident_updates` | a user id: who made or changed it | Status page updates | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_incidents` | a user id: who made or changed it | Status page incidents | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_overrides` | a user id: who made or changed it | Status overrides | Admins | Until they expire |
+| `support_sessions` | user id, reason | Support access to an igloo | Support staff | 2 hours at most; the audit log keeps what happened |
 | `training_due` | user id, tutorials due and when | Required training | Policies | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `tunnels` | user id, igloo id, port, bytes | Connections into igloos from the person's computer: the iglu command's tunnels and SSH | The iglu command and the person's SSH client | `privacy.retention_usage_months` |
 | `tutorial_progress` | user id, tutorial steps, quiz answers and scores | Tutorial progress and training records | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |

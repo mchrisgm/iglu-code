@@ -17,8 +17,15 @@ Iglu has no release yet. Progress towards the first one is tracked in
   restores three backups at random, apart from everything else, to see that they work; a failed drill is an
   alert. **Run `scripts/create-proxmox-role.sh` again before you upgrade**: it makes the resource pool
   that drills need. Before you add a second server, rebuild your templates and have igloos moved to them:
-  agents from before this version take calls from one server address only. `iglu-admin dr` brings igloos back at a second site from their backups, as the
-  [disaster recovery runbook](docs/dr-runbook.md) describes.
+  agents from before this version take calls from one server address only. `iglu-admin dr` brings igloos
+  back at a second site from their backups, as the [disaster recovery runbook](docs/dr-runbook.md)
+  describes.
+- Read-only sharing (§12.14): an owner can let a colleague read their igloo's files and last commits for
+  some days. Policies turn it on with **Share files read only**. Key and credential files stay hidden; look
+  at **Files never shared** in Settings before you turn it on.
+- Support access (§20): helpdesk and admins can look at the files of an igloo to help its owner, with a
+  reason and for two hours at most. The owner is told. An admin can open the workspace once a second admin
+  approves. Read [Sharing and support access](docs/admin/sharing.md).
 - Encryption at rest (§18): **Admin → Encryption status** shows whether the storage of igloos,
   backups and archives and Iglu's own folders are encrypted. Nodes with iglu-hostd are asked every day;
   `scripts/check-storage-encryption.sh` and `iglu-admin storage import-check` cover the other hosts.

@@ -1603,6 +1603,18 @@ type SetupProgress struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type Share struct {
+	ID            pgtype.UUID
+	IglooID       pgtype.UUID
+	GranteeUserID pgtype.UUID
+	Mode          string
+	Message       string
+	CreatedBy     pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+	ExpiresAt     pgtype.Timestamptz
+	LastViewedAt  pgtype.Timestamptz
+}
+
 type SignInEvent struct {
 	ID       int64
 	At       pgtype.Timestamptz
@@ -1783,6 +1795,17 @@ type StorageCheck struct {
 	Detail     string
 	Source     string
 	CheckedAt  pgtype.Timestamptz
+}
+
+type SupportSession struct {
+	ID                    pgtype.UUID
+	IglooID               pgtype.UUID
+	UserID                pgtype.UUID
+	Level                 string
+	Reason                string
+	SecurityInvestigation bool
+	CreatedAt             pgtype.Timestamptz
+	ExpiresAt             pgtype.Timestamptz
 }
 
 type Template struct {

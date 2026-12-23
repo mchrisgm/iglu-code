@@ -50,7 +50,7 @@ export const crossingWords = (c: Pick<BarrierCrossing, 'user' | 'counterpart' | 
     ? `${c.user.name} to ${c.counterpart.name}’s ${c.resource.kind} ${c.resource.name || '(gone)'}`
     : `${c.user.name} with ${c.counterpart.name}`
 
-const kindWords: Record<BarrierSuspension['kind'], string> = { site: 'Hosted site', project: 'Project', data_source: 'Data source' }
+const kindWords: Record<BarrierSuspension['kind'], string> = { site: 'Hosted site', project: 'Project', data_source: 'Data source', igloo: 'Shared igloo' }
 
 /** "Hosted site margins of Pete Park". */
 export const suspensionTitle = (s: Pick<BarrierSuspension, 'kind' | 'name' | 'owners'>) =>
@@ -85,6 +85,8 @@ export const purposeWords: Record<BarrierEvent['purpose'], string> = {
   membership: 'joining a group with',
   site_view: 'opening a site of',
   site_share: 'sharing a site with',
+  share: 'sharing an igloo with',
+  share_view: 'opening files shared by',
 }
 
 /** "Erin Evans was stopped opening an igloo of Pete Park". */

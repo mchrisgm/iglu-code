@@ -65,6 +65,8 @@ type Reach struct {
 	CostCentres []string
 	Groups      []string
 	Owner       string
+	// Viewer watches as an operator, and is not shown who else is in their own igloos.
+	Viewer string
 	// Barred are owners an information barrier keeps the viewer from, whose
 	// igloos are left out whatever else reaches them.
 	Barred map[string]bool
@@ -183,8 +185,10 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 			}
 		}
 		ig.Sessions = append(append([]Session{}, ig.Sessions...), tunnels...)
-		for i := range ig.Sessions { // only the owner opens a workspace, a tunnel or SSH
-			ig.Sessions[i].UserID, ig.Sessions[i].User = ig.OwnerID, ig.Owner
+		for i := range ig.Sessions { // the owner's, but for support staff in the workspace
+			if ig.Sessions[i].UserID == "" {
+				ig.Sessions[i].UserID, ig.Sessions[i].User = ig.OwnerID, ig.Owner
+			}
 		}
 		for i := range ig.Sites {
 			switch ig.Sites[i].State {
@@ -317,6 +321,9 @@ func (s *Sampler) For(ctx context.Context, reach Reach) (Snapshot, error) {
 	snap, err := s.reached(ctx, reach)
 	if err != nil {
 		return snap, err
+	}
+	if reach.Viewer != "" {
+		snap = snap.alone(reach.Viewer)
 	}
 	if len(reach.Barred) > 0 {
 		snap = snap.Only(func(id string) bool { return !reach.Barred[id] })

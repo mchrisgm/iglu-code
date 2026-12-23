@@ -15,9 +15,12 @@ INSERT INTO workspace_sessions (hash, user_id, session_hash, igloo_id, expires_a
 VALUES (@hash, @user_id, @session_hash, @igloo_id, @expires_at, @app, @started_at, @client_ip, @user_agent);
 
 -- name: DeleteEndedWorkspaceSessions :exec
--- App sessions that expired or whose igloo no longer runs (spec §12.15).
+-- App sessions that expired, whose igloo no longer runs (spec §12.15) or
+-- whose person is not its owner and has no support access left (spec §20).
 DELETE FROM workspace_sessions w USING igloos i
-WHERE i.id = w.igloo_id AND (w.expires_at <= @now OR i.status IN ('stopping', 'stopped', 'saved', 'archived', 'quarantined', 'deleting'));
+WHERE i.id = w.igloo_id AND (w.expires_at <= @now OR i.status IN ('stopping', 'stopped', 'saved', 'archived', 'quarantined', 'deleting')
+  OR i.owner_id <> w.user_id AND NOT EXISTS (SELECT 1 FROM support_sessions s
+    WHERE s.igloo_id = w.igloo_id AND s.user_id = w.user_id AND s.level = 'workspace' AND s.expires_at > @now));
 
 -- name: DeleteSignInWorkspaceSessions :exec
 -- The app sessions of a sign-in that is ending.

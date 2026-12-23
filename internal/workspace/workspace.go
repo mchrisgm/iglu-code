@@ -82,6 +82,9 @@ type Service struct {
 	Record func(ctx context.Context, e audit.Event) error
 	// ClientIP is the address a request comes from. Nil knows none.
 	ClientIP func(ctx context.Context) netip.Addr
+	// Supports says whether support staff may open the workspace of an igloo
+	// that is not theirs now (spec §20). Nil means nobody may.
+	Supports func(ctx context.Context, session identity.Session, igloo pgtype.UUID) (bool, error)
 	// Hosting says whether a person may host, which previewing ports needs
 	// (spec §20, hosting.enabled). Nil means nobody may.
 	Hosting func(ctx context.Context, userID string) bool
@@ -100,23 +103,23 @@ type Service struct {
 	changed     workers.Bell              // rung by Recheck
 }
 
-// OpenSession is a browser's session in an igloo's app: one per igloo and
-// app, since its earliest open WebSocket (spec §19.5). The person is always
-// the igloo's owner, because only the owner's cookie opens a workspace.
+// OpenSession is a person's browser session in an igloo's app, since its
+// earliest open WebSocket (spec §19.5). The person is the igloo's owner, or
+// support staff looking into it.
 type OpenSession struct {
-	IglooID, App string
-	Since        time.Time
+	IglooID, App, UserID, User string
+	Since                      time.Time
 }
 
 // OpenSessions lists the browser sessions open on this instance.
-// shortcut: one entry per igloo and app, so two tabs on the same app read as
+// shortcut: one entry per igloo, app and person, so two tabs on the same app read as
 // one session; tell tabs apart if the console ever needs to kill one.
 func (s *Service) OpenSessions() []OpenSession {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	first := map[[2]string]OpenSession{}
+	first := map[[3]string]OpenSession{}
 	for _, o := range s.sockets {
-		k := [2]string{o.IglooID, o.App}
+		k := [3]string{o.IglooID, o.App, o.UserID}
 		if f, ok := first[k]; !ok || o.Since.Before(f.Since) {
 			first[k] = o
 		}
@@ -143,6 +146,8 @@ func (s *Service) opened(c *watched, o OpenSession) func() {
 // visit is a workspace cookie checked within the last recheck interval.
 type visit struct {
 	userID, iglooID pgtype.UUID
+	user            string // their name
+	support         bool   // the igloo is not theirs
 	app             string
 	checked         time.Time
 }
@@ -197,8 +202,20 @@ func New(pool *pgxpool.Pool, sessions Sessions, cfg Config) *Service {
 
 var shortID = regexp.MustCompile(`^[a-z2-7]{12}$`)
 
-// Open mints a one-time ticket for the session's own running igloo and
-// returns the workspace address that takes it (spec §20): app's host, or
+// opens says whether session's person may use ig's workspace: their own, or
+// one they have support access to.
+func (s *Service) opens(ctx context.Context, session identity.Session, ig store.Igloo) (bool, error) {
+	if ig.OwnerID.String() == session.UserID {
+		return true, nil
+	}
+	if s.Supports == nil {
+		return false, nil
+	}
+	return s.Supports(ctx, session, ig.ID)
+}
+
+// Open mints a one-time ticket for a running igloo of the session's own, or
+// one it has support access to, and returns the workspace address that takes it (spec §20): app's host, or
 // the igloo's default app's when app is empty (spec §12.15).
 func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, userAgent, app string) (string, error) {
 	if s.cfg.Domain == "" && !s.cfg.PathMode {
@@ -210,11 +227,20 @@ func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, u
 	}
 	q := store.New(s.pool)
 	ig, err := q.IglooByID(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && (ig.OwnerID.String() != session.UserID || ig.Status != "running") {
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && ig.Status != "running" {
 		return "", ErrNotFound
 	}
 	if err != nil {
 		return "", err
+	}
+	if may, err := s.opens(ctx, session, ig); err != nil {
+		return "", err
+	} else if !may {
+		return "", ErrNotFound
+	}
+	var user pgtype.UUID
+	if err := user.Scan(session.UserID); err != nil {
+		return "", ErrNotFound
 	}
 	apps := AppsOf(ig)
 	if app == "" {
@@ -233,7 +259,7 @@ func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, u
 	}
 	agent := sha256.Sum256([]byte(userAgent))
 	if err := q.InsertWorkspaceTicket(ctx, store.InsertWorkspaceTicketParams{
-		Hash: sum, UserID: ig.OwnerID, SessionHash: session.Key, IglooID: ig.ID, AgentHash: agent[:], ExpiresAt: at(now.Add(ticketLife)), App: app,
+		Hash: sum, UserID: user, SessionHash: session.Key, IglooID: ig.ID, AgentHash: agent[:], ExpiresAt: at(now.Add(ticketLife)), App: app,
 	}); err != nil {
 		return "", err
 	}

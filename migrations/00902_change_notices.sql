@@ -21,6 +21,8 @@ CREATE TRIGGER change_roles AFTER UPDATE ON roles
     FOR EACH ROW EXECUTE FUNCTION notify_change();
 CREATE TRIGGER change_role_parents AFTER INSERT OR DELETE ON role_parents
     FOR EACH ROW EXECUTE FUNCTION notify_change();
+CREATE TRIGGER change_support_sessions AFTER DELETE ON support_sessions
+    FOR EACH ROW EXECUTE FUNCTION notify_change();
 CREATE TRIGGER change_tunnels AFTER UPDATE OF killed_at ON tunnels
     FOR EACH ROW EXECUTE FUNCTION notify_change();
 CREATE TRIGGER change_igloos AFTER UPDATE OF status, network_cut_at, owner_id ON igloos
@@ -42,6 +44,7 @@ DROP TRIGGER change_sites_made ON sites;
 DROP TRIGGER change_site_names ON site_names;
 DROP TRIGGER change_igloos ON igloos;
 DROP TRIGGER change_tunnels ON tunnels;
+DROP TRIGGER change_support_sessions ON support_sessions;
 DROP TRIGGER change_role_parents ON role_parents;
 DROP TRIGGER change_roles ON roles;
 DROP TRIGGER change_role_assignments ON role_assignments;

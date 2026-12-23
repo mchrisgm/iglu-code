@@ -51,6 +51,7 @@ describe('crossings and attempts', () => {
   it('says what a barrier cuts off, and whom from', () => {
     expect(suspensionTitle({ kind: 'data_source', name: 'Prices', owners: ['Quinn Quist'] })).toBe('Data source Prices of Quinn Quist')
     expect(suspensionTitle({ kind: 'site', name: 'margins', owners: [] })).toBe('Hosted site margins')
+    expect(suspensionTitle({ kind: 'igloo', name: 'curves', owners: ['Alice Adams'] })).toBe('Shared igloo curves of Alice Adams')
     expect(suspendedPeople(['A', 'B'])).toBe('A, B')
     expect(suspendedPeople(['A', 'B', 'C', 'D'], 2)).toBe('A, B and 2 more')
   })

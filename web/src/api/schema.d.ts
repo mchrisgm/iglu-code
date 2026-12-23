@@ -9866,6 +9866,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/{igloo}/support-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look into someone's igloo to help them, for at most 2 hours.
+         * @description Needs `igloos.support_access` for the owner's part of the organisation
+         *     and a recent sign-in (spec §20). `view` shows the igloo's files, read
+         *     only, in the same viewer as a share. `workspace` opens its apps too: it
+         *     needs the admin role for the whole organisation and always waits for a
+         *     second admin, even where change approval is off, so the answer is 202
+         *     with the change request and the time starts when it is approved. The
+         *     owner is told who and why, unless `security_investigation` is set,
+         *     which needs `forensics.export`. Asking again starts the access anew.
+         *     Audited as `support_access.start`.
+         */
+        post: operations["startSupportAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/{igloo}/legal-hold": {
         parameters: {
             query?: never;
@@ -10198,6 +10226,213 @@ export interface paths {
          *     has expired or been used.
          */
         get: operations["getDownloadFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who an igloo's files are shared with, and what its owner may share.
+         * @description Only for the igloo's owner (spec §12.14); anyone else gets 404.
+         *     `allowed` is their `sharing.share_view`, `max_days` the longest share
+         *     their policies allow.
+         */
+        get: operations["listIglooShares"];
+        put?: never;
+        /**
+         * Let another person see an igloo's files, read only.
+         * @description Only for the igloo's owner (spec §12.14). The other person must be
+         *     within `sharing.share_scope`, active, and not across an information
+         *     barrier. `days` is at most `sharing.share_max_days`, and 7 when it is
+         *     left out (or fewer, where that is the most). Sharing again with the
+         *     same person starts their share anew. They are told. 422 says why it
+         *     cannot be shared. Audited as `share.create`.
+         */
+        post: operations["shareIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/shares/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people an igloo's owner may share it with, by name.
+         * @description Only for the igloo's owner: people of the owner's own groups with
+         *     `same_group`, anyone who uses Iglu with `any_user` (spec §12.14), 20 at
+         *     most. People across an information barrier are left out.
+         */
+        get: operations["listSharePeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/shares/{share}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop sharing an igloo with someone.
+         * @description Only for the igloo's owner. It ends at once. Audited as `share.revoke`.
+         */
+        delete: operations["endIglooShare"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shared-with-me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The igloos other people share with me, and my support access.
+         * @description Being signed in is enough (spec §12.14). A share is left out while its
+         *     owner's policies, their suspension or an information barrier do not
+         *     allow it; support access (spec §20) while the person may not give it.
+         */
+        get: operations["listSharedWithMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shared-with-me/{view}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of the igloos I may look into. */
+        get: operations["getSharedView"];
+        put?: never;
+        post?: never;
+        /**
+         * End my support access early.
+         * @description A share is its owner's to end, so it answers 404. Audited as `support_access.end`.
+         */
+        delete: operations["endSupportAccess"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shared-with-me/{view}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get ready to look into an igloo, starting it where that is allowed.
+         * @description When the igloo is saved and `sharing.share_starts_igloo` is on, opening
+         *     a share starts it, within its owner's limits (spec §12.14); 409
+         *     `not_started` when it cannot start now. Otherwise it only says what the
+         *     igloo is doing.
+         */
+        post: operations["openSharedView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shared-with-me/{view}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A folder of the igloo's work folder, read only.
+         * @description Links are listed, never followed. Names that are never shared are left
+         *     out: `.git`, `.env` files, and what `sharing.deny_globs` matches.
+         *     409 `saved`, `starting` or `unavailable` when the igloo does not
+         *     run.
+         */
+        get: operations["listSharedFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shared-with-me/{view}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The start of one file of the igloo's work folder, read only.
+         * @description At most 2 MB, as text; of a binary file only what it is. Each file
+         *     opened is audited as `share.view` or `support_access.view`.
+         *     409 `saved`, `starting` or `unavailable` when the igloo does not
+         *     run.
+         */
+        get: operations["readSharedFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shared-with-me/{view}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The last 20 commits of the repository a folder is in.
+         * @description 404 when the folder is not a repository.
+         *     409 `saved`, `starting` or `unavailable` when the igloo does not
+         *     run.
+         */
+        get: operations["listSharedCommits"];
         put?: never;
         post?: never;
         delete?: never;
@@ -16172,7 +16407,7 @@ export interface components {
             actor: components["schemas"]["NamedRef"];
             other: components["schemas"]["NamedRef"];
             /** @enum {string} */
-            purpose: "inspect" | "approve" | "find" | "membership" | "site_view" | "site_share";
+            purpose: "inspect" | "approve" | "find" | "membership" | "site_view" | "site_share" | "share" | "share_view";
             /** Format: date-time */
             at: string;
         };
@@ -16228,7 +16463,7 @@ export interface components {
         /** @description Something shared before a barrier stood in the way, and the people it now keeps out (spec §5.9). */
         BarrierSuspension: {
             /** @enum {string} */
-            kind: "site" | "project" | "data_source";
+            kind: "site" | "project" | "data_source" | "igloo";
             /** Format: uuid */
             id: string;
             name: string;
@@ -16800,6 +17035,72 @@ export interface components {
             binary: boolean;
             truncated: boolean;
             text: string;
+        };
+        /** @description Someone an igloo's files are shared with (spec §12.14). */
+        IglooShare: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            user_id: string;
+            user_name: string;
+            message: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /**
+             * Format: date-time
+             * @description When they last opened a file.
+             */
+            last_viewed_at?: string;
+        };
+        IglooShares: {
+            allowed: boolean;
+            /** @enum {string} */
+            scope: "same_group" | "any_user";
+            default_days: number;
+            max_days: number;
+            shares: components["schemas"]["IglooShare"][];
+        };
+        /** @description An igloo someone else owns that the caller may look into. */
+        SharedView: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "share" | "support";
+            /**
+             * @description view shows files; workspace, for support, opens the igloo's apps too.
+             * @enum {string}
+             */
+            level: "view" | "workspace";
+            /**
+             * Format: uuid
+             * @description Only with support access.
+             */
+            igloo_id?: string;
+            igloo_name: string;
+            owner_name: string;
+            /** @description The owner's message, or the reason for the support access. */
+            note: string;
+            /** @enum {string} */
+            state: "ready" | "starting" | "saved" | "unavailable";
+            /** @description Opening it starts the saved igloo. */
+            starts: boolean;
+            /** @description The workspace can be opened now. */
+            opens: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        SharedLog: {
+            commits: {
+                hash: string;
+                author: string;
+                /** Format: date-time */
+                at: string;
+                subject: string;
+            }[];
         };
         ReasonBody: {
             reason: string;
@@ -17501,6 +17802,10 @@ export interface components {
         SetupStepNumber: number;
         RunId: string;
         SiteId: string;
+        /** @description The id of a share with me, or of my support access. */
+        SharedViewId: string;
+        /** @description Relative to the igloo's work folder; empty for the folder itself. */
+        WorkPath: string;
         IglooId: string;
         DownloadId: string;
         /** @description A Proxmox node's name. */
@@ -32927,6 +33232,55 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    startSupportAccess: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    level: "view" | "workspace";
+                    reason: string;
+                    minutes: number;
+                    /** @default false */
+                    security_investigation?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Started. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedView"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     setLegalHold: {
         parameters: {
             query?: never;
@@ -33438,6 +33792,307 @@ export interface operations {
             404: components["responses"]["Error"];
             410: components["responses"]["Error"];
             429: components["responses"]["Error"];
+        };
+    };
+    listIglooShares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The shares in force. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooShares"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    shareIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    user_id: string;
+                    days?: number;
+                    message?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Shared. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooShare"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listSharePeople: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    endIglooShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+                share: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listSharedWithMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shares first, then support access. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        views: components["schemas"]["SharedView"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getSharedView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a share with me, or of my support access. */
+                view: components["parameters"]["SharedViewId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The share or support access. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedView"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    endSupportAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a share with me, or of my support access. */
+                view: components["parameters"]["SharedViewId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    openSharedView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a share with me, or of my support access. */
+                view: components["parameters"]["SharedViewId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The share or support access. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedView"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listSharedFiles: {
+        parameters: {
+            query?: {
+                /** @description Relative to the igloo's work folder; empty for the folder itself. */
+                path?: components["parameters"]["WorkPath"];
+            };
+            header?: never;
+            path: {
+                /** @description The id of a share with me, or of my support access. */
+                view: components["parameters"]["SharedViewId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooFolder"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    readSharedFile: {
+        parameters: {
+            query?: {
+                /** @description Relative to the igloo's work folder; empty for the folder itself. */
+                path?: components["parameters"]["WorkPath"];
+            };
+            header?: never;
+            path: {
+                /** @description The id of a share with me, or of my support access. */
+                view: components["parameters"]["SharedViewId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooFile"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listSharedCommits: {
+        parameters: {
+            query?: {
+                /** @description Relative to the igloo's work folder; empty for the folder itself. */
+                path?: components["parameters"]["WorkPath"];
+            };
+            header?: never;
+            path: {
+                /** @description The id of a share with me, or of my support access. */
+                view: components["parameters"]["SharedViewId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedLog"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listIglooJobs: {

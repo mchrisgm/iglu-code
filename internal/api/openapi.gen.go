@@ -741,6 +741,8 @@ const (
 	BarrierEventPurposeFind       BarrierEventPurpose = "find"
 	BarrierEventPurposeInspect    BarrierEventPurpose = "inspect"
 	BarrierEventPurposeMembership BarrierEventPurpose = "membership"
+	BarrierEventPurposeShare      BarrierEventPurpose = "share"
+	BarrierEventPurposeShareView  BarrierEventPurpose = "share_view"
 	BarrierEventPurposeSiteShare  BarrierEventPurpose = "site_share"
 	BarrierEventPurposeSiteView   BarrierEventPurpose = "site_view"
 )
@@ -756,6 +758,10 @@ func (e BarrierEventPurpose) Valid() bool {
 		return true
 	case BarrierEventPurposeMembership:
 		return true
+	case BarrierEventPurposeShare:
+		return true
+	case BarrierEventPurposeShareView:
+		return true
 	case BarrierEventPurposeSiteShare:
 		return true
 	case BarrierEventPurposeSiteView:
@@ -768,6 +774,7 @@ func (e BarrierEventPurpose) Valid() bool {
 // Defines values for BarrierSuspensionKind.
 const (
 	BarrierSuspensionKindDataSource BarrierSuspensionKind = "data_source"
+	BarrierSuspensionKindIgloo      BarrierSuspensionKind = "igloo"
 	BarrierSuspensionKindProject    BarrierSuspensionKind = "project"
 	BarrierSuspensionKindSite       BarrierSuspensionKind = "site"
 )
@@ -776,6 +783,8 @@ const (
 func (e BarrierSuspensionKind) Valid() bool {
 	switch e {
 	case BarrierSuspensionKindDataSource:
+		return true
+	case BarrierSuspensionKindIgloo:
 		return true
 	case BarrierSuspensionKindProject:
 		return true
@@ -2400,6 +2409,24 @@ func (e IglooSetupStepState) Valid() bool {
 	case IglooSetupStepStateTimedOut:
 		return true
 	case IglooSetupStepStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IglooSharesScope.
+const (
+	AnyUser   IglooSharesScope = "any_user"
+	SameGroup IglooSharesScope = "same_group"
+)
+
+// Valid indicates whether the value is a known member of the IglooSharesScope enum.
+func (e IglooSharesScope) Valid() bool {
+	switch e {
+	case AnyUser:
+		return true
+	case SameGroup:
 		return true
 	default:
 		return false
@@ -4341,6 +4368,66 @@ func (e SetupWizardStepState) Valid() bool {
 	}
 }
 
+// Defines values for SharedViewKind.
+const (
+	SharedViewKindShare   SharedViewKind = "share"
+	SharedViewKindSupport SharedViewKind = "support"
+)
+
+// Valid indicates whether the value is a known member of the SharedViewKind enum.
+func (e SharedViewKind) Valid() bool {
+	switch e {
+	case SharedViewKindShare:
+		return true
+	case SharedViewKindSupport:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SharedViewLevel.
+const (
+	SharedViewLevelView      SharedViewLevel = "view"
+	SharedViewLevelWorkspace SharedViewLevel = "workspace"
+)
+
+// Valid indicates whether the value is a known member of the SharedViewLevel enum.
+func (e SharedViewLevel) Valid() bool {
+	switch e {
+	case SharedViewLevelView:
+		return true
+	case SharedViewLevelWorkspace:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SharedViewState.
+const (
+	SharedViewStateReady       SharedViewState = "ready"
+	SharedViewStateSaved       SharedViewState = "saved"
+	SharedViewStateStarting    SharedViewState = "starting"
+	SharedViewStateUnavailable SharedViewState = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the SharedViewState enum.
+func (e SharedViewState) Valid() bool {
+	switch e {
+	case SharedViewStateReady:
+		return true
+	case SharedViewStateSaved:
+		return true
+	case SharedViewStateStarting:
+		return true
+	case SharedViewStateUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SiteDetailPublishLevel.
 const (
 	SiteDetailPublishLevelApproval SiteDetailPublishLevel = "approval"
@@ -5937,6 +6024,24 @@ func (e RollBackObjectVersionParamsKind) Valid() bool {
 	case RollBackObjectVersionParamsKindTutorial:
 		return true
 	case RollBackObjectVersionParamsKindUsageRates:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StartSupportAccessJSONBodyLevel.
+const (
+	StartSupportAccessJSONBodyLevelView      StartSupportAccessJSONBodyLevel = "view"
+	StartSupportAccessJSONBodyLevelWorkspace StartSupportAccessJSONBodyLevel = "workspace"
+)
+
+// Valid indicates whether the value is a known member of the StartSupportAccessJSONBodyLevel enum.
+func (e StartSupportAccessJSONBodyLevel) Valid() bool {
+	switch e {
+	case StartSupportAccessJSONBodyLevelView:
+		return true
+	case StartSupportAccessJSONBodyLevelWorkspace:
 		return true
 	default:
 		return false
@@ -10801,6 +10906,31 @@ type IglooSetupStep struct {
 // IglooSetupStepState defines model for IglooSetupStep.State.
 type IglooSetupStepState string
 
+// IglooShare Someone an igloo's files are shared with (spec §12.14).
+type IglooShare struct {
+	CreatedAt time.Time          `json:"created_at"`
+	ExpiresAt time.Time          `json:"expires_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// LastViewedAt When they last opened a file.
+	LastViewedAt *time.Time         `json:"last_viewed_at,omitempty"`
+	Message      string             `json:"message"`
+	UserId       openapi_types.UUID `json:"user_id"`
+	UserName     string             `json:"user_name"`
+}
+
+// IglooShares defines model for IglooShares.
+type IglooShares struct {
+	Allowed     bool             `json:"allowed"`
+	DefaultDays int              `json:"default_days"`
+	MaxDays     int              `json:"max_days"`
+	Scope       IglooSharesScope `json:"scope"`
+	Shares      []IglooShare     `json:"shares"`
+}
+
+// IglooSharesScope defines model for IglooShares.Scope.
+type IglooSharesScope string
+
 // IglooSiteChip defines model for IglooSiteChip.
 type IglooSiteChip struct {
 	Address string `json:"address"`
@@ -13795,6 +13925,51 @@ type SeverityCounts struct {
 	Unknown  int `json:"unknown"`
 }
 
+// SharedLog defines model for SharedLog.
+type SharedLog struct {
+	Commits []struct {
+		At      time.Time `json:"at"`
+		Author  string    `json:"author"`
+		Hash    string    `json:"hash"`
+		Subject string    `json:"subject"`
+	} `json:"commits"`
+}
+
+// SharedView An igloo someone else owns that the caller may look into.
+type SharedView struct {
+	CreatedAt time.Time          `json:"created_at"`
+	ExpiresAt time.Time          `json:"expires_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// IglooId Only with support access.
+	IglooId   *openapi_types.UUID `json:"igloo_id,omitempty"`
+	IglooName string              `json:"igloo_name"`
+	Kind      SharedViewKind      `json:"kind"`
+
+	// Level view shows files; workspace, for support, opens the igloo's apps too.
+	Level SharedViewLevel `json:"level"`
+
+	// Note The owner's message, or the reason for the support access.
+	Note string `json:"note"`
+
+	// Opens The workspace can be opened now.
+	Opens     bool   `json:"opens"`
+	OwnerName string `json:"owner_name"`
+
+	// Starts Opening it starts the saved igloo.
+	Starts bool            `json:"starts"`
+	State  SharedViewState `json:"state"`
+}
+
+// SharedViewKind defines model for SharedView.Kind.
+type SharedViewKind string
+
+// SharedViewLevel view shows files; workspace, for support, opens the igloo's apps too.
+type SharedViewLevel string
+
+// SharedViewState defines model for SharedView.State.
+type SharedViewState string
+
 // Site defines model for Site.
 type Site struct {
 	// Address https://<name>.<web zone>/
@@ -14918,6 +15093,9 @@ type SettingKey = string
 // SetupStepNumber defines model for SetupStepNumber.
 type SetupStepNumber = int
 
+// SharedViewId defines model for SharedViewId.
+type SharedViewId = openapi_types.UUID
+
 // SiteId defines model for SiteId.
 type SiteId = openapi_types.UUID
 
@@ -14962,6 +15140,9 @@ type VersionedKind string
 
 // VersionedObject defines model for VersionedObject.
 type VersionedObject = string
+
+// WorkPath defines model for WorkPath.
+type WorkPath = string
 
 // ChangeProposed defines model for ChangeProposed.
 type ChangeProposed struct {
@@ -16500,6 +16681,27 @@ type RemoveLegalHoldParams struct {
 type SetQuotaExclusionJSONBody struct {
 	Excluded bool `json:"excluded"`
 }
+
+// StartSupportAccessJSONBody defines body for StartSupportAccess for application/json ContentType.
+type StartSupportAccessJSONBody struct {
+	Level                 StartSupportAccessJSONBodyLevel `json:"level"`
+	Minutes               int                             `json:"minutes"`
+	Reason                string                          `json:"reason"`
+	SecurityInvestigation *bool                           `json:"security_investigation,omitempty"`
+}
+
+// StartSupportAccessParams defines parameters for StartSupportAccess.
+type StartSupportAccessParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// StartSupportAccessJSONBodyLevel defines model for StartSupportAccessJSONBody.Level.
+type StartSupportAccessJSONBodyLevel string
 
 // GetLearningReportParams defines parameters for GetLearningReport.
 type GetLearningReportParams struct {
@@ -18333,6 +18535,18 @@ type SetIglooRuntimesParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// ShareIglooJSONBody defines body for ShareIgloo for application/json ContentType.
+type ShareIglooJSONBody struct {
+	Days    *int               `json:"days,omitempty"`
+	Message *string            `json:"message,omitempty"`
+	UserId  openapi_types.UUID `json:"user_id"`
+}
+
+// ListSharePeopleParams defines parameters for ListSharePeople.
+type ListSharePeopleParams struct {
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
 // ListSiteAudienceCandidatesParams defines parameters for ListSiteAudienceCandidates.
 type ListSiteAudienceCandidatesParams struct {
 	Q     *string `form:"q,omitempty" json:"q,omitempty"`
@@ -18606,6 +18820,24 @@ type SearchParams struct {
 
 	// Limit Results of each type, 1 to 50 (default 5).
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ReadSharedFileParams defines parameters for ReadSharedFile.
+type ReadSharedFileParams struct {
+	// Path Relative to the igloo's work folder; empty for the folder itself.
+	Path *WorkPath `form:"path,omitempty" json:"path,omitempty"`
+}
+
+// ListSharedFilesParams defines parameters for ListSharedFiles.
+type ListSharedFilesParams struct {
+	// Path Relative to the igloo's work folder; empty for the folder itself.
+	Path *WorkPath `form:"path,omitempty" json:"path,omitempty"`
+}
+
+// ListSharedCommitsParams defines parameters for ListSharedCommits.
+type ListSharedCommitsParams struct {
+	// Path Relative to the igloo's work folder; empty for the folder itself.
+	Path *WorkPath `form:"path,omitempty" json:"path,omitempty"`
 }
 
 // CheckSiteNameParams defines parameters for CheckSiteName.
@@ -18932,6 +19164,9 @@ type SetQuotaExclusionJSONRequestBody SetQuotaExclusionJSONBody
 // ReleaseIglooJSONRequestBody defines body for ReleaseIgloo for application/json ContentType.
 type ReleaseIglooJSONRequestBody = ReasonBody
 
+// StartSupportAccessJSONRequestBody defines body for StartSupportAccess for application/json ContentType.
+type StartSupportAccessJSONRequestBody StartSupportAccessJSONBody
+
 // ImportConfigJSONRequestBody defines body for ImportConfig for application/json ContentType.
 type ImportConfigJSONRequestBody = ImportRequest
 
@@ -19138,6 +19373,9 @@ type RestoreIglooJSONRequestBody RestoreIglooJSONBody
 
 // SetIglooRuntimesJSONRequestBody defines body for SetIglooRuntimes for application/json ContentType.
 type SetIglooRuntimesJSONRequestBody SetIglooRuntimesJSONBody
+
+// ShareIglooJSONRequestBody defines body for ShareIgloo for application/json ContentType.
+type ShareIglooJSONRequestBody ShareIglooJSONBody
 
 // CreateIglooSiteJSONRequestBody defines body for CreateIglooSite for application/json ContentType.
 type CreateIglooSiteJSONRequestBody = SiteDraft
@@ -19750,6 +19988,9 @@ type ServerInterface interface {
 	// ReleaseIgloo End a quarantine; the igloo becomes saved, never running.
 	// (POST /api/admin/igloos/{igloo}/release)
 	ReleaseIgloo(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID)
+	// StartSupportAccess Look into someone's igloo to help them, for at most 2 hours.
+	// (POST /api/admin/igloos/{igloo}/support-access)
+	StartSupportAccess(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID, params StartSupportAccessParams)
 	// ImportConfig Import a validated configuration bundle.
 	// (POST /api/admin/import)
 	ImportConfig(w http.ResponseWriter, r *http.Request)
@@ -20443,6 +20684,18 @@ type ServerInterface interface {
 	// StreamIglooSetupLog Follow what the running setup step prints.
 	// (GET /api/igloos/{id}/setup/steps/{step}/log/stream)
 	StreamIglooSetupLog(w http.ResponseWriter, r *http.Request, id IglooId, step SetupStepNumber)
+	// ListIglooShares Who an igloo's files are shared with, and what its owner may share.
+	// (GET /api/igloos/{id}/shares)
+	ListIglooShares(w http.ResponseWriter, r *http.Request, id IglooId)
+	// ShareIgloo Let another person see an igloo's files, read only.
+	// (POST /api/igloos/{id}/shares)
+	ShareIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
+	// ListSharePeople The people an igloo's owner may share it with, by name.
+	// (GET /api/igloos/{id}/shares/people)
+	ListSharePeople(w http.ResponseWriter, r *http.Request, id IglooId, params ListSharePeopleParams)
+	// EndIglooShare Stop sharing an igloo with someone.
+	// (DELETE /api/igloos/{id}/shares/{share})
+	EndIglooShare(w http.ResponseWriter, r *http.Request, id IglooId, share openapi_types.UUID)
 	// ListIglooSites The igloo's hosted sites and what its settings allow them.
 	// (GET /api/igloos/{id}/sites)
 	ListIglooSites(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -20764,6 +21017,27 @@ type ServerInterface interface {
 	// UseSearchResult Remember that the signed-in person chose a result.
 	// (POST /api/search/recent)
 	UseSearchResult(w http.ResponseWriter, r *http.Request)
+	// ListSharedWithMe The igloos other people share with me, and my support access.
+	// (GET /api/shared-with-me)
+	ListSharedWithMe(w http.ResponseWriter, r *http.Request)
+	// EndSupportAccess End my support access early.
+	// (DELETE /api/shared-with-me/{view})
+	EndSupportAccess(w http.ResponseWriter, r *http.Request, view SharedViewId)
+	// GetSharedView One of the igloos I may look into.
+	// (GET /api/shared-with-me/{view})
+	GetSharedView(w http.ResponseWriter, r *http.Request, view SharedViewId)
+	// ReadSharedFile The start of one file of the igloo's work folder, read only.
+	// (GET /api/shared-with-me/{view}/file)
+	ReadSharedFile(w http.ResponseWriter, r *http.Request, view SharedViewId, params ReadSharedFileParams)
+	// ListSharedFiles A folder of the igloo's work folder, read only.
+	// (GET /api/shared-with-me/{view}/files)
+	ListSharedFiles(w http.ResponseWriter, r *http.Request, view SharedViewId, params ListSharedFilesParams)
+	// ListSharedCommits The last 20 commits of the repository a folder is in.
+	// (GET /api/shared-with-me/{view}/log)
+	ListSharedCommits(w http.ResponseWriter, r *http.Request, view SharedViewId, params ListSharedCommitsParams)
+	// OpenSharedView Get ready to look into an igloo, starting it where that is allowed.
+	// (POST /api/shared-with-me/{view}/open)
+	OpenSharedView(w http.ResponseWriter, r *http.Request, view SharedViewId)
 	// CheckSiteName Whether the caller may give a site this name, and its address.
 	// (GET /api/site-names/{name})
 	CheckSiteName(w http.ResponseWriter, r *http.Request, name string, params CheckSiteNameParams)
@@ -27232,6 +27506,56 @@ func (siw *ServerInterfaceWrapper) ReleaseIgloo(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReleaseIgloo(w, r, igloo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartSupportAccess operation middleware
+func (siw *ServerInterfaceWrapper) StartSupportAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "igloo" -------------
+	var igloo openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "igloo", r.PathValue("igloo"), &igloo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartSupportAccessParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartSupportAccess(w, r, igloo, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -35606,6 +35930,135 @@ func (siw *ServerInterfaceWrapper) StreamIglooSetupLog(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListIglooShares operation middleware
+func (siw *ServerInterfaceWrapper) ListIglooShares(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIglooShares(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ShareIgloo operation middleware
+func (siw *ServerInterfaceWrapper) ShareIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ShareIgloo(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSharePeople operation middleware
+func (siw *ServerInterfaceWrapper) ListSharePeople(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSharePeopleParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSharePeople(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EndIglooShare operation middleware
+func (siw *ServerInterfaceWrapper) EndIglooShare(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "share" -------------
+	var share openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "share", r.PathValue("share"), &share, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "share", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndIglooShare(w, r, id, share)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIglooSites operation middleware
 func (siw *ServerInterfaceWrapper) ListIglooSites(w http.ResponseWriter, r *http.Request) {
 
@@ -38110,6 +38563,224 @@ func (siw *ServerInterfaceWrapper) UseSearchResult(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListSharedWithMe operation middleware
+func (siw *ServerInterfaceWrapper) ListSharedWithMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSharedWithMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EndSupportAccess operation middleware
+func (siw *ServerInterfaceWrapper) EndSupportAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "view" -------------
+	var view SharedViewId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", r.PathValue("view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndSupportAccess(w, r, view)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSharedView operation middleware
+func (siw *ServerInterfaceWrapper) GetSharedView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "view" -------------
+	var view SharedViewId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", r.PathValue("view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSharedView(w, r, view)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReadSharedFile operation middleware
+func (siw *ServerInterfaceWrapper) ReadSharedFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "view" -------------
+	var view SharedViewId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", r.PathValue("view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReadSharedFileParams
+
+	// ------------- Optional query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReadSharedFile(w, r, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSharedFiles operation middleware
+func (siw *ServerInterfaceWrapper) ListSharedFiles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "view" -------------
+	var view SharedViewId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", r.PathValue("view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSharedFilesParams
+
+	// ------------- Optional query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSharedFiles(w, r, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSharedCommits operation middleware
+func (siw *ServerInterfaceWrapper) ListSharedCommits(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "view" -------------
+	var view SharedViewId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", r.PathValue("view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSharedCommitsParams
+
+	// ------------- Optional query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSharedCommits(w, r, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OpenSharedView operation middleware
+func (siw *ServerInterfaceWrapper) OpenSharedView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "view" -------------
+	var view SharedViewId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", r.PathValue("view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OpenSharedView(w, r, view)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CheckSiteName operation middleware
 func (siw *ServerInterfaceWrapper) CheckSiteName(w http.ResponseWriter, r *http.Request) {
 
@@ -39870,6 +40541,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{igloo}/files", wrapper.ListIglooFiles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{igloo}/file", wrapper.ReadIglooFile)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/igloos/{igloo}/quota-exclusion", wrapper.SetQuotaExclusion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{igloo}/support-access", wrapper.StartSupportAccess)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/igloos/{igloo}/legal-hold", wrapper.RemoveLegalHold)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/igloos/{igloo}/legal-hold", wrapper.SetLegalHold)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/incidents", wrapper.ListStatusIncidents)
@@ -39887,6 +40559,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/downloads/{download}/decision", wrapper.DecideDownloadRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}/files/{n}/preview", wrapper.PreviewDownloadFile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}/file", wrapper.GetDownloadFile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/shares", wrapper.ListIglooShares)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/shares", wrapper.ShareIgloo)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/shares/people", wrapper.ListSharePeople)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}/shares/{share}", wrapper.EndIglooShare)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/shared-with-me", wrapper.ListSharedWithMe)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/shared-with-me/{view}", wrapper.EndSupportAccess)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/shared-with-me/{view}", wrapper.GetSharedView)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/shared-with-me/{view}/open", wrapper.OpenSharedView)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/shared-with-me/{view}/files", wrapper.ListSharedFiles)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/shared-with-me/{view}/file", wrapper.ReadSharedFile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/shared-with-me/{view}/log", wrapper.ListSharedCommits)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/jobs", wrapper.ListIglooJobs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/jobs", wrapper.CreateIglooJob)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/notebooks", wrapper.ListIglooNotebooks)
@@ -53313,6 +53996,128 @@ func (response ReleaseIgloo409JSONResponse) VisitReleaseIglooResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSupportAccessRequestObject struct {
+	Igloo  openapi_types.UUID `json:"igloo"`
+	Params StartSupportAccessParams
+	Body   *StartSupportAccessJSONRequestBody
+}
+
+type StartSupportAccessResponseObject interface {
+	VisitStartSupportAccessResponse(w http.ResponseWriter) error
+}
+
+type StartSupportAccess201JSONResponse SharedView
+
+func (response StartSupportAccess201JSONResponse) VisitStartSupportAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSupportAccess202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response StartSupportAccess202JSONResponse) VisitStartSupportAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSupportAccess400JSONResponse struct{ ErrorJSONResponse }
+
+func (response StartSupportAccess400JSONResponse) VisitStartSupportAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSupportAccess401JSONResponse Error
+
+func (response StartSupportAccess401JSONResponse) VisitStartSupportAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSupportAccess403JSONResponse Error
+
+func (response StartSupportAccess403JSONResponse) VisitStartSupportAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSupportAccess404JSONResponse Error
+
+func (response StartSupportAccess404JSONResponse) VisitStartSupportAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSupportAccess409JSONResponse Error
+
+func (response StartSupportAccess409JSONResponse) VisitStartSupportAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSupportAccess422JSONResponse Error
+
+func (response StartSupportAccess422JSONResponse) VisitStartSupportAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -71063,6 +71868,236 @@ func (response StreamIglooSetupLog409JSONResponse) VisitStreamIglooSetupLogRespo
 	return err
 }
 
+type ListIglooSharesRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type ListIglooSharesResponseObject interface {
+	VisitListIglooSharesResponse(w http.ResponseWriter) error
+}
+
+type ListIglooShares200JSONResponse IglooShares
+
+func (response ListIglooShares200JSONResponse) VisitListIglooSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooShares401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListIglooShares401JSONResponse) VisitListIglooSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooShares404JSONResponse Error
+
+func (response ListIglooShares404JSONResponse) VisitListIglooSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ShareIglooRequestObject struct {
+	Id   IglooId `json:"id"`
+	Body *ShareIglooJSONRequestBody
+}
+
+type ShareIglooResponseObject interface {
+	VisitShareIglooResponse(w http.ResponseWriter) error
+}
+
+type ShareIgloo201JSONResponse IglooShare
+
+func (response ShareIgloo201JSONResponse) VisitShareIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ShareIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ShareIgloo400JSONResponse) VisitShareIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ShareIgloo401JSONResponse Error
+
+func (response ShareIgloo401JSONResponse) VisitShareIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ShareIgloo404JSONResponse Error
+
+func (response ShareIgloo404JSONResponse) VisitShareIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ShareIgloo422JSONResponse Error
+
+func (response ShareIgloo422JSONResponse) VisitShareIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharePeopleRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params ListSharePeopleParams
+}
+
+type ListSharePeopleResponseObject interface {
+	VisitListSharePeopleResponse(w http.ResponseWriter) error
+}
+
+type ListSharePeople200JSONResponse struct {
+	People []struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+	} `json:"people"`
+}
+
+func (response ListSharePeople200JSONResponse) VisitListSharePeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharePeople401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListSharePeople401JSONResponse) VisitListSharePeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharePeople404JSONResponse Error
+
+func (response ListSharePeople404JSONResponse) VisitListSharePeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndIglooShareRequestObject struct {
+	Id    IglooId            `json:"id"`
+	Share openapi_types.UUID `json:"share"`
+}
+
+type EndIglooShareResponseObject interface {
+	VisitEndIglooShareResponse(w http.ResponseWriter) error
+}
+
+type EndIglooShare204Response struct {
+}
+
+func (response EndIglooShare204Response) VisitEndIglooShareResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type EndIglooShare401JSONResponse struct{ ErrorJSONResponse }
+
+func (response EndIglooShare401JSONResponse) VisitEndIglooShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndIglooShare404JSONResponse Error
+
+func (response EndIglooShare404JSONResponse) VisitEndIglooShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListIglooSitesRequestObject struct {
 	Id IglooId `json:"id"`
 }
@@ -77588,6 +78623,438 @@ func (response UseSearchResult404JSONResponse) VisitUseSearchResultResponse(w ht
 	return err
 }
 
+type ListSharedWithMeRequestObject struct {
+}
+
+type ListSharedWithMeResponseObject interface {
+	VisitListSharedWithMeResponse(w http.ResponseWriter) error
+}
+
+type ListSharedWithMe200JSONResponse struct {
+	Views []SharedView `json:"views"`
+}
+
+func (response ListSharedWithMe200JSONResponse) VisitListSharedWithMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedWithMe401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListSharedWithMe401JSONResponse) VisitListSharedWithMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndSupportAccessRequestObject struct {
+	View SharedViewId `json:"view"`
+}
+
+type EndSupportAccessResponseObject interface {
+	VisitEndSupportAccessResponse(w http.ResponseWriter) error
+}
+
+type EndSupportAccess204Response struct {
+}
+
+func (response EndSupportAccess204Response) VisitEndSupportAccessResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type EndSupportAccess401JSONResponse struct{ ErrorJSONResponse }
+
+func (response EndSupportAccess401JSONResponse) VisitEndSupportAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndSupportAccess404JSONResponse Error
+
+func (response EndSupportAccess404JSONResponse) VisitEndSupportAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSharedViewRequestObject struct {
+	View SharedViewId `json:"view"`
+}
+
+type GetSharedViewResponseObject interface {
+	VisitGetSharedViewResponse(w http.ResponseWriter) error
+}
+
+type GetSharedView200JSONResponse SharedView
+
+func (response GetSharedView200JSONResponse) VisitGetSharedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSharedView401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetSharedView401JSONResponse) VisitGetSharedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSharedView404JSONResponse Error
+
+func (response GetSharedView404JSONResponse) VisitGetSharedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadSharedFileRequestObject struct {
+	View   SharedViewId `json:"view"`
+	Params ReadSharedFileParams
+}
+
+type ReadSharedFileResponseObject interface {
+	VisitReadSharedFileResponse(w http.ResponseWriter) error
+}
+
+type ReadSharedFile200JSONResponse IglooFile
+
+func (response ReadSharedFile200JSONResponse) VisitReadSharedFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadSharedFile400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ReadSharedFile400JSONResponse) VisitReadSharedFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadSharedFile401JSONResponse Error
+
+func (response ReadSharedFile401JSONResponse) VisitReadSharedFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadSharedFile404JSONResponse Error
+
+func (response ReadSharedFile404JSONResponse) VisitReadSharedFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadSharedFile409JSONResponse Error
+
+func (response ReadSharedFile409JSONResponse) VisitReadSharedFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedFilesRequestObject struct {
+	View   SharedViewId `json:"view"`
+	Params ListSharedFilesParams
+}
+
+type ListSharedFilesResponseObject interface {
+	VisitListSharedFilesResponse(w http.ResponseWriter) error
+}
+
+type ListSharedFiles200JSONResponse IglooFolder
+
+func (response ListSharedFiles200JSONResponse) VisitListSharedFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedFiles400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListSharedFiles400JSONResponse) VisitListSharedFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedFiles401JSONResponse Error
+
+func (response ListSharedFiles401JSONResponse) VisitListSharedFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedFiles404JSONResponse Error
+
+func (response ListSharedFiles404JSONResponse) VisitListSharedFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedFiles409JSONResponse Error
+
+func (response ListSharedFiles409JSONResponse) VisitListSharedFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedCommitsRequestObject struct {
+	View   SharedViewId `json:"view"`
+	Params ListSharedCommitsParams
+}
+
+type ListSharedCommitsResponseObject interface {
+	VisitListSharedCommitsResponse(w http.ResponseWriter) error
+}
+
+type ListSharedCommits200JSONResponse SharedLog
+
+func (response ListSharedCommits200JSONResponse) VisitListSharedCommitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedCommits400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListSharedCommits400JSONResponse) VisitListSharedCommitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedCommits401JSONResponse Error
+
+func (response ListSharedCommits401JSONResponse) VisitListSharedCommitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedCommits404JSONResponse Error
+
+func (response ListSharedCommits404JSONResponse) VisitListSharedCommitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedCommits409JSONResponse Error
+
+func (response ListSharedCommits409JSONResponse) VisitListSharedCommitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenSharedViewRequestObject struct {
+	View SharedViewId `json:"view"`
+}
+
+type OpenSharedViewResponseObject interface {
+	VisitOpenSharedViewResponse(w http.ResponseWriter) error
+}
+
+type OpenSharedView200JSONResponse SharedView
+
+func (response OpenSharedView200JSONResponse) VisitOpenSharedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenSharedView401JSONResponse struct{ ErrorJSONResponse }
+
+func (response OpenSharedView401JSONResponse) VisitOpenSharedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenSharedView404JSONResponse Error
+
+func (response OpenSharedView404JSONResponse) VisitOpenSharedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenSharedView409JSONResponse Error
+
+func (response OpenSharedView409JSONResponse) VisitOpenSharedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CheckSiteNameRequestObject struct {
 	Name   string `json:"name"`
 	Params CheckSiteNameParams
@@ -79891,6 +81358,9 @@ type StrictServerInterface interface {
 	// ReleaseIgloo End a quarantine; the igloo becomes saved, never running.
 	// (POST /api/admin/igloos/{igloo}/release)
 	ReleaseIgloo(ctx context.Context, request ReleaseIglooRequestObject) (ReleaseIglooResponseObject, error)
+	// StartSupportAccess Look into someone's igloo to help them, for at most 2 hours.
+	// (POST /api/admin/igloos/{igloo}/support-access)
+	StartSupportAccess(ctx context.Context, request StartSupportAccessRequestObject) (StartSupportAccessResponseObject, error)
 	// ImportConfig Import a validated configuration bundle.
 	// (POST /api/admin/import)
 	ImportConfig(ctx context.Context, request ImportConfigRequestObject) (ImportConfigResponseObject, error)
@@ -80584,6 +82054,18 @@ type StrictServerInterface interface {
 	// StreamIglooSetupLog Follow what the running setup step prints.
 	// (GET /api/igloos/{id}/setup/steps/{step}/log/stream)
 	StreamIglooSetupLog(ctx context.Context, request StreamIglooSetupLogRequestObject) (StreamIglooSetupLogResponseObject, error)
+	// ListIglooShares Who an igloo's files are shared with, and what its owner may share.
+	// (GET /api/igloos/{id}/shares)
+	ListIglooShares(ctx context.Context, request ListIglooSharesRequestObject) (ListIglooSharesResponseObject, error)
+	// ShareIgloo Let another person see an igloo's files, read only.
+	// (POST /api/igloos/{id}/shares)
+	ShareIgloo(ctx context.Context, request ShareIglooRequestObject) (ShareIglooResponseObject, error)
+	// ListSharePeople The people an igloo's owner may share it with, by name.
+	// (GET /api/igloos/{id}/shares/people)
+	ListSharePeople(ctx context.Context, request ListSharePeopleRequestObject) (ListSharePeopleResponseObject, error)
+	// EndIglooShare Stop sharing an igloo with someone.
+	// (DELETE /api/igloos/{id}/shares/{share})
+	EndIglooShare(ctx context.Context, request EndIglooShareRequestObject) (EndIglooShareResponseObject, error)
 	// ListIglooSites The igloo's hosted sites and what its settings allow them.
 	// (GET /api/igloos/{id}/sites)
 	ListIglooSites(ctx context.Context, request ListIglooSitesRequestObject) (ListIglooSitesResponseObject, error)
@@ -80905,6 +82387,27 @@ type StrictServerInterface interface {
 	// UseSearchResult Remember that the signed-in person chose a result.
 	// (POST /api/search/recent)
 	UseSearchResult(ctx context.Context, request UseSearchResultRequestObject) (UseSearchResultResponseObject, error)
+	// ListSharedWithMe The igloos other people share with me, and my support access.
+	// (GET /api/shared-with-me)
+	ListSharedWithMe(ctx context.Context, request ListSharedWithMeRequestObject) (ListSharedWithMeResponseObject, error)
+	// EndSupportAccess End my support access early.
+	// (DELETE /api/shared-with-me/{view})
+	EndSupportAccess(ctx context.Context, request EndSupportAccessRequestObject) (EndSupportAccessResponseObject, error)
+	// GetSharedView One of the igloos I may look into.
+	// (GET /api/shared-with-me/{view})
+	GetSharedView(ctx context.Context, request GetSharedViewRequestObject) (GetSharedViewResponseObject, error)
+	// ReadSharedFile The start of one file of the igloo's work folder, read only.
+	// (GET /api/shared-with-me/{view}/file)
+	ReadSharedFile(ctx context.Context, request ReadSharedFileRequestObject) (ReadSharedFileResponseObject, error)
+	// ListSharedFiles A folder of the igloo's work folder, read only.
+	// (GET /api/shared-with-me/{view}/files)
+	ListSharedFiles(ctx context.Context, request ListSharedFilesRequestObject) (ListSharedFilesResponseObject, error)
+	// ListSharedCommits The last 20 commits of the repository a folder is in.
+	// (GET /api/shared-with-me/{view}/log)
+	ListSharedCommits(ctx context.Context, request ListSharedCommitsRequestObject) (ListSharedCommitsResponseObject, error)
+	// OpenSharedView Get ready to look into an igloo, starting it where that is allowed.
+	// (POST /api/shared-with-me/{view}/open)
+	OpenSharedView(ctx context.Context, request OpenSharedViewRequestObject) (OpenSharedViewResponseObject, error)
 	// CheckSiteName Whether the caller may give a site this name, and its address.
 	// (GET /api/site-names/{name})
 	CheckSiteName(ctx context.Context, request CheckSiteNameRequestObject) (CheckSiteNameResponseObject, error)
@@ -85785,6 +87288,40 @@ func (sh *strictHandler) ReleaseIgloo(w http.ResponseWriter, r *http.Request, ig
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReleaseIglooResponseObject); ok {
 		if err := validResponse.VisitReleaseIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartSupportAccess operation middleware
+func (sh *strictHandler) StartSupportAccess(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID, params StartSupportAccessParams) {
+	var request StartSupportAccessRequestObject
+
+	request.Igloo = igloo
+	request.Params = params
+
+	var body StartSupportAccessJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartSupportAccess(ctx, request.(StartSupportAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartSupportAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartSupportAccessResponseObject); ok {
+		if err := validResponse.VisitStartSupportAccessResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -92257,6 +93794,119 @@ func (sh *strictHandler) StreamIglooSetupLog(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// ListIglooShares operation middleware
+func (sh *strictHandler) ListIglooShares(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request ListIglooSharesRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIglooShares(ctx, request.(ListIglooSharesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIglooShares")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIglooSharesResponseObject); ok {
+		if err := validResponse.VisitListIglooSharesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ShareIgloo operation middleware
+func (sh *strictHandler) ShareIgloo(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request ShareIglooRequestObject
+
+	request.Id = id
+
+	var body ShareIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ShareIgloo(ctx, request.(ShareIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ShareIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ShareIglooResponseObject); ok {
+		if err := validResponse.VisitShareIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSharePeople operation middleware
+func (sh *strictHandler) ListSharePeople(w http.ResponseWriter, r *http.Request, id IglooId, params ListSharePeopleParams) {
+	var request ListSharePeopleRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSharePeople(ctx, request.(ListSharePeopleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSharePeople")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSharePeopleResponseObject); ok {
+		if err := validResponse.VisitListSharePeopleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EndIglooShare operation middleware
+func (sh *strictHandler) EndIglooShare(w http.ResponseWriter, r *http.Request, id IglooId, share openapi_types.UUID) {
+	var request EndIglooShareRequestObject
+
+	request.Id = id
+	request.Share = share
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.EndIglooShare(ctx, request.(EndIglooShareRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EndIglooShare")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EndIglooShareResponseObject); ok {
+		if err := validResponse.VisitEndIglooShareResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListIglooSites operation middleware
 func (sh *strictHandler) ListIglooSites(w http.ResponseWriter, r *http.Request, id IglooId) {
 	var request ListIglooSitesRequestObject
@@ -95171,6 +96821,189 @@ func (sh *strictHandler) UseSearchResult(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UseSearchResultResponseObject); ok {
 		if err := validResponse.VisitUseSearchResultResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSharedWithMe operation middleware
+func (sh *strictHandler) ListSharedWithMe(w http.ResponseWriter, r *http.Request) {
+	var request ListSharedWithMeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSharedWithMe(ctx, request.(ListSharedWithMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSharedWithMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSharedWithMeResponseObject); ok {
+		if err := validResponse.VisitListSharedWithMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EndSupportAccess operation middleware
+func (sh *strictHandler) EndSupportAccess(w http.ResponseWriter, r *http.Request, view SharedViewId) {
+	var request EndSupportAccessRequestObject
+
+	request.View = view
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.EndSupportAccess(ctx, request.(EndSupportAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EndSupportAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EndSupportAccessResponseObject); ok {
+		if err := validResponse.VisitEndSupportAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSharedView operation middleware
+func (sh *strictHandler) GetSharedView(w http.ResponseWriter, r *http.Request, view SharedViewId) {
+	var request GetSharedViewRequestObject
+
+	request.View = view
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSharedView(ctx, request.(GetSharedViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSharedView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSharedViewResponseObject); ok {
+		if err := validResponse.VisitGetSharedViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReadSharedFile operation middleware
+func (sh *strictHandler) ReadSharedFile(w http.ResponseWriter, r *http.Request, view SharedViewId, params ReadSharedFileParams) {
+	var request ReadSharedFileRequestObject
+
+	request.View = view
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReadSharedFile(ctx, request.(ReadSharedFileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReadSharedFile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReadSharedFileResponseObject); ok {
+		if err := validResponse.VisitReadSharedFileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSharedFiles operation middleware
+func (sh *strictHandler) ListSharedFiles(w http.ResponseWriter, r *http.Request, view SharedViewId, params ListSharedFilesParams) {
+	var request ListSharedFilesRequestObject
+
+	request.View = view
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSharedFiles(ctx, request.(ListSharedFilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSharedFiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSharedFilesResponseObject); ok {
+		if err := validResponse.VisitListSharedFilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSharedCommits operation middleware
+func (sh *strictHandler) ListSharedCommits(w http.ResponseWriter, r *http.Request, view SharedViewId, params ListSharedCommitsParams) {
+	var request ListSharedCommitsRequestObject
+
+	request.View = view
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSharedCommits(ctx, request.(ListSharedCommitsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSharedCommits")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSharedCommitsResponseObject); ok {
+		if err := validResponse.VisitListSharedCommitsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OpenSharedView operation middleware
+func (sh *strictHandler) OpenSharedView(w http.ResponseWriter, r *http.Request, view SharedViewId) {
+	var request OpenSharedViewRequestObject
+
+	request.View = view
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.OpenSharedView(ctx, request.(OpenSharedViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OpenSharedView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OpenSharedViewResponseObject); ok {
+		if err := validResponse.VisitOpenSharedViewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

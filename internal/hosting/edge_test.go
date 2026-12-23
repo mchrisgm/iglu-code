@@ -709,6 +709,9 @@ func TestSessionAndAccountChangesAreAnnounced(t *testing.T) {
 		{`UPDATE sites SET state = 'down', updated_at = now()`, "sites"},
 		{`INSERT INTO site_names (name, kind) VALUES ('intranet', 'reserved')`, "site_names"},
 		{`WITH r AS (INSERT INTO roles (name) VALUES ('auditors') RETURNING id) INSERT INTO role_assignments (role_id, principal_type, principal_id) SELECT id, 'user', '` + f.other + `' FROM r`, "role_assignments"},
+		{`WITH s AS (INSERT INTO support_sessions (igloo_id, user_id, level, reason, security_investigation, created_at, expires_at)
+			SELECT id, '` + f.other + `', 'workspace', 'help', false, now(), now() + interval '1 hour' FROM igloos) SELECT`, ""},
+		{`DELETE FROM support_sessions`, "support_sessions"},
 		{`DELETE FROM sessions`, "sessions"},
 		{`UPDATE users SET status = 'suspended', suspended_reason = 'manual'`, "users"},
 		{`INSERT INTO project_members (project_id, user_id) VALUES ('` + project + `', '` + f.other + `')`, "project_members"},

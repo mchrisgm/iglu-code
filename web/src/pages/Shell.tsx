@@ -86,7 +86,7 @@ export function Shell() {
                 Jobs
               </Link>
             )}
-            <Link to="/shared" className="topbar__link" aria-current={pathname === '/shared' ? 'page' : undefined} data-tour="shared-link">
+            <Link to="/shared" className="topbar__link" aria-current={pathname === '/shared' || pathname.startsWith('/shared/') ? 'page' : undefined} data-tour="shared-link">
               Shared with me
             </Link>
             <Link to="/usage" className="topbar__link" aria-current={pathname === '/usage' ? 'page' : undefined} data-tour="usage-link">

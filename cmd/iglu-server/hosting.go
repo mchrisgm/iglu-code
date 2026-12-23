@@ -106,12 +106,7 @@ func newSites(pool *pgxpool.Pool, keys *keyring.Keyring, config *settings.Servic
 		return data.SiteCap(ctx, ig.OwnerID.String(), ig.ID.String(), ig.TemplateID, held)
 	}
 	sites.Entitlements = func(ctx context.Context, user string) (map[string]json.RawMessage, error) {
-		held, err := ents.For(ctx, user)
-		out := make(map[string]json.RawMessage, len(held))
-		for k, f := range held {
-			out[k] = f.Value
-		}
-		return out, err
+		return entitledValues(ctx, ents, user)
 	}
 	memberships := groups.New(pool)
 	sites.Groups = func(ctx context.Context, user string) ([]hosting.GroupRef, error) {
