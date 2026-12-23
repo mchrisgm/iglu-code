@@ -21,7 +21,7 @@ older agents do not have, and Iglu works with the current number and the one bef
 | Protocol | What it brought | Without it |
 |---|---|---|
 | 0 | Agents from before protocols were numbered | |
-| 1 | The agent replaces itself with a newer one, and installs the editor extensions that came with it | The igloo keeps its agent and extensions until it moves to a newer template version |
+| 1 | The agent replaces itself with a newer one, and installs the editor extensions that came with it. It also asks for new credentials after its igloo went back to a save point | The igloo keeps its agent and extensions until it moves to a newer template version, and does not start after going back to a save point from before its last start |
 
 Iglu needs protocol 0 or newer today. An igloo whose agent is older than Iglu works with is marked
 **Too old** in **Admin → Upgrades**, and features that need a newer agent stay off in it.

@@ -534,7 +534,7 @@ func (q *Queries) EditIglooSettings(ctx context.Context, arg EditIglooSettingsPa
 }
 
 const enrolCandidate = `-- name: EnrolCandidate :one
-SELECT i.id, i.status_at, i.template_id, i.template_version, (i.agent_token_hash IS NOT NULL)::boolean AS enrolled,
+SELECT i.id, i.status_at, i.template_id, i.template_version, (i.agent_token_hash IS NOT NULL)::boolean AS enrolled, i.agent_cert_fingerprint,
        t.build_id AS template_build_id, t.enrol_key_hash AS template_key_hash
 FROM igloos i
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
@@ -549,13 +549,14 @@ type EnrolCandidateParams struct {
 }
 
 type EnrolCandidateRow struct {
-	ID              pgtype.UUID
-	StatusAt        pgtype.Timestamptz
-	TemplateID      string
-	TemplateVersion string
-	Enrolled        bool
-	TemplateBuildID pgtype.Text
-	TemplateKeyHash []byte
+	ID                   pgtype.UUID
+	StatusAt             pgtype.Timestamptz
+	TemplateID           string
+	TemplateVersion      string
+	Enrolled             bool
+	AgentCertFingerprint string
+	TemplateBuildID      pgtype.Text
+	TemplateKeyHash      []byte
 }
 
 // The igloo that may enrol from an address and MAC: starting, and not yet
@@ -570,6 +571,7 @@ func (q *Queries) EnrolCandidate(ctx context.Context, arg EnrolCandidateParams) 
 		&i.TemplateID,
 		&i.TemplateVersion,
 		&i.Enrolled,
+		&i.AgentCertFingerprint,
 		&i.TemplateBuildID,
 		&i.TemplateKeyHash,
 	)
@@ -2190,26 +2192,20 @@ func (q *Queries) RecordSavePoints(ctx context.Context, arg RecordSavePointsPara
 }
 
 const reenrolIgloo = `-- name: ReenrolIgloo :execrows
-UPDATE igloos SET agent_token_hash = $1, agent_cert_fingerprint = $2, agent_control_sealed = $3
-WHERE id = $4 AND status IN ('starting', 'restoring') AND agent_rolled_back
+UPDATE igloos SET agent_token_hash = $1, agent_control_sealed = $2
+WHERE id = $3 AND status IN ('starting', 'restoring') AND agent_rolled_back
 `
 
 type ReenrolIglooParams struct {
-	TokenHash       []byte
-	CertFingerprint string
-	ControlSealed   []byte
-	ID              pgtype.UUID
+	TokenHash     []byte
+	ControlSealed []byte
+	ID            pgtype.UUID
 }
 
 // New credentials for an igloo whose disk went back to a save point. Its start
 // goes on; rotating them there proves that the agent has them.
 func (q *Queries) ReenrolIgloo(ctx context.Context, arg ReenrolIglooParams) (int64, error) {
-	result, err := q.db.Exec(ctx, reenrolIgloo,
-		arg.TokenHash,
-		arg.CertFingerprint,
-		arg.ControlSealed,
-		arg.ID,
-	)
+	result, err := q.db.Exec(ctx, reenrolIgloo, arg.TokenHash, arg.ControlSealed, arg.ID)
 	if err != nil {
 		return 0, err
 	}

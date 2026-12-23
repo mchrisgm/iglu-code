@@ -73,6 +73,8 @@ type dialled struct {
 	// rotateLost makes the answer to /rotate go missing, after the agent
 	// took the new tokens ("after") or before it did ("before").
 	accepts, rotateLost string
+	// unknown runs when the agent refuses another control token.
+	unknown func()
 	apps                []agentapi.AppsRequest
 	appsDown            string // an app that will not start
 	sites               []agentapi.SitesRequest
@@ -222,6 +224,9 @@ func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 		return agentapi.Status{}, errors.New("connection refused")
 	}
 	if d.accepts != "" && d.control != d.accepts {
+		if d.unknown != nil {
+			d.unknown()
+		}
 		return agentapi.Status{}, errors.New("the agent answered 401 Unauthorized to GET /status")
 	}
 	d.statusAnswers++

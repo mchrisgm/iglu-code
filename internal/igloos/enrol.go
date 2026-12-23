@@ -88,12 +88,11 @@ func (s *Service) Enrol(ctx context.Context, e Enrolment) (agentapi.Credentials,
 			return err
 		}
 		q := store.New(tx)
-		row := store.EnrolIglooParams{ID: id, TokenHash: keyHash(creds.Token), CertFingerprint: e.CertSHA256, ControlSealed: sealed}
 		var n int64
 		if enrolled {
-			n, err = q.ReenrolIgloo(ctx, store.ReenrolIglooParams(row))
+			n, err = q.ReenrolIgloo(ctx, store.ReenrolIglooParams{ID: id, TokenHash: keyHash(creds.Token), ControlSealed: sealed})
 		} else {
-			n, err = q.EnrolIgloo(ctx, row)
+			n, err = q.EnrolIgloo(ctx, store.EnrolIglooParams{ID: id, TokenHash: keyHash(creds.Token), CertFingerprint: e.CertSHA256, ControlSealed: sealed})
 		}
 		if err != nil {
 			return err
@@ -245,6 +244,8 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, e Enrolment) (id pgtype.
 	switch {
 	case s.Now().Sub(row.StatusAt.Time) > EnrolWindow:
 		return row.ID, row.Enrolled, "the igloo started more than 10 minutes ago"
+	case row.Enrolled && subtle.ConstantTimeCompare([]byte(row.AgentCertFingerprint), []byte(e.CertSHA256)) != 1:
+		return row.ID, row.Enrolled, "the certificate is not the one the igloo's agent enrolled with"
 	case row.TemplateKeyHash == nil:
 		return row.ID, row.Enrolled, "the igloo's template has no enrolment key"
 	case subtle.ConstantTimeCompare([]byte(row.TemplateBuildID.String), []byte(e.BuildID)) != 1:

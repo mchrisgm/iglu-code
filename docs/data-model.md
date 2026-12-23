@@ -2870,6 +2870,7 @@ Igloos.
 | `vmid_at` | `timestamp with time zone` | no | `now()` |
 | `agent_protocol` | `integer` | no | `0` |
 | `programs_point` | `text` | yes |  |
+| `agent_rolled_back` | `boolean` | no | `false` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`

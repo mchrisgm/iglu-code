@@ -8,10 +8,12 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/network"
 )
 
@@ -129,4 +131,71 @@ func TestEnrolmentRefusesWhatDoesNotMatch(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A save point holds the agent's credentials as they were, and every start
+// since has replaced them. The agent asks for new ones, and only an igloo that
+// went back gets them.
+func TestTheAgentOfARestoredSavePointEnrolsAgain(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, req := f.starting(t)
+	then, err := f.Enrol(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewProvisioner(f.Service, testNetwork, "iglu", "local-zfs")
+	d := &dialled{accepts: then.Control}
+	req.Again = true
+	var refused []error
+	f.Dial, f.agentWait, f.retry = d.dial, time.Second, 10*time.Millisecond
+	d.unknown = func() { // as agent.AskAgain does
+		thief := req
+		thief.CertSHA256 = strings.Repeat("ab", 32)
+		_, err := f.Enrol(ctx, thief)
+		refused = append(refused, err)
+		if creds, err := f.Enrol(ctx, req); err == nil {
+			d.accepts = creds.Control
+		}
+	}
+	if _, err := p.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.Snapshot(ctx, id.String(), "before", 5, audit.Event{})
+	f.done(t, id, err, "running")
+	saved := f.guest(t, id).Snapshots[1]
+	_, err = f.Stop(ctx, id.String(), audit.Event{})
+	f.done(t, id, err, "stopped")
+	_, err = f.Start(ctx, id.String(), audit.Event{})
+	f.done(t, id, err, "running")
+	if d.accepts == then.Control || len(refused) != 0 {
+		t.Fatalf("the start did not rotate the tokens, or the agent had to ask: %v", refused)
+	}
+
+	denied := f.audits(t, "igloo.enrol", audit.Denied)
+	if _, err := f.Enrol(ctx, req); !errors.Is(err, ErrEnrolRefused) || f.audits(t, "igloo.enrol", audit.Denied) != denied {
+		t.Errorf("an agent that only asked: %v, %d refusals audited", err, f.audits(t, "igloo.enrol", audit.Denied)-denied)
+	}
+
+	d.accepts = then.Control // its disk goes back
+	_, err = f.Restore(ctx, id.String(), saved, audit.Event{})
+	f.done(t, id, err, "running")
+	if len(refused) != 1 || !errors.Is(refused[0], ErrEnrolRefused) {
+		t.Errorf("another certificate: %v", refused)
+	}
+	if n := f.audits(t, "igloo.enrol", audit.Success); n != 2 {
+		t.Errorf("%d enrolments audited", n)
+	}
+	if _, err := f.Enrol(ctx, req); !errors.Is(err, ErrEnrolRefused) {
+		t.Errorf("a second time after one restore: %v", err)
+	}
+
+	// One that goes back while it is stopped enrols at its next start.
+	_, err = f.Stop(ctx, id.String(), audit.Event{})
+	f.done(t, id, err, "stopped")
+	d.accepts = then.Control
+	_, err = f.Reset(ctx, id.String(), audit.Event{})
+	f.done(t, id, err, "stopped")
+	_, err = f.Start(ctx, id.String(), audit.Event{})
+	f.done(t, id, err, "running")
 }

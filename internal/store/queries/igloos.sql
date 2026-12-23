@@ -135,7 +135,7 @@ ON CONFLICT (id, version) DO NOTHING;
 -- The igloo that may enrol from an address and MAC: starting, and not yet
 -- enrolled, or coming up on a disk that went back to a save point. Locked, so
 -- one enrolment wins.
-SELECT i.id, i.status_at, i.template_id, i.template_version, (i.agent_token_hash IS NOT NULL)::boolean AS enrolled,
+SELECT i.id, i.status_at, i.template_id, i.template_version, (i.agent_token_hash IS NOT NULL)::boolean AS enrolled, i.agent_cert_fingerprint,
        t.build_id AS template_build_id, t.enrol_key_hash AS template_key_hash
 FROM igloos i
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
@@ -151,7 +151,7 @@ WHERE id = @id AND status = 'starting' AND agent_token_hash IS NULL;
 -- name: ReenrolIgloo :execrows
 -- New credentials for an igloo whose disk went back to a save point. Its start
 -- goes on; rotating them there proves that the agent has them.
-UPDATE igloos SET agent_token_hash = @token_hash, agent_cert_fingerprint = @cert_fingerprint, agent_control_sealed = @control_sealed
+UPDATE igloos SET agent_token_hash = @token_hash, agent_control_sealed = @control_sealed
 WHERE id = @id AND status IN ('starting', 'restoring') AND agent_rolled_back;
 
 -- name: AgentRolledBack :exec

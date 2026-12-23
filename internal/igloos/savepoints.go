@@ -229,7 +229,11 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 		if err := s.noteWork(ctx, ig.ID, WorkUnknown); err != nil {
 			return err
 		}
-		if err := s.task(ctx, func() (string, error) { return s.pve.Rollback(ctx, ig.Node, vmid, name) }); err != nil {
+		// Before, as a virtual machine's memory comes back with the disk.
+		if err := store.New(s.pool).AgentRolledBack(ctx, ig.ID); err != nil {
+			return err
+		}
+		if err := s.telling(ctx, ig, a.detail, func() (string, error) { return s.pve.Rollback(ctx, ig.Node, vmid, name) }); err != nil {
 			return fmt.Errorf("the igloo could not go back to %s: %w", name, err)
 		}
 		if err := store.New(s.pool).IglooPersonalRolledBack(ctx, store.IglooPersonalRolledBackParams{IglooID: ig.ID, Reset: name == BaseSnapshot}); err != nil {
