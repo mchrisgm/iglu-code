@@ -4,12 +4,12 @@ import { SharedPage } from './pages/SharedPage'
 import '@fontsource-variable/ibm-plex-sans'
 import './styles/tokens.css'
 import './styles/base.css'
-import { StrictMode } from 'react'
+import { StrictMode, Suspense } from 'react'
 import { page } from './page'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Route, Routes } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { ErrorState } from './components'
+import { ErrorState, Skeleton } from './components'
 import { DesignSystem } from './pages/DesignSystem'
 import { MockSignIn } from './pages/MockSignIn'
 import { BreakGlass } from './pages/BreakGlass'
@@ -88,6 +88,7 @@ const Approvals = page(() => import('./pages/Approvals'), 'Approvals')
 const DownloadApprovalPage = page(() => import('./pages/Downloads'), 'DownloadApprovalPage')
 const DownloadApprovals = page(() => import('./pages/Downloads'), 'DownloadApprovals')
 const MyDownloads = page(() => import('./pages/Downloads'), 'MyDownloads')
+const Desktop = page(() => import('./pages/Desktop'), 'Desktop')
 const Device = page(() => import('./pages/Device'), 'Device')
 const Runtimes = page(() => import('./pages/Runtimes'), 'Runtimes')
 const Templates = page(() => import('./pages/Templates'), 'Templates')
@@ -135,6 +136,7 @@ function App() {
       <Route path="/break-glass" element={<BreakGlass />} />
       <Route path="/design-system" element={<DesignSystem />} />
       <Route path="/sites/not-found" element={<SiteNotFound />} />
+      <Route path="/desktop/:id" element={<Suspense fallback={<Skeleton label="Opening the desktop" />}><Desktop /></Suspense>} />
       <Route element={<Shell />}>
         <Route index element={<Dashboard />} />
         <Route path="igloos/:id" element={<IglooPage />} />
