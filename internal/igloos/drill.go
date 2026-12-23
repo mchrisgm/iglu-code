@@ -404,18 +404,21 @@ func (s *Service) drillPool() (string, error) {
 // starts. One that keeps something that reaches outside is not started.
 func (p *Provisioner) shutIn(ctx context.Context, id pgtype.UUID, node string, vmid int, ip netip.Addr, mac net.HardwareAddr) error {
 	pve := p.svc.pve
-	if p.svc.Drives != nil { // Proxmox lets only root take a bind mount off
-		if host, err := p.svc.Drives.Hosts.For(node); err == nil {
-			if _, err := host.Bind(ctx, hostapi.Binds{VMID: vmid, Binds: []hostapi.Bind{}}); err != nil {
-				return fmt.Errorf("its drives could not be taken off: %w", err)
-			}
-		}
-	}
 	have, err := pve.Config(ctx, node, vmid)
 	if err != nil {
 		return err
 	}
 	vm := proxmox.IsVM(have)
+	if !vm && p.svc.Drives != nil { // Proxmox lets only root take a bind mount off
+		if host, err := p.svc.Drives.Hosts.For(node); err == nil {
+			if _, err := host.Bind(ctx, hostapi.Binds{VMID: vmid, Binds: []hostapi.Bind{}}); err != nil {
+				return fmt.Errorf("its drives could not be taken off: %w", err)
+			}
+			if have, err = pve.Config(ctx, node, vmid); err != nil {
+				return err
+			}
+		}
+	}
 	if !vm && have["unprivileged"] != "1" {
 		return errors.New("it is a privileged container; igloos must be unprivileged")
 	}

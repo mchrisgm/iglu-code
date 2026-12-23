@@ -239,3 +239,8 @@ JOIN data_sources s ON s.id = a.source_id WHERE s.slug = @slug;
 -- name: MemberGroupNames :many
 -- The groups a person is in, for who decides their data request.
 SELECT name FROM groups WHERE id IN (SELECT member_groups_of(sqlc.arg(person)::uuid)) ORDER BY lower(name);
+
+-- name: TemplateKinds :many
+-- What the template's igloos are: one kind, or none when there is no such
+-- template.
+SELECT DISTINCT kind FROM templates WHERE id = @id;

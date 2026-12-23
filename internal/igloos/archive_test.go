@@ -80,7 +80,9 @@ func (f *fixture) archived(t *testing.T, d *dialled) pgtype.UUID {
 	return id
 }
 
-func TestASavedIglooIsArchivedAndComesBackInANewContainer(t *testing.T) { bothKinds(t, testASavedIglooIsArchivedAndComesBackInANewContainer) }
+func TestASavedIglooIsArchivedAndComesBackInANewContainer(t *testing.T) {
+	bothKinds(t, testASavedIglooIsArchivedAndComesBackInANewContainer)
+}
 
 func testASavedIglooIsArchivedAndComesBackInANewContainer(t *testing.T, f *fixture) {
 	ctx := context.Background()

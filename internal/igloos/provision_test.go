@@ -323,7 +323,7 @@ func TestAnIglooThatCannotBeBuiltSaysWhy(t *testing.T) {
 					t.Fatal(err)
 				}
 			}},
-		{name: "container gone", version: "2026.12.1", reason: "container 9001 is not on the cluster",
+		{name: "container gone", version: "2026.12.1", reason: "number 9001 is not on the cluster",
 			setup: func(t *testing.T, f *fixture) {
 				if _, err := f.pool.Exec(ctx, "UPDATE templates SET vmid = 9001"); err != nil {
 					t.Fatal(err)

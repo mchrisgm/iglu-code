@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"net/http"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -42,6 +43,11 @@ func (s *Service) viewDisk(ctx context.Context, ig Igloo, v hostapi.View, agentE
 	// Mounting a running container's disk would read it under its own kernel.
 	if runs, err := s.containerRuns(ctx, ig); err != nil || runs {
 		return hostapi.Viewed{}, errors.Join(agentErr, err)
+	}
+	// Nor does a node read a file system that somebody else may have made: a
+	// container's is the node's own, a virtual machine's is its owner's.
+	if IsVM(ig.WorkspaceKind) {
+		return hostapi.Viewed{}, &agentapi.Refused{Status: http.StatusConflict, Message: "the files of a stopped virtual machine cannot be read here, but its forensic save points hold them"}
 	}
 	v.VMID = int(ig.Vmid.Int32)
 	viewed, err := host.ViewFiles(ctx, v)

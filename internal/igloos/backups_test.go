@@ -30,7 +30,9 @@ func (m settingsMap) Decode(key string, into any) error {
 	return json.Unmarshal(raw, into)
 }
 
-func TestBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T) { bothKinds(t, testBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew) }
+func TestBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T) {
+	bothKinds(t, testBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew)
+}
 
 func testBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T, f *fixture) {
 	ctx := context.Background()

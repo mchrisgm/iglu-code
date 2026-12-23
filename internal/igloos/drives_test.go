@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -109,6 +110,21 @@ func TestDrivesAreMountedOnTheNodeBeforeAStartAndTheirOwnReleasedAfterAStop(t *t
 	f.releaseDrives(ctx, ig)
 	if mounts, _ := node.ListMounts(ctx); len(mounts) != 1 || mounts[0].Path != hostapi.DrivesRoot+"/shared/research/ro" {
 		t.Errorf("after the stop %+v", mounts)
+	}
+
+	// A virtual machine has no mount points: its node is not asked, and the
+	// attachment says why.
+	f.exec(t, "UPDATE templates SET kind = 'vm_linux'")
+	prepare()
+	if n := len(node.Bound(vmid)); n != 2 {
+		t.Errorf("%d drives after a virtual machine's start, want the 2 from before", n)
+	}
+	ch, err := broker.Checker.For(ctx, f.owner, igloo, ig.TemplateID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, no, err := broker.Checker.Choose(ctx, ch, "research", "read"); err != nil || no == nil || !slices.Equal(no.Unmet, []string{datasources.NoMachineDrives}) {
+		t.Errorf("a drive in a virtual machine: %+v, %v", no, err)
 	}
 }
 

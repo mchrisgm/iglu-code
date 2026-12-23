@@ -1282,6 +1282,32 @@ func (q *Queries) SetDataAttachmentStatus(ctx context.Context, arg SetDataAttach
 	return err
 }
 
+const templateKinds = `-- name: TemplateKinds :many
+SELECT DISTINCT kind FROM templates WHERE id = $1
+`
+
+// What the template's igloos are: one kind, or none when there is no such
+// template.
+func (q *Queries) TemplateKinds(ctx context.Context, id string) ([]string, error) {
+	rows, err := q.db.Query(ctx, templateKinds, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var kind string
+		if err := rows.Scan(&kind); err != nil {
+			return nil, err
+		}
+		items = append(items, kind)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateDataSource = `-- name: UpdateDataSource :one
 UPDATE data_sources SET name = $1, description = $2, owner_user_ids = $3,
     steward_group_id = $4, environment = $5, classification = $6,
