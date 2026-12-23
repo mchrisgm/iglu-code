@@ -381,7 +381,8 @@ SELECT i.id, i.name,
        (CASE WHEN i.workspace_kind = 'vm_windows' THEN 'off' ELSE coalesce(i.settings_json->>'audit.command_audit', 'off') END)::text AS command_audit,
        (CASE WHEN i.workspace_kind = 'vm_windows' AND (i.settings_json->>'audit.session_recording' = 'on' OR i.settings_json->>'audit.command_audit' = 'commands')
              THEN 'on' ELSE 'off' END)::text AS session_recording,
-       (SELECT count(*) FROM audit_events a WHERE a.action = 'workspace_logs.open' AND a.target_type = 'igloo' AND a.target_id = i.id::text)::bigint AS log_reads
+       (SELECT count(*) FROM audit_events a WHERE a.action = 'workspace_logs.open' AND a.target_type = 'igloo' AND a.target_id = i.id::text
+          AND coalesce(a.details_json->>'security_investigation', 'false') <> 'true')::bigint AS log_reads
 FROM igloos i WHERE i.owner_id = $1 ORDER BY i.name
 `
 
@@ -395,7 +396,8 @@ type MyIglooMonitoringRow struct {
 
 // The monitoring that applies to each of a person's igloos (spec §21.1):
 // what its settings say about command audit and recording, and how many
-// times an admin opened its workspace logs. On Windows either setting records
+// times an admin opened its workspace logs, without security investigations,
+// which the owner is not told of (spec §19.5). On Windows either setting records
 // the desktop, and commands are not recorded (spec §12.18).
 func (q *Queries) MyIglooMonitoring(ctx context.Context, userID pgtype.UUID) ([]MyIglooMonitoringRow, error) {
 	rows, err := q.db.Query(ctx, myIglooMonitoring, userID)

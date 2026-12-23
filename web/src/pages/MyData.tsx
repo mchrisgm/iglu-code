@@ -67,7 +67,9 @@ function MyDataBody({ data }: { data: MyDataT }) {
                   {ig.session_recording !== 'off' && <StatusBadge tone="info">Desktop sessions recorded</StatusBadge>}
                 </div>
                 <div className="rows__meta">
-                  {ig.log_reads === 0 ? 'No admin has opened its workspace logs' : `Admins opened its workspace logs ${ig.log_reads} time${ig.log_reads === 1 ? '' : 's'}`}
+                  {ig.log_reads === 0
+                    ? 'You have not been told of an admin opening its workspace logs'
+                    : `You were told of admins opening its workspace logs ${ig.log_reads} time${ig.log_reads === 1 ? '' : 's'}`}
                 </div>
               </li>
             ))}

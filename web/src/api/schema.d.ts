@@ -19511,7 +19511,7 @@ export interface components {
             command_audit: string;
             /** @description `off` or `on`. */
             session_recording: string;
-            /** @description How many times an admin opened this igloo's workspace logs. */
+            /** @description How many times the person was told of an admin opening this igloo's workspace logs. */
             log_reads: number;
         };
         PersonalDataExport: {

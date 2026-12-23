@@ -43,7 +43,8 @@ type Monitoring struct {
 	Name             string `json:"name"`
 	CommandAudit     string `json:"command_audit"`
 	SessionRecording string `json:"session_recording"`
-	// LogReads is how many times an admin opened its workspace logs.
+	// LogReads is how often an admin opened its workspace logs, without
+	// security investigations.
 	LogReads int64 `json:"log_reads"`
 }
 

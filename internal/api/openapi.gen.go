@@ -12662,7 +12662,7 @@ type IglooMonitoring struct {
 	CommandAudit string             `json:"command_audit"`
 	IglooId      openapi_types.UUID `json:"igloo_id"`
 
-	// LogReads How many times an admin opened this igloo's workspace logs.
+	// LogReads How many times the person was told of an admin opening this igloo's workspace logs.
 	LogReads int    `json:"log_reads"`
 	Name     string `json:"name"`
 

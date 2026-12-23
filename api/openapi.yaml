@@ -32179,7 +32179,7 @@ components:
           description: "`off` or `on`."
         log_reads:
           type: integer
-          description: How many times an admin opened this igloo's workspace logs.
+          description: How many times the person was told of an admin opening this igloo's workspace logs.
     PersonalDataExport:
       type: object
       required: [id, file, file_name, expires_at]
