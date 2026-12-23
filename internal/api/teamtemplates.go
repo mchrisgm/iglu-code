@@ -432,8 +432,14 @@ func (s *Server) seesTeamTemplates(ctx context.Context, session identity.Session
 	if err != nil || len(publishes) > 0 {
 		return len(publishes) > 0, err
 	}
-	shared, _, err := s.igloos.TeamTemplateReach(ctx, session.UserID)
-	return slices.Contains(slices.Collect(maps.Values(shared)), true), err
+	shared, across, err := s.igloos.TeamTemplateReach(ctx, session.UserID)
+	if err != nil || len(shared) == 0 || slices.Contains(slices.Collect(maps.Values(shared)), true) {
+		return len(shared) > 0, err
+	}
+	// The owner of a group need not be in it.
+	all, err := s.igloos.TeamTemplates(ctx)
+	me := igloos.TemplateManager{Person: session.UserID}
+	return slices.ContainsFunc(all, func(t igloos.TeamTemplate) bool { return me.Manages(t) && !across[t.ID] }), err
 }
 
 // origins are the origins of the team templates, by id and version.

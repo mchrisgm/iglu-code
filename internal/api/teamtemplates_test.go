@@ -144,7 +144,7 @@ func TestATeamTemplateIsPublishedApprovedAndUsed(t *testing.T) {
 	if list := decode[ListTeamTemplates200JSONResponse](t, call(s, http.MethodGet, "/api/team-templates", bob)); len(list.Templates) != 0 || len(list.Publishes) != 0 {
 		t.Errorf("Bob's team templates: %+v", list)
 	}
-	for who, sees := range map[*http.Cookie]bool{erin: true, bob: false, alice: true} {
+	for who, sees := range map[*http.Cookie]bool{erin: true, bob: false, alice: true, dave: true} {
 		if me := decode[Me](t, call(s, http.MethodGet, "/api/me", who)); me.TeamTemplates == nil || *me.TeamTemplates != sees {
 			t.Errorf("the link to team templates: %v, want %v", me.TeamTemplates, sees)
 		}
