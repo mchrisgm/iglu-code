@@ -93,7 +93,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// A WebSocket counts once someone sends more than heartbeats on it.
 		ctx := context.WithoutCancel(r.Context())
 		w = hijackWatch{ResponseWriter: w, active: func() { s.touch(ctx, ig) }, still: func() bool {
-			return s.stillOpen(ctx, key)
+			return s.stillOpen(ctx, key, v.Visitor)
 		}, every: s.liveRecheck, changed: s.changed.Heard, open: func(c *watched) func() {
 			return s.opened(c, OpenSession{IglooID: ig.ID.String(), App: app, UserID: v.ID, User: v.Name, Role: v.Role, Since: s.Now()})
 		}}
@@ -105,7 +105,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithCancel(r.Context())
 		defer cancel()
 		check := context.WithoutCancel(ctx)
-		go keepChecking(ctx.Done(), s.liveRecheck, s.changed.Heard, func() bool { return s.stillOpen(check, key) }, cancel)
+		go keepChecking(ctx.Done(), s.liveRecheck, s.changed.Heard, func() bool { return s.stillOpen(check, key, v.Visitor) }, cancel)
 		r = r.WithContext(ctx)
 		w = &kept{ResponseWriter: w, own: h.Clone()}
 	}
@@ -354,18 +354,18 @@ func (s *Service) check(ctx context.Context, key []byte) (*visit, error) {
 	return &v, nil
 }
 
-// stillOpen says whether an open WebSocket may stay: its cookie still lets
-// the browser in, and its igloo is neither quarantined nor cut off (spec
-// §15.2). Not "running": an autosave, a clone or patching
-// holds a running igloo in another status, and a stopped one ends its own
-// connections.
-func (s *Service) stillOpen(ctx context.Context, key []byte) bool {
+// stillOpen says whether an open WebSocket of was may stay: its cookie still
+// lets the browser in, for what it did when it opened, and its igloo is
+// neither quarantined nor cut off (spec §15.2). Not "running": an autosave, a
+// clone or patching holds a running igloo in another status, and a stopped one
+// ends its own connections.
+func (s *Service) stillOpen(ctx context.Context, key []byte, was Visitor) bool {
 	v, err := s.check(ctx, key)
 	if err != nil {
 		return false
 	}
 	ig, err := store.New(s.pool).IglooByID(ctx, v.iglooID)
-	return err == nil && ig.Status != "quarantined" && !ig.NetworkCutAt.Valid
+	return err == nil && v.Role == was.Role && v.Runs == was.Runs && (!v.guest() || slices.Contains(v.as.Apps, was.App)) && ig.Status != "quarantined" && !ig.NetworkCutAt.Valid
 }
 
 func isUpgrade(r *http.Request) bool {
@@ -396,9 +396,10 @@ func ownPage(r *http.Request, origin string) bool {
 
 // proxy proxies to the igloo's app on its port, HTTP and WebSocket, without
 // the browser's cookies or credentials (spec §20, §12.15). A guest and support
-// staff have an editor and a terminal of their own (spec §12.19).
+// staff have an editor and a terminal of their own (spec §12.19), but for
+// support staff where an older agent cannot start them.
 func (s *Service) proxy(ig store.Igloo, v Visitor) http.Handler {
-	if v.Role != Owner && (v.App == "vscode" || v.App == "terminal") {
+	if (v.guest() || v.Role == Support && OwnApps(ig)) && (v.App == "vscode" || v.App == "terminal") {
 		return s.toPerson(ig, v)
 	}
 	return s.proxyTo(appURL(ig, v.App), ig, v)

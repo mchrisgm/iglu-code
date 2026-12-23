@@ -12287,7 +12287,8 @@ Checked on 2026-12-23 against the published packages, and tried with real editor
   since 8.2. On an older kernel the editor does not start.
 - **`shortcut:` Landlock does not limit UDP or name lookups**, so a guest's editor could look names up at the igloo's resolver. It has nothing of the igloo to tell.
 - **A guest's terminal is a ttyd of their own**, as the igloo's user `dev`, with `IGLU_SESSION_USER` set to their id. A person can change a variable, so
-  command audit does not go by it. The agent finds the terminal's systemd unit in the process's cgroup, which only root can change.
+  command audit does not go by it. The agent finds the terminal's systemd unit in the process's cgroup, which only root can change. The hook that
+  says which terminal it was runs as `dev` all the same, so someone who means to can put a command under another name. The command audit guide says so.
 - **Support staff get the same two**, without the locks, because their access is to the whole workspace (§20). What they type is now recorded
   under their own name. This settles what D-705 left open, but for JupyterLab and RStudio, which run once, as the owner.
 - **The agent runs these, and stops them** when Iglu says the person is out. When it cannot stop one, it goes on trying and says so.
@@ -12312,6 +12313,19 @@ Checked on 2026-12-23 against the published packages, and tried with real editor
 - **Jupyter's own terminals are closed to guests and to support staff.** They would run as the owner. Both have a terminal of their own.
 - **No uploads by guests**: they bring in no files that the owner's own rules did not let in. Hidden names are left out of folders.
 - **Guests are named by a header** that only the proxy can set, so cursors carry the right names.
+- **Guests who may not run code put no results into a notebook.** `jupyter-collaboration` shares a cell's results and its `trusted` mark like
+  its text, so a guest could send a trusted cell with a script, and JupyterLab ran it in the owner's page, which can do all the owner can
+  (tried with JupyterLab 4.7.0). The proxy cannot judge a change, because it depends on the notebook. So the file that `iglu-agent` puts next to
+  JupyterLab (`internal/agent/jupyter/iglu_jupyter.py`) applies it to a copy first. It refuses new results, trust in existing ones, and the
+  notebook's settings, which hold widgets. Moving, copying and removing results works. Others get only what the copy took in. So nothing
+  waits hidden for a later change.
+- **Where that guard is missing, such guests do not get in.** JupyterLab answers the proxy's header with the same one. The guard starts with
+  `jupyter-server-ydoc` 3.0 only, and the template pins the packages below it that it was tried with. `make test-web` runs its tests with those.
+- **Forks and undoing on the server also need `collab.pair_terminal`**: they change a notebook past the guard. JupyterLab itself undoes in the browser.
+- **A file that changes on the disk brings no trusted results either.** When an open notebook's file changed, JupyterLab showed the new results
+  of a trusted cell before it saw that the cell is no longer trusted. Anyone who can write the file, such as a guest in VS Code, or a `git pull`, could use
+  that. Such a cell is now put in anew, for owners too.
+- **Guests follow no symbolic links** in JupyterLab, which would open what the owner did not share.
 - **Two faults found on the way** kept JupyterLab from working for owners: Jupyter's cross-site check looks for a cookie that Iglu's proxy
   takes away, and it compares the `Origin` with a host it does not know. Iglu's own check of the origin takes their place. RStudio may have a fault
   of the same kind (D-433); no real RStudio was tried.

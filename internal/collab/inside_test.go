@@ -102,4 +102,8 @@ func TestAnIgloosAppsForAGuest(t *testing.T) {
 			t.Errorf("%s: %q, %v, want %q", c.name, got, err, c.want)
 		}
 	}
+	w.exec(`UPDATE igloos SET workspace_kind = 'lxc', agent_version = 'v1.0.0', agent_protocol = 0 WHERE id = $1`, w.igloo.ID)
+	if a, _, err := w.svc.Guest(t.Context(), w.bob, w.igloo.ID); err != nil || strings.Join(a.Apps, " ") != "files" {
+		t.Errorf("with an agent that starts no editors: %q, %v", a.Apps, err)
+	}
 }

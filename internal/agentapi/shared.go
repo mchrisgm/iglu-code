@@ -2,6 +2,7 @@ package agentapi
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -46,10 +47,18 @@ func NoLinks(root *os.Root, rel string) error {
 			return refusedFile(err)
 		}
 		if info.Mode()&fs.ModeSymlink != 0 {
-			return &Refused{Status: http.StatusBadRequest, Message: "links are not followed"}
+			return &Refused{Status: http.StatusBadRequest, Message: linkRefused}
 		}
 	}
 	return nil
+}
+
+const linkRefused = "links are not followed"
+
+// IsLink says whether the agent refused a path because of a link in it.
+func IsLink(err error) bool {
+	r, ok := errors.AsType[*Refused](err)
+	return ok && r.Message == linkRefused
 }
 
 // SharedFiles implements GET /shared/files: a folder, by its path in the work

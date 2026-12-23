@@ -1084,6 +1084,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- A notebook that changes on the disk while it is open no longer runs scripts in results that JupyterLab doesn't trust.
 - JupyterLab works for igloo owners behind Iglu's proxy: notebooks run and are saved. Its own cross-site check refused everything
   that changes something, because Iglu keeps its cookies back.
 - Extensions of VS Code that run in the browser start. Iglu had forbidden the page that code-server frames for them.

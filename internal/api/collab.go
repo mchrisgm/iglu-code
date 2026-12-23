@@ -116,6 +116,19 @@ func (s *Server) lockedTutorials(ctx context.Context, user string, ids []string)
 	return slices.DeleteFunc(all, func(t GateTutorial) bool { return t.Passed }), err
 }
 
+const tutorialsFirst = "Pass the tutorials your policies ask for first."
+
+// invitingLocked says whether ig's owner has to pass a tutorial before they
+// invite anybody (spec §29.3).
+func (s *Server) invitingLocked(ctx context.Context, ig igloos.Igloo) (bool, error) {
+	l, err := s.collab.Limits(ctx, ig)
+	if err != nil {
+		return false, err
+	}
+	locked, err := s.lockedTutorials(ctx, ig.OwnerID.String(), l.Tutorials)
+	return len(locked) > 0, err
+}
+
 // GetIglooCollab shows an igloo's owner who is in it.
 func (s *Server) GetIglooCollab(ctx context.Context, request GetIglooCollabRequestObject) (GetIglooCollabResponseObject, error) {
 	ig, no, err := s.collabIgloo(ctx, request.Id.String())
@@ -159,16 +172,10 @@ func (s *Server) InviteToIgloo(ctx context.Context, request InviteToIglooRequest
 	} else if no != nil {
 		return *no, nil
 	}
-	l, err := s.collab.Limits(ctx, ig)
-	if err != nil {
+	if locked, err := s.invitingLocked(ctx, ig); err != nil {
 		return nil, err
-	}
-	locked, err := s.lockedTutorials(ctx, ig.OwnerID.String(), l.Tutorials)
-	if err != nil {
-		return nil, err
-	}
-	if len(locked) > 0 {
-		return refused{status: http.StatusForbidden, body: Error{Error: "tutorials", Message: "Pass the tutorials your policies ask for first."}}, nil
+	} else if locked {
+		return refused{status: http.StatusForbidden, body: Error{Error: "tutorials", Message: tutorialsFirst}}, nil
 	}
 	b := request.Body
 	in := collab.Invitation{Role: string(b.Role), Minutes: b.Minutes, Reason: deref(b.Reason)}
@@ -429,7 +436,16 @@ func (s *Server) collabDecided(ctx context.Context, r collab.Request, ticket str
 	n := notify.Notice{Kind: notify.CollabDecided, Link: "/igloos/" + ig.ID.String(), Severity: "warning", Title: "You may not invite " + r.Name + " into " + ig.Name, Body: "Ticket " + ticket + " was rejected."}
 	if r.Status == "approved" {
 		n.Severity, n.Title = "", "You may invite "+r.Name+" into "+ig.Name
-		got, err := s.collab.Invite(ctx, ig, collab.Invitation{People: []string{r.UserID}, Role: r.Role, Minutes: r.Minutes})
+		locked, err := s.invitingLocked(ctx, ig)
+		if err != nil {
+			return err
+		}
+		var got collab.Invited
+		if locked {
+			err = &collab.Problem{Message: tutorialsFirst}
+		} else {
+			got, err = s.collab.Invite(ctx, ig, collab.Invitation{People: []string{r.UserID}, Role: r.Role, Minutes: r.Minutes})
+		}
 		if no, ok := errors.AsType[*collab.Problem](err); ok {
 			n.Body = "Ticket " + ticket + " was approved. " + no.Message + " Then invite them again, within a week."
 		} else if err != nil {

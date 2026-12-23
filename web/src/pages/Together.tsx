@@ -45,11 +45,13 @@ export function Together({ igloo, name, running, windows }: { igloo: string; nam
     <section className="igloo-page__usage" aria-labelledby="together-title" data-tour="igloo-together">
       <div className="igloo-page__section-head">
         <h2 id="together-title">Working together</h2>
-        {may && (
+        {(may || session) && (
           <div className="page__actions">
-            <Button icon="plus" onClick={() => setDialog('invite')} data-tour="igloo-invite">
-              Invite to session
-            </Button>
+            {may && (
+              <Button icon="plus" onClick={() => setDialog('invite')} data-tour="igloo-invite">
+                Invite to session
+              </Button>
+            )}
             {session && (
               <Button onClick={() => setDialog('end')} data-tour="igloo-end-session">
                 End session

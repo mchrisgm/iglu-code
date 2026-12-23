@@ -18,9 +18,8 @@ const fromOwner = new Set([
   'room/permissionsUpdated', 'peer/init', 'fileSystem/change',
   'terminal/opened', 'terminal/updated', 'terminal/closed', 'terminal/output',
 ])
-const fromPair = new Set([
-  'fileSystem/writeFile', 'fileSystem/mkdir', 'fileSystem/delete', 'fileSystem/rename', 'editor/createDiff', 'editor/closeProposal',
-])
+// An AI agent's proposals (editor/createDiff) are left out: they open any path.
+const fromPair = new Set(['fileSystem/writeFile', 'fileSystem/mkdir', 'fileSystem/delete', 'fileSystem/rename'])
 // Typing into the owner's terminal is left out for everyone: a guest who may
 // use one has their own, recorded under their name.
 const fromAnyone = new Set([

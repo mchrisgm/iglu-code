@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,6 +38,9 @@ const (
 	maxContents = 32 << 20
 )
 
+// checkpoints is what follows a file's path when its saved versions are asked for.
+var checkpoints = regexp.MustCompile(`/checkpoints(/[\w-]+)?$`)
+
 // jupyterReads is what every guest may read, with all below it.
 var jupyterReads = []string{
 	"/lab", "/static", "/kernelspecs", "/custom", "/favicon.ico", jupyterEvents, "/api/me", "/api/status", "/api/config", "/api/nbconvert",
@@ -55,7 +59,7 @@ func below(p, prefix string) (string, bool) {
 
 // jupyterRefusal is why somebody else's JupyterLab doesn't do what v asks, if
 // it doesn't. It reads a small body, and leaves it as it was checked.
-func (s *Service) jupyterRefusal(r *http.Request, v Visitor, p string) (string, error) {
+func (s *Service) jupyterRefusal(r *http.Request, ig store.Igloo, v Visitor, p string) (why string, err error) {
 	const elsewhere = "This part of JupyterLab is only for the igloo's owner."
 	read := r.Method == http.MethodGet || r.Method == http.MethodHead
 	_, page := below(p, "/terminals")
@@ -80,16 +84,30 @@ func (s *Service) jupyterRefusal(r *http.Request, v Visitor, p string) (string, 
 	if err != nil {
 		return "", err
 	}
+	var unknown error
+	defer func() {
+		if unknown != nil {
+			why, err = "", unknown
+		}
+	}()
 	visible := func(file string) bool {
 		rest, ok := below(file, workFolder)
-		return ok && path.Clean(file) == file && !hidden(rest)
+		if !ok || path.Clean(file) != file || hidden(rest) {
+			return false
+		}
+		if s.Linked == nil {
+			return true
+		}
+		linked, err := s.Linked(r.Context(), ig, rest)
+		unknown = errors.Join(unknown, err)
+		return !linked
 	}
 	const unseen = "Only the files in the igloo's work folder are shared with you, without its secrets."
 	const watching = "You're watching this session, so you can't change anything in it."
 	const runs = "Running code isn't part of your invitation."
 	if file, ok := below(p, "/api/contents"); ok {
 		switch {
-		case (!read || file != "") && !visible(file):
+		case (!read || file != "") && !visible(checkpoints.ReplaceAllString(file, "")):
 			return unseen, nil
 		case read:
 			return "", nil
@@ -112,7 +130,7 @@ func (s *Service) jupyterRefusal(r *http.Request, v Visitor, p string) (string, 
 	}
 	for _, at := range []string{"/api/collaboration/fork", "/api/collaboration/undo_redo"} {
 		if _, ok := below(p, at); ok && !read {
-			return either(pair, watching), nil
+			return either(pair && v.Runs, runs), nil // these change a document past whoever guards it
 		}
 	}
 	_, kernels := below(p, "/api/kernels")
@@ -182,8 +200,8 @@ func (s *Service) guestJupyter(target *url.URL, ig store.Igloo, v Visitor) http.
 			_, _ = io.WriteString(w, noKernels[r.URL.Path])
 		case isUpgrade(r) && r.URL.Path == jupyterEvents:
 			s.quiet(w, r)
-		case isUpgrade(r) && v.Role == Watch && strings.HasPrefix(r.URL.Path, jupyterRooms):
-			s.watchRoom(w, r, target, v)
+		case isUpgrade(r) && (v.Role == Watch || !v.Runs) && strings.HasPrefix(r.URL.Path, jupyterRooms):
+			s.guestRoom(w, r, target, v)
 		default:
 			s.reverse(target, ig, v).ServeHTTP(w, r)
 		}
@@ -247,16 +265,20 @@ func (s *Service) quiet(w http.ResponseWriter, r *http.Request) {
 	<-conn.CloseRead(context.WithoutCancel(r.Context())).Done()
 }
 
-// watchRoom joins somebody who watches to a shared document: they get all of
-// it, and nothing that they send changes it.
-func (s *Service) watchRoom(w http.ResponseWriter, r *http.Request, target *url.URL, v Visitor) {
+// guestRoom joins a guest who may not run code to a shared document. Nothing
+// that somebody who watches sends changes it. What somebody who pairs changes is
+// looked at in the igloo: only there is the notebook known that they change, and
+// a result with a script in it would run as the owner, in the owner's browser.
+func (s *Service) guestRoom(w http.ResponseWriter, r *http.Request, target *url.URL, v Visitor) {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
 	defer cancel()
 	at := *target
 	at.Path, at.RawQuery = r.URL.Path, r.URL.RawQuery
 	dialing, stop := context.WithTimeout(ctx, 15*time.Second)
 	defer stop()
-	room, _, err := websocket.Dial(dialing, at.String(), &websocket.DialOptions{HTTPHeader: http.Header{agentapi.JupyterUser: {agentapi.JupyterUserOf(v.ID, v.Name)}}}) //nolint:bodyclose // the library's answer has no body to close
+	room, answer, err := websocket.Dial(dialing, at.String(), &websocket.DialOptions{HTTPHeader: http.Header{ //nolint:bodyclose // the library's answer has no body to close
+		agentapi.JupyterUser: {agentapi.JupyterUserOf(v.ID, v.Name)}, agentapi.JupyterGuard: {"1"},
+	}})
 	if err != nil {
 		slog.WarnContext(ctx, "a shared document could not be reached", "event", "workspace.unreachable", "error", err.Error())
 		http.Error(w, "This document cannot be reached just now.", http.StatusBadGateway)
@@ -268,11 +290,19 @@ func (s *Service) watchRoom(w http.ResponseWriter, r *http.Request, target *url.
 		return
 	}
 	defer func() { _ = browser.CloseNow() }()
+	all, may := func([]byte) bool { return true }, viewOnly
+	if v.Role == Pair {
+		if may = all; answer.Header.Get(agentapi.JupyterGuard) == "" {
+			slog.WarnContext(ctx, "JupyterLab doesn't guard shared documents, so a guest was not let in", "event", "workspace.unguarded")
+			_ = browser.Close(1003, `{"reason": "iglu", "errorReason": "In this igloo, only people who may run code can work on files in JupyterLab."}`)
+			return
+		}
+	}
 	go func() {
 		defer cancel()
-		_ = pass(ctx, room, browser, viewOnly)
+		_ = pass(ctx, room, browser, may)
 	}()
-	err = pass(ctx, browser, room, func([]byte) bool { return true })
+	err = pass(ctx, browser, room, all)
 	if end, ok := errors.AsType[websocket.CloseError](err); ok {
 		_ = browser.Close(end.Code, end.Reason) // JupyterLab tells from the code whether to try again
 	}

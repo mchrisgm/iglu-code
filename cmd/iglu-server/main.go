@@ -1435,7 +1435,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	workspaces.CheckFile = downloadRequests.CheckDirect
 	letGuestsIn(workspaces, guests, shares)
 	if iglooRecords != nil {
-		workspaces.Person = iglooRecords.Person
+		workspaces.Person, workspaces.Linked = iglooRecords.Person, iglooRecords.Linked
 	}
 	workspaces.Hosting = func(ctx context.Context, userID string) bool {
 		held, err := ents.For(ctx, userID)

@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -181,7 +182,9 @@ func TestWhatAGuestMayDoInJupyterLab(t *testing.T) {
 		{"POST", "/api/contents/work", `{"copy_from":"work/plan.ipynb"}`, "pair runs"},
 		{"PATCH", "/api/contents/work/plan.ipynb", `{"path":"work/old.ipynb"}`, "pair runs"},
 		{"DELETE", "/api/contents/work/plan.ipynb", "", "pair runs"},
-		{"PUT", "/api/collaboration/undo_redo/json:notebook:1?action=undo", "", "pair runs"},
+		{"PUT", "/api/collaboration/undo_redo/json:notebook:1?action=undo", "", "runs"},
+		{"PUT", "/api/collaboration/fork/json:notebook:1", "{}", "runs"},
+		{"DELETE", "/api/collaboration/fork/2?merge=true", "", "runs"},
 		{"POST", "/api/sessions", `{"path":"work/plan.ipynb"}`, "runs"},
 		{"POST", "/api/kernels", "{}", "runs"},
 		{"DELETE", "/api/kernels/1", "", "runs"},
@@ -219,6 +222,35 @@ func TestWhatAGuestMayDoInJupyterLab(t *testing.T) {
 			}
 		}
 	}
+	// JupyterLab would follow a link out of what is shared.
+	asked := map[string]bool{}
+	pair.Linked = func(_ context.Context, ig store.Igloo, p string) (bool, error) {
+		asked[p] = true
+		if p == "silent" {
+			return false, errors.New("no answer")
+		}
+		return strings.HasPrefix(p, "link"), nil
+	}
+	for _, c := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{"GET", "/api/contents/work/link/x.py", "", 403},
+		{"GET", "/api/contents/work/link/checkpoints", "", 403},
+		{"GET", "/api/contents/work/plan.ipynb/checkpoints/a-1", "", 200},
+		{"PUT", "/api/collaboration/session/work/link", "{}", 403},
+		{"POST", "/api/contents/work", `{"copy_from":"work/link/checkpoints"}`, 403},
+		{"PATCH", "/api/contents/work/plan.ipynb", `{"path":"work/link/plan.ipynb"}`, 403},
+		{"GET", "/api/contents/work/silent", "", 500},
+	} {
+		if got := pair.ask(c.method, "jupyterlab", c.path, c.body); got.Code != c.want {
+			t.Errorf("%s %s %s = %d, want %d", c.method, c.path, c.body, got.Code, c.want)
+		}
+	}
+	if !asked["plan.ipynb"] || !asked["link/checkpoints"] {
+		t.Errorf("asked about %v", asked)
+	}
+	pair.Linked = nil
 	// What a rename names is passed on as it was checked.
 	pair.seen = nil
 	pair.ask("PATCH", "jupyterlab", "/api/contents/work/plan.ipynb", `{"path":"work/old.ipynb","Path":".bashrc","more":1}`)
@@ -276,24 +308,44 @@ func TestAFolderShowsAGuestOnlyWhatIsShared(t *testing.T) {
 	}
 }
 
-// Spec §12.19: nothing that a person who watches sends changes a document.
-func TestWatchingASharedDocumentChangesNothing(t *testing.T) {
-	for _, role := range []string{Watch, Pair} {
-		f := newShared(t, role, "jupyterlab")
+// Spec §12.19: nothing that a person who watches sends changes a document, and
+// one who pairs without running code gets in only where JupyterLab guards it.
+func TestWhatAGuestSendsToASharedDocument(t *testing.T) {
+	all := []string{"\x00\x00a", "\x00\x01b", "\x00\x02c"}
+	for name, c := range map[string]struct {
+		role          string
+		runs, guarded bool
+		want          []string
+		end           websocket.StatusCode
+	}{
+		"watch":                {Watch, false, false, []string{"\x00\x00a", "\x01e", "\x00\x00f"}, 4404},
+		"pair":                 {Pair, false, true, all, 4404},
+		"pair, not guarded":    {Pair, false, false, nil, 1003},
+		"pair, and runs code":  {Pair, true, false, all, 4404},
+		"watch, and runs code": {Watch, true, true, []string{"\x00\x00a", "\x01e", "\x00\x00f"}, 4404},
+	} {
+		f := newShared(t, c.role, "jupyterlab")
+		f.guest.Runs = c.runs
 		got := make(chan string, 9)
 		f.jupyter(t, func(w http.ResponseWriter, r *http.Request) {
-			c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+			if asked := r.Header.Get(agentapi.JupyterGuard) != ""; asked == (c.role == Pair && c.runs) {
+				t.Errorf("%s: asked for a guard: %v", name, asked)
+			}
+			if c.guarded {
+				w.Header().Set(agentapi.JupyterGuard, "1")
+			}
+			room, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 			if err != nil {
 				return
 			}
-			defer func() { _ = c.CloseNow() }()
-			_ = c.Write(r.Context(), websocket.MessageBinary, []byte{0, 2, 'd', 'o', 'c'})
+			defer func() { _ = room.CloseNow() }()
+			_ = room.Write(r.Context(), websocket.MessageBinary, []byte{0, 2, 'd', 'o', 'c'})
 			for range 3 {
-				if _, m, err := c.Read(r.Context()); err == nil {
+				if _, m, err := room.Read(r.Context()); err == nil {
 					got <- string(m)
 				}
 			}
-			_ = c.Close(4404, "gone")
+			_ = room.Close(4404, "gone")
 		})
 		front := httptest.NewServer(f.Service)
 		defer front.Close()
@@ -301,24 +353,74 @@ func TestWatchingASharedDocumentChangesNothing(t *testing.T) {
 		conn, resp, err := websocket.Dial(t.Context(), front.URL+"/api/collaboration/room/json:notebook:1?sessionId=2", &websocket.DialOptions{ //nolint:bodyclose // the library's answer has no body to close
 			Host: u.Host, HTTPHeader: http.Header{"Origin": {u.String()}, "User-Agent": {browser}, "Cookie": {f.cookies["jupyterlab"].String()}}})
 		if err != nil {
-			t.Fatal(role, resp, err)
+			t.Fatal(name, resp, err)
 		}
-		if _, m, err := conn.Read(t.Context()); err != nil || string(m) != "\x00\x02doc" {
-			t.Errorf("%s: read %q %v", role, m, err)
+		_, m, err := conn.Read(t.Context())
+		if c.want == nil {
+			if websocket.CloseStatus(err) != c.end {
+				t.Errorf("%s: read %q %v", name, m, err)
+			}
+			continue
+		}
+		if err != nil || string(m) != "\x00\x02doc" {
+			t.Errorf("%s: read %q %v", name, m, err)
 		}
 		// Ask, answer with changes, change, save, a long way to write a change, a cursor, ask.
 		for _, m := range []string{"\x00\x00a", "\x00\x01b", "\x00\x02c", "\x02save", "\x80\x00\x02d", "\x01e", "\x00\x00f"} {
 			if err := conn.Write(t.Context(), websocket.MessageBinary, []byte(m)); err != nil {
-				t.Fatal(role, err)
+				t.Fatal(name, err)
 			}
 		}
 		_, _, err = conn.Read(t.Context())
-		want, end := []string{"\x00\x00a", "\x00\x01b", "\x00\x02c"}, websocket.StatusCode(4404)
-		if role == Watch {
-			want = []string{"\x00\x00a", "\x01e", "\x00\x00f"}
+		if have := []string{<-got, <-got, <-got}; !reflect.DeepEqual(have, c.want) || websocket.CloseStatus(err) != c.end {
+			t.Errorf("%s: passed on %q, closed %v", name, have, err)
 		}
-		if have := []string{<-got, <-got, <-got}; !reflect.DeepEqual(have, want) || websocket.CloseStatus(err) != end {
-			t.Errorf("%s: passed on %q, closed %v", role, have, err)
+		_ = conn.CloseNow()
+	}
+}
+
+// Spec §12.19: what a guest has open closes once they may do less in it.
+func TestAGuestWhoMayDoLessLosesTheirConnection(t *testing.T) {
+	for what, less := range map[string]func(*Guest){
+		"watch":        func(g *Guest) { g.Role = Watch },
+		"no terminals": func(g *Guest) { g.Runs = false },
+		"app is gone":  func(g *Guest) { g.Apps = []string{"files"} },
+	} {
+		f := newShared(t, Pair, "jupyterlab")
+		f.liveRecheck = 50 * time.Millisecond
+		var may atomic.Pointer[Guest]
+		may.Store(&Guest{Role: Pair, Runs: true, Apps: f.guest.Apps, Until: f.guest.Until})
+		f.Guest = func(_ context.Context, user string, _ pgtype.UUID) (Guest, bool, error) {
+			return *may.Load(), user == f.bob, nil
+		}
+		f.jupyter(t, func(w http.ResponseWriter, r *http.Request) {
+			if c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true}); err == nil {
+				_ = c.Write(r.Context(), websocket.MessageBinary, []byte{0, 2})
+				time.Sleep(200 * time.Millisecond) // re-checks pass while nothing changed
+				_ = c.Write(r.Context(), websocket.MessageBinary, []byte{0, 2})
+				_, _, _ = c.Read(r.Context())
+			}
+		})
+		front := httptest.NewServer(f.Service)
+		defer front.Close()
+		u, _ := url.Parse(f.origin("jupyterlab"))
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		conn, _, err := websocket.Dial(ctx, front.URL+"/api/collaboration/room/json:notebook:1?sessionId=2", &websocket.DialOptions{ //nolint:bodyclose // the library's answer has no body to close
+			Host: u.Host, HTTPHeader: http.Header{"Origin": {u.String()}, "User-Agent": {browser}, "Cookie": {f.cookies["jupyterlab"].String()}}})
+		if err != nil {
+			t.Fatal(what, err)
+		}
+		for range 2 {
+			if _, _, err := conn.Read(ctx); err != nil {
+				t.Fatal(what, err)
+			}
+		}
+		now := *may.Load()
+		less(&now)
+		may.Store(&now)
+		if _, _, err := conn.Read(ctx); err == nil || ctx.Err() != nil {
+			t.Errorf("%s: the connection stayed open", what)
 		}
 		_ = conn.CloseNow()
 	}

@@ -113,6 +113,9 @@ func TestReconcileTellsTheAgentWhoElseIsInTheIgloo(t *testing.T) {
 	}
 	pass(0) // nobody was ever in it
 	in.People = append(in.People, agentapi.CollabPerson{ID: "u-bob", Name: "Bob", Role: agentapi.CollabWatch, Editor: true})
+	d.old = true
+	pass(0) // an agent that does not know of guests
+	d.old = false
 	pass(1)
 	in.People = []agentapi.CollabPerson{}
 	pass(2) // the last one's editor is closed

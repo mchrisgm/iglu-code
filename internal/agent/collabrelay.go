@@ -29,11 +29,10 @@ type collabRelay struct {
 	server *url.URL
 	via    *http.Transport
 
-	mu    sync.Mutex
-	room  string            // the owner's
-	open  int               // connections of the owner's editor to it
-	known map[string]string // the server's room tokens, by what the editors have in their place
-	on    map[int]func()    // what closes each port
+	mu   sync.Mutex
+	room string         // the owner's
+	open int            // connections of the owner's editor to it
+	on   map[int]func() // what closes each port
 }
 
 func newCollabRelay(server, proxyFile string) (*collabRelay, error) {
@@ -41,7 +40,7 @@ func newCollabRelay(server, proxyFile string) (*collabRelay, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &collabRelay{server: u, known: map[string]string{}, on: map[int]func(){},
+	return &collabRelay{server: u, on: map[int]func(){},
 		via: &http.Transport{DialContext: throughProxy(proxyFile), TLSHandshakeTimeout: 10 * time.Second, IdleConnTimeout: time.Minute}}, nil
 }
 
@@ -147,6 +146,9 @@ const (
 // handler is the part of the Open Collaboration server's API (0.3) that its
 // editors use, with the sign-in answered here.
 func (c *collabRelay) handler(user string, owner bool) http.Handler {
+	// The server's room tokens, by what this person's editor has in their place.
+	// They hold the role they were made for, so they end with the port.
+	known := map[string]string{}
 	proxy := &httputil.ReverseProxy{
 		Transport: c.via,
 		Rewrite: func(r *httputil.ProxyRequest) {
@@ -156,7 +158,7 @@ func (c *collabRelay) handler(user string, owner bool) http.Handler {
 			}
 			token := user
 			c.mu.Lock()
-			if t := c.known[r.In.Header.Get(jwtHeader)]; t != "" {
+			if t := known[r.In.Header.Get(jwtHeader)]; t != "" {
 				token = t
 			}
 			if strings.HasPrefix(r.In.URL.Path, "/api/session/join/") {
@@ -165,7 +167,7 @@ func (c *collabRelay) handler(user string, owner bool) http.Handler {
 			c.mu.Unlock()
 			r.Out.Header.Set(jwtHeader, token)
 		},
-		ModifyResponse: func(res *http.Response) error { return c.hide(res, owner) },
+		ModifyResponse: func(res *http.Response) error { return c.hide(res, owner, known) },
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			slog.WarnContext(r.Context(), "the collaboration server was not reached", "event", "agent.collab_unreachable", "error", err.Error())
 			http.Error(w, "The collaboration server can't be reached.", http.StatusBadGateway)
@@ -212,7 +214,7 @@ func answer(w http.ResponseWriter, v any) {
 }
 
 // hide keeps the room's token and name here and gives the editor others.
-func (c *collabRelay) hide(res *http.Response, owner bool) error {
+func (c *collabRelay) hide(res *http.Response, owner bool, known map[string]string) error {
 	if res.StatusCode != http.StatusOK || !strings.Contains(res.Request.URL.Path, "/api/session/") {
 		return nil
 	}
@@ -225,10 +227,14 @@ func (c *collabRelay) hide(res *http.Response, owner bool) error {
 		if token, ok := body["roomToken"].(string); ok && token != "" {
 			stand := rand.Text()
 			c.mu.Lock()
-			if room, ok := body["roomId"].(string); ok && owner {
-				c.room, c.known = room, map[string]string{} // the tokens of an earlier room are worth nothing
+			room, _ := body["roomId"].(string)
+			if owner && room != "" {
+				c.room = room
 			}
-			c.known[stand] = token
+			if owner && room != "" || len(known) >= 100 { // an earlier room's are worth nothing
+				clear(known)
+			}
+			known[stand] = token
 			c.mu.Unlock()
 			body["roomToken"] = stand
 		}

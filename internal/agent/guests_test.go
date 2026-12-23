@@ -153,6 +153,47 @@ func TestAGuestWhoCannotBeStoppedIsNotForgotten(t *testing.T) {
 	}
 }
 
+// Someone who could not start must not hide those who did, and a new relay
+// takes along the editors that go through it.
+func TestGuestsWhoAreInAreNotForgotten(t *testing.T) {
+	g, ran, fails := guestsIn(t)
+	req := agentapi.Collab{Server: "http://collab:8100", Token: "o", People: []agentapi.CollabPerson{
+		{ID: anna, Role: agentapi.CollabPair, Editor: true, Token: "a"}, {ID: ben, Role: agentapi.CollabPair, Terminal: true}, {ID: cara, Role: agentapi.CollabSupport, Editor: true}}}
+	*fails = "--unit=iglu-guest-terminal-" + ben
+	if err := g.apply(t.Context(), req); err == nil || g.Hash() == "" {
+		t.Fatalf("with Anna in: %v, hash %q, which says that nobody is", err, g.Hash())
+	}
+	*fails = ""
+	if err := g.apply(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	*ran, req.Token = nil, "o2"
+	if err := g.apply(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	if got := about(ran, anna); len(got) != 3 || !strings.Contains(got[2], "guest-editor") {
+		t.Errorf("Anna's editor has no way out: %v", got)
+	}
+	if got := append(about(ran, ben), about(ran, cara)...); got != nil {
+		t.Errorf("a terminal and support staff's editor need none, but: %v", got)
+	}
+
+	// The owner's port is taken: it is tried again.
+	g.relay.close()
+	busy, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(agentapi.CollabPort)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Token = "o3"
+	if err := g.apply(t.Context(), req); err == nil || g.Hash() == agentapi.CollabHash(req) {
+		t.Errorf("applied without the owner's port: %v", err)
+	}
+	_ = busy.Close()
+	if err := g.apply(t.Context(), req); err != nil || g.relay == nil || len(g.relay.on) != 2 {
+		t.Errorf("the next try: %v", err)
+	}
+}
+
 func TestWhatASessionMayNotHold(t *testing.T) {
 	p := agentapi.CollabPerson{ID: anna, Role: agentapi.CollabPair}
 	with := func(change func(*agentapi.CollabPerson)) agentapi.Collab {
@@ -303,6 +344,11 @@ func TestTheRelaySaysWhoIsWhoAndKeepsTheTokens(t *testing.T) {
 	ask(guest, "GET", "/socket.io/", stand)
 	if last := (*seen)[len(*seen)-1]; last != "/socket.io/ guests-room" {
 		t.Errorf("the connection is made as %q", last)
+	}
+	// It is worth nothing on another port: theirs changes with their role.
+	ask(relay.handler("signed-ben", false), "GET", "/socket.io/", stand)
+	if last := (*seen)[len(*seen)-1]; last != "/socket.io/ signed-ben" {
+		t.Errorf("somebody else's connection is made as %q", last)
 	}
 	if code, _ := ask(owner, "POST", "/api/session/join/Room1", "iglu"); code != http.StatusNotFound {
 		t.Errorf("the owner joins their own room: %d", code)

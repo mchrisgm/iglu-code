@@ -24,7 +24,7 @@ const step1 = [new Uint8Array([0, 1, 0])]
 
 test('someone who watches cannot change anything', () => {
   for (const g of [guard(), guard('pair')]) {
-    for (const m of ['fileSystem/writeFile', 'fileSystem/mkdir', 'fileSystem/delete', 'fileSystem/rename', 'editor/createDiff', 'editor/closeProposal']) {
+    for (const m of ['fileSystem/writeFile', 'fileSystem/mkdir', 'fileSystem/delete', 'fileSystem/rename']) {
       assert.equal(asks(g, 'ben', m), false, m)
       assert.equal(asks(g, 'anna', m), true, m)
     }
@@ -41,7 +41,8 @@ test('someone who watches cannot change anything', () => {
 
 test('nobody types into the owner’s terminal, or speaks for the owner or the server', () => {
   const g = guard()
-  for (const m of ['terminal/input', 'terminal/viewResize', 'room/permissionsUpdated', 'peer/init', 'room/joined', 'peer/join', 'terminal/output', 'something/new'])
+  for (const m of ['terminal/input', 'terminal/viewResize', 'room/permissionsUpdated', 'peer/init', 'room/joined', 'peer/join', 'terminal/output', 'something/new',
+    'editor/createDiff', 'editor/closeProposal']) // an AI agent's proposals, which open any path
     for (const from of ['anna', 'ben', 'stranger']) assert.equal(asks(g, from, m, step1), false, `${from} ${m}`)
   assert.equal(asks(g, '', 'room/joined', [], { encrypted: false }), true)
   assert.equal(asks(g, '', 'fileSystem/writeFile', [], { encrypted: false }), false)

@@ -290,7 +290,7 @@ func TestATicketDecidesAnInvitationOutsideTheOwnersGroups(t *testing.T) {
 	signIn(t, s, "microsoft", "bob")
 	signIn(t, s, "microsoft", "dave")
 	signIn(t, s, "microsoft", "erin")
-	id, _, _ := collabIgloo(t, s, pool)
+	id, ents, _ := collabIgloo(t, s, pool)
 	s.collab.Tickets = s.tickets.For(ticketing.CollabInvite)
 	run(t, pool, `WITH g AS (INSERT INTO groups (name) VALUES ('Desk') RETURNING id) INSERT INTO group_members (group_id, user_id) SELECT g.id, u.id FROM g, users u WHERE u.display_name IN ('Alice Adams', 'Bob Brown')`)
 	path := "/api/igloos/" + id + "/collab-sessions"
@@ -315,7 +315,7 @@ func TestATicketDecidesAnInvitationOutsideTheOwnersGroups(t *testing.T) {
 	ask("Erin Evans", "She checks the numbers")
 	clock.pass(t, 0)
 	of := func(who string) string {
-		return ticketOf(t, pool, one(t, pool, `SELECT q.id::text FROM collab_requests q JOIN users u ON u.id = q.user_id WHERE u.display_name = $1`, who))
+		return ticketOf(t, pool, one(t, pool, `SELECT q.id::text FROM collab_requests q JOIN users u ON u.id = q.user_id WHERE u.display_name = $1 ORDER BY q.created_at DESC LIMIT 1`, who))
 	}
 	got = new(decode[IglooCollab](t, call(s, http.MethodGet, path, alice)))
 	if len(got.Requests) != 2 || got.Requests[1].Ticket == nil || !got.Requests[1].Ticket.Decides || *got.Requests[1].Ticket.Number != of("Dave Diaz") {
@@ -347,4 +347,19 @@ func TestATicketDecidesAnInvitationOutsideTheOwnersGroups(t *testing.T) {
 		t.Errorf("audited %q", got)
 	}
 
+	// A tutorial that her policies ask for since then comes first.
+	ask("Erin Evans", "The numbers are ready")
+	clock.pass(t, 6*time.Minute)
+	ents["collab.require_tutorials"] = `["handling-firm-data"]`
+	if err := fake.Decide(of("Erin Evans"), by, "approved"); err != nil {
+		t.Fatal(err)
+	}
+	clock.pass(t, 9*time.Minute)
+	got = new(decode[IglooCollab](t, call(s, http.MethodGet, path, alice)))
+	if guests := guestsOf(got.Session); strings.Contains(guests, "Erin") || len(got.Requests) != 2 || got.Requests[0].Name != "Erin Evans" || got.Requests[0].Status != "approved" {
+		t.Errorf("past the tutorials: %s, %+v", guests, got.Requests)
+	}
+	if n := notices(t, s, alice, "").Notifications[0]; n.Title != "You may invite Erin Evans into risk" || !strings.Contains(n.Body, "Pass the tutorials") {
+		t.Errorf("Alice was told %q: %q", n.Title, n.Body)
+	}
 }

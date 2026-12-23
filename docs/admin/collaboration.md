@@ -83,7 +83,9 @@ Where this may surprise people:
 - **VS Code and the desktop show something only while the owner has them open too.** Guests see what the owner's window shows,
   and it goes on when the owner opens it again.
 - **Running a cell needs Guest terminals**, because a notebook can run any command, as the owner. Guests without it get no
-  kernel, and JupyterLab asks them once for each notebook: they choose **No Kernel**.
+  kernel, and JupyterLab asks them once for each notebook: they choose **No Kernel**. They write, move and remove cells and
+  remove results. They cannot put in results, trust a notebook or change its settings, because a result can hold a script that
+  runs in the browser of everyone who has the notebook open. JupyterLab then says so and offers to reload the page.
 - **RStudio is for one person.** Guests get the read-only file viewer in its place.
 - **A guest with a slow connection can slow down the desktop** for the owner.
 - **`.env` files and other names on the list Files never shared** (`sharing.deny_globs`) are hidden from guests. A guest with a
@@ -141,7 +143,9 @@ The session itself is deleted when it ends: the audit log is the history.
   things, and that the path stays in the work folder and off the hidden list. The messages between editors are encrypted, so
   the server sees who is in a session, and not the files.
 - **JupyterLab.** The igloo has one, and it runs as the owner. Iglu's proxy lets through only what a guest's role allows. It drops
-  changes from people who watch, and gives nobody the terminals of JupyterLab.
+  changes from people who watch, and gives nobody the terminals of JupyterLab. What someone who may not run cells changes in a
+  notebook is tried out on a copy of it in the igloo first, and goes to the others only if it brings no results. Guests
+  cannot open symbolic links there, which could lead out of the work folder.
 - **Terminal.** Each guest has a process of their own. It runs as the igloo's user.
 - **Desktop.** Guests join the owner's connection. Without a mouse or keyboard they send nothing.
 
@@ -152,6 +156,7 @@ The session itself is deleted when it ends: the audit log is the history.
 | No **Invite to session** button | The owner's policy, or the igloo's own setting. The card says which |
 | VS Code is missing among a guest's apps | `collab.server_url` and `IGLU_COLLAB_KEY` are both needed. The igloo's network mode must not be `none` |
 | A guest's VS Code stays empty | Has the owner VS Code open in this igloo? Was the igloo made from a template built before live collaboration? Does the server run, with the same key? The agent's log says `agent.collab_unreachable` when it does not answer |
+| JupyterLab tells a guest that only people who may run code can work on files | The igloo has another version of `jupyter-server-ydoc` than 3.0, which Iglu cannot guard. Build a new version of its template |
 | A guest's VS Code is **starting** for minutes | The node's kernel is older than 6.7. In the igloo, `journalctl -u 'iglu-guest-*'` says so |
 
 ## Mock mode

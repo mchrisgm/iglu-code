@@ -197,7 +197,7 @@ func (s *Service) refusal(r *http.Request, ig store.Igloo, v Visitor, rest strin
 	if why := s.refused(r.Context(), ig, v, rest, query); why != "" || v.App != "jupyterlab" || v.Role == Owner {
 		return why, nil
 	}
-	return s.jupyterRefusal(r, v, rest)
+	return s.jupyterRefusal(r, ig, v, rest)
 }
 
 func (s *Service) refused(ctx context.Context, ig store.Igloo, v Visitor, rest string, query url.Values) string {

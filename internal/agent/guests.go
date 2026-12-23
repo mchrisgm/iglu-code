@@ -135,36 +135,33 @@ func (g *Guests) apply(ctx context.Context, req agentapi.Collab) error {
 	g.changing.Lock()
 	defer g.changing.Unlock()
 	g.mu.Lock()
-	before, first := g.last, g.slots == nil
+	before, relay, first := g.last, g.relay, g.slots == nil
+	g.hash = "changing" // until all is as asked; "" would say that nobody was ever here
 	g.mu.Unlock()
 	if first {
 		if err := g.clear(ctx); err != nil {
 			return err
 		}
 	}
-	if before.Server != req.Server {
-		before.People = nil // every editor starts again with its relay
-	}
+	anew := relay == nil || before.Server != req.Server || before.Token != req.Token
 	var gone []string
 	kept := map[string]agentapi.CollabPerson{}
 	for _, p := range g.present() {
 		i := slices.IndexFunc(req.People, func(q agentapi.CollabPerson) bool { return q.ID == p })
 		j := slices.IndexFunc(before.People, func(q agentapi.CollabPerson) bool { return q.ID == p })
-		if i >= 0 && j >= 0 && req.People[i] == before.People[j] {
+		// A guest's editor starts again with the relay that it goes through.
+		if i >= 0 && j >= 0 && req.People[i] == before.People[j] && (!anew || req.People[i].Token == "") {
 			kept[p] = req.People[i]
 			continue
 		}
 		gone = append(gone, p)
 	}
-	g.mu.Lock()
-	relay := g.relay
-	if req.Server == "" || before.Server != req.Server || before.Token != req.Token {
+	if anew {
+		g.mu.Lock()
 		g.relay = nil
-	} else {
-		relay = nil
+		g.mu.Unlock()
+		relay.close()
 	}
-	g.mu.Unlock()
-	relay.close()
 	var errs []error
 	for _, p := range gone {
 		errs = append(errs, g.remove(ctx, p))
@@ -181,15 +178,16 @@ func (g *Guests) apply(ctx context.Context, req agentapi.Collab) error {
 	}
 	g.mu.Lock()
 	g.last = agentapi.Collab{Server: req.Server, Token: req.Token, Hidden: req.Hidden}
-	if g.relay == nil && req.Server != "" {
-		var err error
-		if g.relay, err = newCollabRelay(req.Server, g.Proxy); err == nil {
-			err = g.relay.serve(agentapi.CollabPort, req.Token, true)
+	if anew && req.Server != "" {
+		relay, err := newCollabRelay(req.Server, g.Proxy)
+		if err == nil {
+			err = relay.serve(agentapi.CollabPort, req.Token, true)
 		}
 		if err != nil {
 			g.mu.Unlock()
 			return err
 		}
+		g.relay = relay
 	}
 	g.mu.Unlock()
 	for _, p := range req.People {
@@ -206,7 +204,6 @@ func (g *Guests) apply(ctx context.Context, req agentapi.Collab) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err := errors.Join(errs...); err != nil {
-		g.hash = ""
 		return err
 	}
 	g.hash = agentapi.CollabHash(req)

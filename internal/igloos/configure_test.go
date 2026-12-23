@@ -36,6 +36,7 @@ type dialled struct {
 	editorHash    string
 	inside        []agentapi.Collab // what SetCollab was told
 	insideHash    string
+	old           bool // from before protocols were numbered
 	hooks         []agentapi.HooksRequest
 	hooksHash     string
 	hookBlocks    map[string]int
@@ -255,7 +256,11 @@ func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 	}
 	drift := d.drift
 	d.drift = nil
-	return agentapi.Status{Version: "2026.12.1", Protocol: agentapi.Protocol, Repos: d.repos, ReposUnread: d.unread, PackageDrift: drift, EditorHash: d.editorHash, CollabHash: d.insideHash, KeptWorkingAt: d.keptWorking, HooksHash: d.hooksHash, HookBlocks: d.hookBlocks, SecretEvents: d.secretEvents, Desktop: d.desktop}, nil
+	protocol := agentapi.Protocol
+	if d.old {
+		protocol = 0
+	}
+	return agentapi.Status{Version: "2026.12.1", Protocol: protocol, Repos: d.repos, ReposUnread: d.unread, PackageDrift: drift, EditorHash: d.editorHash, CollabHash: d.insideHash, KeptWorkingAt: d.keptWorking, HooksHash: d.hooksHash, HookBlocks: d.hookBlocks, SecretEvents: d.secretEvents, Desktop: d.desktop}, nil
 }
 
 func (d *dialled) SetEditor(_ context.Context, info agentapi.EditorInfo) error {

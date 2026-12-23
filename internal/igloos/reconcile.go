@@ -524,9 +524,9 @@ func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow
 }
 
 // inside tells the agent who works in the igloo beside its owner when it has
-// others. One that never had any is left alone.
+// others. One that never had any is left alone, and so is an older agent.
 func (r *Reconciler) inside(ctx context.Context, t store.ReconcileTargetsRow, agent Agent, st agentapi.Status) error {
-	if r.Inside == nil {
+	if r.Inside == nil || st.Protocol < agentapi.ProtocolGuests {
 		return nil
 	}
 	want, err := r.Inside(ctx, t.ID)

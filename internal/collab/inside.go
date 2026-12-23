@@ -39,20 +39,25 @@ func (s *Service) apps(x Session, g Guest, host Host) []string {
 	var set inside
 	_ = json.Unmarshal(x.Igloo.SettingsJson, &set) // without settings an igloo has no network and no terminal
 	out := []string{}
+	own := workspace.OwnApps(x.Igloo) // else its agent starts no editor for them, nor tells what is a link
 	for _, app := range workspace.AppsOf(x.Igloo) {
 		switch app {
 		case "vscode":
 			// With no network access an igloo reaches no collaboration server (spec §7.5).
-			if host.URL != "" && set.Network != "none" && set.Network != "" {
+			if host.URL != "" && set.Network != "none" && set.Network != "" && own {
 				out = append(out, app)
 			}
-		case "jupyterlab", "desktop":
+		case "jupyterlab":
+			if own {
+				out = append(out, app)
+			}
+		case "desktop":
 			out = append(out, app)
 		}
 	}
 	if !slices.Contains(out, "desktop") { // a Windows igloo is only its desktop
 		out = append(out, FilesApp)
-		if x.Terminal(g) && set.Terminal {
+		if x.Terminal(g) && set.Terminal && own {
 			out = append(out, "terminal")
 		}
 	}

@@ -99,6 +99,9 @@ type Service struct {
 	// Hidden says which files below the work folder guests never see, as for
 	// read-only shares (spec §12.14).
 	Hidden func() (func(p string) bool, error)
+	// Linked says whether a path below the work folder is a link or goes
+	// through one. JupyterLab would follow it. Nil knows of none.
+	Linked func(ctx context.Context, ig store.Igloo, p string) (bool, error)
 	// Hosting says whether a person may host, which previewing ports needs
 	// (spec §20, hosting.enabled). Nil means nobody may.
 	Hosting func(ctx context.Context, userID string) bool
@@ -252,6 +255,12 @@ func AppsOf(ig store.Igloo) []string {
 		return []string{"vscode"}
 	}
 	return rec.Apps
+}
+
+// OwnApps says whether ig's agent runs editors and terminals for others than
+// the owner. One that has not said its version yet counts as new.
+func OwnApps(ig store.Igloo) bool {
+	return ig.AgentVersion == "" || ig.AgentProtocol >= agentapi.ProtocolGuests
 }
 
 // New returns a Service proxying to each igloo's apps.
