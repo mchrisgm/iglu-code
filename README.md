@@ -648,9 +648,9 @@ Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-**Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), duplicate,
-transfer and export (§25), rolling upgrades (§15.4), team templates (§12.16), GPU
-workspaces (§12.17), VM and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
+**Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), rolling upgrades
+(§15.4), team templates (§12.16), GPU workspaces (§12.17), VM and Windows workspaces (§12.18), live
+collaboration (§12.19) and ticketing (§13.5).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote
 MCP endpoint (§26.4), which an AI assistant would reach over HTTPS and sign in to with OAuth:
 `iglu mcp` runs on the person's own computer.

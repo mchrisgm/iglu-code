@@ -10893,7 +10893,12 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **The approver sees a manifest instead of a preview**, with sizes, what was left out and what the
   scan found.
 - **An export is never approved automatically**, however small. When someone with
-  `igloos.support_access` exports under `admin_only`, their reason is the approval.
+  `igloos.support_access` exports, their reason is the approval. They may under `approval` too, as for
+  a duplicate (D-706).
+- **One export holds at most 10 GB before compression** (`downloads.export_max_gb`) and 500,000 entries, and a server
+  makes two at a time. §25.3 names no limit, and an export fills the staging store that downloads share.
+- **The Git history is not scanned.** It goes along as Git stores it, compressed. Unpacking every version of every file
+  would take longer than the export, and hooks look for secrets before a commit.
 - **`file_download` clamps `export`** (§5.3): `export` counts as off while the igloo or its owner's
   policies allow no plain download (#101).
 

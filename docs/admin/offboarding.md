@@ -115,4 +115,5 @@ deleted after `identity.suspended_delete_days` (14 by default) unless they are o
 Reinstating the person before then keeps them.
 
 If a colleague needs the work, [transfer the igloo](transfers.md) to them before it is deleted. The leaver
-need not be there. The colleague has to accept it.
+need not be there. The colleague has to accept it. An admin can also
+[export the whole igloo](exports.md) and import it for someone later.

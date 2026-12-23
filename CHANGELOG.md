@@ -11,6 +11,19 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Duplicating igloos (§25.1): an owner whose policy allows it makes a second igloo from one of theirs or from
+  one of its save points, after an approval. Admins and helpdesk can do it for them.
+- Handing igloos over (§25.2): an owner whose policy allows it, or an admin, offers an igloo to somebody.
+  Both see beforehand which repositories, settings and data the new owner will not have. The igloo changes hands
+  when that person accepts. `TRANSFER_REQUIRES_REPO_ACCESS` keeps it from people without access to its
+  repositories.
+- Exporting and importing igloos (§25.3): a work folder as one file, through the download approval, with a list
+  of its files for the approver. Admins can also copy a whole igloo to a Proxmox storage and make a new igloo from
+  it for someone else, under **Admin → Exports**. All three are off until a policy turns them on; admins can
+  always transfer. Whole exports need **Export storage** set, and `scripts/create-proxmox-role.sh` run again with that
+  storage as the sixth argument. Read [Copying](docs/admin/copies.md), [Handing over](docs/admin/transfers.md)
+  and [Exporting and importing igloos](docs/admin/exports.md). **Rebuild your templates first**: a copy or an import
+  of an igloo with an older agent does not connect.
 - High availability and disaster recovery (§15.3): two or more Iglu servers can share one database. One
   leads and the others take over within seconds, consoles and limits are shared, and **Admin → System
   status** lists them. Read [High availability](docs/admin/high-availability.md). Every week Iglu

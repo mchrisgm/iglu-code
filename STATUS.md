@@ -4,13 +4,13 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P2 (scale and convenience). P1 is closed; see "P1 tier summary".
-**Next task:** P2 row 7, duplicate, transfer and export (§25), then row 16, in
+**Next task:** P2 row 16, team templates (§12.16), in
 the thread that did group A. The thread that did group C and row 8 does group D (rows 17 to 21).
 The rows are under "P2 order of work".
 
 ## Open pull requests
 
-- [#403](https://github.com/mchrisgm/iglu-code/pull/403) P2 row 17: several servers, restore drills and disaster recovery (§15.3).
+- P2 row 7: duplicating, transferring and exporting igloos (§25).
 
 ## Merged pull requests
 
@@ -253,6 +253,7 @@ The rows are under "P2 order of work".
 - [#400](https://github.com/mchrisgm/iglu-code/pull/400) P2 row 8: the archive (§12.8).
 - [#401](https://github.com/mchrisgm/iglu-code/pull/401) P2 row 4: encryption-at-rest checks (§18).
 - [#402](https://github.com/mchrisgm/iglu-code/pull/402) P2 row 6: read-only sharing and support access (§12.14, §20).
+- [#403](https://github.com/mchrisgm/iglu-code/pull/403) P2 row 17: several servers, restore drills and disaster recovery (§15.3).
 
 ## P0 order of work
 
@@ -902,8 +903,8 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 | 3 | Command auditing: the shell hook, redaction, `command_events` with its own retention, audited reads for `command_auditor`, the notices, commands in the privacy tools | §12.13 | none | done ([#390](https://github.com/mchrisgm/iglu-code/pull/390)); D-632 to D-635. The person behind a command in a shared session comes with row 22 |
 | 4 | Encryption-at-rest checks: the host script, `iglu-admin storage import-check`, the status card, `REQUIRE_ENCRYPTED_STORAGE`, the staging-volume check, key management docs | §18 | none | done ([#401](https://github.com/mchrisgm/iglu-code/pull/401)); D-700 to D-702. The script was run against made-up `zfs`, `lsblk` and `pvesm` output, not on a real Proxmox node |
 | 5 | Anomaly detection and alerts: rules under change approval, evaluator and baselines, actions, the Alerts page, the webhook; alerts in search and the live console (rest of [#315](https://github.com/mchrisgm/iglu-code/issues/315), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §17 | 1, 2, 3 | done ([#395](https://github.com/mchrisgm/iglu-code/pull/395)); D-636 to D-640. The GPU rule has nothing to measure until row 20 |
-| 6 | Read-only sharing and support access: shares, the file viewer, "Shared with me", reasoned and time-limited support access (part of [#280](https://github.com/mchrisgm/iglu-code/issues/280) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.14, §20 | none | in review ([#402](https://github.com/mchrisgm/iglu-code/pull/402)); D-703 to D-705. Commands support staff type are recorded as the owner's until row 22. My data still counts investigations of an igloo's logs ([#398](https://github.com/mchrisgm/iglu-code/issues/398)) |
-| 7 | Duplicate, transfer and export, with import of a full igloo by an admin (part of [#101](https://github.com/mchrisgm/iglu-code/issues/101) and [#280](https://github.com/mchrisgm/iglu-code/issues/280)) | §25 | 1, 6 | |
+| 6 | Read-only sharing and support access: shares, the file viewer, "Shared with me", reasoned and time-limited support access (part of [#280](https://github.com/mchrisgm/iglu-code/issues/280) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.14, §20 | none | done ([#402](https://github.com/mchrisgm/iglu-code/pull/402)); D-703 to D-705. Commands support staff type are recorded as the owner's until row 22. My data still counts investigations of an igloo's logs ([#398](https://github.com/mchrisgm/iglu-code/issues/398)) |
+| 7 | Duplicate, transfer and export, with import of a full igloo by an admin (the rest of [#101](https://github.com/mchrisgm/iglu-code/issues/101), part of [#280](https://github.com/mchrisgm/iglu-code/issues/280)) | §25 | 1, 6 | in review; D-706 to D-710, migrations 00702 to 00705. Tried against the simulated Proxmox only: cloning, exports to a real storage and imports are not |
 | 8 | Cold archive: archive to `PVE_ARCHIVE_STORAGE`, resume from it, expiry with warnings, legal hold | §12.8 | 7 (backup and restore path) | done ([#400](https://github.com/mchrisgm/iglu-code/pull/400)); D-822 to D-826, before row 7, which reuses its backup calls; tried against the simulated Proxmox only |
 | 9 | The user CLI: device sign-in, CLI tokens, tunnels, `.localhost` names, `iglu host` (rest of [#285](https://github.com/mchrisgm/iglu-code/issues/285), part of [#101](https://github.com/mchrisgm/iglu-code/issues/101) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §24.7 | none | done; signing the command for Windows and macOS is [#382](https://github.com/mchrisgm/iglu-code/issues/382) |
 | 10 | Settings sync, dotfiles and the SSH gateway (rest of [#101](https://github.com/mchrisgm/iglu-code/issues/101), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §26.1 to §26.3 | 9 (session and port rules) | done; tried with OpenSSH and mock igloos, not with VS Code or code-server themselves |

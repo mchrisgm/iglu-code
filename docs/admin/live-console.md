@@ -43,7 +43,8 @@ people inside them.
   only, never query strings). **Inspect as admin** (`hosting.inspect`) and **Revoke**
   (`hosting.revoke_any`) ask for a reason, as on Admin → Hosting. **Legal hold**
   (`igloos.legal_hold`) puts the igloo on hold with a reason; **Remove legal hold** goes
-  to a second admin first.
+  to a second admin first. **Duplicate**, **Transfer** and **Export** are there as well
+  ([copying](copies.md), [handing over](transfers.md) and [exporting](exports.md) igloos).
   With more than one Iglu server, the open browsers, the Who has it open column and a
   site's last requests show only what one server has seen.
 - **Events**: what happens while the page is open, newest first, each linked to its

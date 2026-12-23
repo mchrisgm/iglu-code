@@ -198,6 +198,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 |---|---|
 | [Igloo network](admin/network.md) | The firewall, the egress proxy, egress sets |
 | [Download approval](admin/downloads.md) | Levels, checks, approvers |
+| [Exporting and importing igloos](admin/exports.md) | A work folder as one file, whole igloos on a storage of their own, making a new igloo from one |
 | [Secret scanning](admin/secret-scanning.md) | Catching secrets before they are committed |
 | [Hosted sites](admin/hosting.md) | Sharing an app from an igloo inside the firm |
 | [Sharing and support access](admin/sharing.md) | Reading a colleague's files, and looking into an igloo to help its owner |

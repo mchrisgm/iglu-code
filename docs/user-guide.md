@@ -23,8 +23,8 @@ tools, your repositories and the data you may use.
   so far** is what your igloos have cost, and a notice says when your team's budget runs low.
 - A card shows its sites, the data attached to it, when it would stop for being idle, and a red
   dot with the count when its template has critical or high vulnerabilities.
-- **More** holds **Patch now**, **Refresh secrets**, **Duplicate**, **Transfer**, **Reset** (back to how
-  the igloo was first set up, after you confirm) and **Delete**.
+- **More** holds **Patch now**, **Refresh secrets**, **Duplicate**, **Transfer**, **Export**, **Reset**
+  (back to how the igloo was first set up, after you confirm) and **Delete**.
 - **New igloo** makes one. Pick a template, give it a name, and choose its size within
   what your access allows. It can start from repositories you clone, a blank workspace, or
   a new project (with a new repository named by your firm's rules, or repositories you
@@ -305,6 +305,12 @@ Files leave an igloo only where your access allows it. Where they need approval:
    times, and only while you are signed in.
 
 Ask for the smallest set of files that does the job: it is quicker to approve.
+
+**The whole work folder.** To take everything, start the igloo, choose **More → Export** on its card and say
+why. Leave `node_modules`, `.venv` and `__pycache__` ticked unless someone needs them. Iglu packs the folder into
+one `.tar.zst` file and shows here how far it has got. Files that may not leave are left out, and this page
+names them. An approver then looks at the list of files. The archive can be downloaded once. To unpack
+it, use `tar --zstd -xf <file>`.
 
 ## My approvals
 <!-- routes: /approvals -->

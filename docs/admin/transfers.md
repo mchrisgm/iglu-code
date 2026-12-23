@@ -2,7 +2,8 @@
 
 This guide is about **Transfer**: an igloo gets another owner, for example when someone changes team or
 leaves. To give someone a look at files without giving the igloo away,
-[share it](sharing.md) instead.
+[share it](sharing.md) instead. To keep a copy, or to give the work to someone who is not here yet,
+[export it](exports.md).
 
 ## Who may
 

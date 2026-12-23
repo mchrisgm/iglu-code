@@ -79,6 +79,7 @@ Admin → Privacy → **Erase** first lists anything that stops the erasure:
 - an igloo on legal hold (a second admin must remove the hold);
 - an igloo quarantined for an investigation;
 - an igloo in use (its owner or an admin saves, transfers or stops it first);
+- a [full export](exports.md#keeping-and-deleting) of an igloo of theirs (delete it under Admin → Exports);
 - the break-glass account;
 - groups the person owns (give them another owner);
 - projects the person owns, archived ones too (give them another owner with
