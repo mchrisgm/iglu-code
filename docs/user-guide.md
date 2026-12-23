@@ -23,8 +23,8 @@ tools, your repositories and the data you may use.
   so far** is what your igloos have cost, and a notice says when your team's budget runs low.
 - A card shows its sites, the data attached to it, when it would stop for being idle, and a red
   dot with the count when its template has critical or high vulnerabilities.
-- **More** holds **Patch now**, **Refresh secrets**, **Reset** (back to how the igloo was first
-  set up, after you confirm) and **Delete**.
+- **More** holds **Patch now**, **Refresh secrets**, **Duplicate**, **Reset** (back to how the igloo was
+  first set up, after you confirm) and **Delete**.
 - **New igloo** makes one. Pick a template, give it a name, and choose its size within
   what your access allows. It can start from repositories you clone, a blank workspace, or
   a new project (with a new repository named by your firm's rules, or repositories you
@@ -42,6 +42,21 @@ tools, your repositories and the data you may use.
 - A badge on each card says what the igloo is doing. A **Practice** badge marks a practice
   igloo from a tutorial: it is deleted a day after it was made. A **PR #12** badge marks an igloo
   for a [pull request](#pull-requests) and links to it.
+
+### A copy of an igloo
+
+**Duplicate**, under **More** on an igloo's card, makes a second igloo with the same files. If your
+access asks for an approval, say why you need the copy; you get a notice when someone has decided,
+and a yes is good for one copy within a week.
+
+1. Choose what to copy: the igloo as it is now, or one of its save points.
+2. A running igloo is copied while it runs. Its pages wait until the copy is made. Tick **Stop** if a database
+   or a build is busy in it: a copy of a stopped igloo is always clean.
+3. Look at the settings. They start as those of the original, within what your access allows now.
+4. Pick the data the copy needs. It starts without any.
+
+The copy has everything in the home folder, and secrets of its own. It has no shares or hosted
+sites, and its jobs, if you copy them, are off until you turn them on.
 
 ## An igloo's page
 <!-- routes: /igloos/* -->
@@ -257,14 +272,14 @@ Ask for the smallest set of files that does the job: it is quicker to approve.
 <!-- routes: /approvals -->
 
 **Approvals** appears at the top when something waits for you: a request for more access, for
-a data source, to take files out of an igloo, a change to your firm's settings, or two people
+a data source, to take files out of an igloo or duplicate one, a change to your firm's settings, or two people
 asking to work across an information barrier. The oldest is first. Open one to decide it.
 
 ## Approving downloads
 <!-- routes: /approvals/downloads /approvals/downloads/* -->
 
-People ask to take files out of their igloos. Open a request to see the files, the
-reason, what the checks found and a preview, then **Approve** or **Reject**. Say why when you
+People ask to take files out of their igloos, or to [duplicate one](#a-copy-of-an-igloo). Open a
+request to see the files, the reason, what the checks found and a preview, then **Approve** or **Reject**. Say why when you
 reject. Think about where the files are going as well as what is in them. You cannot decide
 your own request, and some need two people.
 

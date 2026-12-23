@@ -10797,6 +10797,9 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **`admin_only`** is for the people who already look after others' igloos: `igloos.control`
   (helpdesk, admin) to duplicate, `igloos.support_access` (helpdesk, admin) to export work files.
   They give a reason, step up, and the owner is told. No permission is new.
+- **An admin can duplicate someone else's igloo under `approval` too**, with a reason, instead of asking an
+  approver: an approval is there for the owner's own wish. Under `admin_only` an admin's own igloo
+  needs `igloos.control` over themselves and a reason, like anyone's.
 - **`approval`** means a yes for each use. For an export it is the download approval of §16. For a
   duplicate it is one approver of the same chain, whose yes is good for one duplicate within 7
   days. For a transfer it is the recipient's own yes, which §18 already lists as the approval for a
@@ -10816,7 +10819,13 @@ flags of an unprivileged container; and a container takes new flags only when it
   clone from a container's snapshot; the code copies the mounted snapshot, so it does not depend on
   the storage. The first real cluster has to confirm it.
 - **The source shows as being saved while it is copied.** Proxmox locks it (`lock: disk`), so
-  nothing else could be done with it either. Work that is open goes on.
+  nothing else could be done with it either. Open connections go on; new requests to the
+  workspace are refused, as for any igloo that is not running. The save and stop modes of an
+  emergency stop wait for the copy. Cutting the network works at once.
+- **An igloo that runs with network drives is stopped for the copy.** Proxmox refuses to clone a
+  container with a bind mount ("unable to clone mount point 'mp0' (type bind)", `PVE/API2/LXC.pm`), and
+  a snapshot keeps the configuration it was taken with. Iglu unbinds the drives of the stopped
+  container and the next start binds them again. A save point taken with drives connected is refused.
 - **The copy is built like any new igloo:** admission, quotas, placement, address, firewall. It is
   cloned on the source's node and then moved if placement chose another. It keeps the source's
   template version and starts with the source's settings, checked against what the owner may have
@@ -10826,7 +10835,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   again. A source whose template has an agent from before this row cannot do that: its copy fails to
   enrol and ends in error, and the source must move to a newer template first.
 - **What does not come along:** secrets, data sources (chosen again in the dialog and checked),
-  shares, sites. Jobs come along only when asked, and are off until someone turns them on.
+  shares, sites, and the project, as when an igloo moves to a newer template. Jobs come along only when
+  asked, and are off until someone turns them on.
 
 ## D-708: How a transfer works (§25.2)
 

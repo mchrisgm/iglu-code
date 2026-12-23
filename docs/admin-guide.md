@@ -188,6 +188,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Code quality](admin/code-quality.md) | Hooks and the firm's checks |
 | [AI assistants](admin/ai-assistants.md) | Which AI providers igloos may reach |
 | [Jobs](admin/jobs.md) | Commands and notebooks that run without a browser open, now or on a schedule |
+| [Copying igloos](admin/copies.md) | Duplicating an igloo: who may, and what comes along |
 | [Usage, rates and budgets](admin/usage.md) | What igloos cost, who pays, monthly budgets and the statement for finance |
 
 ### What may leave

@@ -56,6 +56,8 @@ staging folder must be on storage they all share.
 Every step is in the audit log: `download.request`, `download.blocked`,
 `download.approve`, `download.reject`, `download.cancel`, `download.file`.
 
+The same people decide when someone asks to [duplicate an igloo](copies.md).
+
 ## DLP pattern library
 
 Admin → **Downloads** lists the firm's named patterns, such as ISINs or client ids, as
