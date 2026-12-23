@@ -72,6 +72,8 @@ type FakeContainer struct {
 	Allowed string
 	// started is when it last started, for its uptime and traffic.
 	started time.Time
+	// backedUp holds the storages it has had a backup on.
+	backedUp map[string]bool
 }
 
 type fakeTask struct {

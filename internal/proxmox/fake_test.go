@@ -291,6 +291,48 @@ func TestTheFakeBacksUpOneContainerAndRestoresItUnderAnotherId(t *testing.T) {
 	}
 }
 
+// A new igloo gets the lowest free number, which is often a deleted one's.
+func TestTheFakeBacksUpANewContainerWithADeletedOnesNumber(t *testing.T) {
+	ctx := t.Context()
+	f := NewFake(9000)
+	job := url.Values{"vmid": {"101"}, "storage": {"pbs"}}
+	backups := func() int {
+		t.Helper()
+		if _, err := f.BackupJobs(ctx); err != nil { // as Iglu does before it changes any
+			t.Fatal(err)
+		}
+		all, err := f.Backups(ctx, FakeNode, "pbs", 101)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(all)
+	}
+	created := func() {
+		t.Helper()
+		if _, err := f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 9000, NewID: 101}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.AddBackupStorage("pbs", true)
+	created()
+	if err := f.SetBackupJob(ctx, "daily", job, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := backups(); n != 1 {
+		t.Fatalf("a container a job names has %d backups", n)
+	}
+	if _, err := f.Delete(ctx, FakeNode, 101); err != nil {
+		t.Fatal(err)
+	}
+	created() // the job names 101 as before, so nothing changes it
+	if n := backups(); n != 2 {
+		t.Errorf("%d backups with number 101: the new container has none of its own", n)
+	}
+	if n := backups(); n != 2 {
+		t.Errorf("%d backups: each look made one", n)
+	}
+}
+
 func TestTheFakesVMsKeepTheirMemoryAndMoveWhileRunning(t *testing.T) {
 	ctx := context.Background()
 	f := NewFake()
