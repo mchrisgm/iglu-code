@@ -30,6 +30,18 @@ type Backup struct {
 	Verification string
 }
 
+// BackupRequest backs one guest up to Storage with zstd compression.
+type BackupRequest struct {
+	Node, Storage string
+	VMID          int
+	// Mode is stop, suspend or snapshot.
+	Mode string
+	// Exclude are paths left out, from the guest's root.
+	Exclude []string
+	// Notes is one line kept with the backup, which Backup.Notes reads back.
+	Notes string
+}
+
 // RestoreRequest restores a container backup onto VMID (spec §15.3). With
 // Force an existing stopped container of that id is replaced; with Unique
 // the restored container gets a new MAC address.
@@ -95,6 +107,19 @@ func (c *Client) Backups(ctx context.Context, node, storage string, vmid int) ([
 // DeleteBackup implements API.
 func (c *Client) DeleteBackup(ctx context.Context, node, storage, volid string) (string, error) {
 	return c.task(ctx, http.MethodDelete, "/nodes/"+url.PathEscape(node)+"/storage/"+url.PathEscape(storage)+"/content/"+url.PathEscape(volid), nil)
+}
+
+// Backup implements API. remove=0 keeps the storage's own retention from
+// deleting the guest's other backups, which would need more rights too.
+func (c *Client) Backup(ctx context.Context, req BackupRequest) (string, error) {
+	form := url.Values{
+		"vmid": {strconv.Itoa(req.VMID)}, "storage": {req.Storage}, "mode": {req.Mode}, "compress": {"zstd"}, "remove": {"0"},
+		"exclude-path": req.Exclude,
+	}
+	if req.Notes != "" {
+		form.Set("notes-template", req.Notes)
+	}
+	return c.task(ctx, http.MethodPost, "/nodes/"+url.PathEscape(req.Node)+"/vzdump", form)
 }
 
 // Restore implements API.

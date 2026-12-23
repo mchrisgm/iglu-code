@@ -131,6 +131,13 @@ func lifetimeEnd(settings []byte, created time.Time) (time.Time, bool, error) {
 	return created.AddDate(0, 0, s.Days), s.Days > 0, nil
 }
 
+// over reports whether an igloo has reached its maximum lifetime, after which
+// it does not start again.
+func (s *Service) over(ig Igloo) (bool, error) {
+	end, limited, err := lifetimeEnd(ig.SettingsJson, ig.CreatedAt.Time)
+	return limited && !s.Now().Before(end), err
+}
+
 // idleEnd is when a running igloo is stopped for being idle (spec §12.5,
 // igloos.idle_stop_minutes): that long after its last use, which a start counts
 // as. minutes is 0 when it is never stopped for that.
@@ -180,12 +187,16 @@ func (s *Service) startable(ctx context.Context, ig Igloo) error {
 	if status != "active" {
 		return &Refusal{"owner_suspended", "The igloo's owner is suspended, so it stays stopped."}
 	}
-	end, limited, err := lifetimeEnd(ig.SettingsJson, ig.CreatedAt.Time)
+	over, err := s.over(ig)
 	if err != nil {
 		return err
 	}
-	if limited && !s.Now().Before(end) {
-		return &Refusal{"expired", "This igloo has reached its maximum lifetime, so it cannot start again. Its files are kept in its save points."}
+	if over {
+		where := "save points"
+		if ig.Status == "archived" {
+			where = "archive"
+		}
+		return &Refusal{"expired", "This igloo has reached its maximum lifetime, so it cannot start again. Its files are kept in its " + where + "."}
 	}
 	blocked, err := store.New(s.pool).TemplateBlockedAt(ctx, store.TemplateBlockedAtParams{TemplateID: ig.TemplateID, Version: ig.TemplateVersion})
 	if errors.Is(err, pgx.ErrNoRows) {

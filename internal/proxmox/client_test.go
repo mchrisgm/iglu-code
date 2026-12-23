@@ -452,3 +452,22 @@ func TestBackupsCarryWhatAVerifyJobFound(t *testing.T) {
 		t.Errorf("backups = %+v, %v", got, err)
 	}
 }
+
+func TestBackupRunsVzdumpWithoutPruning(t *testing.T) {
+	var form url.Values
+	var path string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		path = r.Method + " " + r.URL.Path
+		_ = r.ParseForm()
+		form = r.PostForm
+		_, _ = io.WriteString(w, `{"data":"UPID:pve1:0000ABCD:00000001:65000000:vzdump:20001:iglu@pve!api:"}`)
+	})
+	upid, err := c.Backup(context.Background(), BackupRequest{Node: "pve1", VMID: 20001, Storage: "pbs", Mode: "stop", Exclude: []string{"/a", "/b"}, Notes: "one line"})
+	if err != nil || !strings.Contains(upid, ":vzdump:") {
+		t.Fatalf("%q, %v", upid, err)
+	}
+	want := url.Values{"vmid": {"20001"}, "storage": {"pbs"}, "mode": {"stop"}, "compress": {"zstd"}, "remove": {"0"}, "exclude-path": {"/a", "/b"}, "notes-template": {"one line"}}
+	if path != "POST /api2/json/nodes/pve1/vzdump" || form.Encode() != want.Encode() {
+		t.Errorf("%s %v", path, form)
+	}
+}

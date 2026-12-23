@@ -85,7 +85,7 @@ SELECT 'investigation', i.name FROM igloos i WHERE i.owner_id = $1 AND i.quarant
 UNION ALL
 SELECT 'open_alert', a.rule_name FROM alerts a WHERE a.user_id = $1 AND a.status IN ('open', 'acknowledged')
 UNION ALL
-SELECT 'active_igloo', i.name FROM igloos i WHERE i.owner_id = $1 AND i.status NOT IN ('stopped', 'saved', 'error', 'deleting')
+SELECT 'active_igloo', i.name FROM igloos i WHERE i.owner_id = $1 AND i.status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting')
   AND NOT i.legal_hold AND i.quarantine_json = '{}'::jsonb
 UNION ALL
 SELECT 'break_glass', '' FROM break_glass b WHERE b.user_id = $1
@@ -102,8 +102,8 @@ type ErasureBlockersRow struct {
 }
 
 // What stops a person's erasure (spec §21.1): an igloo on legal hold, one
-// under investigation (quarantined), an alert about them nobody closed, an igloo in use (running, queued, busy or
-// archived: its owner saves, transfers or stops it first), a break-glass account, groups or projects they own.
+// under investigation (quarantined), an alert about them nobody closed, an igloo in use (running, queued or
+// busy: its owner saves, transfers or stops it first), a break-glass account, groups or projects they own.
 func (q *Queries) ErasureBlockers(ctx context.Context, userID pgtype.UUID) ([]ErasureBlockersRow, error) {
 	rows, err := q.db.Query(ctx, erasureBlockers, userID)
 	if err != nil {

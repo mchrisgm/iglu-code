@@ -3,10 +3,11 @@ import { chipReach, pendingItems, sectionsOf, vulnText } from './iglooView'
 
 describe('dashboard cards', () => {
   it('sorts igloos into running, saved, archived and quarantined, leaving out empty ones', () => {
-    const got = sectionsOf([{ status: 'saved' }, { status: 'starting' }, { status: 'stopped' }, { status: 'quarantined' }])
+    const got = sectionsOf([{ status: 'saved' }, { status: 'starting' }, { status: 'archived' }, { status: 'stopped' }, { status: 'quarantined' }])
     expect(got.map((s) => [s.name, s.igloos.map((i) => i.status)])).toEqual([
       ['Running', ['starting']],
       ['Saved', ['saved', 'stopped']],
+      ['Archived', ['archived']],
       ['Quarantined', ['quarantined']],
     ])
   })

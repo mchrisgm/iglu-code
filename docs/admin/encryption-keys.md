@@ -33,6 +33,9 @@ Iglu never sees it. Keep a copy outside the cluster, such as in the firm's vault
 printed in a safe: a cluster that is lost takes its own copy with it, and no backup can be
 read without the key. See [Igloo backups](backups.md).
 
+Keep the key of the archive storage in the same way. [An archive](archive.md) is its igloo's only
+copy, so without the key the igloo is lost.
+
 ## Rotating a key
 
 Rotate on your own schedule, and at once if a key may have leaked.

@@ -11199,3 +11199,79 @@ flags of an unprivileged container; and a container takes new flags only when it
   looked up for nothing.
 - **Answer first, look after.** Iglu answers 202 and looks the pull request up in the background, four at a time and for two
   minutes at most. What it misses, the look every ten minutes finds.
+
+## D-822: What the archive holds (§12.8)
+
+- **An archive is one vzdump of the stopped disk**, made with the API's `vzdump` call, mode `stop`,
+  compression `zstd` ([Proxmox VE API](https://pve.proxmox.com/pve-docs/api-viewer/)), with `remove=0`, so the
+  token needs no right to prune. It leaves out the agent's credentials, as igloo backups do, so a resumed
+  igloo enrols again.
+- **Save points and scheduled backups do not survive it.** vzdump copies the current disk only, and backups are
+  filed under a container id that no longer has a container. The owner is told three days before (or for as
+  long as **Archive after**, when that is shorter), and the audit record lists the save points that went.
+- **What must be kept is not archived**: igloos with forensic snapshots, with a snapshot made in
+  Proxmox, or on legal hold, and one whose backup another igloo is about to be restored from. Practice
+  igloos go after a day anyway.
+- **The container id stays reserved while an archive exists.** A Proxmox Backup Server groups backups by id, so
+  another igloo with that id would share the group.
+- **After a resume, `base` is the disk as it was resumed.** The first one went with the old container.
+- **Sites are kept but do not wake an archived igloo.** The visitor would wait minutes for a page, and
+  anyone who can open a site could undo the archiving.
+
+## D-823: A failure never loses an archived igloo (§12.8)
+
+- **The backup is recorded before the container goes.** Until then a failure leaves the igloo saved. From then
+  on (`archived_at` is set) the backup is the igloo, and every failure, a restart of Iglu in between
+  included, leaves it `archived` with the reason on its card. When the database fails at that moment, the backup
+  stays, and what the record says then decides.
+- **A container is removed only when its archive was just seen on the storage**, and never while the igloo is on
+  legal hold or the container has a forensic snapshot. That holds for the container of an earlier, failed
+  resume too: the next resume then fails and names the administrator, where it would otherwise clear it away.
+- **The archive is deleted only after the resumed igloo has run.** A worker removes it then, so a failed resume can
+  be tried again.
+- **One igloo at a time, and a failed one waits a day**, so that a full storage is not asked for the same
+  again every minute. A backup or restore may take four hours.
+- **Failures of this unattended work go to the admins**, once a day for each igloo. The owner can do nothing
+  about them, and their igloo is as it was.
+- **Resuming goes through the provisioner**, as a restored backup does, so it is placed, admitted and queued like
+  a new igloo. It takes its old address when nobody else has it, and needs no template.
+- **An archive on one node's own storage resumes on that node only.** With that node gone or full, the resume
+  waits and says so.
+- **A resumed igloo's backups start at its resume.** Its container has a new number, and Proxmox files backups by
+  number, so an older one there is an earlier igloo's and may hold somebody else's files.
+
+## D-824: When an archive is deleted (§12.8)
+
+- **Never less than three days after the last warning.** The spec's warnings are 14 and 3 days before. A policy
+  that shortens the retention, or a server that was down, would otherwise delete an igloo whose owner
+  heard nothing.
+- **The warnings start again after a legal hold, and after a resume that failed or waited in vain.** Someone who
+  tries on the last day gets three more.
+- **An igloo whose lifetime is over, or whose template is blocked past its grace period, cannot resume**, as when
+  it is saved. Its card and its warnings say so and name the administrator, where they would
+  otherwise tell its owner to resume it.
+
+## D-825: Legal hold on igloos and "legal hold defaults" (§12.8, §13)
+
+- **A hold stops the archiving as well as the deletion**, because archiving deletes save points.
+- **"Legal hold defaults" is a list of groups** (`saving.legal_hold_groups`) whose members' new igloos start on
+  hold. A policy field would have shown it to the people it covers: everyone can read their own
+  entitlements, and only admins may see the hold.
+- **The record of such a hold is Iglu's own**, without the owner as actor. An owner who tries to delete a held
+  igloo is still told why, as before: a refusal without a reason would be reported as a fault.
+- **It covers igloos made from then on.** Existing ones are put on hold one by one, each with a reason.
+
+## D-826: Rights on the archive storage (§12.8, §31)
+
+- **The token gets `Datastore.Allocate` on the archive storage**, in a role of its own. Proxmox checks
+  `VM.Backup` on the guest for its backups, and an archived igloo has no guest; without one it asks for this
+  privilege to list, restore or delete the backup. It covers every backup on that storage, so
+  the guide asks for one that holds archives only. Changing the storage's configuration needs the privilege on
+  `/storage` itself, which the token does not get.
+- **`archive_storage` may be the backup storage.** Iglu tells archives apart by the volume id it recorded and by a note
+  with the igloo's id. The guide advises against it, for the reason above.
+- **When the setting changes, old archives stay where they are** and resume from there: the volume id names
+  the storage.
+- **`POST /api/mock/igloo-age` exists in mock mode only.** It makes the caller's own igloo older and runs the
+  worker, because the feature is otherwise two weeks of waiting.
+

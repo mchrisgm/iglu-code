@@ -1525,6 +1525,39 @@ Priority groups. Groups, by name, whose members' requests go to the front of the
 
 ## Saving & archive
 
+### `saving.archive_storage`
+
+Archive storage. The Proxmox storage saved igloos are moved to after a policy's Archive after. Use a Proxmox Backup Server storage with client-side encryption, for archives only, that every node can reach: on a single node's storage an igloo can resume on that node alone. Leave empty to archive nothing. Archives made before a change stay where they are.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Autosave and archive |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `PVE_ARCHIVE_STORAGE` environment variable |
+
+### `saving.legal_hold_groups`
+
+Groups on legal hold. Groups, by name, whose members' new igloos start on legal hold, so they, their save points and their archives are kept until an admin removes the hold. Members of groups below them count too. Igloos they already have do not change. Only admins see the badge, but a member who tries to delete such an igloo is told why they can't.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Legal hold |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `features.duplicate`
 
 Duplicate igloos. Whether an igloo may be copied: never, by admins only, or by its owner after approval.

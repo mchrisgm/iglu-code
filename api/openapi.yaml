@@ -15828,6 +15828,34 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/mock/igloo-age:
+    post:
+      operationId: ageMockIgloo
+      summary: Mock mode only. Make an igloo as old as if some days had passed.
+      description: |
+        Moves back when the caller's own igloo was saved, archived and last
+        warned about, then has Iglu look after its archive (spec §12.8), so
+        archiving and its warnings can be tried without the wait. Answers 404
+        unless the server runs with `IGLU_MOCK=1` (spec §30).
+      tags: [mock]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [igloo, days]
+              properties:
+                igloo: {type: string, format: uuid}
+                days: {type: integer, minimum: 1, maximum: 3650}
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/status/overrides:
     get:
       operationId: listStatusOverrides
@@ -21399,7 +21427,7 @@ components:
             When the igloo is deleted because of that, unless it is kept or
             `unpushed` is not `none`; in `GET /api/igloos` and one igloo's
             page only. Absent for one that Iglu does not delete, as it is on
-            legal hold, quarantined or archived.
+            legal hold or quarantined.
         unpushed:
           type: string
           description: |
@@ -21754,6 +21782,24 @@ components:
           type: string
           format: date-time
           description: When a running igloo is stopped unless used; in `GET /api/igloos` only.
+        archive:
+          type: object
+          description: |
+            An archived igloo's archive (spec §12.8), in `GET /api/igloos` and
+            one igloo's page only. Starting the igloo restores it.
+          required: [archived_at, size_bytes]
+          properties:
+            archived_at:
+              type: string
+              format: date-time
+            size_bytes:
+              type: integer
+              format: int64
+              description: What it takes on the archive storage.
+            deletes_at:
+              type: string
+              format: date-time
+              description: When it is deleted with the igloo; absent while it is kept.
         jobs_running:
           type: integer
           description: How many of its jobs run or wait to; absent when none, and in `GET /api/igloos` and one igloo's page only.

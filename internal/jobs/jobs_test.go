@@ -678,6 +678,7 @@ func TestWhatKeepsAnIglooStoppedSkipsItsJobs(t *testing.T) {
 		reason     string
 	}{
 		{"under review", "skipped", func(t *testing.T, f *fixture) { f.status(t, "quarantined") }, "under review"},
+		{"archived", "skipped", func(t *testing.T, f *fixture) { f.status(t, "archived") }, "is archived"},
 		{"in error", "skipped", func(t *testing.T, f *fixture) { f.status(t, "error") }, "error"},
 		{"a rule keeps it stopped", "skipped", func(t *testing.T, f *fixture) {
 			f.status(t, "saved")
