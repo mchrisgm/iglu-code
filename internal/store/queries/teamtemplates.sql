@@ -136,6 +136,10 @@ SELECT (count(*) + 1)::int AS version FROM templates WHERE id = @id;
 SELECT EXISTS (SELECT 1 FROM templates t WHERE t.scope = 'team' AND t.deleted_at IS NULL AND t.owner_group_id = @group_id AND lower(t.name) = lower(@name) AND t.id <> @other::text)
     OR EXISTS (SELECT 1 FROM template_publishes p WHERE p.ended_at IS NULL AND NOT p.next_version AND p.owner_group_id = @group_id AND lower(p.name) = lower(@name)) AS taken;
 
+-- name: TemplateIDUsed :one
+-- Whether a template has or had this id, or was to get it.
+SELECT EXISTS (SELECT 1 FROM templates WHERE id = @id::text) OR EXISTS (SELECT 1 FROM template_publishes WHERE template_id = @id::text) AS used;
+
 -- name: ShareableGroups :many
 -- Those of some groups that a team template can be shared with: all but the
 -- built-in ones.

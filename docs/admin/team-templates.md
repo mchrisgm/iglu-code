@@ -26,7 +26,8 @@ template and say which of their groups it belongs to and which others may use it
 [information barrier](barriers.md) between the groups, or between one of them and the author, refuses it.
 
 1. Iglu copies the igloo's disk to a new container. The igloo itself is not changed, but it cannot
-   start until the copy is made.
+   start until the copy is made. An igloo that was started again since the request is not copied: the
+   publishing fails and says so.
 2. The copy starts with a firewall that lets it reach Iglu alone. Its agent removes what is personal
    and the igloo's own identity, and gets an enrolment key for the template.
 3. Iglu copies the clean copy once more and makes that a Proxmox template. What was deleted stays
@@ -37,7 +38,8 @@ template and say which of their groups it belongs to and which others may use it
    `catalog.templates.manage` answers for it.
 
 An unanswered one is withdrawn after 30 days. The author can withdraw it before. If an Iglu server
-stops in the middle, the work begins again, three times at most.
+stops in the middle, the work begins again, three times at most. If it stops during the first copy, the igloo
+shows an error after about 20 minutes: its owner chooses **Retry** on its card and publishes again.
 
 ## What is removed
 
@@ -71,7 +73,8 @@ version each is based on. Someone can use one when they are in a group it is sha
 nobody anything.
 
 A barrier between a person and the groups its authors were in hides the template, also from an
-owner of the group, and an approved crossing does not open it.
+owner of the group, and an approved crossing does not open it. While it waits for approval, an owner
+across a barrier does not see it either. If the group has no other owner, someone with `catalog.templates.manage` answers.
 
 An igloo needs at least the template's disk size. Data rules that name templates do not count a team template as the
 official one it came from, so such a rule does not give it the data.
@@ -122,6 +125,7 @@ Team templates are not in a [configuration export](config-export.md): they are d
 |---|---|
 | "The copy's agent did not answer" | The agent in the igloo does not run any more. Start the igloo to see, or move it to a newer template version |
 | "The Iglu agent in this igloo is too old" | It comes from before copies could connect ([Which versions work together](../compatibility.md)). Move the igloo to a newer template version first |
+| "Waiting for the template, which is being scanned or backed up" on a new igloo | Proxmox has the template locked. The igloo goes on by itself |
 | "~/… is a link, so Iglu cannot clean what it leads to" | The author makes it a real folder in the igloo and publishes again |
 | "The node's iglu-hostd could not scan it" | `journalctl -u iglu-hostd` on that node says why |
 | "container … is not in the pool" | Something else has that number, so Iglu left it alone. Look at it in Proxmox |

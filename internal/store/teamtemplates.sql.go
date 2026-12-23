@@ -1296,6 +1296,18 @@ func (q *Queries) TemplateContainerGone(ctx context.Context, arg TemplateContain
 	return err
 }
 
+const templateIDUsed = `-- name: TemplateIDUsed :one
+SELECT EXISTS (SELECT 1 FROM templates WHERE id = $1::text) OR EXISTS (SELECT 1 FROM template_publishes WHERE template_id = $1::text) AS used
+`
+
+// Whether a template has or had this id, or was to get it.
+func (q *Queries) TemplateIDUsed(ctx context.Context, id string) (pgtype.Bool, error) {
+	row := q.db.QueryRow(ctx, templateIDUsed, id)
+	var used pgtype.Bool
+	err := row.Scan(&used)
+	return used, err
+}
+
 const unansweredPublishes = `-- name: UnansweredPublishes :many
 SELECT id FROM template_publishes WHERE status = 'waiting' AND status_at < $1 ORDER BY status_at
 `

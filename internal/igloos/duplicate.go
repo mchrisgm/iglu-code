@@ -219,6 +219,8 @@ type copyTo struct {
 	owner pgtype.UUID
 	// diskGB is the size of the copy's disk; 0 takes the source's.
 	diskGB int
+	// check, if set, may refuse the source as it is now.
+	check func(ctx context.Context, ig Igloo) error
 	// details say in the audit record what it is for.
 	details map[string]any
 	// made is called once the copy is on its way, with its node, and waiting
@@ -243,6 +245,9 @@ func (s *Service) copyDisk(ctx context.Context, to copyTo, c CopyOf, req proxmox
 			need, err := s.copySource(ctx, ig, c.SavePoint, c.Stop)
 			if err == nil && to.diskGB > 0 && need > to.diskGB {
 				err = diskTooSmall(ig.Name, need)
+			}
+			if err == nil && to.check != nil {
+				err = to.check(ctx, ig)
 			}
 			return err
 		},

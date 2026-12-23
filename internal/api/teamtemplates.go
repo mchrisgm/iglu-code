@@ -160,9 +160,13 @@ func (s *Server) GetPublishTemplateChoices(ctx context.Context, request GetPubli
 	if err != nil {
 		return nil, err
 	}
+	_, across, err := s.igloos.TeamTemplateReach(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
 	for i, t := range all {
-		if i > 0 && all[i-1].ID == t.ID || !slices.ContainsFunc(groups, func(g store.ShareableGroupsRow) bool { return g.ID == t.OwnerGroupID }) {
-			continue // only the newest version, of a group they are in
+		if i > 0 && all[i-1].ID == t.ID || across[t.ID] || !slices.ContainsFunc(groups, func(g store.ShareableGroupsRow) bool { return g.ID == t.OwnerGroupID }) {
+			continue // only the newest version, of a group they are in, on their side
 		}
 		out.Templates = append(out.Templates, NextTemplateChoice{Id: t.ID, Name: t.Name, Group: t.OwnerGroupName, Groups: namesOf(t.Groups), Version: t.Version})
 	}
@@ -215,18 +219,9 @@ func (s *Server) PublishTemplate(ctx context.Context, request PublishTemplateReq
 	for _, g := range deref(b.Groups) {
 		d.Groups = append(d.Groups, g.String())
 	}
-	if p.no == nil && d.KeepWork && p.data {
-		// The igloos of the template would hold what was copied out of the
-		// sources without the rules that go with them (spec §8.4).
-		p.no = &igloos.Refusal{Code: "data_attached", Message: "Firm data is attached to this igloo, so its work folder can't go into a team template. Publish it without the work folder."}
-	}
-	if p.no == nil && d.Template == "" && s.namingRules != nil {
-		why, err := s.namingRules.Problem(ctx, entitled[[]string](p.ents, "templates.naming_rule"), "template", session.UserID, d.Name, time.Now())
-		if err != nil {
+	if p.no == nil && d.Template == "" {
+		if p.no, err = s.badTemplateName(ctx, session.UserID, p.ents, d.Name); err != nil {
 			return nil, err
-		}
-		if why != "" {
-			p.no = &igloos.Refusal{Code: "bad_name", Message: why}
 		}
 	}
 	if p.no != nil {
@@ -238,6 +233,19 @@ func (s *Server) PublishTemplate(ctx context.Context, request PublishTemplateReq
 		return r, nil
 	}
 	return PublishTemplate202JSONResponse(publishRow(x, session, false)), err
+}
+
+// badTemplateName is what the naming rules of someone with these rights have
+// against a team template's name, nil for nothing.
+func (s *Server) badTemplateName(ctx context.Context, user string, ents map[string]entitlements.Field, name string) (*igloos.Refusal, error) {
+	if s.namingRules == nil {
+		return nil, nil
+	}
+	why, err := s.namingRules.Problem(ctx, entitled[[]string](ents, "templates.naming_rule"), "template", user, name, time.Now())
+	if err != nil || why == "" {
+		return nil, err
+	}
+	return &igloos.Refusal{Code: "bad_name", Message: why}, nil
 }
 
 // publishRow is a publishing as the session sees it.
@@ -519,7 +527,24 @@ func (s *Server) ChangeTeamTemplate(ctx context.Context, request ChangeTeamTempl
 			d.Groups = append(d.Groups, g.String())
 		}
 	}
-	_, err := s.igloos.EditTeamTemplate(ctx, request.Template, d, igloos.TemplateManager{Person: session.UserID}, s.adminEvent(ctx))
+	mine, err := s.teamTemplates(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(mine, func(t TeamTemplate) bool { return t.Id == request.Template && t.MayManage && t.Name != d.Name }) {
+		ents, err := s.entitlements.For(ctx, session.UserID)
+		if err != nil {
+			return nil, err
+		}
+		no, err := s.badTemplateName(ctx, session.UserID, ents, d.Name)
+		if err != nil {
+			return nil, err
+		} else if no != nil {
+			r, _ := teamTemplateRefusal(no)
+			return r, nil
+		}
+	}
+	_, err = s.igloos.EditTeamTemplate(ctx, request.Template, d, igloos.TemplateManager{Person: session.UserID}, s.adminEvent(ctx))
 	t, no, err := s.afterTemplate(ctx, session, request.Template, err)
 	if no != nil {
 		return *no, nil

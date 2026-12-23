@@ -472,6 +472,76 @@ func TestWhatCannotBecomeATeamTemplate(t *testing.T) {
 	try("template_blocked", func(d *TemplateDraft, _ *Igloo) { d.Name = "another" })
 }
 
+// What was right when it was asked for is looked at again before the disk is
+// copied: the owner may have started the igloo or attached data to it since.
+func TestTheIglooIsCheckedAgainBeforeItIsCopied(t *testing.T) {
+	x := publishingFrom(t)
+	x.agents(t, testKey)
+	id := x.ask(t, x.draft("started", x.quants)).ID
+	x.exec(t, "UPDATE igloos SET status = 'running' WHERE id = $1", x.id)
+	x.work(t)
+	if got := x.reload(t, id); got.Status != "failed" || !strings.Contains(got.Detail, "Save this igloo first") {
+		t.Errorf("a running igloo: %s (%s)", got.Status, got.Detail)
+	}
+	x.exec(t, "UPDATE igloos SET status = 'saved' WHERE id = $1", x.id)
+
+	d := x.draft("with-data", x.quants)
+	d.KeepWork = true
+	id = x.ask(t, d).ID
+	x.exec(t, `WITH d AS (INSERT INTO data_sources (slug, name, type, environment, classification, auth_modes_allowed, discoverable)
+			VALUES ('prices', 'Prices', 'postgres', 'prod', 'restricted', '{service}', true) RETURNING id)
+			INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode) SELECT $1, d.id, 'read', 'service' FROM d`, x.id)
+	x.work(t)
+	if got := x.reload(t, id); got.Status != "failed" || !strings.Contains(got.Detail, "Firm data is attached") {
+		t.Errorf("with data and its work folder: %s (%s)", got.Status, got.Detail)
+	}
+	if _, err := x.SaveAsTemplate(context.Background(), x.igloo, d, by(x.owner)); !refused(err, "data_attached") {
+		t.Errorf("asked with data and its work folder = %v", err)
+	}
+	if len(x.agent.asked) != 0 || len(x.containers(t)) != 0 {
+		t.Error("a copy was made")
+	}
+	id = x.ask(t, x.draft("without-work", x.quants)).ID
+	x.work(t)
+	if got := x.reload(t, id); got.Status != "waiting" {
+		t.Errorf("without the work folder: %s (%s)", got.Status, got.Detail)
+	}
+}
+
+// What cannot be removed from the cluster yet holds up nothing but itself.
+func TestALeftoverHoldsUpItsOwnPublishingOnly(t *testing.T) {
+	x := publishingFrom(t)
+	x.agents(t, testKey)
+	made := x.released(t, "old", x.quants)
+	x.mode = "owner_approval"
+	id := x.ask(t, x.draft("new", x.quants)).ID
+	// 9000 is the official template, which is not in Iglu's pool.
+	x.exec(t, "UPDATE template_publishes SET status = 'packing', template_vmid = 9000, status_at = now() WHERE id = $1", id)
+	if err := x.DeleteTeamTemplate(context.Background(), made.ID, "1", TemplateManager{Person: x.gil}, by(x.gil)); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.p.publish(context.Background()); err == nil || !strings.Contains(err.Error(), "9000") {
+		t.Errorf("publish = %v", err)
+	}
+	if got := x.reload(t, id); got.Status != "packing" || got.Tries != 0 {
+		t.Errorf("it is %s after %d tries", got.Status, got.Tries)
+	}
+	if left := x.containers(t); len(left) != 0 {
+		t.Errorf("the deleted template is still there: %+v", left)
+	}
+}
+
+// Whoever has a template's id in an igloo or a rule means that template, so
+// the id is never given to another.
+func TestATeamTemplateNeverGetsAnIDThatWasUsed(t *testing.T) {
+	x := publishingFrom(t)
+	x.exec(t, `INSERT INTO template_publishes (requested_by, igloo_name, template_id, next_version, name, keep_work, based_on_template_id, based_on_version, mode, status, ended_at)
+		SELECT $1, 'x', 'team-quant-base-' || lpad(to_hex(n), 4, '0'), false, 'x', false, 'b', '1', 'auto', 'withdrawn', now() FROM generate_series(0, 64879) n`, x.owner)
+	if got := x.ask(t, x.draft("quant-base", x.quants)); got.TemplateID < "team-quant-base-fd70" {
+		t.Errorf("it got %s, which is taken", got.TemplateID)
+	}
+}
+
 func TestABarrierKeepsATeamTemplateOnItsSide(t *testing.T) {
 	ctx := context.Background()
 	x := publishingFrom(t)
@@ -486,8 +556,16 @@ func TestABarrierKeepsATeamTemplateOnItsSide(t *testing.T) {
 	// put on both sides shares with neither.
 	x.exec(t, "INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)", banking, x.gil)
 	x.exec(t, "DELETE FROM group_members WHERE group_id = $1 AND user_id = $2", x.quants, x.gil)
-	if _, err := x.DecidePublishing(ctx, id.String(), true, "", false, by(x.gil)); !refused(err, "barrier") {
+	if _, err := x.DecidePublishing(ctx, id.String(), true, "", false, by(x.gil)); !refused(err, "not_yours") {
 		t.Errorf("an owner across the barrier = %v", err)
+	}
+	if seen, err := x.Publishes(ctx, x.gil, false); err != nil || len(seen) != 0 {
+		t.Errorf("an owner across the barrier sees %+v, %v", seen, err)
+	}
+	across := x.person(t, "Mark Manager")
+	x.exec(t, "INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)", banking, across)
+	if _, err := x.DecidePublishing(ctx, id.String(), true, "", true, by(across)); !refused(err, "barrier") {
+		t.Errorf("a manager across the barrier = %v", err)
 	}
 	x.exec(t, "INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)", banking, x.owner)
 	manager := x.person(t, "Mona Manager")

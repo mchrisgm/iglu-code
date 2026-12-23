@@ -188,6 +188,14 @@ func TestOnlyTheOwnersOfItsGroupLookAfterATeamTemplate(t *testing.T) {
 			t.Errorf("%s %s %s = %d %s", c.method, c.path, c.body, rec.Code, rec.Body)
 		}
 	}
+	// A new name follows the rules of whoever gives it; the one it has stays.
+	run(t, pool, `INSERT INTO naming_rules (id, name, applies_to, template, user_editable) VALUES ('teams', 'Team templates', 'template', 'tt-{name}', 'locked')`)
+	run(t, pool, `UPDATE policies SET fields = fields || '{"templates.naming_rule": ["teams"]}' WHERE name = 'All'`)
+	for name, want := range map[string]int{"risk-base": http.StatusUnprocessableEntity, "quants": http.StatusOK} {
+		if rec := send(s, http.MethodPatch, team, `{"name":"`+name+`","description":"For all"}`, dave); rec.Code != want {
+			t.Errorf("renamed to %s = %d %s", name, rec.Code, rec.Body)
+		}
+	}
 	list := decode[ListTemplates200JSONResponse](t, call(s, http.MethodGet, "/api/admin/templates", carol)).Templates
 	i := slices.IndexFunc(list, func(v TemplateVersion) bool { return v.Id == x.Template })
 	if len(list) != 2 || i < 0 || list[i].Name != "quants" || list[i].Team == nil || list[i].Team.Group != "Quants" || list[1-i].Team != nil {
@@ -198,6 +206,50 @@ func TestOnlyTheOwnersOfItsGroupLookAfterATeamTemplate(t *testing.T) {
 	}
 	if list := decode[ListTemplates200JSONResponse](t, call(s, http.MethodGet, "/api/admin/templates", carol)).Templates; len(list) != 1 {
 		t.Errorf("after it was deleted: %+v", list)
+	}
+}
+
+// A barrier that came after the request hides it from an owner on the other
+// side, and the template from who could publish its next version.
+func TestABarrierHidesATeamTemplateBeforeAndAfterItsApproval(t *testing.T) {
+	s, pool := authServer(t)
+	alice, dave, erin := signIn(t, s, "microsoft", "alice"), signIn(t, s, "microsoft", "dave"), signIn(t, s, "microsoft", "erin")
+	id, quants := teamIgloo(t, s, pool)
+	run(t, pool, `WITH g AS (INSERT INTO groups (name) VALUES ('Banking') RETURNING id),
+		m AS (INSERT INTO group_members (group_id, user_id) SELECT g.id, u.id FROM g, users u WHERE display_name = 'Alice Adams'),
+		b AS (INSERT INTO barriers (name, mode, enabled) VALUES ('Wall', 'block', false) RETURNING id),
+		a AS (INSERT INTO barrier_sides (barrier_id, side, group_id) SELECT b.id, 'a', $1 FROM b)
+		INSERT INTO barrier_sides (barrier_id, side, group_id) SELECT b.id, 'b', g.id FROM b, g`, quants)
+	run(t, pool, `INSERT INTO group_members (group_id, user_id) SELECT $1, id FROM users WHERE display_name = 'Dave Diaz'`, quants)
+	x := decode[TemplatePublish](t, send(s, http.MethodPost, "/api/igloos/"+id+"/publish-template", `{"name":"quant-base","group":"`+quants+`","groups":["`+quants+`"]}`, alice))
+	packed(t, pool)
+	at := "/api/template-publishes/" + x.Id.String()
+	sees := func(want int) {
+		t.Helper()
+		if rec := call(s, http.MethodGet, at, dave); rec.Code != want {
+			t.Errorf("Dave looks at it = %d %s", rec.Code, rec.Body)
+		}
+		if l := decode[ListTeamTemplates200JSONResponse](t, call(s, http.MethodGet, "/api/team-templates", dave)); len(l.Publishes) == 1 != (want == http.StatusOK) {
+			t.Errorf("Dave's list: %+v", l.Publishes)
+		}
+	}
+	sees(http.StatusOK)
+	run(t, pool, `UPDATE barriers SET enabled = true`)
+	sees(http.StatusNotFound)
+	if rec := send(s, http.MethodPost, at+"/decision", `{"approve":true}`, dave); rec.Code != http.StatusNotFound {
+		t.Errorf("Dave approves = %d %s", rec.Code, rec.Body)
+	}
+
+	run(t, pool, `UPDATE barriers SET enabled = false`)
+	if rec := send(s, http.MethodPost, at+"/decision", `{"approve":true}`, dave); rec.Code != http.StatusOK {
+		t.Fatalf("approve = %d %s", rec.Code, rec.Body)
+	}
+	run(t, pool, `UPDATE igloos SET owner_id = (SELECT id FROM users WHERE display_name = 'Erin Evans') WHERE id = $1`, id)
+	for enabled, want := range map[bool]int{false: 1, true: 0} {
+		run(t, pool, `UPDATE barriers SET enabled = $1`, enabled)
+		if c := decode[PublishTemplateChoices](t, call(s, http.MethodGet, "/api/igloos/"+id+"/publish-template", erin)); len(c.Templates) != want {
+			t.Errorf("with the barrier %v Erin can publish the next version of %+v", enabled, c.Templates)
+		}
 	}
 }
 

@@ -10967,6 +10967,9 @@ flags of an unprivileged container; and a container takes new flags only when it
   igloo's own programs.
 - **The work folder cannot be kept while firm data is attached.** Only what is attached now is looked at: Iglu does
   not know what somebody copied earlier.
+- **Both are checked again when the copy begins**, as the request may have waited while its author started the igloo or
+  attached data. It then fails with the reason. A server that stops during this first copy leaves the igloo in
+  error, as with a duplicate, and the author asks again; the later steps begin again by themselves.
 - **A link in the place of something that has to be cleaned, or on the way to it, stops it**, with a sentence that says
   which. Removing the link would leave what it leads to. A link to nothing, or to `/dev/null`, is just removed.
 - **`POST /sanitise` belongs to agent protocol 1.** That protocol came with this same release and no agent was
@@ -10988,6 +10991,7 @@ flags of an unprivileged container; and a container takes new flags only when it
   every group again. Sharing with one more group needs a new template, or its owners would get versions they
   have not seen.
 - **The id is `team-<name>-<4 hex digits>`.** Two groups can use the same name. Official ids may not start with `team-`.
+  An id is never given out twice, since igloos and rules name a template by it.
 - **The built-in group Everyone is not offered.** A template for the whole firm is an official one.
 - **An unanswered one is withdrawn after 30 days**, and one that came to nothing is kept for 90. The clean copy's
   container goes at once.
@@ -11001,7 +11005,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   get round the approval.
 - **A barrier looks at the authors' groups** of all versions, as they were when each was published, and at the group it
   belongs to. No crossing opens it: a crossing is for two people and some days, and a template's igloos stay.
-  A group's owner on the other side neither sees nor manages it.
+  A group's owner on the other side neither sees nor manages it, and nobody across publishes its next version. The same
+  holds while it waits for approval: such an owner counts as none, so a manager of templates may answer instead.
 - **Data rules do not take a team template for its base.** A rule that says "only from `python-data`" is about an
   image the firm built.
 - **Freeze and emergency stop of an official template include what came from it.** Someone who stops a template does it
@@ -11015,7 +11020,9 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **Only an admin lifts a block**, since a block may be an admin's. Owners of the group do the rest.
 - **`current` is refused while the official version below is blocked.** Otherwise one click would undo what the block
   was for.
-- **They are scanned every night like official ones**, by Iglu through iglu-hostd, one at a time.
+- **They are scanned every night like official ones**, by Iglu through iglu-hostd, one at a time. Proxmox locks a template
+  while its disk is mounted, so an igloo that is made from it then waits up to the time a scan may take.
+- **A new name follows the naming rules of the owner who gives it.**
 - **Deleting keeps the row and removes the container** once no igloo is being made from it. Igloos made from it stay, and
   their agents can still enrol, but such an igloo cannot be copied, handed over or restored as new: a copy
   needs a template that is there. An admin's delete is a governed change; an owner's is not, as with

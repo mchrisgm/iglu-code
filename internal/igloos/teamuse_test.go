@@ -84,8 +84,18 @@ func TestATeamTemplateIsForMembersOfItsGroupsWhoMayUseItsBase(t *testing.T) {
 		t.Error("the barrier hides what was made on her own side")
 	}
 	for _, v := range x.versions(t) {
-		if v.Name == "from-both" && x.mayUse(t, mia, v.ID, base) {
+		if v.Name != "from-both" {
+			continue
+		}
+		if x.mayUse(t, mia, v.ID, base) {
 			t.Error("a team template reaches someone across a barrier")
+		}
+		theirs := x.igloo
+		theirs.OwnerID = toUUID(mia)
+		d := x.draft("", x.quants)
+		d.Template = v.ID
+		if _, err := x.SaveAsTemplate(context.Background(), theirs, d, by(mia)); !refused(err, "not_found") {
+			t.Errorf("a next version across a barrier = %v", err)
 		}
 	}
 }

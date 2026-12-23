@@ -77,6 +77,7 @@ func (p *Provisioner) publish(ctx context.Context) error {
 		return err
 	}
 	var errs error
+	untidy := map[pgtype.UUID]bool{}
 	for _, x := range left {
 		err := p.tidyPublish(ctx, x.ID)
 		if err == nil {
@@ -88,7 +89,8 @@ func (p *Provisioner) publish(ctx context.Context) error {
 		}
 		// Proxmox may still be at the clone that the last run began.
 		if svc.Now().Sub(x.StatusAt.Time) < longTask {
-			return errs
+			untidy[x.ID] = true
+			continue
 		}
 		errs = errors.Join(errs, p.failPublish(ctx, x, err))
 	}
@@ -97,7 +99,7 @@ func (p *Provisioner) publish(ctx context.Context) error {
 		return errors.Join(errs, err)
 	}
 	for _, x := range todo {
-		if x.CopyVmid.Valid { // could not be tidied: failed above
+		if untidy[x.ID] {
 			continue
 		}
 		err := p.makeTemplate(ctx, x)
@@ -212,7 +214,8 @@ func (p *Provisioner) copyIgloo(ctx context.Context, x store.TemplatePublish) (c
 		return c, err
 	}
 	c.node, err = svc.copyDisk(ctx, copyTo{
-		owner: x.RequestedBy, details: map[string]any{"team_template": x.TemplateID, "publish": x.ID.String()},
+		owner: x.RequestedBy, check: func(ctx context.Context, ig Igloo) error { return svc.publishable(ctx, ig, x.KeepWork) },
+		details: map[string]any{"team_template": x.TemplateID, "publish": x.ID.String()},
 		made: func(node string) error {
 			return q.SetPublishNode(ctx, store.SetPublishNodeParams{ID: x.ID, Node: node})
 		},

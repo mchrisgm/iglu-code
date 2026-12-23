@@ -210,8 +210,12 @@ func (s *Service) SaveAsTemplate(ctx context.Context, ig Igloo, d TemplateDraft,
 		if err != nil {
 			return Publishing{}, err
 		}
+		_, across, err := s.TeamTemplateReach(ctx, person)
+		if err != nil {
+			return Publishing{}, err
+		}
 		i := slices.IndexFunc(all, func(t TeamTemplate) bool { return t.ID == d.Template })
-		if i < 0 || !in(all[i].OwnerGroupID.String()) {
+		if i < 0 || across[d.Template] || !in(all[i].OwnerGroupID.String()) {
 			return Publishing{}, &Refusal{"not_found", "There is no such team template of a group you are in."}
 		}
 		p.Name, p.OwnerGroupID, groups = all[i].Name, all[i].OwnerGroupID, nil
@@ -232,7 +236,11 @@ func (s *Service) SaveAsTemplate(ctx context.Context, ig Igloo, d TemplateDraft,
 		case !slices.Contains(groups, d.OwnerGroup):
 			return Publishing{}, &Refusal{"group", "The template must belong to one of the groups it is shared with."}
 		}
-		p.TemplateID = fmt.Sprintf("%s%s-%04x", teamPrefix, d.Name, rand.N(1<<16)) //nolint:gosec // G404: a name, not a secret
+	}
+	if d.KeepWork {
+		if err := s.withoutData(ctx, ig); err != nil {
+			return Publishing{}, err
+		}
 	}
 	if err := s.keptApart(ctx, person, groups); err != nil {
 		return Publishing{}, err
@@ -246,6 +254,9 @@ func (s *Service) SaveAsTemplate(ctx context.Context, ig Igloo, d TemplateDraft,
 		}
 		if !p.NextVersion {
 			if err := roomForTemplate(ctx, q, p, d.Most); err != nil {
+				return err
+			}
+			if p.TemplateID, err = newTemplateID(ctx, q, p.Name); err != nil {
 				return err
 			}
 		}
@@ -274,6 +285,36 @@ func (s *Service) SaveAsTemplate(ctx context.Context, ig Igloo, d TemplateDraft,
 	}
 	s.wakePublishes()
 	return s.Publishing(ctx, id.String())
+}
+
+// newTemplateID is an id that no team template had, a deleted one neither.
+func newTemplateID(ctx context.Context, q *store.Queries, name string) (string, error) {
+	for {
+		id := fmt.Sprintf("%s%s-%04x", teamPrefix, name, rand.N(1<<16)) //nolint:gosec // G404: a name, not a secret
+		if used, err := q.TemplateIDUsed(ctx, id); err != nil || !used.Bool {
+			return id, err
+		}
+	}
+}
+
+// publishable checks once more that a team template can be made of ig, as it is
+// copied: its owner may have started it since they asked.
+func (s *Service) publishable(ctx context.Context, ig Igloo, keepWork bool) error {
+	if _, err := s.TemplateSource(ctx, ig); err != nil || !keepWork {
+		return err
+	}
+	return s.withoutData(ctx, ig)
+}
+
+// withoutData refuses to keep the work folder of an igloo with data attached:
+// the igloos of the template would hold what was copied out of the sources
+// without the rules that go with them (spec §8.4).
+func (s *Service) withoutData(ctx context.Context, ig Igloo) error {
+	attached, err := store.New(s.pool).DataAttachmentsOf(ctx, ig.ID)
+	if err == nil && len(attached) > 0 {
+		err = &Refusal{"data_attached", "Firm data is attached to this igloo, so its work folder can't go into a team template. Publish it without the work folder."}
+	}
+	return err
 }
 
 // TemplateSource checks that a team template can be made of ig, and returns the
@@ -402,7 +443,62 @@ func (s *Service) withGroups(ctx context.Context, list []Publishing) ([]Publishi
 		i := slices.Index(ids, r.PublishID)
 		list[i].Groups = append(list[i].Groups, r)
 	}
-	return list, err
+	if err != nil || s.Barriers == nil {
+		return list, err
+	}
+	return list, s.ownersAcross(ctx, list)
+}
+
+// ownersAcross takes the owners off the groups of publishes that a barrier
+// keeps from them: they neither see nor answer them, as with a template that
+// is published (spec §5.9).
+func (s *Service) ownersAcross(ctx context.Context, list []Publishing) error {
+	madeIn := map[pgtype.UUID][]string{} // by author
+	owners, from := []pgtype.UUID{}, []string{}
+	for _, p := range list {
+		if _, ok := madeIn[p.RequestedBy]; !ok {
+			held, err := s.groupsOf(ctx, p.RequestedBy.String())
+			if err != nil {
+				return err
+			}
+			groups := make([]string, len(held))
+			for i, g := range held {
+				groups[i] = g.String()
+			}
+			madeIn[p.RequestedBy] = groups
+			from = append(from, groups...)
+		}
+		if p.OwnerGroupID.Valid {
+			from = append(from, p.OwnerGroupID.String())
+		}
+		for _, g := range p.Groups {
+			for _, o := range g.Owners {
+				if !slices.Contains(owners, o) {
+					owners = append(owners, o)
+				}
+			}
+		}
+	}
+	slices.Sort(from)
+	from = slices.Compact(from)
+	for _, o := range owners {
+		other, err := s.Barriers.OtherSide(ctx, o.String(), from)
+		if err != nil {
+			return err
+		}
+		if len(other) == 0 {
+			continue
+		}
+		for _, p := range list {
+			if !other[p.OwnerGroupID.String()] && !slices.ContainsFunc(madeIn[p.RequestedBy], func(g string) bool { return other[g] }) {
+				continue
+			}
+			for i := range p.Groups {
+				p.Groups[i].Owners = slices.DeleteFunc(p.Groups[i].Owners, func(x pgtype.UUID) bool { return x == o })
+			}
+		}
+	}
+	return nil
 }
 
 // AnswerFor are the groups that person can answer for: those without an answer
