@@ -23,6 +23,16 @@ func (q *Queries) CountWindowsIgloos(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const deleteDesktopSession = `-- name: DeleteDesktopSession :exec
+DELETE FROM desktop_sessions WHERE id = $1
+`
+
+// One that never showed a picture. The trigger has its file deleted.
+func (q *Queries) DeleteDesktopSession(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteDesktopSession, id)
+	return err
+}
+
 const desktopFilesGone = `-- name: DesktopFilesGone :many
 SELECT file FROM desktop_files_gone ORDER BY since LIMIT 500
 `
@@ -229,6 +239,31 @@ func (q *Queries) InsertDesktopSession(ctx context.Context, arg InsertDesktopSes
 		arg.File,
 	)
 	return err
+}
+
+const openDesktops = `-- name: OpenDesktops :many
+SELECT id FROM tunnels WHERE id = ANY($1::uuid[]) AND closed_at IS NULL
+`
+
+// Which of these connections are open.
+func (q *Queries) OpenDesktops(ctx context.Context, ids []pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, openDesktops, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const purgeDesktopSessions = `-- name: PurgeDesktopSessions :execrows

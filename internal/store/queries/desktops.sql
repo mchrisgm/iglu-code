@@ -25,6 +25,14 @@ WHERE t.id = d.id AND d.ended_at IS NULL AND t.closed_at IS NOT NULL RETURNING d
 -- name: SizeDesktopSession :exec
 UPDATE desktop_sessions SET bytes = @bytes WHERE id = @id;
 
+-- name: DeleteDesktopSession :exec
+-- One that never showed a picture. The trigger has its file deleted.
+DELETE FROM desktop_sessions WHERE id = @id;
+
+-- name: OpenDesktops :many
+-- Which of these connections are open.
+SELECT id FROM tunnels WHERE id = ANY(@ids::uuid[]) AND closed_at IS NULL;
+
 -- name: DesktopSessions :many
 -- The recorded desktops, for a command auditor: one person's, one igloo's or
 -- both, newest first, before another recording.

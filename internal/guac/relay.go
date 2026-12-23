@@ -58,8 +58,9 @@ type Rules struct {
 	// Check holds a file that the desktop sends to the browser to the download
 	// rules. Nil means no files, in either direction.
 	Check func(ctx context.Context, name string, body io.Reader) (File, error)
-	// Given hears of a file that the browser sends in.
-	Given func(name string)
+	// Drawn hears that the desktop finished a picture, and guacd's time for it.
+	// guacd writes the same to the recording, if there is one.
+	Drawn func(at int64)
 	// Worked hears that the person used the keyboard, the mouse or the like.
 	Worked func()
 }
@@ -158,6 +159,10 @@ func (x *relay) shows(ctx context.Context, i Instruction) (bool, error) {
 	switch i.Opcode {
 	case "error":
 		x.problem = ProblemOf(i.Raw)
+	case "sync":
+		if x.rules.Drawn != nil {
+			x.rules.Drawn(drawnAt(i.Raw))
+		}
 	case "filesystem", "undefine", "body", "pipe", "argv", "file", "clipboard":
 		if i.Opcode == "clipboard" && x.rules.Copy {
 			return true, nil
@@ -284,9 +289,6 @@ func (x *relay) takes(i Instruction) (bool, error) {
 		if x.rules.Check != nil && len(args) > 2 {
 			x.entering[args[0]] = true
 			x.worked()
-			if x.rules.Given != nil {
-				x.rules.Given(args[2])
-			}
 			return true, nil
 		}
 		return false, x.b.Write(Encode("ack", args[0], "Moving files is off.", clientForbidden))
@@ -298,6 +300,16 @@ func (x *relay) takes(i Instruction) (bool, error) {
 		return pass, nil
 	}
 	return false, nil
+}
+
+// drawnAt reads the time of a sync, or 0.
+func drawnAt(raw []byte) int64 {
+	args, err := Args(raw)
+	if err != nil || len(args) == 0 {
+		return 0
+	}
+	at, _ := strconv.ParseInt(args[0], 10, 64)
+	return at
 }
 
 func (x *relay) worked() {

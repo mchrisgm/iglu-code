@@ -391,26 +391,51 @@ func recorded(setting, required string) bool {
 
 // CommandAudit says whether the commands typed in ig's terminals are recorded.
 func (s *Service) CommandAudit(ctx context.Context, ig store.Igloo) (bool, error) {
-	var v struct {
-		Audit string `json:"audit.command_audit"`
+	if ig.WorkspaceKind == KindWindowsVM {
+		return false, nil // its sessions are recorded instead
 	}
-	if err := json.Unmarshal(ig.SettingsJson, &v); err != nil {
+	return s.audited(ctx, ig, "audit.command_audit", "commands")
+}
+
+// SessionRecording says whether the desktop sessions of ig are recorded (spec
+// §12.18). They are what a Windows igloo has in place of recorded commands, so
+// asking for either is asking for them.
+func (s *Service) SessionRecording(ctx context.Context, ig store.Igloo) (bool, error) {
+	on, err := s.audited(ctx, ig, "audit.session_recording", "on")
+	if on || err != nil {
+		return on, err
+	}
+	return s.audited(ctx, ig, "audit.command_audit", "commands")
+}
+
+// audited says whether ig's own setting has an audit field at value, or its
+// owner's policies require that now.
+func (s *Service) audited(ctx context.Context, ig store.Igloo, field, value string) (bool, error) {
+	var own map[string]json.RawMessage
+	if err := json.Unmarshal(ig.SettingsJson, &own); err != nil {
 		return false, fmt.Errorf("the igloo's settings cannot be read: %w", err)
 	}
-	if s.Entitlements == nil {
-		return recorded(v.Audit, ""), nil
+	held := []json.RawMessage{own[field]}
+	if s.Entitlements != nil {
+		ents, err := s.Entitlements.For(ctx, ig.OwnerID.String())
+		if err != nil {
+			return false, err
+		}
+		held = append(held, ents[field].Value)
 	}
-	ents, err := s.Entitlements.For(ctx, ig.OwnerID.String())
-	if err != nil {
-		return false, err
-	}
-	var required string
-	if f, ok := ents["audit.command_audit"]; ok && len(f.Value) > 0 {
-		if err := json.Unmarshal(f.Value, &required); err != nil {
-			return false, fmt.Errorf("audit.command_audit: %w", err)
+	for _, raw := range held {
+		var v string
+		if len(raw) == 0 {
+			continue
+		}
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return false, fmt.Errorf("%s: %w", field, err)
+		}
+		if v == value {
+			return true, nil
 		}
 	}
-	return recorded(v.Audit, required), nil
+	return false, nil
 }
 
 // extensionsAllowed is the igloo's extensions.allowed (spec §12.11): mode is

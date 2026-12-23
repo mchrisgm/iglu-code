@@ -132,7 +132,8 @@ func (f *Fake) session(c net.Conn) error {
 			defer func() { _ = file.Close() }()
 		}
 	}
-	if _, err := c.Write(Encode("ready", "$practice-desktop")); err != nil {
+	// guacd greets a page with a sync that its recording does not have.
+	if _, err := c.Write(append(Encode("ready", "$practice-desktop"), Encode("sync", now())...)); err != nil {
 		return err
 	}
 	if s.params["username"] == "" || s.params["password"] == "" {

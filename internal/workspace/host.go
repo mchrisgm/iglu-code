@@ -310,7 +310,7 @@ func (s *Service) check(ctx context.Context, key []byte) (*visit, error) {
 	if err != nil {
 		return nil, err
 	}
-	if may, err := s.opens(ctx, session, ig); err != nil {
+	if may, err := s.Opens(ctx, session, ig); err != nil {
 		return nil, err
 	} else if !may {
 		return nil, pgx.ErrNoRows
@@ -405,13 +405,8 @@ func (s *Service) checked(res *http.Response, ig store.Igloo, app, name string, 
 	if err != nil {
 		return err
 	}
-	e := audit.Event{Actor: audit.Actor{UserID: ig.OwnerID.String()}, Action: "download.direct", TargetType: "igloo", TargetID: ig.ID.String(), Outcome: audit.Success,
-		Details: map[string]any{"app": app, "file": name, "bytes": passed.Size, "findings": passed.Findings}}
-	if passed.Refused != "" {
-		e.Outcome, e.Details = audit.Denied, map[string]any{"app": app, "file": name, "reason": passed.Refused}
-	}
 	if saved || passed.Refused != "" || passed.Findings > 0 {
-		s.record(context.WithoutCancel(ctx), e)
+		s.record(context.WithoutCancel(ctx), passed.Event(ig.OwnerID.String(), ig.ID.String(), app, name))
 	}
 	if passed.Refused != "" {
 		return errDownload(name + " cannot be downloaded: " + passed.Refused)

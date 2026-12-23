@@ -71,6 +71,12 @@ func (s *Service) setDesktop(ctx context.Context, id pgtype.UUID, settings []byt
 	return q.SaveVMCredentials(ctx, row)
 }
 
+// CountWindows is how many Windows igloos there are, for the licences.
+func (s *Service) CountWindows(ctx context.Context) (int, error) {
+	n, err := store.New(s.pool).CountWindowsIgloos(ctx)
+	return int(n), err
+}
+
 // DesktopSignIn is how guacd signs in to ig's desktop.
 func (s *Service) DesktopSignIn(ctx context.Context, ig Igloo) (SignIn, error) {
 	row, err := store.New(s.pool).VMCredentials(ctx, ig.ID)

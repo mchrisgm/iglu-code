@@ -269,8 +269,7 @@ func TestFilesGoInAndOutThroughTheRules(t *testing.T) {
 	folder := t.TempDir()
 	d := windows
 	d.Drive = folder
-	var given []string
-	p, _ := begin(t, t.Context(), fake(t, &Fake{}), d, Rules{Check: checked, Given: func(name string) { given = append(given, name) }})
+	p, _ := begin(t, t.Context(), fake(t, &Fake{}), d, Rules{Check: checked})
 	want := bytes.Repeat([]byte("0123456789abcdef"), 60<<10) // more than one window
 	for i, name := range []string{"big.bin", "secret.txt"} {
 		stream := strconv.Itoa(i)
@@ -304,8 +303,8 @@ func TestFilesGoInAndOutThroughTheRules(t *testing.T) {
 			got = append(got, b...)
 		}
 	}
-	if !bytes.Equal(got, want) || p.count("file") != 1 || !slices.Equal(given, []string{"big.bin", "secret.txt"}) {
-		t.Errorf("%d bytes of %d came out in %d files; given %q", len(got), len(want), p.count("file"), given)
+	if !bytes.Equal(got, want) || p.count("file") != 1 {
+		t.Errorf("%d bytes of %d came out in %d files", len(got), len(want), p.count("file"))
 	}
 }
 
