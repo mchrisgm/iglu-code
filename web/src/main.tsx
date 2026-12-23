@@ -30,6 +30,7 @@ const Groups = page(() => import('./pages/Groups'), 'Groups')
 const GroupQuotasPage = page(() => import('./pages/GroupQuotas'), 'GroupQuotasPage')
 const Notifications = page(() => import('./pages/Notifications'), 'Notifications')
 const Decide = page(() => import('./pages/Decide'), 'Decide')
+const TeamTemplates = page(() => import('./pages/TeamTemplates'), 'TeamTemplates')
 const Reviews = page(() => import('./pages/Reviews'), 'Reviews')
 const AccessReviewPage = page(() => import('./pages/AccessReviews'), 'AccessReviewPage')
 const AccessReviews = page(() => import('./pages/AccessReviews'), 'AccessReviews')
@@ -142,6 +143,7 @@ function App() {
         <Route path="usage" element={<MyUsagePage />} />
         <Route path="projects" element={<Projects />} />
         <Route path="repos" element={<ReposPage />} />
+        <Route path="team-templates" element={<TeamTemplates />} />
         <Route path="shared" element={<SharedPage />} />
         <Route path="shared/:view" element={<SharedViewer />} />
         <Route path="projects/new" element={<NewProject />} />
