@@ -26,6 +26,8 @@ type fixture struct {
 	fake  *proxmox.Fake
 	owner string
 	vm    bool // its template is a virtual machine
+	// windows: its template is one of Windows
+	windows bool
 }
 
 func newFixture(t *testing.T, first, last int) *fixture {

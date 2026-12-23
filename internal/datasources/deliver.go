@@ -70,7 +70,7 @@ type resolved struct {
 // that changed, and returns what the attached ones may reach. A name that
 // does not resolve, or resolves outside DATA_ALLOWED_CIDRS, puts its source
 // in error rather than opening anything. Drives are the node's to reach
-// (§8.5), so they open no igloo rule; drives says which the container has
+// (§8.5), so they open no igloo rule, except for Windows; drives says which the container has
 // mount points for (one it lacks arrives at the next start) and which have
 // stopped answering.
 func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string, settings map[string]json.RawMessage, drives map[string]DriveState) ([]Reach, []Changed, error) {
@@ -98,14 +98,19 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 		}
 		var r Reach
 		if status == "attached" {
-			if r, err = d.reach(ctx, src, allowed); err != nil {
+			if r, err = d.reach(ctx, src, allowed, ch.Igloo.Kind); err != nil {
 				status, reason = "error", err.Error()
-			} else if r.File = fileOf(src, use); r.File.Problem() != "" {
+			} else if r.File = fileOf(src, use, ch.Igloo.Kind); r.File.Problem() != "" {
 				status, reason = "error", "Its settings cannot be written to the igloo: "+r.File.Problem()
 			}
 		}
 		if status == "attached" && IsDrive(src.Type) {
 			switch st := drives[src.Slug]; {
+			case ch.Igloo.Kind == KindWindowsVM: // still attached, or it would not be tried again
+				reason = st.Problem
+				if drives == nil { // its agent did not answer
+					reason = at.StatusReason
+				}
 			case !st.Bound && at.Status == "error" && strings.HasPrefix(at.StatusReason, DriveFailed):
 				status, reason = at.Status, at.StatusReason
 			case !st.Bound:
@@ -162,9 +167,9 @@ func (d *Delivery) closesSoon(ctx context.Context, ch Check, at Attachment) (str
 
 // reach resolves src's direct targets and checks every address against the
 // allowed networks.
-func (d *Delivery) reach(ctx context.Context, src Source, allowed []netip.Prefix) (Reach, error) {
+func (d *Delivery) reach(ctx context.Context, src Source, allowed []netip.Prefix, kind string) (Reach, error) {
 	r := Reach{Slug: src.Slug}
-	drive := IsDrive(src.Type)
+	drive := IsDrive(src.Type) && kind != KindWindowsVM // the node's to reach
 	for _, t := range src.Targets {
 		if t.Proxied {
 			r.Proxied = append(r.Proxied, t)
@@ -221,7 +226,7 @@ func (d *Delivery) lookup(ctx context.Context, host string) ([]netip.Addr, error
 
 // fileOf is what the igloo's files say about src used as use: connection
 // settings only, never a secret.
-func fileOf(src Source, use Use) agentapi.DataSource {
+func fileOf(src Source, use Use, kind string) agentapi.DataSource {
 	c := src.Config
 	f := agentapi.DataSource{Slug: src.Slug, Name: src.Name, Type: src.Type, Environment: src.Environment, Classification: src.Classification,
 		Mode: use.Mode, AuthMode: use.AuthMode, Host: c.Host, Port: c.Port, Database: c.Database, URLs: c.BaseURLs}
@@ -254,7 +259,18 @@ func fileOf(src Source, use Use) agentapi.DataSource {
 			put(k, v)
 		}
 		put("driver", c.Driver)
-	} // smb and nfs are drives the host mounts (§8.5): the files only name them
+	case "smb": // a drive that the host mounts (§8.5), as nfs: the files only name them
+		if kind == KindWindowsVM { // it connects the drive itself, and gets slashes for what the files cannot carry
+			paths := use.Subpaths
+			if len(paths) == 0 {
+				paths = c.SubpathsAllowed
+			}
+			put("unc", strings.ReplaceAll(c.UNC, `\`, "/"))
+			put("domain", c.Domain)
+			put("paths", strings.ReplaceAll(strings.Join(paths, "|"), `\`, "/"))
+			flag("seal", c.Seal)
+		}
+	}
 	for k, v := range map[string]string{"account": c.Account, "warehouse": c.Warehouse, "catalog": c.Catalog, "schema": c.Schema,
 		"http_path": c.HTTPPath, "container": c.Container, "prefix": c.Prefix, "endpoint": c.Endpoint, "bucket": c.Bucket,
 		"region": c.Region, "header": c.Header} {

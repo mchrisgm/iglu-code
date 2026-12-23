@@ -130,6 +130,11 @@ func (f Fake) Sanitise(_ context.Context, req SanitiseRequest) (SanitiseReport, 
 	return out, nil
 }
 
+// SetDesktop implements the agent's POST /desktop.
+func (Fake) SetDesktop(context.Context, Desktop) (DesktopReady, error) {
+	return DesktopReady{CertSHA256: strings.Repeat("0", 64)}, nil
+}
+
 // ApplyData implements the agent's POST /apply-data.
 func (f Fake) ApplyData(context.Context, Data) error { return nil }
 

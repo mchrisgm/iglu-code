@@ -242,10 +242,6 @@ func TestEveryVersionOfATemplateIsOfOneKind(t *testing.T) {
 	if err := RegisterTemplate(ctx, f.pool, tpl, testKey); err == nil || !strings.Contains(err.Error(), "of another kind") {
 		t.Errorf("a container version of a virtual machine template = %v", err)
 	}
-	tpl.Kind = "vm_windows"
-	if err := RegisterTemplate(ctx, f.pool, tpl, testKey); err == nil {
-		t.Error("a Windows template was registered, which Iglu cannot run yet")
-	}
 	tpl.Kind = KindLinuxVM
 	if err := RegisterTemplate(ctx, f.pool, tpl, testKey); err != nil {
 		t.Errorf("a second version of the same kind = %v", err)

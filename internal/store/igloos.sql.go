@@ -207,7 +207,7 @@ WHERE id = (
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
     ORDER BY status_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json, restore_from, duplicate_from, archived_at, import_node
+RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json, restore_from, duplicate_from, archived_at, import_node, workspace_kind
 `
 
 type ClaimEnrolledIglooRow struct {
@@ -227,6 +227,7 @@ type ClaimEnrolledIglooRow struct {
 	DuplicateFrom        []byte
 	ArchivedAt           pgtype.Timestamptz
 	ImportNode           pgtype.Text
+	WorkspaceKind        string
 }
 
 // Takes the igloo that enrolled longest ago for its first configure (spec
@@ -252,6 +253,7 @@ func (q *Queries) ClaimEnrolledIgloo(ctx context.Context) (ClaimEnrolledIglooRow
 		&i.DuplicateFrom,
 		&i.ArchivedAt,
 		&i.ImportNode,
+		&i.WorkspaceKind,
 	)
 	return i, err
 }
@@ -544,7 +546,7 @@ func (q *Queries) EditIglooSettings(ctx context.Context, arg EditIglooSettingsPa
 }
 
 const enrolCandidate = `-- name: EnrolCandidate :one
-SELECT i.id, i.status_at, i.template_id, i.template_version, (i.agent_token_hash IS NOT NULL)::boolean AS enrolled, i.agent_cert_fingerprint,
+SELECT i.id, i.status_at, i.template_id, i.template_version, i.workspace_kind, (i.agent_token_hash IS NOT NULL)::boolean AS enrolled, i.agent_cert_fingerprint,
        t.build_id AS template_build_id, t.enrol_key_hash AS template_key_hash
 FROM igloos i
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
@@ -563,6 +565,7 @@ type EnrolCandidateRow struct {
 	StatusAt             pgtype.Timestamptz
 	TemplateID           string
 	TemplateVersion      string
+	WorkspaceKind        string
 	Enrolled             bool
 	AgentCertFingerprint string
 	TemplateBuildID      pgtype.Text
@@ -580,6 +583,7 @@ func (q *Queries) EnrolCandidate(ctx context.Context, arg EnrolCandidateParams) 
 		&i.StatusAt,
 		&i.TemplateID,
 		&i.TemplateVersion,
+		&i.WorkspaceKind,
 		&i.Enrolled,
 		&i.AgentCertFingerprint,
 		&i.TemplateBuildID,

@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,7 +28,8 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// EnrolWindow is how long after it starts an igloo may enrol (spec §12.3).
+// EnrolWindow is how long after it starts an igloo may enrol (spec §12.3);
+// enrolWindow has the time that a new Windows igloo gets.
 const EnrolWindow = 10 * time.Minute
 
 // ErrEnrolRefused is all an igloo is told when enrolment fails; the reason
@@ -276,8 +278,8 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, e Enrolment) (id pgtype.
 		return none, false, "the igloo could not be looked up"
 	}
 	switch {
-	case s.Now().Sub(row.StatusAt.Time) > EnrolWindow:
-		return row.ID, row.Enrolled, "the igloo started more than 10 minutes ago"
+	case s.Now().Sub(row.StatusAt.Time) > enrolWindow(row.WorkspaceKind):
+		return row.ID, row.Enrolled, fmt.Sprintf("the igloo started more than %.0f minutes ago", enrolWindow(row.WorkspaceKind).Minutes())
 	case row.Enrolled && subtle.ConstantTimeCompare([]byte(row.AgentCertFingerprint), []byte(e.CertSHA256)) != 1:
 		return row.ID, row.Enrolled, "the certificate is not the one the igloo's agent enrolled with"
 	case row.TemplateKeyHash == nil:
@@ -329,8 +331,14 @@ func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrol
 		}
 	}
 	t.Kind = cmp.Or(t.Kind, KindContainer)
-	if t.Kind != KindContainer && t.Kind != KindLinuxVM {
-		return fmt.Errorf("a template's kind is %s or %s", KindContainer, KindLinuxVM)
+	if t.Kind != KindContainer && !IsVM(t.Kind) {
+		return fmt.Errorf("a template's kind is %s, %s or %s", KindContainer, KindLinuxVM, KindWindowsVM)
+	}
+	if t.Kind == KindWindowsVM && (t.Manifest == nil || t.Manifest.Apps == nil) {
+		apps = []string{"desktop"}
+	}
+	if (t.Kind == KindWindowsVM) != slices.Contains(apps, "desktop") || t.Kind == KindWindowsVM && len(apps) > 1 {
+		return errors.New("a Windows template ships the app desktop and nothing else, and no other template ships it")
 	}
 	if t.SBOM != nil && t.Manifest == nil {
 		return errors.New("an SBOM needs the manifest of the same build")

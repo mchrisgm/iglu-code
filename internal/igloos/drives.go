@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -66,9 +67,19 @@ func (r *Reconciler) readMounts(ctx context.Context, targets []store.ReconcileTa
 
 // driveStates says, for each source the container binds, whether it is
 // bound and whether a host mount behind it has stopped answering, and notes
-// those mounts as in use.
-func (r *Reconciler) driveStates(t store.ReconcileTargetsRow, have map[string]string) map[string]datasources.DriveState {
+// those mounts as in use. A Windows igloo connects its drives itself, so its
+// agent says what is wrong with them: nil when it did not answer.
+func (r *Reconciler) driveStates(t store.ReconcileTargetsRow, have map[string]string, desktop *agentapi.DesktopState) map[string]datasources.DriveState {
 	states := map[string]datasources.DriveState{}
+	if t.WorkspaceKind == KindWindowsVM {
+		if desktop == nil {
+			return nil
+		}
+		for slug, problem := range desktop.Drives {
+			states[slug] = datasources.DriveState{Problem: lastRunes(problem, 300)}
+		}
+		return states
+	}
 	nd := r.drives
 	if nd == nil {
 		nd = &nodeDrives{used: map[string]bool{}}

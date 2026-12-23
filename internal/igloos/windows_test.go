@@ -1,0 +1,191 @@
+package igloos
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/notify"
+)
+
+// builtWindows builds an igloo from a Windows template through to running.
+func builtWindows(t *testing.T, d *dialled) (*fixture, pgtype.UUID) {
+	t.Helper()
+	f := newFixture(t, 20000, 20099)
+	f.vm, f.windows = true, true
+	return f, f.built(t, d)
+}
+
+// signIn is how guacd would sign in to the igloo's desktop.
+func (f *fixture) signIn(t *testing.T, id pgtype.UUID) SignIn {
+	t.Helper()
+	in, err := f.DesktopSignIn(context.Background(), f.get(t, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return in
+}
+
+func TestAWindowsIglooGetsAPasswordNobodySees(t *testing.T) {
+	d := &dialled{}
+	f, id := builtWindows(t, d)
+	if len(d.desktops) != 1 || d.desktops[0].Sudo {
+		t.Fatalf("the desktop was set %d times: %+v", len(d.desktops), d.desktops)
+	}
+	password := d.desktops[0].Password
+	if !regexp.MustCompile(`^aA1-[a-zA-Z]{26}$`).MatchString(password) || strings.ContainsAny(password, "gG") {
+		t.Errorf("password %q", password)
+	}
+	if in := f.signIn(t, id); in.Password != password || in.CertSHA256 != strings.Repeat("ab", 32) {
+		t.Errorf("sign-in = %+v", in)
+	}
+	var plain bool
+	if err := f.pool.QueryRow(context.Background(), `SELECT position($1::bytea IN secret_enc) > 0 FROM vm_credentials`, []byte(password)).Scan(&plain); err != nil || plain {
+		t.Errorf("the password is kept as it is: %v, %v", plain, err)
+	}
+	// It runs its desktop, and nothing that a Linux igloo has.
+	if len(d.apps) != 1 || !slices.Equal(d.apps[0].Apps, []string{"desktop"}) || len(d.sites)+len(d.editor)+len(d.hooks) != 0 {
+		t.Errorf("apps %+v, %d sites, %d editors, %d checks", d.apps, len(d.sites), len(d.editor), len(d.hooks))
+	}
+}
+
+func TestEveryStartGivesTheDesktopANewPassword(t *testing.T) {
+	ctx := context.Background()
+	d := &dialled{}
+	f, id := builtWindows(t, d)
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	_, err := f.Stop(ctx, id.String(), by)
+	f.done(t, id, err, "stopped")
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"features.sudo": true}' WHERE id = $1`, id)
+	_, err = f.Start(ctx, id.String(), by)
+	f.done(t, id, err, "running")
+	if len(d.desktops) != 2 || d.desktops[0].Password == d.desktops[1].Password || !d.desktops[1].Sudo {
+		t.Fatalf("desktops %+v", d.desktops)
+	}
+	if in := f.signIn(t, id); in.Password != d.desktops[1].Password {
+		t.Error("Iglu kept the old password")
+	}
+	if len(d.sites) != 0 {
+		t.Error("a Windows igloo was sent sites")
+	}
+}
+
+// The agent keeps what it is given in memory only, so it lacks all of it when
+// Windows starts again by itself.
+func TestADesktopThatLostItsPartsGetsThemAgain(t *testing.T) {
+	ctx := context.Background()
+	d := &dialled{desktop: &agentapi.DesktopState{}}
+	f, id := builtWindows(t, d)
+	r := NewReconciler(f.Service, testNetwork, generous, notify.New(f.pool))
+	pass := func() {
+		t.Helper()
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass()
+	if len(d.desktops) != 1 || len(d.sites)+len(d.editor)+len(d.hooks) != 0 {
+		t.Fatalf("a desktop that lacks nothing was set again: %+v", d.desktops)
+	}
+	d.applied, d.desktop = nil, &agentapi.DesktopState{Missing: []string{agentapi.DesktopPassword, agentapi.DesktopConfig, "newer"}}
+	pass()
+	if len(d.desktops) != 2 || len(d.applied) != 1 || f.signIn(t, id).Password != d.desktops[1].Password {
+		t.Errorf("%d passwords and %d configurations given", len(d.desktops), len(d.applied))
+	}
+	if got := f.fixes(t, id); !slices.Equal(got, []string{"desktop"}) {
+		t.Errorf("fixes %v", got)
+	}
+}
+
+// Iglu keeps the password before the agent has it, so an answer that got lost
+// leaves an igloo whose desktop is set again, not one that nobody can open.
+func TestAPasswordWithoutAnAnswerIsGivenAgain(t *testing.T) {
+	ctx := context.Background()
+	d := &dialled{desktop: &agentapi.DesktopState{}}
+	f, id := builtWindows(t, d)
+	d.desktopErr = errors.New("i/o timeout")
+	if err := f.RenewDesktop(ctx, f.get(t, id)); err == nil {
+		t.Fatal("no error from an agent that did not answer")
+	}
+	if _, err := f.DesktopSignIn(ctx, f.get(t, id)); !errors.Is(err, ErrNoDesktop) {
+		t.Fatalf("sign-in = %v, want none", err)
+	}
+	d.desktopErr = nil
+	if err := NewReconciler(f.Service, testNetwork, generous, notify.New(f.pool)).Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.signIn(t, id).Password; len(d.desktops) != 3 || got != d.desktops[2].Password {
+		t.Errorf("%d passwords given, kept %q", len(d.desktops), got)
+	}
+}
+
+func TestWindowsMayTakeLongerToEnrol(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		windows bool
+		after   time.Duration
+		want    bool
+	}{
+		"Linux":              {false, 11 * time.Minute, false},
+		"Windows":            {true, 19 * time.Minute, true},
+		"Windows, too late":  {true, 21 * time.Minute, false},
+		"Linux, just inside": {false, 9 * time.Minute, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, 20000, 20099)
+			f.vm, f.windows = c.windows, c.windows
+			_, req := f.starting(t)
+			f.Now = func() time.Time { return time.Now().Add(c.after) }
+			if _, err := f.Enrol(ctx, req); (err == nil) != c.want {
+				t.Errorf("Enrol = %v", err)
+			}
+		})
+	}
+}
+
+func TestAWindowsTemplateShipsItsDesktopOnly(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	tpl := Template{ID: "windows-11", Version: "1", Name: "Windows 11", Flavour: "windows", VMID: 9100, BuildID: "b1", Kind: KindWindowsVM}
+	for name, apps := range map[string][]string{"with an editor": {"desktop", "vscode"}, "without its desktop": {"vscode"}} {
+		tpl.Manifest = &Manifest{Apps: apps}
+		if err := RegisterTemplate(ctx, f.pool, tpl, testKey); err == nil {
+			t.Errorf("registered %s", name)
+		}
+	}
+	tpl.Manifest = nil
+	if err := RegisterTemplate(ctx, f.pool, tpl, testKey); err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.Templates(ctx)
+	if err != nil || len(list) != 1 || !slices.Equal(list[0].Apps, []string{"desktop"}) {
+		t.Errorf("templates %+v, %v", list, err)
+	}
+	tpl.Kind, tpl.ID, tpl.Manifest = KindLinuxVM, "machine", &Manifest{Apps: []string{"vscode", "desktop"}}
+	if err := RegisterTemplate(ctx, f.pool, tpl, testKey); err == nil {
+		t.Error("a Linux template ships a Windows desktop")
+	}
+
+	// Windows has a list of its own in the policies.
+	for name, c := range map[string]struct {
+		rights TemplateRights
+		want   bool
+	}{
+		"in its own list":    {TemplateRights{Windows: []string{"windows-11"}}, true},
+		"in the list of all": {TemplateRights{Allowed: []string{"windows-11"}}, false},
+		"in neither":         {TemplateRights{}, false},
+		"another one is":     {TemplateRights{Windows: []string{"windows-10"}}, false},
+	} {
+		if ok, err := f.MayUseTemplate(ctx, f.owner, c.rights, "windows-11"); err != nil || ok != c.want {
+			t.Errorf("%s: may use = %v, %v", name, ok, err)
+		}
+	}
+}

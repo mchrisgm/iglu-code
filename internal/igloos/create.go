@@ -120,6 +120,11 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			return Igloo{}, err
 		}
 	}
+	if template.Kind == KindWindowsVM { // its template names its only app (D-925)
+		n.Settings = maps.Clone(n.Settings)
+		delete(n.Settings, "workspace.apps")
+		delete(n.Settings, "workspace.default_app")
+	}
 	var apps []string
 	if raw, ok := n.Settings["workspace.apps"]; ok && json.Unmarshal(raw, &apps) == nil {
 		for _, a := range apps {

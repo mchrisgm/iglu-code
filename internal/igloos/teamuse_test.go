@@ -30,11 +30,11 @@ func (x *publishing) released(t *testing.T, name string, groups ...string) TeamT
 
 func (x *publishing) mayUse(t *testing.T, person, template string, allowed ...string) bool {
 	t.Helper()
-	ok, err := x.MayUseTemplate(context.Background(), person, allowed, template)
+	ok, err := x.MayUseTemplate(context.Background(), person, TemplateRights{Allowed: allowed}, template)
 	if err != nil {
 		t.Fatal(err)
 	}
-	list, err := x.TemplatesFor(context.Background(), person, allowed)
+	list, err := x.TemplatesFor(context.Background(), person, TemplateRights{Allowed: allowed})
 	if err != nil {
 		t.Fatal(err)
 	}

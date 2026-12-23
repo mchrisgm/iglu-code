@@ -42,12 +42,11 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 		return nil, err
 	}
 	out.NamingRule = s.ruleOf(ctx, ents, "igloos.naming_rule", "igloo")
-	allowed := entitled[[]string](ents, "igloos.allowed_templates")
 	templates, err := s.igloos.Templates(ctx)
 	if err != nil {
 		return nil, err
 	}
-	mine, err := s.igloos.TemplatesFor(ctx, session.UserID, allowed)
+	mine, err := s.igloos.TemplatesFor(ctx, session.UserID, templateRights(ents))
 	if err != nil {
 		return nil, err
 	}
@@ -404,15 +403,17 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 		}
 		maps.Copy(asked, sent)
 	}
-	allowed := entitled[[]string](ents, "igloos.allowed_templates")
 	var wrong []entitlements.Violation
 	may, err := s.mayUseTemplate(ctx, n.Owner, ents, n.Template)
 	if err != nil {
 		return answer{}, err
 	}
 	if !may {
-		list, _ := json.Marshal(allowed)
-		wrong = append(wrong, entitlements.Violation{Field: "template_id", Code: "not_entitled", Message: "You may not use this template.", Allowed: list})
+		field := "igloos.allowed_templates"
+		if template.Kind == igloos.KindWindowsVM {
+			field = "workspace.windows_templates"
+		}
+		wrong = append(wrong, entitlements.Violation{Field: "template_id", Code: "not_entitled", Message: "You may not use this template.", Allowed: ents[field].Value})
 	} else if template.ID != "" && !mayHave(ents, template.Kind) {
 		wrong = append(wrong, entitlements.Violation{Field: "template_id", Code: "not_entitled", Message: "You may not have " + workspaceKinds[template.Kind] + ", which this template makes.", Allowed: ents["workspace.kinds"].Value})
 	}

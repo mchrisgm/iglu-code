@@ -244,7 +244,7 @@ func (a repoAsk) template(ctx context.Context, want string) error {
 	if want == "" || a.s.igloos == nil {
 		return nil
 	}
-	mine, err := a.s.igloos.TemplatesFor(ctx, a.user, entitled[[]string](a.ents, "igloos.allowed_templates"))
+	mine, err := a.s.igloos.TemplatesFor(ctx, a.user, templateRights(a.ents))
 	if err != nil {
 		return err
 	}

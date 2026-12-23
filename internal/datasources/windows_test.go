@@ -1,0 +1,132 @@
+package datasources
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"slices"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
+)
+
+// A Windows igloo connects its network drives itself, so Iglu gives its agent
+// the sign-in, and opens the way to the file server (spec §12.18).
+func TestAWindowsIglooConnectsItsOwnDrives(t *testing.T) {
+	ctx := context.Background()
+	pool, person := accessDB(t)
+	olga := person("olga", "")
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO templates (id, version, name, flavour, status, vmid, kind, apps) VALUES
+		('windows-11', '1', 'Windows 11', 'windows', 'current', 9100, 'vm_windows', '{desktop}'), ('base', '1', 'Base', 'base', 'current', 9101, 'lxc', '{vscode}')`)
+	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
+	catalog := NewCatalog(pool, allowed)
+	add := func(slug string, d Draft) Source {
+		t.Helper()
+		d.Name, d.Environment, d.Classification, d.Owners, d.Enabled = slug, "uat", "internal", []string{olga}, true
+		src, err := catalog.Create(ctx, slug, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return src
+	}
+	research := add("research", Draft{Type: "smb", AuthModes: []string{"service"}, Secrets: SecretRefs{Read: "research-svc"},
+		Config: Config{UNC: `\\10.20.1.5\research`, Domain: "FIRM", SubpathsAllowed: []string{`\Quant`, `\Rates\Daily`}}})
+	add("archive", Draft{Type: "nfs", AuthModes: []string{"anonymous"}, Config: Config{Server: "10.20.1.6", Export: "/archive"}})
+	add("prices", Draft{Type: "postgres", AuthModes: []string{"service"}, Secrets: SecretRefs{Read: "research-svc"}, Config: Config{Host: "10.20.1.7", Database: "p"}})
+	c := &Checker{Catalog: catalog, Access: NewAccess(pool), Decode: func(string, any) error { return errors.New("unset") },
+		Fields: held(`[{"source":"slug:research","mode":"read","auth_mode":"service","conditions":{"require_command_audit":true}},
+			{"source":"slug:archive","mode":"read","auth_mode":"anonymous"}, {"source":"slug:prices","mode":"read","auth_mode":"service"}]`)}
+
+	recorded := map[string]json.RawMessage{"audit.session_recording": []byte(`"on"`)}
+	admin := map[string]json.RawMessage{"audit.session_recording": []byte(`"on"`), "features.sudo": []byte("true")}
+	for _, x := range []struct {
+		slug, template string
+		settings       map[string]json.RawMessage
+		want           string
+	}{
+		{"research", "windows-11", recorded, ""},
+		{"research", "windows-11", nil, "Only with command audit on"},
+		{"research", "base", recorded, "Only with command audit on"}, // which records no desktop
+		{"research", "windows-11", admin, NoWindowsAdmin},
+		{"prices", "windows-11", admin, NoWindowsAdmin}, // as every other shared account
+		{"prices", "windows-11", nil, ""},
+		{"prices", "base", admin, ""},
+		{"archive", "windows-11", nil, NoWindowsNFS},
+		{"archive", "base", nil, ""},
+	} {
+		ch, err := c.For(ctx, olga, "", x.template, x.settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, no, err := c.Choose(ctx, ch, x.slug, "read")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := no; (got == nil) != (x.want == "") || got != nil && !slices.Equal(got.Unmet, []string{x.want}) {
+			t.Errorf("%s in %s with %v: %+v, want %q", x.slug, x.template, x.settings, got, x.want)
+		}
+	}
+
+	var igloo string
+	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, template_id, template_version, status) VALUES ($1, 'desk', 'windows-11', '1', 'running') RETURNING id::text`, olga).Scan(&igloo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Access.Attach(ctx, igloo, research, Use{Mode: "read", AuthMode: "service"}); err != nil {
+		t.Fatal(err)
+	}
+	d := &Delivery{Checker: c, Allowed: allowed}
+	deliver := func(drives map[string]DriveState) (Reach, Attachment) {
+		t.Helper()
+		reach, _, err := d.Deliver(ctx, igloo, olga, "windows-11", recorded, drives)
+		if err != nil || len(reach) != 1 {
+			t.Fatalf("reach %+v, %v", reach, err)
+		}
+		at, err := c.Access.Attachments(ctx, igloo)
+		if err != nil || len(at) != 1 {
+			t.Fatal(at, err)
+		}
+		return reach[0], at[0]
+	}
+	reach, at := deliver(map[string]DriveState{})
+	if !slices.Equal(reach.To, []netip.AddrPort{netip.MustParseAddrPort("10.20.1.5:445")}) || at.Status != "attached" || at.StatusReason != "" {
+		t.Errorf("opens %v; %s %q", reach.To, at.Status, at.StatusReason)
+	}
+	set := reach.File.Settings
+	if set["unc"] != "//10.20.1.5/research" || set["paths"] != "/Quant|/Rates/Daily" || set["domain"] != "FIRM" {
+		t.Errorf("settings %v", set)
+	}
+	// What its agent says went wrong is shown, and stays while it is silent.
+	const problem = "R: The network path was not found."
+	if _, at = deliver(map[string]DriveState{"research": {Problem: problem}}); at.Status != "attached" || at.StatusReason != problem {
+		t.Errorf("%s %q", at.Status, at.StatusReason)
+	}
+	if _, at = deliver(nil); at.StatusReason != problem {
+		t.Errorf("without an answer: %q", at.StatusReason)
+	}
+	if _, at = deliver(map[string]DriveState{}); at.StatusReason != "" {
+		t.Errorf("once it is connected: %q", at.StatusReason)
+	}
+
+	b := &Broker{Checker: c, Vault: secrets.Fake{"research-svc": `{"username": "svc-research", "password": "s3cret"}`}}
+	who := Requester{IglooID: igloo, Owner: olga, Template: "windows-11", Status: "running", OwnerActive: true, Settings: recorded}
+	if got, err := b.Issue(ctx, who, "research", agentapi.DriveMountPurpose); err != nil || got.Username != "svc-research" || got.Password != "s3cret" {
+		t.Errorf("the agent of a Windows igloo got %+v, %v", got, err)
+	}
+	if _, err := b.Issue(ctx, who, "research", "connect"); !errors.Is(err, errDrive) {
+		t.Errorf("a program in the igloo got %v", err)
+	}
+	// In a container the node signs in, so an igloo has no use for the password.
+	exec("UPDATE templates SET kind = 'lxc'")
+	who.Settings = map[string]json.RawMessage{"audit.command_audit": []byte(`"commands"`)}
+	if _, err := b.Issue(ctx, who, "research", agentapi.DriveMountPurpose); !errors.Is(err, errDrive) {
+		t.Errorf("a container got %v", err)
+	}
+}
