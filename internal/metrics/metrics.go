@@ -67,6 +67,8 @@ type State struct {
 	// one, among those whose policy asks for backups; zero when there is none
 	// or it is not measured yet.
 	OldestBackup time.Time
+	// Leads is set on the server that does the work that is done once.
+	Leads bool
 }
 
 // Metrics is Iglu's metric registry.
@@ -109,6 +111,7 @@ var (
 	nodeStateDesc = prometheus.NewDesc("iglu_node_state", "Each compute node's state: 1 for the state it is in, 0 for the others (spec §15.3).", []string{"node", "state"}, nil)
 	backupAgeDesc = prometheus.NewDesc("iglu_backup_age_seconds_max",
 		"The longest any igloo that should be backed up has gone without a new backup, in seconds (spec §15.3).", nil, nil)
+	leaderDesc = prometheus.NewDesc("iglu_leader", "1 on the Iglu server that does the work that is done once, 0 on the others (spec §15.3).", nil, nil)
 )
 
 type stateCollector struct {
@@ -117,7 +120,7 @@ type stateCollector struct {
 
 func (stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	for _, d := range []*prometheus.Desc{igloosDesc, templatesDesc, agentsDesc, queueDesc, workersDesc, readyDesc, groupQuotaDesc, committedDesc, hostUsageDesc,
-		changesDesc, drivesDesc, sitesDesc, nodeStateDesc, backupAgeDesc} {
+		changesDesc, drivesDesc, sitesDesc, nodeStateDesc, backupAgeDesc, leaderDesc} {
 		ch <- d
 	}
 }
@@ -182,6 +185,7 @@ func (c stateCollector) Collect(ch chan<- prometheus.Metric) {
 	if !s.OldestBackup.IsZero() {
 		gauge(backupAgeDesc, max(0, time.Since(s.OldestBackup).Seconds()))
 	}
+	gauge(leaderDesc, one(s.Leads))
 }
 
 func one(b bool) float64 {

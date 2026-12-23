@@ -453,6 +453,12 @@ type ConfigSigningKey struct {
 	RetiredAt        pgtype.Timestamptz
 }
 
+type ConsoleLine struct {
+	ID     int64
+	Source string
+	Line   string
+}
+
 type CustomTutorial struct {
 	ID        string
 	Document  []byte
@@ -1061,6 +1067,14 @@ type JobRun struct {
 	SettledAt       pgtype.Timestamptz
 }
 
+type LiveRelay struct {
+	ID        int32
+	WantedAt  pgtype.Timestamptz
+	SampledAt pgtype.Timestamptz
+	Snapshot  []byte
+	Failure   string
+}
+
 type NamingRule struct {
 	ID             string
 	Name           string
@@ -1496,6 +1510,16 @@ type SecretsCatalog struct {
 	Version            int32
 	CreatedAt          pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz
+}
+
+type ServerInstance struct {
+	ID         pgtype.UUID
+	Host       string
+	Version    string
+	StartedAt  pgtype.Timestamptz
+	SeenAt     pgtype.Timestamptz
+	Leads      bool
+	ReportJson []byte
 }
 
 type ServerKey struct {

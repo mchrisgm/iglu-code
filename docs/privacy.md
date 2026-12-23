@@ -37,6 +37,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `config_exports` | a user id: who made or changed it | Configuration exports | Admins | `configio.backup_retention_days` for backups; otherwise until deleted |
 | `config_git` | file paths, which may hold a person's sign-in name | The state of the configuration repository | Iglu | Replaced at each look at the repository |
 | `config_imports` | a user id: who made or changed it; bundles may name people by UPN | Configuration imports | Admins | 30 days for a bundle validated and not imported; otherwise kept |
+| `console_lines` | log lines can hold user and igloo ids | The newest lines of every server's logs, for the live console, only while two or more servers run | Iglu's servers | The newest 50,000 of Iglu's own lines and 10,000 of each other source; emptied when one server is left. Never in the WAL, a backup or a replica |
 | `data_access_grants` | user ids, approver ids | Data access grants | Approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `data_access_requests` | user ids, justification, manager and decider ids | Data access requests | The person; approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `data_attachments` | linked to an igloo, so its owner | Data sources attached to igloos | The igloo's owner | Until the igloo is deleted |
@@ -73,6 +74,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `ip_allocations` | linked to an igloo, so its owner | Igloo addresses | Iglu | Until the igloo is deleted |
 | `job_runs` | owner id, times, results, output file names | Job history | Iglu, the igloo's agent | jobs.log_retention_days |
 | `jobs` | owner id, name, command, notebook, parameters, variables | Jobs a person's igloo runs | The person | Until the igloo is deleted |
+| `live_relay` | the igloos and owners the live console shows | The live console on servers other than the one that measures | Iglu's leading server | Replaced every 5 seconds while a console is open there. Never in the WAL, a backup or a replica |
 | `notification_mutes` | user id, muted kinds | Notification preferences | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `notification_reminders` | reminder keys hold ids of a person's grants and secrets | Reminders already sent | Iglu | `privacy.retention_notifications_days` |
 | `notifications` | user id, title, body | Notifications | Iglu | `privacy.retention_notifications_days` |
@@ -103,6 +105,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `search_recent` | user id, recently opened results | Recent search results | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `secret_scan_events` | linked to an igloo, so its owner | Secret-scan finding ids (never the secret) | Igloos | Until the igloo is deleted |
 | `secrets_catalog` | owner user id | The secrets catalogue (names only) | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
+| `server_instances` | the igloos whose workspace is open, while it is | The Iglu servers that share the database, for each other | Iglu's servers | Replaced every 5 seconds; gone when the server stops, or a day after it went silent. Never in the WAL, a backup or a replica |
 | `sessions` | user id, IP, user agent | Signed-in sessions | The person's browser | `identity.session_lifetime` |
 | `setting_ceilings` | a user id: who made or changed it | Setting ceilings | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `settings` | a user id: who made or changed it; values listed below can name people | Settings | Admins | Until the object is deleted; the id stays a bare id once the person is gone |

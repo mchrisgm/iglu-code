@@ -27,13 +27,25 @@ type Worker struct {
 	// Listening is set for a worker that waits on a connection rather than
 	// a clock: it is alive while Connected.
 	Listening, Connected bool
+	// Standby is set while another Iglu server does this one's work.
+	Standby bool
+}
+
+// Leader says whether this server does the work that is done once (spec
+// §15.3): Term returns a context that lasts while it does, or nil, and a
+// channel that closes when that changes.
+type Leader interface {
+	Term() (term context.Context, changed <-chan struct{})
 }
 
 // Monitor holds the heartbeats of this process's workers. A nil Monitor
 // records nothing.
 type Monitor struct {
-	Now  func() time.Time
-	tick time.Duration // how often Every beats while it waits or works
+	Now func() time.Time
+	// Leader decides where OnLeader's passes run; nil runs them all here.
+	Leader Leader
+
+	tick time.Duration // how often a worker beats while it waits or works
 	// passLimit is how long a pass may take before Every stops beating for it.
 	passLimit time.Duration
 
@@ -123,12 +135,14 @@ func (m *Monitor) Check(context.Context) error {
 }
 
 // State is the worker's health dot (spec §19.5): silent when it has not
-// beaten within Silence or its listener is down, failing when its last pass
-// failed, otherwise ok.
+// beaten within Silence or its listener is down, standby while another server
+// does its work, failing when its last pass failed, otherwise ok.
 func (w Worker) State(now time.Time) string {
 	switch {
 	case w.Listening && !w.Connected || !w.Listening && now.Sub(w.BeatAt) > Silence:
 		return "silent"
+	case w.Standby:
+		return "standby"
 	case w.Error != "":
 		return "failing"
 	}
@@ -167,6 +181,40 @@ func (m *Monitor) Every(ctx context.Context, name string, interval time.Duration
 		if !m.wait(ctx, name, interval, wake) {
 			return
 		}
+	}
+}
+
+// OnLeader is Every for work that must be done once, however many servers
+// share the database: pass runs only while this one leads, at once when that
+// begins, and its context ends with it. Until then the worker stands by.
+func (m *Monitor) OnLeader(ctx context.Context, name string, interval time.Duration, wake <-chan struct{}, pass func(context.Context) error) {
+	if m.Leader == nil {
+		m.Every(ctx, name, interval, wake, pass)
+		return
+	}
+	for ctx.Err() == nil {
+		term, changed := m.Leader.Term()
+		m.stand(name, term == nil)
+		if term != nil {
+			m.Every(term, name, interval, wake, pass)
+			continue
+		}
+		select {
+		case <-ctx.Done():
+		case <-changed:
+		case <-time.After(m.tick):
+		}
+	}
+}
+
+// stand records a beat of a worker that stands by, or no longer does.
+func (m *Monitor) stand(name string, by bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	w := m.worker(name)
+	w.BeatAt, w.Standby = m.Now(), by
+	if by {
+		w.Error = "" // what failed here is the leader's to do now
 	}
 }
 

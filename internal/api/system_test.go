@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/servers"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 )
 
@@ -20,6 +23,17 @@ func TestSystemStatusShowsChecksWithCausesVersionsAndWorkers(t *testing.T) {
 		"entra":    func(context.Context) error { return errors.New("entra: keys: no signing keys (HTTP 503)") },
 	}
 	s.workers = workers.New()
+	s.servers = servers.New(pool, "1.2.3")
+	s.servers.Report = func() servers.Report {
+		return servers.Report{Workers: []workers.Worker{{Name: "egress", Listening: true}}}
+	}
+	ctx, leave := context.WithCancel(t.Context())
+	left := make(chan struct{})
+	go func() { defer close(left); s.servers.Run(ctx) }()
+	defer func() { leave(); <-left }()
+	for len(s.servers.Known()) == 0 {
+		time.Sleep(5 * time.Millisecond)
+	}
 	s.workers.Beat("reminders", nil)
 	s.workers.Register("reconciler")
 	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
@@ -39,6 +53,12 @@ func TestSystemStatusShowsChecksWithCausesVersionsAndWorkers(t *testing.T) {
 	}
 	if c := got.Checks[1]; c.Name != "entra" || c.Ok || c.Error != "entra: keys: no signing keys (HTTP 503)" || !got.Checks[0].Ok {
 		t.Errorf("checks = %+v", got.Checks)
+	}
+	if got.DatabaseRole != SystemStatusDatabaseRolePrimary || len(got.Servers) != 1 {
+		t.Fatalf("database %s, servers %+v", got.DatabaseRole, got.Servers)
+	}
+	if one := got.Servers[0]; one.Version != "1.2.3" || one.Role != SystemServerRoleLeader || !one.Here || !slices.Equal(one.Failing, []string{"egress"}) {
+		t.Errorf("this server is shown as %+v", one)
 	}
 	if len(got.Workers) != 2 || got.Workers[0].Name != "reconciler" || got.Workers[0].Alive || !got.Workers[1].Alive || got.Workers[1].OkAt == nil {
 		t.Errorf("workers = %+v", got.Workers)

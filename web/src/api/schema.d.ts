@@ -3956,8 +3956,9 @@ export interface paths {
          *     now, with the cause of each failure; Iglu's version; the agent
          *     versions its igloos run, with how many run each; the code-server
          *     version of each template, where its package manifest names one; and
-         *     each background worker of the instance that answers, with its last
-         *     heartbeat and its last successful run.
+         *     each background worker, with its last heartbeat and its last successful
+         *     run, from the instance that answers or, for work that is done once, from
+         *     the one that leads; and the Iglu servers that share the database.
          */
         get: operations["getSystemStatus"];
         put?: never;
@@ -11482,8 +11483,11 @@ export interface components {
         };
         LiveWorker: {
             name: string;
-            /** @enum {string} */
-            state: "ok" | "failing" | "silent";
+            /**
+             * @description standby while another Iglu server is about to take over its work.
+             * @enum {string}
+             */
+            state: "ok" | "failing" | "silent" | "standby";
         };
         LiveHistory: {
             cpu: number[] | null;
@@ -13710,12 +13714,39 @@ export interface components {
             saved_definitions: number;
         };
         SystemStatus: {
+            /**
+             * @description What the database is in a high-availability Postgres.
+             * @enum {string}
+             */
+            database_role: "primary" | "replica" | "unreachable";
+            /** @description The Iglu servers that share the database, the longest running first. One that stopped without saying so is listed for a day. */
+            servers: components["schemas"]["SystemServer"][];
             /** @description Iglu's version, as built. */
             version: string;
             checks: components["schemas"]["SystemCheck"][];
             workers: components["schemas"]["SystemWorker"][];
             agents: components["schemas"]["AgentVersion"][];
             templates: components["schemas"]["TemplateCodeServer"][];
+        };
+        SystemServer: {
+            host: string;
+            version: string;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description When it last said that it runs; every 5 seconds while it does.
+             */
+            seen_at: string;
+            /**
+             * @description The leader does the work that must be done once. When it goes silent for 15 seconds, a server standing by takes over.
+             * @enum {string}
+             */
+            role: "leader" | "standby" | "lost";
+            /** @description Set for the server that answers. */
+            here: boolean;
+            /** @description Its own background workers that are silent or whose last run failed. */
+            failing: string[];
         };
         SystemCheck: {
             name: string;
@@ -16667,6 +16698,11 @@ export interface components {
             checks: {
                 [key: string]: "ok" | "failing";
             };
+            /**
+             * @description What the database this instance uses is in a high-availability Postgres. Only a primary takes writes, so anything else fails the `database` check.
+             * @enum {string}
+             */
+            database_role?: "primary" | "replica" | "unreachable";
         };
         /** @description A job as its owner wants it (spec §23.1). Concurrency is skip, after_run return_to_previous and notify_on failure when left out. */
         JobDraft: {

@@ -57,7 +57,8 @@ Iglu ships both, ready to load:
 | `IgluDown` | Prometheus cannot scrape Iglu for 2 minutes. |
 | `IgluNotReady` | A readiness check has failed for 5 minutes. The alert names the check. |
 | `IgluGroupQuotaNearlyFull` | A group has used 90% or more of a pooled limit for an hour. Iglu also tells the group's owners in the app. |
-| `IgluQueueStuck` | Igloos are queued and none has left the queue in 15 minutes. |
+| `IgluNoLeader` | For 2 minutes, none of the Iglu servers has done the work that is done once ([High availability](high-availability.md)). |
+| `IgluQueueStuck` | Igloos are queued and none has left the queue in 15 minutes, on any server. |
 | `IgluProxmoxErrors` | More than 5% of requests to Proxmox fail for 10 minutes. |
 | `IgluWorkerStale` | A background worker has not finished a pass in over an hour (25 hours for the daily site access summary). |
 | `IgluDiskCeiling` | Cluster storage for igloos is over 85% full for 15 minutes. |
@@ -89,13 +90,14 @@ per person are in Iglu itself.
 | `iglu_group_quota_used_ratio{group,resource}` | gauge | How much of each pooled limit a group uses (spec §5.8), from 0, and above 1 when over. Only groups with quotas get a series; `resource` is `running_cores`, `running_memory_gb`, `running_igloos`, `total_disk_gb`, `gpus` or `sites`. |
 | `iglu_capacity_committed_ratio{resource}` | gauge | How much of each admission limit igloos have committed (spec §12.9): `cpu` and `memory` against size times the overcommit ratio, `disk` against the disk ceiling, `igloos` against the global running cap when set. |
 | `iglu_host_usage_ratio{resource}` | gauge | How much of the cluster's `cpu`, `memory` and igloo storage (`disk`) is in use, from the capacity sampler's last minute. |
-| `iglu_worker_last_run_timestamp{worker}` | gauge | When each background worker last finished a pass without error, in Unix seconds; 0 if it never has. `time() - iglu_worker_last_run_timestamp` is how stale it is. |
+| `iglu_worker_last_run_timestamp{worker}` | gauge | When each background worker last finished a pass without error, in Unix seconds; 0 if it never has. Work that is done once has a series on the server that leads only. `time() - iglu_worker_last_run_timestamp` is how stale it is. |
 | `iglu_ready{check}` | gauge | Each check of `/readyz` (`database`, `migrations`, `proxmox`, `entra`, `workers`, as configured): 1 passing, 0 failing. The cause is in the server log. |
+| `iglu_leader` | gauge | 1 on the Iglu server that does the work that is done once, 0 on the others. |
 | `iglu_change_requests{status}` | gauge | Configuration change requests in each status: `pending`, `approved`, `rejected`, `applied`, `expired`, `withdrawn`. |
 | `iglu_drive_mounts{state}` | gauge | Network drives attached to running igloos: `mounted`, `pending` (it is mounted when the igloo next starts), or why it is not: `error`, `blocked`, `outside_hours`, `expired`. |
 | `iglu_sites{exposure,state}` | gauge | Hosted sites that have not ended, by who may open them (`private`, `iglu_users`, `firm`) and state (`live`, `down`, `asleep` and so on). |
 | `iglu_node_state{node,state}` | gauge | Each compute node's state: 1 for the one it is in (`active`, `draining`, `maintenance` or `offline`), 0 for the others. |
-| `iglu_backup_age_seconds_max` | gauge | The longest any igloo whose policy asks for backups has gone without a new one, counted from when it was made until its first. Read from the backup storage every 10 minutes; no series before that, or when no igloo should have backups. |
+| `iglu_backup_age_seconds_max` | gauge | The longest any igloo whose policy asks for backups has gone without a new one, counted from when it was made until its first. Read from the backup storage every 10 minutes; no series before that, when no igloo should have backups, or on a server that does not lead. |
 | `iglu_live_consoles` | gauge | Live operations consoles open on this Iglu server. Owners watching their own igloos are not counted. |
 | `iglu_queue_wait_seconds` | histogram | How long igloos waited in the provisioning queue before a worker took them. |
 | `iglu_provision_duration_seconds{step}` | histogram | How long each provisioning step took: `address`, `clone`, `configure`, `resize`, `firewall`, `start`, then `agent`, `settings` and `snapshot` once the igloo has checked in. |

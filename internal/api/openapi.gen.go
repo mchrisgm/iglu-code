@@ -2810,6 +2810,7 @@ const (
 	LiveWorkerStateFailing LiveWorkerState = "failing"
 	LiveWorkerStateOk      LiveWorkerState = "ok"
 	LiveWorkerStateSilent  LiveWorkerState = "silent"
+	LiveWorkerStateStandby LiveWorkerState = "standby"
 )
 
 // Valid indicates whether the value is a known member of the LiveWorkerState enum.
@@ -2820,6 +2821,8 @@ func (e LiveWorkerState) Valid() bool {
 	case LiveWorkerStateOk:
 		return true
 	case LiveWorkerStateSilent:
+		return true
+	case LiveWorkerStateStandby:
 		return true
 	default:
 		return false
@@ -3609,6 +3612,27 @@ func (e ReadinessChecks) Valid() bool {
 	case ReadinessChecksFailing:
 		return true
 	case ReadinessChecksOk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReadinessDatabaseRole.
+const (
+	ReadinessDatabaseRolePrimary     ReadinessDatabaseRole = "primary"
+	ReadinessDatabaseRoleReplica     ReadinessDatabaseRole = "replica"
+	ReadinessDatabaseRoleUnreachable ReadinessDatabaseRole = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the ReadinessDatabaseRole enum.
+func (e ReadinessDatabaseRole) Valid() bool {
+	switch e {
+	case ReadinessDatabaseRolePrimary:
+		return true
+	case ReadinessDatabaseRoleReplica:
+		return true
+	case ReadinessDatabaseRoleUnreachable:
 		return true
 	default:
 		return false
@@ -4425,6 +4449,48 @@ func (e StatusState) Valid() bool {
 	case StatusStateOperational:
 		return true
 	case StatusStateOutage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SystemServerRole.
+const (
+	SystemServerRoleLeader  SystemServerRole = "leader"
+	SystemServerRoleLost    SystemServerRole = "lost"
+	SystemServerRoleStandby SystemServerRole = "standby"
+)
+
+// Valid indicates whether the value is a known member of the SystemServerRole enum.
+func (e SystemServerRole) Valid() bool {
+	switch e {
+	case SystemServerRoleLeader:
+		return true
+	case SystemServerRoleLost:
+		return true
+	case SystemServerRoleStandby:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SystemStatusDatabaseRole.
+const (
+	SystemStatusDatabaseRolePrimary     SystemStatusDatabaseRole = "primary"
+	SystemStatusDatabaseRoleReplica     SystemStatusDatabaseRole = "replica"
+	SystemStatusDatabaseRoleUnreachable SystemStatusDatabaseRole = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the SystemStatusDatabaseRole enum.
+func (e SystemStatusDatabaseRole) Valid() bool {
+	switch e {
+	case SystemStatusDatabaseRolePrimary:
+		return true
+	case SystemStatusDatabaseRoleReplica:
+		return true
+	case SystemStatusDatabaseRoleUnreachable:
 		return true
 	default:
 		return false
@@ -11294,11 +11360,13 @@ type LiveSnapshot struct {
 
 // LiveWorker defines model for LiveWorker.
 type LiveWorker struct {
-	Name  string          `json:"name"`
+	Name string `json:"name"`
+
+	// State standby while another Iglu server is about to take over its work.
 	State LiveWorkerState `json:"state"`
 }
 
-// LiveWorkerState defines model for LiveWorker.State.
+// LiveWorkerState standby while another Iglu server is about to take over its work.
 type LiveWorkerState string
 
 // LogLine One log line of the live console (spec §19.5).
@@ -12704,11 +12772,17 @@ type QuotaUsagePoint struct {
 type Readiness struct {
 	// Checks Each check by name, `ok` or `failing`. Causes are logged, not returned.
 	Checks map[string]ReadinessChecks `json:"checks"`
-	Status ReadinessStatus            `json:"status"`
+
+	// DatabaseRole What the database this instance uses is in a high-availability Postgres. Only a primary takes writes, so anything else fails the `database` check.
+	DatabaseRole *ReadinessDatabaseRole `json:"database_role,omitempty"`
+	Status       ReadinessStatus        `json:"status"`
 }
 
 // ReadinessChecks defines model for Readiness.Checks.
 type ReadinessChecks string
+
+// ReadinessDatabaseRole What the database this instance uses is in a high-availability Postgres. Only a primary takes writes, so anything else fails the `database` check.
+type ReadinessDatabaseRole string
 
 // ReadinessStatus defines model for Readiness.Status.
 type ReadinessStatus string
@@ -13929,16 +14003,46 @@ type SystemCheck struct {
 	Ok    bool   `json:"ok"`
 }
 
+// SystemServer defines model for SystemServer.
+type SystemServer struct {
+	// Failing Its own background workers that are silent or whose last run failed.
+	Failing []string `json:"failing"`
+
+	// Here Set for the server that answers.
+	Here bool   `json:"here"`
+	Host string `json:"host"`
+
+	// Role The leader does the work that must be done once. When it goes silent for 15 seconds, a server standing by takes over.
+	Role SystemServerRole `json:"role"`
+
+	// SeenAt When it last said that it runs; every 5 seconds while it does.
+	SeenAt    time.Time `json:"seen_at"`
+	StartedAt time.Time `json:"started_at"`
+	Version   string    `json:"version"`
+}
+
+// SystemServerRole The leader does the work that must be done once. When it goes silent for 15 seconds, a server standing by takes over.
+type SystemServerRole string
+
 // SystemStatus defines model for SystemStatus.
 type SystemStatus struct {
-	Agents    []AgentVersion       `json:"agents"`
-	Checks    []SystemCheck        `json:"checks"`
+	Agents []AgentVersion `json:"agents"`
+	Checks []SystemCheck  `json:"checks"`
+
+	// DatabaseRole What the database is in a high-availability Postgres.
+	DatabaseRole SystemStatusDatabaseRole `json:"database_role"`
+
+	// Servers The Iglu servers that share the database, the longest running first. One that stopped without saying so is listed for a day.
+	Servers   []SystemServer       `json:"servers"`
 	Templates []TemplateCodeServer `json:"templates"`
 
 	// Version Iglu's version, as built.
 	Version string         `json:"version"`
 	Workers []SystemWorker `json:"workers"`
 }
+
+// SystemStatusDatabaseRole What the database is in a high-availability Postgres.
+type SystemStatusDatabaseRole string
 
 // SystemWorker defines model for SystemWorker.
 type SystemWorker struct {

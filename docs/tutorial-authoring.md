@@ -287,7 +287,7 @@ ids of their own that are not listed.
 | Ssh Keys | `profile-ssh-keys`, `ssh-keys-confirm-remove`, `ssh-keys-connect`, `ssh-keys-expiry`, `ssh-keys-label`, `ssh-keys-locked`, `ssh-keys-new`, `ssh-keys-public-key`, `ssh-keys-remove`, `ssh-keys-save` |
 | Status Admin | `status-admin-components`, `status-admin-new`, `status-admin-override`, `status-admin-posts` |
 | Step Up | `step-up-sign-in` |
-| System Status | `system-checks`, `system-versions`, `system-workers` |
+| System Status | `system-checks`, `system-servers`, `system-versions`, `system-workers` |
 | Templates | `templates-actions`, `templates-cves`, `templates-group`, `templates-versions` |
 | Tutorial Editor | `tutorial-add-step`, `tutorial-delete-confirm`, `tutorial-delete`, `tutorial-duplicate`, `tutorial-form`, `tutorial-history`, `tutorial-preview`, `tutorial-save` |
 | Tutorial Library | `tutorials-list`, `tutorials-new` |

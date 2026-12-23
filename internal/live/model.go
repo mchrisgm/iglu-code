@@ -156,7 +156,7 @@ type Platform struct {
 }
 
 // Worker is one background worker's health dot: ok, failing (its last pass
-// failed) or silent (no heartbeat).
+// failed), silent (no heartbeat) or standby (no server leads just now).
 type Worker struct {
 	Name  string `json:"name"`
 	State string `json:"state"`

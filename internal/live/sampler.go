@@ -273,7 +273,7 @@ func (s *Sampler) deniesPerMinute(now time.Time) float64 {
 	if span <= 0 {
 		return 0
 	}
-	return (last.total - first.total) / span
+	return max(0, (last.total-first.total)/span) // a server that left takes its count along
 }
 
 func appendLast[T any](values []T, v T) []T {

@@ -213,7 +213,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(iglu_igloos{instance=~\"$instance\",status=\"running\"})",
+          "expr": "max(iglu_igloos{instance=~\"$instance\",status=\"running\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -267,7 +267,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(iglu_queue_length{instance=~\"$instance\"})",
+          "expr": "max(iglu_queue_length{instance=~\"$instance\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -430,7 +430,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (status) (iglu_igloos{instance=~\"$instance\"}) > 0",
+          "expr": "max by (status) (iglu_igloos{instance=~\"$instance\"}) > 0",
           "legendFormat": "{{status}}",
           "datasource": {
             "type": "prometheus",
@@ -492,7 +492,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(iglu_queue_length{instance=~\"$instance\"})",
+          "expr": "max(iglu_queue_length{instance=~\"$instance\"})",
           "legendFormat": "queued",
           "datasource": {
             "type": "prometheus",

@@ -5981,8 +5981,9 @@ paths:
         now, with the cause of each failure; Iglu's version; the agent
         versions its igloos run, with how many run each; the code-server
         version of each template, where its package manifest names one; and
-        each background worker of the instance that answers, with its last
-        heartbeat and its last successful run.
+        each background worker, with its last heartbeat and its last successful
+        run, from the instance that answers or, for work that is done once, from
+        the one that leads; and the Iglu servers that share the database.
       tags: [admin]
       responses:
         "200":
@@ -19715,7 +19716,8 @@ components:
           type: string
         state:
           type: string
-          enum: [ok, failing, silent]
+          enum: [ok, failing, silent, standby]
+          description: standby while another Iglu server is about to take over its work.
     LiveHistory:
       type: object
       additionalProperties: false
@@ -23082,8 +23084,17 @@ components:
             0 when you may not.
     SystemStatus:
       type: object
-      required: [version, checks, workers, agents, templates]
+      required: [version, database_role, servers, checks, workers, agents, templates]
       properties:
+        database_role:
+          type: string
+          enum: [primary, replica, unreachable]
+          description: What the database is in a high-availability Postgres.
+        servers:
+          type: array
+          description: The Iglu servers that share the database, the longest running first. One that stopped without saying so is listed for a day.
+          items:
+            $ref: "#/components/schemas/SystemServer"
         version:
           type: string
           description: Iglu's version, as built.
@@ -23103,6 +23114,33 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TemplateCodeServer"
+    SystemServer:
+      type: object
+      required: [host, version, started_at, seen_at, role, here, failing]
+      properties:
+        host:
+          type: string
+        version:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        seen_at:
+          type: string
+          format: date-time
+          description: When it last said that it runs; every 5 seconds while it does.
+        role:
+          type: string
+          enum: [leader, standby, lost]
+          description: The leader does the work that must be done once. When it goes silent for 15 seconds, a server standing by takes over.
+        here:
+          type: boolean
+          description: Set for the server that answers.
+        failing:
+          type: array
+          description: Its own background workers that are silent or whose last run failed.
+          items:
+            type: string
     SystemCheck:
       type: object
       required: [name, ok, error]
@@ -27654,6 +27692,10 @@ components:
           additionalProperties:
             type: string
             enum: [ok, failing]
+        database_role:
+          type: string
+          enum: [primary, replica, unreachable]
+          description: What the database this instance uses is in a high-availability Postgres. Only a primary takes writes, so anything else fails the `database` check.
     JobDraft:
       type: object
       additionalProperties: false

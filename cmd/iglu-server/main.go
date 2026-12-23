@@ -76,6 +76,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/search"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
+	"github.com/mchrisgm/iglu-code/internal/servers"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/sshgate"
@@ -423,13 +424,18 @@ func loadConfig(getenv func(string) string) (config, []string) {
 func metricsState(pool *pgxpool.Pool, records *igloos.Service, pools *quotas.Service, room *capacity.Service, limits func() capacity.Limits, monitor *workers.Monitor, checks map[string]api.Check) func(context.Context) (metrics.State, error) {
 	return func(ctx context.Context) (metrics.State, error) {
 		var state metrics.State
+		term, _ := monitor.Leader.Term()
+		leads := term != nil
 		if records != nil {
 			var err error
 			if state, err = records.Counts(ctx); err != nil {
 				return state, err
 			}
-			state.OldestBackup = records.OldestBackup()
+			if leads {
+				state.OldestBackup = records.OldestBackup() // which only the leader measures
+			}
 		}
+		state.Leads = leads
 		if err := featureCounts(ctx, store.New(pool), &state); err != nil {
 			return state, err
 		}
@@ -443,6 +449,9 @@ func metricsState(pool *pgxpool.Pool, records *igloos.Service, pools *quotas.Ser
 		}
 		state.Workers = map[string]time.Time{}
 		for _, w := range monitor.List() {
+			if w.Standby {
+				continue // the leader's /metrics has it
+			}
 			state.Workers[w.Name] = w.OkAt
 			if w.Listening && w.Connected { // it waits for something to happen, so it has no passes
 				state.Workers[w.Name] = time.Now()
@@ -491,13 +500,13 @@ func featureCounts(ctx context.Context, q *store.Queries, state *metrics.State) 
 // statusPage reads what the status page shows (spec §19.6): the readiness
 // checks, the workers, the compute nodes, external error rates and admins'
 // overrides.
-func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api.Check, store *status.Store, controls *ops.Service, baseURL string) *status.Page {
+func statusPage(pve proxmox.API, health func() []workers.Worker, checks map[string]api.Check, store *status.Store, controls *ops.Service, baseURL string) *status.Page {
 	src := status.Sources{
 		Checks: func(ctx context.Context) map[string]error { return api.RunChecks(ctx, checks) },
 		Workers: func() []status.Worker {
 			now := time.Now()
 			var out []status.Worker
-			for _, w := range monitor.List() {
+			for _, w := range health() {
 				out = append(out, status.Worker{Name: w.Name, State: w.State(now)})
 			}
 			return out
@@ -535,27 +544,47 @@ func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api
 	return status.New(src)
 }
 
+// egressDenied counts the requests this server's egress proxy refused.
+func egressDenied() float64 { return metrics.Sum(metrics.EgressRequests, "decision", "deny") }
+
+// browserSessions are the workspaces open through this server, by igloo id.
+func browserSessions(open []workspace.OpenSession) map[string][]live.Session {
+	by := map[string][]live.Session{}
+	for _, o := range open {
+		by[o.IglooID] = append(by[o.IglooID], live.Session{Kind: "browser", App: o.App, Since: o.Since})
+	}
+	return by
+}
+
 // liveSampler reads what the live operations console shows (spec §19.5):
-// containers from Proxmox, igloos and sign-ins from the database, workers
-// and egress denials from this process's memory.
-func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor, platform func(context.Context) (live.Platform, error), siteAddress func(string) string, open func() []workspace.OpenSession) *live.Sampler {
+// containers from Proxmox, igloos and sign-ins from the database, workers,
+// open workspaces and egress denials from every server's memory.
+func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor, server *servers.Server, platform func(context.Context) (live.Platform, error), siteAddress func(string) string, open func() map[string][]live.Session) *live.Sampler {
 	return live.NewSampler(live.Sources{
 		Resources: pve.Resources,
 		Platform:  platform,
 		Workers: func() []live.Worker {
 			now := time.Now()
 			var out []live.Worker
-			for _, w := range monitor.List() {
+			for _, w := range server.Workers(monitor.List()) {
 				out = append(out, live.Worker{Name: w.Name, State: w.State(now)})
 			}
 			return out
 		},
-		EgressDenies: func() float64 { return metrics.Sum(metrics.EgressRequests, "decision", "deny") },
-		SiteAddress:  siteAddress,
+		EgressDenies: func() float64 {
+			total := egressDenied()
+			for _, o := range server.Others() {
+				total += o.Denied
+			}
+			return total
+		},
+		SiteAddress: siteAddress,
 		Sessions: func() map[string][]live.Session {
-			by := map[string][]live.Session{}
-			for _, o := range open() {
-				by[o.IglooID] = append(by[o.IglooID], live.Session{Kind: "browser", App: o.App, Since: o.Since})
+			by := open()
+			for _, o := range server.Others() {
+				for igloo, sessions := range o.Sessions {
+					by[igloo] = append(by[igloo], sessions...)
+				}
 			}
 			return by
 		},
@@ -643,6 +672,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	// Every background worker beats here, for /readyz and System status (spec §19.1).
 	monitor := workers.New()
+	// Other Iglu servers may share the database: what must be done once waits
+	// until this one leads (spec §15.3), which Run below decides.
+	server := servers.New(pool, api.Version())
+	monitor.Leader = server
+	health := func() []workers.Worker { return server.Workers(monitor.List()) }
 	go monitor.Every(ctx, "settings", settingsReload, nil, config.Load)
 	platformLogs := platformlog.NewArchive(ring, pool)
 	// The egress proxy's decisions, the data broker's answers and requests to
@@ -708,7 +742,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return access.SessionLimits(ctx, userID, provider.Admin(), lifetime, idle, adminSessionLifetime(config))
 	}
 	cliTokens := clitoken.New(pool)
-	go monitor.Every(ctx, "sessions", sessionSweep, nil, func(ctx context.Context) error {
+	go monitor.OnLeader(ctx, "sessions", sessionSweep, nil, func(ctx context.Context) error {
 		_, err := sessions.Sweep(ctx)
 		return errors.Join(err, cliTokens.Sweep(ctx))
 	})
@@ -724,18 +758,18 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	invites := pending.New(pool)
 	invites.Settings = config
 	sessions.Claim = invites.ClaimHook(auditLog)
-	go monitor.Every(ctx, "invitation-starts", time.Hour, nil, func(ctx context.Context) error {
+	go monitor.OnLeader(ctx, "invitation-starts", time.Hour, nil, func(ctx context.Context) error {
 		if _, err := invites.ApplyDue(ctx, auditLog); err != nil {
 			return err
 		}
 		return invites.Expire(ctx, auditLog)
 	})
 	// Timed notices: roles and grants about to end, requests owners left (spec §22).
-	go monitor.Every(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
+	go monitor.OnLeader(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
 	// Required training due again or overdue (spec §29.3).
-	go monitor.Every(ctx, "training-reminders", time.Hour, nil, (&learning.Reminders{Progress: learning.NewProgress(pool), Fields: ents,
+	go monitor.OnLeader(ctx, "training-reminders", time.Hour, nil, (&learning.Reminders{Progress: learning.NewProgress(pool), Fields: ents,
 		Groups: groups.New(pool), Notify: notices, Now: time.Now}).Once)
-	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx) })
+	go monitor.OnLeader(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx) })
 	downloadRequests := downloads.New(pool, stagingDir(cfg.mock, os.Getenv), func() time.Duration {
 		hours := 72
 		if err := config.Decode("downloads.request_ttl_hours", &hours); err != nil {
@@ -757,11 +791,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	meter.Audit, meter.Notices = auditLog, notices
 	meter.HardStop, meter.Finance = hardStop(ents), budgetManagers(access)
 	// Budgets are brought up to date, and their warnings sent, every few minutes (spec §14.4).
-	go monitor.Every(ctx, "budgets", 5*time.Minute, nil, meter.WatchBudgets)
+	go monitor.OnLeader(ctx, "budgets", 5*time.Minute, nil, meter.WatchBudgets)
 	privacySvc.Staging = downloadRequests.Dir
 	privacySvc.AuditArchive = cfg.auditArchive
-	go monitor.Every(ctx, "privacy-purge", 10*time.Minute, nil, privacySvc.Nightly)
-	go monitor.Every(ctx, "privacy-exports", 5*time.Minute, nil, privacySvc.SweepExports)
+	go monitor.OnLeader(ctx, "privacy-purge", 10*time.Minute, nil, privacySvc.Nightly)
+	go monitor.OnLeader(ctx, "privacy-exports", 5*time.Minute, nil, privacySvc.SweepExports)
 	// Change approval (spec §13.1): four-eyes unless switched off, bootstrap
 	// mode until two people can approve, and requests that expire unanswered.
 	changeRequests := changes.New(pool)
@@ -801,7 +835,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	sweeper := changes.Sweeper{Changes: changeRequests, Notify: notices, Holders: func(ctx context.Context, p string) ([]string, error) {
 		return access.Holders(ctx, roles.Permission(p))
 	}}
-	go monitor.Every(ctx, "change-requests", 15*time.Minute, nil, sweeper.Once)
+	go monitor.OnLeader(ctx, "change-requests", 15*time.Minute, nil, sweeper.Once)
 	// Access reviews (spec §13.3): campaigns start, remind and close on time.
 	reviews := accessreviews.New(pool)
 	reviews.Audit = auditLog
@@ -876,7 +910,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		iglooRecords.BaseURL = cfg.baseURL
-		liveConsole = liveSampler(pool, pve, monitor, livePlatform(room, config, controls), func(name string) string { return sites.Address(name) }, func() []workspace.OpenSession { return workspaces.OpenSessions() })
+		liveConsole = liveSampler(pool, pve, monitor, server, livePlatform(room, config, controls), func(name string) string { return sites.Address(name) }, func() map[string][]live.Session { return browserSessions(workspaces.OpenSessions()) })
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
@@ -1035,46 +1069,46 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				// Jobs run whether or not anyone is signed in (spec §23.3).
 				runJobs(ctx, jobsSvc, monitor)
 				// Requests waiting for capacity get in as it frees (spec §5.8, §12.9).
-				go monitor.Every(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
+				go monitor.OnLeader(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
 				// Draining nodes move their igloos off one at a time (spec §15.3).
-				go monitor.Every(ctx, "drain", 15*time.Second, nil, iglooRecords.DrainNodes)
+				go monitor.OnLeader(ctx, "drain", 15*time.Second, nil, iglooRecords.DrainNodes)
 				// Failed nodes an admin confirmed off have their igloos recovered (spec §15.3).
-				go monitor.Every(ctx, "recover", 15*time.Second, nil, iglooRecords.RecoverNodes)
+				go monitor.OnLeader(ctx, "recover", 15*time.Second, nil, iglooRecords.RecoverNodes)
 				// Igloos become Proxmox HA resources while ha.auto_recover is on (spec §15.3).
-				go monitor.Every(ctx, "ha", 30*time.Second, nil, iglooRecords.SyncHA)
+				go monitor.OnLeader(ctx, "ha", 30*time.Second, nil, iglooRecords.SyncHA)
 				// The cluster's size and what igloos take of it, every minute (spec §12.9).
 				sampled := storage
 				if cfg.mock && sampled == "" {
 					sampled = proxmox.FakeStorage // mock mode sets no storage; the fake's disks live here
 				}
-				go monitor.Every(ctx, "capacity-samples", time.Minute, nil, func(ctx context.Context) error {
+				go monitor.OnLeader(ctx, "capacity-samples", time.Minute, nil, func(ctx context.Context) error {
 					return room.Sample(ctx, pve.Resources, sampled, time.Now())
 				})
 				// What each igloo has and uses, once a minute (spec §14.1). It looks
 				// twice as often, so a late tick skips no minute.
 				meter.Guests = pve.Resources
-				go monitor.Every(ctx, "metering", 30*time.Second, nil, meter.Pass)
+				go monitor.OnLeader(ctx, "metering", 30*time.Second, nil, meter.Pass)
 				// The cluster's backup jobs follow who may have backups (spec §15.3).
-				go monitor.Every(ctx, "backup-jobs", 10*time.Minute, nil, func(ctx context.Context) error {
+				go monitor.OnLeader(ctx, "backup-jobs", 10*time.Minute, nil, func(ctx context.Context) error {
 					return errors.Join(iglooRecords.SyncBackupJobs(ctx), iglooRecords.MeasureBackups(ctx))
 				})
 				// People's extensions and dotfiles go into their new igloos, and
 				// their editor settings come out of running ones (spec §26.1, §26.2).
-				go monitor.Every(ctx, "personal-settings", 15*time.Second, nil, iglooRecords.TendPersonal(make(chan struct{}, 8)))
+				go monitor.OnLeader(ctx, "personal-settings", 15*time.Second, nil, iglooRecords.TendPersonal(make(chan struct{}, 8)))
 				// Igloos run the setup steps of the repository they were made from
 				// (spec §11.1); what the steps printed is kept for 30 days.
-				go monitor.Every(ctx, "igloo-setup", igloos.SetupEvery, iglooRecords.SetupWoken(), iglooRecords.TendSetup)
-				go monitor.Every(ctx, "setup-output", time.Hour, nil, iglooRecords.ForgetSetupOutput)
+				go monitor.OnLeader(ctx, "igloo-setup", igloos.SetupEvery, iglooRecords.SetupWoken(), iglooRecords.TendSetup)
+				go monitor.OnLeader(ctx, "setup-output", time.Hour, nil, iglooRecords.ForgetSetupOutput)
 				// Igloos of closed pull requests are stopped and later deleted
 				// (spec §11.2); webhooks make it sooner.
-				go monitor.Every(ctx, "pr-igloos", igloos.PRsEvery, nil, iglooRecords.TendPRs)
+				go monitor.OnLeader(ctx, "pr-igloos", igloos.PRsEvery, nil, iglooRecords.TendPRs)
 				// Igloos saved for long move to the archive storage, and leave it
 				// again after their retention (spec §12.8).
-				go monitor.Every(ctx, "archive", igloos.ArchiveEvery, nil, iglooRecords.TendArchive)
+				go monitor.OnLeader(ctx, "archive", igloos.ArchiveEvery, nil, iglooRecords.TendArchive)
 				// Save points count against disk quotas (spec §5.8).
-				go monitor.Every(ctx, "save-points", 15*time.Minute, nil, reconciler.MeasureSavePoints)
+				go monitor.OnLeader(ctx, "save-points", 15*time.Minute, nil, reconciler.MeasureSavePoints)
 				provisioner.Run(ctx)
-				monitor.Every(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)
+				monitor.OnLeader(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)
 			}()
 		}
 	}
@@ -1190,8 +1224,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// (spec §4.2).
 	directory := inviteDirectory(cfg.mock, microsoftDirectory, entraTokens{sessions, refreshers}, config)
 	// Started once privacySvc.DeleteIgloo is set, which it reads.
-	go monitor.Every(ctx, "privacy-erasures", 5*time.Minute, nil, privacySvc.FinishErasures)
-	go monitor.Every(ctx, "invitation-lookups", time.Hour, nil, func(ctx context.Context) error {
+	go monitor.OnLeader(ctx, "privacy-erasures", 5*time.Minute, nil, privacySvc.FinishErasures)
+	go monitor.OnLeader(ctx, "invitation-lookups", time.Hour, nil, func(ctx context.Context) error {
 		_, err := invites.RetryLookups(ctx, directory, auditLog)
 		return err
 	})
@@ -1240,7 +1274,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	starterArchives := projects.NewArchives(pool, cfg.keys)
 	repoTemplates := projects.NewTemplates(pool)
 	repoTemplates.Archives = starterArchives
-	go monitor.Every(ctx, "starter-archives", time.Hour, nil, func(ctx context.Context) error {
+	go monitor.OnLeader(ctx, "starter-archives", time.Hour, nil, func(ctx context.Context) error {
 		gone, err := starterArchives.Purge(ctx)
 		if err != nil {
 			return err
@@ -1264,7 +1298,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	if cfg.mock {
 		branchGuard.Providers = mockProtectors(config)
 	}
-	go monitor.Every(ctx, "branch-protection", 15*time.Second, nil, branchGuard.Tick)
+	go monitor.OnLeader(ctx, "branch-protection", 15*time.Second, nil, branchGuard.Tick)
 
 	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
 	ln, err := net.Listen("tcp", mainAddr) //nolint:gosec // G102: see above
@@ -1273,7 +1307,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	slog.Info("listening", "event", "server.listening", "addr", ln.Addr().String())
 	checks := map[string]api.Check{
-		"database":   pool.Ping,
+		"database":   func(ctx context.Context) error { return store.Primary(ctx, pool) },
 		"migrations": func(ctx context.Context) error { return store.CheckMigrations(ctx, pool) },
 	}
 	if pve != nil {
@@ -1309,7 +1343,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	reviews.NarrowSite = func(ctx context.Context, actor, id, reason string) error {
 		return sites.Narrow(ctx, audit.Actor{UserID: actor}, id, "private", nil, reason)
 	}
-	go monitor.Every(ctx, "access-reviews", 15*time.Minute, nil, accessreviews.Sweeper{Reviews: reviews, Notify: notices, Holders: func(ctx context.Context, p string) ([]string, error) {
+	go monitor.OnLeader(ctx, "access-reviews", 15*time.Minute, nil, accessreviews.Sweeper{Reviews: reviews, Notify: notices, Holders: func(ctx context.Context, p string) ([]string, error) {
 		return access.Holders(ctx, roles.Permission(p))
 	}}.Once)
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor, edgeLogs)
@@ -1322,7 +1356,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 	}
-	go monitor.Every(ctx, "download-sweep", 5*time.Minute, nil, downloadRequests.Sweep)
+	go monitor.OnLeader(ctx, "download-sweep", 5*time.Minute, nil, downloadRequests.Sweep)
 	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
 		Versions: changeRequests, Groups: memberships, Roles: access, Pool: pool, Now: time.Now,
 		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
@@ -1354,7 +1388,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 	}
 	// The nightly configuration backup (spec §13.4), when a folder is set.
-	go monitor.Every(ctx, "config-backup", 15*time.Minute, nil, func(ctx context.Context) error {
+	go monitor.OnLeader(ctx, "config-backup", 15*time.Minute, nil, func(ctx context.Context) error {
 		var dir string
 		keep := 90
 		if err := config.Decode("configio.backup_path", &dir); err != nil {
@@ -1384,13 +1418,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		gitHost = configio.NewGit(&http.Client{})
 	}
 	configGit := &configio.GitSync{Exporter: exporter, Host: gitHost, Repo: configRepo(config, vault)}
-	go monitor.Every(ctx, "config-git", 30*time.Second, nil, configGit.Tick)
+	go monitor.OnLeader(ctx, "config-git", 30*time.Second, nil, configGit.Tick)
 	statusStore := status.NewStore(pool)
-	statusNow := statusPage(pve, monitor, checks, statusStore, controls, cfg.baseURL)
+	statusNow := statusPage(pve, health, checks, statusStore, controls, cfg.baseURL)
 	// Each minute counts towards the page's 90 days of history (spec §19.6).
-	go monitor.Every(ctx, "status-history", 10*time.Second, nil, statusStore.EachMinute(time.Now, statusNow.Current))
+	go monitor.OnLeader(ctx, "status-history", 10*time.Second, nil, statusStore.EachMinute(time.Now, statusNow.Current))
 	// The static copy outlives an outage of Iglu (spec §19.6).
-	go monitor.Every(ctx, "status-export", time.Minute, nil, func(ctx context.Context) error {
+	go monitor.OnLeader(ctx, "status-export", time.Minute, nil, func(ctx context.Context) error {
 		var dir string
 		if err := config.Decode("status.static_export_path", &dir); err != nil || dir == "" {
 			return err
@@ -1408,14 +1442,14 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	})
 	// Pooled quotas are sampled for the group page's history and the anomaly rule about them (spec §5.8).
 	pools := quotas.New(pool)
-	go monitor.Every(ctx, "quota-samples", 5*time.Minute, nil, func(ctx context.Context) error {
+	go monitor.OnLeader(ctx, "quota-samples", 5*time.Minute, nil, func(ctx context.Context) error {
 		return pools.Sample(ctx, time.Now())
 	})
 	// The anomaly rules run every minute; what they do can take longer (spec §17.3).
 	alertSvc := newAlerts(cfg, pool, config, auditLog, notices, access, barrierSvc, pools, controls, iglooRecords)
-	go monitor.Every(ctx, "anomaly-rules", time.Minute, nil, alertSvc.Pass)
-	go monitor.Every(ctx, "anomaly-actions", 15*time.Second, nil, alertSvc.Act)
-	go monitor.Every(ctx, "alert-webhook", 15*time.Second, nil, alertSvc.Send)
+	go monitor.OnLeader(ctx, "anomaly-rules", time.Minute, nil, alertSvc.Pass)
+	go monitor.OnLeader(ctx, "anomaly-actions", 15*time.Second, nil, alertSvc.Act)
+	go monitor.OnLeader(ctx, "alert-webhook", 15*time.Second, nil, alertSvc.Send)
 	sshAddress, sshStopped, err := startSSHGateway(ctx, cfg, pool, tunnels, iglooRecords, auditLog, monitor)
 	if err != nil {
 		return err
@@ -1426,6 +1460,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Ops:            controls,
 		Checks:         checks,
 		Workers:        monitor,
+		Servers:        server,
 		Metrics:        metrics.New(metricsState(pool, iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
 		MetricsAccess:  cfg.metrics,
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
@@ -1519,7 +1554,17 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	})
 	// Who directory sync put on both sides of a barrier, and what one cuts off
 	// that was shared before (spec §5.9).
-	go monitor.Every(ctx, "barrier-report", 15*time.Minute, nil, app.ReportBarriers)
+	go monitor.OnLeader(ctx, "barrier-report", 15*time.Minute, nil, app.ReportBarriers)
+	server.Report = func() servers.Report {
+		return servers.Report{Workers: monitor.List(), Sessions: browserSessions(workspaces.OpenSessions()), Denied: egressDenied()}
+	}
+	defer runServer(ctx, server)()
+	if cfg.demo == "1" {
+		// A second server, so the demo shows two: it only says that it runs.
+		second := servers.New(pool, api.Version())
+		second.Host, second.Follower = server.Host+"-2", true
+		defer runServer(ctx, second)()
+	}
 	// Workspace hosts never reach the API's routes, only the edge of its
 	// middleware: request ID, access log, recovery, rate limit (spec §20).
 	edge := api.Edge(workspaces, workspaceRatePerMinute, func() []netip.Prefix { return trustedProxies(config) })
@@ -1547,6 +1592,21 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		sshStopped()
 	}
 	return err
+}
+
+// runServer joins the Iglu servers that share the database. The function it
+// returns leaves them: another takes over the lead at once.
+func runServer(ctx context.Context, server *servers.Server) (leave func()) {
+	ctx, stop := context.WithCancel(ctx)
+	left := make(chan struct{})
+	go func() {
+		defer close(left)
+		server.Run(ctx)
+	}()
+	return func() {
+		stop()
+		<-left
+	}
 }
 
 // workspaceRatePerMinute caps requests per address to workspace hosts. Opening

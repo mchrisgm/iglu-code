@@ -1890,6 +1890,19 @@ The public keys that sign configuration bundles.
 - `PRIMARY KEY (id)`
 - Unique index `config_signing_keys_current`: `((true)) WHERE (retired_at IS NULL)`
 
+### Table `console_lines`
+
+The newest lines of every server's logs, for the live console, only while two or more servers run.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `bigint` | no |  |
+| `source` | `text` | no |  |
+| `line` | `text` | no |  |
+
+- `PRIMARY KEY (id)`
+- Index `console_lines_source`: `(source, id)`
+
 ### Table `custom_tutorials`
 
 Tutorials admins wrote.
@@ -2906,6 +2919,20 @@ Jobs a person's igloo runs.
 - Index `jobs_owner`: `(owner_id)`
 - Unique index `jobs_name`: `(igloo_id, lower(name))`
 
+### Table `live_relay`
+
+The live console on servers other than the one that measures.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `integer` | no | `1` |
+| `wanted_at` | `timestamp with time zone` | no | `now()` |
+| `sampled_at` | `timestamp with time zone` | yes |  |
+| `snapshot` | `bytea` | yes |  |
+| `failure` | `text` | no | `''::text` |
+
+- `PRIMARY KEY (id)`
+
 ### Table `naming_rules`
 
 How new repositories and projects are named.
@@ -3652,6 +3679,22 @@ The secrets catalogue (names only).
 - `FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE SET NULL`
 - Unique index `secrets_catalog_env_var`: `(env_var_name)`
 - Unique index `secrets_catalog_name`: `(lower(name))`
+
+### Table `server_instances`
+
+The Iglu servers that share the database, for each other.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no |  |
+| `host` | `text` | no |  |
+| `version` | `text` | no |  |
+| `started_at` | `timestamp with time zone` | no | `now()` |
+| `seen_at` | `timestamp with time zone` | no | `now()` |
+| `leads` | `boolean` | no | `false` |
+| `report_json` | `jsonb` | no | `'{}'::jsonb` |
+
+- `PRIMARY KEY (id)`
 
 ### Table `server_keys`
 

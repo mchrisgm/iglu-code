@@ -14,7 +14,24 @@ test('System status shows the checks, the background workers and the versions', 
   for (const name of ['Igloo reconcile loop', 'Igloo builds', 'Entitlement change listener', 'Timed notices']) {
     await expect(workers.getByRole('listitem').filter({ hasText: name })).toContainText('Alive')
   }
+  const servers = page.getByRole('list', { name: 'Iglu servers' })
+  await expect(servers.getByRole('listitem').filter({ hasText: 'Answered this page' })).toContainText('Leads')
   await expect(page.locator('[data-tour="system-versions"]')).toContainText('base 2026.12.1')
+  await expect(page.locator('[data-tour="system-versions"]')).toContainText('Primary')
+  // Two more servers, played back: one stands by, one was lost (spec §15.3).
+  await page.route('**/api/admin/system-status', async (route) => {
+    const real = await (await route.fetch()).json()
+    const [mine] = real.servers
+    real.servers = [
+      { ...mine, host: 'iglu-a' },
+      { ...mine, host: 'iglu-b', here: false, role: 'standby', failing: ['egress'] },
+      { ...mine, host: 'iglu-c', here: false, role: 'lost' },
+    ]
+    await route.fulfill({ json: real })
+  })
+  await page.reload()
+  await expect(servers.getByRole('listitem').filter({ hasText: 'iglu-b' })).toContainText('Workers with a problem: egress')
+  await expect(servers.getByRole('listitem').filter({ hasText: 'iglu-c' })).toContainText('Silent')
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
   expect(await overflow(page)).toBe(0)
@@ -23,6 +40,7 @@ test('System status shows the checks, the background workers and the versions', 
   }
 
   // A failing check is named with its cause; played back, as the real ones work here.
+  await page.unroute('**/api/admin/system-status')
   await page.route('**/api/admin/system-status', async (route) => {
     const real = await (await route.fetch()).json()
     real.checks = real.checks.map((c: { name: string }) => (c.name === 'proxmox' ? { ...c, ok: false, error: 'proxmox: GET /nodes: connection refused' } : c))
