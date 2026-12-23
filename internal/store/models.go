@@ -1163,6 +1163,7 @@ type OpsStop struct {
 	CreatedBy  pgtype.UUID
 	CreatedAt  pgtype.Timestamptz
 	FinishedAt pgtype.Timestamptz
+	ServerID   pgtype.UUID
 }
 
 type OpsStopItem struct {
@@ -1345,6 +1346,13 @@ type ProjectSetup struct {
 	ProtectStep         string
 	ProtectProblem      string
 	ProtectCheckedAt    pgtype.Timestamptz
+}
+
+type RateLimit struct {
+	Key     string
+	Tokens  float64
+	Allowed bool
+	At      pgtype.Timestamptz
 }
 
 type RepoLocation struct {

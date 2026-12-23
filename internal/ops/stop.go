@@ -20,6 +20,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/servers"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -237,7 +238,7 @@ func (s *Service) Begin(ctx context.Context, d StopDraft, by audit.Event) (Stop,
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		arg := store.InsertStopParams{Scope: d.Scope, Targets: stop.Targets, Mode: d.Mode, Reason: d.Reason}
+		arg := store.InsertStopParams{Scope: d.Scope, Targets: stop.Targets, Mode: d.Mode, Reason: d.Reason, ServerID: s.server()}
 		_ = arg.CreatedBy.Scan(by.Actor.UserID) // none from the host tool
 		row, err := q.InsertStop(ctx, arg)
 		if err != nil {
@@ -395,50 +396,52 @@ func (s *Service) RestoreNetwork(ctx context.Context, id, reason string, by audi
 	return restored, nil
 }
 
-// Resume runs the stops a restart interrupted, so none is left half done.
-func (s *Service) Resume(ctx context.Context) {
-	rows, err := store.New(s.pool).UnfinishedStops(ctx)
+// StalledAfter is how long a stop may go without an igloo ending before
+// another server takes it over although its own still runs, or when nobody
+// knows whose it is; longer than StopItemTimeout.
+const StalledAfter = 15 * time.Minute
+
+// TakeOver runs the unfinished stops whose server is gone (spec §15.1,
+// §15.3), so none is left half done, and those nothing has moved on for idle.
+func (s *Service) TakeOver(ctx context.Context, idle time.Duration) {
+	q := store.New(s.pool)
+	failed := func(id string, err error) {
+		slog.Error("an unfinished emergency stop was not taken over", "event", "ops.emergency_stop_resume_failed", "stop_id", id, "error", err.Error())
+	}
+	rows, err := q.StalledStops(ctx, store.StalledStopsParams{IdleSeconds: idle.Seconds(), LeaseSeconds: servers.Lease.Seconds()})
 	if err != nil {
-		slog.Error("unfinished emergency stops were not read", "event", "ops.emergency_stop_resume_failed", "error", err.Error())
+		failed("", err)
 		return
 	}
 	for _, r := range rows {
-		if err := s.Run(ctx, r.ID.String(), audit.Event{}); err != nil {
-			slog.Error("an emergency stop was not resumed", "event", "ops.emergency_stop_resume_failed", "stop_id", r.ID.String(), "error", err.Error())
+		if n, err := q.TakeStop(ctx, store.TakeStopParams{ID: r.ID, ServerID: s.server(), Was: r.ServerID}); err != nil {
+			failed(r.ID.String(), err)
+		} else if n > 0 {
+			if err := s.Run(ctx, r.ID.String(), audit.Event{}); err != nil {
+				failed(r.ID.String(), err)
+			}
 		}
 	}
 }
 
-// StalledAfter is how long a stop may go without an igloo ending before
-// another server takes it over; longer than StopItemTimeout.
-const StalledAfter = 15 * time.Minute
-
-// ResumeStalled runs the unfinished stops nothing has moved on for idle: the
-// server working them is gone. Two servers may work one stop (D-325).
-func (s *Service) ResumeStalled(ctx context.Context, idle time.Duration) {
-	ids, err := store.New(s.pool).StalledStops(ctx, idle.Seconds())
-	if err != nil {
-		slog.Error("unfinished emergency stops were not read", "event", "ops.emergency_stop_resume_failed", "error", err.Error())
-		return
-	}
-	for _, id := range ids {
-		if err := s.Run(ctx, id.String(), audit.Event{}); err != nil {
-			slog.Error("an emergency stop was not resumed", "event", "ops.emergency_stop_resume_failed", "stop_id", id.String(), "error", err.Error())
-		}
-	}
+// server is ServerID for the database, NULL when it is not set.
+func (s *Service) server() (id pgtype.UUID) {
+	_ = id.Scan(s.ServerID)
+	return id
 }
 
-// Watch looks every minute, until ctx ends, for stops to take over. It is not
-// a monitored worker: one pass lasts as long as the stop it takes over.
+// Watch looks at once and every ten seconds, until ctx ends, for stops to
+// take over. It is not a monitored worker: one pass lasts as long as the stop
+// it takes over.
 func (s *Service) Watch(ctx context.Context) {
-	tick := time.NewTicker(time.Minute)
+	tick := time.NewTicker(10 * time.Second)
 	defer tick.Stop()
 	for {
+		s.TakeOver(ctx, StalledAfter)
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			s.ResumeStalled(ctx, StalledAfter)
 		}
 	}
 }

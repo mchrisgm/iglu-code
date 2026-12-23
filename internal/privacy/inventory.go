@@ -105,6 +105,7 @@ var Tables = map[string]Table{
 	"privacy_exports":          {"user ids of the person and of who asked", "Personal data exports waiting to be downloaded", "Privacy officers, the person", "24 hours, or until downloaded"},
 	"privacy_erasures":         {"user ids, certificate", "Erasure requests and certificates", "Privacy officers", "Kept as the record of erasure"},
 	"repo_template_archives":   {actorOnly + " (uploader)", "Uploaded repository starters", "Admins", withObject},
+	"rate_limits":              {"IP addresses and user ids", "Limits on sign-ins, downloads, decisions and AI tool calls, counted by all servers together", "Iglu's servers", "Two minutes. Never in the WAL, a backup or a replica"},
 	"role_activations":         {"user id, reason", "Eligible role activations", "The person", withAccount},
 	"role_assignments":         {"user ids", "Roles", "Admins", withAccount},
 	"runtime_rollout_igloos":   {"linked to an igloo, so its owner", "Runtime rollout results", "Iglu", withIgloo},

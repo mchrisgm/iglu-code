@@ -5,7 +5,6 @@ import (
 	"math"
 	"net/http"
 	"net/netip"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -85,7 +84,7 @@ func (s *Server) withRateLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ok, retry := s.limiter.allow(ClientIP(r.Context()))
 		if !ok {
-			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retry.Seconds()))))
+			retryAfter(w, retry)
 			WriteError(w, http.StatusTooManyRequests, "rate_limited", "Too many requests. Wait a moment and try again.", nil)
 			return
 		}
@@ -93,11 +92,12 @@ func (s *Server) withRateLimit(next http.Handler) http.Handler {
 	})
 }
 
-// rateLimiter is a token bucket per client or person: a burst of up to the
-// per-minute limit, refilled evenly. It lives in memory, so each server instance counts
-// on its own (see docs/DECISIONS.md, D-020).
+// rateLimiter is a token bucket per client: a burst of up to the
+// per-minute limit, refilled evenly. It lives in memory, so each server
+// counts on its own, up to its share of the limit (spec §15.3).
 type rateLimiter struct {
 	perMinute float64
+	servers   func() int // how many share the limit; nil is this one alone
 	now       func() time.Time
 
 	mu        sync.Mutex
@@ -117,12 +117,10 @@ func newRateLimiter(perMinute int) *rateLimiter {
 // allow spends one token for addr. When refused, it also returns how long
 // until the next token.
 func (l *rateLimiter) allow(addr netip.Addr) (bool, time.Duration) {
-	return l.take(limiterKey(addr).String(), l.perMinute)
-}
-
-// take is allow for any key, with the limit that counts for it now.
-func (l *rateLimiter) take(key string, perMinute float64) (bool, time.Duration) {
-	now := l.now()
+	key, perMinute, now := limiterKey(addr).String(), l.perMinute, l.now()
+	if l.servers != nil {
+		perMinute /= float64(max(1, l.servers()))
+	}
 
 	l.mu.Lock()
 	defer l.mu.Unlock()

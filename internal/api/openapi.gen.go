@@ -39786,6 +39786,20 @@ func (response DecideAccessRequest422JSONResponse) VisitDecideAccessRequestRespo
 	return err
 }
 
+type DecideAccessRequest429JSONResponse Error
+
+func (response DecideAccessRequest429JSONResponse) VisitDecideAccessRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListAccessReviewsRequestObject struct {
 }
 
@@ -42523,6 +42537,20 @@ func (response DecideBarrierCrossing422JSONResponse) VisitDecideBarrierCrossingR
 	return err
 }
 
+type DecideBarrierCrossing429JSONResponse Error
+
+func (response DecideBarrierCrossing429JSONResponse) VisitDecideBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListBarrierEventsRequestObject struct {
 	Params ListBarrierEventsParams
 }
@@ -43961,6 +43989,20 @@ func (response DecideBudgetTopUp422JSONResponse) VisitDecideBudgetTopUpResponse(
 	return err
 }
 
+type DecideBudgetTopUp429JSONResponse Error
+
+func (response DecideBudgetTopUp429JSONResponse) VisitDecideBudgetTopUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListCABundlesRequestObject struct {
 }
 
@@ -44895,6 +44937,20 @@ func (response ApproveChangeRequest422JSONResponse) VisitApproveChangeRequestRes
 	return err
 }
 
+type ApproveChangeRequest429JSONResponse Error
+
+func (response ApproveChangeRequest429JSONResponse) VisitApproveChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RejectChangeRequestRequestObject struct {
 	Change ChangeRequestId `json:"change"`
 	Body   *RejectChangeRequestJSONRequestBody
@@ -44988,6 +45044,20 @@ func (response RejectChangeRequest422JSONResponse) VisitRejectChangeRequestRespo
 	return err
 }
 
+type RejectChangeRequest429JSONResponse Error
+
+func (response RejectChangeRequest429JSONResponse) VisitRejectChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReviewChangeRequestRequestObject struct {
 	Change ChangeRequestId `json:"change"`
 	Body   *ReviewChangeRequestJSONRequestBody
@@ -45077,6 +45147,20 @@ func (response ReviewChangeRequest422JSONResponse) VisitReviewChangeRequestRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewChangeRequest429JSONResponse Error
+
+func (response ReviewChangeRequest429JSONResponse) VisitReviewChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -46548,6 +46632,20 @@ func (response DecideCommandRequest422JSONResponse) VisitDecideCommandRequestRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideCommandRequest429JSONResponse Error
+
+func (response DecideCommandRequest429JSONResponse) VisitDecideCommandRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -65055,6 +65153,20 @@ func (response DecideDataAccessRequest422JSONResponse) VisitDecideDataAccessRequ
 	return err
 }
 
+type DecideDataAccessRequest429JSONResponse Error
+
+func (response DecideDataAccessRequest429JSONResponse) VisitDecideDataAccessRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMyDataSourcesRequestObject struct {
 }
 
@@ -65901,6 +66013,20 @@ func (response DecideDownloadRequest422JSONResponse) VisitDecideDownloadRequestR
 	return err
 }
 
+type DecideDownloadRequest429JSONResponse Error
+
+func (response DecideDownloadRequest429JSONResponse) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetDownloadFileRequestObject struct {
 	Download DownloadId `json:"download"`
 }
@@ -65967,6 +66093,20 @@ func (response GetDownloadFile410JSONResponse) VisitGetDownloadFileResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadFile429JSONResponse Error
+
+func (response GetDownloadFile429JSONResponse) VisitGetDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -67825,6 +67965,20 @@ func (response CreateDownloadRequest422JSONResponse) VisitCreateDownloadRequestR
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequest429JSONResponse Error
+
+func (response CreateDownloadRequest429JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }

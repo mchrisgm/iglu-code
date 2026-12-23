@@ -91,6 +91,9 @@ type Config struct {
 	// Servers are the Iglu servers that share the database, this one among
 	// them (spec §15.3); nil is this one alone.
 	Servers *servers.Server
+	// ServerCount is how many of them the load balancer spreads requests
+	// over, which share the global limit per address; nil is one.
+	ServerCount func() int
 	// Metrics serves the Prometheus metrics to callers MetricsAccess admits
 	// (spec §19.2). Nil serves none.
 	Metrics       http.Handler
@@ -293,7 +296,6 @@ type Server struct {
 	identity       *identity.Service
 	cliTokens      *clitoken.Service
 	keys           *keyring.Keyring
-	mcpLimiter     *rateLimiter
 	sshKeys        *sshgate.Keys
 	sshGateway     *sshgate.Address
 	tunnels        *tunnel.Service
@@ -373,7 +375,6 @@ type Server struct {
 	insecureDev    bool
 	// webZoneProbe tests the web zone's DNS and TLS (setup wizard); nil is the real lookup.
 	webZoneProbe func(ctx context.Context, zone string) (ok bool, message string)
-	loginLimiter *rateLimiter
 	// webhookSecret and mockPulls are Config's; lookups holds a place for each
 	// webhook being looked into.
 	webhookSecret func(ctx context.Context, provider string) (string, error)
@@ -407,7 +408,6 @@ func New(cfg Config) *Server {
 		identity:       cfg.Identity,
 		cliTokens:      cfg.CLITokens,
 		keys:           cfg.Keys,
-		mcpLimiter:     newRateLimiter(0), // each call brings the setting's limit
 		sshKeys:        cfg.SSHKeys,
 		sshGateway:     cfg.SSHGateway,
 		tunnels:        cfg.Tunnels,
@@ -480,12 +480,12 @@ func New(cfg Config) *Server {
 		allowed:        cfg.AllowedProviders,
 		mock:           cfg.Mock,
 		insecureDev:    cfg.InsecureDev,
-		loginLimiter:   newRateLimiter(loginRatePerMinute),
 		webhookSecret:  cfg.WebhookSecret,
 		mockPulls:      cfg.MockPulls,
 		lookups:        make(chan struct{}, 4),
 		mux:            http.NewServeMux(),
 	}
+	s.limiter.servers = cfg.ServerCount
 	strict := NewStrictHandlerWithOptions(s, []StrictMiddlewareFunc{s.guard}, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			WriteError(w, http.StatusBadRequest, "bad_request", "The request could not be read.", nil)

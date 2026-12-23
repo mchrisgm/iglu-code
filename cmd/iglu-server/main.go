@@ -91,8 +91,8 @@ import (
 // mainAddr is the main origin's listener (spec §2, "Listeners and ports").
 const mainAddr = ":8787"
 
-// settingsReload is how soon a setting changed through another server instance
-// takes effect here.
+// settingsReload is how often the settings are read again, in case the notice
+// of a change another server made was lost.
 const settingsReload = 5 * time.Second
 
 // sessionSweep is how often ended sessions are deleted from the database.
@@ -751,6 +751,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		lifetime, idle := sessionTimeouts(config)
 		return access.SessionLimits(ctx, userID, provider.Admin(), lifetime, idle, adminSessionLifetime(config))
 	}
+	go monitor.OnLeader(ctx, "limits", time.Minute, nil, server.ForgetLimits)
 	cliTokens := clitoken.New(pool)
 	go monitor.OnLeader(ctx, "sessions", sessionSweep, nil, func(ctx context.Context) error {
 		_, err := sessions.Sweep(ctx)
@@ -905,6 +906,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 	}
 	controls := ops.New(pool)
+	controls.ServerID = server.ID
 	controls.Audit, controls.Notices, controls.Settings = auditLog, notices, config
 	if pve != nil {
 		var vmids string
@@ -1071,9 +1073,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			// an igloo this instance is building.
 			go func() {
 				recoverIgloos(ctx, iglooRecords)
-				// A stop a restart interrupted carries on (spec §15.1).
-				go controls.Resume(ctx)
-				// And one whose server never came back is taken over.
+				// An emergency stop whose server is gone carries on here (spec §15.1).
 				go controls.Watch(ctx)
 				// Jobs run whether or not anyone is signed in (spec §23.3).
 				runJobs(ctx, jobsSvc, monitor)
@@ -1473,6 +1473,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Checks:         checks,
 		Workers:        monitor,
 		Servers:        server,
+		ServerCount: func() int {
+			if cfg.demo == "1" {
+				return 1 // the demo's second server answers nobody
+			}
+			return len(server.Known())
+		},
 		Metrics:        metrics.New(metricsState(pool, iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
 		MetricsAccess:  cfg.metrics,
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },

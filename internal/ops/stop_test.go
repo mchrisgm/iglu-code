@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -173,17 +174,51 @@ func TestAStopReachesItsScopeTenAtATimeAndLeavesAFreeze(t *testing.T) {
 		t.Fatal(err)
 	}
 	halted = nil
-	s.ResumeStalled(ctx, StalledAfter)
+	s.TakeOver(ctx, StalledAfter)
 	if len(halted) != 0 {
 		t.Errorf("a fresh stop was taken over: %d halted", len(halted))
 	}
 	if _, err := pool.Exec(ctx, "UPDATE ops_stops SET created_at = now() - interval '1 hour' WHERE id = $1", lost.ID); err != nil {
 		t.Fatal(err)
 	}
-	s.ResumeStalled(ctx, StalledAfter)
+	s.TakeOver(ctx, StalledAfter)
 	if got, err := s.StopByID(ctx, lost.ID); err != nil || got.FinishedAt == nil || got.Remaining != 0 || len(halted) != 12 {
 		t.Errorf("a stalled stop was not resumed: %+v %v", got, err)
 	}
+
+	// One whose server is gone is taken over at once, by one other server.
+	s.ServerID = uuid.NewString()
+	lost, err = s.Begin(ctx, d, audit.Event{Actor: audit.Actor{UserID: admin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	beat := func(ago string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `INSERT INTO server_instances (id, host, version, seen_at) VALUES ($1, 'a', '1', now() - $2::interval)
+			ON CONFLICT (id) DO UPDATE SET seen_at = excluded.seen_at`, s.ServerID, ago); err != nil {
+			t.Fatal(err)
+		}
+	}
+	halted = nil
+	first, others := s.ServerID, []*Service{New(pool), New(pool)}
+	for _, o := range others {
+		o.ServerID, o.Halt = uuid.NewString(), s.Halt
+	}
+	beat("5 seconds")
+	others[0].TakeOver(ctx, StalledAfter)
+	if len(halted) != 0 {
+		t.Errorf("a stop was taken from a server that runs: %d halted", len(halted))
+	}
+	beat("20 seconds")
+	var both sync.WaitGroup
+	for _, o := range others {
+		both.Go(func() { o.TakeOver(ctx, StalledAfter) })
+	}
+	both.Wait()
+	if got, err := s.StopByID(ctx, lost.ID); err != nil || got.FinishedAt == nil || len(halted) != 12 {
+		t.Errorf("the stop of server %s that is gone = %+v, %v, %d halted", first, got, err, len(halted))
+	}
+	s.ServerID = ""
 
 	// A stop by tag reaches the containers carrying it, and freezes their owners.
 	s.Tagged = func(context.Context, string) ([]int32, error) { return []int32{22000}, nil }

@@ -6321,6 +6321,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/admin/audit/export:
     get:
       operationId: exportAuditEvents
@@ -10933,6 +10935,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/admin/barrier-events:
     get:
       operationId: listBarrierEvents
@@ -11236,6 +11240,8 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+        "429":
           $ref: "#/components/responses/Error"
   /api/me/usage:
     get:
@@ -14301,6 +14307,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/data-sources/{source}/access:
     get:
       operationId: getDataSourceAccess
@@ -14543,6 +14551,8 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+        "429":
           $ref: "#/components/responses/Error"
   /api/reviews/mine:
     get:
@@ -15322,6 +15332,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/admin/change-requests/{change}/reject:
     post:
       operationId: rejectChangeRequest
@@ -15363,6 +15375,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/admin/change-requests/{change}/review:
     post:
       operationId: reviewChangeRequest
@@ -15402,6 +15416,8 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+        "429":
           $ref: "#/components/responses/Error"
   /api/admin/change-requests/{change}/withdraw:
     post:
@@ -16857,6 +16873,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
   /api/approvals:
@@ -16990,6 +17008,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/downloads/{download}/files/{n}/preview:
     get:
       operationId: previewDownloadFile
@@ -17052,6 +17072,8 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "410":
+          $ref: "#/components/responses/Error"
+        "429":
           $ref: "#/components/responses/Error"
   /api/igloos/{id}/jobs:
     get:

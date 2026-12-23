@@ -59,6 +59,16 @@ func (q *Queries) ForgetServer(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const forgetTokens = `-- name: ForgetTokens :exec
+DELETE FROM rate_limits WHERE at < now() - interval '1 minute'
+`
+
+// A minute without a request fills any key up again.
+func (q *Queries) ForgetTokens(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, forgetTokens)
+	return err
+}
+
 const servers = `-- name: Servers :many
 SELECT id, host, version, started_at, seen_at, leads, report_json, extract(epoch FROM now() - seen_at)::float8 AS silent_seconds
 FROM server_instances ORDER BY started_at, id
@@ -103,4 +113,33 @@ func (q *Queries) Servers(ctx context.Context) ([]ServersRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const takeToken = `-- name: TakeToken :one
+INSERT INTO rate_limits AS r (key, tokens, allowed) VALUES ($1, $2, true)
+ON CONFLICT (key) DO UPDATE SET at = greatest(r.at, now()),
+    allowed = least(excluded.tokens + 1, r.tokens + greatest(0, extract(epoch FROM now() - r.at)) * (excluded.tokens + 1) / 60) >= 1,
+    tokens = least(excluded.tokens + 1, r.tokens + greatest(0, extract(epoch FROM now() - r.at)) * (excluded.tokens + 1) / 60)
+        - (least(excluded.tokens + 1, r.tokens + greatest(0, extract(epoch FROM now() - r.at)) * (excluded.tokens + 1) / 60) >= 1)::int
+RETURNING allowed, tokens
+`
+
+type TakeTokenParams struct {
+	Key      string
+	LeftThen float64
+}
+
+type TakeTokenRow struct {
+	Allowed bool
+	Tokens  float64
+}
+
+// Spends one of a key's tokens, which refill evenly over a minute, if there
+// is one. left_then is what the first request of a burst leaves; with it,
+// excluded.tokens + 1 is the whole burst.
+func (q *Queries) TakeToken(ctx context.Context, arg TakeTokenParams) (TakeTokenRow, error) {
+	row := q.db.QueryRow(ctx, takeToken, arg.Key, arg.LeftThen)
+	var i TakeTokenRow
+	err := row.Scan(&i.Allowed, &i.Tokens)
+	return i, err
 }

@@ -3095,6 +3095,7 @@ Emergency stops.
 | `created_by` | `uuid` | yes |  |
 | `created_at` | `timestamp with time zone` | no | `now()` |
 | `finished_at` | `timestamp with time zone` | yes |  |
+| `server_id` | `uuid` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
@@ -3395,6 +3396,19 @@ Projects.
 - `FOREIGN KEY (owner_id) REFERENCES users(id)`
 - Index `projects_owner`: `(owner_id)`
 - Unique index `projects_slug_key`: `(slug)`
+
+### Table `rate_limits`
+
+Limits on sign-ins, downloads, decisions and AI tool calls, counted by all servers together.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `key` | `text` | no |  |
+| `tokens` | `double precision` | no |  |
+| `allowed` | `boolean` | no |  |
+| `at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (key)`
 
 ### Table `repo_locations`
 
