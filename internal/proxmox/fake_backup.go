@@ -61,14 +61,14 @@ func (f *Fake) SetBackupJob(_ context.Context, id string, values url.Values, exi
 		if !ok || slices.ContainsFunc(f.backups, func(b fakeBackup) bool { return b.VMID == vmid && b.storage == storage }) {
 			continue
 		}
-		f.backUp(c, storage, time.Now().UTC()) // after the container was made, as a real backup is
+		f.backUp(c, storage, "", time.Now().UTC()) // after the container was made, as a real backup is
 	}
 	return nil
 }
 
-func (f *Fake) backUp(c *FakeContainer, storage string, at time.Time) {
+func (f *Fake) backUp(c *FakeContainer, storage, notes string, at time.Time) {
 	f.backups = append(f.backups, fakeBackup{
-		Backup:  Backup{Volid: fmt.Sprintf("%s:backup/ct/%d/%s", storage, c.VMID, at.Format(time.RFC3339)), VMID: c.VMID, Time: at, Size: 2 << 30},
+		Backup:  Backup{Volid: fmt.Sprintf("%s:backup/ct/%d/%s", storage, c.VMID, at.Format(time.RFC3339)), VMID: c.VMID, Time: at, Size: 2 << 30, Notes: notes},
 		storage: storage, config: cloneValues(c.Config), disks: maps.Clone(c.Disks),
 	})
 }
@@ -77,7 +77,40 @@ func (f *Fake) backUp(c *FakeContainer, storage string, at time.Time) {
 func (f *Fake) BackUp(vmid int, storage string, at time.Time) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.backUp(f.containers[vmid], storage, at.UTC())
+	f.backUp(f.containers[vmid], storage, "", at.UTC())
+}
+
+// Backup implements API: like vzdump, it stops a running container for a
+// backup in stop mode and starts it again after.
+func (f *Fake) Backup(_ context.Context, req BackupRequest) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	op := "POST vzdump"
+	c, err := f.container(op, req.Node, req.VMID)
+	if err != nil {
+		return "", err
+	}
+	if !slices.ContainsFunc(f.storages, func(r Resource) bool { return r.Storage == req.Storage && r.Node == req.Node }) {
+		return "", &Error{Kind: Invalid, Op: op, Status: http.StatusBadRequest, Fields: map[string]string{"storage": "storage '" + req.Storage + "' does not exist"}}
+	}
+	f.backUp(c, req.Storage, req.Notes, time.Now().UTC())
+	return f.startTask("vzdump", req.VMID, ""), nil
+}
+
+// AddBackupStorage adds a storage for backups, on every node when shared and
+// on the first alone when not.
+func (f *Fake) AddBackupStorage(name string, shared bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	nodes := []string{f.node}
+	for _, n := range f.more {
+		if shared {
+			nodes = append(nodes, n.Node)
+		}
+	}
+	for _, n := range nodes {
+		f.storages = append(f.storages, Resource{ID: "storage/" + n + "/" + name, Type: "storage", Node: n, Storage: name, PluginType: "pbs", MaxDisk: 8 << 40, Disk: 1 << 40, Shared: Flag(shared)})
+	}
 }
 
 // Protect sets or clears a backup's protected flag, for tests.
