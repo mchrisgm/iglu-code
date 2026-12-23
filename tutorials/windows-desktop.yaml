@@ -1,5 +1,5 @@
 id: windows-desktop
-version: 1
+version: 2
 title: Use a Windows desktop
 summary: Work in a Windows igloo from your browser.
 audience: [analyst]
@@ -7,6 +7,9 @@ duration_min: 4
 requires: "'vm_windows' in workspace.kinds"
 steps:
   - title: Open the desktop
-    body: "Open a Windows igloo; the desktop appears in your browser tab."
+    body: "On your dashboard, open a running Windows igloo. Its desktop appears in a new tab of your browser. You are signed in already, so there is no password to know."
+    route: /
   - title: Start here
-    body: "The **Start here** shortcut on the desktop opens this tutorial's Windows part."
+    body: "Double-click **Start here** on that desktop. It says where your files are, how to move files and text in and out, and how to reach your data."
+  - title: Stop for the day
+    body: "Closing the tab leaves your programs running. To save the igloo and stop it, choose **Finish** on its card. Save your documents first."

@@ -179,7 +179,7 @@ func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
 func TestAWindowsTemplateIsBuiltWithPacker(t *testing.T) {
 	const scripts = "deploy/packer/windows/"
 	b := newBuilds(t, "windows", "bin/iglu-agent.exe", "bin/iglu-data.exe", "clients/iglu_data/iglu_data.py", "internal/agent/windows/updates.ps1",
-		scripts+"bootstrap.ps1", scripts+"setup.ps1", scripts+"scan.ps1", scripts+"seal.ps1")
+		scripts+"bootstrap.ps1", scripts+"setup.ps1", scripts+"scan.ps1", scripts+"seal.ps1", scripts+"start-here.html")
 	b.set("templates.build_token_id", `"iglu-build@pve!packer"`)
 	programs := filepath.Join(t.TempDir(), "office")
 	if err := os.Mkdir(programs, 0o700); err != nil {
@@ -225,7 +225,7 @@ func TestAWindowsTemplateIsBuiltWithPacker(t *testing.T) {
 		t.Errorf("the variables are %+v", vars)
 	}
 	// The key goes over Packer's own connection: the CD lies on a storage that others may read.
-	if len(vars.CD) != 10 || slices.Contains(vars.CD, vars.KeyFile) || !slices.Contains(vars.CD, programs) || strings.Contains(raw, key) || strings.Contains(out+errs+b.read(t, "args"), vars.Password) {
+	if len(vars.CD) != 11 || slices.Contains(vars.CD, vars.KeyFile) || !slices.Contains(vars.CD, programs) || strings.Contains(raw, key) || strings.Contains(out+errs+b.read(t, "args"), vars.Password) {
 		t.Errorf("the CD has %v", vars.CD)
 	}
 }

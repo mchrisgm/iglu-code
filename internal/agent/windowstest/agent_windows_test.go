@@ -225,7 +225,7 @@ func template(t *testing.T, i *iglu, program string) {
 	const scripts = "../../../deploy/packer/windows/"
 	cd := t.TempDir()
 	run(t, "go", "build", "-buildvcs=false", "-o", filepath.Join(cd, "iglu-data.exe"), "../../../cmd/iglu-data")
-	for name, from := range map[string]string{"iglu-agent.exe": program, "iglu_data.py": "../../../clients/iglu_data/iglu_data.py", "setup.ps1": scripts + "setup.ps1", "scan.ps1": scripts + "scan.ps1"} {
+	for name, from := range map[string]string{"iglu-agent.exe": program, "iglu_data.py": "../../../clients/iglu_data/iglu_data.py", "setup.ps1": scripts + "setup.ps1", "scan.ps1": scripts + "scan.ps1", "start-here.html": scripts + "start-here.html"} {
 		raw, err := os.ReadFile(from)
 		must(t, err)
 		must(t, os.WriteFile(filepath.Join(cd, name), raw, 0o600))
@@ -279,6 +279,9 @@ func template(t *testing.T, i *iglu, program string) {
 	}
 	if got := powershell(t, `(Get-CimInstance Win32_Service -Filter "Name='cloudbase-init'").StartName`); got != "LocalSystem" {
 		t.Errorf("cloudbase-init runs as %s", got)
+	}
+	if got := powershell(t, `$url = [uri]((Get-Content 'C:\Users\Public\Desktop\Start here.url')[1] -replace '^URL='); (Get-Item $url.LocalPath).Length -gt 1000`); got != "True" {
+		t.Errorf("the Start here shortcut leads nowhere: %s", got)
 	}
 	if got, err := os.ReadFile(`C:\iglu-build\firm.txt`); err != nil || !strings.Contains(string(got), "firm") {
 		t.Errorf("the firm's programs: %s, %v", got, err)

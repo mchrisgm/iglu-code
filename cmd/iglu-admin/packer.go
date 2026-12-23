@@ -366,7 +366,7 @@ func (b *packerBuild) gatherWindows(work, iglu string) (map[string][]byte, error
 	}
 	scripts := filepath.Join(b.repo, "deploy", "packer", "windows")
 	cd := []string{
-		filepath.Join(scripts, "bootstrap.ps1"), filepath.Join(scripts, "setup.ps1"), filepath.Join(scripts, "scan.ps1"), filepath.Join(scripts, "seal.ps1"),
+		filepath.Join(scripts, "bootstrap.ps1"), filepath.Join(scripts, "setup.ps1"), filepath.Join(scripts, "scan.ps1"), filepath.Join(scripts, "seal.ps1"), filepath.Join(scripts, "start-here.html"),
 		filepath.Join(b.repo, "internal", "agent", "windows", "updates.ps1"),
 		filepath.Join(b.repo, "clients", "iglu_data", "iglu_data.py"),
 		filepath.Join(b.repo, "bin", "iglu-agent.exe"), filepath.Join(b.repo, "bin", "iglu-data.exe"),

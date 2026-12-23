@@ -89,6 +89,9 @@ cloud_config_plugins=hostname
 New-Item -ItemType Directory -Force "$programs\python", $state | Out-Null
 Copy-Item "$PSScriptRoot\iglu-agent.exe", "$PSScriptRoot\iglu-data.exe" $programs
 Copy-Item "$PSScriptRoot\iglu_data.py" "$programs\python"
+Copy-Item "$PSScriptRoot\start-here.html" $programs
+# The tutorial on the desktop (spec §29.3).
+Set-Content -Encoding Ascii 'C:\Users\Public\Desktop\Start here.url' "[InternetShortcut]`r`nURL=file:///C:/Program%20Files/Iglu/start-here.html"
 Import-Certificate -FilePath "$PSScriptRoot\iglu-internal-ca.pem" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
 
 # git asks the agent for a credential (spec §10), for the two providers only, and
@@ -124,6 +127,7 @@ Set-Machine 'SOFTWARE\Policies\Microsoft\VSCode' UpdateMode 'none' # a new templ
 # No questions and no wait at the first sign-in.
 Set-Machine 'SOFTWARE\Policies\Microsoft\Windows\OOBE' DisablePrivacyExperience 1
 Set-Machine 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' EnableFirstLogonAnimation 0
+Set-Machine 'SOFTWARE\Policies\Microsoft\Edge' HideFirstRunExperience 1
 New-Item -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Network\NewNetworkWindowOff' -Force | Out-Null
 # An igloo that falls asleep answers nobody.
 foreach ($what in '/hibernate off', '/change standby-timeout-ac 0', '/change monitor-timeout-ac 0') {
