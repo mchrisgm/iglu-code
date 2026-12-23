@@ -14,7 +14,7 @@ import (
 
 // A Windows igloo connects its network drives itself, so Iglu gives its agent
 // the sign-in, and opens the way to the file server (spec §12.18).
-func TestAWindowsIglooConnectsItsOwnDrives(t *testing.T) {
+func TestAVirtualMachineConnectsItsOwnDrives(t *testing.T) {
 	ctx := context.Background()
 	pool, person := accessDB(t)
 	olga := person("olga", "")
