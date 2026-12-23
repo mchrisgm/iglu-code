@@ -48,6 +48,7 @@ stops in the middle, the work begins again, three times at most.
 | Settings of the person | Dotfiles and the links into them, VS Code's settings and state |
 | Iglu's own | Secrets, the agent's token and certificate, the internal CA (replaced with the current one), data connections, sites, SSH keys, scheduled commands |
 | Temporary files | `/tmp`, `/var/tmp`, `~/.cache`, the system journal |
+| Containers | Everything that Docker or Podman keeps: images, containers and volumes. Counted with the temporary files |
 | Work | `/home/dev/work`, and clones elsewhere in the home folder. Tools that install themselves as a clone below a hidden folder, such as pyenv, stay |
 
 The author can keep the work folder. Its clones then lose their remotes, their settings and their logs,

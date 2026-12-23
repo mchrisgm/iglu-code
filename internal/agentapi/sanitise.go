@@ -65,7 +65,7 @@ const (
 	CleanEditor     = "editor_settings"  // what settings sync carries, and the editor's own memory
 	CleanSecrets    = "personal_secrets" // personal secrets and the person's scheduled work
 	CleanAgent      = "agent_token"      // the agent's tokens and keys, and Iglu's CA pin
-	CleanTemp       = "temporary_files"  // /tmp, caches and logs
+	CleanTemp       = "temporary_files"  // /tmp, caches, logs, and Docker's and Podman's containers
 	CleanWork       = "work"             // /home/dev/work and clones elsewhere in the home folder
 	CleanGitRemotes = "git_remotes"      // the settings of clones that stay, their remotes among them
 )

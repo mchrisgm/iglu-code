@@ -47,7 +47,7 @@ const cleanedName: Record<components['schemas']['CleanedFiles']['kind'], string>
   editor_settings: 'Editor settings and memory',
   personal_secrets: 'Personal secrets and scheduled work',
   agent_token: 'The igloo’s own keys',
-  temporary_files: 'Caches, logs and temporary files',
+  temporary_files: 'Caches, logs, containers and temporary files',
   work: 'The work folder and clones',
   git_remotes: 'Links and settings of the clones that stay',
 }

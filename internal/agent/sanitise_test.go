@@ -44,6 +44,10 @@ func lived(t *testing.T) (*personal, *[]string) {
 		"run/iglu/personal/PG_PASS":     "hunter2",
 		"etc/sudoers.d/keep":            "root's own",
 		"root/.bash_history":            "mysql -pabc\n",
+		"var/lib/docker/volumes/db/a":   "rows",
+		"var/lib/docker/containers/c":   "PGPASSWORD=abc",
+		"var/lib/containerd/b":          "x",
+		"var/lib/containers/b":          "x",
 		"opt/tool/bin/tool":             "#!/bin/sh\n",
 	} {
 		put(t, filepath.Join(root, name), text)
@@ -57,7 +61,7 @@ func lived(t *testing.T) (*personal, *[]string) {
 		".local/share/code-server/User/settings.json":     "{}",
 		".local/share/code-server/User/History/1/a.py":    "secret = 1",
 		".local/share/code-server/extensions/x/pack.json": "{}",
-		"work/notes.md": "private",
+		"work/notes.md": "private", ".local/share/docker/volumes/db/a": "rows", ".local/share/containers/storage/a": "x",
 	} {
 		p.write(t, name, text, 0o600)
 	}
@@ -132,7 +136,7 @@ func TestSanitiseRemovesThePersonAndWritesTheNewKey(t *testing.T) {
 		t.Error("dev's programs were not stopped first")
 	}
 	for _, gone := range []string{".bash_history", ".python_history", ".zsh_history", ".ssh", ".git-credentials", ".gitconfig", ".netrc", ".aws",
-		".config/gh", ".cache", ".dotfiles", ".local/share/code-server/User", "work/notes.md", "projects/tool"} {
+		".config/gh", ".cache", ".dotfiles", ".local/share/code-server/User", ".local/share/docker", ".local/share/containers", "work/notes.md", "projects/tool"} {
 		if p.there(gone) {
 			t.Errorf("~/%s is still there", gone)
 		}
@@ -147,7 +151,8 @@ func TestSanitiseRemovesThePersonAndWritesTheNewKey(t *testing.T) {
 	}
 	root := p.Files.Root
 	for _, gone := range []string{"var/lib/iglu/token", "var/lib/iglu/control.sha256", "var/lib/iglu/ssh_host_ed25519_key", "tmp/scratch", "var/tmp/b",
-		"var/log/journal/x", "var/spool/iglu-hooks/blocked", "var/spool/cron/crontabs/dev", "run/iglu/personal", "root/.bash_history"} {
+		"var/log/journal/x", "var/spool/iglu-hooks/blocked", "var/spool/cron/crontabs/dev", "run/iglu/personal", "root/.bash_history",
+		"var/lib/docker/volumes", "var/lib/docker/containers", "var/lib/containerd/b", "var/lib/containers/b"} {
 		if _, err := os.Lstat(filepath.Join(root, gone)); err == nil {
 			t.Errorf("/%s is still there", gone)
 		}

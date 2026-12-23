@@ -10954,6 +10954,8 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **The agent removes more than the spec lists.** The sign-ins of the usual tools (cloud commands, package
   managers, database clients, AI assistants), what the person did as root, the cron spools and the journal go too. A
   template with somebody's `~/.aws` in it is what the list is there to prevent.
+- **What Docker and Podman keep goes too**, images included. A container's settings often hold a password, its
+  volumes hold data, and the scan does not look into images. Igloos fetch or build their images again.
 - **The Iglu CA is replaced with the current one.** The spec removes the pin. Without any the agent of a new
   igloo could not check Iglu.
 - **The report counts, and names nothing.** Approvers see how many files of each kind went. File names can

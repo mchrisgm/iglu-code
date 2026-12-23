@@ -48,7 +48,7 @@ var personalFiles = []struct {
 	}},
 	{agentapi.CleanDotfiles, []string{dotfilesDir, dotfilesDir + ".iglu-new"}},
 	{agentapi.CleanEditor, []string{editorUser, ".local/share/code-server/logs", ".local/share/code-server/coder-logs", ".local/share/code-server/coder.json", ".config/code-server"}},
-	{agentapi.CleanTemp, []string{".cache", ".iglu"}},
+	{agentapi.CleanTemp, []string{".cache", ".iglu", ".local/share/docker", ".local/share/containers"}},
 }
 
 // cannotClean is a reason the person can act on.
@@ -497,6 +497,11 @@ func (c *cleaning) outside(ctx context.Context, s *Server, req agentapi.Sanitise
 		"/var/tmp":                                       agentapi.CleanTemp,
 		"/var/log/journal":                               agentapi.CleanTemp,
 		agentapi.HooksSpool:                              agentapi.CleanTemp,
+		// Volumes, the settings of containers with their passwords, and images,
+		// which the scan does not look into.
+		"/var/lib/docker":     agentapi.CleanTemp,
+		"/var/lib/containerd": agentapi.CleanTemp,
+		"/var/lib/containers": agentapi.CleanTemp,
 	} {
 		if err := c.empty(what, filepath.Join(root, dir)); err != nil {
 			return err
@@ -563,14 +568,14 @@ func (c *cleaning) empty(what, dir string, keep ...string) error {
 	return nil
 }
 
-// StopDev ends every program of the dev user and keeps the editor's service
-// from starting it again.
+// StopDev ends every program of the dev user, and Docker with its containers,
+// and keeps the services from starting them again.
 func StopDev(ctx context.Context) error {
 	uid, _, err := DevOwner()
 	if err != nil {
 		return err
 	}
-	units := []string{"stop"}
+	units := []string{"stop", "docker.socket", "docker.service", "containerd.service"}
 	for _, u := range appUnits {
 		units = append(units, u)
 	}
