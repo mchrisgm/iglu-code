@@ -17,6 +17,9 @@ const checked = async (page: Page, name: string, project: string, ...parts: stri
 const people: Record<string, string> = { desktop: 'Zoe Zhang', 'phone-360': 'Xander Xu' }
 const recipients: Record<string, string> = { desktop: 'Wanda Wood', 'phone-360': 'Yusuf Yilmaz' }
 
+// Each test deletes an igloo and makes another, which alone may take 40 seconds.
+test.describe.configure({ timeout: 90_000 })
+
 const card = (page: Page, name: string) => page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) })
 
 /** Signs the person in, with no igloos. */
