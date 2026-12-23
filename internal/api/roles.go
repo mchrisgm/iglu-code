@@ -82,6 +82,8 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	// Orphan containers are the cluster's business, not a person's.
 	"ListIglooOrphans":      "cluster.manage",
 	"ListClusterNodes":      "ops.live.view",
+	"ListGpus":              "ops.live.view",
+	"ChangeGpu":             "cluster.manage",
 	"ChangeClusterNode":     "cluster.manage",
 	"DrainClusterNode":      "cluster.manage",
 	"ReturnClusterNode":     "cluster.manage",

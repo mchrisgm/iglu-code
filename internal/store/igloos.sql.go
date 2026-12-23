@@ -1478,7 +1478,7 @@ func (q *Queries) KeepPRIgloo(ctx context.Context, id pgtype.UUID) (Igloo, error
 }
 
 const latestTemplates = `-- name: LatestTemplates :many
-SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps, kind
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps, kind, gpu_driver
 FROM templates ORDER BY id, status = 'blocked', built_at DESC, version DESC
 `
 
@@ -1494,6 +1494,7 @@ type LatestTemplatesRow struct {
 	VulnSummaryJson []byte
 	Apps            []string
 	Kind            string
+	GpuDriver       string
 }
 
 // The version new igloos get of each template (spec §12.7): the newest one
@@ -1519,6 +1520,7 @@ func (q *Queries) LatestTemplates(ctx context.Context) ([]LatestTemplatesRow, er
 			&i.VulnSummaryJson,
 			&i.Apps,
 			&i.Kind,
+			&i.GpuDriver,
 		); err != nil {
 			return nil, err
 		}
@@ -2789,7 +2791,7 @@ func (q *Queries) TemplateCodeServers(ctx context.Context) ([]TemplateCodeServer
 
 const templateVersions = `-- name: TemplateVersions :many
 SELECT t.id, t.version, t.name, t.description, t.flavour, t.status, t.vmid, t.built_at, t.agent_version, t.blocked_at,
-       t.scanned_at, t.vuln_summary_json, t.kind,
+       t.scanned_at, t.vuln_summary_json, t.kind, t.gpu_driver,
        (SELECT count(*) FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version) AS igloos
 FROM templates t ORDER BY t.id, t.built_at DESC, t.version DESC
 `
@@ -2808,6 +2810,7 @@ type TemplateVersionsRow struct {
 	ScannedAt       pgtype.Timestamptz
 	VulnSummaryJson []byte
 	Kind            string
+	GpuDriver       string
 	Igloos          int64
 }
 
@@ -2836,6 +2839,7 @@ func (q *Queries) TemplateVersions(ctx context.Context) ([]TemplateVersionsRow, 
 			&i.ScannedAt,
 			&i.VulnSummaryJson,
 			&i.Kind,
+			&i.GpuDriver,
 			&i.Igloos,
 		); err != nil {
 			return nil, err

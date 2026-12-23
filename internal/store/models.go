@@ -2102,6 +2102,7 @@ type UsageSample struct {
 	Gpus            int32
 	Windows         bool
 	GpuUsed         pgtype.Float4
+	GpuMemoryUsed   pgtype.Float4
 }
 
 type User struct {

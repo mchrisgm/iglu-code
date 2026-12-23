@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -156,6 +158,55 @@ func TestAnHourIsWhatTheIglooHadAndUsed(t *testing.T) {
 	}
 	if got.Group != f.quant || got.CostCentre != "100" || got.Name != "risk" {
 		t.Errorf("billed to %s %s %s", got.Group, got.CostCentre, got.Name)
+	}
+}
+
+func TestWhatAGPUDoesIsKeptPerMinute(t *testing.T) {
+	f := newFixture(t)
+	f.exec(t, `UPDATE igloos SET gpu_json = '{"mode": "shared", "model": "Tesla T4 (shared)", "count": 1}'`)
+	f.now = time.Now().UTC().Truncate(time.Minute).Add(-2 * time.Minute)
+	busy := 0.2
+	said := map[string]agentapi.GPU{f.igloo: {Cards: 1, Use: &busy, Memory: 4 << 30, MemoryMax: 16 << 30}}
+	f.svc.GPUs = func(context.Context) (map[string]agentapi.GPU, error) { return said, nil }
+	since := f.now
+	f.minutes(t, 1)
+	busy = 0.6
+	f.minutes(t, 1)
+
+	q := store.New(f.pool)
+	models, err := q.GPUUseByModel(t.Context())
+	if err != nil || len(models) != 1 || models[0].GpuModel != "Tesla T4 (shared)" || !near(models[0].Used, 0.6) {
+		t.Errorf("by model = %+v, %v", models, err)
+	}
+	var igloo pgtype.UUID
+	if err := igloo.Scan(f.igloo); err != nil {
+		t.Fatal(err)
+	}
+	graph := func(seconds int32) []store.IglooGPUUseRow {
+		t.Helper()
+		rows, err := q.IglooGPUUse(t.Context(), store.IglooGPUUseParams{IglooID: igloo, Since: at(since), Seconds: seconds})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	if g := graph(60); len(g) != 2 || g[1].Period != 1 || !near(g[0].Used, 0.2) || !near(g[1].Memory, 0.25) {
+		t.Errorf("each minute = %+v", g)
+	}
+	if g := graph(1800); len(g) != 1 || !near(g[0].Used, 0.4) {
+		t.Errorf("on average = %+v", g)
+	}
+
+	// A slice says only what memory it uses, and a silent agent says nothing.
+	said = map[string]agentapi.GPU{f.igloo: {Cards: 1, Memory: 8 << 30, MemoryMax: 16 << 30}}
+	f.minutes(t, 1)
+	said = nil
+	f.minutes(t, 1)
+	if g := graph(60); len(g) != 4 || g[2].Used != -1 || !near(g[2].Memory, 0.5) || g[3].Memory != -1 {
+		t.Errorf("a slice, then silence = %+v", g)
+	}
+	if models, err := q.GPUUseByModel(t.Context()); err != nil || len(models) != 0 {
+		t.Errorf("by model, unknown = %+v, %v", models, err)
 	}
 }
 

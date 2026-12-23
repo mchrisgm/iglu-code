@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -43,6 +44,8 @@ type Service struct {
 	// Guests lists the cluster's guests and what they use (Proxmox's cluster
 	// resources, which carry each guest's status/current figures).
 	Guests func(ctx context.Context, kind string) ([]proxmox.Resource, error)
+	// GPUs says how busy the GPUs of running igloos are, by igloo; nil without.
+	GPUs func(ctx context.Context) (map[string]agentapi.GPU, error)
 	// AI lists the AI catalogue's hosts.
 	AI func(ctx context.Context) ([]aiproviders.Named, error)
 
@@ -87,7 +90,8 @@ func (s *Service) Pass(ctx context.Context) error {
 }
 
 func (s *Service) sample(ctx context.Context, q *store.Queries, minute pgtype.Timestamptz) error {
-	p := store.SampleUsageParams{Minute: minute, Vmids: []int32{}, Stopped: []int32{}, Cpu: []float32{}, MemoryMb: []int32{}}
+	p := store.SampleUsageParams{Minute: minute, Vmids: []int32{}, Stopped: []int32{}, Cpu: []float32{}, MemoryMb: []int32{},
+		GpuIgloos: []pgtype.UUID{}, GpuUsed: []float32{}, GpuMemory: []float32{}}
 	if err := s.settings.Decode("usage.default_cost_centre", &p.DefaultCostCentre); err != nil {
 		return err
 	}
@@ -104,6 +108,26 @@ func (s *Service) sample(ctx context.Context, q *store.Queries, minute pgtype.Ti
 		p.Vmids = append(p.Vmids, int32(g.VMID)) //nolint:gosec // G115: Proxmox ids end at 999999999
 		p.Cpu = append(p.Cpu, float32(g.CPU*g.MaxCPU))
 		p.MemoryMb = append(p.MemoryMb, int32(min(g.Mem>>20, 1<<30))) //nolint:gosec // G115: bounded
+	}
+	if s.GPUs != nil {
+		gpus, err := s.GPUs(ctx)
+		if err != nil {
+			return err
+		}
+		for id, g := range gpus {
+			var igloo pgtype.UUID
+			if err := igloo.Scan(id); err != nil {
+				return err
+			}
+			used, memory := float32(-1), float32(-1)
+			if g.Use != nil {
+				used = float32(100 * *g.Use)
+			}
+			if g.MemoryMax > 0 {
+				memory = 100 * float32(g.Memory) / float32(g.MemoryMax)
+			}
+			p.GpuIgloos, p.GpuUsed, p.GpuMemory = append(p.GpuIgloos, igloo), append(p.GpuUsed, used), append(p.GpuMemory, memory)
+		}
 	}
 	return q.SampleUsage(ctx, p)
 }

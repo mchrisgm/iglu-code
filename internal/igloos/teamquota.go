@@ -516,15 +516,20 @@ func (s *Service) placing() (storage string, cpu, mem float64) {
 }
 
 // Positions gives each waiting igloo's place in the admission queue,
-// counted from 1 (spec §12.9 "Waiting for capacity (position N)").
+// counted from 1 (spec §12.9 "Waiting for capacity (position N)"). A request
+// that waits for a GPU is ahead only of those that wait for the same.
 func (s *Service) Positions(ctx context.Context) (map[string]int, error) {
 	waits, err := store.New(s.pool).IglooWaits(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]int, len(waits))
-	for i, w := range waits {
-		out[w.ID.String()] = i + 1
+	out, ahead := make(map[string]int, len(waits)), map[string]int{}
+	for _, w := range waits {
+		ahead[w.WaitGpu]++
+		out[w.ID.String()] = ahead[w.WaitGpu]
+		if w.WaitGpu != "" {
+			out[w.ID.String()] += ahead[""]
+		}
 	}
 	return out, nil
 }

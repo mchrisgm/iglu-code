@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	pathpkg "path"
 	"slices"
@@ -215,6 +216,9 @@ func (f Fake) StatsStream(ctx context.Context, fn func(StatsSample) error) error
 		wave := float64(n%12) / 12
 		s := StatsSample{TS: time.Now().UTC(), CPU: 0.2 + 0.5*wave, Cores: 2, Memory: (1 << 30) + uint64(n%12)<<26, MemoryMax: 4 << 30,
 			NetIn: 2e4 + 6e4*wave, NetOut: 4e3, DiskRead: 1e5 * wave, DiskWrite: 3e5}
+		if g, err := f.GPU(ctx); err == nil {
+			s.GPU = &g
+		}
 		if err := fn(s); err != nil {
 			return err
 		}
@@ -224,6 +228,13 @@ func (f Fake) StatsStream(ctx context.Context, fn func(StatsSample) error) error
 		case <-time.After(StatsEvery):
 		}
 	}
+}
+
+// GPU implements the agent's GET /gpu with made-up use (spec §30), busier and
+// calmer from one minute to the next.
+func (f Fake) GPU(context.Context) (GPU, error) {
+	use := 0.55 + 0.35*math.Sin(float64(time.Now().Unix()%120)/120*2*math.Pi)
+	return GPU{Cards: 1, Use: &use, Memory: 7 << 30, MemoryMax: 16 << 30}, nil
 }
 
 // Processes implements the agent's GET /ps with made-up processes (spec §30).

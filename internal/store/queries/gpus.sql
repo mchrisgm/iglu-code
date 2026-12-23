@@ -25,6 +25,10 @@ FROM gpu_allocations a JOIN igloos i ON i.id = a.igloo_id JOIN users u ON u.id =
 WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived')
 ORDER BY a.allocated_at, i.id;
 
+-- name: RunningGPUIgloos :many
+-- The igloos whose agents can say how busy their GPUs are.
+SELECT id, ip, agent_cert_fingerprint, agent_control_sealed FROM igloos WHERE status = 'running' AND gpu_json <> '{}' ORDER BY id;
+
 -- name: LockGPU :one
 SELECT * FROM gpus WHERE id = @id FOR UPDATE;
 

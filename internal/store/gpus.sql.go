@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"net/netip"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -205,6 +206,43 @@ UPDATE igloos SET gpu_json = '{}' WHERE id = $1 AND gpu_json <> '{}'
 func (q *Queries) ReleaseGPUs(ctx context.Context, iglooID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, releaseGPUs, iglooID)
 	return err
+}
+
+const runningGPUIgloos = `-- name: RunningGPUIgloos :many
+SELECT id, ip, agent_cert_fingerprint, agent_control_sealed FROM igloos WHERE status = 'running' AND gpu_json <> '{}' ORDER BY id
+`
+
+type RunningGPUIgloosRow struct {
+	ID                   pgtype.UUID
+	Ip                   *netip.Addr
+	AgentCertFingerprint string
+	AgentControlSealed   []byte
+}
+
+// The igloos whose agents can say how busy their GPUs are.
+func (q *Queries) RunningGPUIgloos(ctx context.Context) ([]RunningGPUIgloosRow, error) {
+	rows, err := q.db.Query(ctx, runningGPUIgloos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RunningGPUIgloosRow
+	for rows.Next() {
+		var i RunningGPUIgloosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ip,
+			&i.AgentCertFingerprint,
+			&i.AgentControlSealed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setGPUMode = `-- name: SetGPUMode :exec

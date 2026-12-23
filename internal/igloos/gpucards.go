@@ -10,11 +10,13 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
@@ -30,6 +32,10 @@ const (
 	// overShare is how long an igloo may hold more than its share of a shared
 	// card's memory.
 	overShare = 10 * time.Minute
+	// gpuAnswers is how long agents have to say how busy their GPUs are, and
+	// gpuAsks how many are asked at once.
+	gpuAnswers = 4 * time.Second
+	gpuAsks    = 16
 	// gpuWarning is how long before the end of its GPU hours an owner is told.
 	gpuWarning = 30 * time.Minute
 )
@@ -358,14 +364,8 @@ func (s *Service) SetGPUMode(ctx context.Context, by audit.Event, id, mode, prof
 		if err != nil {
 			return err
 		}
-		var names []string
-		for _, h := range holders {
-			if h.GpuID == g.ID {
-				names = append(names, h.Name)
-			}
-		}
-		if len(names) > 0 {
-			return &Refusal{Code: "gpu_in_use", Message: "Igloos use this GPU now: " + strings.Join(names, ", ") + ". Stop them first, or drain the node."}
+		if slices.ContainsFunc(holders, func(h store.GPUHoldersRow) bool { return h.GpuID == g.ID }) {
+			return &Refusal{Code: "gpu_in_use", Message: "Igloos use this GPU now. Stop them first, or drain the node."}
 		}
 		p := store.SetGPUModeParams{ID: card, Mode: mode, MigProfile: profile, State: "not_ready", StateReason: "Iglu is checking the card."}
 		if mode == gpuOff {
@@ -435,4 +435,44 @@ func (s *Service) GPUOffers(ctx context.Context) ([]GPUOffer, error) {
 		return cmp.Or(cmp.Compare(a.Model, b.Model), cmp.Compare(a.Mode, b.Mode), cmp.Compare(a.Driver, b.Driver))
 	})
 	return out, nil
+}
+
+// GPUUse asks the agent of each running igloo with a GPU how busy that is
+// (spec §12.17), by igloo id. One that does not answer in time is left out.
+func (s *Service) GPUUse(ctx context.Context) (map[string]agentapi.GPU, error) {
+	igloos, err := store.New(s.pool).RunningGPUIgloos(ctx)
+	if err != nil || len(igloos) == 0 {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, gpuAnswers)
+	defer cancel()
+	var mu sync.Mutex
+	var all sync.WaitGroup
+	out, slots := map[string]agentapi.GPU{}, make(chan struct{}, gpuAsks)
+	for _, ig := range igloos {
+		all.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+			var got agentapi.GPU
+			if err == nil {
+				got, err = agent.GPU(ctx)
+			}
+			if err != nil || got.Cards == 0 {
+				slog.DebugContext(ctx, "an igloo's GPU cannot be asked", "event", "gpu.silent", "igloo_id", ig.ID.String(), "error", err)
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			out[ig.ID.String()] = got
+		})
+	}
+	all.Wait()
+	return out, nil
+}
+
+// GPUGraph is how busy an igloo's GPUs were in each period of step seconds
+// since a time, from what is metered each minute and kept for a week.
+func (s *Service) GPUGraph(ctx context.Context, ig Igloo, since time.Time, step int32) ([]store.IglooGPUUseRow, error) {
+	return store.New(s.pool).IglooGPUUse(ctx, store.IglooGPUUseParams{IglooID: ig.ID, Since: pgtype.Timestamptz{Time: since, Valid: true}, Seconds: max(1, step)})
 }

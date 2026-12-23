@@ -650,6 +650,11 @@ func (d *dialled) Processes(context.Context) (agentapi.Processes, error) {
 	return agentapi.Processes{}, nil
 }
 
+func (d *dialled) GPU(context.Context) (agentapi.GPU, error) {
+	busy := 0.5
+	return agentapi.GPU{Cards: 1, Use: &busy, Memory: 1 << 30, MemoryMax: 4 << 30}, nil
+}
+
 func (d *dialled) TestData(context.Context, string) (agentapi.DataTest, error) {
 	return agentapi.DataTest{}, nil
 }

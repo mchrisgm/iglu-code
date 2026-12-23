@@ -208,8 +208,12 @@ func TestIgloosQueueForTheSameGPU(t *testing.T) {
 	if third.Status != "waiting" || !strings.Contains(third.WaitReason, "no free "+model) {
 		t.Fatalf("with no slice left: %s (%s)", third.Status, third.WaitReason)
 	}
-	if ig := create("fourth", asking(GPUSlices, model)); ig.Status != "waiting" || !strings.Contains(ig.WaitReason, "earlier go first") {
-		t.Errorf("behind the third: %s (%s)", ig.Status, ig.WaitReason)
+	fourth := create("fourth", asking(GPUSlices, model))
+	if fourth.Status != "waiting" || !strings.Contains(fourth.WaitReason, "earlier go first") {
+		t.Errorf("behind the third: %s (%s)", fourth.Status, fourth.WaitReason)
+	}
+	if at, err := f.Positions(ctx); err != nil || at[third.ID.String()] != 1 || at[fourth.ID.String()] != 2 {
+		t.Errorf("places in the queue: %v, %v", at, err)
 	}
 	if ig := create("without", asking(GPUNone, "")); ig.Status != "queued" {
 		t.Errorf("one that asks for no GPU waits too: %s", ig.WaitReason)
@@ -406,7 +410,7 @@ func TestACardInUseKeepsItsUse(t *testing.T) {
 	f.asks(t, id, GPUShared, bigCard)
 	f.restarted(t, id)
 	card := f.card(t, "pve2", a100).ID.String()
-	if err := f.SetGPUMode(ctx, audit.Event{}, card, GPUSlices, ""); refusal(err) != "gpu_in_use" || !strings.Contains(err.Error(), f.get(t, id).Name) {
+	if err := f.SetGPUMode(ctx, audit.Event{}, card, GPUSlices, ""); refusal(err) != "gpu_in_use" || strings.Contains(err.Error(), f.get(t, id).Name) {
 		t.Errorf("changed under an igloo: %v", err)
 	}
 	for _, c := range []struct{ id, mode, profile, want string }{
@@ -474,6 +478,23 @@ func TestAnIglooKeepsToItsShareOfASharedGPU(t *testing.T) {
 	f.done(t, id, nil, "saved")
 	if got := f.told(t, notify.IglooGPUStopped); len(got) != 1 {
 		t.Errorf("told %v", got)
+	}
+}
+
+func TestAgentsSayHowBusyTheirGPUsAre(t *testing.T) {
+	f := newFixture(t, 20000, 20099)
+	agent := &dialled{}
+	id := f.built(t, agent)
+	f.cards(t)
+	if got, err := f.GPUUse(t.Context()); err != nil || len(got) != 0 {
+		t.Fatalf("without a GPU = %+v, %v", got, err)
+	}
+	f.use(t, "pve-mock", t4, GPUShared, "")
+	f.asks(t, id, GPUShared, "Tesla T4")
+	f.restarted(t, id)
+	got, err := f.GPUUse(t.Context())
+	if err != nil || got[id.String()].Cards != 1 || got[id.String()].Use == nil {
+		t.Errorf("with one = %+v, %v", got, err)
 	}
 }
 

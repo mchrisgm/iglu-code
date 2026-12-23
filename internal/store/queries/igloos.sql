@@ -369,7 +369,7 @@ UPDATE igloos SET kind = 'normal' WHERE id = @id AND kind = 'pr' AND status <> '
 -- name: LatestTemplates :many
 -- The version new igloos get of each template (spec §12.7): the newest one
 -- that is not blocked, or the newest when every version is blocked.
-SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps, kind
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps, kind, gpu_driver
 FROM templates ORDER BY id, status = 'blocked', built_at DESC, version DESC;
 
 -- name: PresetsOf :many
@@ -431,7 +431,7 @@ LIMIT @lim;
 -- Every template version, newest build first within a template, with the
 -- igloos built from it (spec §12.7).
 SELECT t.id, t.version, t.name, t.description, t.flavour, t.status, t.vmid, t.built_at, t.agent_version, t.blocked_at,
-       t.scanned_at, t.vuln_summary_json, t.kind,
+       t.scanned_at, t.vuln_summary_json, t.kind, t.gpu_driver,
        (SELECT count(*) FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version) AS igloos
 FROM templates t ORDER BY t.id, t.built_at DESC, t.version DESC;
 

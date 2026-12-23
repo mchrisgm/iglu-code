@@ -591,6 +591,8 @@ type StatsSample struct {
 	NetOut    float64 `json:"net_out"`
 	DiskRead  float64 `json:"disk_read"`
 	DiskWrite float64 `json:"disk_write"`
+	// GPU is absent in an igloo without one.
+	GPU *GPU `json:"gpu,omitempty"`
 }
 
 // TopProcesses is how many processes GET /ps lists, busiest first.

@@ -4606,6 +4606,7 @@ Metering.
 | `gpus` | `integer` | no | `0` |
 | `windows` | `boolean` | no | `false` |
 | `gpu_used` | `real` | yes |  |
+| `gpu_memory_used` | `real` | yes |  |
 
 - `PRIMARY KEY (igloo_id, minute)`
 - Index `usage_samples_minute`: `(minute)`

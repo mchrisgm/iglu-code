@@ -56,7 +56,7 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	for _, t := range templates {
 		choice := TemplateChoice{Id: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, Flavour: t.Flavour,
 			ForAnalysts: t.Flavour == "python-data" || t.Flavour == "data-plus",
-			Status:      TemplateChoiceStatus(t.Status), Kind: WorkspaceKind(t.Kind), Allowed: t.Status != "blocked" && mayUse(ents, t.ID, t.Kind), Apps: []TemplateChoiceApps{}}
+			Status:      TemplateChoiceStatus(t.Status), Kind: WorkspaceKind(t.Kind), Allowed: t.Status != "blocked" && mayUse(ents, t.ID, t.Kind), GpuDriver: t.GpuDriver, Apps: []TemplateChoiceApps{}}
 		for _, a := range t.Apps {
 			choice.Apps = append(choice.Apps, TemplateChoiceApps(a))
 		}

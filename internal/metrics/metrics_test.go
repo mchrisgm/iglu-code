@@ -26,6 +26,7 @@ func TestStateGauges(t *testing.T) {
 			Drives:            map[string]int{"mounted": 3},
 			Sites:             []SiteCount{{Exposure: "firm", State: "live", Sites: 1}},
 			Nodes:             map[string]string{"pve1": "draining"},
+			GPUs:              map[string]float64{"Tesla T4 (shared)": 0.6},
 		}, nil
 	})
 	want := `
@@ -68,6 +69,9 @@ iglu_change_requests{status="withdrawn"} 0
 # HELP iglu_drive_mounts Network drives attached to running igloos, by state (spec §8.5).
 # TYPE iglu_drive_mounts gauge
 iglu_drive_mounts{state="mounted"} 3
+# HELP iglu_gpu_utilisation_ratio How busy the GPUs igloos hold are, 0 to 1, averaged by model; a slice has no figure (spec §12.17).
+# TYPE iglu_gpu_utilisation_ratio gauge
+iglu_gpu_utilisation_ratio{model="Tesla T4 (shared)"} 0.6
 # HELP iglu_node_state Each compute node's state: 1 for the state it is in, 0 for the others (spec §15.3).
 # TYPE iglu_node_state gauge
 iglu_node_state{node="pve1",state="active"} 0
@@ -97,7 +101,7 @@ iglu_worker_last_run_timestamp{worker="reconcile"} 1.7e+09
 `
 	if err := testutil.GatherAndCompare(m.Registry, strings.NewReader(want),
 		"iglu_agent_versions", "iglu_igloos", "iglu_capacity_committed_ratio", "iglu_host_usage_ratio", "iglu_group_quota_used_ratio", "iglu_igloos_by_template", "iglu_queue_length", "iglu_ready", "iglu_worker_last_run_timestamp",
-		"iglu_change_requests", "iglu_drive_mounts", "iglu_node_state", "iglu_sites", "iglu_backup_age_seconds_max"); err != nil {
+		"iglu_change_requests", "iglu_drive_mounts", "iglu_gpu_utilisation_ratio", "iglu_node_state", "iglu_sites", "iglu_backup_age_seconds_max"); err != nil {
 		t.Error(err)
 	}
 }

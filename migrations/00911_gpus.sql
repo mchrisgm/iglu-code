@@ -45,12 +45,17 @@ ALTER TABLE templates ADD COLUMN gpu_driver text NOT NULL DEFAULT '';
 -- waits for anything else. Requests that ask for no GPU do not queue behind it.
 ALTER TABLE igloos ADD COLUMN wait_gpu text NOT NULL DEFAULT '';
 
+-- How much of its GPUs' memory an igloo used in a minute, as a percentage; null
+-- where nobody could say.
+ALTER TABLE usage_samples ADD COLUMN gpu_memory_used real;
+
 -- Until now an igloo took what its owner's policy allowed, which gave it
 -- nothing. From here on the setting asks for a card, so nobody has asked yet.
 UPDATE igloos SET settings_json = settings_json || '{"gpu.mode": "none", "gpu.models": [], "gpu.max_per_igloo": 0}'
 WHERE coalesce(settings_json->>'gpu.mode', 'none') <> 'none';
 
 -- +goose Down
+ALTER TABLE usage_samples DROP COLUMN gpu_memory_used;
 ALTER TABLE igloos DROP COLUMN wait_gpu;
 ALTER TABLE templates DROP COLUMN gpu_driver;
 DROP TABLE gpu_allocations;

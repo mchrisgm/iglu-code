@@ -7,15 +7,19 @@ SELECT EXISTS (SELECT 1 FROM usage_samples WHERE minute = @minute);
 -- owner's, else the default. @vmids, @cpu and @memory_mb are what Proxmox says
 -- each container uses, and @stopped the ones it says are down, as while an
 -- igloo is restored or moved. A practice igloo is nobody's to pay for (§29.3).
+-- @gpu_igloos, @gpu_used and @gpu_memory are what the agents of igloos with a
+-- GPU say of it, in percent, with -1 for what they cannot (§12.17).
 WITH guest AS (
     SELECT unnest(@vmids::int[]) AS vmid, unnest(@cpu::real[]) AS cpu, unnest(@memory_mb::int[]) AS memory_mb
+), gpu AS (
+    SELECT unnest(@gpu_igloos::uuid[]) AS igloo_id, nullif(unnest(@gpu_used::real[]), -1) AS used, nullif(unnest(@gpu_memory::real[]), -1) AS memory
 ), i AS (
     SELECT igloos.*, status NOT IN ('waiting', 'queued', 'creating', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')
            AND NOT coalesce(vmid = ANY(@stopped::int[]), false) AS running
     FROM igloos WHERE (vmid IS NOT NULL OR archive_ref <> '') AND NOT practice
 )
 INSERT INTO usage_samples (igloo_id, minute, user_id, billing_group_id, cost_centre, igloo_name, template_id, status, running,
-    cores, memory_mb, disk_gb, cpu_used, memory_used_mb, save_points_bytes, archive_bytes, backups_bytes, published_bytes, gpu_model, gpus, windows)
+    cores, memory_mb, disk_gb, cpu_used, memory_used_mb, save_points_bytes, archive_bytes, backups_bytes, published_bytes, gpu_model, gpus, gpu_used, gpu_memory_used, windows)
 SELECT i.id, @minute, i.owner_id, i.billing_group_id,
        coalesce(nullif(g.cost_centre, ''), nullif(u.cost_centre, ''), @default_cost_centre::text),
        i.name, i.template_id, i.status, i.running,
@@ -23,10 +27,27 @@ SELECT i.id, @minute, i.owner_id, i.billing_group_id,
        CASE WHEN i.vmid IS NULL THEN 0 ELSE coalesce((i.settings_json->>'igloos.disk_gb')::int, 0) END,
        coalesce(guest.cpu, 0), coalesce(guest.memory_mb, 0), i.save_points_bytes, i.archive_bytes, i.backups_bytes,
        coalesce((SELECT sum(v.bytes) FROM site_versions v JOIN sites s ON s.id = v.site_id WHERE s.igloo_id = i.id AND s.ended_at IS NULL), 0)::bigint,
-       coalesce(i.gpu_json->>'model', ''), coalesce((i.gpu_json->>'count')::int, 0), i.workspace_kind = 'vm_windows'
+       coalesce(i.gpu_json->>'model', ''), coalesce((i.gpu_json->>'count')::int, 0), gpu.used, gpu.memory, i.workspace_kind = 'vm_windows'
 FROM i JOIN users u ON u.id = i.owner_id LEFT JOIN groups g ON g.id = i.billing_group_id
 LEFT JOIN guest ON guest.vmid = i.vmid AND i.running
+LEFT JOIN gpu ON gpu.igloo_id = i.id AND i.running
 ON CONFLICT (igloo_id, minute) DO NOTHING;
+
+-- name: GPUUseByModel :many
+-- How busy the GPUs of running igloos were in the newest minute, by model, 0 to
+-- 1 (spec §19.2). A model whose driver does not say is left out, and so is a
+-- minute long past.
+SELECT gpu_model, (avg(gpu_used) / 100)::float8 AS used FROM usage_samples
+WHERE minute = (SELECT max(minute) FROM usage_samples) AND minute > now() - interval '5 minutes' AND running AND gpu_used IS NOT NULL
+GROUP BY gpu_model ORDER BY gpu_model;
+
+-- name: IglooGPUUse :many
+-- An igloo's use of its GPUs, 0 to 1, averaged over periods of @seconds from
+-- @since on, by the number of the period; -1 where nobody could say.
+SELECT floor(extract(epoch FROM minute - @since::timestamptz) / @seconds::int)::int AS period,
+       coalesce(avg(gpu_used) / 100, -1)::float8 AS used, coalesce(avg(gpu_memory_used) / 100, -1)::float8 AS memory
+FROM usage_samples WHERE igloo_id = @igloo_id AND minute >= @since::timestamptz AND gpus > 0 AND running
+GROUP BY period ORDER BY period;
 
 -- name: UsageFoldedTo :one
 -- The newest hour with usage rows; none before the first.
