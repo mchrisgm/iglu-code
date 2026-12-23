@@ -15,7 +15,7 @@ on:
       - internal/agentapi/**
       - internal/release/**
   push:
-    branches: [main, feat/p2-12.18-windows-desktops]
+    branches: [main]
     paths: *paths
 
 permissions:
