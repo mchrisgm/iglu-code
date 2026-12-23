@@ -213,11 +213,11 @@ Iglu host, give the node's root SSH key a forced command that can only import a 
 In `~iglu-scans/.ssh/authorized_keys`:
 
 ```text
-command="/opt/iglu/scripts/import-scan-ssh.sh",restrict ssh-ed25519 AAAA... root@pve1
+command="/opt/iglu/scripts/import-scan-ssh.sh pve1",restrict ssh-ed25519 AAAA... root@pve1
 ```
 
 `import-scan-ssh.sh` accepts only `--id ID --version VERSION`, or `storage-check` for a
-[storage encryption check](storage-encryption.md#the-check), reads
+[storage encryption check](storage-encryption.md#the-check) of the node named after it, reads
 `IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` from `/etc/iglu/admin.env` (readable by
 `iglu-scans` alone) and runs `iglu-admin template import-scan`, or `iglu-admin storage import-check`. Then on each node:
 

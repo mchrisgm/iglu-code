@@ -286,6 +286,13 @@ func TestStorageImportCheckStoresAndAuditsTheReport(t *testing.T) {
 	if code, _, _ := admin(env, "storage", "import-check", "report.json"); code != 2 {
 		t.Errorf("a file name as an argument gave %d", code)
 	}
+	// A node's SSH key may speak for that node only.
+	if code, _, errs := admin(env, "storage", "import-check", "--node", "pve2"); code != 1 || !strings.Contains(errs, "pve1") {
+		t.Errorf("a report on another node gave %d %s", code, errs)
+	}
+	if code, _, errs := admin(env, "storage", "import-check", "--node", "pve1"); code != 0 {
+		t.Errorf("a report on its own node gave %d %s", code, errs)
+	}
 	env["stdin"] = "check-storage-encryption: run this as root"
 	if code, _, errs := admin(env, "storage", "import-check"); code != 1 || !strings.Contains(errs, "check-storage-encryption.sh") {
 		t.Errorf("not a report gave %d %s", code, errs)

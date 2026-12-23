@@ -271,3 +271,42 @@ func TestEncryptionCheckRefusesWhatItDoesNotKnow(t *testing.T) {
 		}
 	}
 }
+
+// The forced command lets a node's key report on that node alone.
+func TestTheForcedCommandNamesTheNode(t *testing.T) {
+	dir := t.TempDir()
+	raw, err := os.ReadFile("import-scan-ssh.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(dir, "import-scan-ssh.sh")
+	for name, body := range map[string]string{
+		script:                           strings.ReplaceAll(string(raw), "/etc/iglu/admin.env", filepath.Join(dir, "admin.env")),
+		filepath.Join(dir, "admin.env"):  "IGLU_DATABASE_URL=x\n",
+		filepath.Join(dir, "iglu-admin"): "#!/bin/sh\necho \"$*\"\n",
+	} {
+		if err := os.WriteFile(name, []byte(body), 0o700); err != nil { //nolint:gosec // programs of the test
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ node, asks, runs string }{
+		{"pve1", "storage-check", "storage import-check --node pve1"},
+		{"pve1", "storage-check --node pve2", ""},
+		{"", "storage-check", ""},
+		{"-x", "storage-check", ""},
+		{"", "--id base --version 2026.12.1", "template import-scan --id base --version 2026.12.1"},
+		{"pve1", "--id base --version 2026.12.1", "template import-scan --id base --version 2026.12.1"},
+		{"pve1", "rotate-keys", ""},
+	} {
+		args := []string{script}
+		if c.node != "" {
+			args = append(args, c.node)
+		}
+		cmd := exec.Command("sh", args...) //nolint:gosec // the test's own arguments
+		cmd.Env = []string{"PATH=" + dir + ":" + os.Getenv("PATH"), "SSH_ORIGINAL_COMMAND=" + c.asks}
+		out, err := cmd.Output()
+		if got := strings.TrimSpace(string(out)); got != c.runs || (err == nil) != (c.runs != "") {
+			t.Errorf("%q asking %q ran %q, %v", c.node, c.asks, got, err)
+		}
+	}
+}
