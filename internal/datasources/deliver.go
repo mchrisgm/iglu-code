@@ -71,7 +71,7 @@ type resolved struct {
 // that changed, and returns what the attached ones may reach. A name that
 // does not resolve, or resolves outside DATA_ALLOWED_CIDRS, puts its source
 // in error rather than opening anything. Drives are the node's to reach
-// (§8.5), so they open no igloo rule, except for Windows; drives says which the container has
+// (§8.5), so they open no igloo rule, except for a virtual machine; drives says which the container has
 // mount points for (one it lacks arrives at the next start) and which have
 // stopped answering.
 func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string, settings map[string]json.RawMessage, drives map[string]DriveState) ([]Reach, []Changed, error) {
@@ -107,7 +107,7 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 		}
 		if status == "attached" && IsDrive(src.Type) {
 			switch st := drives[src.Slug]; {
-			case ch.Igloo.Kind == entitlements.KindWindowsVM: // still attached, or it would not be tried again
+			case entitlements.IsVM(ch.Igloo.Kind): // still attached, or it would not be tried again
 				reason = st.Problem
 				if drives == nil { // its agent did not answer
 					reason = at.StatusReason
@@ -170,7 +170,7 @@ func (d *Delivery) closesSoon(ctx context.Context, ch Check, at Attachment) (str
 // allowed networks.
 func (d *Delivery) reach(ctx context.Context, src Source, allowed []netip.Prefix, kind string) (Reach, error) {
 	r := Reach{Slug: src.Slug}
-	drive := IsDrive(src.Type) && kind != entitlements.KindWindowsVM // the node's to reach
+	drive := IsDrive(src.Type) && !entitlements.IsVM(kind) // the node's to reach
 	for _, t := range src.Targets {
 		if t.Proxied {
 			r.Proxied = append(r.Proxied, t)
@@ -270,6 +270,12 @@ func fileOf(src Source, use Use, kind string) agentapi.DataSource {
 			put("domain", c.Domain)
 			put("paths", strings.ReplaceAll(strings.Join(paths, "|"), `\`, "/"))
 			flag("seal", c.Seal)
+		}
+		if kind == entitlements.KindLinuxVM { // its agent mounts what the node mounts for a container
+			put("domain", c.Domain)
+			for _, m := range mounts("", src, use) {
+				f.Shares = append(f.Shares, agentapi.DriveShare{Sub: m.req.Sub, Remote: m.req.Remote, Version: m.req.SMBVersion, Seal: m.req.Seal, NoDFS: m.req.NoDFS})
+			}
 		}
 	}
 	for k, v := range map[string]string{"account": c.Account, "warehouse": c.Warehouse, "catalog": c.Catalog, "schema": c.Schema,

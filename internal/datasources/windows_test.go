@@ -25,7 +25,8 @@ func TestAWindowsIglooConnectsItsOwnDrives(t *testing.T) {
 		}
 	}
 	exec(`INSERT INTO templates (id, version, name, flavour, status, vmid, kind, apps) VALUES
-		('windows-11', '1', 'Windows 11', 'windows', 'current', 9100, 'vm_windows', '{desktop}'), ('base', '1', 'Base', 'base', 'current', 9101, 'lxc', '{vscode}')`)
+		('windows-11', '1', 'Windows 11', 'windows', 'current', 9100, 'vm_windows', '{desktop}'), ('base', '1', 'Base', 'base', 'current', 9101, 'lxc', '{vscode}'),
+		('linux-vm', '1', 'Linux virtual machine', 'base', 'current', 9102, 'vm_linux', '{vscode}')`)
 	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
 	catalog := NewCatalog(pool, allowed)
 	add := func(slug string, d Draft) Source {
@@ -67,8 +68,15 @@ func TestAWindowsIglooConnectsItsOwnDrives(t *testing.T) {
 		{"rates", "windows-11", nil, NoWindowsFolder},
 		{"rates", "base", nil, ""},
 		{"desks", "windows-11", admin, ""}, // the person's own rule for it
-		{"archive", "windows-11", nil, NoWindowsNFS},
+		{"archive", "windows-11", nil, NoMachineNFS},
+		{"archive", "linux-vm", nil, NoMachineNFS},
 		{"archive", "base", nil, ""},
+		// Root in a virtual machine can read what its agent signs in with. Only
+		// the allowed folders are mounted, as in a container.
+		{"rates", "linux-vm", nil, ""},
+		{"rates", "linux-vm", admin, NoMachineAdmin},
+		{"desks", "linux-vm", admin, ""},
+		{"prices", "linux-vm", admin, ""},
 	} {
 		ch, err := c.For(ctx, olga, "", x.template, x.settings)
 		if err != nil {
@@ -143,6 +151,37 @@ func TestAWindowsIglooConnectsItsOwnDrives(t *testing.T) {
 		t.Errorf("opens %+v, %v", reach, err)
 	}
 	if at, err := c.Access.Attachments(ctx, igloo); err != nil || at[0].Status != "blocked" || at[0].StatusReason != NoWindowsAfter+"." {
+		t.Errorf("%+v, %v", at, err)
+	}
+
+	// The agent of a Linux virtual machine mounts the folders itself.
+	exec("UPDATE templates SET kind = 'vm_linux' WHERE id = 'windows-11'")
+	exec("UPDATE igloos SET workspace_kind = 'vm_linux', had_admin = false WHERE id = $1", igloo)
+	who.Settings = map[string]json.RawMessage{"audit.command_audit": []byte(`"commands"`)}
+	reach2, _, err := d.Deliver(ctx, igloo, olga, "windows-11", who.Settings, map[string]DriveState{"research": {Problem: "Permission denied"}})
+	if err != nil || len(reach2) != 1 || !slices.Equal(reach2[0].To, reach.To) || reach2[0].File.Settings["domain"] != "FIRM" ||
+		!slices.Equal(reach2[0].File.Shares, []agentapi.DriveShare{{Remote: "//10.20.1.5/research", Version: "3.1.1", NoDFS: true}}) {
+		t.Errorf("a Linux virtual machine: %+v, %v", reach2, err)
+	}
+	if at, err := c.Access.Attachments(ctx, igloo); err != nil || at[0].Status != "attached" || at[0].StatusReason != "Permission denied" {
+		t.Errorf("%+v, %v", at, err)
+	}
+	if f := fileOf(Source{Type: "smb", Config: folders}, Use{Mode: "read"}, "vm_linux"); len(f.Shares) != 2 || f.Shares[1].Sub != "rates-daily" || f.Shares[1].Remote != "//10.20.1.5/desks/Rates/Daily" {
+		t.Errorf("folders %+v", f.Shares)
+	}
+	if got, err := b.Issue(ctx, who, "research", agentapi.DriveMountPurpose); err != nil || got.Password != "s3cret" {
+		t.Errorf("its agent got %+v, %v", got, err)
+	}
+	if _, err := b.Issue(ctx, who, "research", "connect"); !errors.Is(err, errDrive) {
+		t.Errorf("a program in it got %v", err)
+	}
+	// Once its owner has been root, their programs may read what is kept there.
+	exec(`UPDATE igloos SET settings_json = '{"features.sudo": true}' WHERE id = $1`, igloo)
+	exec(`UPDATE igloos SET settings_json = '{"features.sudo": false}' WHERE id = $1`, igloo)
+	if _, _, err := d.Deliver(ctx, igloo, olga, "windows-11", who.Settings, map[string]DriveState{}); err != nil {
+		t.Fatal(err)
+	}
+	if at, err := c.Access.Attachments(ctx, igloo); err != nil || at[0].Status != "blocked" || at[0].StatusReason != NoMachineAfter+"." {
 		t.Errorf("%+v, %v", at, err)
 	}
 	// In a container the node signs in, so an igloo has no use for the password.

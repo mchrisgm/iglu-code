@@ -95,6 +95,9 @@ type Status struct {
 	Jobs []RunningJob `json:"jobs,omitempty"`
 	// Desktop is set in a Windows igloo only (spec §12.18).
 	Desktop *DesktopState `json:"desktop,omitempty"`
+	// Drives is what went wrong with network drives that the agent of a Linux
+	// virtual machine mounts, by source.
+	Drives map[string]string `json:"drives,omitempty"`
 }
 
 // DiskUsage is GET /disk-usage (spec §19.3): how much of the disk the work

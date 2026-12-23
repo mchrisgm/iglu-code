@@ -427,7 +427,7 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 	if err != nil {
 		return err
 	}
-	agent, desktop, agentErr := r.agentSteps(ctx, t, ents, settings)
+	agent, problems, agentErr := r.agentSteps(ctx, t, ents, settings)
 	defer func() { err = errors.Join(agentErr, err) }()
 	have, err := r.svc.pve.Config(ctx, t.Node, int(t.Vmid.Int32))
 	if err != nil {
@@ -436,7 +436,7 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 	if err := r.resolver(ctx, t, have); err != nil {
 		return err
 	}
-	drives := r.driveStates(t, have, desktop)
+	drives := r.driveStates(t, have, problems)
 	files, err := r.firewall(ctx, t, settings, drives)
 	if err != nil {
 		return err
@@ -472,8 +472,9 @@ func (r *Reconciler) resolver(ctx context.Context, t store.ReconcileTargetsRow, 
 
 // agentSteps configures the igloo's agent and records what it reports. It
 // stops at the first failure. A Windows igloo has no sites, no editor of Iglu's
-// and no Git checks, and its state comes with its agent.
-func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow, ents map[string]entitlements.Field, settings []byte) (Agent, *agentapi.DesktopState, error) {
+// and no Git checks. What went wrong with the drives of a virtual
+// machine comes with its agent.
+func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow, ents map[string]entitlements.Field, settings []byte) (Agent, map[string]string, error) {
 	cfg, err := r.agentConfig(ctx, t, settings)
 	if err != nil {
 		return nil, nil, err
@@ -494,7 +495,7 @@ func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow
 		if err := r.desktop(ctx, t, agent, settings, st.Desktop); err != nil {
 			return nil, nil, err
 		}
-		return agent, st.Desktop, r.svc.applyApps(ctx, t.ID, agent, settings, false, st)
+		return agent, driveProblems(st), r.svc.applyApps(ctx, t.ID, agent, settings, false, st)
 	}
 	// Apps added or removed in Edit settings change live, with no restart (spec §12.15).
 	if err := r.svc.applyApps(ctx, t.ID, agent, settings, false, st); err != nil {
@@ -520,7 +521,7 @@ func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow
 			return nil, nil, err
 		}
 	}
-	return agent, st.Desktop, r.inside(ctx, t, agent, st)
+	return agent, driveProblems(st), r.inside(ctx, t, agent, st)
 }
 
 // inside tells the agent who works in the igloo beside its owner when it has

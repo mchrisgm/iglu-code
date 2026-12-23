@@ -13,6 +13,9 @@ const (
 	KindWindowsVM = "vm_windows"
 )
 
+// IsVM says whether an igloo of a kind is a virtual machine.
+func IsVM(kind string) bool { return kind == KindLinuxVM || kind == KindWindowsVM }
+
 // linuxOnly are the features that a Windows igloo does not have, each with its
 // value for off (D-926).
 var linuxOnly = map[string]string{

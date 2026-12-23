@@ -246,5 +246,5 @@ SELECT name FROM groups WHERE id IN (SELECT member_groups_of(sqlc.arg(person)::u
 SELECT DISTINCT kind FROM templates WHERE id = @id;
 
 -- name: IglooHadAdmin :one
--- Whether the user of a Windows igloo was an administrator of it before.
+-- Whether the user of a virtual machine was an administrator of it before.
 SELECT had_admin FROM igloos WHERE id = @id;

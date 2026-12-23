@@ -41,12 +41,12 @@ type DriveState struct {
 	// Suspend is set by Deliver for a bound drive outside its hours window,
 	// which stays bound but closed (spec §8.4).
 	Suspend bool
-	// Problem is what a Windows igloo, which connects its drives itself, says
+	// Problem is what a virtual machine, which connects its drives itself, says
 	// went wrong with it.
 	Problem string
 }
 
-// IsDrive says whether a source type is a network drive the node mounts.
+// IsDrive says whether a source type is a network drive.
 func IsDrive(typ string) bool { return typ == "smb" || typ == "nfs" }
 
 // Drives mounts igloos' attached network drives on their Proxmox node
@@ -174,7 +174,7 @@ func (d *Drives) Prepare(ctx context.Context, t DriveTarget) error {
 		return err
 	}
 	attached, err := d.Broker.Checker.Access.Attachments(ctx, t.IglooID)
-	if err != nil || ch.Igloo.Kind == entitlements.KindLinuxVM || ch.Igloo.Kind == entitlements.KindWindowsVM { // it has no mount points
+	if err != nil || entitlements.IsVM(ch.Igloo.Kind) { // it has no mount points
 		return err
 	}
 	binds := []hostapi.Bind{}
@@ -254,7 +254,7 @@ func (d *Drives) Reach(ctx context.Context, t DriveTarget) error {
 	}
 	ch.Igloo.AnyHours = true // a closed window still binds the drive at a start
 	attached, err := d.Broker.Checker.Access.Attachments(ctx, t.IglooID)
-	if err != nil || ch.Igloo.Kind == entitlements.KindWindowsVM { // it connects them itself, wherever it is
+	if err != nil || entitlements.IsVM(ch.Igloo.Kind) { // it connects them itself, wherever it is
 		return err
 	}
 	for _, at := range attached {
