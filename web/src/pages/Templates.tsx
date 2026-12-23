@@ -62,7 +62,7 @@ export function Templates() {
                 {t.versions.map((v) => (
                   <li key={v.version} className="templates__version">
                     <div className="rows__title">
-                      <strong>{v.version}</strong>
+                      <strong>{v.team ? `Version ${v.version}` : v.version}</strong>
                       <StatusBadge tone={statusTone[v.status]}>{statusLabel[v.status]}</StatusBadge>
                     </div>
                     <div className="rows__meta">

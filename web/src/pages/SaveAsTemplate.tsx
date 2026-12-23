@@ -56,7 +56,7 @@ function TemplateForm({ igloo, choices, onCancel, onBegun }: FormProps) {
   const [template, setTemplate] = useState('')
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [group, setGroup] = useState(choices.groups[0]?.id ?? '')
+  const [group, setGroup] = useState(choices.groups.length === 1 ? choices.groups[0].id : '')
   const [others, setOthers] = useState<string[]>([])
   const [note, setNote] = useState('')
   const [keepWork, setKeepWork] = useState(false)
@@ -79,7 +79,7 @@ function TemplateForm({ igloo, choices, onCancel, onBegun }: FormProps) {
   }
   // A next version has no name or groups to choose, so everything about it is said at the end.
   const at = (field: ReturnType<typeof problemField>) => ((next ? 'other' : problem?.at) === field ? problem?.text : undefined)
-  const rest = choices.groups.filter((g) => g.id !== group)
+  const rest = group ? choices.groups.filter((g) => g.id !== group) : []
   return (
     <form className="new-igloo__group" onSubmit={save} data-tour="save-template-form">
       <p>Colleagues make their own igloos from it, with the tools you installed. It is based on {choices.based_on}.</p>
@@ -113,8 +113,10 @@ function TemplateForm({ igloo, choices, onCancel, onBegun }: FormProps) {
             help={owner && `The owners of ${owner} look after it, and its storage is billed to ${owner}.`}
             value={group}
             onChange={(e) => setGroup(e.target.value)}
+            required
             data-tour="save-template-group"
           >
+            {choices.groups.length !== 1 && <option value="">Choose a group</option>}
             {choices.groups.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}

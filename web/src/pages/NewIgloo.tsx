@@ -391,7 +391,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
         />
         <span className="new-igloo__template-head">
           <strong>{t.name}</strong>
-          <StatusBadge tone="neutral">{t.version}</StatusBadge>
+          <StatusBadge tone="neutral">{t.team ? `version ${t.version}` : t.version}</StatusBadge>
           {t.status !== 'current' && <StatusBadge tone={t.status === 'blocked' ? 'danger' : 'info'}>{choiceWord(t.status)}</StatusBadge>}
         </span>
         {t.for_analysts && <span className="new-igloo__tag">Recommended for analysts</span>}

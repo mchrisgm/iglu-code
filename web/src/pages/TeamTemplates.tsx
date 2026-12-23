@@ -335,7 +335,7 @@ function Publish({ id, onClose, onChanged }: { id: string; onClose: () => void; 
         </dd>
       </dl>
       {p.cleaned && (
-        <section aria-labelledby="publish-cleaned" data-tour="team-template-cleaned">
+        <section className="new-igloo__group" aria-labelledby="publish-cleaned" data-tour="team-template-cleaned">
           <h3 id="publish-cleaned">Removed from the copy</h3>
           {p.cleaned.length === 0 ? (
             <p className="page__hint">There was nothing personal to remove.</p>
@@ -350,7 +350,7 @@ function Publish({ id, onClose, onChanged }: { id: string; onClose: () => void; 
         </section>
       )}
       {(p.packages || p.scan_problem || p.vulnerabilities) && (
-        <section aria-labelledby="publish-packages" data-tour="team-template-packages">
+        <section className="new-igloo__group" aria-labelledby="publish-packages" data-tour="team-template-packages">
           <h3 id="publish-packages">Packages and scan</h3>
           {p.scan_problem ? <p className="notice notice--error">{p.scan_problem}</p> : p.vulnerabilities && <VersionFindings version={p} name={p.name} />}
           {p.packages?.length === 0 && <p className="page__hint">The same packages as {p.based_on}.</p>}
