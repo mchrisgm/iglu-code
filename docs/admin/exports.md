@@ -116,7 +116,7 @@ made, is in it. Iglu checks nothing in it, which is why only admins can make one
 
 An igloo in quarantine or in the archive, one cut off from the network by an emergency stop, a practice igloo, and
 one that is busy cannot be exported this way. If Iglu itself stops during an export, the igloo ends in **Error**.
-Stop it and start it again; nothing on its disk is lost.
+Its owner chooses **Retry** and starts it again; nothing on its disk is lost.
 
 ### Import
 
