@@ -8608,6 +8608,56 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/pending-users/{pending}/ticket:
+    post:
+      operationId: messagePendingUserTicket
+      summary: Add an open invitation's message to an onboarding ticket.
+      description: |
+        As changing it. The message becomes a comment on a ticket that the
+        firm's ticketing tool already has (spec §4.2, §13.5). 409 `stale` when
+        the invitation is no longer open; 422 `invalid` when no connected tool
+        has the ticket, or it can't be asked.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [number]
+              properties:
+                number:
+                  type: string
+                  maxLength: 120
+                  description: Such as RITM0010009 in ServiceNow or OPS-12 in Jira.
+      responses:
+        "200":
+          description: Where the message is.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connection_name, number, url]
+                properties:
+                  connection_name:
+                    type: string
+                  number:
+                    type: string
+                  url:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/pending-users/{pending}/first-day:
     get:
       operationId: previewPendingFirstDay
@@ -26729,6 +26779,14 @@ components:
           description: |
             Whether you may edit or revoke it. A helper limited to some groups
             may not when it also gives a role or a group outside theirs.
+        invite_message:
+          type: string
+          description: |
+            What to send the person: where Iglu is, how to sign in, and the
+            welcome note. Only when reading one open invitation.
+        takes_ticket:
+          type: boolean
+          description: Whether a ticketing tool is connected, to put the message on a ticket. Only when reading one open invitation.
         last_lookup_at:
           type: string
           format: date-time

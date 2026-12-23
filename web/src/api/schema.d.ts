@@ -5748,6 +5748,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/pending-users/{pending}/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an open invitation's message to an onboarding ticket.
+         * @description As changing it. The message becomes a comment on a ticket that the
+         *     firm's ticketing tool already has (spec §4.2, §13.5). 409 `stale` when
+         *     the invitation is no longer open; 422 `invalid` when no connected tool
+         *     has the ticket, or it can't be asked.
+         */
+        post: operations["messagePendingUserTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/pending-users/{pending}/first-day": {
         parameters: {
             query?: never;
@@ -15984,6 +16007,13 @@ export interface components {
              *     may not when it also gives a role or a group outside theirs.
              */
             can_change: boolean;
+            /**
+             * @description What to send the person: where Iglu is, how to sign in, and the
+             *     welcome note. Only when reading one open invitation.
+             */
+            invite_message?: string;
+            /** @description Whether a ticketing tool is connected, to put the message on a ticket. Only when reading one open invitation. */
+            takes_ticket?: boolean;
             /** Format: date-time */
             last_lookup_at?: string;
             version: number;
@@ -27793,6 +27823,44 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    messagePendingUserTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending: components["parameters"]["PendingID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Such as RITM0010009 in ServiceNow or OPS-12 in Jira. */
+                    number: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Where the message is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        connection_name: string;
+                        number: string;
+                        url: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     previewPendingFirstDay: {

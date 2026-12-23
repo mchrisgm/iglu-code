@@ -57,6 +57,8 @@ type tool interface {
 	// find looks for the ticket an earlier try made, of which Iglu got no answer.
 	find(ctx context.Context, c Connection, target, key string) (Ticket, bool, error)
 	look(ctx context.Context, c Connection, t Ticket, m Mapping) (sight, error)
+	// named is the ticket that people know by this number.
+	named(ctx context.Context, c Connection, number string) (Ticket, bool, error)
 	comment(ctx context.Context, c Connection, t Ticket, text string) error
 	attach(ctx context.Context, c Connection, t Ticket, name, contentType string, data []byte) error
 	// finish moves a ticket to the state of a request that is over.
@@ -108,6 +110,8 @@ type nowRecord struct {
 	Number string `json:"number"`
 	Key    string `json:"correlation_id"`
 	Active string `json:"active"`
+	// Table is the record's own table, when it was found in one that it extends.
+	Table string `json:"sys_class_name"`
 }
 
 func (n serviceNow) ticket(c Connection, table string, r nowRecord) Ticket {
@@ -147,7 +151,7 @@ func (n serviceNow) one(ctx context.Context, c Connection, table, field, value s
 		Result []nowRecord `json:"result"`
 	}
 	err := n.s.call(ctx, c, http.MethodGet, "/table/"+url.PathEscape(table), url.Values{"sysparm_query": {field + "=" + value},
-		"sysparm_fields": {"sys_id,number,correlation_id,active"}, "sysparm_limit": {"1"}}, nil, &got)
+		"sysparm_fields": {"sys_id,number,correlation_id,active,sys_class_name"}, "sysparm_limit": {"1"}}, nil, &got)
 	if missing(err) { // how some instances say that they found none
 		return nowRecord{}, false, nil
 	}
@@ -165,9 +169,71 @@ func (n serviceNow) find(ctx context.Context, c Connection, table, key string) (
 	return n.ticket(c, table, r), true, nil
 }
 
-// changeNumber is how ServiceNow numbers changes: a prefix the firm can choose,
-// and digits.
-var changeNumber = regexp.MustCompile(`^[A-Z]{2,10}[0-9]{4,15}$`)
+// named looks in task, the table that ServiceNow's tickets of every kind extend.
+func (n serviceNow) named(ctx context.Context, c Connection, number string) (Ticket, bool, error) {
+	r, ok, err := n.one(ctx, c, "task", "number", number, func(r nowRecord) string { return r.Number })
+	if !ok {
+		return Ticket{}, false, err
+	}
+	return n.ticket(c, cmpOr(r.Table, "task"), r), true, nil
+}
+
+// nowNumber is how ServiceNow numbers changes and other tickets: a prefix the
+// firm can choose, and digits. issueKey is how Jira does.
+var (
+	nowNumber = regexp.MustCompile(`^[A-Z]{2,10}[0-9]{4,15}$`)
+	issueKey  = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,99}-[0-9]{1,15}$`)
+)
+
+// CommentOn adds a comment to a ticket that people already have, in whichever
+// connection has one with this number.
+func (s *Service) CommentOn(ctx context.Context, number, text string) (Ticket, Connection, error) {
+	refuse := func(field, why string) (Ticket, Connection, error) {
+		return Ticket{}, Connection{}, &Problem{Code: "invalid", Message: why, Field: field}
+	}
+	number = strings.ToUpper(strings.TrimSpace(number))
+	inNow := nowNumber.MatchString(number)
+	if !inNow && !issueKey.MatchString(number) {
+		return refuse("number", "Give a ticket's number, such as RITM0010009 in ServiceNow or OPS-12 in Jira.")
+	}
+	all, err := s.Connections(ctx)
+	if err != nil {
+		return Ticket{}, Connection{}, err
+	}
+	var ticket Ticket
+	var holder Connection
+	for _, c := range all {
+		if !c.Enabled || (c.Provider == ServiceNow) != inNow {
+			continue
+		}
+		t, ok, err := s.tool(c).named(ctx, c, number)
+		if f, down := errors.AsType[*Fault](err); down {
+			return refuse("", c.Name+" could not be asked about "+number+": "+f.Message)
+		} else if err != nil {
+			return Ticket{}, Connection{}, err
+		}
+		if ok && holder.ID != "" {
+			return refuse("number", "Both "+holder.Name+" and "+c.Name+" have a ticket "+number+". Add the message there yourself.")
+		}
+		if ok {
+			ticket, holder = t, c
+		}
+	}
+	if holder.ID == "" {
+		return refuse("number", "No connected ticketing tool shows Iglu a ticket "+number+".")
+	}
+	err = s.tool(holder).comment(ctx, holder, ticket, text)
+	if f, down := errors.AsType[*Fault](err); down {
+		return refuse("", holder.Name+" did not take the message: "+f.Message)
+	}
+	return ticket, holder, err
+}
+
+// Connected says whether any ticketing tool is connected and on.
+func (s *Service) Connected(ctx context.Context) (bool, error) {
+	all, err := s.Connections(ctx)
+	return slices.ContainsFunc(all, func(c Connection) bool { return c.Enabled }), err
+}
 
 // OpenChange checks that a ServiceNow connection has an open change with this
 // number, and returns the number as ServiceNow writes it (spec §13.5). Not
@@ -175,7 +241,7 @@ var changeNumber = regexp.MustCompile(`^[A-Z]{2,10}[0-9]{4,15}$`)
 func (s *Service) OpenChange(ctx context.Context, number string) (string, error) {
 	refuse := func(why string) (string, error) { return "", &Problem{Code: "change_number", Message: why} }
 	number = strings.ToUpper(strings.TrimSpace(number))
-	if !changeNumber.MatchString(number) {
+	if !nowNumber.MatchString(number) {
 		return refuse("Give the number of the ServiceNow change this emergency is part of, such as CHG0030001.")
 	}
 	all, err := s.Connections(ctx)
@@ -366,6 +432,18 @@ func (j jira) look(ctx context.Context, c Connection, t Ticket, m Mapping) (sigh
 		}
 	}
 	return out, nil
+}
+
+func (j jira) named(ctx context.Context, c Connection, number string) (Ticket, bool, error) {
+	var got struct {
+		ID  string `json:"id"`
+		Key string `json:"key"`
+	}
+	err := j.s.call(ctx, c, http.MethodGet, "/issue/"+url.PathEscape(number), url.Values{"fields": {"status"}}, nil, &got)
+	if missing(err) || err == nil && got.ID == "" {
+		return Ticket{}, false, nil
+	}
+	return Ticket{ID: got.ID, Number: got.Key, URL: c.BaseURL + "/browse/" + url.PathEscape(got.Key)}, err == nil, err
 }
 
 func (j jira) comment(ctx context.Context, c Connection, t Ticket, text string) error {

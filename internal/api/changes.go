@@ -274,6 +274,7 @@ var ungoverned = map[string]string{
 	"PreviewTutorial":              "a question asked with POST; it changes nothing",
 	"RevokePendingUser":            "closes an invitation; it gives nobody anything",
 	"LookUpPendingUser":            "asks the directory again; it gives nobody anything",
+	"MessagePendingUserTicket":     "puts a comment on a ticket in the firm's own tool; it gives nobody anything",
 	"ExportConfig":                 "reads the configuration into a bundle with POST; it changes nothing",
 	"TestPackageRegistry":          "tries a registry's connection; it changes nothing",
 	"TestDataSource":               "tries a data source's connection; it changes nothing",

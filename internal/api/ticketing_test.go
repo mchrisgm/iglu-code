@@ -362,3 +362,54 @@ func TestEmergencyChangesNeedAChangeNumber(t *testing.T) {
 		t.Errorf("the audit log has %v", d)
 	}
 }
+
+// Spec §4.2: the invite message goes to the ticket the onboarding already has.
+func TestAnInviteMessageGoesToAnOnboardingTicket(t *testing.T) {
+	s, fake, pool := ticketServer(t)
+	carol, dave := signIn(t, s, "microsoft", "carol"), signIn(t, s, "microsoft", "dave")
+	rec := send(s, http.MethodPost, "/api/admin/pending-users", `{"email":"sam@firm.example","welcome_note":"Welcome, Sam.","active_from":"2099-01-06"}`, carol)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("invite = %d %s", rec.Code, rec.Body)
+	}
+	path := "/api/admin/pending-users/" + decode[PendingUser](t, rec).Id.String()
+	got := decode[PendingUser](t, send(s, http.MethodGet, path, "", carol))
+	want := "Hello,\n\nYou have been set up on Iglu, the firm's development environment: " + origin + "\n\nSign in with your firm Microsoft account, sam@firm.example.\nYour access starts on 6 January 2099.\n\nWelcome, Sam."
+	if got.InviteMessage == nil || *got.InviteMessage != want || deref(got.TakesTicket) {
+		t.Errorf("without a ticketing tool: %q, takes a ticket %v", deref(got.InviteMessage), deref(got.TakesTicket))
+	}
+	hugo := decode[PendingUser](t, send(s, http.MethodPost, "/api/admin/pending-users", `{"email":"hugo@contractor.example","github_login":"hugo-hale"}`, carol))
+	hugo = decode[PendingUser](t, send(s, http.MethodGet, "/api/admin/pending-users/"+hugo.Id.String(), "", carol))
+	if !strings.HasSuffix(deref(hugo.InviteMessage), "Sign in with GitHub as hugo-hale.") {
+		t.Errorf("someone who signs in with GitHub gets %q", deref(hugo.InviteMessage))
+	}
+	if rec := send(s, http.MethodPost, ticketPath, snow, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("connect = %d %s", rec.Code, rec.Body)
+	}
+	if got := decode[PendingUser](t, send(s, http.MethodGet, path, "", carol)); !deref(got.TakesTicket) {
+		t.Error("a connected tool is not offered")
+	}
+	fake.Open(ticketing.ServiceNow, "sc_req_item", "RITM0010009")
+	if rec := send(s, http.MethodPost, path+"/ticket", `{"number":"RITM0010009"}`, dave); rec.Code != http.StatusForbidden {
+		t.Errorf("a person without the permission = %d", rec.Code)
+	}
+	rec = send(s, http.MethodPost, path+"/ticket", `{"number":"RITM0010009"}`, carol)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"number":"RITM0010009"`) {
+		t.Fatalf("attach = %d %s", rec.Code, rec.Body)
+	}
+	if kept := fake.Tickets()[0]; len(kept.Comments) != 1 || kept.Comments[0] != want {
+		t.Errorf("the ticket holds %q", kept.Comments)
+	}
+	if n := one(t, pool, `SELECT count(*)::text FROM audit_events WHERE action = 'pending_user.message_ticket' AND details_json->>'ticket' = 'RITM0010009' AND details_json::text NOT LIKE '%sam@%'`); n != "1" {
+		t.Errorf("%s audit events", n)
+	}
+	rec = send(s, http.MethodPost, path+"/ticket", `{"number":"RITM0010010"}`, carol)
+	if e := decode[Error](t, rec); rec.Code != http.StatusUnprocessableEntity || e.Details == nil || (*e.Details)["field"] != "number" {
+		t.Errorf("a number nobody has = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodDelete, path, "", carol); rec.Code != http.StatusNoContent {
+		t.Fatalf("revoke = %d", rec.Code)
+	}
+	if rec := send(s, http.MethodPost, path+"/ticket", `{"number":"RITM0010009"}`, carol); rec.Code != http.StatusConflict {
+		t.Errorf("a revoked invitation = %d", rec.Code)
+	}
+}

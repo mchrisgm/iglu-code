@@ -240,3 +240,45 @@ func TestTextBecomesWhatTheAPITakes(t *testing.T) {
 		t.Errorf("another address is a link: %+v", foreign)
 	}
 }
+
+// A comment goes to a ticket people already have, by its number, whichever
+// connection holds it.
+func TestACommentGoesToATicketByItsNumber(t *testing.T) {
+	s, fake, _ := newService(t)
+	ctx := t.Context()
+	if on, err := s.Connected(ctx); on || err != nil {
+		t.Errorf("connected without a connection: %v, %v", on, err)
+	}
+	_, _, err := s.CommentOn(ctx, "INC0020001", "Hello")
+	problem(t, err, "invalid", "number")
+	connect(t, s, "servicenow-basic")
+	connect(t, s, "jira-dc-token")
+	if on, err := s.Connected(ctx); !on || err != nil {
+		t.Errorf("not connected: %v, %v", on, err)
+	}
+	fake.Open(ServiceNow, "incident", "INC0020001")
+	fake.Open(JiraCloud, "HR", "HR-7") // the fake has one Jira for both
+	for given, want := range map[string]string{" inc0020001 ": "INC0020001", "hr-7": "HR-7"} {
+		ticket, c, err := s.CommentOn(ctx, given, "Hello [code]Sam[/code]")
+		if err != nil || ticket.Number != want || !strings.HasPrefix(ticket.URL, c.BaseURL+"/") {
+			t.Errorf("commented on %+v in %s, %v", ticket, c.Name, err)
+		}
+	}
+	for _, kept := range fake.Tickets() {
+		if len(kept.Comments) != 1 || !strings.HasPrefix(kept.Comments[0], "Hello ") || strings.Contains(kept.Comments[0], "[code]") {
+			t.Errorf("%s holds %q", kept.Number, kept.Comments)
+		}
+	}
+	for _, bad := range []string{"", "INC0020002", "HR-8", "INC0020001^active=true", "../myself", "Sam"} {
+		_, _, err := s.CommentOn(ctx, bad, "Hello")
+		problem(t, err, "invalid", "number")
+	}
+	fake.Down = true
+	_, _, err = s.CommentOn(ctx, "INC0020001", "Hello")
+	problem(t, err, "invalid", "")
+	fake.Down = false
+	// Two tools with the same number: Iglu does not choose.
+	connect(t, s, "jira-cloud-basic")
+	_, _, err = s.CommentOn(ctx, "HR-7", "Hello")
+	problem(t, err, "invalid", "number")
+}

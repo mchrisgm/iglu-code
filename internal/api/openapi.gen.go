@@ -13883,12 +13883,16 @@ type PendingUser struct {
 	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
 
 	// Flagged Open for 60 days or more without a sign-in (spec §4.2). It expires after `identity.pending_expiry_days`.
-	Flagged       bool                `json:"flagged"`
-	GithubLogin   string              `json:"github_login"`
-	Groups        []PendingMembership `json:"groups"`
-	Id            openapi_types.UUID  `json:"id"`
-	InvitedByName string              `json:"invited_by_name"`
-	LastLookupAt  *time.Time          `json:"last_lookup_at,omitempty"`
+	Flagged     bool                `json:"flagged"`
+	GithubLogin string              `json:"github_login"`
+	Groups      []PendingMembership `json:"groups"`
+	Id          openapi_types.UUID  `json:"id"`
+
+	// InviteMessage What to send the person: where Iglu is, how to sign in, and the
+	// welcome note. Only when reading one open invitation.
+	InviteMessage *string    `json:"invite_message,omitempty"`
+	InvitedByName string     `json:"invited_by_name"`
+	LastLookupAt  *time.Time `json:"last_lookup_at,omitempty"`
 
 	// Lookup The directory lookup's result; empty before the first.
 	Lookup PendingUserLookup `json:"lookup"`
@@ -13899,8 +13903,11 @@ type PendingUser struct {
 	Persona     string            `json:"persona"`
 	Roles       []PendingRole     `json:"roles"`
 	Status      PendingUserStatus `json:"status"`
-	Version     int               `json:"version"`
-	WelcomeNote string            `json:"welcome_note"`
+
+	// TakesTicket Whether a ticketing tool is connected, to put the message on a ticket. Only when reading one open invitation.
+	TakesTicket *bool  `json:"takes_ticket,omitempty"`
+	Version     int    `json:"version"`
+	WelcomeNote string `json:"welcome_note"`
 }
 
 // PendingUserLookup The directory lookup's result; empty before the first.
@@ -20057,6 +20064,12 @@ type ChangePendingUserParams struct {
 // ChangePendingUserJSONBodyPersona defines model for ChangePendingUserJSONBody.Persona.
 type ChangePendingUserJSONBodyPersona string
 
+// MessagePendingUserTicketJSONBody defines body for MessagePendingUserTicket for application/json ContentType.
+type MessagePendingUserTicketJSONBody struct {
+	// Number Such as RITM0010009 in ServiceNow or OPS-12 in Jira.
+	Number string `json:"number"`
+}
+
 // ExportPendingUserParams defines parameters for ExportPendingUser.
 type ExportPendingUserParams struct {
 	Format *ExportPendingUserParamsFormat `form:"format,omitempty" json:"format,omitempty"`
@@ -22372,6 +22385,9 @@ type ImportPendingUsersJSONRequestBody ImportPendingUsersJSONBody
 // ChangePendingUserJSONRequestBody defines body for ChangePendingUser for application/json ContentType.
 type ChangePendingUserJSONRequestBody ChangePendingUserJSONBody
 
+// MessagePendingUserTicketJSONRequestBody defines body for MessagePendingUserTicket for application/json ContentType.
+type MessagePendingUserTicketJSONRequestBody MessagePendingUserTicketJSONBody
+
 // CreatePolicyJSONRequestBody defines body for CreatePolicy for application/json ContentType.
 type CreatePolicyJSONRequestBody = PolicyDraft
 
@@ -23394,6 +23410,9 @@ type ServerInterface interface {
 	// LookUpPendingUser Look an open invitation's email up in the directory again.
 	// (POST /api/admin/pending-users/{pending}/lookup)
 	LookUpPendingUser(w http.ResponseWriter, r *http.Request, pending PendingID)
+	// MessagePendingUserTicket Add an open invitation's message to an onboarding ticket.
+	// (POST /api/admin/pending-users/{pending}/ticket)
+	MessagePendingUserTicket(w http.ResponseWriter, r *http.Request, pending PendingID)
 	// ExportPendingUser Export an invitation as YAML.
 	// (GET /api/admin/pending-users/{slug}/export)
 	ExportPendingUser(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportPendingUserParams)
@@ -34606,6 +34625,32 @@ func (siw *ServerInterfaceWrapper) LookUpPendingUser(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.LookUpPendingUser(w, r, pending)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MessagePendingUserTicket operation middleware
+func (siw *ServerInterfaceWrapper) MessagePendingUserTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pending" -------------
+	var pending PendingID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pending", r.PathValue("pending"), &pending, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pending", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MessagePendingUserTicket(w, r, pending)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -47032,6 +47077,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users/{pending}", wrapper.GetPendingUser)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/pending-users/{pending}", wrapper.ChangePendingUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users/{pending}/lookup", wrapper.LookUpPendingUser)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users/{pending}/ticket", wrapper.MessagePendingUserTicket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users/{pending}/first-day", wrapper.PreviewPendingFirstDay)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/privacy/purges", wrapper.ListPurgeRuns)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/privacy/erasures", wrapper.ListErasures)
@@ -66083,6 +66129,103 @@ func (response LookUpPendingUser409JSONResponse) VisitLookUpPendingUserResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MessagePendingUserTicketRequestObject struct {
+	Pending PendingID `json:"pending"`
+	Body    *MessagePendingUserTicketJSONRequestBody
+}
+
+type MessagePendingUserTicketResponseObject interface {
+	VisitMessagePendingUserTicketResponse(w http.ResponseWriter) error
+}
+
+type MessagePendingUserTicket200JSONResponse struct {
+	ConnectionName string `json:"connection_name"`
+	Number         string `json:"number"`
+	Url            string `json:"url"`
+}
+
+func (response MessagePendingUserTicket200JSONResponse) VisitMessagePendingUserTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MessagePendingUserTicket401JSONResponse struct{ ErrorJSONResponse }
+
+func (response MessagePendingUserTicket401JSONResponse) VisitMessagePendingUserTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MessagePendingUserTicket403JSONResponse Error
+
+func (response MessagePendingUserTicket403JSONResponse) VisitMessagePendingUserTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MessagePendingUserTicket404JSONResponse Error
+
+func (response MessagePendingUserTicket404JSONResponse) VisitMessagePendingUserTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MessagePendingUserTicket409JSONResponse Error
+
+func (response MessagePendingUserTicket409JSONResponse) VisitMessagePendingUserTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MessagePendingUserTicket422JSONResponse Error
+
+func (response MessagePendingUserTicket422JSONResponse) VisitMessagePendingUserTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -92637,6 +92780,9 @@ type StrictServerInterface interface {
 	// LookUpPendingUser Look an open invitation's email up in the directory again.
 	// (POST /api/admin/pending-users/{pending}/lookup)
 	LookUpPendingUser(ctx context.Context, request LookUpPendingUserRequestObject) (LookUpPendingUserResponseObject, error)
+	// MessagePendingUserTicket Add an open invitation's message to an onboarding ticket.
+	// (POST /api/admin/pending-users/{pending}/ticket)
+	MessagePendingUserTicket(ctx context.Context, request MessagePendingUserTicketRequestObject) (MessagePendingUserTicketResponseObject, error)
 	// ExportPendingUser Export an invitation as YAML.
 	// (GET /api/admin/pending-users/{slug}/export)
 	ExportPendingUser(ctx context.Context, request ExportPendingUserRequestObject) (ExportPendingUserResponseObject, error)
@@ -100419,6 +100565,39 @@ func (sh *strictHandler) LookUpPendingUser(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(LookUpPendingUserResponseObject); ok {
 		if err := validResponse.VisitLookUpPendingUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MessagePendingUserTicket operation middleware
+func (sh *strictHandler) MessagePendingUserTicket(w http.ResponseWriter, r *http.Request, pending PendingID) {
+	var request MessagePendingUserTicketRequestObject
+
+	request.Pending = pending
+
+	var body MessagePendingUserTicketJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MessagePendingUserTicket(ctx, request.(MessagePendingUserTicketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MessagePendingUserTicket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MessagePendingUserTicketResponseObject); ok {
+		if err := validResponse.VisitMessagePendingUserTicketResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -56,6 +56,13 @@ func NewFake(secret string) *Fake {
 	return f
 }
 
+// Open puts a ticket there that Iglu did not make.
+func (f *Fake) Open(tool, target, number string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.tickets = append(f.tickets, &FakeTicket{Tool: tool, Target: target, ID: fmt.Sprint(90000 + len(f.tickets)), Number: number, Fields: map[string]any{}, State: "New"})
+}
+
 // Tickets are copies of the tickets made since the start, the oldest first.
 func (f *Fake) Tickets() []FakeTicket {
 	f.mu.Lock()
@@ -268,7 +275,7 @@ func (f *Fake) serviceNow(w http.ResponseWriter, r *http.Request, path []string)
 			continue
 		}
 		if (t.Target == table || table == "task") && (field == "" || t.value(field) == value) {
-			rows = append(rows, map[string]string{"sys_id": t.ID, "number": t.Number, "correlation_id": t.value("correlation_id"), "active": t.value("active")})
+			rows = append(rows, map[string]string{"sys_id": t.ID, "number": t.Number, "correlation_id": t.value("correlation_id"), "active": t.value("active"), "sys_class_name": t.Target})
 		}
 	}
 	reply(w, http.StatusOK, map[string]any{"result": rows})
