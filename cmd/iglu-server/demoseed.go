@@ -305,7 +305,6 @@ func (s *demoStory) policies(ctx context.Context) error {
 			"data.data_access": rules, "igloos.allowed_templates": []string{"base", "python-data"},
 			"network.egress_sets": []string{"research-references"}, "packages.package_profiles": []string{"firm-python"},
 			"learning.required_tutorials": []map[string]any{{"id": "data-handling", "due_days": 14}},
-			"templates.publish_team":      "owner_approval", "templates.max_team_templates": 3,
 		} {
 			raw, err := json.Marshal(v)
 			if err != nil {

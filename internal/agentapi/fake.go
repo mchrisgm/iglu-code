@@ -122,8 +122,9 @@ func (f Fake) Sanitise(_ context.Context, req SanitiseRequest) (SanitiseReport, 
 		{What: CleanSecrets, Files: 1, Bytes: 40}, {What: CleanAgent, Files: 6, Bytes: 2_730}, {What: CleanTemp, Files: 1_804, Bytes: 312_000_000},
 		{What: CleanWork}, {What: CleanGitRemotes, Files: 3, Bytes: 1_120},
 	}}
-	if !req.KeepWork {
+	if !req.KeepWork { // the clones went with the folder
 		out.Items[9].Files, out.Items[9].Bytes = 640, 88_000_000
+		out.Items[10] = SanitiseItem{What: CleanGitRemotes}
 	}
 	return out, nil
 }
