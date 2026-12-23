@@ -6,6 +6,7 @@ import { Icon, Time, Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, S
 import { MonthSoFar } from './MonthSoFar'
 import { NewIgloo, type PickedRepo } from './NewIgloo'
 import { Duplicate } from './Duplicate'
+import { ExportIgloo } from './Export'
 import { OfferDialog, Offers, Transfer } from './Transfer'
 import type { PickedPR } from './prView'
 import { PRBadge, PRNotice } from './PullRequest'
@@ -269,6 +270,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, o
   const [deleting, setDeleting] = useState(false)
   const [finishing, setFinishing] = useState(false)
   const [points, setPoints] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [editing, setEditing] = useState(false)
   const [moving, setMoving] = useState(false)
@@ -591,6 +593,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, o
                   Duplicate
                 </Button>
               )}
+              {can.savePoints && !igloo.practice && (
+                <Button variant="ghost" onClick={() => setExporting(true)} data-tour="igloo-export">
+                  Export
+                </Button>
+              )}
               {(can.savePoints || igloo.status === 'archived') && !igloo.practice && (
                 <Button variant="ghost" onClick={onTransfer} data-tour="igloo-transfer">
                   Transfer
@@ -620,6 +627,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, o
           }}
         />
       )}
+      {exporting && <ExportIgloo igloo={igloo} onClose={() => setExporting(false)} />}
       {points && (
         <SavePoints
           igloo={igloo}

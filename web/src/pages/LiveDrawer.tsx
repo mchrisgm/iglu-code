@@ -3,6 +3,7 @@ import { Link, useOutletContext } from 'react-router'
 import { ApiError, sendJSON, sendOnce, type Me } from '../api/client'
 import { Button, Dialog, StatusBadge, TextField } from '../components'
 import { Duplicate } from './Duplicate'
+import { ExportIgloo } from './Export'
 import { DrawerDataAndSites, DrawerSessions } from './LiveDrawerParts'
 import { DrawerCharts, DrawerPorts, DrawerProcesses } from './DrawerStats'
 import { Disk, Events } from './IglooPage'
@@ -41,12 +42,14 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
   const [text, setText] = useState('')
   const [duplicating, setDuplicating] = useState(false)
   const [giving, setGiving] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [send] = useState(sendOnce)
   const running = ig.status === 'running'
   const startable = ig.status === 'stopped' || ig.status === 'saved' || ig.status === 'archived'
   const quarantinable = (permissions.includes('igloos.quarantine') || permissions.includes('igloos.control')) && !ig.quarantined && ig.status !== 'deleting'
   const duplicable = permissions.includes('igloos.control') && !ig.practice && !ig.quarantined && (running || ig.status === 'stopped' || ig.status === 'saved')
   const givable = permissions.includes('igloos.transfer_any') && !ig.practice && !ig.quarantined && !ig.legalHold && (running || startable)
+  const exportable = (permissions.includes('igloos.support_access') || permissions.includes('igloos.export_any')) && !ig.practice && !ig.quarantined && (running || ig.status === 'stopped' || ig.status === 'saved')
   const holdable = permissions.includes('igloos.legal_hold')
   const me = useOutletContext<Me | undefined>()
   const supportable = permissions.includes('igloos.support_access') && ig.ownerId !== me?.id && !ig.quarantined && ig.status !== 'deleting'
@@ -126,6 +129,11 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
               Transfer
             </Button>
           )}
+          {exportable && (
+            <Button onClick={() => setExporting(true)} data-tour="live-export">
+              Export
+            </Button>
+          )}
           <Button onClick={() => setDoing('message')}>Message the owner</Button>
           {supportable && (
             <Button onClick={() => setDoing('support')} data-tour="live-support-access">
@@ -155,6 +163,7 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
         )}
         {duplicating && <Duplicate igloo={ig} owner={ig.owner} onClose={() => setDuplicating(false)} onCreated={() => undefined} />}
         {giving && <Transfer igloo={{ id: ig.id, name: ig.name, status: ig.status as IglooStatus }} owner={ig.owner} onClose={() => setGiving(false)} />}
+        {exporting && <ExportIgloo igloo={ig} owner={ig.ownerId === me?.id ? undefined : ig.owner} onClose={() => setExporting(false)} />}
         {doing === 'quarantine' && (
           <QuarantineForm
             igloo={ig}

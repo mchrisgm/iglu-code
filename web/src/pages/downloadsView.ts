@@ -1,6 +1,8 @@
 import type { components } from '../api/schema'
 
 export type DownloadRequest = components['schemas']['DownloadRequest']
+export type DownloadExport = components['schemas']['DownloadExport']
+export type ManifestFile = components['schemas']['ManifestFile']
 export type DownloadPreview = components['schemas']['DownloadPreview']
 export type DownloadGroupStats = components['schemas']['DownloadGroupStats']
 export type DLPPattern = components['schemas']['DLPPattern']
@@ -9,17 +11,20 @@ export type DLPPattern = components['schemas']['DLPPattern']
 export const maxFiles = 20
 
 export const statusNames: Record<DownloadRequest['status'], string> = {
+  preparing: 'Being made',
   pending: 'Waiting for approval',
   approved: 'Approved',
   rejected: 'Rejected',
   expired: 'Expired',
+  failed: 'Failed',
 }
 
-export const statusTone = (s: DownloadRequest['status']) => (s === 'approved' ? 'running' : s === 'rejected' ? 'danger' : s === 'pending' ? 'info' : 'neutral')
+const tones = { preparing: 'info', pending: 'info', approved: 'running', rejected: 'danger', expired: 'neutral', failed: 'danger' } as const
+export const statusTone = (s: DownloadRequest['status']) => tones[s]
 
 /** Whether an approved request's link still works now. */
 export const linkReady = (r: DownloadRequest, now: Date) =>
-  r.status === 'approved' && r.kind === 'files' && !r.site && (r.uses_left ?? 0) > 0 && r.link_expires_at !== undefined && new Date(r.link_expires_at) > now
+  r.status === 'approved' && r.kind !== 'duplicate' && !r.site && (r.uses_left ?? 0) > 0 && r.link_expires_at !== undefined && new Date(r.link_expires_at) > now
 
 /** "45 min", "3 h 20 min", "2 d 4 h": a span of time to the nearest minute. */
 export function durationText(seconds: number): string {
@@ -43,10 +48,15 @@ export const within = (folder: string, name: string) => (folder === '.' ? name :
 /** What a request is for, in a few words: "notes.md", "notes.md and 2 more" or "Publish ops-docs (12 files)". */
 export function filesText(r: DownloadRequest): string {
   if (r.kind === 'duplicate') return `Duplicate ${r.igloo_name}`
+  if (r.kind === 'work') return `Work folder of ${r.igloo_name}`
   if (r.site) return `Publish ${r.site.name} (${r.file_count === 1 ? '1 file' : `${r.file_count} files`})`
   const first = r.files[0]?.path.split('/').pop() ?? ''
   return r.file_count > 1 ? `${first} and ${r.file_count - 1} more` : first
 }
+
+/** "1,204 files, without node_modules": what an export holds. */
+export const exportText = (x: DownloadExport): string =>
+  [x.files === 1 ? '1 file' : `${x.files.toLocaleString('en')} files`, ...(x.without.length > 0 ? [`without ${new Intl.ListFormat('en').format(x.without)}`] : [])].join(', ')
 
 /** "62%": an approval rate; a dash when nothing was decided. */
 export const rateText = (s: DownloadGroupStats) => (s.approved + s.rejected === 0 ? '–' : `${Math.round(s.approval_rate * 100)}%`)
