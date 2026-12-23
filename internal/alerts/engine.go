@@ -440,7 +440,10 @@ func move(ctx context.Context, q *store.Queries, alert pgtype.UUID, was, next Ac
 // evidence is what the alert shows: the numbers behind it over the window,
 // or a day for what is counted by the hour, and what was recorded.
 func (s *Service) evidence(ctx context.Context, q *store.Queries, rule Rule, sig Signal, f finding, now time.Time) ([]byte, error) {
-	e := Evidence{Signal: sig.ID, Unit: sig.Unit, Summary: f.summary, Value: f.value, Threshold: rule.Threshold, Baseline: f.baseline, WindowMinutes: rule.WindowMinutes, Series: f.series, Lines: f.lines}
+	e := Evidence{Signal: sig.ID, Unit: sig.Unit, Summary: f.summary, Value: f.value, Threshold: rule.Threshold, Baseline: f.baseline, Series: f.series, Lines: f.lines}
+	if sig.MaxWindow > 0 {
+		e.WindowMinutes = rule.WindowMinutes
+	}
 	if sig.MaxWindow > 0 && f.series == nil {
 		from, step := now.Add(-rule.window()), f.step
 		if step > 0 {

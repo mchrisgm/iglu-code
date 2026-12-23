@@ -14828,6 +14828,8 @@ export interface components {
         };
         /** @description What the rule measured, over its window, and what was recorded behind it. */
         AlertEvidence: {
+            /** @description What was measured, by its id; `gpu_idle` fires under the threshold. */
+            signal: string;
             /** @description What was measured. */
             label: string;
             /** @enum {string} */
@@ -14838,9 +14840,10 @@ export interface components {
             threshold: number;
             /**
              * Format: double
-             * @description What is usual, for a rule that compares with it.
+             * @description What is usual in an hour, for a rule that compares with it.
              */
             baseline?: number;
+            /** @description 0 for what is looked at now, such as how long a job runs. */
             window_minutes: number;
             /** @description The minutes each point of the series covers; 0 without a series. */
             step_minutes: number;

@@ -94,14 +94,14 @@ func TestEachBuiltInRule(t *testing.T) {
 		}, func(t *testing.T, f *fixture) {
 			f.exec(t, `INSERT INTO egress_decisions VALUES ($1, $2, 'btc.f2pool.com', 443, '', $3, 1)`, f.igloo, f.owner, f.now)
 		}, "Asked for a host on the rule's list once in 10 minutes."},
-		{"egress-spike", func(t *testing.T, f *fixture) { f.egress(t, f.now, 5*gb) }, func(t *testing.T, f *fixture) { f.egress(t, f.now, 5*gb+gb/2) }, "Moved 5.5 GB in 1 hour to and from the outside, most of it in this igloo."},
+		{"egress-spike", func(t *testing.T, f *fixture) { f.egress(t, f.now, 5*gb) }, func(t *testing.T, f *fixture) { f.egress(t, f.now, 5*gb+gb/2) }, "Moved 5.5 GB to and from the outside in 1 hour. Most of it went through this igloo."},
 		{"denied-storm", func(t *testing.T, f *fixture) {
 			f.exec(t, `INSERT INTO egress_decisions VALUES ($1, $2, 'a.example', 443, 'not_allowed', $3, 50), ($1, $2, 'b.example', 443, '', $3, 500)`, f.igloo, f.owner, f.now)
 		}, func(t *testing.T, f *fixture) { f.exec(t, `UPDATE egress_decisions SET count = 51`) }, "The network refused 51 of its connections in 10 minutes."},
 		{"bulk-data", func(t *testing.T, f *fixture) {
 			f.data(t, f.source(t, "internal"), f.now, 50*gb)
 			f.data(t, f.source(t, "restricted"), f.now, 5*gb)
-		}, func(t *testing.T, f *fixture) { f.exec(t, `UPDATE data_usage SET bytes_up = $1`, gb) }, "Moved 6 GB in 1 hour to and from the data source restricted."},
+		}, func(t *testing.T, f *fixture) { f.exec(t, `UPDATE data_usage SET bytes_up = $1`, gb) }, "Moved 6 GB to and from the data source restricted in 1 hour."},
 		{"data-credential-spike", func(t *testing.T, f *fixture) {
 			f.exec(t, `INSERT INTO data_credential_issues (igloo_id, source_id, user_id, auth_mode, purpose, issued_at) SELECT $1, $2, $3, 'service', 'token', $4 FROM generate_series(1, 60)`, f.igloo, f.source(t, "internal"), f.owner, f.now)
 		}, func(t *testing.T, f *fixture) {
@@ -171,7 +171,7 @@ func TestABusyHourForThePersonOrSite(t *testing.T) {
 	f.requests(t, site, f.now, 1100, 0)
 	f.pass(t)
 	f.want(t, "bulk-data 1 open", "egress-spike 1 open", "site-traffic-spike 1 open")
-	if got, want := f.row(t, `SELECT evidence_json->>'summary' FROM alerts WHERE rule_id = 'egress-spike'`), "Moved 2.1 GB in 1 hour, where 0.2 GB is a busy time for this person to and from the outside"; !strings.HasPrefix(got, want) {
+	if got, want := f.row(t, `SELECT evidence_json->>'summary' FROM alerts WHERE rule_id = 'egress-spike'`), "Moved 2.1 GB to and from the outside in 1 hour. A busy time for this person is 0.2 GB."; !strings.HasPrefix(got, want) {
 		t.Errorf("says %q, want %q", got, want)
 	}
 }

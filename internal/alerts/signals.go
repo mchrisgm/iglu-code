@@ -100,7 +100,7 @@ var (
 var Signals = []Signal{
 	{"cpu", "CPU used by an igloo", "percent", []string{fieldInteractive, fieldJob, fieldStopAfter}, aboutIgloo, week, toSecurity, level("cpu", "Used %s%% of its CPU on average for %s")},
 	{"memory", "Memory used by an igloo", "percent", []string{fieldInteractive, fieldJob, fieldStopAfter}, aboutIgloo, week, toSecurity, level("memory", "Used %s%% of its memory on average for %s")},
-	{"gpu_idle", "GPU use below", "percent", []string{fieldInteractive, fieldJob, fieldStopAfter}, aboutIgloo, week, toSecurity, level("gpu", "Used only %s%% of its GPUs on average for %s")},
+	{"gpu_idle", "Low GPU use of an igloo", "percent", []string{fieldInteractive, fieldJob, fieldStopAfter}, aboutIgloo, week, toSecurity, level("gpu", "Used only %s%% of its GPUs on average for %s")},
 	{"egress_bytes", "Data to and from the outside, by person", "gb", []string{fieldFactor}, aboutIgloo, week, toSecurity, egressBytes},
 	{"egress_denied", "Connections the network refused an igloo", "count", nil, aboutIgloo, week, toSecurity, egressDenied},
 	{"egress_host", "Connections of an igloo to listed hosts", "count", []string{fieldHosts}, aboutIgloo, week, toSecurity, egressHosts},
@@ -190,10 +190,10 @@ func level(metric, says string) func(context.Context, *reading) ([]finding, erro
 }
 
 // moved words an amount of data against what is normal.
-func (r *reading) moved(gb, baseline float64) string {
-	s := num(gb) + " GB" + r.within()
+func (r *reading) moved(gb, baseline float64, where string) string {
+	s := "Moved " + num(gb) + " GB to and from " + where + r.within() + "."
 	if usual := baseline * r.hours(); usual > 0 {
-		s += ", where " + num(usual) + " GB is a busy time for this person"
+		s += " A busy time for this person is " + num(usual) + " GB."
 	}
 	return s
 }
@@ -203,7 +203,7 @@ func egressBytes(ctx context.Context, r *reading) ([]finding, error) {
 	out := make([]finding, len(rows))
 	for i, x := range rows {
 		out[i] = finding{key: "user:" + x.UserID.String(), user: x.UserID.String(), igloo: x.IglooID.String(), value: x.Value, baseline: x.Baseline, last: x.Last.Time,
-			summary: "Moved " + r.moved(x.Value, x.Baseline) + " to and from the outside, most of it in this igloo."}
+			summary: r.moved(x.Value, x.Baseline, "the outside") + " Most of it went through this igloo."}
 	}
 	return out, err
 }
@@ -257,7 +257,7 @@ func dataBytes(ctx context.Context, r *reading) ([]finding, error) {
 	for i, x := range rows {
 		out[i] = finding{key: "user:" + x.UserID.String() + "/source:" + x.SourceID.String(), user: x.UserID.String(), igloo: x.IglooID.String(), thing: x.SourceName, thingID: x.SourceID.String(),
 			value: x.Value, baseline: x.Baseline, last: x.Last.Time, step: time.Hour,
-			summary: "Moved " + r.moved(x.Value, x.Baseline) + " to and from the data source " + x.SourceName + "."}
+			summary: r.moved(x.Value, x.Baseline, "the data source "+x.SourceName)}
 	}
 	return out, err
 }

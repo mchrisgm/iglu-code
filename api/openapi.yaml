@@ -24629,8 +24629,11 @@ components:
     AlertEvidence:
       type: object
       description: What the rule measured, over its window, and what was recorded behind it.
-      required: [label, unit, value, threshold, window_minutes, step_minutes, series, lines]
+      required: [signal, label, unit, value, threshold, window_minutes, step_minutes, series, lines]
       properties:
+        signal:
+          type: string
+          description: What was measured, by its id; `gpu_idle` fires under the threshold.
         label:
           type: string
           description: What was measured.
@@ -24642,8 +24645,10 @@ components:
         baseline:
           type: number
           format: double
-          description: What is usual, for a rule that compares with it.
-        window_minutes: {type: integer}
+          description: What is usual in an hour, for a rule that compares with it.
+        window_minutes:
+          type: integer
+          description: 0 for what is looked at now, such as how long a job runs.
         step_minutes:
           type: integer
           description: The minutes each point of the series covers; 0 without a series.

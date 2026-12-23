@@ -7121,7 +7121,7 @@ type AlertDetail struct {
 
 // AlertEvidence What the rule measured, over its window, and what was recorded behind it.
 type AlertEvidence struct {
-	// Baseline What is usual, for a rule that compares with it.
+	// Baseline What is usual in an hour, for a rule that compares with it.
 	Baseline *float64 `json:"baseline,omitempty"`
 
 	// Label What was measured.
@@ -7131,12 +7131,17 @@ type AlertEvidence struct {
 	Lines  []AlertLine  `json:"lines"`
 	Series []AlertPoint `json:"series"`
 
+	// Signal What was measured, by its id; `gpu_idle` fires under the threshold.
+	Signal string `json:"signal"`
+
 	// StepMinutes The minutes each point of the series covers; 0 without a series.
-	StepMinutes   int               `json:"step_minutes"`
-	Threshold     float64           `json:"threshold"`
-	Unit          AlertEvidenceUnit `json:"unit"`
-	Value         float64           `json:"value"`
-	WindowMinutes int               `json:"window_minutes"`
+	StepMinutes int               `json:"step_minutes"`
+	Threshold   float64           `json:"threshold"`
+	Unit        AlertEvidenceUnit `json:"unit"`
+	Value       float64           `json:"value"`
+
+	// WindowMinutes 0 for what is looked at now, such as how long a job runs.
+	WindowMinutes int `json:"window_minutes"`
 }
 
 // AlertEvidenceUnit defines model for AlertEvidence.Unit.

@@ -202,7 +202,7 @@ func alertDetail(a alerts.Seen) AlertDetail {
 	r, e := alertRow(a), a.Evidence
 	out := AlertDetail{Id: r.Id, Rule: r.Rule, Severity: r.Severity, Status: r.Status, StatusAt: r.StatusAt, Person: r.Person, Igloo: r.Igloo, Team: r.Team, Summary: r.Summary,
 		Count: r.Count, FirstAt: r.FirstAt, LastAt: r.LastAt, Assignee: r.Assignee, StatusBy: personRef(a.StatusBy), Note: a.Note, Actions: []AlertAction{}}
-	out.Evidence = AlertEvidence{Label: e.Signal, Unit: AlertEvidenceUnit(e.Unit), Value: e.Value, Threshold: e.Threshold, Baseline: set(e.Baseline), WindowMinutes: e.WindowMinutes, StepMinutes: e.StepMinutes,
+	out.Evidence = AlertEvidence{Signal: e.Signal, Label: e.Signal, Unit: AlertEvidenceUnit(e.Unit), Value: e.Value, Threshold: e.Threshold, Baseline: set(e.Baseline), WindowMinutes: e.WindowMinutes, StepMinutes: e.StepMinutes,
 		Series: make([]AlertPoint, len(e.Series)), Lines: make([]AlertLine, len(e.Lines))}
 	for _, sig := range alerts.Signals {
 		if sig.ID == e.Signal {
