@@ -3,6 +3,7 @@
 package nvidia
 
 import (
+	"bytes"
 	"encoding/xml"
 	"fmt"
 	"regexp"
@@ -52,9 +53,17 @@ type Process struct {
 	Memory   string `xml:"used_memory"`
 }
 
-// Parse reads what `nvidia-smi -q -x` printed.
+// Parse reads what `nvidia-smi -q -x` printed. It names the programs on a card,
+// as whoever started them called them. nvidia-smi escapes markup in the names,
+// but one control character would make the whole answer unreadable.
 func Parse(out []byte) (Log, error) {
 	var l Log
+	out = bytes.Map(func(r rune) rune {
+		if r < ' ' && r != '\t' && r != '\n' && r != '\r' || r > '\uFFFD' && r < '\U00010000' {
+			return ' '
+		}
+		return r // U+FFFD for a byte that is not UTF-8
+	}, out)
 	if err := xml.Unmarshal(out, &l); err != nil {
 		return Log{}, fmt.Errorf("nvidia-smi's answer cannot be read: %w", err)
 	}

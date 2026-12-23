@@ -1,8 +1,10 @@
 package nvidia
 
 import (
+	"bytes"
 	"maps"
 	"os"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -15,6 +17,11 @@ func TestParse(t *testing.T) {
 	l, err := Parse(out)
 	if err != nil || l.Driver != "550.163.01" || len(l.GPUs) != 2 {
 		t.Fatalf("log = %+v, %v", l, err)
+	}
+	// A program can call itself anything.
+	name := []byte("<process_name>")
+	if odd, err := Parse(bytes.Replace(out, name, append(name, "\x01\xff\uFFFE&lt;pid&gt;"...), 1)); err != nil || !reflect.DeepEqual(odd, l) {
+		t.Errorf("with a program of an odd name = %+v, %v", odd, err)
 	}
 	t4, a100 := l.GPUs[0], l.GPUs[1]
 	if t4.PCI() != "0000:3b:00.0" || t4.Model() != "Tesla T4" || t4.Minor != "0" || t4.MIG != "N/A" || len(t4.Slices) != 0 ||
