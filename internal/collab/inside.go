@@ -59,6 +59,12 @@ func (s *Service) apps(x Session, g Guest, host Host) []string {
 	return out
 }
 
+// Apps are what g may open in x's igloo once they are in it.
+func (s *Service) Apps(x Session, g Guest) ([]string, error) {
+	host, err := s.Host()
+	return s.apps(x, g, host), err
+}
+
 // Inside is what an igloo's agent is told of the people who work in it beside
 // its owner: a session's guests, and support staff with the workspace open.
 func (s *Service) Inside(ctx context.Context, igloo pgtype.UUID) (agentapi.Collab, error) {

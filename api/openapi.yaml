@@ -1931,7 +1931,8 @@ paths:
       operationId: openIgloo
       summary: Open a running igloo's workspace.
       description: |
-        For the igloo's owner, while it runs (spec §20): mints a one-time
+        For the igloo's owner, support staff with access to it, and the guests
+        of its live session, while it runs (spec §12.19, §20): mints a one-time
         workspace ticket that lasts 30 seconds and is bound to the person,
         their session, the igloo and the browser's User-Agent, and redirects
         to the workspace host (`https://<short id>.<IGLU_WORKSPACE_DOMAIN>/`,
@@ -20196,7 +20197,7 @@ paths:
         - $ref: "#/components/parameters/SharedViewId"
       responses:
         "200":
-          description: The share or support access.
+          description: The share, the support access, or the live session the caller joined (spec §12.19).
           content:
             application/json:
               schema:
@@ -32625,6 +32626,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CollabGuest"
+        apps:
+          type: array
+          description: What the caller may open in the igloo once they have joined, its default first; files is the read-only viewer. Only for a guest.
+          items:
+            type: string
+            enum: [vscode, jupyterlab, terminal, desktop, files]
         you:
           $ref: "#/components/schemas/CollabGuest"
     CollabRequest:
@@ -32740,7 +32747,8 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [share, support]
+          enum: [share, support, guest]
+          description: guest is a live session that the caller joined (spec §12.19), by its id.
         level:
           type: string
           enum: [view, workspace]

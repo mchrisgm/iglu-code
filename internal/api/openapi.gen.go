@@ -1146,6 +1146,33 @@ func (e CollabRole) Valid() bool {
 	}
 }
 
+// Defines values for CollabSessionApps.
+const (
+	CollabSessionAppsDesktop    CollabSessionApps = "desktop"
+	CollabSessionAppsFiles      CollabSessionApps = "files"
+	CollabSessionAppsJupyterlab CollabSessionApps = "jupyterlab"
+	CollabSessionAppsTerminal   CollabSessionApps = "terminal"
+	CollabSessionAppsVscode     CollabSessionApps = "vscode"
+)
+
+// Valid indicates whether the value is a known member of the CollabSessionApps enum.
+func (e CollabSessionApps) Valid() bool {
+	switch e {
+	case CollabSessionAppsDesktop:
+		return true
+	case CollabSessionAppsFiles:
+		return true
+	case CollabSessionAppsJupyterlab:
+		return true
+	case CollabSessionAppsTerminal:
+		return true
+	case CollabSessionAppsVscode:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CommandExportRequestStatus.
 const (
 	CommandExportRequestStatusApproved CommandExportRequestStatus = "approved"
@@ -5036,6 +5063,7 @@ func (e SetupWizardStepState) Valid() bool {
 
 // Defines values for SharedViewKind.
 const (
+	SharedViewKindGuest   SharedViewKind = "guest"
 	SharedViewKindShare   SharedViewKind = "share"
 	SharedViewKindSupport SharedViewKind = "support"
 )
@@ -5043,6 +5071,8 @@ const (
 // Valid indicates whether the value is a known member of the SharedViewKind enum.
 func (e SharedViewKind) Valid() bool {
 	switch e {
+	case SharedViewKindGuest:
+		return true
 	case SharedViewKindShare:
 		return true
 	case SharedViewKindSupport:
@@ -10079,11 +10109,13 @@ type CollabRole string
 // CollabSession An igloo others are invited into (spec §12.19). A guest sees the others
 // who have joined; the owner sees everyone invited.
 type CollabSession struct {
-	EndsAt    time.Time          `json:"ends_at"`
-	Guests    []CollabGuest      `json:"guests"`
-	Id        openapi_types.UUID `json:"id"`
-	IglooId   openapi_types.UUID `json:"igloo_id"`
-	IglooName string             `json:"igloo_name"`
+	// Apps What the caller may open in the igloo once they have joined, its default first; files is the read-only viewer. Only for a guest.
+	Apps      *[]CollabSessionApps `json:"apps,omitempty"`
+	EndsAt    time.Time            `json:"ends_at"`
+	Guests    []CollabGuest        `json:"guests"`
+	Id        openapi_types.UUID   `json:"id"`
+	IglooId   openapi_types.UUID   `json:"igloo_id"`
+	IglooName string               `json:"igloo_name"`
 
 	// Mine Whether the caller owns the igloo.
 	Mine bool `json:"mine"`
@@ -10093,6 +10125,9 @@ type CollabSession struct {
 	StartedAt time.Time    `json:"started_at"`
 	You       *CollabGuest `json:"you,omitempty"`
 }
+
+// CollabSessionApps defines model for CollabSession.Apps.
+type CollabSessionApps string
 
 // CommandEvent defines model for CommandEvent.
 type CommandEvent struct {
@@ -16076,7 +16111,9 @@ type SharedView struct {
 	// IglooId Only with support access.
 	IglooId   *openapi_types.UUID `json:"igloo_id,omitempty"`
 	IglooName string              `json:"igloo_name"`
-	Kind      SharedViewKind      `json:"kind"`
+
+	// Kind guest is a live session that the caller joined (spec §12.19), by its id.
+	Kind SharedViewKind `json:"kind"`
 
 	// Level view shows files; workspace, for support, opens the igloo's apps too.
 	Level SharedViewLevel `json:"level"`
@@ -16093,7 +16130,7 @@ type SharedView struct {
 	State  SharedViewState `json:"state"`
 }
 
-// SharedViewKind defines model for SharedView.Kind.
+// SharedViewKind guest is a live session that the caller joined (spec §12.19), by its id.
 type SharedViewKind string
 
 // SharedViewLevel view shows files; workspace, for support, opens the igloo's apps too.

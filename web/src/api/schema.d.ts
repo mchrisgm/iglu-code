@@ -1236,7 +1236,8 @@ export interface paths {
         };
         /**
          * Open a running igloo's workspace.
-         * @description For the igloo's owner, while it runs (spec §20): mints a one-time
+         * @description For the igloo's owner, support staff with access to it, and the guests
+         *     of its live session, while it runs (spec §12.19, §20): mints a one-time
          *     workspace ticket that lasts 30 seconds and is bound to the person,
          *     their session, the igloo and the browser's User-Agent, and redirects
          *     to the workspace host (`https://<short id>.<IGLU_WORKSPACE_DOMAIN>/`,
@@ -19771,6 +19772,8 @@ export interface components {
             /** Format: date-time */
             ends_at: string;
             guests: components["schemas"]["CollabGuest"][];
+            /** @description What the caller may open in the igloo once they have joined, its default first; files is the read-only viewer. Only for a guest. */
+            apps?: ("vscode" | "jupyterlab" | "terminal" | "desktop" | "files")[];
             you?: components["schemas"]["CollabGuest"];
         };
         /** @description An invitation to someone in none of the owner's groups, which a ticket decides (spec §13.5). */
@@ -19837,8 +19840,11 @@ export interface components {
         SharedView: {
             /** Format: uuid */
             id: string;
-            /** @enum {string} */
-            kind: "share" | "support";
+            /**
+             * @description guest is a live session that the caller joined (spec §12.19), by its id.
+             * @enum {string}
+             */
+            kind: "share" | "support" | "guest";
             /**
              * @description view shows files; workspace, for support, opens the igloo's apps too.
              * @enum {string}
@@ -39756,7 +39762,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The share or support access. */
+            /** @description The share, the support access, or the live session the caller joined (spec §12.19). */
             200: {
                 headers: {
                     [name: string]: unknown;

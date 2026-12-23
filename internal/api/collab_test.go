@@ -167,6 +167,54 @@ func TestAGuestJoinsAnIgloo(t *testing.T) {
 	}
 }
 
+// Spec §12.19: a guest sees the igloo's files read only while they are in it,
+// with the same names hidden as in a share, and so does whoever watches RStudio.
+func TestAGuestReadsTheFiles(t *testing.T) {
+	s, pool := authServer(t)
+	alice, bob, carol := signIn(t, s, "microsoft", "alice"), signIn(t, s, "microsoft", "bob"), signIn(t, s, "microsoft", "carol")
+	id, _, wall := collabIgloo(t, s, pool)
+	bobID := userID(t, pool, "Bob Brown")
+	state := decode[IglooCollab](t, send(s, http.MethodPost, "/api/igloos/"+id+"/collab-sessions", `{"user_ids":["`+bobID+`"],"role":"watch","minutes":60}`, alice))
+	one, view := "/api/collab-sessions/"+state.Session.Id.String(), "/api/shared-with-me/"+state.Session.Id.String()
+
+	for name, who := range map[string]*http.Cookie{"Bob, who has not joined": bob, "Carol, who is not invited": carol, "Alice, whose igloo it is": alice} {
+		if got := call(s, http.MethodGet, view+"/files", who).Code; got != http.StatusNotFound {
+			t.Errorf("%s: %d, want 404", name, got)
+		}
+	}
+	in := decode[CollabSession](t, send(s, http.MethodPost, one+"/join", "", bob))
+	if in.Apps == nil || !slices.Contains(*in.Apps, CollabSessionAppsFiles) || slices.Contains(*in.Apps, CollabSessionAppsTerminal) {
+		t.Errorf("a watcher may open %v", in.Apps)
+	}
+	if v := decode[SharedView](t, call(s, http.MethodGet, view, bob)); v.Kind != "guest" || v.IglooName != "risk" || v.State != "ready" || v.Opens || v.IglooId != nil {
+		t.Errorf("Bob's view = %+v", v)
+	}
+	if got := decode[ListSharedWithMe200JSONResponse](t, call(s, http.MethodGet, "/api/shared-with-me", bob)).Views; len(got) != 0 {
+		t.Errorf("a live session is listed with the shares: %+v", got)
+	}
+	if got := entryNames(t, decode[ListSharedFiles200JSONResponse](t, call(s, http.MethodGet, view+"/files?path=config", bob))); len(got) != 0 {
+		t.Errorf("hidden names are listed: %v", got)
+	}
+	if got := call(s, http.MethodGet, view+"/file?path=config/.env", bob).Code; got != http.StatusNotFound {
+		t.Errorf("a hidden file = %d", got)
+	}
+	if got := call(s, http.MethodGet, view+"/file?path=notes.md", bob).Code; got != http.StatusOK {
+		t.Errorf("a file = %d", got)
+	}
+	if got := auditedAs(t, pool, "collab.view", "path"); !slices.Equal(got, []string{"collab.view notes.md"}) {
+		t.Errorf("audited %q", got)
+	}
+	*wall = true
+	if got := call(s, http.MethodGet, view+"/file?path=notes.md", bob).Code; got != http.StatusNotFound {
+		t.Errorf("across a barrier = %d", got)
+	}
+	*wall = false
+	call(s, http.MethodDelete, one+"/participants/"+bobID, alice)
+	if got := call(s, http.MethodGet, view+"/file?path=notes.md", bob).Code; got != http.StatusNotFound {
+		t.Errorf("after Alice took him out = %d", got)
+	}
+}
+
 // Spec §29.3: tutorials can unlock inviting others.
 func TestTutorialsUnlockInvitingOthers(t *testing.T) {
 	s, pool := authServer(t)

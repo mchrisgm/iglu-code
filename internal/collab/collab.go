@@ -209,8 +209,11 @@ func (s *Service) Get(ctx context.Context, user, id string, opening bool) (Sessi
 		return Session{}, ErrNotFound
 	}
 	all, err := s.sessions(ctx, store.CollabSessionsParams{ID: key}, "")
-	if err != nil || len(all) == 0 {
-		return Session{}, errors.Join(err, ErrNotFound)
+	if err != nil {
+		return Session{}, err
+	}
+	if len(all) == 0 {
+		return Session{}, ErrNotFound
 	}
 	x := all[0]
 	if x.Igloo.OwnerID.String() == user {
@@ -337,11 +340,11 @@ func (s *Service) Guest(ctx context.Context, user string, igloo pgtype.UUID) (Ac
 	if !ok || !g.Here() {
 		return Access{}, false, nil
 	}
-	host, err := s.Host()
+	apps, err := s.Apps(x, g)
 	if err != nil {
 		return Access{}, false, err
 	}
-	return Access{Session: x.ID, Role: g.Role, Runs: x.Terminal(g), Apps: s.apps(x, g, host), EndsAt: g.EndsAt}, true, s.seen(ctx, x.ID, me)
+	return Access{Session: x.ID, Role: g.Role, Runs: x.Terminal(g), Apps: apps, EndsAt: g.EndsAt}, true, s.seen(ctx, x.ID, me)
 }
 
 func (s *Service) seen(ctx context.Context, session string, user pgtype.UUID) error {

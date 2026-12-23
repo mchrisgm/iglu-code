@@ -52,19 +52,26 @@ func collabGuest(x collab.Session, g collab.Guest) CollabGuest {
 }
 
 // collabSession is a session as user sees it.
-func collabSession(x collab.Session, user string) CollabSession {
+func (s *Server) collabSession(x collab.Session, user string) (CollabSession, error) {
 	owner := x.Igloo.OwnerID.String()
 	out := CollabSession{Id: uuidOf(x.ID), IglooId: openapi_types.UUID(x.Igloo.ID.Bytes), IglooName: x.Igloo.Name, Owner: NamedRef{Id: uuidOf(owner), Name: x.Owner},
 		Mine: owner == user, StartedAt: x.StartedAt, EndsAt: x.EndsAt, Guests: []CollabGuest{}}
 	for _, g := range x.Guests {
 		if g.UserID == user {
-			out.You = new(collabGuest(x, g))
+			apps, err := s.collab.Apps(x, g)
+			if err != nil {
+				return out, err
+			}
+			out.You, out.Apps = new(collabGuest(x, g)), &[]CollabSessionApps{}
+			for _, app := range apps {
+				*out.Apps = append(*out.Apps, CollabSessionApps(app))
+			}
 		}
 		if out.Mine || g.Here() {
 			out.Guests = append(out.Guests, collabGuest(x, g))
 		}
 	}
-	return out
+	return out, nil
 }
 
 func (s *Server) iglooCollab(ctx context.Context, ig igloos.Igloo) (out IglooCollab, err error) {
@@ -86,7 +93,11 @@ func (s *Server) iglooCollab(ctx context.Context, ig igloos.Igloo) (out IglooCol
 		return out, err
 	}
 	if x != nil {
-		out.Session = new(collabSession(*x, owner))
+		mine, err := s.collabSession(*x, owner)
+		if err != nil {
+			return out, err
+		}
+		out.Session = &mine
 	}
 	asked, err := s.collab.Requests(ctx, ig.ID)
 	if err != nil {
@@ -231,10 +242,17 @@ func (s *Server) ListCollabSessions(ctx context.Context, _ ListCollabSessionsReq
 		return out, nil
 	}
 	all, err := s.collab.With(ctx, session.UserID)
-	for _, x := range all {
-		out.Sessions = append(out.Sessions, collabSession(x, session.UserID))
+	if err != nil {
+		return nil, err
 	}
-	return out, err
+	for _, x := range all {
+		one, err := s.collabSession(x, session.UserID)
+		if err != nil {
+			return nil, err
+		}
+		out.Sessions = append(out.Sessions, one)
+	}
+	return out, nil
 }
 
 // collabOf finds a session of the caller's, as its owner or one of its guests.
@@ -270,7 +288,8 @@ func (s *Server) GetCollabSession(ctx context.Context, request GetCollabSessionR
 	} else if no != nil {
 		return *no, nil
 	}
-	return GetCollabSession200JSONResponse(collabSession(x, me)), nil
+	out, err := s.collabSession(x, me)
+	return GetCollabSession200JSONResponse(out), err
 }
 
 // JoinCollabSession brings the caller into a session they are invited to.
@@ -292,7 +311,8 @@ func (s *Server) JoinCollabSession(ctx context.Context, request JoinCollabSessio
 	if g, _ := x.Guest(session.UserID); fresh {
 		s.record(ctx, collabEvent("collab.join", x, g))
 	}
-	return JoinCollabSession200JSONResponse(collabSession(x, session.UserID)), nil
+	out, err := s.collabSession(x, session.UserID)
+	return JoinCollabSession200JSONResponse(out), err
 }
 
 func collabEvent(action string, x collab.Session, g collab.Guest) audit.Event {
@@ -338,7 +358,8 @@ func (s *Server) SetCollabRole(ctx context.Context, request SetCollabRoleRequest
 		e.Details["role"], e.Details["was"] = role, was.Invited
 		s.record(ctx, e)
 	}
-	return SetCollabRole200JSONResponse(collabSession(x, x.Igloo.OwnerID.String())), nil
+	out, err := s.collabSession(x, x.Igloo.OwnerID.String())
+	return SetCollabRole200JSONResponse(out), err
 }
 
 // RemoveCollabGuest takes a guest out, or lets them leave.
