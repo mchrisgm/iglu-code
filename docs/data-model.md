@@ -2676,6 +2676,12 @@ Igloos.
 | `save_points_bytes` | `bigint` | no | `0` |
 | `finish_after_jobs` | `jsonb` | yes |  |
 | `backups_bytes` | `bigint` | no | `0` |
+| `archived_at` | `timestamp with time zone` | yes |  |
+| `archive_vmid` | `integer` | yes |  |
+| `archive_ip` | `inet` | yes |  |
+| `archive_bytes` | `bigint` | no | `0` |
+| `archive_notice` | `text` | no | `''::text` |
+| `archive_notice_at` | `timestamp with time zone` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`

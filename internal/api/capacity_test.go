@@ -83,6 +83,41 @@ func TestAdmissionQueuesPastTheClustersCapacityFirstInFirstOut(t *testing.T) {
 	}
 }
 
+func TestAGroupOnLegalHoldHasItsNewIgloosHeld(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	dave, alice := signIn(t, s, "microsoft", "dave"), signIn(t, s, "microsoft", "alice")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	exec(t, pool, `
+		INSERT INTO settings (key, value_json) VALUES ('saving.legal_hold_groups', '["held people"]');
+		INSERT INTO groups (name) VALUES ('Held People'), ('Held Desk');
+		INSERT INTO group_parents (group_id, parent_group_id) SELECT c.id, p.id FROM groups c, groups p WHERE c.name = 'Held Desk' AND p.name = 'Held People';
+		INSERT INTO group_members (group_id, user_id) SELECT g.id, u.id FROM groups g, users u WHERE g.name = 'Held Desk' AND u.display_name = 'Alice Adams';
+		INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('All', 'grant',
+			'{"igloos.max_igloos": 5, "igloos.max_running_igloos": 5, "igloos.cores": 2, "igloos.allowed_templates": ["base"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone';`)
+	config := settings.New(pool)
+	if err := config.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.igloos.Settings = config
+	for who, held := range map[*http.Cookie]bool{dave: false, alice: true} {
+		made := sendJSONKeyed(s, "/api/igloos", "", `{"name":"work","template_id":"base","settings":{"igloos.cores":1}}`, who)
+		if made.Code != http.StatusAccepted || strings.Contains(made.Body.String(), "hold") {
+			t.Fatalf("create = %d %s", made.Code, made.Body)
+		}
+		ig, err := s.igloos.Get(ctx, decode[Igloo](t, made).Id.String())
+		if err != nil || ig.LegalHold != held {
+			t.Errorf("legal hold %t, want %t (%v)", ig.LegalHold, held, err)
+		}
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action = 'igloo.legal_hold' AND actor_user_id IS NULL`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("%d igloo.legal_hold records of Iglu's own, %v", n, err)
+	}
+}
+
 func TestPriorityGroupsJumpTheQueueAndAdminsCancelAndPromote(t *testing.T) {
 	s, pool := authServer(t)
 	ctx := t.Context()

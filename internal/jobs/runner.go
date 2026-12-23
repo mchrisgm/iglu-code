@@ -193,6 +193,8 @@ func (s *Service) ruledOut(ctx context.Context, o store.OpenJobRunsRow) (status,
 		return cut, "The igloo has a new owner."
 	case o.Igloo.Status == "quarantined":
 		return cut, "The igloo is under review by IT."
+	case o.Igloo.Status == "archived":
+		return cut, "The igloo is archived."
 	case o.Igloo.Status == "deleting":
 		return cut, "The igloo was deleted."
 	case o.Igloo.Status == "error":
@@ -390,7 +392,7 @@ func (s *Service) finishAfter(ctx context.Context) error {
 	for _, ig := range waiting {
 		switch ig.Status {
 		case "running":
-		case "stopped", "saved", "error", "quarantined", "deleting": // no longer there to finish
+		case "stopped", "saved", "archived", "error", "quarantined", "deleting": // no longer there to finish
 			if err := q.ClearFinishAfterJobs(ctx, ig.ID); err != nil {
 				return err
 			}
@@ -456,7 +458,7 @@ func (s *Service) settleIgloo(ctx context.Context, q *store.Queries, runs []stor
 	}
 	switch ig.Status {
 	case "running":
-	case "stopped", "saved", "error", "quarantined", "deleting":
+	case "stopped", "saved", "archived", "error", "quarantined", "deleting":
 		return done()
 	default:
 		return nil // on its way somewhere: the next pass sees where

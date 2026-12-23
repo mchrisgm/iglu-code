@@ -70,9 +70,9 @@ WHERE i.wait_action IS NOT NULL AND i.wait_group_id = ANY(sqlc.arg(groups)::uuid
 ORDER BY i.wait_priority DESC, i.wait_since, i.id
 LIMIT 1;
 
--- name: InPriorityGroup :one
+-- name: InNamedGroup :one
 -- Whether a person is in one of the named groups, or a group below one
--- (capacity.priority_groups, spec §12.9).
+-- (capacity.priority_groups, spec §12.9; saving.legal_hold_groups, §12.8).
 WITH RECURSIVE up(id) AS (
     SELECT g FROM member_groups_of(sqlc.arg(person)::uuid) AS g
     UNION

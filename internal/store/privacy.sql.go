@@ -83,7 +83,7 @@ SELECT 'legal_hold'::text AS code, i.name FROM igloos i WHERE i.owner_id = $1 AN
 UNION ALL
 SELECT 'investigation', i.name FROM igloos i WHERE i.owner_id = $1 AND i.quarantine_json <> '{}'::jsonb
 UNION ALL
-SELECT 'active_igloo', i.name FROM igloos i WHERE i.owner_id = $1 AND i.status NOT IN ('stopped', 'saved', 'error', 'deleting')
+SELECT 'active_igloo', i.name FROM igloos i WHERE i.owner_id = $1 AND i.status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting')
   AND NOT i.legal_hold AND i.quarantine_json = '{}'::jsonb
 UNION ALL
 SELECT 'break_glass', '' FROM break_glass b WHERE b.user_id = $1

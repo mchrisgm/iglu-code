@@ -30,8 +30,8 @@ var (
 <p>This workspace does not exist, is not yours, or your sign-in to it ended. Open it again from Iglu.</p>
 <a href="{{.Iglu}}/">Go to Iglu</a>{{end}}`)
 
-	notRunning = page(`{{define "title"}}{{.Name}}{{end}}{{define "head"}}{{if ne .Status "stopped"}}{{if ne .Status "saved"}}<meta http-equiv="refresh" content="5">{{end}}{{end}}{{end}}
-{{define "body"}}{{if or (eq .Status "stopped") (eq .Status "saved")}}<h1>{{.Name}} is {{.Status}}</h1>
+	notRunning = page(`{{define "title"}}{{.Name}}{{end}}{{define "head"}}{{if not (or (eq .Status "stopped") (eq .Status "saved") (eq .Status "archived"))}}<meta http-equiv="refresh" content="5">{{end}}{{end}}
+{{define "body"}}{{if or (eq .Status "stopped") (eq .Status "saved") (eq .Status "archived")}}<h1>{{.Name}} is {{.Status}}</h1>
 <p>Start it from your dashboard, then open it again.</p><a href="{{.Dashboard}}">Start it?</a>
 {{else}}<h1>{{.Name}} is not ready</h1><p>It is {{.Status}} just now. This page tries again every few seconds.</p>
 <a href="{{.Dashboard}}">Go to the dashboard</a>{{end}}{{end}}`)

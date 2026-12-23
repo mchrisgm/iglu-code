@@ -337,7 +337,7 @@ func TestABackupThatCannotBeRemovedKeepsTheIglooUntilDeletedAgain(t *testing.T) 
 		t.Fatal(err)
 	}
 	f.actions.Wait()
-	if status, reason := f.statusOf(t, id); status != "error" || !strings.HasPrefix(reason, "a backup could not be removed, so the igloo was not deleted: ") {
+	if status, reason := f.statusOf(t, id); status != "error" || !strings.HasPrefix(reason, "a backup could not be removed, so the container was not deleted: ") {
 		t.Errorf("after a protected backup: %s (%s)", status, reason)
 	}
 	if _, ok := f.fake.Container(vmid); !ok {

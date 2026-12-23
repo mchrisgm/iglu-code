@@ -128,7 +128,7 @@ func (s *Service) finish(ctx context.Context, row store.PrivacyErasure) (Erasure
 		return out, fmt.Errorf("privacy: igloos to erase: %w", err)
 	}
 	for _, ig := range igloos {
-		if ig.LegalHold || s.DeleteIgloo == nil || !slices.Contains([]string{"queued", "running", "stopped", "saved", "error"}, ig.Status) {
+		if ig.LegalHold || s.DeleteIgloo == nil || !slices.Contains([]string{"queued", "running", "stopped", "saved", "archived", "error"}, ig.Status) {
 			continue // deleting already, or held since; the next pass looks again
 		}
 		if err := s.DeleteIgloo(ctx, ig.ID.String(), audit.Event{Details: map[string]any{"reason": "the owner's data is being erased"}}); err != nil {

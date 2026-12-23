@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/network"
@@ -12,10 +13,10 @@ import (
 
 // deletable are the statuses an igloo may be deleted from: settled ones, or
 // broken, or not yet built.
-var deletable = []string{"queued", "running", "stopped", "saved", "error"}
+var deletable = []string{"queued", "running", "stopped", "saved", "archived", "error"}
 
-// Delete removes an igloo, its container, every save point and its backups
-// (spec §12.6, §15.3). The container is renamed iglu-deleting-<short id> first, so one
+// Delete removes an igloo, its container, every save point, its backups and
+// its archive (spec §12.6, §12.8, §15.3). The container is renamed iglu-deleting-<short id> first, so one
 // left behind by a crash part way says what it was; the igloo then stays in
 // deleting until recovery puts it in error, and deleting it again finishes
 // the job. An igloo on legal hold is kept.
@@ -55,6 +56,37 @@ func (s *Service) awaited(ctx context.Context, ig Igloo) error {
 }
 
 func (s *Service) deleteWork(ctx context.Context, ig Igloo, _ string) error {
+	if err := s.removeContainer(ctx, ig, s.stopWork); err != nil {
+		return err
+	}
+	if ig.ArchiveRef != "" {
+		if err := s.removeArchive(ctx, ig); err != nil {
+			return err
+		}
+	}
+	// An archiving that a crash cut short left a backup no record names.
+	if storage, err := s.ArchiveStorage(); err != nil {
+		return err
+	} else if storage != "" && ig.Vmid.Valid && strings.HasPrefix(ig.ArchiveNotice, archiveDue) {
+		if err := s.dropMarked(ctx, ig, storage, archiveNote(ig)); err != nil {
+			return err
+		}
+	}
+	if s.EndSites != nil {
+		if err := s.EndSites(ctx, ig.ID); err != nil {
+			return err
+		}
+	}
+	if err := network.Release(ctx, s.pool, ig.ID); err != nil {
+		return err
+	}
+	_, err := store.New(s.pool).DeleteIgloo(ctx, ig.ID)
+	return err
+}
+
+// removeContainer deletes the igloo's container, if it has one, with its save
+// points and backups. stop shuts it down should it run.
+func (s *Service) removeContainer(ctx context.Context, ig Igloo, stop func(context.Context, Igloo) error) error {
 	here := false // whether Proxmox still has the container
 	if ig.Vmid.Valid && ig.Node != "" {
 		vmid := int(ig.Vmid.Int32)
@@ -70,7 +102,7 @@ func (s *Service) deleteWork(ctx context.Context, ig Igloo, _ string) error {
 				return fmt.Errorf("the container could not be renamed before deleting: %w", err)
 			}
 			if g.Status == "running" {
-				if err := s.stopWork(ctx, ig); err != nil {
+				if err := stop(ctx, ig); err != nil {
 					return err
 				}
 			}
@@ -87,21 +119,12 @@ func (s *Service) deleteWork(ctx context.Context, ig Igloo, _ string) error {
 			}
 		}
 	}
-	if s.EndSites != nil {
-		if err := s.EndSites(ctx, ig.ID); err != nil {
-			return err
-		}
-	}
-	if err := network.Release(ctx, s.pool, ig.ID); err != nil {
-		return err
-	}
-	_, err := store.New(s.pool).DeleteIgloo(ctx, ig.ID)
-	return err
+	return nil
 }
 
 // removeBackups removes every backup filed under the igloo's number, whatever
 // its age: Proxmox keeps them after the container goes, and the number goes to
-// the next igloo.
+// the next igloo. An archive may be on the same storage, and stays.
 func (s *Service) removeBackups(ctx context.Context, ig Igloo) error {
 	storage := ""
 	if s.Settings != nil {
@@ -114,11 +137,14 @@ func (s *Service) removeBackups(ctx context.Context, ig Igloo) error {
 	}
 	all, err := s.pve.Backups(ctx, ig.Node, storage, int(ig.Vmid.Int32))
 	if err != nil {
-		return fmt.Errorf("the backups could not be listed, so the igloo was not deleted: %w", err)
+		return fmt.Errorf("the backups could not be listed, so the container was not deleted: %w", err)
 	}
 	for _, b := range all {
+		if b.Volid == ig.ArchiveRef {
+			continue
+		}
 		if err := s.task(ctx, func() (string, error) { return s.pve.DeleteBackup(ctx, ig.Node, storage, b.Volid) }); err != nil {
-			return fmt.Errorf("a backup could not be removed, so the igloo was not deleted: %w", err)
+			return fmt.Errorf("a backup could not be removed, so the container was not deleted: %w", err)
 		}
 	}
 	return nil

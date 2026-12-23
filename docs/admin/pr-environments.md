@@ -47,7 +47,7 @@ It is not deleted while any of these hold:
 - It holds work that is on no remote: changed files, unpushed commits on any branch, or stashes. The
   owner is told, and can delete it themselves.
 - Iglu cannot tell whether it does, for example because the igloo did not answer when it last stopped.
-- It is on [legal hold](operations.md), quarantined or archived.
+- It is on [legal hold](operations.md) or quarantined.
 
 If the pull request is opened again in time, nothing is deleted. The owner may also start the igloo
 again after Iglu stopped it; Iglu does not stop it a second time.

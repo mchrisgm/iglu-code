@@ -847,6 +847,12 @@ type Igloo struct {
 	SavePointsBytes      int64
 	FinishAfterJobs      []byte
 	BackupsBytes         int64
+	ArchivedAt           pgtype.Timestamptz
+	ArchiveVmid          pgtype.Int4
+	ArchiveIp            *netip.Addr
+	ArchiveBytes         int64
+	ArchiveNotice        string
+	ArchiveNoticeAt      pgtype.Timestamptz
 }
 
 type IglooDefinition struct {
