@@ -105,6 +105,26 @@ func TestLeaveToDuplicateIsAskedForGivenAndUsedOnce(t *testing.T) {
 	if r, err := s.Get(ctx, late.ID); err != nil || r.Status != "expired" {
 		t.Errorf("undecided after three days: %+v %v", r, err)
 	}
+	// Nobody decides about an igloo that is gone, and its owner knows why.
+	moot, err := s.AskDuplicate(ctx, ask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := s.Get(ctx, moot.ID); err != nil || r.Status != "pending" {
+		t.Errorf("while the igloo exists: %+v %v", r, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE igloos SET status = 'deleting' WHERE id = $1`, igloo); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := s.Get(ctx, moot.ID); err != nil || r.Status != "expired" {
+		t.Errorf("after the igloo went: %+v %v", r, err)
+	}
 	var titles []string
 	if err := pool.QueryRow(ctx, `SELECT array_agg(title ORDER BY created_at) FROM notifications WHERE user_id = $1`, ana).Scan(&titles); err != nil {
 		t.Fatal(err)

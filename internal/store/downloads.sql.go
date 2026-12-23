@@ -512,8 +512,11 @@ UPDATE download_requests r SET status = 'expired', decided_at = coalesce(r.decid
 FROM users u
 WHERE u.id = r.requester_id AND (
        (r.status = 'pending' AND (r.expires_at <= $1 OR u.status = 'suspended'))
+    OR (r.status = 'pending' AND r.kind = 'duplicate' AND NOT EXISTS (
+          SELECT 1 FROM igloos i WHERE i.id = r.igloo_id AND i.owner_id = r.requester_id AND i.status <> 'deleting'))
     OR (r.status = 'approved' AND (r.staged OR r.kind = 'duplicate' AND r.uses_left > 0) AND u.status = 'suspended'))
-RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, r.site_name, r.kind, (u.status = 'suspended')::bool AS suspended
+RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, r.site_name, r.kind, (u.status = 'suspended')::bool AS suspended,
+          (r.kind = 'duplicate' AND r.expires_at > $1)::bool AS gone
 `
 
 type ExpireDownloadRequestsRow struct {
@@ -524,10 +527,12 @@ type ExpireDownloadRequestsRow struct {
 	SiteName    string
 	Kind        string
 	Suspended   bool
+	Gone        bool
 }
 
-// Pending requests past their time, and what a suspended person asked for or
-// was given (spec §4), marked expired.
+// Pending requests past their time, what a suspended person asked for or
+// was given (spec §4), and requests to duplicate an igloo that is no longer
+// the requester's, marked expired.
 func (q *Queries) ExpireDownloadRequests(ctx context.Context, now pgtype.Timestamptz) ([]ExpireDownloadRequestsRow, error) {
 	rows, err := q.db.Query(ctx, expireDownloadRequests, now)
 	if err != nil {
@@ -545,6 +550,7 @@ func (q *Queries) ExpireDownloadRequests(ctx context.Context, now pgtype.Timesta
 			&i.SiteName,
 			&i.Kind,
 			&i.Suspended,
+			&i.Gone,
 		); err != nil {
 			return nil, err
 		}

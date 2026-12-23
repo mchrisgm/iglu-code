@@ -328,7 +328,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 			}
 			continue
 		}
-		if s.Notify != nil {
+		if s.Notify != nil && !e.Gone {
 			title, link := "Your download request expired", "/downloads"
 			switch {
 			case e.Kind == Duplicate:

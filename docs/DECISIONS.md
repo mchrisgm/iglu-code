@@ -10800,6 +10800,8 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **An admin can duplicate someone else's igloo under `approval` too**, with a reason, instead of asking an
   approver: an approval is there for the owner's own wish. Under `admin_only` an admin's own igloo
   needs `igloos.control` over themselves and a reason, like anyone's.
+- **A request about an igloo that is deleted or no longer the requester's ends by itself** at the next
+  pass, without a notice: nobody needs to decide it.
 - **`approval`** means a yes for each use. For an export it is the download approval of §16. For a
   duplicate it is one approver of the same chain, whose yes is good for one duplicate within 7
   days. For a transfer it is the recipient's own yes, which §18 already lists as the approval for a

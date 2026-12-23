@@ -108,14 +108,18 @@ WHERE id = @id AND site_id IS NULL AND requester_id = @requester_id AND status =
 RETURNING *;
 
 -- name: ExpireDownloadRequests :many
--- Pending requests past their time, and what a suspended person asked for or
--- was given (spec §4), marked expired.
+-- Pending requests past their time, what a suspended person asked for or
+-- was given (spec §4), and requests to duplicate an igloo that is no longer
+-- the requester's, marked expired.
 UPDATE download_requests r SET status = 'expired', decided_at = coalesce(r.decided_at, @now)
 FROM users u
 WHERE u.id = r.requester_id AND (
        (r.status = 'pending' AND (r.expires_at <= @now OR u.status = 'suspended'))
+    OR (r.status = 'pending' AND r.kind = 'duplicate' AND NOT EXISTS (
+          SELECT 1 FROM igloos i WHERE i.id = r.igloo_id AND i.owner_id = r.requester_id AND i.status <> 'deleting'))
     OR (r.status = 'approved' AND (r.staged OR r.kind = 'duplicate' AND r.uses_left > 0) AND u.status = 'suspended'))
-RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, r.site_name, r.kind, (u.status = 'suspended')::bool AS suspended;
+RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, r.site_name, r.kind, (u.status = 'suspended')::bool AS suspended,
+          (r.kind = 'duplicate' AND r.expires_at > @now)::bool AS gone;
 
 -- name: SpentDownloads :many
 -- Staged files no one may take any more: used up, expired, or rejected 7 days ago.
