@@ -1,10 +1,12 @@
 package hostd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -96,13 +98,71 @@ func TestScanTemplateRunsTheScannersInASandboxAndListsThePackages(t *testing.T) 
 	if want := []hostapi.TemplatePackage{{Name: "QuantLib", Version: "1.36"}, {Name: "pandas", Version: "2.2.3"}, {Name: "typing_extensions", Version: "4.12.2"}}; !slices.Equal(got.Pip, want) {
 		t.Errorf("Python packages %+v", got.Pip)
 	}
-	if ran[0] != "pct mount 40001" || ran[len(ran)-1] != "pct unmount 40001" {
+	// What a scan that was cut short left running goes first.
+	if ran[0] != "systemctl stop iglu-scan-*.service" || ran[1] != "pct mount 40001" || ran[len(ran)-1] != "pct unmount 40001" {
 		t.Errorf("ran %q", ran)
 	}
-	for _, line := range ran[1 : len(ran)-1] {
+	if last := ran[len(ran)-2]; !strings.Contains(last, "--base-path "+root) {
+		t.Errorf("syft may follow the disk's links to the node's files: %s", last)
+	}
+	for _, line := range ran[2 : len(ran)-1] {
 		if !strings.HasPrefix(line, "systemd-run ") || !strings.Contains(line, "ProtectSystem=strict") || !strings.Contains(line, "CapabilityBoundingSet=CAP_DAC_READ_SEARCH") {
 			t.Errorf("a scanner reads a person's files outside the sandbox: %s", line)
 		}
+	}
+}
+
+// systemd runs the scanner, so it goes on when its caller is gone, and a disk
+// that is being read cannot be unmounted: the template would stay locked.
+func TestScanTemplateStopsWithItsCaller(t *testing.T) {
+	root := templateDisk(t)
+	s := server(t)
+	s.Look = func(n string) (string, error) { return "/usr/bin/" + n, nil }
+	ctx, hangUp := context.WithCancel(context.Background())
+	var ran []string
+	s.Run = func(ctx context.Context, name string, args ...string) error {
+		if ctx.Err() == nil {
+			ran = append(ran, name+" "+args[0])
+		}
+		return nil
+	}
+	s.Output = func(ctx context.Context, name string, _ ...string) ([]byte, error) {
+		if name == "pct" {
+			return []byte("mounted CT 40001 in '" + root + "'\n"), nil
+		}
+		hangUp()
+		return nil, ctx.Err()
+	}
+	body, err := json.Marshal(hostapi.ScanRequest{VMID: 40001})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/scan_template", bytes.NewReader(body))
+	s.scanTemplate(httptest.NewRecorder(), req)
+	if n := len(ran); n < 3 || ran[n-2] != "systemctl stop" || ran[n-1] != "pct unmount" {
+		t.Errorf("ran %q", ran)
+	}
+}
+
+// A disk that an earlier scan left mounted, because iglu-hostd stopped, is
+// taken over.
+func TestScanTemplateTakesOverAMountedDisk(t *testing.T) {
+	root := templateDisk(t)
+	s := server(t)
+	s.Look = func(string) (string, error) { return "", errors.New("not found") }
+	mounted := true
+	s.Run = func(_ context.Context, name string, _ ...string) error {
+		mounted = mounted && name != "pct"
+		return nil
+	}
+	s.Output = func(context.Context, string, ...string) ([]byte, error) {
+		if mounted {
+			return nil, errors.New("CT is locked (mounted)")
+		}
+		return []byte("mounted CT 40001 in '" + root + "'\n"), nil
+	}
+	if rec := post(t, s.Handler(), "scan_template", hostapi.ScanRequest{VMID: 40001}); rec.Code != http.StatusOK {
+		t.Errorf("%d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -147,6 +207,7 @@ func TestScanTemplateSaysWhenThereIsNoScan(t *testing.T) {
 func TestScanTemplateRefusals(t *testing.T) {
 	s := server(t)
 	s.Output = func(context.Context, string, ...string) ([]byte, error) { return nil, errors.New("CT is locked") }
+	s.Run = func(context.Context, string, ...string) error { return errors.New("it is not mounted") }
 	if rec := post(t, s.Handler(), "scan_template", hostapi.ScanRequest{VMID: 7}); rec.Code != http.StatusBadRequest {
 		t.Errorf("a vmid below 100: %d", rec.Code)
 	}

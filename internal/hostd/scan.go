@@ -38,7 +38,13 @@ func (s *Server) scanTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.scanning.Unlock()
+	// A scan that iglu-hostd stopped in the middle of goes on without it, and
+	// leaves the disk mounted.
+	s.stopScans(r.Context())
 	rootfs, unmount, err := s.mountDisk(r.Context(), req.VMID)
+	if err != nil && s.Run(r.Context(), "pct", "unmount", strconv.Itoa(req.VMID)) == nil {
+		rootfs, unmount, err = s.mountDisk(r.Context(), req.VMID)
+	}
 	if err != nil {
 		refuse(w, r, http.StatusBadGateway, "the container's disk cannot be mounted: "+err.Error())
 		return
@@ -76,10 +82,18 @@ func (s *Server) scan(ctx context.Context, rootfs string, out *hostapi.TemplateS
 		break
 	}
 	if program, err := s.Look("syft"); err == nil {
-		if out.SBOM, err = s.sandboxed(ctx, program, "dir:"+rootfs, "-o", "cyclonedx-json", "-q"); err != nil {
+		if out.SBOM, err = s.sandboxed(ctx, program, "dir:"+rootfs, "-o", "cyclonedx-json", "-q", "--base-path", rootfs); err != nil {
 			slog.Warn("a template's SBOM was not made", "event", "hostd.sbom_failed", "error", err.Error())
 		}
 	}
+}
+
+// scanUnit begins the names of the scanners' units.
+const scanUnit = "iglu-scan-"
+
+// stopScans ends the scanners that still run. That there are none is fine.
+func (s *Server) stopScans(ctx context.Context) {
+	_ = s.Run(ctx, "systemctl", "stop", scanUnit+"*.service")
 }
 
 // scanCache is the scanners' own folder on the node, with their databases.
@@ -89,7 +103,7 @@ const scanCache = "iglu-scan"
 // write only its cache (systemd.exec(5)), and returns the JSON it prints. The
 // scanners fetch their database, so the network stays.
 func (s *Server) sandboxed(ctx context.Context, program string, args ...string) (json.RawMessage, error) {
-	run := []string{"--quiet", "--wait", "--pipe", "--collect"}
+	run := []string{"--quiet", "--wait", "--pipe", "--collect", "--unit=" + scanUnit + filepath.Base(program)}
 	for _, p := range []string{
 		"NoNewPrivileges=yes", "CapabilityBoundingSet=CAP_DAC_READ_SEARCH", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes",
 		"PrivateDevices=yes", "ProtectKernelTunables=yes", "ProtectControlGroups=yes", "RestrictSUIDSGID=yes", "InaccessiblePaths=-/etc/pve -/etc/iglu-hostd",
@@ -109,6 +123,9 @@ func (s *Server) sandboxed(ctx context.Context, program string, args ...string) 
 	}
 	out, err := s.Output(ctx, "systemd-run", append(append(run, "--", program), args...)...)
 	if err != nil {
+		if ctx.Err() != nil { // only the command that waits for the unit ended
+			s.stopScans(context.WithoutCancel(ctx))
+		}
 		return nil, err
 	}
 	if !json.Valid(out) {
