@@ -32,10 +32,12 @@ DELETE FROM user_dotfiles WHERE user_id = @user_id;
 
 -- name: StartIglooPersonal :exec
 -- An igloo's first configure: what it was given and what is still to come.
-INSERT INTO igloo_personal (igloo_id, saved_hash, missing_extensions, extensions_due, dotfiles_due, exported_at, busy_until)
-VALUES (@igloo_id, @saved_hash, @missing_extensions, @extensions_due, @dotfiles_due, @now, @now)
+INSERT INTO igloo_personal (igloo_id, saved_hash, missing_extensions, extensions_due, dotfiles_due, exported_at, busy_until, repo_extensions_due)
+VALUES (@igloo_id, @saved_hash, @missing_extensions, @extensions_due, @dotfiles_due, @now, @now,
+    EXISTS (SELECT 1 FROM igloo_setup s WHERE s.igloo_id = @igloo_id AND s.config_json ? 'extensions'))
 ON CONFLICT (igloo_id) DO UPDATE SET saved_hash = excluded.saved_hash, missing_extensions = excluded.missing_extensions,
-    extensions_due = excluded.extensions_due, dotfiles_due = excluded.dotfiles_due, exported_at = excluded.exported_at, busy_until = excluded.busy_until;
+    extensions_due = excluded.extensions_due, dotfiles_due = excluded.dotfiles_due, exported_at = excluded.exported_at, busy_until = excluded.busy_until,
+    repo_extensions_due = excluded.repo_extensions_due;
 
 -- name: EnsureIglooPersonal :exec
 -- Igloos from before settings sync have no row yet.
@@ -48,8 +50,9 @@ SELECT * FROM igloo_personal WHERE igloo_id = @igloo_id;
 -- name: IglooPersonalRolledBack :exec
 -- The disk went back to an earlier state: what is on it then is not news.
 -- After a reset the igloo gets everything again, as a new one does.
-UPDATE igloo_personal SET saved_hash = '', files_due = @reset::boolean, extensions_due = extensions_due OR @reset, dotfiles_due = dotfiles_due OR @reset, tries = 0
-WHERE igloo_id = @igloo_id;
+UPDATE igloo_personal p SET saved_hash = '', files_due = @reset::boolean, extensions_due = extensions_due OR @reset, dotfiles_due = dotfiles_due OR @reset, tries = 0,
+    repo_extensions_due = repo_extensions_due OR (@reset AND EXISTS (SELECT 1 FROM igloo_setup s WHERE s.igloo_id = p.igloo_id AND s.config_json ? 'extensions'))
+WHERE p.igloo_id = @igloo_id;
 
 -- name: ClaimIglooPersonal :many
 -- Not one under an emergency stop: it may be compromised, so it gets nothing
@@ -59,7 +62,7 @@ WHERE i.id = p.igloo_id AND p.igloo_id IN (
     SELECT q.igloo_id FROM igloo_personal q JOIN igloos j ON j.id = q.igloo_id
     WHERE j.status = 'running' AND q.busy_until <= @now AND j.network_cut_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM ops_stop_items o JOIN ops_freezes f ON f.stop_id = o.stop_id WHERE o.igloo_id = j.id AND f.lifted_at IS NULL)
-      AND (q.files_due OR q.extensions_due OR q.dotfiles_due OR q.exported_at <= @export_before)
+      AND (q.files_due OR q.extensions_due OR q.repo_extensions_due OR q.dotfiles_due OR q.exported_at <= @export_before)
     ORDER BY q.busy_until LIMIT @most FOR UPDATE OF q SKIP LOCKED)
 RETURNING sqlc.embed(p), sqlc.embed(i);
 
@@ -77,7 +80,7 @@ UPDATE igloo_personal SET missing_extensions = array_remove(missing_extensions, 
 -- name: IglooPersonalDone :exec
 -- Leaves only what is named to do.
 UPDATE igloo_personal SET files_due = files_due AND @files::boolean, extensions_due = extensions_due AND @extensions::boolean,
-    dotfiles_due = dotfiles_due AND @dotfiles::boolean
+    repo_extensions_due = repo_extensions_due AND @repo_extensions::boolean, dotfiles_due = dotfiles_due AND @dotfiles::boolean
 WHERE igloo_id = @igloo_id;
 
 -- name: IglooSettingsExported :execrows

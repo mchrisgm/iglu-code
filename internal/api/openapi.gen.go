@@ -2280,6 +2280,90 @@ func (e IglooLanguageSource) Valid() bool {
 	}
 }
 
+// Defines values for IglooSetupState.
+const (
+	IglooSetupStateDone    IglooSetupState = "done"
+	IglooSetupStateFailed  IglooSetupState = "failed"
+	IglooSetupStatePending IglooSetupState = "pending"
+	IglooSetupStateRunning IglooSetupState = "running"
+	IglooSetupStateUndone  IglooSetupState = "undone"
+)
+
+// Valid indicates whether the value is a known member of the IglooSetupState enum.
+func (e IglooSetupState) Valid() bool {
+	switch e {
+	case IglooSetupStateDone:
+		return true
+	case IglooSetupStateFailed:
+		return true
+	case IglooSetupStatePending:
+		return true
+	case IglooSetupStateRunning:
+		return true
+	case IglooSetupStateUndone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IglooSetupProgressState.
+const (
+	IglooSetupProgressStateDone    IglooSetupProgressState = "done"
+	IglooSetupProgressStateFailed  IglooSetupProgressState = "failed"
+	IglooSetupProgressStatePending IglooSetupProgressState = "pending"
+	IglooSetupProgressStateRunning IglooSetupProgressState = "running"
+	IglooSetupProgressStateUndone  IglooSetupProgressState = "undone"
+)
+
+// Valid indicates whether the value is a known member of the IglooSetupProgressState enum.
+func (e IglooSetupProgressState) Valid() bool {
+	switch e {
+	case IglooSetupProgressStateDone:
+		return true
+	case IglooSetupProgressStateFailed:
+		return true
+	case IglooSetupProgressStatePending:
+		return true
+	case IglooSetupProgressStateRunning:
+		return true
+	case IglooSetupProgressStateUndone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IglooSetupStepState.
+const (
+	IglooSetupStepStateCancelled IglooSetupStepState = "cancelled"
+	IglooSetupStepStateFailed    IglooSetupStepState = "failed"
+	IglooSetupStepStateRunning   IglooSetupStepState = "running"
+	IglooSetupStepStateSucceeded IglooSetupStepState = "succeeded"
+	IglooSetupStepStateTimedOut  IglooSetupStepState = "timed_out"
+	IglooSetupStepStateWaiting   IglooSetupStepState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the IglooSetupStepState enum.
+func (e IglooSetupStepState) Valid() bool {
+	switch e {
+	case IglooSetupStepStateCancelled:
+		return true
+	case IglooSetupStepStateFailed:
+		return true
+	case IglooSetupStepStateRunning:
+		return true
+	case IglooSetupStepStateSucceeded:
+		return true
+	case IglooSetupStepStateTimedOut:
+		return true
+	case IglooSetupStepStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IglooWaitAction.
 const (
 	IglooWaitActionCreate IglooWaitAction = "create"
@@ -4388,6 +4472,9 @@ const (
 	SettingsFailed        TimelineEventKind = "settings.failed"
 	SettingsImported      TimelineEventKind = "settings.imported"
 	SettingsNotSaved      TimelineEventKind = "settings.not_saved"
+	SetupDone             TimelineEventKind = "setup.done"
+	SetupExtensions       TimelineEventKind = "setup.extensions"
+	SetupStepEnded        TimelineEventKind = "setup.step_ended"
 )
 
 // Valid indicates whether the value is a known member of the TimelineEventKind enum.
@@ -4458,6 +4545,12 @@ func (e TimelineEventKind) Valid() bool {
 	case SettingsImported:
 		return true
 	case SettingsNotSaved:
+		return true
+	case SetupDone:
+		return true
+	case SetupExtensions:
+		return true
+	case SetupStepEnded:
 		return true
 	default:
 		return false
@@ -10009,7 +10102,8 @@ type Igloo struct {
 	Repos []CloneRequest `json:"repos"`
 
 	// Settings Its igloo settings, as stored (key → value).
-	Settings map[string]any `json:"settings"`
+	Settings map[string]any      `json:"settings"`
+	Setup    *IglooSetupProgress `json:"setup,omitempty"`
 
 	// Sites The igloo's hosted sites, in `GET /api/igloos` only.
 	Sites *[]IglooSiteChip `json:"sites,omitempty"`
@@ -10344,6 +10438,61 @@ type IglooProcesses struct {
 		User   string  `json:"user"`
 	} `json:"processes"`
 }
+
+// IglooSetup defines model for IglooSetup.
+type IglooSetup struct {
+	// Dir The repository's folder in the work folder.
+	Dir      string         `json:"dir"`
+	File     string         `json:"file"`
+	Jobs     []RepoJob      `json:"jobs"`
+	Provider SourceProvider `json:"provider"`
+
+	// Ref The branch or commit the file was read at.
+	Ref   *string          `json:"ref,omitempty"`
+	Repo  string           `json:"repo"`
+	Sites []RepoSite       `json:"sites"`
+	State IglooSetupState  `json:"state"`
+	Steps []IglooSetupStep `json:"steps"`
+}
+
+// IglooSetupState defines model for IglooSetup.State.
+type IglooSetupState string
+
+// IglooSetupProgress defines model for IglooSetupProgress.
+type IglooSetupProgress struct {
+	// Name That step's name, when there is one.
+	Name *string `json:"name,omitempty"`
+
+	// State undone means a reset took away what the steps did.
+	State IglooSetupProgressState `json:"state"`
+
+	// Step The step that runs, comes next or failed, from 1; the number of steps when done.
+	Step  int `json:"step"`
+	Steps int `json:"steps"`
+}
+
+// IglooSetupProgressState undone means a reset took away what the steps did.
+type IglooSetupProgressState string
+
+// IglooSetupStep defines model for IglooSetupStep.
+type IglooSetupStep struct {
+	EndedAt  *time.Time `json:"ended_at,omitempty"`
+	ExitCode *int       `json:"exit_code,omitempty"`
+
+	// HasLog Its output may be read by the igloo's owner.
+	HasLog *bool  `json:"has_log,omitempty"`
+	Name   string `json:"name"`
+
+	// Reason Why it did not succeed.
+	Reason         *string             `json:"reason,omitempty"`
+	Run            []string            `json:"run"`
+	StartedAt      *time.Time          `json:"started_at,omitempty"`
+	State          IglooSetupStepState `json:"state"`
+	TimeoutMinutes int                 `json:"timeout_minutes"`
+}
+
+// IglooSetupStepState defines model for IglooSetupStep.State.
+type IglooSetupStepState string
 
 // IglooSiteChip defines model for IglooSiteChip.
 type IglooSiteChip struct {
@@ -11382,6 +11531,9 @@ type NewIgloo struct {
 	// `invalid` otherwise.
 	Project *openapi_types.UUID `json:"project,omitempty"`
 
+	// RepoConfig The settings file the person agreed to, as `getRepoConfig` gave it.
+	RepoConfig *RepoConfigChoice `json:"repo_config,omitempty"`
+
 	// Repos Cloned when the igloo first starts. Leave out for a blank workspace.
 	Repos *[]CloneRequest `json:"repos,omitempty"`
 
@@ -12215,7 +12367,8 @@ type ProvisionedIgloo struct {
 	Repos []CloneRequest `json:"repos"`
 
 	// Settings Its igloo settings, as stored (key → value).
-	Settings map[string]any `json:"settings"`
+	Settings map[string]any      `json:"settings"`
+	Setup    *IglooSetupProgress `json:"setup,omitempty"`
 
 	// Sites The igloo's hosted sites, in `GET /api/igloos` only.
 	Sites          *[]IglooSiteChip `json:"sites,omitempty"`
@@ -12418,7 +12571,88 @@ type Repo struct {
 	// Project The Azure DevOps project; absent for GitHub.
 	Project  *string        `json:"project,omitempty"`
 	Provider SourceProvider `json:"provider"`
-	WebUrl   string         `json:"web_url"`
+
+	// TrustedConfig Its `.iglu.yml` would be used in the person's igloos (spec §11.1), whether or not it has one.
+	TrustedConfig *bool  `json:"trusted_config,omitempty"`
+	WebUrl        string `json:"web_url"`
+}
+
+// RepoConfig defines model for RepoConfig.
+type RepoConfig struct {
+	Data []IglooDataChoice `json:"data"`
+
+	// Env Variables set in the igloo's shells.
+	Env map[string]string `json:"env"`
+
+	// Errors Mistakes that keep Iglu from using the file.
+	Errors []RepoConfigProblem `json:"errors"`
+
+	// Extensions Editor extensions to install that the person's policy allows.
+	Extensions []string `json:"extensions"`
+
+	// File The file's path in the repository.
+	File *string `json:"file,omitempty"`
+
+	// Found The repository has a file Iglu reads.
+	Found bool `json:"found"`
+
+	// Ignored Keys of a `devcontainer.json` that Iglu does not use.
+	Ignored []string  `json:"ignored"`
+	Jobs    []RepoJob `json:"jobs"`
+
+	// Refused What it asks for and the person may not have.
+	Refused []RepoConfigRefused `json:"refused"`
+
+	// Runtimes Language → version, of those the person may install.
+	Runtimes map[string]string `json:"runtimes"`
+
+	// Settings Igloo setting key → what it asks for and the person may have. A
+	// list adds to the person's own default.
+	Settings map[string]any `json:"settings"`
+
+	// Sha256 The file's digest, to send back as the new igloo's `repo_config`. Absent when the file has mistakes.
+	Sha256 *string         `json:"sha256,omitempty"`
+	Sites  []RepoSite      `json:"sites"`
+	Steps  []RepoSetupStep `json:"steps"`
+
+	// TemplateId The template it asks for, when the person may use it.
+	TemplateId *string `json:"template_id,omitempty"`
+
+	// Trusted Iglu uses this repository's file for the person. Otherwise nothing of it is given.
+	Trusted bool `json:"trusted"`
+
+	// Warnings What Iglu does not know and passes over.
+	Warnings []RepoConfigProblem `json:"warnings"`
+}
+
+// RepoConfigChoice The settings file the person agreed to, as `getRepoConfig` gave it.
+type RepoConfigChoice struct {
+	Sha256 string `json:"sha256"`
+}
+
+// RepoConfigProblem defines model for RepoConfigProblem.
+type RepoConfigProblem struct {
+	Line    *int   `json:"line,omitempty"`
+	Message string `json:"message"`
+
+	// Path Where in the file, such as setup[0].run; empty for all of it.
+	Path string `json:"path"`
+}
+
+// RepoConfigRefused defines model for RepoConfigRefused.
+type RepoConfigRefused struct {
+	// Field The setting whose policy keeps it out, for an access request, or `data`.
+	Field   string `json:"field"`
+	Message string `json:"message"`
+
+	// Value What the file asks for, in words.
+	Value string `json:"value"`
+}
+
+// RepoJob A job to suggest (spec §23.4), never scheduled by itself.
+type RepoJob struct {
+	Name string   `json:"name"`
+	Run  []string `json:"run"`
 }
 
 // RepoLocation defines model for RepoLocation.
@@ -12487,6 +12721,24 @@ type RepoRef struct {
 	// FullName org/repo on GitHub, org/project/repo on Azure DevOps.
 	FullName string         `json:"full_name"`
 	Provider SourceProvider `json:"provider"`
+}
+
+// RepoSetupStep defines model for RepoSetupStep.
+type RepoSetupStep struct {
+	Name string `json:"name"`
+
+	// Run The program and its arguments, run as dev in the repository's folder.
+	Run            []string `json:"run"`
+	TimeoutMinutes int      `json:"timeout_minutes"`
+}
+
+// RepoSite A site to suggest (spec §24). It is created private, and only when the owner asks.
+type RepoSite struct {
+	Label string `json:"label"`
+	Port  int    `json:"port"`
+
+	// Start The program that serves it, with its arguments; absent when the file names none.
+	Start *[]string `json:"start,omitempty"`
 }
 
 // RepoTemplate defines model for RepoTemplate.
@@ -13637,11 +13889,17 @@ type TimelineEvent struct {
 	Output *string `json:"output,omitempty"`
 	Repo   *string `json:"repo,omitempty"`
 
+	// Result How that step went, as in `IglooSetupStep`.
+	Result *string `json:"result,omitempty"`
+
 	// Script The dotfiles script that ran. Absent when the repository has none.
 	Script *string `json:"script,omitempty"`
 
 	// Skipped The owner's editor extensions that the igloo's extension policy does not allow.
 	Skipped *[]string `json:"skipped,omitempty"`
+
+	// Step The name of a setup step that ended.
+	Step *string `json:"step,omitempty"`
 
 	// What What the reconcile loop put right, or the name of the rule an alert came from.
 	What *string `json:"what,omitempty"`
@@ -14159,6 +14417,9 @@ type SavePointName = string
 
 // SettingKey defines model for SettingKey.
 type SettingKey = string
+
+// SetupStepNumber defines model for SetupStepNumber.
+type SetupStepNumber = int
 
 // SiteId defines model for SiteId.
 type SiteId = openapi_types.UUID
@@ -17811,6 +18072,15 @@ type PublishSiteJSONBody struct {
 	Justification *string `json:"justification,omitempty"`
 }
 
+// GetRepoConfigParams defines parameters for GetRepoConfig.
+type GetRepoConfigParams struct {
+	// Repo The repository's full name, as listed.
+	Repo string `form:"repo" json:"repo"`
+
+	// Ref A branch, tag or commit; the default branch when left out.
+	Ref *string `form:"ref,omitempty" json:"ref,omitempty"`
+}
+
 // GetUsageParams defines parameters for GetUsage.
 type GetUsageParams struct {
 	// GroupBy What to add up by; `month` by default.
@@ -19566,6 +19836,18 @@ type ServerInterface interface {
 	// DeleteSavePoint Delete a named save point or an autosave.
 	// (DELETE /api/igloos/{id}/save-points/{name})
 	DeleteSavePoint(w http.ResponseWriter, r *http.Request, id IglooId, name SavePointName)
+	// GetIglooSetup How far the setup from an igloo's repository is.
+	// (GET /api/igloos/{id}/setup)
+	GetIglooSetup(w http.ResponseWriter, r *http.Request, id IglooId)
+	// RetryIglooSetup Run an igloo's setup again.
+	// (POST /api/igloos/{id}/setup/retry)
+	RetryIglooSetup(w http.ResponseWriter, r *http.Request, id IglooId)
+	// GetIglooSetupLog What a setup step that ended printed.
+	// (GET /api/igloos/{id}/setup/steps/{step}/log)
+	GetIglooSetupLog(w http.ResponseWriter, r *http.Request, id IglooId, step SetupStepNumber)
+	// StreamIglooSetupLog Follow what the running setup step prints.
+	// (GET /api/igloos/{id}/setup/steps/{step}/log/stream)
+	StreamIglooSetupLog(w http.ResponseWriter, r *http.Request, id IglooId, step SetupStepNumber)
 	// ListIglooSites The igloo's hosted sites and what its settings allow them.
 	// (GET /api/igloos/{id}/sites)
 	ListIglooSites(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -19908,6 +20190,9 @@ type ServerInterface interface {
 	// RollbackSite Serve an earlier published version again.
 	// (POST /api/sites/{site}/versions/{number}/rollback)
 	RollbackSite(w http.ResponseWriter, r *http.Request, site SiteId, number int)
+	// GetRepoConfig What a repository's own settings file asks for.
+	// (GET /api/source/{provider}/repo-config)
+	GetRepoConfig(w http.ResponseWriter, r *http.Request, provider SourceProvider, params GetRepoConfigParams)
 	// OpenTunnel The iglu command's tunnel (WebSocket).
 	// (GET /api/tunnel)
 	OpenTunnel(w http.ResponseWriter, r *http.Request)
@@ -34419,6 +34704,128 @@ func (siw *ServerInterfaceWrapper) DeleteSavePoint(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetIglooSetup operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooSetup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooSetup(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RetryIglooSetup operation middleware
+func (siw *ServerInterfaceWrapper) RetryIglooSetup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryIglooSetup(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIglooSetupLog operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooSetupLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "step" -------------
+	var step SetupStepNumber
+
+	err = runtime.BindStyledParameterWithOptions("simple", "step", r.PathValue("step"), &step, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "step", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooSetupLog(w, r, id, step)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamIglooSetupLog operation middleware
+func (siw *ServerInterfaceWrapper) StreamIglooSetupLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "step" -------------
+	var step SetupStepNumber
+
+	err = runtime.BindStyledParameterWithOptions("simple", "step", r.PathValue("step"), &step, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "step", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamIglooSetupLog(w, r, id, step)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIglooSites operation middleware
 func (siw *ServerInterfaceWrapper) ListIglooSites(w http.ResponseWriter, r *http.Request) {
 
@@ -37122,6 +37529,61 @@ func (siw *ServerInterfaceWrapper) RollbackSite(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetRepoConfig operation middleware
+func (siw *ServerInterfaceWrapper) GetRepoConfig(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider SourceProvider
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRepoConfigParams
+
+	// ------------- Required query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "ref" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ref", r.URL.Query(), &params.Ref, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ref"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ref", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRepoConfig(w, r, provider, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // OpenTunnel operation middleware
 func (siw *ServerInterfaceWrapper) OpenTunnel(w http.ResponseWriter, r *http.Request) {
 
@@ -38008,6 +38470,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/projects/{project}/members", wrapper.SetProjectMembers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos", wrapper.ListRepos)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos/branches", wrapper.ListRepoBranches)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/source/{provider}/repo-config", wrapper.GetRepoConfig)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos", wrapper.ListIgloos)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos", wrapper.CreateIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/tutorials", wrapper.ListTutorials)
@@ -38037,6 +38500,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/unsaved-work", wrapper.GetUnsavedWork)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/graphs", wrapper.GetIglooGraphs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/timeline", wrapper.GetIglooTimeline)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/setup", wrapper.GetIglooSetup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/setup/retry", wrapper.RetryIglooSetup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/setup/steps/{step}/log", wrapper.GetIglooSetupLog)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/setup/steps/{step}/log/stream", wrapper.StreamIglooSetupLog)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/disk-usage", wrapper.GetIglooDiskUsage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/import-settings", wrapper.ImportIglooSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/export-settings", wrapper.ExportIglooSettings)
@@ -68697,6 +69164,276 @@ func (response DeleteSavePoint422JSONResponse) VisitDeleteSavePointResponse(w ht
 	return err
 }
 
+type GetIglooSetupRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type GetIglooSetupResponseObject interface {
+	VisitGetIglooSetupResponse(w http.ResponseWriter) error
+}
+
+type GetIglooSetup200JSONResponse IglooSetup
+
+func (response GetIglooSetup200JSONResponse) VisitGetIglooSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooSetup401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooSetup401JSONResponse) VisitGetIglooSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooSetup404JSONResponse Error
+
+func (response GetIglooSetup404JSONResponse) VisitGetIglooSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryIglooSetupRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type RetryIglooSetupResponseObject interface {
+	VisitRetryIglooSetupResponse(w http.ResponseWriter) error
+}
+
+type RetryIglooSetup202JSONResponse IglooSetup
+
+func (response RetryIglooSetup202JSONResponse) VisitRetryIglooSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryIglooSetup401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RetryIglooSetup401JSONResponse) VisitRetryIglooSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryIglooSetup404JSONResponse Error
+
+func (response RetryIglooSetup404JSONResponse) VisitRetryIglooSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryIglooSetup409JSONResponse Error
+
+func (response RetryIglooSetup409JSONResponse) VisitRetryIglooSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryIglooSetup502JSONResponse Error
+
+func (response RetryIglooSetup502JSONResponse) VisitRetryIglooSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooSetupLogRequestObject struct {
+	Id   IglooId         `json:"id"`
+	Step SetupStepNumber `json:"step"`
+}
+
+type GetIglooSetupLogResponseObject interface {
+	VisitGetIglooSetupLogResponse(w http.ResponseWriter) error
+}
+
+type GetIglooSetupLog200TextResponse openapi_types.File
+
+func (response GetIglooSetupLog200TextResponse) VisitGetIglooSetupLogResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(200)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type GetIglooSetupLog401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooSetupLog401JSONResponse) VisitGetIglooSetupLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooSetupLog404JSONResponse Error
+
+func (response GetIglooSetupLog404JSONResponse) VisitGetIglooSetupLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamIglooSetupLogRequestObject struct {
+	Id   IglooId         `json:"id"`
+	Step SetupStepNumber `json:"step"`
+}
+
+type StreamIglooSetupLogResponseObject interface {
+	VisitStreamIglooSetupLogResponse(w http.ResponseWriter) error
+}
+
+type StreamIglooSetupLog200ApplicationxNdjsonResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response StreamIglooSetupLog200ApplicationxNdjsonResponse) VisitStreamIglooSetupLogResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type StreamIglooSetupLog401JSONResponse struct{ ErrorJSONResponse }
+
+func (response StreamIglooSetupLog401JSONResponse) VisitStreamIglooSetupLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamIglooSetupLog404JSONResponse Error
+
+func (response StreamIglooSetupLog404JSONResponse) VisitStreamIglooSetupLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamIglooSetupLog409JSONResponse Error
+
+func (response StreamIglooSetupLog409JSONResponse) VisitStreamIglooSetupLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListIglooSitesRequestObject struct {
 	Id IglooId `json:"id"`
 }
@@ -75709,6 +76446,71 @@ func (response RollbackSite409JSONResponse) VisitRollbackSiteResponse(w http.Res
 	return err
 }
 
+type GetRepoConfigRequestObject struct {
+	Provider SourceProvider `json:"provider"`
+	Params   GetRepoConfigParams
+}
+
+type GetRepoConfigResponseObject interface {
+	VisitGetRepoConfigResponse(w http.ResponseWriter) error
+}
+
+type GetRepoConfig200JSONResponse RepoConfig
+
+func (response GetRepoConfig200JSONResponse) VisitGetRepoConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoConfig401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetRepoConfig401JSONResponse) VisitGetRepoConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoConfig404JSONResponse Error
+
+func (response GetRepoConfig404JSONResponse) VisitGetRepoConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoConfig502JSONResponse Error
+
+func (response GetRepoConfig502JSONResponse) VisitGetRepoConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type OpenTunnelRequestObject struct {
 }
 
@@ -77785,6 +78587,18 @@ type StrictServerInterface interface {
 	// DeleteSavePoint Delete a named save point or an autosave.
 	// (DELETE /api/igloos/{id}/save-points/{name})
 	DeleteSavePoint(ctx context.Context, request DeleteSavePointRequestObject) (DeleteSavePointResponseObject, error)
+	// GetIglooSetup How far the setup from an igloo's repository is.
+	// (GET /api/igloos/{id}/setup)
+	GetIglooSetup(ctx context.Context, request GetIglooSetupRequestObject) (GetIglooSetupResponseObject, error)
+	// RetryIglooSetup Run an igloo's setup again.
+	// (POST /api/igloos/{id}/setup/retry)
+	RetryIglooSetup(ctx context.Context, request RetryIglooSetupRequestObject) (RetryIglooSetupResponseObject, error)
+	// GetIglooSetupLog What a setup step that ended printed.
+	// (GET /api/igloos/{id}/setup/steps/{step}/log)
+	GetIglooSetupLog(ctx context.Context, request GetIglooSetupLogRequestObject) (GetIglooSetupLogResponseObject, error)
+	// StreamIglooSetupLog Follow what the running setup step prints.
+	// (GET /api/igloos/{id}/setup/steps/{step}/log/stream)
+	StreamIglooSetupLog(ctx context.Context, request StreamIglooSetupLogRequestObject) (StreamIglooSetupLogResponseObject, error)
 	// ListIglooSites The igloo's hosted sites and what its settings allow them.
 	// (GET /api/igloos/{id}/sites)
 	ListIglooSites(ctx context.Context, request ListIglooSitesRequestObject) (ListIglooSitesResponseObject, error)
@@ -78127,6 +78941,9 @@ type StrictServerInterface interface {
 	// RollbackSite Serve an earlier published version again.
 	// (POST /api/sites/{site}/versions/{number}/rollback)
 	RollbackSite(ctx context.Context, request RollbackSiteRequestObject) (RollbackSiteResponseObject, error)
+	// GetRepoConfig What a repository's own settings file asks for.
+	// (GET /api/source/{provider}/repo-config)
+	GetRepoConfig(ctx context.Context, request GetRepoConfigRequestObject) (GetRepoConfigResponseObject, error)
 	// OpenTunnel The iglu command's tunnel (WebSocket).
 	// (GET /api/tunnel)
 	OpenTunnel(ctx context.Context, request OpenTunnelRequestObject) (OpenTunnelResponseObject, error)
@@ -89143,6 +89960,112 @@ func (sh *strictHandler) DeleteSavePoint(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// GetIglooSetup operation middleware
+func (sh *strictHandler) GetIglooSetup(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request GetIglooSetupRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooSetup(ctx, request.(GetIglooSetupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooSetup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooSetupResponseObject); ok {
+		if err := validResponse.VisitGetIglooSetupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RetryIglooSetup operation middleware
+func (sh *strictHandler) RetryIglooSetup(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request RetryIglooSetupRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RetryIglooSetup(ctx, request.(RetryIglooSetupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RetryIglooSetup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RetryIglooSetupResponseObject); ok {
+		if err := validResponse.VisitRetryIglooSetupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIglooSetupLog operation middleware
+func (sh *strictHandler) GetIglooSetupLog(w http.ResponseWriter, r *http.Request, id IglooId, step SetupStepNumber) {
+	var request GetIglooSetupLogRequestObject
+
+	request.Id = id
+	request.Step = step
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooSetupLog(ctx, request.(GetIglooSetupLogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooSetupLog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooSetupLogResponseObject); ok {
+		if err := validResponse.VisitGetIglooSetupLogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StreamIglooSetupLog operation middleware
+func (sh *strictHandler) StreamIglooSetupLog(w http.ResponseWriter, r *http.Request, id IglooId, step SetupStepNumber) {
+	var request StreamIglooSetupLogRequestObject
+
+	request.Id = id
+	request.Step = step
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StreamIglooSetupLog(ctx, request.(StreamIglooSetupLogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StreamIglooSetupLog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StreamIglooSetupLogResponseObject); ok {
+		if err := validResponse.VisitStreamIglooSetupLogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListIglooSites operation middleware
 func (sh *strictHandler) ListIglooSites(w http.ResponseWriter, r *http.Request, id IglooId) {
 	var request ListIglooSitesRequestObject
@@ -92246,6 +93169,33 @@ func (sh *strictHandler) RollbackSite(w http.ResponseWriter, r *http.Request, si
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RollbackSiteResponseObject); ok {
 		if err := validResponse.VisitRollbackSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRepoConfig operation middleware
+func (sh *strictHandler) GetRepoConfig(w http.ResponseWriter, r *http.Request, provider SourceProvider, params GetRepoConfigParams) {
+	var request GetRepoConfigRequestObject
+
+	request.Provider = provider
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRepoConfig(ctx, request.(GetRepoConfigRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRepoConfig")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRepoConfigResponseObject); ok {
+		if err := validResponse.VisitGetRepoConfigResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -39,7 +39,7 @@ export const typeNames: Record<string, string> = { live_port: 'Live port', stati
 export const allowedExposures = (l: HostingLimits) => exposures.slice(0, exposures.indexOf(l.max_exposure as (typeof exposures)[number]) + 1)
 
 /** A name suggested for a detected server: its process, made into a valid name, or app-<port>. */
-export function suggestName(p: DetectedPort): string {
+export function suggestName(p: Pick<DetectedPort, 'process' | 'port'>): string {
   const words = p.process
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')

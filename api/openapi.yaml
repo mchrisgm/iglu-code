@@ -1027,6 +1027,54 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/source/{provider}/repo-config:
+    get:
+      operationId: getRepoConfig
+      summary: What a repository's own settings file asks for.
+      description: |
+        Reads `.iglu.yml`, or else the supported part of
+        `.devcontainer/devcontainer.json`, from a repository the signed-in
+        person may clone (spec §11.1), as the person. Only a trusted
+        repository's file is shown and used: the person's `source.repo_config`
+        is `trusted_only` and `source.trusted_repo_patterns` names the
+        repository. Every value is checked against what the person may have:
+        what they may is in `settings`, `template_id`, `runtimes` and `data`,
+        and the rest in `refused`. Nothing changes. 404 for a repository
+        outside what `GET /api/repos` lists.
+      tags: [repos]
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/SourceProvider"
+        - name: repo
+          in: query
+          required: true
+          description: The repository's full name, as listed.
+          schema:
+            type: string
+            maxLength: 300
+        - name: ref
+          in: query
+          required: false
+          description: A branch, tag or commit; the default branch when left out.
+          schema:
+            type: string
+            maxLength: 250
+      responses:
+        "200":
+          description: What Iglu found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoConfig"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/igloos:
     get:
       operationId: listIgloos
@@ -1965,6 +2013,104 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/setup:
+    get:
+      operationId: getIglooSetup
+      summary: How far the setup from an igloo's repository is.
+      description: |
+        The setup steps the igloo's repository declares (spec §11.1), how each
+        went, and the sites and jobs it suggests. Open to whoever may see the
+        igloo; 404 `no_setup` when it was not set up from a repository's file.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The setup.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooSetup"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/setup/retry:
+    post:
+      operationId: retryIglooSetup
+      summary: Run an igloo's setup again.
+      description: |
+        Only the igloo's owner. Reads the repository's file again as it is now
+        and runs its steps, from the one that failed when the file is still
+        the same and from the first otherwise. The igloo's clone must hold the
+        same file. 409 `setup_running` while steps run, `repo_config_untrusted`
+        when the repository is no longer trusted, `repo_config_missing` when
+        the file is gone and `repo_config_invalid` when it has mistakes.
+        Audited as `igloo.setup_retry`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "202":
+          description: The setup runs again.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooSetup"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/setup/steps/{step}/log:
+    get:
+      operationId: getIglooSetupLog
+      summary: What a setup step that ended printed.
+      description: |
+        Only the igloo's owner: the last 32 KB, kept for 30 days, with injected
+        secrets and common tokens masked. Empty when nothing is kept.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/SetupStepNumber"
+      responses:
+        "200":
+          description: The output.
+          content:
+            text/plain:
+              schema: {type: string, format: binary}
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/setup/steps/{step}/log/stream:
+    get:
+      operationId: streamIglooSetupLog
+      summary: Follow what the running setup step prints.
+      description: |
+        Only the igloo's owner: JSON lines (`LogLine`) from the last 200 on,
+        until the step ends, the reader closes it or an hour passes. 409
+        `not_running` when that step does not run.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/SetupStepNumber"
+      responses:
+        "200":
+          description: The lines, one JSON object per line.
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/igloos/{id}/disk-usage:
     get:
@@ -18005,6 +18151,12 @@ components:
       schema:
         type: string
         format: uuid
+    SetupStepNumber:
+      name: step
+      in: path
+      required: true
+      description: A setup step, from 0.
+      schema: {type: integer, minimum: 0, maximum: 1000}
     RunId:
       name: run
       in: path
@@ -18932,7 +19084,8 @@ components:
             action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.delete,
             action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
             clone.done, clone.failed, recovery.error, action.runtime.upgrade, placement, moved, action.move_off,
-            settings.imported, settings.extensions, settings.not_saved, settings.failed, dotfiles.applied, dotfiles.failed, alert.raised]
+            settings.imported, settings.extensions, settings.not_saved, settings.failed, dotfiles.applied, dotfiles.failed, alert.raised,
+            setup.step_ended, setup.done, setup.extensions]
         by:
           type: string
           description: Who asked, for an action or a settings edit.
@@ -18971,6 +19124,8 @@ components:
           items: {type: string}
           description: The dotfiles linked into the home folder, when there is no script.
         output: {type: string, description: The end of what the dotfiles script printed.}
+        step: {type: string, description: The name of a setup step that ended.}
+        result: {type: string, description: "How that step went, as in `IglooSetupStep`."}
     ExtensionProblem:
       type: object
       required: [id, error]
@@ -19735,6 +19890,183 @@ components:
           additionalProperties:
             type: string
             maxLength: 40
+        repo_config:
+          description: |
+            Set the igloo up as the first repository's own file says (spec
+            §11.1): its setup steps, variables and extensions, and the sites
+            and jobs it suggests. Leave out to use nothing of it. The file is
+            read again: 409 `repo_config_changed` when it is no longer the one
+            with this digest.
+          $ref: "#/components/schemas/RepoConfigChoice"
+    RepoConfigChoice:
+      type: object
+      additionalProperties: false
+      required: [sha256]
+      description: The settings file the person agreed to, as `getRepoConfig` gave it.
+      properties:
+        sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+    RepoConfig:
+      type: object
+      required: [found, trusted, errors, warnings, ignored, settings, runtimes, data, refused, env, steps, sites, jobs, extensions]
+      properties:
+        found:
+          type: boolean
+          description: The repository has a file Iglu reads.
+        trusted:
+          type: boolean
+          description: Iglu uses this repository's file for the person. Otherwise nothing of it is given.
+        file:
+          type: string
+          description: The file's path in the repository.
+        sha256:
+          type: string
+          description: The file's digest, to send back as the new igloo's `repo_config`. Absent when the file has mistakes.
+        errors:
+          type: array
+          description: Mistakes that keep Iglu from using the file.
+          items: {$ref: "#/components/schemas/RepoConfigProblem"}
+        warnings:
+          type: array
+          description: What Iglu does not know and passes over.
+          items: {$ref: "#/components/schemas/RepoConfigProblem"}
+        ignored:
+          type: array
+          description: Keys of a `devcontainer.json` that Iglu does not use.
+          items: {type: string}
+        template_id:
+          type: string
+          description: The template it asks for, when the person may use it.
+        settings:
+          type: object
+          description: |
+            Igloo setting key → what it asks for and the person may have. A
+            list adds to the person's own default.
+          additionalProperties: true
+        runtimes:
+          type: object
+          description: Language → version, of those the person may install.
+          additionalProperties: {type: string}
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/IglooDataChoice"}
+        refused:
+          type: array
+          description: What it asks for and the person may not have.
+          items: {$ref: "#/components/schemas/RepoConfigRefused"}
+        env:
+          type: object
+          description: Variables set in the igloo's shells.
+          additionalProperties: {type: string}
+        steps:
+          type: array
+          items: {$ref: "#/components/schemas/RepoSetupStep"}
+        sites:
+          type: array
+          items: {$ref: "#/components/schemas/RepoSite"}
+        jobs:
+          type: array
+          items: {$ref: "#/components/schemas/RepoJob"}
+        extensions:
+          type: array
+          description: Editor extensions to install that the person's policy allows.
+          items: {type: string}
+    RepoConfigProblem:
+      type: object
+      required: [path, message]
+      properties:
+        path: {type: string, description: "Where in the file, such as setup[0].run; empty for all of it."}
+        line: {type: integer}
+        message: {type: string}
+    RepoConfigRefused:
+      type: object
+      required: [field, value, message]
+      properties:
+        field:
+          type: string
+          description: The setting whose policy keeps it out, for an access request, or `data`.
+        value: {type: string, description: "What the file asks for, in words."}
+        message: {type: string}
+    RepoSetupStep:
+      type: object
+      required: [name, run, timeout_minutes]
+      properties:
+        name: {type: string}
+        run:
+          type: array
+          description: The program and its arguments, run as dev in the repository's folder.
+          items: {type: string}
+        timeout_minutes: {type: integer}
+    RepoSite:
+      type: object
+      required: [label, port]
+      description: A site to suggest (spec §24). It is created private, and only when the owner asks.
+      properties:
+        label: {type: string}
+        port: {type: integer}
+        start:
+          type: array
+          description: The program that serves it, with its arguments; absent when the file names none.
+          items: {type: string}
+    RepoJob:
+      type: object
+      required: [name, run]
+      description: A job to suggest (spec §23.4), never scheduled by itself.
+      properties:
+        name: {type: string}
+        run:
+          type: array
+          items: {type: string}
+    IglooSetupProgress:
+      type: object
+      required: [state, step, steps]
+      properties:
+        state:
+          type: string
+          enum: [pending, running, done, failed, undone]
+          description: undone means a reset took away what the steps did.
+        step:
+          type: integer
+          description: The step that runs, comes next or failed, from 1; the number of steps when done.
+        steps: {type: integer}
+        name: {type: string, description: "That step's name, when there is one."}
+    IglooSetup:
+      type: object
+      required: [provider, repo, file, dir, state, steps, sites, jobs]
+      properties:
+        provider: {$ref: "#/components/schemas/SourceProvider"}
+        repo: {type: string}
+        ref: {type: string, description: The branch or commit the file was read at.}
+        file: {type: string}
+        dir: {type: string, description: The repository's folder in the work folder.}
+        state:
+          type: string
+          enum: [pending, running, done, failed, undone]
+        steps:
+          type: array
+          items: {$ref: "#/components/schemas/IglooSetupStep"}
+        sites:
+          type: array
+          items: {$ref: "#/components/schemas/RepoSite"}
+        jobs:
+          type: array
+          items: {$ref: "#/components/schemas/RepoJob"}
+    IglooSetupStep:
+      type: object
+      required: [name, run, timeout_minutes, state]
+      properties:
+        name: {type: string}
+        run:
+          type: array
+          items: {type: string}
+        timeout_minutes: {type: integer}
+        state:
+          type: string
+          enum: [waiting, running, succeeded, failed, timed_out, cancelled]
+        exit_code: {type: integer}
+        reason: {type: string, description: Why it did not succeed.}
+        started_at: {type: string, format: date-time}
+        ended_at: {type: string, format: date-time}
+        has_log: {type: boolean, description: Its output may be read by the igloo's owner.}
     LanguageChoice:
       type: object
       description: A language in the dialog's Languages picker (spec §12.22).
@@ -20722,6 +21054,9 @@ components:
         can_push:
           type: boolean
           description: The provider lets the person push. Whether an igloo may is `source.git_push`.
+        trusted_config:
+          type: boolean
+          description: Its `.iglu.yml` would be used in the person's igloos (spec §11.1), whether or not it has one.
     UnsavedWork:
       type: object
       required: [checked, repos]
@@ -21077,6 +21412,11 @@ components:
         jobs_running:
           type: integer
           description: How many of its jobs run or wait to; absent when none, and in `GET /api/igloos` and one igloo's page only.
+        setup:
+          description: |
+            How far the setup from its repository is (spec §11.1); absent when
+            it has none, and in `GET /api/igloos` and one igloo's page only.
+          $ref: "#/components/schemas/IglooSetupProgress"
         finish_after_jobs:
           type: boolean
           description: It finishes once its jobs have ended (`POST /api/igloos/{id}/finish` with `jobs` as `wait`); absent otherwise.

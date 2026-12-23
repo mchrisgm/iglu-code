@@ -79,6 +79,7 @@ var Tables = map[string]Table{
 	"igloo_presets":            {"user id, settings", "New-igloo presets", "The person", withAccount},
 	"igloo_runtimes":           {"linked to an igloo, so its owner", "Installed runtimes", "Iglu", withIgloo},
 	"igloos":                   {"owner id, name, description, IP", "Igloos", "The person", "Until deleted; suspended people's after identity.suspended_delete_days"},
+	"igloo_setup":              {"linked to an igloo, so its owner; repository, how its setup steps went", "The setup steps an igloo's repository declares", "The repository, the igloo's agent", withIgloo},
 	"job_runs":                 {"owner id, times, results, output file names", "Job history", "Iglu, the igloo's agent", "jobs.log_retention_days"},
 	"jobs":                     {"owner id, name, command, notebook, parameters, variables", "Jobs a person's igloo runs", "The person", withIgloo},
 	"ip_allocations":           {"linked to an igloo, so its owner", "Igloo addresses", "Iglu", withIgloo},

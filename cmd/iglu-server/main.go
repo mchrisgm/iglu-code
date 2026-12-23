@@ -926,7 +926,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return runtimeStore.Artifact(ctx, dir, sha256)
 		}
 		jobsSvc = newJobs(pool, config, iglooRecords, ents, auditLog, notices)
-		internalSrv.Job = jobsSvc.Report
+		internalSrv.Job = jobReport(iglooRecords, jobsSvc)
 		commands.Igloos = iglooRecords
 		internalSrv.Commands = commands.Take
 		go func() {
@@ -1011,7 +1011,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		ents.Changed = reconciler.Wake
 		followSites(sites, reconciler.Wake)
 		if cfg.mock {
-			editors.jobs = mockJobs(ctx, jobsSvc)
+			editors.jobs = mockJobs(ctx, pool, internalSrv.Job)
 			editors.typed = commands.Take
 			iglooRecords.Dial = editors.dial
 		}
@@ -1061,6 +1061,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				// People's extensions and dotfiles go into their new igloos, and
 				// their editor settings come out of running ones (spec §26.1, §26.2).
 				go monitor.Every(ctx, "personal-settings", 15*time.Second, nil, iglooRecords.TendPersonal(make(chan struct{}, 8)))
+				// Igloos run the setup steps of the repository they were made from
+				// (spec §11.1); what the steps printed is kept for 30 days.
+				go monitor.Every(ctx, "igloo-setup", igloos.SetupEvery, iglooRecords.SetupWoken(), iglooRecords.TendSetup)
+				go monitor.Every(ctx, "setup-output", time.Hour, nil, iglooRecords.ForgetSetupOutput)
 				// Save points count against disk quotas (spec §5.8).
 				go monitor.Every(ctx, "save-points", 15*time.Minute, nil, reconciler.MeasureSavePoints)
 				provisioner.Run(ctx)

@@ -20,6 +20,7 @@ var TimelineKinds = []string{
 	"clone.done", "clone.failed", "recovery.error", "action.runtime.upgrade", "placement", "moved", "action.move_off",
 	"settings.imported", "settings.extensions", "settings.not_saved", "settings.failed", "dotfiles.applied", "dotfiles.failed",
 	"alert.raised",
+	"setup.step_ended", "setup.done", "setup.extensions",
 }
 
 // TimelineEntry is one event on an igloo's timeline. Only the fields its
@@ -52,6 +53,9 @@ type TimelineEntry struct {
 	Linked []string
 	// Output is the end of what the script printed.
 	Output string
+	// Step is the repository's setup step that ended, and Result how (spec
+	// §11.1). What it printed is read apart, by the owner alone.
+	Step, Result string
 }
 
 // ExtensionProblem says why an extension did not install.
@@ -70,13 +74,16 @@ func (s *Service) Timeline(ctx context.Context, ig Igloo, before int64, limit in
 	out := make([]TimelineEntry, len(rows))
 	for i, r := range rows {
 		var d struct {
-			Action, Error, Repo, What, Script, Output string
-			Keys, Installed, Skipped, Linked          []string
-			Failed                                    []ExtensionProblem
+			Action, Error, Repo, What, Script, Output, Name, Result string
+			Keys, Installed, Skipped, Linked                        []string
+			Failed                                                  []ExtensionProblem
 		}
 		_ = json.Unmarshal(r.DataJson, &d) // Iglu writes these; a field it lacks stays empty
 		e := TimelineEntry{ID: r.ID, At: r.Ts.Time, Kind: r.Kind, Action: d.Action, Error: d.Error, Repo: d.Repo, Keys: d.Keys, What: d.What,
 			Installed: d.Installed, Skipped: d.Skipped, NotInstalled: d.Failed, Script: d.Script, Linked: d.Linked, Output: d.Output}
+		if r.Kind == "setup.step_ended" {
+			e.Step, e.Result, e.Output = d.Name, d.Result, ""
+		}
 		if strings.HasPrefix(r.Kind, "action.") && r.Kind != "action.done" && r.Kind != "action.failed" || r.Kind == "settings.edited" {
 			e.By = r.ByName
 		}

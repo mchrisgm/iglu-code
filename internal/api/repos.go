@@ -26,10 +26,18 @@ func (s *Server) ListRepos(ctx context.Context, request ListReposRequestObject) 
 	if err != nil {
 		return nil, err
 	}
+	ents, err := s.entitlements.For(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	trusts, err := s.trustsRepos(ents)
+	if err != nil {
+		return nil, err
+	}
 	for _, r := range repos {
 		out.Repos = append(out.Repos, Repo{
 			Provider: SourceProvider(r.Provider), Org: r.Org, Project: optional(r.Project), Name: r.Name, FullName: r.FullName,
-			CloneUrl: r.CloneURL, WebUrl: r.WebURL, DefaultBranch: r.DefaultBranch, Private: r.Private, CanPush: r.CanPush,
+			CloneUrl: r.CloneURL, WebUrl: r.WebURL, DefaultBranch: r.DefaultBranch, Private: r.Private, CanPush: r.CanPush, TrustedConfig: new(trusts(r)),
 		})
 	}
 	for _, p := range problems {

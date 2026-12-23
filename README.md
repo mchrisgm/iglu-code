@@ -178,7 +178,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 
 | Variable | Default | Description |
 |---|---|---|
-| `IGLU_DATABASE_URL` | none (required) | Postgres connection URL. Bootstrap only: it cannot be changed from the dashboard. |
+| `IGLU_DATABASE_URL` | none (required) | Postgres connection URL. Bootstrap only: it cannot be changed from the dashboard. Each server opens up to 20 connections, so keep Postgres' `max_connections` above 20 for each server; `pool_max_conns` in the URL raises it. |
 | `IGLU_ENC_KEYS` | none (required, except in mock mode) | Keys that encrypt stored secrets such as sign-in tokens: comma-separated `id:key` entries, newest first, each key 32 random bytes in base64 (`openssl rand -base64 32`). To rotate, follow [Encryption keys](docs/admin/encryption-keys.md). Back these up apart from the database: without them the stored secrets cannot be read. |
 | `IGLU_BASE_URL` | none (required, except in mock mode) | The address people open Iglu at, such as `https://iglu.firm.example`: scheme and host only. It must be HTTPS. Sign-in providers send people back to addresses under it. |
 | `IGLU_ENTRA_CLIENT_SECRET` | none | The client secret of Iglu's Microsoft Entra app registration. See [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). |
@@ -227,6 +227,7 @@ wins. A value that is not valid stops the server from starting.
 | `GITHUB_CLIENT_ID` | `""` | `identity.github_client_id`: The client ID of the firm's GitHub App (not its app ID). Its client secret is set in the environment as IGLU_GITHUB_CLIENT_SECRET. Leave empty to keep GitHub sign-in off. |
 | `GITHUB_ORGS` | `[]` | `identity.github_orgs`: The firm's GitHub organisations. Only an active member of at least one of them can sign in with GitHub, checked at every sign-in. With none listed, GitHub sign-in is off. |
 | `ADO_ORGS` | `[]` | `source.ado_orgs`: The firm's Azure DevOps organisations. People who signed in with Microsoft see the repositories Azure DevOps lets them see in these organisations, so Iglu asks them to consent to reading Azure DevOps code. With none listed, Azure DevOps is off. |
+| `TRUSTED_REPO_PATTERNS` | `[]` | `source.trusted_repo_patterns`: The repositories whose .iglu.yml or devcontainer.json may shape the igloos made from them, as globs over org/repo or org/project/repo, such as firm/*. Whoever can change such a repository chooses what its setup runs in those igloos, so list only repositories the firm controls. People also need the Repository settings files policy. With none listed, no file is honoured. |
 | `SUSPENDED_DELETE_DAYS` | `14` | `identity.suspended_delete_days`: How many days after a person is suspended their igloos are deleted. Igloos on legal hold are kept. Reinstating the person before then keeps them. |
 | `CPU_OVERCOMMIT` | `3` | `capacity.cpu_overcommit`: How many igloo cores Iglu admits for each physical core on the cluster. Above this, a create, start or resume waits for capacity. |
 | `MEM_OVERCOMMIT` | `1` | `capacity.mem_overcommit`: How much igloo memory Iglu admits for each byte of memory on the cluster. 1 admits no more than the cluster has. |
@@ -586,7 +587,7 @@ built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.m
 with its decision or issue.
 
 **Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), encryption-at-rest checks
-(§18), repo-declared setup (§11.1), PR environments (§11.2), duplicate,
+(§18), PR environments (§11.2), duplicate,
 transfer and export (§25), read-only sharing and support access (§12.14), cold archive, server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).

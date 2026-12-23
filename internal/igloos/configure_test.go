@@ -73,6 +73,9 @@ type dialled struct {
 	appsDown            string // an app that will not start
 	sites               []agentapi.SitesRequest
 	own                 own
+	setups              []agentapi.SetupStep
+	setupErr            error
+	jobLog              []byte
 }
 
 func (d *dialled) Tunnel(context.Context, int) (agentapi.Stream, error) {
@@ -100,6 +103,11 @@ func (d *dialled) StartJob(ctx context.Context, j agentapi.JobStart) error {
 	return agentapi.Fake{}.StartJob(ctx, j)
 }
 
+func (d *dialled) RunSetup(_ context.Context, s agentapi.SetupStep) error {
+	d.setups = append(d.setups, s)
+	return d.setupErr
+}
+
 func (d *dialled) CancelJob(context.Context, string) error { return nil }
 
 func (d *dialled) FreezeJobs(context.Context) error {
@@ -107,7 +115,7 @@ func (d *dialled) FreezeJobs(context.Context) error {
 	return d.freezeErr
 }
 
-func (d *dialled) JobLog(context.Context, string) ([]byte, error) { return nil, nil }
+func (d *dialled) JobLog(context.Context, string) ([]byte, error) { return d.jobLog, nil }
 
 func (d *dialled) Files(context.Context, string) (agentapi.Listing, error) {
 	return agentapi.Listing{}, nil
@@ -381,6 +389,7 @@ func TestRotateKeysSealsControlTokensAgain(t *testing.T) {
 
 func TestAgentConfigFollowsTheIgloosSettings(t *testing.T) {
 	ctx := context.Background()
+	pool := newFixture(t, 20000, 20099).pool
 	none, own := []agentapi.PackageFile{}, map[string]bool{} // no extension setting is "none": the template's own only
 	for _, tc := range []struct {
 		settings string
@@ -392,16 +401,16 @@ func TestAgentConfigFollowsTheIgloosSettings(t *testing.T) {
 		{`{"sync.local_ide":"ssh_gateway"}`, agentapi.Config{Packages: none, ExtensionsAllowed: own, SSH: true}},
 		{`{"sync.local_ide":"off"}`, agentapi.Config{Packages: none, ExtensionsAllowed: own}},
 	} {
-		got, err := (&Service{}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(tc.settings))
+		got, err := (&Service{pool: pool}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(tc.settings))
 		if err != nil || !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %+v, %v", tc.settings, got, err)
 		}
 	}
-	if _, err := (&Service{}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(`{"features.sudo":"yes"}`)); err == nil {
+	if _, err := (&Service{pool: pool}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(`{"features.sudo":"yes"}`)); err == nil {
 		t.Error("a malformed setting was accepted")
 	}
 	// With Iglu's igloo-facing address known, the igloo is pointed at its egress proxy.
-	got, err := (&Service{Internal: netip.MustParseAddr("10.77.0.2")}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(`{}`))
+	got, err := (&Service{pool: pool, Internal: netip.MustParseAddr("10.77.0.2")}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(`{}`))
 	if err != nil || got.Proxy != "http://10.77.0.2:3128" || got.NoProxy != "localhost,127.0.0.1,::1,10.77.0.2" {
 		t.Errorf("proxy config = %+v, %v", got, err)
 	}
@@ -411,7 +420,7 @@ func TestAgentConfigFollowsTheIgloosSettings(t *testing.T) {
 }
 
 func TestCommandAuditFollowsTheIglooAndItsOwnersPolicies(t *testing.T) {
-	ctx := t.Context()
+	ctx, f := t.Context(), newFixture(t, 20000, 20099)
 	for _, tc := range []struct {
 		settings string
 		policy   ents
@@ -422,7 +431,7 @@ func TestCommandAuditFollowsTheIglooAndItsOwnersPolicies(t *testing.T) {
 		{`{"audit.command_audit":"commands"}`, ents{"audit.command_audit": `"off"`}, true}, // the owner asked for it
 		{`{"audit.command_audit":"off"}`, ents{"audit.command_audit": `"commands"`}, true}, // required since the igloo was made
 	} {
-		s := &Service{Entitlements: tc.policy}
+		s := &Service{Entitlements: tc.policy, pool: f.pool}
 		cfg, err := s.agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(tc.settings))
 		on, err2 := s.CommandAudit(ctx, store.Igloo{SettingsJson: []byte(tc.settings)})
 		if err != nil || err2 != nil || cfg.CommandAudit != tc.want || on != tc.want {

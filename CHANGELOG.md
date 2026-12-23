@@ -43,6 +43,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
   location. Iglu puts it on after the first commit, on GitHub with the GitHub App's private key
   and on Azure DevOps with a service identity. Without either, the branch stays open and the
   project says so.
+- Repository setup (§11.1): a repository's own `.iglu.yml`, or part of its `devcontainer.json`,
+  fills in the New igloo dialog and runs setup commands after the clone, with their output and a
+  retry on the igloo's page. It also suggests sites and jobs. It works for the repositories an admin
+  lists under **Trusted repositories**, where policy turns on **Repository settings files**.
 - Configuration as code (§13.4): name a git repository, and Iglu commits its configuration there
   as YAML after every applied change, with the change request in the message. Files edited in
   the repository show in Admin settings, and **Propose from git** turns them into an import

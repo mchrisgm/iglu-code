@@ -952,6 +952,7 @@ type IglooPersonal struct {
 	Problem           string
 	ExportedAt        pgtype.Timestamptz
 	BusyUntil         pgtype.Timestamptz
+	RepoExtensionsDue bool
 }
 
 type IglooPreset struct {
@@ -969,6 +970,24 @@ type IglooRuntime struct {
 	Version     string
 	Source      string
 	InstalledAt pgtype.Timestamptz
+}
+
+type IglooSetup struct {
+	IglooID     pgtype.UUID
+	Provider    string
+	Repo        string
+	Ref         string
+	Dir         string
+	File        string
+	Sha256      string
+	ConfigJson  []byte
+	State       string
+	Step        int32
+	RunID       pgtype.UUID
+	SentAt      pgtype.Timestamptz
+	HeardAt     pgtype.Timestamptz
+	ResultsJson []byte
+	UpdatedAt   pgtype.Timestamptz
 }
 
 type InternalCa struct {

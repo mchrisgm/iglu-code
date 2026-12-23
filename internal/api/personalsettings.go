@@ -31,7 +31,7 @@ func (s *Server) GetMySettingsSync(ctx context.Context, _ GetMySettingsSyncReque
 	out := GetMySettingsSync200JSONResponse{Allowed: entitled[bool](ents, "sync.settings_sync"), CanDownload: entitled[string](ents, "features.file_download") == "on",
 		Keeps: igloos.SettingsVersions, Versions: make([]EditorSettingsVersion, len(versions))}
 	for i, v := range versions {
-		row := EditorSettingsVersion{UpdatedAt: v.UpdatedAt, Igloo: optional(v.Igloo), Extensions: slices.Concat([]string{}, v.Extensions), Files: []EditorSettingsFile{}}
+		row := EditorSettingsVersion{UpdatedAt: v.UpdatedAt, Igloo: optional(v.Igloo), Extensions: append([]string{}, v.Extensions...), Files: []EditorSettingsFile{}}
 		if err := row.Id.UnmarshalText([]byte(v.ID)); err != nil {
 			return nil, err
 		}

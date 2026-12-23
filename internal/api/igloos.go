@@ -73,7 +73,7 @@ func (s *Server) ListIgloos(ctx context.Context, _ ListIgloosRequestObject) (Lis
 		}
 		out.Igloos = append(out.Igloos, o)
 	}
-	return out, errors.Join(s.placeInQueue(ctx, out.Igloos), s.countJobs(ctx, out.Igloos))
+	return out, errors.Join(s.placeInQueue(ctx, out.Igloos), s.countJobs(ctx, out.Igloos), s.addSetups(ctx, out.Igloos))
 }
 
 // countJobs fills in how many jobs each igloo has going (spec §29).
@@ -152,7 +152,7 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 		out.HostUnavailable = new(true)
 	}
 	one := []Igloo{out}
-	if err := errors.Join(s.placeInQueue(ctx, one), s.countJobs(ctx, one)); err != nil {
+	if err := errors.Join(s.placeInQueue(ctx, one), s.countJobs(ctx, one), s.addSetups(ctx, one)); err != nil {
 		return nil, err
 	}
 	out = one[0]
@@ -267,7 +267,7 @@ func (s *Server) moveIgloo(ctx context.Context, session identity.Session, id, na
 	case err != nil:
 		return answer{}, err
 	}
-	n := igloos.NewIgloo{Owner: session.UserID, Name: name, Description: old.Description, Template: old.TemplateID, MovedFrom: id, Providers: old.ScmProviders}
+	n := igloos.NewIgloo{Owner: session.UserID, Name: name, Description: old.Description, Template: old.TemplateID, MovedFrom: id, SetupFrom: id, Providers: old.ScmProviders}
 	if old.BillingGroupID.Valid {
 		n.BillingGroup = old.BillingGroupID.String() // the owner may have picked it
 	}

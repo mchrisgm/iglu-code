@@ -247,9 +247,9 @@ SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_versi
        EXISTS (SELECT 1 FROM templates mine JOIN templates n ON n.id = mine.id AND n.status = 'current' AND n.built_at > mine.built_at
                WHERE mine.id = i.template_id AND mine.version = i.template_version)::bool AS update_available,
        EXISTS (SELECT 1 FROM templates t WHERE t.id = i.template_id AND t.version = i.template_version AND t.status = 'blocked')::bool AS template_blocked,
-       -- Setup failed: the igloo's latest clone ended in failure.
-       coalesce((SELECT e.kind = 'clone.failed' FROM igloo_events e WHERE e.igloo_id = i.id AND e.kind IN ('clone.done', 'clone.failed')
-                 ORDER BY e.ts DESC, e.id DESC LIMIT 1), false)::bool AS setup_failed
+       -- Setup failed: a setup step of the igloo's repository did, or its latest clone.
+       (EXISTS (SELECT 1 FROM igloo_setup s WHERE s.igloo_id = i.id AND s.state = 'failed') OR coalesce((SELECT e.kind = 'clone.failed' FROM igloo_events e WHERE e.igloo_id = i.id AND e.kind IN ('clone.done', 'clone.failed')
+                 ORDER BY e.ts DESC, e.id DESC LIMIT 1), false))::bool AS setup_failed
 FROM igloos i
 JOIN users u ON u.id = i.owner_id
 ORDER BY i.name, i.id

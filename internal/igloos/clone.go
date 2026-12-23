@@ -112,6 +112,13 @@ func (s *Service) cloneInto(ctx context.Context, id, owner pgtype.UUID, agent Ag
 		if err := event(ctx, q, id, "clone.done", map[string]any{"provider": ref.Provider, "repo": ref.Repo, "branch": ref.Branch, "dir": got.Dir}); err != nil {
 			return err
 		}
+		n, err := q.RedoIglooSetup(ctx, store.RedoIglooSetupParams{IglooID: id, Provider: ref.Provider, Repo: ref.Repo, Dir: got.Dir, Now: s.stamp()})
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			s.wakeSetup()
+		}
 		if len(got.Pins) == 0 {
 			return nil
 		}

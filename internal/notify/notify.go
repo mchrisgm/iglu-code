@@ -47,6 +47,7 @@ const (
 	IglooPatched          = "igloo.patched"
 	IglooMoved            = "igloo.moved"
 	IglooCloneFailed      = "igloo.clone_failed"
+	IglooSetupFailed      = "igloo.setup_failed"
 	IglooRuntimeFallback  = "igloo.runtime_fallback"
 	IglooRuntimeBlocked   = "igloo.runtime_blocked"
 	IglooIdleSoon         = "igloo.idle_soon"
@@ -119,6 +120,7 @@ var Kinds = []Kind{
 	{IglooPatched, "Security updates installed in an igloo, or not", false},
 	{IglooMoved, "A work folder copied to a new igloo, or not", false},
 	{IglooCloneFailed, "A repository that could not be cloned", false},
+	{IglooSetupFailed, "A repository's setup step that failed", false},
 	{IglooRuntimeFallback, "A repository pinning a language version that is not allowed", false},
 	{IglooRuntimeBlocked, "A blocked language version in an igloo, and its switch", false},
 	{IglooIdleSoon, "An idle igloo about to be stopped", false},

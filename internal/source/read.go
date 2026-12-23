@@ -164,13 +164,67 @@ func (m MockProvider) PullRequests(_ context.Context, token string, repo Repo) (
 		Source: "develop", Target: "main", WebURL: repo.WebURL + "/pull/1"}}, nil
 }
 
-// ReadFile implements Provider: every repository has a README.md.
+// ReadFile implements Provider: every repository has a README.md, and some
+// have a file for Iglu.
 func (m MockProvider) ReadFile(_ context.Context, token string, repo Repo, _, path string) ([]byte, error) {
-	switch {
-	case !strings.HasPrefix(token, m.Prefix):
+	if !strings.HasPrefix(token, m.Prefix) {
 		return nil, ErrSignIn
-	case path != "README.md":
-		return nil, ErrNoFile
 	}
-	return []byte("# " + repo.Name + "\n"), nil
+	if path == "README.md" {
+		return []byte("# " + repo.Name + "\n"), nil
+	}
+	if text, ok := MockFiles[repo.Name+"/"+path]; ok {
+		return []byte(text), nil
+	}
+	return nil, ErrNoFile
+}
+
+// MockFiles are the setup files of the mock repositories (spec §30), by
+// repository and path. The mock agents read them as their clones.
+var MockFiles = map[string]string{
+	"risk-dashboard/.iglu.yml": `version: 1
+template: base
+size: { cores: 2, memory_mb: 4096 }
+network: { egress_sets: [python-docs] }
+runtimes: { python: "3.12" }
+extensions: [ms-python.python, ms-toolsai.jupyter]
+env: { APP_ENV: dev, DESK: rates }
+setup:
+  - name: Install dependencies
+    run: ["uv", "sync"]
+    timeout_minutes: 10
+  - name: Load sample data
+    run: ["python", "scripts/sample_data.py", "--days", "30"]
+sites:
+  - { label: Dashboard, port: 8501, start: ["streamlit", "run", "app.py", "--server.port", "8501"] }
+jobs:
+  - name: Nightly refresh
+    run: ["python", "scripts/refresh.py"]
+`,
+	// The variable makes the mock agents fail the step.
+	"risk-models/.iglu.yml": `version: 1
+setup:
+  - name: Install dependencies
+    run: ["uv", "sync"]
+  - name: Build the pricing library
+    run: ["env", "IGLU_MOCK_EXIT=2", "make", "build"]
+`,
+	"pricing/.iglu.yml": `version: 1
+size: { cores: two }
+setup:
+  - name: Install dependencies
+`,
+	"iglu-demo/.devcontainer/devcontainer.json": `{
+  // The parts Iglu reads.
+  "image": "mcr.microsoft.com/devcontainers/python:3",
+  "customizations": { "vscode": { "extensions": ["ms-python.python"] } },
+  "forwardPorts": [8000],
+  "postCreateCommand": "pip install -r requirements.txt",
+}
+`,
+	"notebooks/.iglu.yml": `version: 1
+setup:
+  - name: Install dependencies
+    run: ["uv", "sync"]
+`,
 }

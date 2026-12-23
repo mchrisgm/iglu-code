@@ -85,6 +85,16 @@ func TestReposFollowTheEntitledProvidersAndPatterns(t *testing.T) {
 	if b, err := s.Branches(ctx, "alice", GitHub, "FIRM/iglu-demo"); err != nil || strings.Join(b, ",") != "develop,main" {
 		t.Errorf("branches %v, %v", b, err)
 	}
+	paths := []string{".iglu.yml", ".devcontainer/devcontainer.json"}
+	if repo, path, data, err := s.FirstFile(ctx, "alice", GitHub, "firm/iglu-demo", "", paths); err != nil || repo.Name != "iglu-demo" || path != paths[1] || !strings.Contains(string(data), "forwardPorts") {
+		t.Errorf("the second file: %q %v", path, err)
+	}
+	if _, _, _, err := s.FirstFile(ctx, "alice", GitHub, "firm/iglu-demo", "", paths[:1]); !errors.Is(err, ErrNoFile) {
+		t.Errorf("neither file: %v", err)
+	}
+	if _, _, _, err := s.FirstFile(ctx, "alice", GitHub, "firm-ds/notebooks", "", paths); !errors.Is(err, ErrNoRepo) {
+		t.Errorf("a file of a repository outside the patterns: %v", err)
+	}
 	repos, problems, err = s.Repos(ctx, "nobody", false)
 	if err != nil || len(repos) != 0 || len(problems) != 1 || !strings.Contains(problems[0].Message, "Sign in") {
 		t.Errorf("without a token: %v %v %v", repos, problems, err)

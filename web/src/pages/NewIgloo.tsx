@@ -6,7 +6,10 @@ import { estimateText, type CapacityEstimate } from './capacityView'
 import { teamLine } from './quotaView'
 import { RequestAccess } from './Access'
 import { Languages } from './Languages'
-import { NewIglooData, type Picks } from './NewIglooData'
+import { NewIglooData } from './NewIglooData'
+import { RepoFilePanel, useRepoFile } from './RepoFile'
+import { SetupPanel, useSetup } from './SetupPanel'
+import { askValue, settingUp, suggest, suggested, unsuggest, type Choice, type Draft, type Refused } from './repoSetupView'
 import { mayCreateRepos, ProjectStart } from './ProjectFields'
 import { reposPath, type ProjectChoices, type ProjectDetail } from './projectView'
 import { busy, recordingText, statusLabel, type Igloo } from './iglooView'
@@ -184,7 +187,18 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
   const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
   const usable = choices.templates.filter((t) => t.allowed && t.status !== 'blocked')
   const [quick] = useState(() => quickStart(start, usable, entValues['workspace.apps']))
-  const [template, setTemplate] = useState(() => startTemplate(usable, given?.template ?? quick.template))
+  // What a repository's file can suggest (spec §11.1) is held together, so a suggestion is made and undone as one.
+  const [draft, setDraft] = useState<Draft>(() => ({
+    settings: quick.app ? { ...defaults, 'workspace.default_app': quick.app } : defaults,
+    template: startTemplate(usable, given?.template ?? quick.template),
+    // The Languages picker (spec §12.22): each language's default picked first.
+    langs: Object.fromEntries(choices.languages.map((l) => [l.lang, l.default ?? ''])),
+    data: {},
+  }))
+  const { settings, template, langs, data: dataPicks } = draft
+  const setPart = <K extends keyof Choice>(part: K, v: Choice[K]) => setDraft((d) => ({ ...d, [part]: v }))
+  const setSettings = (v: Settings) => setPart('settings', v)
+  const setTemplate = (v: string) => setPart('template', v)
   const shipped = choices.templates.find((t) => t.id === (editing?.template_id ?? template))?.apps
   // The policy grants secret patterns; the dialog offers the catalogue entries they match (spec §12.10).
   // Apps are those the policy allows that the template ships (spec §12.15).
@@ -211,11 +225,6 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
   const [rows, setRows] = useState<Row[]>(() =>
     project?.repos.length ? project.repos.slice(0, maxRepos).map((r, id) => ({ id, provider: r.provider, repo: r.full_name })) : [{ id: 0, provider: preset?.provider ?? 'github', repo: preset?.full_name ?? '', branch: preset?.branch }],
   )
-  const [settings, setSettings] = useState<Settings>(() => (quick.app ? { ...defaults, 'workspace.default_app': quick.app } : defaults))
-  // The Languages picker (spec §12.22): each language's default picked first.
-  const [langs, setLangs] = useState<Record<string, string>>(() =>
-    Object.fromEntries(choices.languages.map((l) => [l.lang, l.default ?? ''])),
-  )
   // The team it is billed to (spec §14.2): the default's, unless the person may pick another.
   const [billTo, setBillTo] = useState(editing ? (editing.billing_group ?? '') : (choices.billing?.default?.id ?? ''))
   const teams = choices.billing?.groups ?? []
@@ -224,9 +233,8 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
   const [costs, setCosts] = useState<Pick<Checked, 'estimate' | 'budgets'>>({})
   const [problem, setProblem] = useState<{ name?: string; other?: string }>({})
   const [sending, setSending] = useState(false)
-  const [asking, setAsking] = useState<SettingDefinition>()
+  const [asking, setAsking] = useState<{ def: SettingDefinition; value: unknown }>()
   const [asked, setAsked] = useState('')
-  const [dataPicks, setDataPicks] = useState<Picks>({})
   const repos = useRepos(project?.id)
   const [sendCreate] = useState(sendOnce)
 
@@ -284,6 +292,24 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
     setFrom(start.from)
   }
   const picked = rows.filter((r) => r.repo)
+  // The first repository's own file (spec §11.1): its requests are the defaults until the person leaves it out.
+  const first = cloning && !editing ? picked[0] : undefined
+  const [file, readFile] = useRepoFile(first)
+  const [leftOut, setLeftOut] = useState('')
+  const useFile = !!first && leftOut !== repoKey(first)
+  const config = useFile && file.status === 'ready' && file.config.sha256 ? file.config : undefined
+  useEffect(() => {
+    if (!config) return
+    setDraft((d) => suggest(d, config))
+    return () => setDraft(unsuggest)
+  }, [config])
+  const settingDef = (key: string) => requestable.fields.find((d) => d.key === key)
+  const askFor = (r: Refused) => {
+    const def = settingDef(r.field)
+    // A file may name a template by its flavour; a request names it by its id.
+    const values = r.field === 'igloos.allowed_templates' ? r.values.map((v) => choices.templates.find((t) => t.id === v || t.flavour === v)?.id ?? v) : r.values
+    if (def) setAsking({ def, value: askValue(def.type, ents.get(def.key)?.value, { ...r, values }) })
+  }
   // Name it after the first repository until the person names it, by their
   // naming rule when they have one.
   const rule = choices.naming_rule
@@ -305,7 +331,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
   const edits = editing && changedSettings(choices.fields, defaults, chosen())
   const stopped = editing
     ? (!edits?.changed.length && !billing_group) || violations.length > 0
-    : full || !template || making || (cloning && picked.length === 0) || violations.length > 0 || blocked(costs.budgets)
+    : full || !template || making || file.status === 'loading' || (cloning && picked.length === 0) || violations.length > 0 || blocked(costs.budgets)
 
   const save = () => {
     if (!editing) return
@@ -333,6 +359,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
       billing_group,
       runtimes: chosenRuntimes(langs),
       data: Object.entries(dataPicks).map(([source, mode]) => ({ source, mode })),
+      repo_config: config && { sha256: config.sha256 },
     }
     setSending(true)
     setProblem({})
@@ -341,6 +368,8 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
       const { status, code, detail, details } = err instanceof ApiError ? err : new ApiError(0)
       if (code === 'settings_not_allowed' && Array.isArray(details.violations)) return setViolations(details.violations as Violation[])
       if (code === 'name_taken' || code === 'bad_name') return setProblem({ name: detail })
+      // The file changed, or no longer counts, since it was read: show what it says now.
+      if (code.startsWith('repo_config')) readFile()
       if (code === 'data_not_allowed' && Array.isArray(details.sources)) return setProblem({ other: dataRefusal(detail, details.sources as DataRefusal[]) })
       setProblem({ other: (status && detail) || 'Unable to create the igloo. Check your connection and try again.' })
     })
@@ -464,6 +493,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
                             {t.status !== 'current' && <StatusBadge tone={t.status === 'blocked' ? 'danger' : 'info'}>{choiceWord(t.status)}</StatusBadge>}
                           </span>
                           {t.for_analysts && <span className="new-igloo__tag">Recommended for analysts</span>}
+                          {template === t.id && draft.suggestion?.gave.template === t.id && <FromRepo />}
                           <span className="new-igloo__template-text">
                             {off ? (t.allowed ? 'Blocked: igloos cannot be made from it.' : 'Not one you may use.') : t.description}
                           </span>
@@ -479,6 +509,15 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
               {teams.length > 0 && <BillTo teams={teams} value={billTo} fallback={choices.billing?.default?.id} onChange={changed(setBillTo)} />}
               {offered && (from === 'new' || from === 'existing') && <ProjectStart key={from} choices={offered} from={from} onMade={made} />}
               {cloning && <Repositories repos={repos.list} refresh={repos.refresh} refreshing={repos.refreshing} rows={rows} onRows={changed(setRows)} />}
+              <RepoFilePanel
+                file={file}
+                repo={first?.repo}
+                used={useFile}
+                onUse={(on) => changed(setLeftOut)(on || !first ? '' : repoKey(first))}
+                onRetry={readFile}
+                settingOf={(key) => ({ label: (key === 'data' ? 'Data' : (settingDef(key) ?? choices.fields.find((d) => d.key === key))?.label) ?? key, askable: !!settingDef(key) })}
+                onAsk={askFor}
+              />
             </Part>
             {choices.languages.length > 0 && (
               <Part id={anchor('languages')} title="Languages">
@@ -492,21 +531,23 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
                   )}
                   <div className="new-igloo__languages">
                     {choices.languages.map((l) => (
-                      <Select
-                        key={l.lang}
-                        label={langName(l.lang)}
-                        value={langs[l.lang] ?? ''}
-                        onChange={(e) => changed(setLangs)({ ...langs, [l.lang]: e.target.value })}
-                        data-tour={`new-igloo-language-${l.lang}`}
-                      >
-                        <option value="">None</option>
-                        {l.versions.map((v) => (
-                          <option key={v.version} value={v.version}>
-                            {pickerLabel(v, day)}
-                            {v.version === l.default ? ' · default' : ''}
-                          </option>
-                        ))}
-                      </Select>
+                      <div key={l.lang} className="new-igloo__field">
+                        <Select
+                          label={langName(l.lang)}
+                          value={langs[l.lang] ?? ''}
+                          onChange={(e) => changed((v: Choice['langs']) => setPart('langs', v))({ ...langs, [l.lang]: e.target.value })}
+                          data-tour={`new-igloo-language-${l.lang}`}
+                        >
+                          <option value="">None</option>
+                          {l.versions.map((v) => (
+                            <option key={v.version} value={v.version}>
+                              {pickerLabel(v, day)}
+                              {v.version === l.default ? ' · default' : ''}
+                            </option>
+                          ))}
+                        </Select>
+                        {suggested(draft, 'langs', l.lang) && <FromRepo />}
+                      </div>
                     ))}
                   </div>
                 </fieldset>
@@ -519,7 +560,8 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
                   settings={settings}
                   fixable={keys}
                   picks={dataPicks}
-                  onPicks={changed(setDataPicks)}
+                  onPicks={changed((v: Choice['data']) => setPart('data', v))}
+                  fromRepo={(source) => suggested(draft, 'data', source) && <FromRepo />}
                   onFix={(key, value) => changed(setSettings)({ ...settings, [key]: value })}
                   onAsked={(source) => setAsked(`Request for ${source} sent. You’ll get a notice when it’s decided; then attach it from the igloo’s page.`)}
                 />
@@ -551,6 +593,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
                   f.def.key === 'ai.ai_providers' && !f.control.locked ? (
                     <AIProviders
                       key={f.def.key}
+                      fromRepo={suggested(draft, 'settings', f.def.key)}
                       providers={choices.ai_providers}
                       ackText={choices.ai_ack_text}
                       value={settings[f.def.key]}
@@ -565,7 +608,8 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
                     violation={violationOf(f.def.key)}
                     requestable={requestable.fields.some((d) => d.key === f.def.key)}
                     named={namedBy[f.def.key]}
-                    onAsk={() => setAsking(f.def)}
+                    fromRepo={suggested(draft, 'settings', f.def.key)}
+                    onAsk={() => setAsking({ def: f.def, value: ents.get(f.def.key)?.value })}
                     onChange={(v) => changed(setSettings)({ ...settings, [f.def.key]: v })}
                   />
                   ),
@@ -671,12 +715,12 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
       </aside>
       {asking && (
         <RequestAccess
-          def={asking}
-          current={ents.get(asking.key)?.value}
+          def={asking.def}
+          current={asking.value}
           maxDays={requestable.max_days}
           onClose={() => setAsking(undefined)}
           onDone={() => {
-            setAsked(`Request for ${asking.label} sent. You’ll get a notice when it’s decided.`)
+            setAsked(`Request for ${asking.def.label} sent. You’ll get a notice when it’s decided.`)
             setAsking(undefined)
           }}
         />
@@ -906,10 +950,13 @@ function Lines({ title, lines }: { title: string; lines: { key: string; text: st
 
 /** What a pick option shows in place of its id, such as an egress set's name. */
 type Named = Map<string, { name: string; description: string; unavailable?: string }>
-type FieldProps = { field: Drawn; value: unknown; violation?: Violation; requestable: boolean; named?: Named; onAsk: () => void; onChange: (v: unknown) => void }
+type FieldProps = { field: Drawn; value: unknown; violation?: Violation; requestable: boolean; named?: Named; fromRepo: boolean; onAsk: () => void; onChange: (v: unknown) => void }
+
+/** Marks a choice that stands as the repository's file suggested it (spec §6, §11.1). */
+const FromRepo = () => <span className="new-igloo__chip">Settings suggested by this repo</span>
 
 /** One setting, offering only what the person is entitled to, with Request access where it is locked (spec §6). */
-function Field({ field: { def, control }, value, violation, requestable, named, onAsk, onChange }: FieldProps) {
+function Field({ field: { def, control }, value, violation, requestable, named, fromRepo, onAsk, onChange }: FieldProps) {
   const id = useId()
   const error = violation?.message
   const ask = control.locked && requestable && (
@@ -929,6 +976,7 @@ function Field({ field: { def, control }, value, violation, requestable, named, 
             note={control.required ? 'On, required by policy.' : control.locked ? lockNote : def.help}
             onChange={(e) => onChange(e.target.checked)}
           />
+          {fromRepo && <FromRepo />}
           {ask}
           {error && <p className="notice notice--error">{error}</p>}
         </div>
@@ -984,6 +1032,7 @@ function Field({ field: { def, control }, value, violation, requestable, named, 
               </p>
             )}
           </div>
+          {fromRepo && <FromRepo />}
           {ask}
         </div>
       )
@@ -1005,6 +1054,7 @@ function Field({ field: { def, control }, value, violation, requestable, named, 
               </option>
             ))}
           </Select>
+          {fromRepo && <FromRepo />}
           {ask}
         </div>
       )
@@ -1014,6 +1064,7 @@ function Field({ field: { def, control }, value, violation, requestable, named, 
         <fieldset className="new-igloo__field new-igloo__pick">
           <legend>{def.label}</legend>
           <p className="field__help">{control.locked ? `None available to you. ${lockNote}` : def.help}</p>
+          {fromRepo && <FromRepo />}
           {control.options.map((o) => {
             const n = named?.get(o)
             // Locked (a registry secret the person may not use): offered greyed with why, though one already picked can be cleared.
@@ -1039,7 +1090,7 @@ function Field({ field: { def, control }, value, violation, requestable, named, 
 type AIChoice = components['schemas']['AIProviderChoice']
 
 /** The AI assistants step (spec §12.11): each provider with the domains it opens and whether it goes through the firm's gateway; the usage policy is ticked once per provider before it can be chosen. */
-function AIProviders({ providers, ackText, value, error, onChange }: { providers: AIChoice[]; ackText: string; value: unknown; error?: string; onChange: (v: string[]) => void }) {
+function AIProviders({ providers, ackText, value, error, fromRepo, onChange }: { providers: AIChoice[]; ackText: string; value: unknown; error?: string; fromRepo: boolean; onChange: (v: string[]) => void }) {
   const list = Array.isArray(value) ? value.map(String) : []
   const [acked, setAcked] = useState(() => new Set(providers.filter((p) => p.acknowledged).map((p) => p.id)))
   const [saving, setSaving] = useState('')
@@ -1062,6 +1113,7 @@ function AIProviders({ providers, ackText, value, error, onChange }: { providers
     <fieldset className="new-igloo__field new-igloo__pick" data-tour="new-igloo-ai">
       <legend>AI providers</legend>
       <p className="field__help">The AI assistants this igloo may reach. Every other AI service stays blocked.</p>
+      {fromRepo && <FromRepo />}
       {providers.map((p) => (
         <div key={p.id} className="new-igloo__ai">
           <Checkbox
@@ -1278,11 +1330,14 @@ function Progress({ first }: { first: Igloo }) {
   const [igloo, setIgloo] = useState(first)
   const cloning = igloo.repos.length > 0
   const reached = useRef(0) // the last step reached, to mark where an error stopped it
-  const p = progress(igloo.status, cloning)
+  const p = progress(igloo.status, cloning, igloo.setup)
+  const hasSteps = igloo.status === 'running' && !!igloo.setup?.steps
+  const setup = useSetup(igloo.id, hasSteps)
+  const look = () => getJSON<Igloo>(`/api/igloos/${igloo.id}`).then(setIgloo, () => setIgloo({ ...igloo }))
   if (p.at >= 0) reached.current = p.at
   useEffect(() => {
-    if (!busy(igloo.status)) return
-    const timer = setTimeout(() => getJSON<Igloo>(`/api/igloos/${igloo.id}`).then(setIgloo, () => setIgloo({ ...igloo })), watchEvery)
+    if (!busy(igloo.status) && !(hasSteps && settingUp(igloo.setup))) return
+    const timer = setTimeout(look, watchEvery)
     return () => clearTimeout(timer)
   }, [igloo])
   const cloned = cloneProgress(igloo.status_detail)
@@ -1306,10 +1361,11 @@ function Progress({ first }: { first: Igloo }) {
         })}
       </ol>
       <p role="status">
-        {p.done ? `${igloo.name} is ready.` : p.failed ? '' : `${statusLabel(igloo.status)}${igloo.status_detail ? `: ${igloo.status_detail}` : ''}…`}
+        {p.done ? `${igloo.name} is ready.` : hasSteps ? 'The igloo runs, so you can open it already.' : p.failed ? '' : `${statusLabel(igloo.status)}${igloo.status_detail ? `: ${igloo.status_detail}` : ''}…`}
       </p>
       {!p.done && !p.failed && cloned !== undefined && <progress className="reviews__bar" max={100} value={cloned} aria-label="Clone progress" />}
-      {p.failed && (
+      {hasSteps && <SetupPanel iglooId={igloo.id} owner running setup={setup} onRetried={look} />}
+      {igloo.status === 'error' && (
         <p className="notice notice--error" role="alert">
           {igloo.error || 'It stopped with an error.'} Its card on the Dashboard shows what you can do next.
         </p>
