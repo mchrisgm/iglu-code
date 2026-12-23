@@ -204,7 +204,7 @@ func (b *packerBuild) read(ctx context.Context, decode func(string, any) error, 
 	}
 	switch {
 	case b.api == "" || storage == "":
-		return errors.New("Proxmox is not set up: the settings cluster.pve_url and cluster.pve_storage are empty")
+		return errors.New("the settings cluster.pve_url and cluster.pve_storage are empty: set up Proxmox first")
 	case buildNode == "":
 		return errors.New("name the node to build on, with --node or the setting templates.build_node")
 	case b.tokenID == "":
