@@ -62,7 +62,7 @@ test('an owner asks for files, the group owner approves, and the link works once
 
   // Jane, who owns Analysts, decides.
   await signInAs(page, 'Microsoft', 'Jane Jones')
-  await page.getByRole('link', { name: 'Approvals' }).click()
+  await page.getByRole('link', { name: 'Approvals', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'My approvals' })).toBeVisible()
   const asked = page.getByRole('link', { name: `${person}: download 2 files from` }).first()
   await check(page)

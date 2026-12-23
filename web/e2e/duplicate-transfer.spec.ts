@@ -221,3 +221,105 @@ test('an admin offers someone’s igloo with a reason, and the recipient decline
   await page.goto('/notifications')
   await expect(page.getByText(`${person} moves to another team.`).first()).toBeVisible()
 })
+
+test('an owner exports the work folder once an approver has read the list of files', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const person = people[project]
+  const name = `export-${project === 'desktop' ? 'desk' : 'phone'}`
+  await onlyIgloo(page, person, name)
+
+  await card(page, name).getByText('More', { exact: true }).click()
+  await card(page, name).getByRole('button', { name: 'Export' }).click()
+  const dialog = page.getByRole('dialog', { name: `Export ${name}` })
+  await expect(dialog.getByRole('button', { name: 'Ask to export' })).toBeDisabled()
+  await expect(dialog.getByRole('group', { name: 'What to export' })).toHaveCount(0)
+  await dialog.getByRole('checkbox', { name: '.venv' }).uncheck()
+  await dialog.getByRole('textbox', { name: 'Why you need it' }).fill(`The ${project} model goes to the regulator.`)
+  await checked(page, 'export-ask', project)
+  await dialog.getByRole('button', { name: 'Ask to export' }).click()
+  await dialog.getByRole('status').getByRole('link', { name: 'Downloads' }).click()
+  const mine = page.getByRole('list', { name: 'Download requests' }).getByRole('listitem').filter({ hasText: `Work folder of ${name}` }).first()
+  await expect(mine).toContainText('Waiting for approval', { timeout: 20_000 })
+  await expect(mine).toContainText('without node_modules and __pycache__')
+
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.getByRole('link', { name: 'Approvals', exact: true }).click()
+  await page.getByRole('link', { name: `${person}: export the work folder of ${name}` }).first().click()
+  await expect(page.getByRole('heading', { name: `${person} asks to export the work folder of ${name}` })).toBeVisible()
+  const files = page.getByRole('region', { name: 'Files in the export' })
+  await expect(files).toContainText('results/summary.csv')
+  await expect(page.locator('[data-tour="download-findings"]')).toContainText('results/curve.py')
+  await checked(page, 'export-approval', project)
+  await page.getByRole('button', { name: 'Approve' }).click()
+  await expect(page.getByText('Carol Clark approved')).toBeVisible()
+
+  await signInAs(page, 'Microsoft', person)
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await page.goto('/downloads')
+  await checked(page, 'export-ready', project)
+  const [download] = await Promise.all([page.waitForEvent('download'), mine.getByRole('link', { name: 'Download' }).click()])
+  expect(download.suggestedFilename()).toMatch(/\.tar\.zst$/)
+  await page.reload()
+  await expect(mine).toContainText('Approved')
+  await expect(mine.getByRole('link', { name: 'Download' })).toHaveCount(0) // once
+})
+
+test('an admin exports a whole igloo, imports it for someone else and deletes the export', async ({ page }, testInfo) => {
+  test.setTimeout(90_000)
+  const project = testInfo.project.name
+  const [person, recipient] = [people[project], recipients[project]]
+  const name = `whole-${project === 'desktop' ? 'desk' : 'phone'}`
+  await noIgloos(page, recipient)
+  await onlyIgloo(page, person, name)
+
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await page.goto('/admin/live')
+  await page.getByPlaceholder('Name, owner, address, template').fill(name)
+  await page.getByRole('button', { name: `Details and actions for ${name}`, exact: true }).click()
+  await page.getByRole('dialog', { name, exact: true }).getByRole('button', { name: 'Export' }).click()
+  const dialog = page.getByRole('dialog', { name: `Export ${name}` })
+  await expect(dialog.getByRole('button', { name: 'Export work folder' })).toBeDisabled()
+  await dialog.getByRole('radio', { name: 'Whole igloo' }).check()
+  await expect(dialog).toContainText(`${name} is stopped while its disk is copied`)
+  await dialog.getByRole('textbox', { name: 'Reason' }).fill(`${person} leaves in January.`)
+  await checked(page, 'export-admin', project, '[data-tour="export-form"]')
+  await dialog.getByRole('button', { name: 'Export igloo' }).click()
+  await dialog.getByRole('status').getByRole('link', { name: 'Admin → Exports' }).click()
+
+  const item = page.getByRole('list', { name: 'Exports' }).getByRole('listitem').filter({ hasText: `${name} · ${person}` }).first()
+  await expect(item).toContainText('Ready', { timeout: 45_000 })
+  await checked(page, 'admin-exports', project)
+  await item.getByRole('button', { name: `Import ${name}` }).click()
+  const importing = page.getByRole('dialog', { name: `Import ${name}` })
+  await importing.getByRole('searchbox', { name: 'Find a person' }).fill(recipient.split(' ')[0])
+  await importing.getByRole('combobox', { name: 'New owner' }).selectOption({ label: recipient })
+  await importing.getByRole('textbox', { name: 'Name', exact: true }).fill(`${name}-again`)
+  await importing.getByRole('textbox', { name: 'Reason' }).fill('You take over from January.')
+  await checked(page, 'import-igloo', project)
+  await importing.getByRole('button', { name: 'Import igloo' }).click()
+  await expect(page.getByRole('status').filter({ hasText: `It belongs to ${recipient}` })).toBeVisible()
+
+  // A file that this Iglu did not make needs its template named.
+  await page.getByRole('button', { name: /^Import exports-mock:/ }).click()
+  const foreign = page.getByRole('dialog', { name: 'Import a file' })
+  await foreign.getByRole('combobox', { name: 'Template it was made from' }).selectOption({ index: 1 })
+  await expect(foreign.getByRole('button', { name: 'Import igloo' })).toBeDisabled()
+  await checked(page, 'import-file', project)
+  await foreign.getByRole('button', { name: 'Cancel' }).click()
+
+  await signInAs(page, 'Microsoft', recipient)
+  await expect(card(page, `${name}-again`)).toContainText('Running', { timeout: 45_000 })
+  await page.goto('/notifications')
+  await expect(page.getByText('You take over from January.').first()).toBeVisible()
+  await signInAs(page, 'Microsoft', person)
+  await expect(card(page, name)).toContainText('Running', { timeout: 30_000 }) // it started again
+
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await page.goto('/admin/exports')
+  await item.getByRole('button', { name: `Delete the export of ${name}` }).click()
+  await page.getByRole('dialog', { name: `Delete the export of ${name}?` }).getByRole('button', { name: 'Delete export' }).click()
+  await expect(page.getByRole('status').filter({ hasText: `The export of ${name} is deleted.` })).toBeVisible()
+  await expect(item).toHaveCount(0)
+})
