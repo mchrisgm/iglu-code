@@ -300,7 +300,7 @@ FROM igloos WHERE owner_id = @owner_id AND NOT practice;
 -- request, or with no provider all of them. repo is how the repository's full
 -- name ends: a webhook of Azure DevOps leaves the organisation out. A name has
 -- no case at either provider.
-SELECT * FROM igloos
+SELECT id FROM igloos
 WHERE kind = 'pr' AND status <> 'deleting'
   AND (@provider::text = '' OR (pr_ref_json->>'provider' = @provider AND right(lower(pr_ref_json->>'repo'), length(@repo::text)) = lower(@repo::text) AND (pr_ref_json->>'number')::int = @number::int))
 ORDER BY id;

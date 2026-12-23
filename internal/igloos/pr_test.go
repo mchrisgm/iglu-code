@@ -310,6 +310,48 @@ func TestAStoppedPullRequestIglooIsDeletedOnlyWhenNothingIsLost(t *testing.T) {
 	}
 }
 
+// A pass over many igloos takes minutes, and its list of them is as old.
+func TestAPullRequestIglooThatChangedDuringAPassIsNotDeleted(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	pull := pull12
+	pull.State = source.Merged
+	f.Repos = repos{pull: func() (source.PullRequest, error) { return pull, nil }}
+	id := f.reviewing(t, &dialled{})
+	if _, err := f.Finish(ctx, id.String(), Finish{Keep: 5}, audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	f.Now = func() time.Time { return time.Now().Add(-48 * time.Hour) }
+	if err := f.TendPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.Now = time.Now
+	listed, p := f.record(t, id.String()), f.prOf(t, id)
+	if !p.Stopped || p.Work != WorkNone {
+		t.Fatalf("the igloo is not one to delete: %+v", p)
+	}
+	for name, since := range map[string]string{
+		"used again":   `UPDATE igloos SET pr_ref_json = pr_ref_json - 'unpushed' WHERE id = $1`,
+		"kept":         `UPDATE igloos SET kind = 'normal' WHERE id = $1`,
+		"opened again": `UPDATE igloos SET pr_ref_json = pr_ref_json - 'closed_at' WHERE id = $1`,
+	} {
+		if _, err := f.pool.Exec(ctx, since, id); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.cleanUp(ctx, listed, p); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		f.actions.Wait()
+		if status, _ := f.statusOf(t, id); status != "saved" {
+			t.Fatalf("%s since the list was made, and now it is %q", name, status)
+		}
+		if _, err := f.pool.Exec(ctx, "UPDATE igloos SET kind = 'pr', pr_ref_json = $2 WHERE id = $1", id, listed.PrRefJson); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestPullRequestIgloosHaveALimitOfTheirOwnUntilKept(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)

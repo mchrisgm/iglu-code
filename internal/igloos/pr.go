@@ -295,13 +295,13 @@ func (s *Service) TendPRs(ctx context.Context) error {
 // PRChanged looks after the igloos of one pull request at once, when its
 // provider says it changed; with no provider, after all of them.
 func (s *Service) PRChanged(ctx context.Context, provider, repo string, number int) error {
-	igs, err := store.New(s.pool).PRIgloos(ctx, store.PRIgloosParams{Provider: provider, Repo: repo, Number: int32(number)}) //nolint:gosec // G115: the caller bounds it
+	ids, err := store.New(s.pool).PRIgloos(ctx, store.PRIgloosParams{Provider: provider, Repo: repo, Number: int32(number)}) //nolint:gosec // G115: the caller bounds it
 	if err != nil {
 		return err
 	}
-	for _, ig := range igs {
-		if err := s.tendPR(ctx, ig); err != nil {
-			slog.WarnContext(ctx, "a pull request igloo could not be looked after", "event", "igloo.pr_failed", "igloo_id", ig.ID.String(), "error", err.Error())
+	for _, id := range ids {
+		if err := s.tendPR(ctx, id.String()); err != nil {
+			slog.WarnContext(ctx, "a pull request igloo could not be looked after", "event", "igloo.pr_failed", "igloo_id", id.String(), "error", err.Error())
 		}
 	}
 	return ctx.Err()
@@ -309,9 +309,16 @@ func (s *Service) PRChanged(ctx context.Context, provider, repo string, number i
 
 var prActor = audit.Actor{Display: "Iglu (pull request igloos)"}
 
-func (s *Service) tendPR(ctx context.Context, ig Igloo) error {
-	p, err := PROf(ig)
+func (s *Service) tendPR(ctx context.Context, id string) error {
+	ig, err := s.Get(ctx, id)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
 	if err != nil {
+		return err
+	}
+	p, err := PROf(ig)
+	if err != nil || p == nil {
 		return err
 	}
 	if p.State != source.Merged { // which is for good
@@ -349,6 +356,13 @@ func (p *PR) saw(now source.PullRequest, at time.Time) {
 	}
 }
 
+// Why the igloo of a closed pull request stays.
+var (
+	errNotDue        = errors.New("it was kept, or its pull request opened again")
+	errUnpushed      = errors.New("it holds work that is not pushed")
+	errMaybeUnpushed = errors.New("it may hold work that is not pushed, which Iglu could not check")
+)
+
 // cleanUp saves and stops the igloo of a closed pull request once, and
 // deletes it when its grace period is over.
 func (s *Service) cleanUp(ctx context.Context, ig Igloo, p PR) error {
@@ -378,19 +392,28 @@ func (s *Service) cleanUp(ctx context.Context, ig Igloo, p PR) error {
 	if s.Now().Before(due) || ig.LegalHold || !slices.Contains(deletable, ig.Status) {
 		return nil
 	}
-	work := p.Work
-	if ig.Status == "running" {
-		work = s.workIn(ctx, ig)
-	}
-	if work != WorkNone {
-		why := map[string]string{WorkSome: "it holds work that is not pushed", WorkUnknown: "Iglu cannot tell whether all work in it is pushed"}[work]
-		return s.aboutPR(ctx, ig, p, "work", ig.Name+" was not deleted", was+". The igloo is still there because "+why+". Delete it yourself, or keep it.")
-	}
 	e := by()
 	e.Details["reason"] = "its pull request was " + p.State
-	_, err := s.Delete(ctx, ig.ID.String(), e)
-	if errors.As(err, new(*Busy)) {
+	_, err := s.deleteIf(ctx, ig.ID.String(), e, func(ctx context.Context, ig Igloo) error {
+		// As it is now: it was listed minutes ago when there are many.
+		now, err := PROf(ig)
+		if err != nil {
+			return err
+		}
+		if now == nil || now.ClosedAt == nil {
+			return errNotDue
+		}
+		work := now.Work
+		if ig.Status == "running" {
+			work = s.workIn(ctx, ig)
+		}
+		return map[string]error{WorkSome: errUnpushed, WorkUnknown: errMaybeUnpushed}[work]
+	})
+	switch {
+	case errors.Is(err, errNotDue), errors.Is(err, ErrNotFound), errors.As(err, new(*Busy)):
 		return nil
+	case errors.Is(err, errUnpushed), errors.Is(err, errMaybeUnpushed):
+		return s.aboutPR(ctx, ig, p, "work", ig.Name+" was not deleted", was+". The igloo is still there because "+err.Error()+". Delete it yourself, or keep it.")
 	}
 	return err
 }

@@ -1565,7 +1565,7 @@ func (q *Queries) MoveIglooStatus(ctx context.Context, arg MoveIglooStatusParams
 }
 
 const pRIgloos = `-- name: PRIgloos :many
-SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes FROM igloos
+SELECT id FROM igloos
 WHERE kind = 'pr' AND status <> 'deleting'
   AND ($1::text = '' OR (pr_ref_json->>'provider' = $1 AND right(lower(pr_ref_json->>'repo'), length($2::text)) = lower($2::text) AND (pr_ref_json->>'number')::int = $3::int))
 ORDER BY id
@@ -1581,76 +1581,19 @@ type PRIgloosParams struct {
 // request, or with no provider all of them. repo is how the repository's full
 // name ends: a webhook of Azure DevOps leaves the organisation out. A name has
 // no case at either provider.
-func (q *Queries) PRIgloos(ctx context.Context, arg PRIgloosParams) ([]Igloo, error) {
+func (q *Queries) PRIgloos(ctx context.Context, arg PRIgloosParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, pRIgloos, arg.Provider, arg.Repo, arg.Number)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Igloo
+	var items []pgtype.UUID
 	for rows.Next() {
-		var i Igloo
-		if err := rows.Scan(
-			&i.ID,
-			&i.OwnerID,
-			&i.Name,
-			&i.Description,
-			&i.Kind,
-			&i.WorkspaceKind,
-			&i.Node,
-			&i.AppsJson,
-			&i.GpuJson,
-			&i.PrRefJson,
-			&i.TemplateID,
-			&i.TemplateVersion,
-			&i.Vmid,
-			&i.Ip,
-			&i.Mac,
-			&i.Status,
-			&i.StatusAt,
-			&i.StatusDetail,
-			&i.Error,
-			&i.SettingsJson,
-			&i.SettingsHash,
-			&i.BillingGroupID,
-			&i.AgentTokenHash,
-			&i.AgentCertFingerprint,
-			&i.AgentVersion,
-			&i.RepoRefsJson,
-			&i.LegalHold,
-			&i.QuarantineJson,
-			&i.SavedAt,
-			&i.ArchiveRef,
-			&i.CreatedAt,
-			&i.LastActiveAt,
-			&i.ExpiresAt,
-			&i.AgentControlSealed,
-			&i.ShortID,
-			&i.DeliveredSecrets,
-			&i.ProjectID,
-			&i.DataFilesHash,
-			&i.PolicyVersionsJson,
-			&i.WaitAction,
-			&i.WaitSavePoint,
-			&i.WaitGroupID,
-			&i.WaitReason,
-			&i.WaitSince,
-			&i.WaitUntil,
-			&i.WaitPriority,
-			&i.RestoreFrom,
-			&i.Practice,
-			&i.PracticeTutorial,
-			&i.NetworkCutAt,
-			&i.MovedFrom,
-			&i.RuntimesJson,
-			&i.ScmProviders,
-			&i.SavePointsBytes,
-			&i.FinishAfterJobs,
-			&i.BackupsBytes,
-		); err != nil {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
