@@ -278,7 +278,7 @@ func TestSanitiseRemovesLinksIntoTheDotfilesAndNeverFollowsOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Nothing stays behind of what leads nowhere, as a history that is not kept.
-	for at, to := range map[string]string{".config": "/home/dev/.dotfiles/config", ".ssh-old": outside, ".cache/out": outside, ".lesshst": "/dev/null", ".pgpass": "/mnt/drive/pgpass"} {
+	for at, to := range map[string]string{".config": "/home/dev/.dotfiles/config", ".ssh-old": outside, ".cache/out": outside, ".lesshst": "/dev/null", ".pgpass": "/mnt/drive/pgpass"} { //nolint:gosec // G101: paths, no credentials
 		if err := os.Symlink(to, filepath.Join(p.home, at)); err != nil {
 			t.Fatal(err)
 		}
