@@ -10787,6 +10787,92 @@ flags of an unprivileged container; and a container takes new flags only when it
   and use another to work. The driver's default of one for each core was less than the passes that
   can run at once on a small host, and they waited for each other.
 
+## D-706: Who may duplicate, transfer and export (§5.3, §25)
+
+- **The three levels are read from the owner's policies when someone asks**, not from the igloo's
+  settings. They say what the owner may do with an igloo, so nothing is stored on the igloo that
+  could go out of date.
+- **`off` means nobody**, an admin included, for duplicate and export. An admin can always
+  transfer, as §25.2 says.
+- **`admin_only`** is for the people who already look after others' igloos: `igloos.control`
+  (helpdesk, admin) to duplicate, `igloos.support_access` (helpdesk, admin) to export work files.
+  They give a reason, step up, and the owner is told. No permission is new.
+- **`approval`** means a yes for each use. For an export it is the download approval of §16. For a
+  duplicate it is one approver of the same chain, whose yes is good for one duplicate within 7
+  days. For a transfer it is the recipient's own yes, which §18 already lists as the approval for a
+  transfer, so `approval` lets the owner offer an igloo and `admin_only` does not.
+- **Nobody approves for themselves**, and an information barrier between the approver and the
+  requester rules the approver out when they are asked and again when they decide.
+
+## D-707: How an igloo is duplicated (§25.1)
+
+- **The copy belongs to the owner of the source**, whoever makes it. Giving a copy to someone else
+  is a transfer, with its checks and the other person's yes.
+- **A running igloo is copied from a snapshot.** Proxmox refuses a full clone of a running
+  container without one (source and mailing list of pve-container, `PVE/API2/LXC.pm`). The agent
+  flushes open files first and Iglu then takes a snapshot named as an autosave, copies from it with
+  `snapname`, and removes it. If the server stops half way, an ordinary autosave is left, which the
+  normal retention removes. The Proxmox documentation does not say that ZFS storage allows a full
+  clone from a container's snapshot; the code copies the mounted snapshot, so it does not depend on
+  the storage. The first real cluster has to confirm it.
+- **The source shows as being saved while it is copied.** Proxmox locks it (`lock: disk`), so
+  nothing else could be done with it either. Work that is open goes on.
+- **The copy is built like any new igloo:** admission, quotas, placement, address, firewall. It is
+  cloned on the source's node and then moved if placement chose another. It keeps the source's
+  template version and starts with the source's settings, checked against what the owner may have
+  now. Its disk may not be smaller than the source's.
+- **A copy starts as nobody.** The agent keeps the MAC address that its state belongs to. When it
+  finds another one, it deletes its tokens, certificate, host keys and job records and enrols
+  again. A source whose template has an agent from before this row cannot do that: its copy fails to
+  enrol and ends in error, and the source must move to a newer template first.
+- **What does not come along:** secrets, data sources (chosen again in the dialog and checked),
+  shares, sites. Jobs come along only when asked, and are off until someone turns them on.
+
+## D-708: How a transfer works (§25.2)
+
+- **An admin's transfer is an offer too.** The recipient accepts it, because the igloo then counts
+  against their quota and its files become theirs to answer for. An admin gives a reason; the owner
+  need not be there.
+- **One open offer for each igloo**, and it ends after 7 days, when it is withdrawn, or when the
+  igloo or either person goes. The recipient, the limits and the barrier are checked when it is
+  made and again when it is accepted.
+- **Repository access is checked as the recipient, with their own connection.** When they have not
+  connected the provider, the check says that it could not tell. With
+  `igloos.transfer_requires_repo_access` on, that counts as missing.
+- **A practice igloo, one in quarantine and one on legal hold cannot be transferred.**
+- **The change of owner is one transaction**, after the igloo is stopped and saved. If a step before
+  it fails, the igloo stays with its owner. The agent's token is revoked in the same transaction,
+  and the agent enrols again on the next start.
+- **The home folder goes along as it is.** Iglu removes what it put there. It cannot know what else
+  someone keeps in it, so both dialogs say so.
+
+## D-709: Exporting work files (§25.3, §16)
+
+- **It is a download request of another kind.** It has the same approvers, link, watermarking
+  rules, staging store and history. Making the archive takes minutes, so the request starts as
+  `preparing`.
+- **The server makes the archive it hands out.** The agent streams the folder, and the server
+  checks each file as for any download and writes what passes into a new `.tar.zst`. Files of a
+  blocked type are left out and named in the manifest, as one `.pem` should not stop an export of a
+  whole project.
+- **The approver sees a manifest instead of a preview**, with sizes, what was left out and what the
+  scan found.
+- **An export is never approved automatically**, however small. When someone with
+  `igloos.support_access` exports under `admin_only`, their reason is the approval.
+- **`file_download` clamps `export`** (§5.3): `export` counts as off while the igloo or its owner's
+  policies allow no plain download (#101).
+
+## D-710: Full exports and imports (§25.3, §15.3)
+
+- **`EXPORT_PATH` is a Proxmox directory storage**, named in `igloos.export_storage`. The Proxmox
+  API takes a path (`dumpdir`) only from root, and Iglu's token is never root. An admin mounts the
+  path as a storage; the installation guide says how.
+- **Only an admin, with a reason and a step-up.** The export is a `vzdump` backup with the same
+  exclusions as Iglu's own backups, so secrets and network drives are not in it.
+- **An import is a new igloo for someone an admin picks**, restored from a file in that storage.
+  Its settings are clamped to what that person may have. A file that Iglu did not write can be
+  imported when the admin says which template it came from.
+
 ## D-800: The iglu command signs in with the OAuth device flow (§24.7, §15.4)
 
 - **RFC 8628, word for word.** `POST /api/device/code`, `/token` and `/revoke` take and give
