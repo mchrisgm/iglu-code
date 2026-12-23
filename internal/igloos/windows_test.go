@@ -83,6 +83,36 @@ func TestEveryStartGivesTheDesktopANewPassword(t *testing.T) {
 	}
 }
 
+func TestAWindowsIglooMayReachTheActivationServer(t *testing.T) {
+	ctx := context.Background()
+	d := &dialled{desktop: &agentapi.DesktopState{}}
+	f, id := builtWindows(t, d)
+	out := func() (to []string) {
+		for _, r := range f.guest(t, id).Rules {
+			if strings.HasSuffix(r.Comment, ":activation") {
+				to = append(to, r.Type+" "+r.Proto+" "+r.Dest+":"+r.Dport)
+			}
+		}
+		return to
+	}
+	if d.desktops[0].ActivationServer != "" || len(out()) != 0 {
+		t.Errorf("without a server: %+v, %v", d.desktops[0], out())
+	}
+	f.Settings = settingsMap{"windows.activation_server": "10.0.0.20"}
+	if err := NewReconciler(f.Service, testNetwork, generous, notify.New(f.pool)).Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := out(); !slices.Equal(got, []string{"out tcp 10.0.0.20:1688"}) {
+		t.Errorf("rules %v", got)
+	}
+	if err := f.RenewDesktop(ctx, f.get(t, id)); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.desktops[1].ActivationServer; got != "10.0.0.20" {
+		t.Errorf("the agent was told %q", got)
+	}
+}
+
 // The agent keeps what it is given in memory only, so it lacks all of it when
 // Windows starts again by itself.
 func TestADesktopThatLostItsPartsGetsThemAgain(t *testing.T) {

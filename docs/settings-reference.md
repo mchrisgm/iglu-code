@@ -883,6 +883,22 @@ Windows licences. How many Windows igloos the firm's licences cover. The admin a
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `windows.activation_server`
+
+Windows activation server. The IPv4 address of the firm's Key Management Service (KMS), where Windows igloos activate Windows. They may then reach TCP port 1688 there, past the egress proxy, and nothing else on it. Igloos that exist use a new address when they next start. Empty leaves Windows as its template has it.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Windows licences |
+| Scopes | global |
+| Control | hard |
+| Restart needed | igloo |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `sharing.share_starts_igloo`
 
 Opening a share starts the igloo. Whether opening someone's shared files starts their saved igloo. The start counts against the owner's limits. When off, the viewer is told that the owner must start it.

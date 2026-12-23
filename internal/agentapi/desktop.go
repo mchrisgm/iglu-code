@@ -25,11 +25,13 @@ const (
 	WindowsRun      = `C:\ProgramData\Iglu\run`
 )
 
-// Desktop is POST /desktop: the user's new password, which nobody sees, and
-// whether they are an administrator (features.sudo).
+// Desktop is POST /desktop: the user's new password, which nobody sees,
+// whether they are an administrator (features.sudo), and the address of the
+// server that activates Windows, or nothing to leave that as it is.
 type Desktop struct {
-	Password string `json:"password"`
-	Sudo     bool   `json:"sudo"`
+	Password         string `json:"password"`
+	Sudo             bool   `json:"sudo"`
+	ActivationServer string `json:"activation_server,omitempty"`
 }
 
 // DesktopReady is the answer: the SHA-256 of the certificate that the remote

@@ -63,12 +63,25 @@ func (s *Service) setDesktop(ctx context.Context, id pgtype.UUID, settings []byt
 	if err := q.SaveVMCredentials(ctx, row); err != nil {
 		return err
 	}
-	ready, err := agent.SetDesktop(ctx, agentapi.Desktop{Password: password, Sudo: v.Sudo})
+	kms, err := s.activationServer()
+	if err != nil {
+		return err
+	}
+	ready, err := agent.SetDesktop(ctx, agentapi.Desktop{Password: password, Sudo: v.Sudo, ActivationServer: kms})
 	if err != nil {
 		return fmt.Errorf("the desktop did not take its password: %w", err)
 	}
 	row.CertSha256 = ready.CertSHA256
 	return q.SaveVMCredentials(ctx, row)
+}
+
+// activationServer is windows.activation_server, "" for none.
+func (s *Service) activationServer() (string, error) {
+	address := ""
+	if s.Settings == nil {
+		return "", nil
+	}
+	return address, s.Settings.Decode("windows.activation_server", &address)
 }
 
 // CountWindows is how many Windows igloos there are, for the licences.

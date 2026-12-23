@@ -200,6 +200,9 @@ func (w *Windows) setDesktop(rw http.ResponseWriter, r *http.Request) {
 	}
 	w.applying.Lock()
 	err := w.Machine.Account(r.Context(), agentapi.DesktopUser, in.Password, in.Sudo)
+	if err == nil && in.ActivationServer != "" {
+		err = w.Machine.SetValues(activation, map[string]any{"KeyManagementServiceName": in.ActivationServer, "KeyManagementServicePort": nil})
+	}
 	if err == nil {
 		w.keep(agentapi.DesktopPassword, func() { w.password = in.Password })
 	}
@@ -281,6 +284,9 @@ const (
 	odbcKey          = `SOFTWARE\ODBC\ODBC.INI`
 	odbcNames        = odbcKey + `\ODBC Data Sources`
 	odbcDriversKey   = `SOFTWARE\ODBC\ODBCINST.INI`
+	// Where Windows finds its activation server, which it asks by itself.
+	// Source: https://learn.microsoft.com/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/dn502532(v=ws.11)
+	activation = `SOFTWARE\Microsoft\Windows NT\CurrentVersion\SoftwareProtectionPlatform`
 )
 
 // windowsPackages is where the package managers of Windows read the machine's

@@ -1161,6 +1161,15 @@ var globalSettings = []Definition{
 		Category: "igloos_resources", Subcategory: "Windows licences", Scopes: []Scope{ScopeGlobal}, Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
+		Key:   "windows.activation_server",
+		Label: "Windows activation server",
+		Help: "The IPv4 address of the firm's Key Management Service (KMS), where Windows igloos activate Windows. They may then reach TCP port 1688 there, past the egress proxy, and nothing else on it. " +
+			"Igloos that exist use a new address when they next start. Empty leaves Windows as its template has it.",
+		Type: TypeString, Pattern: `^$|^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$`, Default: "",
+		Category: "igloos_resources", Subcategory: "Windows licences", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartIgloo, Since: "0.1.0",
+		FourEyes: &yes, // it lets igloos past the egress proxy
+	},
+	{
 		Key:         "configio.signing_key_ref",
 		Label:       "Configuration signing key",
 		Help:        "The name of the Key Vault secret holding Iglu's Ed25519 key for signing configuration bundles: the 32-byte seed in base64. Leave empty to let Iglu make a key and keep it sealed in its database, for a deployment without Key Vault.",

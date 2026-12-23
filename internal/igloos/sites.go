@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/netip"
 	"slices"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -78,7 +79,15 @@ func (s *Service) ListeningPorts(ctx context.Context, ig Igloo) (agentapi.Ports,
 // igloo has its remote desktop in place of both.
 func (s *Service) firewall(ctx context.Context, cfg network.Config, id pgtype.UUID, kind string, settings []byte) ([]proxmox.Rule, error) {
 	if kind == KindWindowsVM {
-		return append(network.Baseline(cfg, id), network.Desktop(cfg, id)), nil
+		rules := append(network.Baseline(cfg, id), network.Desktop(cfg, id))
+		kms, err := s.activationServer()
+		if err == nil && kms != "" {
+			var to netip.Addr
+			if to, err = netip.ParseAddr(kms); err == nil {
+				rules = append(rules, network.Activation(id, to))
+			}
+		}
+		return rules, err
 	}
 	sites, err := store.New(s.pool).SitesOfIgloo(ctx, id)
 	if err != nil {

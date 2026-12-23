@@ -294,6 +294,15 @@ func TestIgluLearnsThatAWindowsIglooHasNothingYet(t *testing.T) {
 	if got := w.state().Missing; len(got) > 0 {
 		t.Errorf("the agent says that it lacks %v", got)
 	}
+	if m.keys[activation] != nil {
+		t.Errorf("activation was changed: %v", m.keys[activation])
+	}
+	if code, body := post("/desktop", agentapi.Desktop{Password: "a-long-password-1!", ActivationServer: "10.0.0.20"}); code != http.StatusOK {
+		t.Fatalf("%d %s", code, body)
+	}
+	if got := m.keys[activation]["KeyManagementServiceName"]; got != "10.0.0.20" {
+		t.Errorf("the activation server is %v", got)
+	}
 	if apps := w.apps(t.Context()); len(apps) != 1 || apps[0].App != "desktop" || !apps[0].Active {
 		t.Errorf("apps %+v", apps)
 	}
