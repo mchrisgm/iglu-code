@@ -153,3 +153,14 @@ func TestTheAgentServesPsAndStatsOverItsAPI(t *testing.T) {
 		t.Fatalf("samples = %+v, %v", samples, err)
 	}
 }
+
+// The root cgroup, all a virtual machine has, does not count memory.
+func TestAVirtualMachinesMemoryComesFromProc(t *testing.T) {
+	proc, cg := t.TempDir(), t.TempDir()
+	write(t, cg, map[string]string{"cpu.stat": "usage_usec 1000000\n"})
+	write(t, proc, map[string]string{"meminfo": "MemTotal:        8388608 kB\nMemFree:          524288 kB\nMemAvailable:    6291456 kB\n"})
+	s := &Server{ProcRoot: proc, CgroupRoot: cg, Now: time.Now}
+	if u := s.readUsage(); u.memory != 2<<30 || u.memoryMax != 8<<30 || u.cpuMicros != 1e6 {
+		t.Errorf("usage = %+v", u)
+	}
+}
