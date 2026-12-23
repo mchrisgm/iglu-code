@@ -267,7 +267,7 @@ func (s *Server) reportBoth(ctx context.Context, b barriers.Barrier, to []string
 	return nil
 }
 
-var suspendedWords = map[string]string{barriers.Site: "site", barriers.Project: "project", barriers.DataSource: "data source"}
+var suspendedWords = map[string]string{barriers.Site: "site", barriers.Project: "project", barriers.DataSource: "data source", barriers.Igloo: "igloo"}
 
 // reportSuspended works out what the barrier newly cuts off that was shared
 // before (spec §5.9), and tells its owners and to.
@@ -291,7 +291,7 @@ func (s *Server) reportSuspended(ctx context.Context, b barriers.Barrier, to []s
 		if len(x.People) > 1 {
 			people = strconv.Itoa(len(x.People)) + " people"
 		}
-		link := map[string]string{barriers.Project: "/projects/" + x.ID, barriers.DataSource: "/my-data"}[x.Kind]
+		link := map[string]string{barriers.Project: "/projects/" + x.ID, barriers.DataSource: "/my-data", barriers.Igloo: "/igloos/" + x.ID}[x.Kind]
 		s.tell(ctx, x.Owners, notify.Notice{Kind: notify.BarrierSuspended, Severity: "warning", Link: link,
 			Title: "An information barrier now keeps " + people + " from " + names[i],
 			Body:  "The barrier " + b.Name + " stands between them and it. Ask compliance if that is not right."})

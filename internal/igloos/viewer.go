@@ -74,3 +74,34 @@ func (s *Service) ViewFile(ctx context.Context, ig Igloo, path string, by audit.
 	by.Details = map[string]any{"owner": ig.OwnerID.String(), "path": f.Path, "bytes": f.Size}
 	return f, s.audit.Write(ctx, by)
 }
+
+// SharedFiles lists a folder of a running igloo's work folder through its
+// agent; SharedFile and SharedLog read from it the same way. They are for
+// people its owner shares it with and for support staff (spec §12.14, §20).
+// Who may, and which names are hidden, is the caller's to check.
+func (s *Service) SharedFiles(ctx context.Context, ig Igloo, path string) (l agentapi.Listing, err error) {
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return l, err
+	}
+	return agent.SharedFiles(ctx, path)
+}
+
+// SharedFile is SharedFiles for the start of one file.
+func (s *Service) SharedFile(ctx context.Context, ig Igloo, path string) (f agentapi.FileContent, err error) {
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return f, err
+	}
+	return agent.SharedFile(ctx, path)
+}
+
+// SharedLog lists the last commits of the repository in dir, a folder
+// directly under the work folder.
+func (s *Service) SharedLog(ctx context.Context, ig Igloo, dir string) (l agentapi.Log, err error) {
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return l, err
+	}
+	return agent.SharedLog(ctx, dir)
+}

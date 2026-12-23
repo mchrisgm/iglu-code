@@ -49,6 +49,8 @@ type nodeLoad struct {
 	memoryMB          int64
 	// hostd: the node has an iglu-hostd to mount drives with.
 	hostd bool
+	// open: encrypted storage is required, and this node's was not found so.
+	open bool
 }
 
 // nodeLabel is a node label's form, as Admin → Cluster checks it.
@@ -58,8 +60,8 @@ var nodeLabel = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 const offlineAfter = 2 * time.Minute
 
 // place picks a node for n (spec §15.3). Hard filters: the node is active and
-// online, has the labels and free GPUs, the igloo storage, and room within
-// the overcommit ratios. Then the lowest committed share after placing,
+// online, has the labels and free GPUs, the igloo storage, encrypted if that
+// is required (spec §18), and room within the overcommit ratios. Then the lowest committed share after placing,
 // then the fewest of the owner's igloos, then the node holding the disk (a
 // new igloo's is the template's node, where it is cloned before any move).
 // On local storage the node holding the disk is kept whenever it passes,
@@ -70,6 +72,7 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 		share float64
 	}
 	var fits []fit
+	there := n.current // the node an existing igloo's disk is on; a copy's is new
 	n.current = cmp.Or(n.current, n.near)
 	for _, nd := range nodes {
 		if n.current == "" && n.template != 0 && slices.Contains(nd.TemplateVmids, n.template) {
@@ -91,6 +94,8 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 			reason = "no free GPU"
 		case storage != "" && !slices.Contains(nd.StorageIds, storage):
 			reason = "no " + storage + " storage"
+		case nd.open && nd.Node != there:
+			reason = "storage not found encrypted in the last 7 days"
 		case n.archive != "" && !slices.Contains(nd.StorageIds, n.archive):
 			reason = "no " + n.archive + " storage"
 		case n.archive != "" && nd.Node != n.holder && !slices.Contains(nd.SharedStorageIds, n.archive):

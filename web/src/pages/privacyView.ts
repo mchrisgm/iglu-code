@@ -17,6 +17,8 @@ export const holdLabels: [string, string][] = [
   ['roles', 'Roles'],
   ['sessions', 'Signed-in sessions'],
   ['igloos', 'Igloos'],
+  ['shares', 'Igloos you share, or others share with you'],
+  ['support_access', 'Support access you have to igloos'],
   ['transfer_offers', 'Igloos offered to you or by you'],
   ['jobs', 'Jobs'],
   ['job_runs', 'Runs of your jobs'],

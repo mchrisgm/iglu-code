@@ -37,6 +37,7 @@ export const adminSections = [
   { name: 'Usage & chargeback', to: '/admin/usage', needs: 'usage.read_all', under: '/admin/usage' },
   { name: 'Budgets', to: '/admin/budgets', needs: 'budgets.manage', under: '/admin/budgets' },
   { name: 'System status', to: '/admin/system', needs: 'system.read', under: '/admin/system' },
+  { name: 'Encryption status', to: '/admin/settings/encryption_storage', needs: 'system.read', under: '/admin/settings/encryption_storage' },
   { name: 'Status page', to: '/admin/status', needs: 'status.manage', under: '/admin/status' },
   { name: 'Operations', to: '/admin/operations', needs: 'ops.freeze', under: '/admin/operations' },
   { name: 'Audit log', to: '/admin/audit', needs: 'audit.read', under: '/admin/audit' },

@@ -45,10 +45,13 @@ func (q *Queries) BurnWorkspaceTicket(ctx context.Context, arg BurnWorkspaceTick
 
 const deleteEndedWorkspaceSessions = `-- name: DeleteEndedWorkspaceSessions :exec
 DELETE FROM workspace_sessions w USING igloos i
-WHERE i.id = w.igloo_id AND (w.expires_at <= $1 OR i.status IN ('stopping', 'stopped', 'saved', 'archived', 'quarantined', 'deleting'))
+WHERE i.id = w.igloo_id AND (w.expires_at <= $1 OR i.status IN ('stopping', 'stopped', 'saved', 'archived', 'quarantined', 'deleting')
+  OR i.owner_id <> w.user_id AND NOT EXISTS (SELECT 1 FROM support_sessions s
+    WHERE s.igloo_id = w.igloo_id AND s.user_id = w.user_id AND s.level = 'workspace' AND s.expires_at > $1))
 `
 
-// App sessions that expired or whose igloo no longer runs (spec §12.15).
+// App sessions that expired, whose igloo no longer runs (spec §12.15) or
+// whose person is not its owner and has no support access left (spec §20).
 func (q *Queries) DeleteEndedWorkspaceSessions(ctx context.Context, now pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, deleteEndedWorkspaceSessions, now)
 	return err

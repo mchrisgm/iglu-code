@@ -76,14 +76,18 @@ const FakeNode = "pve-mock"
 // FakeStorage is the fake's snapshot-capable storage, where mock igloo disks go.
 const FakeStorage = "local-zfs"
 
-// NewFake returns a Fake with storage "local-zfs" (zfspool) and "local"
-// (dir), and the given template container ids.
+// FakeBackupStorage is the backup server every node of the fake reaches.
+const FakeBackupStorage = "pbs-mock"
+
+// NewFake returns a Fake with storage "local-zfs" (zfspool), "local" (dir)
+// and "pbs-mock" (pbs), and the given template container ids.
 func NewFake(templates ...int) *Fake {
 	f := &Fake{
 		node: FakeNode,
 		storages: []Resource{
 			{ID: "storage/" + FakeNode + "/" + FakeStorage, Type: "storage", Node: FakeNode, Storage: FakeStorage, PluginType: "zfspool", MaxDisk: 2 << 40, Disk: 300 << 30},
 			{ID: "storage/" + FakeNode + "/local", Type: "storage", Node: FakeNode, Storage: "local", PluginType: "dir"},
+			{ID: "storage/" + FakeNode + "/" + FakeBackupStorage, Type: "storage", Node: FakeNode, Storage: FakeBackupStorage, PluginType: "pbs", Shared: true},
 		},
 		containers: map[int]*FakeContainer{},
 		tasks:      map[string]fakeTask{},
@@ -111,7 +115,8 @@ func (f *Fake) AddNode(name string, cores int, memGiB int64) {
 		CPU: 0.05, MaxCPU: float64(cores), Mem: memGiB << 28, MaxMem: memGiB << 30, Uptime: 432000})
 	f.storages = append(f.storages,
 		Resource{ID: "storage/" + name + "/" + FakeStorage, Type: "storage", Node: name, Storage: FakeStorage, PluginType: "zfspool", MaxDisk: 2 << 40, Disk: 100 << 30, Shared: f.storages[0].Shared},
-		Resource{ID: "storage/" + name + "/local", Type: "storage", Node: name, Storage: "local", PluginType: "dir"})
+		Resource{ID: "storage/" + name + "/local", Type: "storage", Node: name, Storage: "local", PluginType: "dir"},
+		Resource{ID: "storage/" + name + "/" + FakeBackupStorage, Type: "storage", Node: name, Storage: FakeBackupStorage, PluginType: "pbs", Shared: true})
 }
 
 // ShareStorage makes the igloo storage shared, as Ceph would be, so

@@ -80,7 +80,7 @@ func seedDemo(ctx context.Context, d demo) (func(context.Context) error, error) 
 	}{
 		{"people", s.signedIn}, {"catalogues", s.catalogues}, {"templates", s.templates}, {"learning", s.learning},
 		{"policies", s.policies}, {"roles", s.roles}, {"igloos", s.igloosOf}, {"sites", s.hosted}, {"jobs", s.scheduled},
-		{"projects", s.projects}, {"status", s.status}, {"privacy", s.privacy},
+		{"projects", s.projects}, {"status", s.status}, {"privacy", s.privacy}, {"shares", s.shares},
 	} {
 		if err := step.run(ctx); err != nil {
 			return nil, fmt.Errorf("demo %s: %w", step.name, err)
@@ -590,6 +590,20 @@ func (s *demoStory) privacy(ctx context.Context) error {
 	}
 	_, err = s.pool.Exec(ctx, `INSERT INTO command_export_requests (subject_id, requested_by, reason) VALUES ($1, $2, 'Hugo asked for everything Iglu holds about them, commands too.')`, hugo, rita)
 	return err
+}
+
+// shares lets bob look into alice's igloo and kim into bob's (spec §12.14).
+func (s *demoStory) shares(ctx context.Context) error {
+	for _, sh := range []struct{ igloo, with, message string }{
+		{"risk-app", "bob", "The limits page is in results. Does the summary match your notebook?"},
+		{"risk-notebook", "kim", "The curve rebuild we talked about."},
+	} {
+		if _, err := s.pool.Exec(ctx, `INSERT INTO shares (igloo_id, grantee_user_id, message, created_by, created_at, expires_at)
+			SELECT id, $2, $3, owner_id, now(), now() + interval '7 days' FROM igloos WHERE name = $1`, sh.igloo, s.people[sh.with], sh.message); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // writeDemoBundle writes the bundle the import wizard can be tried with: this

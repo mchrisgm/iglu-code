@@ -301,6 +301,10 @@ func TestANewBarrierReportsWhatItCutsOff(t *testing.T) {
 		f.id(`INSERT INTO data_access_grants (user_id, source_id, mode, auth_mode, expires_at) VALUES ($1, $2, 'read', 'service', now() + interval '7 days') RETURNING id::text`,
 			f.ids[who], prices)
 	}
+	notes := f.id(`INSERT INTO igloos (owner_id, name, status) VALUES ($1, 'notes', 'saved') RETURNING id::text`, f.ids["Rita"])
+	for _, who := range []string{"Tess", "Ravi"} {
+		f.id(`INSERT INTO shares (igloo_id, grantee_user_id, created_by, created_at, expires_at) VALUES ($1, $2, $3, now(), now() + interval '1 day') RETURNING id::text`, notes, f.ids[who], f.ids["Rita"])
+	}
 	f.barrier("wall", CrossingRequired, "Research", "Trading")
 	scan := func(exempt ...string) map[string][]string {
 		t.Helper()
@@ -325,7 +329,7 @@ func TestANewBarrierReportsWhatItCutsOff(t *testing.T) {
 		}
 		return out
 	}
-	want := map[string][]string{"named": {"Tom"}, "grouped": {"Tess", "Tom"}, "model": {"Rita"}, "Prices": {"Rita"}}
+	want := map[string][]string{"named": {"Tom"}, "grouped": {"Tess", "Tom"}, "model": {"Rita"}, "notes": {"Tess"}, "Prices": {"Rita"}}
 	if got := scan(f.ids["Quinn"]); !reflect.DeepEqual(got, want) {
 		t.Errorf("cut off = %v, want %v", got, want)
 	}
@@ -333,7 +337,7 @@ func TestANewBarrierReportsWhatItCutsOff(t *testing.T) {
 		t.Errorf("reported again: %v", got)
 	}
 	all, err := f.s.Suspended(ctx, f.ids["wall"])
-	if err != nil || len(all) != 4 {
+	if err != nil || len(all) != 5 {
 		t.Fatalf("the report = %+v, %v", all, err)
 	}
 	for _, x := range all {

@@ -203,7 +203,7 @@ ids of their own that are not listed.
 | Command Request | `privacy-ask-commands-send`, `privacy-ask-commands`, `privacy-commands` |
 | Config Transfer | `config-backups`, `config-export-categories`, `config-export`, `config-git-drift`, `config-git-propose`, `config-git`, `config-import-mappings`, `config-import-objects`, `config-import-propose`, `config-import-review`, `config-import` |
 | Copy From | `duplicate-adjusted`, `duplicate-jobs`, `duplicate-source`, `duplicate-stop` |
-| Dashboard | `access-starts`, `dashboard-pending`, `dashboard-project`, `igloo-archive`, `igloo-cancel-wait`, `igloo-card-data`, `igloo-card-jobs`, `igloo-card-sites`, `igloo-card`, `igloo-cards`, `igloo-delete-confirm`, `igloo-delete-old`, `igloo-delete`, `igloo-details`, `igloo-downloads-link`, `igloo-duplicate`, `igloo-edit`, `igloo-finish-after-jobs`, `igloo-finish-confirm`, `igloo-finish-jobs`, `igloo-finish-replace`, `igloo-finish`, `igloo-host-unavailable`, `igloo-idle-stop`, `igloo-more`, `igloo-move-confirm`, `igloo-move`, `igloo-moved`, `igloo-open-apps`, `igloo-open`, `igloo-patch`, `igloo-policies`, `igloo-practice`, `igloo-refresh-secrets`, `igloo-reset`, `igloo-restart-needed`, `igloo-restart`, `igloo-retry`, `igloo-save-points`, `igloo-start`, `igloo-stop`, `igloo-template-blocked`, `igloo-under-review`, `igloo-vulnerabilities`, `igloo-waiting`, `new-igloo`, `quick-start-pr`, `quick-start` |
+| Dashboard | `access-starts`, `dashboard-pending`, `dashboard-project`, `igloo-archive`, `igloo-cancel-wait`, `igloo-card-data`, `igloo-card-jobs`, `igloo-card-sites`, `igloo-card`, `igloo-cards`, `igloo-delete-confirm`, `igloo-delete-old`, `igloo-delete`, `igloo-details`, `igloo-downloads-link`, `igloo-duplicate`, `igloo-edit`, `igloo-finish-after-jobs`, `igloo-finish-confirm`, `igloo-finish-jobs`, `igloo-finish-replace`, `igloo-finish`, `igloo-host-unavailable`, `igloo-idle-stop`, `igloo-more`, `igloo-move-confirm`, `igloo-move`, `igloo-moved`, `igloo-open-apps`, `igloo-open`, `igloo-patch`, `igloo-policies`, `igloo-practice`, `igloo-refresh-secrets`, `igloo-reset`, `igloo-restart-needed`, `igloo-restart`, `igloo-retry`, `igloo-save-points`, `igloo-start`, `igloo-stop`, `igloo-template-blocked`, `igloo-transfer`, `igloo-under-review`, `igloo-vulnerabilities`, `igloo-waiting`, `new-igloo`, `quick-start-pr`, `quick-start` |
 | Data Access Report | `data-report-csv`, `data-report-filters`, `data-report-rows` |
 | Data Credentials | `data-credentials-confirm-delete`, `data-credentials-delete`, `data-credentials-list`, `data-credentials-password`, `data-credentials-remember`, `data-credentials-save`, `data-credentials-set`, `data-credentials-username`, `profile-data-credentials` |
 | Data Sources | `data-source-access`, `data-source-add-owner`, `data-source-auth-modes`, `data-source-edit`, `data-source-facts`, `data-source-form`, `data-source-grant-save`, `data-source-grant`, `data-source-save`, `data-source-test`, `data-source-type`, `data-sources-filters`, `data-sources-list`, `data-sources-new`, `data-sources-report` |
@@ -216,6 +216,7 @@ ids of their own that are not listed.
 | Duplicate | `duplicate-admin`, `duplicate-ask`, `duplicate-refused` |
 | Editor Settings | `editor-settings-clear`, `editor-settings-confirm-clear`, `editor-settings-download`, `editor-settings-locked`, `editor-settings-use`, `editor-settings-version`, `profile-editor-settings` |
 | Egress Sets | `egress-set-domain-list`, `egress-set-domains`, `egress-set-edit`, `egress-set-form`, `egress-set-owner`, `egress-set-save`, `egress-sets-list`, `egress-sets-new` |
+| Encryption | `encryption-check`, `encryption-items`, `encryption-status` |
 | File Viewer | `ops-file-viewer` |
 | First Day | `first-day-preview` |
 | Give Role | `assignment-eligible`, `assignment-group`, `assignment-person`, `assignment-role`, `assignment-save`, `assignment-scope-groups`, `assignment-scope-warning`, `assignment-scope` |
@@ -237,7 +238,7 @@ ids of their own that are not listed.
 | Learn | `learn-tutorials`, `learn-workspace` |
 | Learning Report | `learning-report-csv`, `learning-report`, `learning-tutorials` |
 | Live | `live-alerts`, `live-columns`, `live-connection`, `live-events`, `live-export`, `live-filters`, `live-halts`, `live-header`, `live-igloos`, `live-views`, `live-workers` |
-| Live Drawer | `live-actions`, `live-drawer`, `live-duplicate`, `live-legal-hold`, `live-quarantine` |
+| Live Drawer | `live-actions`, `live-drawer`, `live-duplicate`, `live-legal-hold`, `live-quarantine`, `live-support-access`, `live-transfer` |
 | Live Drawer Parts | `live-close-tunnel`, `live-drawer-data`, `live-drawer-sessions`, `live-drawer-sites`, `live-revoke-site` |
 | Live Logs | `live-logs-controls`, `live-logs` |
 | Merge User | `merge-user-people`, `merge-user-search`, `merge-user-submit` |
@@ -282,15 +283,19 @@ ids of their own that are not listed.
 | Settings Edit | `settings-save` |
 | Setup Panel | `igloo-setup-retry`, `igloo-setup` |
 | Setup Wizard | `setup-demo-data`, `setup-progress` |
-| Shared Page | `shared-list` |
+| Shared Page | `shared-igloos`, `shared-list` |
+| Shared Viewer | `shared-commits`, `shared-file`, `shared-show`, `shared-tree`, `shared-viewer`, `shared-waiting`, `support-actions`, `support-end`, `support-open-workspace` |
+| Sharing | `igloo-share-form`, `igloo-share`, `igloo-sharing` |
 | Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `jobs-link`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `repos-link`, `requests-link`, `reviews-link`, `session-ended`, `setup-card`, `shared-link`, `sign-out-button`, `status-dot`, `status-incident-banner`, `usage-link`, `user-menu` |
 | Site Not Found | `site-not-found` |
 | Site Page | `site-actions`, `site-address`, `site-ask-publish`, `site-logs`, `site-page`, `site-publish`, `site-qr`, `site-requests`, `site-traffic`, `site-versions`, `site-viewers`, `site-waiting` |
 | Ssh Keys | `profile-ssh-keys`, `ssh-keys-confirm-remove`, `ssh-keys-connect`, `ssh-keys-expiry`, `ssh-keys-label`, `ssh-keys-locked`, `ssh-keys-new`, `ssh-keys-public-key`, `ssh-keys-remove`, `ssh-keys-save` |
 | Status Admin | `status-admin-components`, `status-admin-new`, `status-admin-override`, `status-admin-posts` |
 | Step Up | `step-up-sign-in` |
+| Support Form | `live-support-form` |
 | System Status | `system-checks`, `system-versions`, `system-workers` |
 | Templates | `templates-actions`, `templates-cves`, `templates-group`, `templates-versions` |
+| Transfer | `dashboard-transfers`, `transfer-accept`, `transfer-check`, `transfer-decline`, `transfer-form`, `transfer-offer`, `transfer-refused`, `transfer-withdraw` |
 | Tutorial Editor | `tutorial-add-step`, `tutorial-delete-confirm`, `tutorial-delete`, `tutorial-duplicate`, `tutorial-form`, `tutorial-history`, `tutorial-preview`, `tutorial-save` |
 | Tutorial Library | `tutorials-list`, `tutorials-new` |
 | Tutorial Player | `tutorial-answer`, `tutorial-back`, `tutorial-done`, `tutorial-exit`, `tutorial-next`, `tutorial-panel`, `tutorial-pause`, `tutorial-practice-status`, `tutorial-practice`, `tutorial-quiz`, `tutorial-result`, `tutorial-resume`, `tutorial-retry`, `tutorial-skip`, `tutorial-take-back` |

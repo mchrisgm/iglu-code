@@ -549,6 +549,10 @@ SELECT json_build_object(
             FROM data_usage du JOIN data_sources s ON s.id = du.source_id WHERE du.user_id = $1 GROUP BY 1, 2) x),
   'notifications', (SELECT coalesce(json_agg(json_build_object('kind', n.kind, 'title', n.title, 'body', n.body, 'created_at', n.created_at, 'read_at', n.read_at) ORDER BY n.created_at), '[]')
       FROM notifications n WHERE n.user_id = $1),
+  'shares', (SELECT coalesce(json_agg(json_build_object('igloo', i.name, 'given', i.owner_id = $1, 'person', u.display_name, 'message', s.message, 'created_at', s.created_at, 'expires_at', s.expires_at, 'last_viewed_at', s.last_viewed_at) ORDER BY s.created_at), '[]')
+      FROM shares s JOIN igloos i ON i.id = s.igloo_id JOIN users u ON u.id = CASE WHEN i.owner_id = $1 THEN s.grantee_user_id ELSE i.owner_id END WHERE i.owner_id = $1 OR s.grantee_user_id = $1),
+  'support_access', (SELECT coalesce(json_agg(json_build_object('igloo_id', s.igloo_id, 'level', s.level, 'reason', s.reason, 'created_at', s.created_at, 'expires_at', s.expires_at) ORDER BY s.created_at), '[]')
+      FROM support_sessions s WHERE s.user_id = $1),
   'hosted_sites', (SELECT coalesce(json_agg(json_build_object('name', s.name, 'type', s.type, 'exposure', s.exposure, 'state', s.state, 'created_at', s.created_at, 'ended_at', s.ended_at) ORDER BY s.created_at), '[]')
       FROM sites s WHERE s.owner_id = $1),
   'sites_visited', (SELECT coalesce(json_agg(json_build_object('site', s.name, 'first_seen', v.first_seen, 'last_seen', v.last_seen, 'requests', v.requests) ORDER BY v.last_seen), '[]')

@@ -1168,6 +1168,15 @@
   margin: 0;
 }
 
+/* A list that fills the card it is in. */
+.encryption__items {
+  border: 0;
+}
+
+.encryption__items > li {
+  padding-inline: 0;
+}
+
 .transfer__part .facts {
   padding: 0;
   border: 0;

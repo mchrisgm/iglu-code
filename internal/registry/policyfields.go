@@ -88,11 +88,11 @@ var policyFields = []Definition{
 		Type: TypeEnum, Allowed: []string{"off", "warn", "block"}, Default: "off", Category: "security_monitoring", Subcategory: "Secret scanning", Merge: MergeStrictest, Control: ControlAdvisory, Scopes: igloo}),
 
 	// Sharing, sync and budgets.
-	policy(Definition{Key: "sharing.share_view", Label: "Share a view", Help: "Whether a person may let others watch their igloo.",
+	policy(Definition{Key: "sharing.share_view", Label: "Share files read only", Help: "Whether a person may let others see the files in their igloo's work folder, without changing or downloading them.",
 		Type: TypeBool, Default: false, Category: "igloos_resources", Subcategory: "Sharing", Merge: MergeOr, Control: ControlHard}),
-	policy(Definition{Key: "sharing.share_scope", Label: "Share with", Help: "Who a view may be shared with: people in a group the person is in, or anyone who uses Iglu.",
+	policy(Definition{Key: "sharing.share_scope", Label: "Share with", Help: "Who an igloo's files may be shared with: people in a group the person is in (Everyone does not count), or anyone who uses Iglu.",
 		Type: TypeEnum, Allowed: []string{"same_group", "any_user"}, Default: "same_group", Category: "igloos_resources", Subcategory: "Sharing", Merge: MergeMostPermissive, Control: ControlHard}),
-	policy(Definition{Key: "sharing.share_max_days", Label: "Longest share", Help: "How many days a shared view may last.",
+	policy(Definition{Key: "sharing.share_max_days", Label: "Longest share", Help: "The most days a share of an igloo's files may last. 0 leaves it at the usual 7 days.",
 		Type: TypeInt, Default: 0, Min: zero, Unit: "days", Category: "igloos_resources", Subcategory: "Sharing", Merge: MergeMax, Control: ControlHard}),
 	policy(Definition{Key: "sync.settings_sync", Label: "Settings sync", Help: "Whether editor settings follow the person from igloo to igloo.",
 		Type: TypeBool, Default: false, Category: "igloos_resources", Subcategory: "Sync and local IDE", Merge: MergeOr, Control: ControlHard}),

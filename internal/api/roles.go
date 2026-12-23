@@ -164,6 +164,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"OfferTransferAsAdmin":        "igloos.transfer_any",
 	"SetLegalHold":                "igloos.legal_hold",
 	"RemoveLegalHold":             "igloos.legal_hold",
+	"StartSupportAccess":          "igloos.support_access",
 	"CreateStatusIncident":        "status.manage",
 	"ChangeStatusIncident":        "status.manage",
 	"ClearStatusOverride":         "status.manage",
@@ -207,6 +208,8 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"TestWebZone":                   "settings.manage",
 	"ImportConfig":                  "config.import",
 	"GetConfigBackups":              "config.export",
+	"GetStorageEncryption":          "system.read",
+	"CheckStorageEncryption":        "settings.manage",
 	"GetConfigGit":                  "config.export",
 	"ProposeConfigFromGit":          "config.import",
 	"ExportSettingsCategory":        "config.export",
@@ -583,9 +586,10 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// Iglu makes (of a registry or a data source), an export a read with a
 	// selection, an import's validation a dry run, and the setup wizard's
 	// web zone test and starter set a test and a dry run; none changes anything.
+	// Checking storage encryption asks the nodes (§18).
 	// A message to an igloo's owner changes nothing of theirs (D-312).
 	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "PreviewTutorial" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
-		operation != "ExportConfig" && operation != "ValidateConfigImport" && operation != "ProposeConfigFromGit" && operation != "TestWebZone" && operation != "ValidateStarterSet" && operation != "SendIglooMessage"
+		operation != "ExportConfig" && operation != "ValidateConfigImport" && operation != "ProposeConfigFromGit" && operation != "TestWebZone" && operation != "CheckStorageEncryption" && operation != "ValidateStarterSet" && operation != "SendIglooMessage"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
 		return false

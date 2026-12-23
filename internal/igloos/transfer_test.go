@@ -122,6 +122,9 @@ func TestAnAcceptedIglooIsSavedAndChangesHandsWithoutWhatWasItsOwners(t *testing
 		f.exec(t, `INSERT INTO download_requests (kind, igloo_id, igloo_name, requester_id, justification, files, total_bytes, checks, rules, approvals_needed, status, expires_at, link_expires_at, uses_left)
 			VALUES ('duplicate', $1, 'x', $2, 'a second one', '[]', 0, '{}', '{}', 1, $3, now() + interval '1 day', now() + interval '1 day', 1)`, id, f.owner, status)
 	}
+	helper := f.person(t, "Hana Helper")
+	f.exec(t, `INSERT INTO shares (igloo_id, grantee_user_id, created_by, created_at, expires_at) VALUES ($1, $2, $3, now(), now() + interval '1 day')`, id, helper, f.owner)
+	f.exec(t, `INSERT INTO support_sessions (igloo_id, user_id, level, reason, security_investigation, created_at, expires_at) VALUES ($1, $2, 'workspace', 'Help', false, now(), now() + interval '1 hour')`, id, helper)
 	f.exec(t, `UPDATE igloos SET delivered_secrets = '{K}', data_files_hash = 'h', kind = 'pr', finish_after_jobs = '{}', settings_json = settings_json || '{"igloos.cores": 8}' WHERE id = $1`, id)
 
 	o, to := f.offered(t, id)
@@ -150,6 +153,8 @@ func TestAnAcceptedIglooIsSavedAndChangesHandsWithoutWhatWasItsOwners(t *testing
 		"workspace sessions":     `SELECT count(*) FROM workspace_sessions WHERE igloo_id = $1`,
 		"workspace tickets":      `SELECT count(*) FROM workspace_tickets WHERE igloo_id = $1`,
 		"downloads still usable": `SELECT count(*) FROM download_requests WHERE igloo_id = $1 AND status <> 'expired'`,
+		"shares":                 `SELECT count(*) FROM shares WHERE igloo_id = $1`,
+		"support sessions":       `SELECT count(*) FROM support_sessions WHERE igloo_id = $1`,
 		"open offers":            `SELECT count(*) FROM transfer_offers WHERE igloo_id = $1 AND status <> 'accepted'`,
 	} {
 		if n := f.count(t, sql, id); n != 0 {

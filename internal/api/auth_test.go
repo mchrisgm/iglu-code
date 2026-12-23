@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/alerts"
+	"github.com/mchrisgm/iglu-code/internal/atrest"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
@@ -155,6 +156,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 			DataSources: datasources.NewCatalog(pool, func() []netip.Prefix { return nil }), Audit: log,
 			Entitlements: entitlements.NewService(pool, settings.New(pool)), Pending: invites},
 		Entitlements: entitlements.NewService(pool, settings.New(pool)),
+		Encryption:   atrest.New(pool, config.Decode),
 		Audit:        log,
 		Notify:       notify.New(pool),
 		Providers: map[identity.Provider]identity.Authenticator{

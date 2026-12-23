@@ -121,6 +121,8 @@ var Tables = map[string]Table{
 	"site_versions":            {actorOnly, "Published snapshot versions", "The site's owner", "Until the site is deleted"},
 	"site_viewers":             {"user id, first and last visit", "Who visited a site", "The hosting edge", "privacy.retention_edge_logs_days"},
 	"sites":                    {"owner id, audience", "Hosted sites", "The person", withAccount},
+	"shares":                   {"owner and viewer ids, the owner's message, when they last looked", "Igloos shared read only", "The igloo's owner", "Until the share ends"},
+	"support_sessions":         {"user id, reason", "Support access to an igloo", "Support staff", "2 hours at most; the audit log keeps what happened"},
 	"onboarding_progress":      {"user id, welcome, checklist and What's new state, nudge choices", "First-run onboarding", "The person", withAccount},
 	"search_index":             {"people's names, emails and departments, owner ids of igloos and other objects", "Global search", "Iglu, from the objects themselves", "Until the object or person is deleted"},
 	"search_pins":              {"user id, pinned results", "Pinned search results", "The person", withAccount},
@@ -152,7 +154,7 @@ var Impersonal = []string{
 	"code_quality_profiles", "config_signing_keys", "custom_tutorials", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
 	"group_parents", "group_policies", "group_quota_samples", "group_spend", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
 	"package_registries", "privacy_purge_runs", "branch_protection_profiles", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "server_keys",
-	"setup_progress", "site_health_checks", "status_days", "templates", "tutorial_images",
+	"setup_progress", "site_health_checks", "status_days", "storage_checks", "templates", "tutorial_images",
 }
 
 // Log is a log outside the database that holds personal data.

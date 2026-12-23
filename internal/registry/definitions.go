@@ -990,6 +990,32 @@ var globalSettings = []Definition{
 		Since:       "0.1.0",
 	},
 	{
+		Key:   "storage.require_encrypted",
+		Label: "Require encrypted storage",
+		Help: "Iglu makes igloos only on nodes whose igloo storage was found encrypted in the last 7 days, and does not start when that storage, the backup or archive storage or a folder of its own was not. " +
+			"Iglu refuses to turn this on until every one of them is.",
+		Type: TypeBool, Default: false,
+		Category: "encryption_storage", Subcategory: "Encryption at rest", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+		EnvSeed: "REQUIRE_ENCRYPTED_STORAGE", FourEyes: &yes, // off lets igloos onto open disks
+	},
+	{
+		Key:   "storage.check_every_hours",
+		Label: "Check storage encryption every",
+		Help: "How often Iglu asks the iglu-hostd on each node whether its storage is encrypted. A check counts for 7 days. " +
+			"Hosts without iglu-hostd, such as the one Iglu runs on, need the check script and iglu-admin storage import-check instead.",
+		Type: TypeInt, Default: 24, Min: new(1.0), Max: new(168.0), Unit: "hours",
+		Category: "encryption_storage", Subcategory: "Encryption at rest", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "storage.staging_path",
+		Label: "Download staging folder",
+		Help: "The absolute path of the folder on the Iglu host where files wait while a download is approved. Put it on an encrypted volume, and with several Iglu servers on one they share. " +
+			"Empty means nobody can ask for a download, and direct ones pass through the system's temporary folder. Files waiting in the old folder do not move along.",
+		Type: TypeString, Pattern: `^$|^/[^\x00]{0,1000}$`, Default: "",
+		Category: "encryption_storage", Subcategory: "Locations", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartServer, Since: "0.1.0",
+		EnvSeed: "IGLU_DOWNLOAD_STAGING_PATH", FourEyes: &yes, // it names where the server writes files
+	},
+	{
 		Key:         "configio.signing_key_ref",
 		Label:       "Configuration signing key",
 		Help:        "The name of the Key Vault secret holding Iglu's Ed25519 key for signing configuration bundles: the 32-byte seed in base64. Leave empty to let Iglu make a key and keep it sealed in its database, for a deployment without Key Vault.",
@@ -1560,6 +1586,25 @@ var globalSettings = []Definition{
 			"that get the web zone as a DNS search domain.",
 		Type: TypeBool, Default: false, Category: "hosting_web_names", Subcategory: "Web names", Scopes: []Scope{ScopeGlobal},
 		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "sharing.deny_globs",
+		Label: "Files never shared",
+		Help: "Name patterns of files and folders that a read-only share and support access never show, whatever the letter case. " +
+			"* stands for any characters and ? for one. A pattern with a / is matched from the work folder down, one without on every name. .git and .env files are always hidden.",
+		// No [ or \: a pattern that cannot be read would hide everything.
+		Type: TypeList, Elem: TypeString, Pattern: `^[^\[\]\\\s/][^\[\]\\]{0,199}$`,
+		Default: []string{"*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.kdbx", "*.ovpn", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", ".netrc", "_netrc", ".npmrc", ".pypirc",
+			".git-credentials", ".pgpass", ".aws", ".azure", ".gcloud", ".ssh", ".gnupg", ".kube", ".docker", "*.env", "credentials.json", "secrets.*"},
+		EnvSeed: "SHARE_DENY_GLOBS", Category: "files_downloads", Subcategory: "Sharing", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "sharing.share_starts_igloo",
+		Label: "Opening a share starts the igloo",
+		Help: "Whether opening someone's shared files starts their saved igloo. The start counts against the owner's limits. " +
+			"When off, the viewer is told that the owner must start it.",
+		Type: TypeBool, Default: false,
+		EnvSeed: "SHARE_STARTS_IGLOO", Category: "igloos_resources", Subcategory: "Sharing", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
 		Key:   "hosting.reserved_names",

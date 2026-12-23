@@ -367,6 +367,7 @@ func (s *Service) handOver(ctx context.Context, ig Igloo, o Offer, to Recipient,
 		if err := errors.Join(
 			revokeAgentToken(ctx, q, moved),
 			q.DetachAllData(ctx, ig.ID),
+			q.EndIglooSharing(ctx, ig.ID),
 			q.EndIglooSessions(ctx, ig.ID),
 			q.EndIglooDownloads(ctx, store.EndIglooDownloadsParams{IglooID: ig.ID, RequesterID: ig.OwnerID, Now: s.stamp()}),
 			q.IglooPersonalTransferred(ctx, store.IglooPersonalTransferredParams{IglooID: ig.ID, UserID: moved.OwnerID}),

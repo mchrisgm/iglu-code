@@ -1,7 +1,8 @@
 # Handing over igloos
 
 This guide is about **Transfer**: an igloo gets another owner, for example when someone changes team or
-leaves. To give someone a look at files without giving the igloo away, share it instead.
+leaves. To give someone a look at files without giving the igloo away,
+[share it](sharing.md) instead.
 
 ## Who may
 
@@ -49,8 +50,8 @@ without access.
 
 1. Iglu cancels the igloo's jobs, stops it and saves it. An igloo in the archive needs neither.
 2. In one step it gets its new owner, billing group and settings. Its agent's token is revoked, its data
-   sources are detached, its jobs are deleted and its sites are taken offline. The previous owner's download
-   requests for it end, and so do their sessions in it.
+   sources are detached, its jobs are deleted and its sites are taken offline. Its shares end, and so does
+   support access to it. The previous owner's download requests for it end, and so do their sessions in it.
 3. The previous owner has no access from that moment. The igloo stays stopped until the new owner starts it.
 
 If the recipient has an igloo of the same name, the igloo gets a number, such as `risk-model-2`. An igloo for a

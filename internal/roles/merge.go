@@ -48,6 +48,9 @@ var mergedColumns = map[string]string{
 	"site_viewers.user_id":                    "moved; dropped where the user kept viewed the same site",
 	"site_sessions.user_id":                   "deleted with the sessions",
 	"site_tickets.user_id":                    "deleted with the sessions",
+	"shares.grantee_user_id":                  "moved; dropped where the user kept owns the igloo or has a share of it",
+	"shares.created_by":                       "moved",
+	"support_sessions.user_id":                "deleted: the user kept asks again",
 	"site_names.created_by":                   "kept",
 	"site_versions.created_by":                "kept",
 	"igloo_presets.user_id":                   "moved, except names the user kept already has",
@@ -159,6 +162,7 @@ var mergeMoves = []string{
 	"UPDATE identities SET user_id = $2 WHERE user_id = $1",
 	"INSERT INTO ado_push_links (user_id, subject, refresh_token, linked_at, manage) SELECT $2, subject, refresh_token, linked_at, manage FROM ado_push_links WHERE user_id = $1 ON CONFLICT DO NOTHING",
 	"DELETE FROM ado_push_links WHERE user_id = $1",
+	"DELETE FROM shares s USING igloos i WHERE i.id = s.igloo_id AND i.owner_id = $1 AND s.grantee_user_id = $2",
 	"UPDATE igloos SET owner_id = $2 WHERE owner_id = $1",
 	"DELETE FROM transfer_offers WHERE from_user_id IN ($1, $2) AND to_user_id IN ($1, $2)",
 	"UPDATE transfer_offers SET from_user_id = $2 WHERE from_user_id = $1",
@@ -196,6 +200,12 @@ var mergeMoves = []string{
 	`UPDATE site_viewers v SET user_id = $2 WHERE user_id = $1
 	 AND NOT EXISTS (SELECT 1 FROM site_viewers k WHERE k.site_id = v.site_id AND k.user_id = $2)`,
 	"DELETE FROM site_viewers WHERE user_id = $1",
+	`UPDATE shares s SET grantee_user_id = $2 WHERE grantee_user_id = $1
+	 AND NOT EXISTS (SELECT 1 FROM shares k WHERE k.igloo_id = s.igloo_id AND k.grantee_user_id = $2)
+	 AND NOT EXISTS (SELECT 1 FROM igloos i WHERE i.id = s.igloo_id AND i.owner_id = $2)`,
+	"DELETE FROM shares WHERE grantee_user_id = $1",
+	"UPDATE shares SET created_by = $2 WHERE created_by = $1",
+	"DELETE FROM support_sessions WHERE user_id = $1",
 	"DELETE FROM igloo_presets p WHERE p.user_id = $1 AND EXISTS (SELECT 1 FROM igloo_presets k WHERE k.user_id = $2 AND k.name = p.name)",
 	"UPDATE igloo_presets SET user_id = $2 WHERE user_id = $1",
 	"DELETE FROM igloo_definitions d WHERE d.owner_id = $1 AND EXISTS (SELECT 1 FROM igloo_definitions k WHERE k.owner_id = $2 AND k.name = d.name)",

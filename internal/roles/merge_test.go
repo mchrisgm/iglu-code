@@ -46,6 +46,14 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		SELECT id, owner_id, 'nightly', 'run_now', '["true"]', '/home/dev/work', 60 FROM igloos WHERE name = 'thesis'`)
 	exec(t, f.pool, "INSERT INTO job_runs (job_id, igloo_id, owner_id, trigger, igloo_was) SELECT id, igloo_id, owner_id, 'manual', 'running' FROM jobs")
 
+	// Each shows the other an igloo, which ends; both see the admin's plan, and
+	// only the merged user sees the admin's log.
+	exec(t, f.pool, "INSERT INTO igloos (owner_id, name) VALUES ($1, 'plan'), ($1, 'log')", admin)
+	exec(t, f.pool, `INSERT INTO shares (igloo_id, grantee_user_id, created_by, created_at, expires_at)
+		SELECT i.id, u, i.owner_id, now(), now() + interval '1 day' FROM igloos i, unnest(ARRAY[$1::uuid, $2::uuid]) u
+		WHERE i.name IN ('thesis', 'plan') AND i.owner_id <> u OR i.owner_id = $1 AND i.name = 'notes' AND u = $2 OR i.name = 'log' AND u = $2`, kept, gone)
+	exec(t, f.pool, `INSERT INTO support_sessions (igloo_id, user_id, level, reason, security_investigation, created_at, expires_at)
+		SELECT id, $1, 'view', 'Help', false, now(), now() + interval '1 hour' FROM igloos WHERE name = 'plan'`, gone)
 	// An offer between the two is gone; one to the admin comes along.
 	exec(t, f.pool, "INSERT INTO transfer_offers (igloo_id, from_user_id, to_user_id, offered_by, expires_at) SELECT id, $2, $1, $2, now() + interval '7 days' FROM igloos WHERE owner_id = $2 AND name = 'notes'", kept, gone)
 	exec(t, f.pool, "INSERT INTO transfer_offers (igloo_id, from_user_id, to_user_id, offered_by, expires_at) SELECT id, $1, $2, $1, now() + interval '7 days' FROM igloos WHERE name = 'thesis'", gone, admin)
@@ -83,6 +91,8 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		"SELECT count(*) FROM data_usage WHERE user_id = $1":                                                       1,
 		"SELECT count(*) FROM usage_samples s JOIN usage_hourly h ON h.user_id = s.user_id WHERE s.user_id = $1":   1,
 		"SELECT sum(connections) FROM egress_usage_hours WHERE user_id = $1":                                       5,
+		"SELECT count(*) FROM shares WHERE grantee_user_id = $1":                                                   2,
+		"SELECT count(*) FROM shares s JOIN igloos i ON i.id = s.igloo_id WHERE i.owner_id = $1":                   0,
 		"SELECT count(*) FROM user_settings_sync WHERE user_id = $1":                                               1,
 		"SELECT count(*) FROM user_dotfiles WHERE user_id = $1 AND repo = 'maya/mine'":                             1,
 		"SELECT count(*) FROM transfer_offers WHERE from_user_id = $1 AND offered_by = $1":                         1,

@@ -392,6 +392,36 @@ func (f Fake) WorkFiles(_ context.Context, path string) (Listing, error) {
 	return out, nil
 }
 
+// SharedFiles implements the agent's GET /shared/files with fakeDownloads.
+func (f Fake) SharedFiles(ctx context.Context, path string) (Listing, error) {
+	if _, drive := DrivePath(path); drive {
+		return Listing{}, &Refused{Status: 404, Message: "there is no such file or folder"}
+	}
+	return f.WorkFiles(ctx, path)
+}
+
+// SharedFile implements the agent's GET /shared/file with fakeDownloads.
+func (f Fake) SharedFile(_ context.Context, path string) (FileContent, error) {
+	body, ok := fakeDownloads[path]
+	if _, drive := DrivePath(path); drive || !ok {
+		return FileContent{}, &Refused{Status: 404, Message: "there is no such file or folder"}
+	}
+	return FileContent{Path: path, Size: int64(len(body)), Modified: time.Date(2026, 12, 20, 9, 30, 0, 0, time.UTC), Text: body}, nil
+}
+
+// SharedLog implements the agent's GET /shared/log: results is a repository.
+func (f Fake) SharedLog(_ context.Context, dir string) (Log, error) {
+	if dir != "results" {
+		return Log{}, &Refused{Status: 404, Message: "that folder is not a git repository"}
+	}
+	at := time.Date(2026, 12, 19, 16, 5, 0, 0, time.UTC)
+	return Log{Commits: []Commit{
+		{Hash: "9f2c4a7be1d05c38a6f4e2b7d9103c5e8a7b6f42", Author: "Alice Adams", At: at, Subject: "Add the FX desk to the summary"},
+		{Hash: "4b81d6e03fa92c57e8d1b4a6c0f7395e2d8a1c6b", Author: "Alice Adams", At: at.Add(-26 * time.Hour), Subject: "Rebuild the curve from the new source"},
+		{Hash: "d07e35c9a1f84b62c7e0d5a93b18f46e2c9a7d51", Author: "Bob Brown", At: at.Add(-51 * time.Hour), Subject: "First results"},
+	}}, nil
+}
+
 // StageFiles implements the agent's POST /downloads/stage with fakeDownloads.
 func (f Fake) StageFiles(_ context.Context, req StageRequest) (io.ReadCloser, error) {
 	var buf bytes.Buffer

@@ -200,6 +200,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Download approval](admin/downloads.md) | Levels, checks, approvers |
 | [Secret scanning](admin/secret-scanning.md) | Catching secrets before they are committed |
 | [Hosted sites](admin/hosting.md) | Sharing an app from an igloo inside the firm |
+| [Sharing and support access](admin/sharing.md) | Reading a colleague's files, and looking into an igloo to help its owner |
 | [The iglu command](admin/command-line.md) | An igloo's ports and sites on a person's own computer |
 | [Local editors over SSH](admin/local-editor.md) | VS Code and terminals on a person's own computer, connected to their igloos |
 
@@ -229,7 +230,8 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Operations](admin/operations.md) | Freezes, emergency stop, quarantine |
 | [Igloo backups](admin/backups.md) and [platform backups](admin/platform-backups.md) | Backing up igloos, and Iglu itself |
 | [The archive](admin/archive.md) | Moving igloos saved for long to cheaper storage, resuming them, legal hold |
-| [Encryption keys](admin/encryption-keys.md) | The key register and rotation |
+| [Encryption at rest](admin/storage-encryption.md) | What Iglu checks on the nodes, backups and its own folders, and how to set each up |
+| [Encryption keys](admin/encryption-keys.md) and the [key register](../README.md#key-register) | Iglu's own keys and their rotation; who holds every key |
 | [Live console](admin/live-console.md) and [platform logs](admin/logs.md) | What is happening now |
 | [Alerts](admin/alerts.md) | What the anomaly rules notice, and dealing with it |
 | [Metrics](admin/metrics.md) | Prometheus, Grafana and their alerts |

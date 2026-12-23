@@ -17,6 +17,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/alerts"
+	"github.com/mchrisgm/iglu-code/internal/atrest"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/capacity"
@@ -56,6 +57,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/search"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
+	"github.com/mchrisgm/iglu-code/internal/sharing"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/sshgate"
 	"github.com/mchrisgm/iglu-code/internal/status"
@@ -200,6 +202,8 @@ type Config struct {
 	// ForensicDir is IGLU_FORENSIC_EXPORT_PATH, where forensic bundles are
 	// written (spec §15.2); empty refuses them.
 	ForensicDir string
+	// Encryption knows whether what Iglu keeps is encrypted at rest (spec §18).
+	Encryption *atrest.Service
 	// Entitlements works out what a person may do (spec §5.3).
 	Entitlements *entitlements.Service
 	// Audit records what people and Iglu do (spec §21). Nil records nothing.
@@ -246,6 +250,9 @@ type Config struct {
 	// Workspace opens igloos' workspaces (spec §20). Nil means none can be
 	// opened.
 	Workspace *workspace.Service
+	// Sharing keeps read-only shares and support access (spec §12.14, §20).
+	// Nil shares nothing.
+	Sharing *sharing.Service
 	// Hosting keeps hosted sites (spec §24). Nil hosts nothing.
 	Hosting *hosting.Service
 	// Jobs runs commands and notebooks in igloos (spec §23); nil has none.
@@ -331,6 +338,7 @@ type Server struct {
 	export         *configio.Exporter
 	configGit      *configio.GitSync
 	forensics      *forensics.Exporter
+	encryption     *atrest.Service
 	entitlements   *entitlements.Service
 	audit          *audit.Log
 	notify         *notify.Service
@@ -344,6 +352,7 @@ type Server struct {
 	pushApp        PushApp
 	workspace      *workspace.Service
 	hosting        *hosting.Service
+	sharing        *sharing.Service
 	jobs           *jobs.Service
 	commands       *commandaudit.Service
 	metering       *metering.Service
@@ -439,6 +448,7 @@ func New(cfg Config) *Server {
 		reviews:        cfg.AccessReviews,
 		export:         cfg.Export,
 		configGit:      cfg.ConfigGit,
+		encryption:     cfg.Encryption,
 		entitlements:   cfg.Entitlements,
 		audit:          cfg.Audit,
 		notify:         cfg.Notify,
@@ -452,6 +462,7 @@ func New(cfg Config) *Server {
 		pushApp:        cfg.PushApp,
 		workspace:      cfg.Workspace,
 		hosting:        cfg.Hosting,
+		sharing:        cfg.Sharing,
 		jobs:           cfg.Jobs,
 		commands:       cfg.Commands,
 		metering:       cfg.Metering,

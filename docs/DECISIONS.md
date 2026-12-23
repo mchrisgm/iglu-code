@@ -10873,6 +10873,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   that another copy waits for, or that an emergency stop cut off, is refused.
 - **The recipient's own editor settings replace the old ones if they have saved any.** Their dotfiles are not
   run in an igloo that is already set up. The project is kept only if they are in it.
+- **Shares and support access end with the ownership.** They were given for the previous owner's files. The
+  new owner shares anew, and support staff ask again.
 - **Closed offers are deleted after 30 days.** They hold a message and names; the audit log keeps the facts.
 
 ## D-709: Exporting work files (§25.3, §16)
@@ -11186,6 +11188,130 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **Tested against git's own HTTP server**, which checks what Iglu wrote with `git fsck --strict`. It was
   not tried against the real GitHub or Azure DevOps. Mock mode has a repository in memory,
   where a colleague edits a group after Iglu's first commit.
+
+## D-700: How storage encryption is checked, and what counts (§18)
+
+- **The script runs as root where the disk is**, so Iglu never looks itself. iglu-hostd carries the same
+  script inside its program (`storage_encryption_check`), and people run it by hand or from cron on hosts
+  without one. Both send the same JSON.
+- **Encrypted means every layer below is.** A ZFS dataset with native encryption and no open dataset
+  under it, or a volume group, pool or file system whose every disk is an open LUKS device. A
+  Proxmox Backup Server storage counts when it has a client-side key.
+- **What cannot be looked at counts as not encrypted:** btrfs, Ceph, NFS and SMB. Ceph's own
+  encryption is set per disk on other nodes and Proxmox reports it nowhere a node's script can trust.
+- **A result counts for 7 days** (spec) and is listed for 30, so a host that was taken away leaves
+  the card by itself.
+- **iglu-hostd is asked every 24 hours**, on the schedule §5.7's table asks for
+  (`storage.check_every_hours`). A node that does not answer is asked again ten minutes later.
+- **One forced SSH command for both reports.** `import-scan-ssh.sh` also takes `storage-check`, and no
+  other word, so a node needs one key. The key's line in `authorized_keys` names the node, and Iglu
+  takes a check of that node only: one node cannot call another one encrypted.
+- **The archive storage** (`saving.archive_storage`, §12.8) is on the card like the backup storage. An
+  archive is an igloo's only copy, and whichever node the igloo was on writes it.
+
+## D-701: How Iglu knows its own folders (§18)
+
+- **A marker, as the spec asks.** Iglu writes 32 random hex digits to `.iglu-volume` in each folder,
+  and a check reports what it read there. Paths alone prove little: a container and its host, or a
+  server and its file server, name one folder differently.
+- **The folders are** download staging, forensic bundles, configuration backups, the runtime store and the
+  audit archive. The spec names the first two; the others hold the same kinds of data. Folders
+  that are not set are left out, but for staging (D-702).
+- **Published sites and uploaded starters are not among them.** They are sealed in the database, so
+  §5.7's "site storage location" has nothing to name, and there is no such setting.
+- **`IGLU_DOWNLOAD_STAGING_PATH` is a first value now** of the setting `storage.staging_path`, because
+  §5.7 lists the staging location among the settings. An existing install keeps its folder: the
+  value is taken over at the first start of this version.
+- **The network drives' folder** is on the card and stops nothing: it holds mount points, and the
+  files are on the firm's file servers.
+- **The database** is judged by its connection only, since nothing on Iglu's side can see the
+  disk it writes to. The guide asks for an encrypted one.
+
+## D-702: What requiring encrypted storage does (§18, §31)
+
+- **New igloos and moves wait** until a node with the igloo storage was found encrypted in the last 7
+  days. An igloo already on another node keeps starting there: its data is on that disk in any
+  case, and refusing would only lock its owner out. New igloos that wait are not ahead of it in the
+  queue, since they can never have the room on its node.
+- **A new igloo may be cloned on its template's node** and moved from there before its first start.
+  The clone holds the template and nothing of a person.
+- **Iglu does not start** (§31) when the igloo storage was found encrypted on no node, when the backup
+  or archive storage was not on some node that has it, or when one of its own folders was not. For
+  igloos one encrypted node is enough, since placement keeps them off the others. Every node makes
+  backups and archives, so for those each must pass. A node that is off counts only when its last
+  check found the storage open: it writes nothing there, and nobody can check it. Iglu asks the nodes once more before it gives up, or a
+  server that was off for a week could not come back by itself.
+- **`IGLU_ALLOW_INSECURE_DEV` starts it anyway** with a warning, like the other checks of §31. Mock mode
+  does not stop either.
+- **A setting that would keep Iglu from starting is refused**, in the page, in an import and in a
+  rollback: turning the requirement on while something is open, or pointing a folder at a place
+  nobody checked. What was already missing does not block unrelated changes.
+- **No staging folder counts as a problem** while encryption is required, since direct downloads
+  then pass through the system's temporary folder. The folder a running Iglu still uses after the setting
+  changed is judged too, until the restart.
+- **The setting needs a second person** (four eyes), and so does the staging folder, because turning either
+  around weakens where data rests.
+
+## D-703: Who an igloo is shared with, and for how long (§12.14)
+
+- **Policies let nobody share until one says so**, as for every other way data moves. `share_max_days` has
+  no default in the spec: 0 or nothing means the usual 7 days.
+- **Everyone is not a group two people have in common.** Otherwise `same_group` would mean `any_user`.
+- **A share holds to the rules of today.** The owner's policies, the group in common, barriers and
+  suspensions are read again at every request, so nobody has to clean up after a change.
+- **The refusal does not say why**: "You cannot share this igloo with that person" is the same for a
+  suspended account, another group and a barrier. The search leaves such people out.
+- **Sharing again with the same person starts the share anew.** Two shares with one person would have
+  two dates, and stopping one would seem not to work.
+- **The owner sees when each person last opened a file**, not which one. The audit log has the paths.
+- **Opening a share starts a saved igloo once for each time the page is loaded**, or a visitor's open tab would
+  bring back an igloo its owner has just saved.
+
+## D-704: What the viewer never shows (§12.14)
+
+- **More than the spec's list:** all of `.git` and any `x.git`, where it names `.git/config`. Hooks and
+  stored credentials there can hold tokens too.
+- **`SHARE_DENY_GLOBS` starts with the names common tools keep credentials under.** The spec gives no value.
+  An empty start would share `id_rsa` on the first day. Letter case is ignored, and a hidden folder hides what
+  is in it.
+- **`[` and `\` are refused in a pattern.** One that cannot be read would have to hide everything.
+- **A hidden name is answered as one that does not exist.** The listing leaves it out.
+- **The server filters, not the agent.** A change of the list then holds at once for every igloo.
+- **The agent has endpoints of its own for the view**, where the spec names `GET /files` and `GET /file`. Those
+  show the home folder to other callers, and an agent from before this change would answer them for a share.
+- **Links are not followed at all**, or a hidden file would have a second name. Only a program in the igloo
+  could swap one in between the check and the read, and that program can copy the file too.
+- **Commits come from a folder with a `.git` folder of its own.** Without one git would look further up, and
+  answer from a repository that holds the home's dotfiles. A linked worktree therefore shows none.
+- **Names decide, contents do not.** Looking for secrets in every file someone opens would be slow, and
+  would seem to promise more than it can keep. The guide says so.
+- **Colours stop at 200,000 characters.** A longer file is shown plain, since every coloured word is an
+  element of the page.
+
+## D-705: Support access (§20)
+
+- **Reading files needs `igloos.support_access`**, for owners within the role's reach, a reason and a recent
+  sign-in. It is the same viewer, with the same hidden names, as a share.
+- **The workspace always waits for a second admin**, also where change approval is off, because §20 asks for
+  one. The time runs from the approval. There is no emergency way round it: quarantine and the forensic viewer
+  are for that.
+- **"Requires `admin`" means the role for the whole organisation.** Someone who administers one group cannot
+  become everyone's colleague.
+- **"Flagged `security_investigation` by `security`"** needs `forensics.export` on top of
+  `igloos.support_access`. The `security` role has the first and not the second in §4.1's table, and security
+  has a viewer of its own for igloos in quarantine.
+- **A security investigation of a workspace is refused when the owner can read change requests**, or could
+  switch on a role that can. They would find it among them. Their files can still be looked at.
+- **Owners do not see other people's sessions in their igloos**, in their live view or in the console. The
+  console cannot say who is investigating, so it leaves out every visitor. A notice tells them of the rest.
+- **Support staff get no downloads and none of the owner's ports.** They come to look and repair. The rest
+  of the workspace is the owner's, since code-server has no read-only mode.
+- **Open windows are checked every 30 seconds**, and close when the time is up, the role is gone or a barrier
+  came between.
+- **Only opening a file, a list of commits or a workspace counts as an attempt across a barrier.** A page left open asks
+  again every 30 seconds and would otherwise tell compliance of an attempt each time.
+- **Commands typed there are recorded as the owner's** until row 22 brings `IGLU_SESSION_USER`: the apps run
+  as one user in one igloo. The audit log says who had the workspace open.
 
 ## D-814: Which repositories may set igloos up, and what counts as the file (§11.1)
 

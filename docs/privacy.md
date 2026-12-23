@@ -106,6 +106,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `sessions` | user id, IP, user agent | Signed-in sessions | The person's browser | `identity.session_lifetime` |
 | `setting_ceilings` | a user id: who made or changed it | Setting ceilings | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `settings` | a user id: who made or changed it; values listed below can name people | Settings | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
+| `shares` | owner and viewer ids, the owner's message, when they last looked | Igloos shared read only | The igloo's owner | Until the share ends |
 | `sign_in_events` | user id of who signed in (none for a failure), provider, address range (/16 or /32), country | Telling failed sign-ins and new places | Sign-ins | 90 days |
 | `site_blobs` | linked to a site, so its owner | Published snapshot files | The site's owner | Until the site is deleted |
 | `site_names` | a user id: who made or changed it | Web names | Owners, admins | `hosting.name_cooldown_days` after release |
@@ -119,6 +120,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `status_incident_updates` | a user id: who made or changed it | Status page updates | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_incidents` | a user id: who made or changed it | Status page incidents | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_overrides` | a user id: who made or changed it | Status overrides | Admins | Until they expire |
+| `support_sessions` | user id, reason | Support access to an igloo | Support staff | 2 hours at most; the audit log keeps what happened |
 | `training_due` | user id, tutorials due and when | Required training | Policies | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `transfer_offers` | user ids of the owner, the recipient and who offered it, message | Offers to hand an igloo to someone else | The person, admins | 30 days after the answer |
 | `tunnels` | user id, igloo id, port, bytes | Connections into igloos from the person's computer: the iglu command's tunnels and SSH | The iglu command and the person's SSH client | `privacy.retention_usage_months` |
@@ -135,7 +137,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `workspace_sessions` | user id, IP address, browser | Open workspace sessions | The person's browser | 8 hours |
 | `workspace_tickets` | user id | Workspace sign-in tickets | Iglu | Minutes; expired rows are dropped |
 
-Tables with no personal data: `ai_providers`, `anomaly_rules`, `barrier_sides`, `budget_events`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `group_spend`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `branch_protection_profiles`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `templates`, `tutorial_images`.
+Tables with no personal data: `ai_providers`, `anomaly_rules`, `barrier_sides`, `budget_events`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `group_spend`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `branch_protection_profiles`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `storage_checks`, `templates`, `tutorial_images`.
 
 ## Settings whose values can name people
 

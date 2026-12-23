@@ -18,7 +18,7 @@ import (
 
 var noPerson = ErrorJSONResponse{Error: "not_found", Message: "There is no person with that id."}
 
-var noStaging = ErrorJSONResponse{Error: "unavailable", Message: "Iglu has no download staging store set up. Ask an admin to set IGLU_DOWNLOAD_STAGING_PATH."}
+var noStaging = ErrorJSONResponse{Error: "unavailable", Message: "Iglu has no download staging store set up. Ask an admin to set the download staging folder in Settings."}
 
 // ExportPersonalData answers a subject access request with a person's
 // bundle, for the officer to download from the staging store (spec §21.1).

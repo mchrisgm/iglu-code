@@ -106,7 +106,8 @@ ticket or session cookie for one app is refused on another app's address, and an
 for an app the igloo does not run answers 404. Opening is audited as `igloo.open` with the
 app, the start of the app session as `igloo.app.session_start` and its end as
 `igloo.app.session_end` with how long it lasted and its reason: `expired`, `stopped` (the igloo
-stopped; open the app again from Iglu after it resumes), `deleted` or `sign_out`. A check each
+stopped; open the app again from Iglu after it resumes), `deleted`, `sign_out`, or
+`support_ended` when someone's [support access](sharing.md#support-access) was over. A check each
 minute ends them. Both events carry the client's IP address and browser. This log is always on
 (spec §12.13).
 

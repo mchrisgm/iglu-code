@@ -334,6 +334,61 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("iglu-hostd refused: %d %s", e.Status, e.Message)
 }
 
+// EncryptionCheck is storage_encryption_check: the Proxmox storages to look
+// at besides the node's drive folder (spec §18).
+type EncryptionCheck struct {
+	Storages []string `json:"storages"`
+}
+
+var storageID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]{0,99}$`)
+
+// Check says what cannot be used in c, if anything.
+func (c EncryptionCheck) Check() error {
+	if len(c.Storages) > 20 {
+		return errors.New("at most 20 storages can be checked at once")
+	}
+	for _, id := range c.Storages {
+		if !storageID.MatchString(id) {
+			return errors.New("each storage must be the name of a Proxmox storage")
+		}
+	}
+	return nil
+}
+
+// Encryption is what scripts/check-storage-encryption.sh found of one storage
+// or folder. Detail says what it looked at, or why it is not encrypted.
+type Encryption struct {
+	Encrypted  bool   `json:"encrypted"`
+	Cipher     string `json:"cipher"`
+	KeysLoaded bool   `json:"keys_loaded"`
+	Detail     string `json:"detail"`
+}
+
+// EncryptedStorage is one Proxmox storage in an EncryptionReport.
+type EncryptedStorage struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	Encryption
+}
+
+// EncryptedPath is one folder in an EncryptionReport. Marker is what Iglu
+// wrote into it, if it is one of Iglu's.
+type EncryptedPath struct {
+	Path   string `json:"path"`
+	Marker string `json:"marker"`
+	Encryption
+}
+
+// EncryptionReport is what scripts/check-storage-encryption.sh prints, from
+// storage_encryption_check or by hand.
+type EncryptionReport struct {
+	Version   int                `json:"version"`
+	Node      string             `json:"node"`
+	CheckedAt time.Time          `json:"checked_at"`
+	Storages  []EncryptedStorage `json:"storages"`
+	Paths     []EncryptedPath    `json:"paths"`
+}
+
 // Client calls one node's iglu-hostd.
 type Client struct {
 	base string
@@ -432,6 +487,13 @@ func (c *Client) SetServices(ctx context.Context, s Services) (ServicesSet, erro
 	return out, err
 }
 
+// CheckEncryption says whether the node's storage is encrypted at rest.
+func (c *Client) CheckEncryption(ctx context.Context, e EncryptionCheck) (EncryptionReport, error) {
+	var out EncryptionReport
+	err := c.call(ctx, "storage_encryption_check", e, &out)
+	return out, err
+}
+
 // ViewFiles reads a stopped container's home.
 func (c *Client) ViewFiles(ctx context.Context, v View) (Viewed, error) {
 	var out Viewed
@@ -467,5 +529,6 @@ func (c *Client) call(ctx context.Context, action string, in, out any) error {
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	// The longest answer is a folder of 2,000 entries.
+	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(out)
 }

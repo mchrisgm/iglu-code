@@ -206,7 +206,7 @@ function Checked({ check, igloo, to }: { check: TransferCheck; igloo: string; to
           {changesOf(check, igloo, to).map((line) => (
             <li key={line}>{line}</li>
           ))}
-          <li>Its secrets are removed. {to ? `${to} chooses their` : 'You choose your'} own.</li>
+          <li>Its shares end and its secrets are removed. {to ? `${to} chooses their` : 'You choose your'} own.</li>
         </ul>
       </div>
       {check.settings.length > 0 && (

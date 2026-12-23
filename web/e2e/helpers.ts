@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
@@ -10,6 +11,21 @@ import { expect, test as base, type Page } from '@playwright/test'
 export function clientAddress(name: string): string {
   const [a, b] = createHash('sha256').update(name).digest()
   return `10.90.${a}.${b}`
+}
+
+/** Runs iglu-admin on the test's database, with the fixed key iglu-server has in mock mode, and answers what it printed. */
+export function igluAdmin(args: string[], input = ''): string {
+  const run = spawnSync('../bin/iglu-admin', args, {
+    env: {
+      ...process.env,
+      IGLU_DATABASE_URL: process.env.IGLU_TEST_DATABASE_URL ?? 'postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable',
+      IGLU_ENC_KEYS: 'mock:' + createHash('sha256').update('iglu mock mode: not a secret').digest('base64'),
+      IGLU_BASE_URL: 'http://localhost:8787',
+    },
+    input,
+    encoding: 'utf8',
+  })
+  return run.stdout + run.stderr
 }
 
 const skipOnboarding = (page: Page) =>
@@ -124,7 +140,8 @@ export const removeIgloo = (page: Page, name: string) =>
   page.evaluate(async (name) => {
     const mine = async () => ((await (await fetch('/api/igloos')).json()) as { igloos: { id: string; name: string }[] }).igloos.filter((i) => i.name === name)
     for (const i of await mine()) await fetch(`/api/igloos/${i.id}?confirm=${name}`, { method: 'DELETE' })
-    for (let tries = 0; tries < 150 && (await mine()).length > 0; tries++) await new Promise((r) => setTimeout(r, 200))
+    // Five looks a second is all the API's rate limit lets one address have, page loads included.
+    for (let tries = 0; tries < 60 && (await mine()).length > 0; tries++) await new Promise((r) => setTimeout(r, 500))
   }, name)
 
 /** Makes a running igloo with this name, in place of one that an earlier run left. */
@@ -139,10 +156,10 @@ export const freshIgloo = async (page: Page, name: string, settings: Record<stri
       })
       if (res.status !== 202) return { problem: `${res.status} ${await res.text()}` }
       const { id } = (await res.json()) as { id: string }
-      for (let tries = 0; tries < 150; tries++) {
+      for (let tries = 0; tries < 60; tries++) {
         const { igloos } = (await (await fetch('/api/igloos')).json()) as { igloos: { id: string; status: string }[] }
         if (igloos.some((i) => i.id === id && i.status === 'running')) return { id }
-        await new Promise((r) => setTimeout(r, 200))
+        await new Promise((r) => setTimeout(r, 500))
       }
       return { problem: 'the igloo did not start in 30 seconds' }
     },

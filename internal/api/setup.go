@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mchrisgm/iglu-code/internal/atrest"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/configio"
@@ -46,7 +47,7 @@ var setupSteps = []struct {
 }{
 	{SetupWizardStepIdIdentity, "Confirm the sign-in providers with a test sign-in", "/admin/settings/identity_sessions", false},
 	{SetupWizardStepIdProxmox, "Connect Proxmox and run the network verification", "/admin/system", true},
-	{SetupWizardStepIdStorage, "Run the storage encryption check", "", true},
+	{SetupWizardStepIdStorage, "Run the storage encryption check", "/admin/settings/encryption_storage", false},
 	{SetupWizardStepIdWebZone, "Set the web zone and test DNS and TLS", "/admin/settings/hosting_web_names", false},
 	{SetupWizardStepIdConfiguration, "Import a configuration, or start from the starter set", "/admin/settings/config_export_import", false},
 	{SetupWizardStepIdAdmins, "Give a second person the admin role, and someone the approver role", "/admin/admins", false},
@@ -156,8 +157,22 @@ func (s *Server) setupFact(ctx context.Context, id SetupWizardStepId, facts stor
 		}
 		return false, "Proxmox answers. Run scripts/verify-network.sh on a host and confirm it passed: an igloo must not reach an un-granted private address.", nil
 	case SetupWizardStepIdStorage:
-		return false, "Check that the igloo storage, the archive storage and the drive root are encrypted (ZFS native encryption or LUKS2), then confirm. " +
-			"Iglu reads the host check's result itself once storage encryption checks arrive (spec §18).", nil
+		if s.encryption == nil {
+			return false, "", nil
+		}
+		st, err := s.encryption.Status(ctx)
+		if err != nil {
+			return false, "", err
+		}
+		if st.Encrypted {
+			return true, "Every storage and folder was found encrypted in the last 7 days.", nil
+		}
+		open := slices.DeleteFunc(st.Items, func(i atrest.Item) bool { return i.State == atrest.Encrypted || i.Kind == atrest.Other })
+		what := "1 storage or folder is"
+		if len(open) != 1 {
+			what = fmt.Sprintf("%d storages and folders are", len(open))
+		}
+		return false, what + " not known to be encrypted. See Encryption status, and run scripts/check-storage-encryption.sh on the hosts that have no iglu-hostd.", nil
 	case SetupWizardStepIdWebZone:
 		var zone string
 		if err := s.settings.Decode("hosting.web_zone", &zone); err != nil {

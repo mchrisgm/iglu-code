@@ -11,6 +11,19 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Read-only sharing (§12.14): an owner can let a colleague read their igloo's files and last commits for
+  some days. Policies turn it on with **Share files read only**. Key and credential files stay hidden; look
+  at **Files never shared** in Settings before you turn it on.
+- Support access (§20): helpdesk and admins can look at the files of an igloo to help its owner, with a
+  reason and for two hours at most. The owner is told. An admin can open the workspace once a second admin
+  approves. Read [Sharing and support access](docs/admin/sharing.md).
+- Encryption at rest (§18): **Admin → Encryption status** shows whether the storage of igloos,
+  backups and archives and Iglu's own folders are encrypted. Nodes with iglu-hostd are asked every day;
+  `scripts/check-storage-encryption.sh` and `iglu-admin storage import-check` cover the other hosts.
+  **Require encrypted storage** keeps new igloos off storage that was not found encrypted in the last
+  7 days, and Iglu from starting without it. Read
+  [Encryption at rest](docs/admin/storage-encryption.md) before turning it on, and upgrade iglu-hostd
+  on every node. The README has a register of every key.
 - The archive (§12.8): igloos saved for two weeks move to a storage you name, and leave the
   cluster. Their owners are told first, resume them when they like, and are warned before an
   archive is deleted after 90 days. It is off until you set **Archive storage**; run
@@ -877,6 +890,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Changed
 
+- **`IGLU_DOWNLOAD_STAGING_PATH` is only read at the first start.** After that the folder is the
+  setting **Download staging folder** (`storage.staging_path`), and changing it needs a second
+  person. An install that has the variable keeps its folder.
 - **Run `iglu-admin rotate-keys` once more before you remove an old encryption key.** Until now
   it left audit keys, personal secrets, data credentials, uploaded starters, the export
   signing key and published files on the old key. Removing that key would have lost them.
