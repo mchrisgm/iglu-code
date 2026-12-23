@@ -215,11 +215,7 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 				return fmt.Errorf("save point %s could not be deleted: %w", l, err)
 			}
 		}
-		work := WorkUnknown
-		if name == BaseSnapshot { // taken before anything was cloned
-			work = WorkNone
-		}
-		if err := s.noteWork(ctx, ig.ID, work); err != nil {
+		if err := s.noteWork(ctx, ig.ID, WorkUnknown); err != nil {
 			return err
 		}
 		if err := s.task(ctx, func() (string, error) { return s.pve.Rollback(ctx, ig.Node, vmid, name) }); err != nil {
@@ -228,7 +224,10 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 		if err := store.New(s.pool).IglooPersonalRolledBack(ctx, store.IglooPersonalRolledBackParams{IglooID: ig.ID, Reset: name == BaseSnapshot}); err != nil {
 			return err
 		}
-		if name == BaseSnapshot {
+		if name == BaseSnapshot { // taken before anything was cloned
+			if err := s.noteWork(ctx, ig.ID, WorkNone); err != nil {
+				return err
+			}
 			if err := store.New(s.pool).UndoIglooSetup(ctx, store.UndoIglooSetupParams{IglooID: ig.ID, Now: s.stamp()}); err != nil {
 				return err
 			}

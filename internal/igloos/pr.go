@@ -199,7 +199,7 @@ func (s *Service) UpdatePR(ctx context.Context, id string, anyway bool, by audit
 		}
 		// Asked here so the person can answer; the agent looks again itself.
 		repos, _ := s.UnsavedWork(ctx, ig)
-		repos = slices.DeleteFunc(repos, func(r agentapi.RepoStatus) bool { return r.Dir != req.Dir })
+		repos = slices.DeleteFunc(repos, func(r agentapi.RepoStatus) bool { return r.Dir != req.Dir || !lostByUpdate(r, req.PR.Branch()) })
 		if len(repos) > 0 {
 			return &UnsavedWork{Repos: repos}
 		}
@@ -209,6 +209,16 @@ func (s *Service) UpdatePR(ctx context.Context, id string, anyway bool, by audit
 		return intact("running", s.updatePR(ctx, ig, ref, anyway))
 	}
 	return s.act(ctx, id, by, a)
+}
+
+// lostByUpdate says whether checking branch out anew may lose work in r. While
+// another branch is checked out, its commits are among those elsewhere, which
+// are not told apart from stashes.
+func lostByUpdate(r agentapi.RepoStatus, branch string) bool {
+	if r.Branch != branch {
+		return r.Changed > 0 || r.Elsewhere > 0
+	}
+	return r.Changed > 0 || r.Unpushed > 0
 }
 
 func (s *Service) updatePR(ctx context.Context, ig Igloo, ref RepoRef, anyway bool) error {
@@ -394,21 +404,34 @@ func (s *Service) cleanUp(ctx context.Context, ig Igloo, p PR) error {
 	}
 	e := by()
 	e.Details["reason"] = "its pull request was " + p.State
-	_, err := s.deleteIf(ctx, ig.ID.String(), e, func(ctx context.Context, ig Igloo) error {
+	a := s.deletion()
+	allowed := a.check
+	a.check = func(ctx context.Context, ig Igloo) error {
 		// As it is now: it was listed minutes ago when there are many.
-		now, err := PROf(ig)
+		now, err := duePR(ig)
 		if err != nil {
 			return err
-		}
-		if now == nil || now.ClosedAt == nil {
-			return errNotDue
 		}
 		work := now.Work
 		if ig.Status == "running" {
 			work = s.workIn(ctx, ig)
 		}
-		return map[string]error{WorkSome: errUnpushed, WorkUnknown: errMaybeUnpushed}[work]
-	})
+		if err := map[string]error{WorkSome: errUnpushed, WorkUnknown: errMaybeUnpushed}[work]; err != nil {
+			return err
+		}
+		return allowed(ctx, ig)
+	}
+	a.still = func(ctx context.Context, q *store.Queries) error {
+		ig, err := q.LockPRIgloo(ctx, ig.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNotDue
+		}
+		if err == nil {
+			_, err = duePR(ig)
+		}
+		return err
+	}
+	_, err := s.act(ctx, ig.ID.String(), e, a)
 	switch {
 	case errors.Is(err, errNotDue), errors.Is(err, ErrNotFound), errors.As(err, new(*Busy)):
 		return nil
@@ -416,6 +439,15 @@ func (s *Service) cleanUp(ctx context.Context, ig Igloo, p PR) error {
 		return s.aboutPR(ctx, ig, p, "work", ig.Name+" was not deleted", was+". The igloo is still there because "+err.Error()+". Delete it yourself, or keep it.")
 	}
 	return err
+}
+
+// duePR is ig's pull request, or errNotDue when it is no reason to delete it.
+func duePR(ig Igloo) (*PR, error) {
+	p, err := PROf(ig)
+	if err == nil && (p == nil || p.ClosedAt == nil) {
+		err = errNotDue
+	}
+	return p, err
 }
 
 // aboutPR tells the owner something once for each time the pull request closed.

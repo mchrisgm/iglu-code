@@ -11065,6 +11065,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   typing its name. That is the spec's explicit confirmation.
 - **Merged is final** at both providers, so Iglu stops asking about a merged one. A closed one is asked about again before
   the deletion, and a provider that does not answer puts the deletion off.
+- **The last look is under the igloo's own lock.** The igloo stays when its owner chose **Keep**, or the pull
+  request was opened again, a moment earlier.
 - **Losing access says nothing about the pull request.** An igloo whose owner can no longer read the
   repository is left alone while its pull request was open when last seen. One already known to be
   closed is still cleaned up.
@@ -11077,7 +11079,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   `igloos.control` may still stop the igloo or keep it.
 - **It lists what would be lost and does nothing until the person agrees.** The agent checks again just
   before the reset, so work saved between the question and the update is safe. An agreed update deletes
-  changed files and unpushed commits of the pull request's branch. Other branches and stashes stay.
+  changed files and unpushed commits of the pull request's branch. Other branches and stashes stay,
+  so they alone do not make it ask.
 - **Setup steps do not run again.** They may have changed what the person set up since; **Retry setup** and
   the terminal are there for that.
 

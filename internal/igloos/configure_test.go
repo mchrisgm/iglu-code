@@ -29,6 +29,7 @@ type dialled struct {
 	pin, control  string
 	down          bool
 	statusAnswers int
+	onStatus      func() // runs while the agent says how it is
 	froze         int
 	freezeErr     error
 	editor        []agentapi.EditorInfo
@@ -210,6 +211,9 @@ func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 		return agentapi.Status{}, errors.New("the agent answered 401 Unauthorized to GET /status")
 	}
 	d.statusAnswers++
+	if d.onStatus != nil {
+		d.onStatus()
+	}
 	drift := d.drift
 	d.drift = nil
 	return agentapi.Status{Version: "2026.12.1", Repos: d.repos, ReposUnread: d.unread, PackageDrift: drift, EditorHash: d.editorHash, KeptWorkingAt: d.keptWorking, HooksHash: d.hooksHash, HookBlocks: d.hookBlocks, SecretEvents: d.secretEvents}, nil

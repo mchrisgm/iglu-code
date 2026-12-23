@@ -13,6 +13,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -114,6 +115,11 @@ func TestAPullRequestIglooChecksItOutAndUpdatesIt(t *testing.T) {
 	if _, err := f.UpdatePR(ctx, id.String(), false, by); !errors.As(err, &unsaved) || len(unsaved.Repos) != 1 || unsaved.Repos[0].Dir != "app" {
 		t.Fatalf("an update over changed files = %v", err)
 	}
+	// So does what the pull request's branch may have while another is checked out.
+	d.repos = []agentapi.RepoStatus{{Dir: "app", Branch: "main", Elsewhere: 1}}
+	if _, err := f.UpdatePR(ctx, id.String(), false, by); !errors.As(err, &unsaved) {
+		t.Fatalf("an update over commits of a branch that is not checked out = %v", err)
+	}
 	if _, err := f.UpdatePR(ctx, id.String(), true, by); err != nil {
 		t.Fatal(err)
 	}
@@ -126,6 +132,16 @@ func TestAPullRequestIglooChecksItOutAndUpdatesIt(t *testing.T) {
 	}
 	if n := f.audits(t, "igloo.pr_update", "success"); n != 1 {
 		t.Errorf("%d records of the update", n)
+	}
+
+	// A stash and other branches survive an update, so nobody is asked.
+	d.repos = []agentapi.RepoStatus{{Dir: "app", Branch: "pr-12", Elsewhere: 2}}
+	if _, err := f.UpdatePR(ctx, id.String(), false, by); err != nil {
+		t.Fatalf("an update that loses nothing = %v", err)
+	}
+	f.actions.Wait()
+	if len(d.prUpdates) != 2 || d.prUpdates[1].Discard {
+		t.Fatalf("updates %+v", d.prUpdates)
 	}
 
 	// What the agent refuses harms nothing; a folder that is gone is cloned.
@@ -317,7 +333,8 @@ func TestAPullRequestIglooThatChangedDuringAPassIsNotDeleted(t *testing.T) {
 	pull := pull12
 	pull.State = source.Merged
 	f.Repos = repos{pull: func() (source.PullRequest, error) { return pull, nil }}
-	id := f.reviewing(t, &dialled{})
+	d := &dialled{}
+	id := f.reviewing(t, d)
 	if _, err := f.Finish(ctx, id.String(), Finish{Keep: 5}, audit.Event{}); err != nil {
 		t.Fatal(err)
 	}
@@ -349,6 +366,47 @@ func TestAPullRequestIglooThatChangedDuringAPassIsNotDeleted(t *testing.T) {
 		if _, err := f.pool.Exec(ctx, "UPDATE igloos SET kind = 'pr', pr_ref_json = $2 WHERE id = $1", id, listed.PrRefJson); err != nil {
 			t.Fatal(err)
 		}
+	}
+
+	// Kept at the last moment, while the agent is asked for its work.
+	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET status = 'running' WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	d.onStatus = func() {
+		if _, err := f.KeepPR(ctx, id.String(), 9, audit.Event{}); err != nil {
+			t.Error(err)
+		}
+	}
+	if err := f.cleanUp(ctx, f.record(t, id.String()), p); err != nil {
+		t.Error(err)
+	}
+	f.actions.Wait()
+	if ig := f.record(t, id.String()); ig.Status != "running" || ig.Kind != "normal" {
+		t.Errorf("kept while Iglu was about to delete it, the igloo is %s and %s", ig.Kind, ig.Status)
+	}
+}
+
+type noRollback struct{ proxmox.API }
+
+func (noRollback) Rollback(context.Context, string, int, string) (string, error) {
+	return "", errors.New("the storage does not answer")
+}
+
+func TestAFailedResetDoesNotSayThatNothingWouldBeLost(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Repos = repos{pull: func() (source.PullRequest, error) { return pull12, nil }}
+	id := f.reviewing(t, &dialled{repos: []agentapi.RepoStatus{{Dir: "app", Unpushed: 1}}})
+	f.pve = noRollback{f.pve}
+	if _, err := f.Reset(ctx, id.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if status, _ := f.statusOf(t, id); status != "error" {
+		t.Fatalf("after a reset that failed the igloo is %s", status)
+	}
+	if p := f.prOf(t, id); p.Work == WorkNone {
+		t.Error("the disk still has its work, and Iglu says there is none")
 	}
 }
 
