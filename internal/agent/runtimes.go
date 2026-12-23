@@ -208,7 +208,7 @@ func (rt Runtimes) apply(ctx context.Context, req agentapi.RuntimesRequest) (age
 		return got, err
 	}
 	got.Kernels, got.NoKernel = rt.kernels(ctx, req.Runtimes)
-	rt.addin(ctx, req.Runtimes)
+	rt.addin(ctx, req.Runtimes, false)
 	return got, nil
 }
 
@@ -603,22 +603,22 @@ func (rt Runtimes) kernels(ctx context.Context, versions []agentapi.Runtime) (ma
 	return made, missing
 }
 
-// addin installs the RStudio addin into each R version that lacks it, with
-// its two CRAN dependencies through the firm's registries. RStudio picks
+// addin installs the RStudio addin into each R version that lacks it, or into all
+// after a new one came, with its two CRAN dependencies through the firm's registries. RStudio picks
 // whichever R the repository selects, so every version needs it. A failure
 // is logged, not reported: R and RStudio work without the addin.
-func (rt Runtimes) addin(ctx context.Context, versions []agentapi.Runtime) {
+func (rt Runtimes) addin(ctx context.Context, versions []agentapi.Runtime, again bool) {
 	if _, err := os.Stat(rt.RAddin); err != nil {
 		return
 	}
 	env := append(readEnv(rt.ProxyEnv), "R_PROFILE="+rProfile)
-	install := fmt.Sprintf(`install.packages(c("jsonlite", "rstudioapi"), lib = .Library); install.packages(%s, repos = NULL, type = "source", lib = .Library)`, strconv.Quote(rt.RAddin))
+	install := fmt.Sprintf(`install.packages(setdiff(c("jsonlite", "rstudioapi"), rownames(installed.packages())), lib = .Library); install.packages(%s, repos = NULL, type = "source", lib = .Library)`, strconv.Quote(rt.RAddin))
 	for _, v := range versions {
 		if v.Lang != "r" {
 			continue
 		}
 		r := filepath.Join(rt.Root, v.Lang, v.Version, "bin", "R")
-		if _, err := rt.Run(ctx, "/", []string{r, "--no-echo", "-e", `quit(status = !requireNamespace("igluaddin", quietly = TRUE))`}, env...); err == nil {
+		if _, err := rt.Run(ctx, "/", []string{r, "--no-echo", "-e", `quit(status = !requireNamespace("igluaddin", quietly = TRUE))`}, env...); err == nil && !again {
 			continue
 		}
 		if out, err := rt.Run(ctx, "/", []string{r, "--no-echo", "-e", install}, env...); err != nil {

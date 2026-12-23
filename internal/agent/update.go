@@ -36,12 +36,17 @@ func cutShort(r *http.Request) bool {
 }
 
 func (s *Server) update(w http.ResponseWriter, r *http.Request) {
-	var f release.File
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&f); err != nil {
+	var up agentapi.Update
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&up); err != nil {
 		http.Error(w, "the request cannot be read", http.StatusBadRequest)
 		return
 	}
-	if err := s.Update.Check(f); err != nil { // before anything is fetched
+	f := up.File
+	err := s.Update.Check(f) // before anything is fetched
+	if err == nil {
+		err = s.Update.checkClients(f, up.Clients)
+	}
+	if err != nil {
 		s.refuseUpdate(w, f, err)
 		return
 	}
@@ -55,6 +60,12 @@ func (s *Server) update(w http.ResponseWriter, r *http.Request) {
 			s.changing.Unlock()
 		}
 	}()
+	// First, for with a new agent in place this update is not tried again.
+	if err := s.installClients(r.Context(), up.Clients); err != nil {
+		slog.Error("the editor extensions were not updated", "event", "agent.clients_failed", "version", f.Version, "error", err.Error())
+		http.Error(w, "the editor extensions could not be installed: "+err.Error(), http.StatusFailedDependency)
+		return
+	}
 	body, err := s.Update.Fetch(r.Context(), f.SHA256)
 	if err != nil {
 		http.Error(w, "the new agent cannot be fetched: "+err.Error(), http.StatusFailedDependency)

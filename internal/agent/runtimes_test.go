@@ -346,14 +346,14 @@ func TestEachRVersionGetsTheRStudioAddinWhenTheTemplateShipsIt(t *testing.T) {
 			}
 			return nil, nil
 		}}
-	rt.addin(context.Background(), []agentapi.Runtime{rtm("r", "4.6.2", ""), rtm("python", "3.12.8", "")})
+	rt.addin(context.Background(), []agentapi.Runtime{rtm("r", "4.6.2", ""), rtm("python", "3.12.8", "")}, false)
 	if len(ran) != 2 || ran[1][0] != filepath.Join(rt.Root, "r", "4.6.2", "bin", "R") || !strings.Contains(ran[1][3], strconv.Quote(addin)) || !strings.Contains(ran[1][3], `"jsonlite", "rstudioapi"`) {
 		t.Errorf("ran %q", ran)
 	}
 
 	ran = nil
 	rt.RAddin = filepath.Join(root, "missing.tar.gz")
-	rt.addin(context.Background(), []agentapi.Runtime{rtm("r", "4.6.2", "")})
+	rt.addin(context.Background(), []agentapi.Runtime{rtm("r", "4.6.2", "")}, false)
 	if len(ran) != 0 {
 		t.Errorf("a template without the addin ran %q", ran)
 	}

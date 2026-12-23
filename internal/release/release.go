@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -126,6 +127,21 @@ type Programs map[string]File
 // Platform is what igloos and nodes run on.
 // shortcut: 64-bit Intel and AMD only, like the templates; look for the igloo's own platform when there are others.
 const Platform = "linux/amd64"
+
+// AnyPlatform is what the editor extensions of a release are for (spec §12.20).
+const AnyPlatform = "any"
+
+// With are the editor extensions that come with the agent f, in order of name.
+func (p Programs) With(f File) []File {
+	out := []File{}
+	for _, c := range p {
+		if c.Platform == AnyPlatform && c.Version == f.Version {
+			out = append(out, c)
+		}
+	}
+	slices.SortFunc(out, func(a, b File) int { return strings.Compare(a.Program, b.Program) })
+	return out
+}
 
 // Find is a program for igloos or nodes and where it is; "" when there is none.
 func (p Programs) Find(program string) (string, File) {
@@ -234,12 +250,8 @@ func (p Program) Install(ctx context.Context, f File, body io.Reader, addr strin
 	}
 	next := p.Path + ".next"
 	defer func() { _ = os.Remove(next) }() // gone after the rename
-	h := sha256.New()
-	if err := write(next, io.TeeReader(io.LimitReader(body, MaxSize), h)); err != nil {
+	if err := f.Save(next, body, 0o755); err != nil {
 		return err
-	}
-	if got := hex.EncodeToString(h.Sum(nil)); got != f.SHA256 {
-		return &Refused{"the program that came is not the one that was signed"}
 	}
 	out, err := p.Run(ctx, next, "-version")
 	if err != nil || strings.TrimSpace(string(out)) != f.Version {
@@ -306,11 +318,19 @@ func Exec(ctx context.Context, name string, args ...string) ([]byte, error) {
 	return exec.CommandContext(ctx, name, args...).CombinedOutput() //nolint:gosec // the names are in this file: systemd's tools and the checked update
 }
 
-func write(path string, r io.Reader) error {
-	out, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755) //nolint:gosec // a program: everyone may run it, only root writes it
+// Save writes what body holds to path, and keeps it only if it is what was signed.
+func (f File) Save(path string, body io.Reader, mode os.FileMode) error {
+	out, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode) //nolint:gosec // the caller's own path; only root writes there
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(out, r)
-	return errors.Join(err, out.Sync(), out.Close())
+	h := sha256.New()
+	_, err = io.Copy(io.MultiWriter(out, h), io.LimitReader(body, MaxSize))
+	if err = errors.Join(err, out.Sync(), out.Close()); err == nil && hex.EncodeToString(h.Sum(nil)) != f.SHA256 {
+		err = &Refused{"what came is not what was signed"}
+	}
+	if err != nil {
+		_ = os.Remove(path)
+	}
+	return err
 }

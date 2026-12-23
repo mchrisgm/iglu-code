@@ -31,6 +31,7 @@ type fleet struct {
 	version map[netip.Addr]string
 	bad     map[netip.Addr]string
 	updates map[netip.Addr]int
+	clients []release.File // that came with the last update
 }
 
 type fleetAgent struct {
@@ -48,7 +49,7 @@ func (a fleetAgent) Status(context.Context) (agentapi.Status, error) {
 	return agentapi.Status{Version: a.f.version[a.at], Protocol: agentapi.Protocol}, nil
 }
 
-func (a fleetAgent) Update(_ context.Context, r release.File) error {
+func (a fleetAgent) Update(_ context.Context, r agentapi.Update) error {
 	a.f.mu.Lock()
 	defer a.f.mu.Unlock()
 	switch a.f.bad[a.at] {
@@ -62,6 +63,7 @@ func (a fleetAgent) Update(_ context.Context, r release.File) error {
 		a.f.version[a.at] = r.Version
 	}
 	a.f.updates[a.at]++
+	a.f.clients = r.Clients
 	return nil
 }
 
@@ -69,7 +71,8 @@ func (f *fixture) fleet(t *testing.T, n int) (*fleet, []pgtype.UUID) {
 	t.Helper()
 	fl := &fleet{version: map[netip.Addr]string{}, bad: map[netip.Addr]string{}, updates: map[netip.Addr]int{}}
 	f.Dial = func(addr netip.AddrPort, _, _ string) Agent { return fleetAgent{f: fl, at: addr.Addr()} }
-	f.Updates = Updates{Programs: release.Programs{"agent": {Program: release.Agent, Version: "v1.5.0", Platform: release.Platform}}}
+	f.Updates = Updates{Programs: release.Programs{"agent": {Program: release.Agent, Version: "v1.5.0", Platform: release.Platform},
+		"vsix": {Program: "iglu.vsix", Version: "v1.5.0", Platform: release.AnyPlatform}, "old": {Program: "iglu.vsix", Version: "v1.4.0", Platform: release.AnyPlatform}}}
 	var ids []pgtype.UUID
 	for i := range n {
 		id := f.igloo(t, fmt.Sprintf("ig-%d", i), "running", 20500+i, time.Hour)
@@ -125,6 +128,9 @@ func TestAnAgentRolloutReachesAFewThenAQuarterThenEverybody(t *testing.T) {
 	}
 	if ro := f.roll(t, 3); ro.Stage != 5 || ro.Updated != 2 || ro.Failed+ro.Waiting != 0 || fl.on("v1.5.0") != 2 || ro.StartedBy != "Olga Owner" {
 		t.Fatalf("the first stage: %+v, %d updated", ro, fl.on("v1.5.0"))
+	}
+	if len(fl.clients) != 1 || fl.clients[0].Version != "v1.5.0" {
+		t.Errorf("with the agent came %+v, want the extension of its release", fl.clients)
 	}
 	// The next stage waits upgrades.rollout_stage_hours.
 	f.Now = func() time.Time { return time.Now().Add(23 * time.Hour) }

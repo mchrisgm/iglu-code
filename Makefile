@@ -35,6 +35,12 @@ programs: ## The Go programs alone, around the web app that web-build made
 ifdef RELEASE_KEY
 	cp bin/iglu-agent bin/iglu-hostd bin/release/
 	scripts/sign-release.sh '$(RELEASE_KEY)' "$$(bin/iglu-agent -version)" "$$(go env GOOS)/$$(go env GOARCH)" bin/release/iglu-agent bin/release/iglu-hostd
+	@# After make clients, the editor extensions go to running igloos too (spec §12.20).
+	@if [ -r bin/clients/iglu.vsix ]; then \
+		set -e; wheel=$$(find bin/clients -name 'jupyterlab_iglu-*-py3-none-any.whl' | sort -V | tail -n 1); \
+		cp bin/clients/iglu.vsix bin/clients/igluaddin.tar.gz "$$wheel" bin/release/; \
+		scripts/sign-release.sh '$(RELEASE_KEY)' "$$(bin/iglu-agent -version)" any bin/release/iglu.vsix bin/release/igluaddin.tar.gz "bin/release/$${wheel##*/}"; \
+	fi
 endif
 
 generate: web/apitypes/node_modules/.package-lock.json ## Regenerate code (sqlc, API server and web API types); the result is committed

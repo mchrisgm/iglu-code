@@ -14,8 +14,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/mchrisgm/iglu-code/internal/release"
 )
 
 // Fake is the mock agent (spec §30): it answers as an enrolled agent in a
@@ -47,7 +45,7 @@ type FakeAgent struct {
 func NewFakeAgent(version string) *FakeAgent { return &FakeAgent{version: version} }
 
 // Update implements the agent's POST /agent/update.
-func (f Fake) Update(_ context.Context, r release.File) error {
+func (f Fake) Update(_ context.Context, r Update) error {
 	if f.Agent == nil {
 		return &Refused{Status: http.StatusNotFound, Message: "this agent cannot update itself"}
 	}

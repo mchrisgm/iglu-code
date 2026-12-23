@@ -21,7 +21,6 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/packages"
-	"github.com/mchrisgm/iglu-code/internal/release"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -63,7 +62,7 @@ type Agent interface {
 	StatsStream(ctx context.Context, fn func(agentapi.StatsSample) error) error
 	Processes(ctx context.Context) (agentapi.Processes, error)
 	// Update has the agent become a newer one of itself (spec §15.4).
-	Update(ctx context.Context, f release.File) error
+	Update(ctx context.Context, u agentapi.Update) error
 	// Rotate gives the agent a new agent token and control token (§12.3).
 	Rotate(ctx context.Context, creds agentapi.Credentials) error
 	// Files and File read the dev user's home for the viewer (§15.2).

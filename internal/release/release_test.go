@@ -45,7 +45,7 @@ func TestInstallTakesOnlyWhatWasSigned(t *testing.T) {
 		"another key":           {file: signed(t, other, Agent, "v1.3.0", platform, body), refused: "signature"},
 		"no key":                {file: good, key: "none", refused: "without a release key"},
 		"changed after signing": {file: renamed, refused: "signature"},
-		"other bytes":           {file: good, body: "other program", refused: "not the one that was signed"},
+		"other bytes":           {file: good, body: "other program", refused: "not what was signed"},
 		"other program":         {file: signed(t, key, Hostd, "v1.3.0", platform, body), refused: "is for iglu-hostd"},
 		"other platform":        {file: signed(t, key, Agent, "v1.3.0", "plan9/arm", body), refused: "is for plan9/arm"},
 		"older":                 {file: signed(t, key, Agent, "v1.1.9", platform, body), refused: "not newer than v1.2.0"},

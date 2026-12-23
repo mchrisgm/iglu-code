@@ -19,7 +19,6 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
-	"github.com/mchrisgm/iglu-code/internal/release"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -150,7 +149,7 @@ func (d *dialled) File(context.Context, string) (agentapi.FileContent, error) {
 	return agentapi.FileContent{}, nil
 }
 
-func (d *dialled) Update(context.Context, release.File) error { return nil }
+func (d *dialled) Update(context.Context, agentapi.Update) error { return nil }
 
 func (d *dialled) Rotate(_ context.Context, creds agentapi.Credentials) error {
 	if d.down {

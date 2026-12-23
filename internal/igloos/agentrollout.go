@@ -293,7 +293,7 @@ func (s *Service) sendAgent(ctx context.Context, ig store.AgentsToUpdateRow) (se
 	if err := q.ReachIgloo(ctx, row); err != nil {
 		return false, err
 	}
-	err = agent.Update(ctx, f)
+	err = agent.Update(ctx, agentapi.Update{File: f, Clients: s.Updates.Programs.With(f)})
 	var no *agentapi.Refused
 	switch {
 	case errors.As(err, &no) && no.Status == 409:
