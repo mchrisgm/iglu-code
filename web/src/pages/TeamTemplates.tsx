@@ -18,6 +18,7 @@ import {
 import './new-igloo.css'
 import { statusLabel, statusTone } from './templateView'
 import { VersionFindings } from './Templates'
+import { Ticket } from './Ticket'
 import { useLoad } from './useLoad'
 import { useWatched } from './useWatched'
 
@@ -288,6 +289,7 @@ function Publish({ id, onClose, onChanged }: { id: string; onClose: () => void; 
         </span>
       </div>
       {(p.detail || p.status === 'waiting') && <p className={p.status === 'failed' ? 'notice notice--error' : 'notice'}>{[waitingFor(p), p.detail].filter(Boolean).join(' ')}</p>}
+      <Ticket ticket={p.ticket} />
       <dl className="facts">
         <dt>Made by</dt>
         <dd>
@@ -375,7 +377,7 @@ function Publish({ id, onClose, onChanged }: { id: string; onClose: () => void; 
           )}
         </section>
       )}
-      {p.may_decide && <Decide publish={p} onDone={() => (reload(), onChanged())} />}
+      {p.may_decide && !p.ticket?.decides && <Decide publish={p} onDone={() => (reload(), onChanged())} />}
       <div className="page__actions">
         {p.may_withdraw && <Withdraw publish={p} onDone={reload} />}
         <Button onClick={onClose}>Close</Button>
