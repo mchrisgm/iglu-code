@@ -2,8 +2,12 @@
 # Creates the Proxmox user, role and API token Iglu uses (spec §12.1, §31).
 # Run it once as root on any node of the cluster:
 #   [IGLU_DATA=1] [IGLU_HA=1] [DRILL_POOL=iglu-drill] scripts/create-proxmox-role.sh [pool] [storage] [bridge] [backup storage] [archive storage]
+#   TEMPLATE_BUILDER=1 [ISO_STORAGE=local] [BUILD_BRIDGE=vmbr0] scripts/create-proxmox-role.sh [pool] [storage]
 # It prints the token secret once; put it in Iglu's environment as
 # IGLU_PVE_TOKEN_SECRET and set cluster.pve_token_id to iglu@pve!iglu.
+# With TEMPLATE_BUILDER=1 it makes only the token that builds virtual machine
+# templates (spec §12.7): templates.build_token_id is then iglu-build@pve!packer,
+# and its secret is for iglu-admin alone.
 set -eu
 
 POOL=${1:-iglu}
@@ -13,7 +17,26 @@ BACKUP=${4:-}
 ARCHIVE=${5:-}
 DRILL_POOL=${DRILL_POOL:-iglu-drill}
 ROLE=IgluProvisioner
-PRIVS="VM.Allocate VM.Clone VM.Audit VM.Config.CPU VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback VM.Backup Datastore.AllocateSpace Datastore.Audit SDN.Use"
+PRIVS="VM.Allocate VM.Clone VM.Audit VM.Config.CPU VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback VM.Backup VM.Migrate VM.Config.Cloudinit VM.GuestAgent.Audit Datastore.AllocateSpace Datastore.Audit SDN.Use"
+
+# Building templates takes more than running igloos does: hardware, a CD drive,
+# typing on the console and putting an installer on a storage. So Packer has a
+# user of its own, and the server never holds that token.
+if [ "${TEMPLATE_BUILDER:-}" = 1 ]; then
+  BUILD_PRIVS="VM.Allocate VM.Audit VM.Config.CPU VM.Config.Memory VM.Config.Disk VM.Config.CDROM VM.Config.Network VM.Config.HWType VM.Config.Options VM.Config.Cloudinit VM.PowerMgmt VM.Console VM.GuestAgent.Audit Datastore.AllocateSpace Datastore.Audit SDN.Use"
+  ISO_PRIVS="Datastore.AllocateTemplate Datastore.Audit"
+  pveum role add IgluTemplateBuilder -privs "$BUILD_PRIVS" 2>/dev/null || pveum role modify IgluTemplateBuilder -privs "$BUILD_PRIVS"
+  pveum role add IgluTemplateISO -privs "$ISO_PRIVS" 2>/dev/null || pveum role modify IgluTemplateISO -privs "$ISO_PRIVS"
+  pveum pool add "$POOL" -comment "Iglu igloos" 2>/dev/null || true
+  pveum user add iglu-build@pve -comment "Iglu template builds" 2>/dev/null || true
+  pveum acl modify "/pool/$POOL" -user iglu-build@pve -role IgluTemplateBuilder
+  pveum acl modify "/storage/$STORAGE" -user iglu-build@pve -role IgluTemplateBuilder
+  pveum acl modify "/sdn/zones/localnetwork/${BUILD_BRIDGE:-vmbr0}" -user iglu-build@pve -role IgluTemplateBuilder
+  pveum acl modify "/storage/${ISO_STORAGE:-local}" -user iglu-build@pve -role IgluTemplateISO
+  pveum user token add iglu-build@pve packer -privsep 0 -comment "Iglu template builds" ||
+    echo "No new token was made; pveum's reason is above. If iglu-build@pve!packer already exists, its secret is unchanged and the role and grants are up to date." >&2
+  exit
+fi
 
 pveum pool add "$POOL" -comment "Iglu igloos" 2>/dev/null || true
 pveum role add "$ROLE" -privs "$PRIVS" 2>/dev/null || pveum role modify "$ROLE" -privs "$PRIVS"

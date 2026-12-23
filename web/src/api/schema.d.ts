@@ -17125,6 +17125,8 @@ export interface components {
             template_build_id: string;
             /** @description SHA-256 of the agent's self-signed TLS certificate (DER), which Iglu pins. */
             cert_sha256: string;
+            /** @description Set by an agent that has credentials and asks whether Iglu expects it to take new ones, as after its disk went back to a save point. A refusal is then expected and not recorded. */
+            again?: boolean;
         };
         /** @description The shape of every API error. */
         Error: {

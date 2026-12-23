@@ -7,7 +7,8 @@ was built from. Registering a build is covered in
 
 ## Building a template
 
-`scripts/build-template.sh` builds a template container on a Proxmox node. The flavours
+`scripts/build-template.sh` builds a template container on a Proxmox node. (For virtual
+machines, see [below](#virtual-machine-templates).) The flavours
 are `base` (Debian 12, git, build tools, code-server, the agent, gitleaks, mise, the
 ODBC drivers for SQL Server, PostgreSQL and MariaDB, `sqlcmd` and `psql`, OpenSSH's
 server, turned off until an igloo [allows a local editor](local-editor.md), a `dev` user
@@ -95,6 +96,76 @@ Then, for each flavour:
    see that on the igloo's card, with a way to [move](#move-to-new-template).
 5. **Block** the old version once nobody needs it, or at once if it has a hole that matters:
    igloos still on it are saved and stopped after the grace period.
+
+## Virtual machine templates
+
+A template for [virtual machine igloos](vm-igloos.md) is built by
+[Packer](https://developer.hashicorp.com/packer), started on the Iglu host with
+`iglu-admin template build`. The flavour `linux-vm` is Debian 12 with everything
+`python-data` has. Packer makes a virtual machine on a node, lets Debian's installer
+answer its own questions, runs the same `provision.sh` as the containers, scans the result
+with Trivy, cleans it and turns it into a template. The command then registers the template
+and stores its scan, so nothing has to be copied between machines.
+
+### Once, before the first build
+
+1. **Install Packer** 1.11 or newer on the Iglu host
+   ([download](https://developer.hashicorp.com/packer/install)). The build pins the version of
+   the Proxmox plugin, and `packer init` fetches it from github.com. On a host that cannot reach
+   GitHub, install the plugin's release from a file with `packer plugins install --path`.
+2. **Make a token for builds.** Packer needs more rights than Iglu has, such as typing on a
+   machine's console and uploading an installer. So it gets a token of its own, which the Iglu
+   server never uses. On any node, as root:
+
+   ```sh
+   TEMPLATE_BUILDER=1 ISO_STORAGE=local BUILD_BRIDGE=vmbr0 scripts/create-proxmox-role.sh iglu local-zfs   # pool, igloo storage
+   ```
+
+   Keep the secret it prints in Key Vault and name it in `templates.build_token_ref`, or set it as
+   `IGLU_PVE_BUILD_TOKEN_SECRET` when you run a build.
+3. **Set where builds run**, in Admin → Settings:
+
+   | Setting | What it is |
+   |---|---|
+   | `templates.build_node` | The node that builds. |
+   | `templates.build_bridge` | The bridge of the build machine, `vmbr0` by default. It needs DHCP and a way to the internet. |
+   | `templates.iso_storage` | The storage that keeps Debian's installer, `local` by default. |
+   | `templates.iso_mirror` | Where the installer comes from. Its checksum is pinned, whichever mirror you choose. |
+   | `templates.build_token_id` | `iglu-build@pve!packer`, if you used the script. |
+   | `templates.build_token_ref` | The Key Vault secret with the token's secret. |
+
+4. **Open ports 8000 to 9000** on the Iglu host for the build bridge. The installer fetches its
+   answers from Packer there. They hold no secret, and the installer checks their digest.
+
+Use a bridge that igloos and visitors are not on. While a build runs, its machine accepts
+SSH with a key made for that build alone. Root has no password.
+
+### Building
+
+On the Iglu host, from a copy of the repository, with the server's environment:
+
+```sh
+make build clients
+iglu-admin template build --flavour linux-vm
+```
+
+Most of the time goes to downloads and the installer. The version defaults to the next number of the month, such as
+`2026.12.1`. `--runtimes <folder>` bakes language versions in, as [above](#baking-in-the-default-languages).
+`iglu-admin template build --help` lists the rest. The folder `~/iglu-templates/<id>-<version>`
+(or `--out`) keeps the log, the package manifest, the SBOM and the scan.
+
+New igloos use the template at once, but only people whose policy allows virtual machines
+see it. If a build fails, Packer deletes the half-made machine, and the log says at which step
+it stopped. If it was cut off (the host went down, say), delete the machine named
+`iglu-<id>` on the build node yourself.
+
+Rebuild it each month like the others, on the Iglu host:
+
+```sh
+# /etc/cron.d/iglu-vm-template-rebuild
+PATH=/usr/local/bin:/usr/bin:/bin
+0 4 1 * * root set -a; . /etc/iglu/iglu.env; cd /opt/iglu && iglu-admin template build --flavour linux-vm >>/var/log/iglu-vm-template.log 2>&1
+```
 
 ## Seeing the versions
 
@@ -227,7 +298,9 @@ command="/opt/iglu/scripts/import-scan-ssh.sh pve1",restrict ssh-ed25519 AAAA...
 ```
 
 `--all` scans every template in `/etc/iglu/templates.list`, skipping any that no longer
-exist, and exits non-zero if one failed.
+exist, and every virtual machine template on the node that `iglu-admin template build` made. It
+exits non-zero if one failed. A virtual machine's disk is opened read-only through `qemu-nbd`,
+which Proxmox ships.
 
 When a scan of a `current` version finds something with a fix available at the
 severity in **Severity that deprecates a template version**
