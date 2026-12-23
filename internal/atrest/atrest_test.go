@@ -20,7 +20,8 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
 )
 
-var now = time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+// now is the real time, because the simulated nodes date their reports with it.
+var now = time.Now().UTC().Truncate(time.Second)
 
 // values stands in for the settings.
 type values map[string]any
@@ -237,7 +238,7 @@ func TestTheArchiveAndExportStoragesMustBeEncryptedOnEveryNode(t *testing.T) {
 		if got := states(status(t, s)); !slices.Contains(got, kind+"_storage cold@pve1: encrypted") || !slices.Contains(got, kind+"_storage cold@pve2: encrypted") {
 			t.Fatalf("the nodes were not asked about it: %q", got)
 		}
-		imported(t, s, report("pve2", now.Add(-time.Minute), "igloos", "open:cold"))
+		imported(t, s, report("pve2", now.Add(time.Minute), "igloos", "open:cold"))
 		if st := status(t, s); len(st.Problems) != 1 || !strings.Contains(st.Problems[0], "the "+kind+" storage cold was not found encrypted on pve2") {
 			t.Errorf("problems %q", st.Problems)
 		}
@@ -288,6 +289,7 @@ func (broken) CheckEncryption(context.Context, hostapi.EncryptionCheck) (hostapi
 
 func TestReportsThatCannotBeUsed(t *testing.T) {
 	s, _ := service(t, values{})
+	s.Now = func() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) }
 	good := `{"version":1,"node":"pve1","checked_at":"2026-12-23T11:59:00Z","storages":[],"paths":[]}`
 	if _, err := s.Parse(strings.NewReader(good)); err != nil {
 		t.Errorf("a good report: %v", err)
