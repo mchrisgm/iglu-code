@@ -77,8 +77,18 @@ function TutorialPanel({ id, restart, onClose }: { id: string; restart: boolean;
     }
   }, [id, restart])
 
+  // One save after the other, each with every answer so far: the server keeps
+  // what comes last, and a save that failed is made good by the next.
+  const saves = useRef<Promise<unknown>>(Promise.resolve())
+  const given = useRef<Record<string, number>>({})
   const save = useCallback(
-    (body: { step: number; answers?: Record<string, number>; completed?: boolean; restart?: boolean }) => sendJSON<TutorialProgress>('PUT', `/api/tutorials/${id}/progress`, body),
+    ({ answers, ...body }: { step: number; answers?: Record<string, number>; completed?: boolean; restart?: boolean }) => {
+      given.current = body.restart ? {} : { ...given.current, ...answers }
+      const all = { ...body, answers: given.current }
+      const saved = saves.current.then(() => sendJSON<TutorialProgress>('PUT', `/api/tutorials/${id}/progress`, all))
+      saves.current = saved.catch(() => undefined)
+      return saved
+    },
     [id],
   )
 
@@ -97,7 +107,7 @@ function TutorialPanel({ id, restart, onClose }: { id: string; restart: boolean;
         return
       }
       setLoaded({ ...loaded, place })
-      save({ step: steps[place].index, answers }).catch(() => undefined) // the next save carries it
+      save({ step: steps[place].index, answers }).catch(() => undefined)
     },
     [loaded, save],
   )

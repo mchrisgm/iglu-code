@@ -115,6 +115,11 @@ test('a quiz needs the pass mark, and a retry starts again', async ({ page }, te
     await expect(panel.getByRole('heading', { name: 'Data stays in your igloo' })).toBeVisible()
     await toQuiz()
   }
+  // The first answer takes long to save: the score counts it all the same.
+  await page.route('**/api/tutorials/*/progress', async (route) => {
+    await new Promise((r) => setTimeout(r, 1000))
+    await route.continue()
+  }, { times: 1 })
   await panel.getByRole('radio', { name: 'Host it in Iglu for the right audience' }).check()
   await panel.getByRole('button', { name: 'Answer' }).click()
   await panel.getByRole('radio', { name: 'Nowhere: Iglu connects for you' }).check()
