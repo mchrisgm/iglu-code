@@ -92,6 +92,7 @@ In this order. Each guide names what it needs from the one before.
 | Running behind the firm's reverse proxy | [Installing](docs/admin/installing.md#behind-the-firms-reverse-proxy) |
 | Backing up and restoring Iglu: database, `IGLU_ENC_KEYS`, the backup encryption key | [Platform backups](docs/admin/platform-backups.md) |
 | Backing up and restoring igloos | [Igloo backups](docs/admin/backups.md) |
+| Moving igloos saved for long to cheaper storage | [The archive](docs/admin/archive.md) |
 | Upgrading Iglu, and going back | [Installing](docs/admin/installing.md#upgrading) |
 | When someone leaves | [Offboarding](docs/admin/offboarding.md) |
 | Incidents: freeze, emergency stop, quarantine, forensic export | [Operations](docs/admin/operations.md), [Break-glass account](docs/admin/break-glass.md) |
@@ -581,7 +582,7 @@ with its decision or issue.
 
 **Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), anomaly alerts
 (§17), encryption-at-rest checks (§18), duplicate,
-transfer and export (§25), read-only sharing and support access (§12.14), cold archive, server HA and DR
+transfer and export (§25), read-only sharing and support access (§12.14), server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote

@@ -11,6 +11,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- The archive (§12.8): igloos saved for two weeks move to a storage you name, and leave the
+  cluster. Their owners are told first, resume them when they like, and are warned before an
+  archive is deleted after 90 days. It is off until you set **Archive storage**; run
+  `scripts/create-proxmox-role.sh` again with that storage as the fifth argument first. A legal
+  hold keeps an igloo out of the archive, and an archive from being deleted. **Groups on legal
+  hold** puts the new igloos of whole groups on hold. Read [The archive](docs/admin/archive.md).
 - Command audit (§12.13): a policy can have the commands typed in igloos' terminals recorded, with
   secrets hidden. The person sees that it is on wherever they work. Only command auditors can
   read them, with a reason that goes in the audit log. The audit log also says how long each

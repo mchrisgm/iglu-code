@@ -35,6 +35,8 @@ joins a job within 10 minutes. The API token needs the backup storage and `Sys.M
 on `/` (not propagated) to manage the jobs; `scripts/create-proxmox-role.sh` grants both when
 given the backup storage ([Proxmox](proxmox.md#create-the-api-token)).
 
+A backup is a copy of an igloo that stays. [The archive](archive.md) is where long saved igloos move to.
+
 Listing, restoring and removing backups need `VM.Backup` on the igloos and
 `Datastore.AllocateSpace` on the backup storage. Without `VM.Backup` Proxmox does not
 refuse: it lists no backups, and **Admin → Backups** says so. A token made before the
@@ -43,7 +45,7 @@ script granted it needs the script run again, with the same arguments.
 Jobs back up in `snapshot` mode, keep the retention as Proxmox prune settings (each
 igloo keeps what its owner's policy says; one backup when none is set), and leave out
 `/var/lib/iglu` and `/run/iglu`, which hold the agent's credentials. Bind mounts, such as
-network drives, are never in a backup. Quarantined igloos are not backed up.
+network drives, are never in a backup. Quarantined and archived igloos are not backed up.
 
 ## Restoring
 
