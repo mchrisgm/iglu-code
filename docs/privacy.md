@@ -120,6 +120,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `status_incidents` | a user id: who made or changed it | Status page incidents | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_overrides` | a user id: who made or changed it | Status overrides | Admins | Until they expire |
 | `training_due` | user id, tutorials due and when | Required training | Policies | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `transfer_offers` | user ids of the owner, the recipient and who offered it, message | Offers to hand an igloo to someone else | The person, admins | 30 days after the answer |
 | `tunnels` | user id, igloo id, port, bytes | Connections into igloos from the person's computer: the iglu command's tunnels and SSH | The iglu command and the person's SSH client | `privacy.retention_usage_months` |
 | `tutorial_progress` | user id, tutorial steps, quiz answers and scores | Tutorial progress and training records | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `usage_hourly` | user id, igloo id and name, hourly totals | Metering, chargeback and budgets | usage_samples, the egress proxy, job runs | `privacy.retention_usage_months` |

@@ -23,7 +23,7 @@ import (
 // has it. It is built like any other igloo, but for that first step.
 
 // copyingTo starts the detail of an igloo that is being copied, by which the
-// Archiving query knows it from one being archived.
+// Archiving query knows it from one being archived, as transferringTo does.
 const copyingTo = "Being copied to "
 
 // copyWait is how long a duplicate waits for a source that is busy with

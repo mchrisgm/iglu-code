@@ -4628,6 +4628,7 @@ const (
 	ActionSnapshot        TimelineEventKind = "action.snapshot"
 	ActionStart           TimelineEventKind = "action.start"
 	ActionStop            TimelineEventKind = "action.stop"
+	ActionTransfer        TimelineEventKind = "action.transfer"
 	AgentEnrolled         TimelineEventKind = "agent.enrolled"
 	AlertRaised           TimelineEventKind = "alert.raised"
 	CloneDone             TimelineEventKind = "clone.done"
@@ -4648,6 +4649,11 @@ const (
 	SetupDone             TimelineEventKind = "setup.done"
 	SetupExtensions       TimelineEventKind = "setup.extensions"
 	SetupStepEnded        TimelineEventKind = "setup.step_ended"
+	TransferAccepted      TimelineEventKind = "transfer.accepted"
+	TransferDeclined      TimelineEventKind = "transfer.declined"
+	TransferExpired       TimelineEventKind = "transfer.expired"
+	TransferOffered       TimelineEventKind = "transfer.offered"
+	TransferWithdrawn     TimelineEventKind = "transfer.withdrawn"
 )
 
 // Valid indicates whether the value is a known member of the TimelineEventKind enum.
@@ -4689,6 +4695,8 @@ func (e TimelineEventKind) Valid() bool {
 		return true
 	case ActionStop:
 		return true
+	case ActionTransfer:
+		return true
 	case AgentEnrolled:
 		return true
 	case AlertRaised:
@@ -4728,6 +4736,16 @@ func (e TimelineEventKind) Valid() bool {
 	case SetupExtensions:
 		return true
 	case SetupStepEnded:
+		return true
+	case TransferAccepted:
+		return true
+	case TransferDeclined:
+		return true
+	case TransferExpired:
+		return true
+	case TransferOffered:
+		return true
+	case TransferWithdrawn:
 		return true
 	default:
 		return false
@@ -14293,7 +14311,7 @@ type TimelineEvent struct {
 	Action *string   `json:"action,omitempty"`
 	At     time.Time `json:"at"`
 
-	// By Who asked, for an action or a settings edit.
+	// By Who asked, for an action, a settings edit or a transfer offer, or who took the igloo over.
 	By *string `json:"by,omitempty"`
 
 	// Error Why something failed, or what an alert noticed.

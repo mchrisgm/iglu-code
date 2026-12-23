@@ -128,6 +128,7 @@ var Tables = map[string]Table{
 	"ssh_keys":                 {"user id, label, public key", "SSH keys for the person's own editor", "The person", "Until the person removes it"},
 	"training_due":             {"user id, tutorials due and when", "Required training", "Policies", withAccount},
 	"tunnels":                  {"user id, igloo id, port, bytes", "Connections into igloos from the person's computer: the iglu command's tunnels and SSH", "The iglu command and the person's SSH client", "privacy.retention_usage_months"},
+	"transfer_offers":          {"user ids of the owner, the recipient and who offered it, message", "Offers to hand an igloo to someone else", "The person, admins", "30 days after the answer"},
 	"tutorial_progress":        {"user id, tutorial steps, quiz answers and scores", "Tutorial progress and training records", "The person", withAccount},
 	"status_incident_updates":  {actorOnly, "Status page updates", "Admins", withObject},
 	"status_incidents":         {actorOnly, "Status page incidents", "Admins", withObject},

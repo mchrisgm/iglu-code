@@ -46,6 +46,10 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		SELECT id, owner_id, 'nightly', 'run_now', '["true"]', '/home/dev/work', 60 FROM igloos WHERE name = 'thesis'`)
 	exec(t, f.pool, "INSERT INTO job_runs (job_id, igloo_id, owner_id, trigger, igloo_was) SELECT id, igloo_id, owner_id, 'manual', 'running' FROM jobs")
 
+	// An offer between the two is gone; one to the admin comes along.
+	exec(t, f.pool, "INSERT INTO transfer_offers (igloo_id, from_user_id, to_user_id, offered_by, expires_at) SELECT id, $2, $1, $2, now() + interval '7 days' FROM igloos WHERE owner_id = $2 AND name = 'notes'", kept, gone)
+	exec(t, f.pool, "INSERT INTO transfer_offers (igloo_id, from_user_id, to_user_id, offered_by, expires_at) SELECT id, $1, $2, $1, now() + interval '7 days' FROM igloos WHERE name = 'thesis'", gone, admin)
+
 	// Only the merged user has editor settings, and both have dotfiles.
 	exec(t, f.pool, `INSERT INTO user_settings_sync (id, user_id, files_enc, extensions_json, hash, updated_at) VALUES (gen_random_uuid(), $1, '\x01', '[]', '', now())`, gone)
 	exec(t, f.pool, "INSERT INTO user_dotfiles (user_id, provider, repo, script, updated_at) VALUES ($1, 'github', 'maya/mine', '', now()), ($2, 'github', 'maya-gh/other', '', now())", kept, gone)
@@ -81,6 +85,8 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		"SELECT sum(connections) FROM egress_usage_hours WHERE user_id = $1":                                       5,
 		"SELECT count(*) FROM user_settings_sync WHERE user_id = $1":                                               1,
 		"SELECT count(*) FROM user_dotfiles WHERE user_id = $1 AND repo = 'maya/mine'":                             1,
+		"SELECT count(*) FROM transfer_offers WHERE from_user_id = $1 AND offered_by = $1":                         1,
+		"SELECT count(*) FROM transfer_offers WHERE $1 IN (from_user_id, to_user_id)":                              1,
 		"SELECT count(*) FROM jobs j JOIN job_runs r ON r.job_id = j.id WHERE j.owner_id = $1 AND r.owner_id = $1": 1,
 	} {
 		if got := f.count(t, sql, kept); got != want {

@@ -452,10 +452,14 @@ func description(id pgtype.UUID, upn string) string {
 	return "Iglu igloo " + id.String() + " owner " + upn
 }
 
+// tagOf is the Proxmox tag of an igloo's owner.
+func tagOf(owner pgtype.UUID) string {
+	return "owner-" + strings.ReplaceAll(owner.String(), "-", "")[:8]
+}
+
 // containerConfig is everything step 2 of spec §12.2 sets on the container.
 func containerConfig(net network.Config, plan store.ProvisionPlanRow, size sizes, have map[string]string) url.Values {
-	owner := strings.ReplaceAll(plan.OwnerID.String(), "-", "")[:8]
-	tags := "iglu;iglu-" + plan.ShortID.String + ";owner-" + owner
+	tags := "iglu;iglu-" + plan.ShortID.String + ";" + tagOf(plan.OwnerID)
 	if plan.Practice { // an emergency stop's tag scope can drill on these alone (spec §29.3)
 		tags += ";iglu-practice"
 	}

@@ -223,7 +223,7 @@ func TestASavedIglooStaysSavedWhileItIsCopied(t *testing.T) {
 
 	// While it lasts it does not count as one being archived.
 	f.exec(t, `UPDATE igloos SET status = 'saving', status_detail = $2 WHERE id = $1`, id, copyingTo+"second")
-	if n, err := store.New(f.pool).Archiving(ctx, copyingTo); err != nil || n != 0 {
+	if n, err := store.New(f.pool).Archiving(ctx, []string{copyingTo, transferringTo}); err != nil || n != 0 {
 		t.Errorf("%d igloos being archived, %v", n, err)
 	}
 }

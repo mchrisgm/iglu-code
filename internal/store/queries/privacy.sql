@@ -184,6 +184,8 @@ SELECT json_build_object(
   'dotfiles', (SELECT to_json(d) FROM (SELECT provider, repo, script, updated_at FROM user_dotfiles WHERE user_id = @user_id) d),
   'igloos', (SELECT coalesce(json_agg(json_build_object('name', i.name, 'status', i.status, 'legal_hold', i.legal_hold, 'created_at', i.created_at, 'last_active_at', i.last_active_at) ORDER BY i.created_at), '[]')
       FROM igloos i WHERE i.owner_id = @user_id),
+  'transfer_offers', (SELECT coalesce(json_agg(json_build_object('igloo', i.name, 'message', o.message, 'status', o.status, 'created_at', o.created_at, 'decided_at', o.decided_at, 'offered_by_them', o.offered_by = @user_id, 'offered_to_them', o.to_user_id = @user_id) ORDER BY o.created_at), '[]')
+      FROM transfer_offers o JOIN igloos i ON i.id = o.igloo_id WHERE @user_id IN (o.from_user_id, o.to_user_id, o.offered_by)),
   'jobs', (SELECT coalesce(json_agg(json_build_object('igloo', i.name, 'name', j.name, 'type', j.type, 'command', j.argv_json, 'notebook', j.notebook_path, 'parameters', j.params_json, 'variables', j.env_json, 'schedule', nullif(j.schedule_cron, ''), 'created_at', j.created_at) ORDER BY j.created_at), '[]')
       FROM jobs j JOIN igloos i ON i.id = j.igloo_id WHERE j.owner_id = @user_id),
   'job_runs', (SELECT coalesce(json_agg(json_build_object('job', j.name, 'trigger', r.trigger, 'status', r.status, 'reason', r.reason, 'queued_at', r.queued_at, 'started_at', r.started_at, 'ended_at', r.ended_at, 'exit_code', r.exit_code, 'files', r.output_files_json) ORDER BY r.queued_at), '[]')

@@ -19456,10 +19456,11 @@ components:
             action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
             clone.done, clone.failed, recovery.error, action.runtime.upgrade, placement, moved, action.move_off,
             settings.imported, settings.extensions, settings.not_saved, settings.failed, dotfiles.applied, dotfiles.failed, alert.raised,
-            setup.step_ended, setup.done, setup.extensions]
+            setup.step_ended, setup.done, setup.extensions,
+            action.transfer, transfer.offered, transfer.accepted, transfer.declined, transfer.withdrawn, transfer.expired]
         by:
           type: string
-          description: Who asked, for an action or a settings edit.
+          description: Who asked, for an action, a settings edit or a transfer offer, or who took the igloo over.
         action:
           type: string
           description: The action that a done or failed event ends.

@@ -76,7 +76,7 @@ func (s *Service) deleteWork(ctx context.Context, ig Igloo, _ string) error {
 		}
 	}
 	if s.EndSites != nil {
-		if err := s.EndSites(ctx, ig.ID); err != nil {
+		if err := s.EndSites(ctx, ig.ID, "Its igloo was deleted."); err != nil {
 			return err
 		}
 	}

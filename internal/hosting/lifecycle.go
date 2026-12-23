@@ -181,19 +181,19 @@ func resumed(ig store.Igloo, old store.Site) string {
 
 // EndIgloo revokes an igloo's sites before it is deleted, so their names go
 // on cooldown (spec §24.6).
-func (s *Service) EndIgloo(ctx context.Context, iglooID pgtype.UUID) error {
+func (s *Service) EndIgloo(ctx context.Context, iglooID pgtype.UUID, why string) error {
 	rows, err := store.New(s.pool).SitesOfIgloo(ctx, iglooID)
 	if err != nil {
 		return err
 	}
 	for _, r := range rows {
 		err := s.locked(ctx, r.ID.String(), func(q *store.Queries, tx pgx.Tx, old store.Site, _ store.Igloo, _ Limits) error {
-			return s.end(ctx, q, tx, lifecycle, old, "revoked", "Its igloo was deleted.", "site.revoke")
+			return s.end(ctx, q, tx, lifecycle, old, "revoked", why, "site.revoke")
 		})
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return err
 		}
-		s.tell(ctx, r.OwnerID.String(), Notice{Kind: NoticeChanged, Title: r.Name + " was taken offline", Body: "Its igloo was deleted."})
+		s.tell(ctx, r.OwnerID.String(), Notice{Kind: NoticeChanged, Title: r.Name + " was taken offline", Body: why})
 	}
 	if len(rows) > 0 {
 		s.bump()

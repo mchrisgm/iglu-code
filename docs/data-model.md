@@ -4069,6 +4069,35 @@ Required training.
 - `PRIMARY KEY (user_id, tutorial_id)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 
+### Table `transfer_offers`
+
+Offers to hand an igloo to someone else.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `igloo_id` | `uuid` | no |  |
+| `from_user_id` | `uuid` | no |  |
+| `to_user_id` | `uuid` | no |  |
+| `offered_by` | `uuid` | no |  |
+| `message` | `text` | no | `''::text` |
+| `status` | `text` | no | `'open'::text` |
+| `problem` | `text` | no | `''::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `decided_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (from_user_id) REFERENCES users(id) ON DELETE CASCADE`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (offered_by) REFERENCES users(id) ON DELETE CASCADE`
+- `FOREIGN KEY (to_user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `transfer_offers_by`: `(offered_by)`
+- Index `transfer_offers_from`: `(from_user_id)`
+- Index `transfer_offers_igloo`: `(igloo_id)`
+- Index `transfer_offers_to`: `(to_user_id)`
+- Unique index `transfer_offers_open`: `(igloo_id) WHERE (status = 'open'::text)`
+
 ### Table `tunnels`
 
 Connections into igloos from the person's computer: the iglu command's tunnels and SSH.

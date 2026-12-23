@@ -118,6 +118,12 @@ func moveBilling(ctx context.Context, q *store.Queries, ig *Igloo, group pgtype.
 		return &Busy{Status: "changing"}
 	}
 	ig.BillingGroupID = group
+	return poolsHold(ctx, q, group, true)
+}
+
+// poolsHold refuses a group whose pooled disk, or hosted sites, or those of a
+// group above it, the igloos billed to it are now over.
+func poolsHold(ctx context.Context, q *store.Queries, group pgtype.UUID, sites bool) error {
 	chain, err := q.QuotaChain(ctx, group)
 	if err != nil {
 		return err
@@ -127,12 +133,12 @@ func moveBilling(ctx context.Context, q *store.Queries, ig *Igloo, group pgtype.
 		if err != nil {
 			return err
 		}
-		for _, r := range []struct {
+		for i, r := range []struct {
 			limit pgtype.Int4
 			used  int32
 			unit  string
 		}{{c.GroupQuota.TotalDiskGb, used.TotalDiskGb, "GB of disk"}, {c.GroupQuota.Sites, used.Sites, "hosted sites"}} {
-			if r.limit.Valid && r.used > r.limit.Int32 {
+			if r.limit.Valid && r.used > r.limit.Int32 && (i == 0 || sites) {
 				return &Refusal{Code: "team_full", Message: fmt.Sprintf("%s has no room for this igloo: it would use %d of its %d %s.", c.GroupName, r.used, r.limit.Int32, r.unit)}
 			}
 		}

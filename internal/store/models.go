@@ -1739,6 +1739,20 @@ type TrainingDue struct {
 	CreatedAt  pgtype.Timestamptz
 }
 
+type TransferOffer struct {
+	ID         pgtype.UUID
+	IglooID    pgtype.UUID
+	FromUserID pgtype.UUID
+	ToUserID   pgtype.UUID
+	OfferedBy  pgtype.UUID
+	Message    string
+	Status     string
+	Problem    string
+	CreatedAt  pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	DecidedAt  pgtype.Timestamptz
+}
+
 type Tunnel struct {
 	ID          pgtype.UUID
 	UserID      pgtype.UUID
