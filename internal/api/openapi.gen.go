@@ -5543,6 +5543,7 @@ const (
 	TicketKindAccessRequest     TicketKind = "access_request"
 	TicketKindBarrierCrossing   TicketKind = "barrier_crossing"
 	TicketKindChangeRequest     TicketKind = "change_request"
+	TicketKindCollabInvite      TicketKind = "collab_invite"
 	TicketKindDataAccessRequest TicketKind = "data_access_request"
 	TicketKindDownloadRequest   TicketKind = "download_request"
 	TicketKindProblemReport     TicketKind = "problem_report"
@@ -5558,6 +5559,8 @@ func (e TicketKind) Valid() bool {
 	case TicketKindBarrierCrossing:
 		return true
 	case TicketKindChangeRequest:
+		return true
+	case TicketKindCollabInvite:
 		return true
 	case TicketKindDataAccessRequest:
 		return true

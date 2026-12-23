@@ -11043,7 +11043,7 @@ flags of an unprivileged container; and a container takes new flags only when it
   `integrations.manage`. They have no delete, because tickets point to them: a connection is switched off.
 - **Changes to ticketing itself get no ticket**, are always decided in Iglu and need no change number. Otherwise a
   broken connection could keep admins from repairing it.
-- **Eight of the nine kinds are here.** The collaboration invite joins with live collaboration (P2 row 22), which adds an entry in
+- **The ninth kind, the collaboration invite, came with live collaboration** (D-941). A new kind of request needs an entry in
   `internal/ticketing/mappings.go`, its rows in the view `ticket_requests` and what decides it.
 - **A kind that is not mapped, or whose connection is off, is decided in Iglu.** So is a request whose ticket somebody
   deleted.

@@ -12910,7 +12910,7 @@ export interface components {
          * @description A kind of request that can become tickets.
          * @enum {string}
          */
-        TicketKind: "access_request" | "data_access_request" | "download_request" | "transfer" | "change_request" | "template_publish" | "barrier_crossing" | "problem_report";
+        TicketKind: "access_request" | "data_access_request" | "download_request" | "transfer" | "change_request" | "template_publish" | "barrier_crossing" | "problem_report" | "collab_invite";
         /** @description What one kind of request becomes in a ticketing tool (spec §13.5). */
         TicketMapping: {
             kind: components["schemas"]["TicketKind"];

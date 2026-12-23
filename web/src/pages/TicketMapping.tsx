@@ -160,7 +160,8 @@ function MappingEditor({ mapping, connections, placeholders, onSaved }: { mappin
               <Select label="Decided in" value={draft.source} error={failed('approval_source')} help={sourceHelp[draft.source]} onChange={(e) => edit({ source: e.target.value as Mapping['approval_source'] })}>
                 <option value="iglu">Iglu</option>
                 <option value="ticket">The ticket</option>
-                <option value="either">Either, whichever comes first</option>
+                {/* Nobody decides an invitation in Iglu: without a deciding ticket it goes out at once. */}
+                {(kind !== 'collab_invite' || draft.source === 'either') && <option value="either">Either, whichever comes first</option>}
               </Select>
               {draft.source !== 'iglu' && (
                 <>
