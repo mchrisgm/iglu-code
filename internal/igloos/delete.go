@@ -31,28 +31,28 @@ func (s *Service) deletion() *action {
 			if ig.LegalHold {
 				return &Refusal{"kept", "This igloo is on legal hold, so it can't be deleted."}
 			}
-			return s.awaited(ctx, ig)
+			if awaited, err := s.awaited(ctx, ig); err != nil || !awaited {
+				return err
+			}
+			return &Refusal{"in_use", "Another igloo is waiting to be restored from one of this igloo's backups, and deleting this one removes them. Delete it once that igloo is built, or delete that one first."}
 		},
 		work: s.deleteWork,
 	}
 }
 
-// awaited refuses a delete while a new igloo is still to be built from one
-// of this igloo's backups, which the delete removes.
-func (s *Service) awaited(ctx context.Context, ig Igloo) error {
+// awaited says whether a new igloo is still to be built from one of this
+// igloo's backups, which go with its container.
+func (s *Service) awaited(ctx context.Context, ig Igloo) (bool, error) {
 	own, err := s.Backups(ctx, ig)
 	if err != nil || len(own) == 0 {
-		return err
+		return false, err
 	}
 	volids := make([]string, len(own))
 	for i, b := range own {
 		volids[i] = b.Volid
 	}
 	n, err := store.New(s.pool).IgloosAwaitingBackups(ctx, volids)
-	if err != nil || n == 0 {
-		return err
-	}
-	return &Refusal{"in_use", "Another igloo is waiting to be restored from one of this igloo's backups, and deleting this one removes them. Delete it once that igloo is built, or delete that one first."}
+	return n > 0, err
 }
 
 func (s *Service) deleteWork(ctx context.Context, ig Igloo, _ string) error {

@@ -31,10 +31,13 @@ WHERE id = @id AND status = 'waiting';
 
 -- name: EndIglooWait :one
 -- A wait that timed out or was cancelled: a waiting create fails, a start or
--- resume stays where it was. @error says why, or is empty for a cancel.
+-- resume stays where it was. @error says why, or is empty for a cancel. An
+-- igloo in the archive may be past its last day by then, so its owner is
+-- warned afresh before it is deleted.
 UPDATE igloos SET status = CASE WHEN status = 'waiting' THEN 'error' ELSE status END,
     status_at = CASE WHEN status = 'waiting' THEN now() ELSE status_at END,
     error = CASE WHEN @error::text = '' THEN error ELSE @error::text END,
+    archive_notice = CASE WHEN archived_at IS NULL THEN archive_notice ELSE '' END,
     wait_action = NULL, wait_save_point = NULL, wait_group_id = NULL, wait_reason = '', wait_since = NULL, wait_until = NULL, wait_priority = 0
 WHERE id = @id AND wait_action IS NOT NULL
 RETURNING *;

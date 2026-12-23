@@ -380,7 +380,7 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 				return err
 			}
 			if restores {
-				size.current, size.archive, size.holder = "", archiveOn(ig.ArchiveRef), ig.Node
+				size.current, size.archive, size.holder = "", archiveOn(ig.ArchiveRef), ig.ArchiveNode.String
 			}
 			wt, at, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, size)
 			if err != nil {

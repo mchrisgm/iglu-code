@@ -253,11 +253,7 @@ func (b *build) run(ctx context.Context) error {
 	var node string
 	if archived && plan.Vmid.Valid {
 		err = b.do(ctx, "tidy", "Removing what the last try left", func() error {
-			ig, err := q.IglooByID(ctx, b.id)
-			if err == nil {
-				err = svc.shed(ctx, ig)
-			}
-			return err
+			return svc.shed(ctx, b.id)
 		})
 		if err != nil {
 			return err

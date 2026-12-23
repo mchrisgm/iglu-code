@@ -7,6 +7,7 @@
 ALTER TABLE igloos
     ADD COLUMN archived_at   timestamptz,
     ADD COLUMN archive_vmid  integer,
+    ADD COLUMN archive_node  text, -- where it was made; the igloo may move on
     ADD COLUMN archive_ip    inet, -- the address to ask for again
     ADD COLUMN archive_bytes bigint NOT NULL DEFAULT 0 CHECK (archive_bytes >= 0),
     -- The last warning its owner got, as <stage>:<date>, and when.
@@ -23,5 +24,6 @@ ALTER TABLE igloos
     DROP COLUMN archive_notice,
     DROP COLUMN archive_bytes,
     DROP COLUMN archive_ip,
+    DROP COLUMN archive_node,
     DROP COLUMN archive_vmid,
     DROP COLUMN archived_at;

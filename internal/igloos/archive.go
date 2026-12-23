@@ -138,13 +138,13 @@ func (s *Service) archiving(storage string) *action {
 		}
 		lost := []string{}
 		for _, p := range points {
-			if p.Kind == "forensic" || p.Kind == "other" {
+			if p.evidence() {
 				return &Refusal{"kept", "Archiving this igloo would delete " + p.Name + ", which Iglu keeps."}
 			}
 			lost = append(lost, p.Name)
 		}
 		a.details["discarded"] = lost // never silent (spec §12.8)
-		return s.awaited(ctx, ig)
+		return s.unawaited(ctx, ig)
 	}
 	a.still = keptByHold
 	a.work = func(ctx context.Context, ig Igloo, _ string) error {
@@ -155,19 +155,30 @@ func (s *Service) archiving(storage string) *action {
 		if err != nil {
 			return intact("saved", err)
 		}
-		n, err := store.New(s.pool).RecordArchive(ctx, store.RecordArchiveParams{ID: ig.ID, ArchiveRef: b.Volid, ArchiveBytes: b.Size})
-		if err == nil && n == 0 {
-			err = errors.New("the igloo was put on legal hold meanwhile")
-		}
-		if err != nil {
+		if err := s.unawaited(ctx, ig); err != nil { // the backup took a while
 			return intact("saved", errors.Join(err, s.dropMarked(ctx, ig, storage, archiveNote(ig))))
 		}
-		if ig, err = s.Get(ctx, ig.ID.String()); err != nil {
-			return err
+		n, err := store.New(s.pool).RecordArchive(ctx, store.RecordArchiveParams{ID: ig.ID, ArchiveRef: b.Volid, ArchiveBytes: b.Size})
+		if err != nil {
+			// It may be recorded all the same, so the backup stays, and the
+			// record says whether the igloo is saved or archived.
+			return fmt.Errorf("the archive could not be recorded: %w", err)
 		}
-		return s.shed(ctx, ig)
+		if n == 0 { // on legal hold by now, which its owner is not told
+			return intact("saved", errors.Join(errors.New("the igloo changed while it was backed up, so it stays saved"), s.dropMarked(ctx, ig, storage, archiveNote(ig))))
+		}
+		return s.shed(ctx, ig.ID)
 	}
 	return a
+}
+
+// unawaited refuses to archive an igloo while another is to be restored from
+// one of its backups, which would go.
+func (s *Service) unawaited(ctx context.Context, ig Igloo) error {
+	if awaited, err := s.awaited(ctx, ig); err != nil || !awaited {
+		return err
+	}
+	return &Refusal{"in_use", "Another igloo is waiting to be restored from one of this igloo's backups."}
 }
 
 // keptByHold refuses, under the igloo's row lock, what a legal hold or a
@@ -182,7 +193,14 @@ func keptByHold(ctx context.Context, q *store.Queries, ig Igloo) error {
 // shed removes the container of an igloo that is its archive: the one it was
 // archived from, or what a failed resume left. Its address and what else was
 // that container's go with it.
-func (s *Service) shed(ctx context.Context, ig Igloo) error {
+func (s *Service) shed(ctx context.Context, id pgtype.UUID) error {
+	ig, err := store.New(s.pool).IglooByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.expendable(ctx, ig); err != nil {
+		return err
+	}
 	if err := store.New(s.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: ig.ID, Status: ig.Status, Detail: "Removing its container"}); err != nil {
 		return err
 	}
@@ -193,6 +211,38 @@ func (s *Service) shed(ctx context.Context, ig Igloo) error {
 		return err
 	}
 	return store.New(s.pool).ForgetContainer(ctx, ig.ID)
+}
+
+// expendable is an error while an archived igloo's container must stay: it is
+// evidence, or the archive that replaces it was not seen on its storage. The
+// owner may read the reason, so it does not mention a legal hold.
+func (s *Service) expendable(ctx context.Context, ig Igloo) error {
+	guests, err := s.pve.Resources(ctx, "vm")
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(guests, func(g proxmox.Resource) bool { return ig.Vmid.Valid && g.VMID == int(ig.Vmid.Int32) }) {
+		return nil // gone already
+	}
+	points, err := s.SavePoints(ctx, ig)
+	if err != nil {
+		return err
+	}
+	if ig.LegalHold || slices.ContainsFunc(points, SavePoint.evidence) {
+		return errors.New("a container of this igloo has to be kept, so it cannot leave the archive; ask an administrator")
+	}
+	node, storage, err := s.archiveVia(ctx, ig)
+	if err != nil {
+		return err
+	}
+	there, err := s.pve.Backups(ctx, node, storage, int(ig.ArchiveVmid.Int32))
+	if err != nil {
+		return fmt.Errorf("%s could not be read: %w", storage, err)
+	}
+	if !slices.ContainsFunc(there, func(b Backup) bool { return b.Volid == ig.ArchiveRef }) {
+		return errors.New("the archive is not on " + storage + ", so its container stays")
+	}
+	return nil
 }
 
 // restoring takes an archived igloo to the provisioner, which restores it
@@ -207,20 +257,31 @@ func archiveOn(ref string) string {
 	return storage
 }
 
-// removeArchive deletes an igloo's archive from its storage, through the node
-// it was made on or, when that is down, another the storage is shared with.
-func (s *Service) removeArchive(ctx context.Context, ig Igloo) error {
-	node, storage := ig.Node, archiveOn(ig.ArchiveRef)
+// archiveVia is the storage an igloo's archive is on and the node to reach it
+// through: the one it was made on or, when that is down or gone, another that
+// the storage is shared with.
+func (s *Service) archiveVia(ctx context.Context, ig Igloo) (node, storage string, err error) {
+	node, storage = ig.ArchiveNode.String, archiveOn(ig.ArchiveRef)
 	nodes, err := store.New(s.pool).CapacityNodes(ctx)
 	if err != nil {
-		return err
+		return "", "", err
 	}
-	if slices.ContainsFunc(nodes, func(n store.CapacityNode) bool { return n.Node == ig.Node && !n.Online }) {
-		for _, n := range nodes {
-			if n.Online && slices.Contains(n.SharedStorageIds, storage) {
-				node = n.Node
-			}
+	for _, n := range nodes {
+		if n.Online && n.Node == ig.ArchiveNode.String {
+			return n.Node, storage, nil
 		}
+		if n.Online && slices.Contains(n.SharedStorageIds, storage) {
+			node = n.Node
+		}
+	}
+	return node, storage, nil
+}
+
+// removeArchive deletes an igloo's archive from its storage.
+func (s *Service) removeArchive(ctx context.Context, ig Igloo) error {
+	node, storage, err := s.archiveVia(ctx, ig)
+	if err != nil {
+		return err
 	}
 	err = s.task(ctx, func() (string, error) { return s.pve.DeleteBackup(ctx, node, storage, ig.ArchiveRef) })
 	if err == nil {
@@ -286,12 +347,22 @@ func (s *Service) warn(ctx context.Context, ig Igloo, key, title, body string) e
 	})
 }
 
+// archiveKey names the advisory lock that lets one Iglu instance look after
+// the archive at a time: "archive ".
+const archiveKey int64 = 0x6172636869766520
+
 // TendArchive is one pass over igloos that are saved or archived (spec
 // §12.8): it warns their owners, moves what is due to the archive one igloo at
 // a time, deletes archives past their retention, and removes what a resume
 // left behind. A failure is the admins' to see, and the next pass goes on.
 func (s *Service) TendArchive(ctx context.Context) error {
-	return errors.Join(s.tendArchives(ctx), s.tendSaved(ctx))
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var mine bool
+		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock($1)", archiveKey).Scan(&mine); err != nil || !mine {
+			return err
+		}
+		return errors.Join(s.tendArchives(ctx), s.tendSaved(ctx))
+	})
 }
 
 func (s *Service) tendArchives(ctx context.Context) error {
@@ -326,7 +397,7 @@ func (s *Service) tendArchive(ctx context.Context, q *store.Queries, ig Igloo) e
 		_, err := s.act(ctx, ig.ID.String(), audit.Event{}, &action{
 			name: "archive_tidy", from: []string{"archived"}, to: "saving", detail: "Removing what a failed resume left", done: "archived",
 			unattended: true, still: keptByHold,
-			work: func(ctx context.Context, ig Igloo, _ string) error { return s.shed(ctx, ig) },
+			work: func(ctx context.Context, ig Igloo, _ string) error { return s.shed(ctx, ig.ID) },
 		})
 		return err
 	}
@@ -353,7 +424,15 @@ func (s *Service) tendArchive(ctx context.Context, q *store.Queries, ig Igloo) e
 		return nil
 	}
 	a := s.deletion()
-	a.from, a.still, a.unattended = []string{"archived"}, keptByHold, true
+	a.from, a.unattended = []string{"archived"}, true
+	a.still = func(ctx context.Context, q *store.Queries, ig Igloo) error {
+		if now, err := q.IglooByID(ctx, ig.ID); err != nil {
+			return err
+		} else if now.ArchiveNotice != lastNotice(due) {
+			return &Refusal{"kept", "Its owner is to be warned again."} // a resume ended just now
+		}
+		return keptByHold(ctx, q, ig)
+	}
 	_, err = s.act(ctx, ig.ID.String(), audit.Event{Details: map[string]any{"reason": fmt.Sprintf("its archive was kept for %d days", keep)}}, a)
 	return err
 }

@@ -2678,6 +2678,7 @@ Igloos.
 | `backups_bytes` | `bigint` | no | `0` |
 | `archived_at` | `timestamp with time zone` | yes |  |
 | `archive_vmid` | `integer` | yes |  |
+| `archive_node` | `text` | yes |  |
 | `archive_ip` | `inet` | yes |  |
 | `archive_bytes` | `bigint` | no | `0` |
 | `archive_notice` | `text` | no | `''::text` |

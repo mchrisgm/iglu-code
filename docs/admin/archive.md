@@ -42,9 +42,9 @@ Policies decide how long:
 3. **It is archived.** It still counts toward **Igloos per person**, holds no memory, processor or
    cluster disk, and its [usage](usage.md) is what the archive takes.
 4. **Resume restores it** into a new container, with its old address if nobody else has it. This takes
-   minutes, and longer for a large disk. If it fails, the igloo stays archived, and its card says why.
-   When the igloo runs again its archive is deleted, and **Reset** goes back to the disk as it was
-   resumed.
+   minutes, and longer for a large disk. If it fails, the igloo stays archived, its card says why, and it is
+   kept for at least three more days. When the igloo runs again its archive is deleted, and **Reset**
+   goes back to the disk as it was resumed.
 5. **Otherwise it is deleted** after **Keep archives for**. The owner is warned 14 days and 3 days before,
    and it is never deleted less than three days after the last warning.
 

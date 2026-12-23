@@ -11121,7 +11121,11 @@ flags of an unprivileged container; and a container takes new flags only when it
 
 - **The backup is recorded before the container goes.** Until then a failure leaves the igloo saved. From then
   on (`archived_at` is set) the backup is the igloo, and every failure, a restart of Iglu in between
-  included, leaves it `archived` with the reason on its card.
+  included, leaves it `archived` with the reason on its card. When the database fails at that moment, the backup
+  stays, and what the record says then decides.
+- **A container is removed only when its archive was just seen on the storage**, and never while the igloo is on
+  legal hold or the container has a forensic snapshot. That holds for the container of an earlier, failed
+  resume too: the next resume then fails and names the administrator, where it would otherwise clear it away.
 - **The archive is deleted only after the resumed igloo has run.** A worker removes it then, so a failed resume can
   be tried again.
 - **One igloo at a time, and a failed one waits a day**, so that a full storage is not asked for the same
@@ -11138,7 +11142,8 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **Never less than three days after the last warning.** The spec's warnings are 14 and 3 days before. A policy
   that shortens the retention, or a server that was down, would otherwise delete an igloo whose owner
   heard nothing.
-- **The warnings start again after a legal hold.**
+- **The warnings start again after a legal hold, and after a resume that failed or waited in vain.** Someone who
+  tries on the last day gets three more.
 - **An igloo whose lifetime is over, or whose template is blocked past its grace period, cannot resume**, as when
   it is saved. Its card and its warnings say so and name the administrator, where they would
   otherwise tell its owner to resume it.

@@ -18,7 +18,7 @@ SELECT count(*) FROM igloos WHERE status = 'saving' AND saved_at IS NOT NULL;
 -- From here on the backup is the igloo, and its container may go: unless the
 -- igloo was put on legal hold meanwhile, which keeps its save points.
 UPDATE igloos SET archive_ref = @archive_ref, restore_from = @archive_ref, archived_at = now(),
-    archive_vmid = vmid, archive_ip = ip, archive_bytes = @archive_bytes
+    archive_vmid = vmid, archive_node = node, archive_ip = ip, archive_bytes = @archive_bytes
 WHERE id = @id AND status = 'saving' AND NOT legal_hold;
 
 -- name: ForgetContainer :exec
@@ -29,7 +29,7 @@ WHERE id = @id AND archived_at IS NOT NULL;
 
 -- name: ForgetArchive :exec
 -- An archive was removed from its storage.
-UPDATE igloos SET archive_ref = '', archive_vmid = NULL, archive_ip = NULL, archive_bytes = 0
+UPDATE igloos SET archive_ref = '', archive_vmid = NULL, archive_node = NULL, archive_ip = NULL, archive_bytes = 0
 WHERE id = @id AND archive_ref = @archive_ref AND archived_at IS NULL;
 
 -- name: Archives :many

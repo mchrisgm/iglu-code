@@ -409,18 +409,88 @@ func TestWhatIsNeverArchived(t *testing.T) {
 			}
 		})
 	}
-	// A hold set while the backup runs keeps the igloo and drops the backup.
-	f := newFixture(t, 20000, 20099)
-	id := f.savedFor(t, &dialled{}, 20)
-	f.pve = held{f.fake, func() { f.exec(t, "UPDATE igloos SET legal_hold = true WHERE id = $1", id) }}
-	f.tend(t)
-	f.warnedAgo(t, id, 73*time.Hour)
-	f.tend(t)
-	if status, _ := f.statusOf(t, id); status != "saved" || len(f.cold(t)) != 0 {
-		t.Errorf("held during the backup: %s with archives %+v", status, f.cold(t))
+}
+
+// What happens while the backup runs can still keep an igloo from the archive.
+func TestABackupThatIsOvertakenIsDropped(t *testing.T) {
+	ctx := context.Background()
+	for name, during := range map[string]func(f *fixture, id pgtype.UUID, nightly string){
+		"by a legal hold": func(f *fixture, id pgtype.UUID, _ string) {
+			f.exec(t, "UPDATE igloos SET legal_hold = true WHERE id = $1", id)
+		},
+		"by a restore of an earlier backup": func(f *fixture, id pgtype.UUID, nightly string) {
+			f.exec(t, `INSERT INTO igloos (owner_id, name, node, template_id, template_version, status, restore_from, settings_json)
+				SELECT owner_id, 'copy', node, template_id, template_version, 'queued', $2, settings_json FROM igloos WHERE id = $1`, id, nightly)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, 20000, 20099)
+			id := f.savedFor(t, &dialled{}, 20)
+			f.Settings = settingsMap{"saving.archive_storage": coldStorage, "backup.storage": "pbs", "backup.window": "01:00-03:00"}
+			f.Entitlements = ents{"saving.archive_after_days": "14", "backup.schedule": `"daily"`, "backup.retention": `{"keep_daily": 7}`}
+			if err := f.SyncBackupJobs(ctx); err != nil {
+				t.Fatal(err)
+			}
+			nightly, err := f.Backups(ctx, f.get(t, id))
+			if err != nil || len(nightly) != 1 {
+				t.Fatalf("backups %+v, %v", nightly, err)
+			}
+			f.pve = held{f.fake, func() { during(f, id, nightly[0].Volid) }}
+			f.tend(t)
+			f.warnedAgo(t, id, 73*time.Hour)
+			f.tend(t)
+			if ig := f.get(t, id); ig.Status != "saved" || len(f.cold(t)) != 0 {
+				t.Errorf("%s (%s) with archives %+v", ig.Status, ig.Error, f.cold(t))
+			}
+			if c, ok := f.fake.Container(f.vmidOf(t, id)); !ok || !slices.Contains(c.Snapshots, "base") {
+				t.Errorf("container %+v", c)
+			}
+			// The timeline is the owner's too, who is not told of a hold.
+			if got := f.events(t, id, "action.failed"); len(got) != 1 || strings.Contains(got[0]["error"].(string), "hold") {
+				t.Errorf("failures on its timeline: %v", got)
+			}
+		})
 	}
-	if c, ok := f.fake.Container(f.vmidOf(t, id)); !ok || !slices.Contains(c.Snapshots, "base") {
-		t.Errorf("container %+v", c)
+}
+
+func TestOneServerLooksAfterTheArchiveAtATime(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.savedFor(t, &dialled{}, 20)
+	other, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Rollback(ctx) }()
+	if _, err := other.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", archiveKey); err != nil {
+		t.Fatal(err)
+	}
+	f.tend(t)
+	if got := f.told(t, notify.IglooArchive); len(got) != 0 {
+		t.Errorf("a second server did the same work: %q", got)
+	}
+}
+
+func TestAnArchiveIsReachedThroughANodeThatHasIt(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id := f.archived(t, &dialled{})
+	f.exec(t, "UPDATE igloos SET node = 'moved-to' WHERE id = $1", id) // resumed, and drained since
+	for _, c := range []struct{ nodes, want string }{
+		{"", proxmox.FakeNode},
+		{"('" + proxmox.FakeNode + "', true, '{cold}'), ('b', true, '{cold}')", proxmox.FakeNode},
+		{"('" + proxmox.FakeNode + "', false, '{cold}'), ('b', true, '{cold}'), ('c', true, '{}')", "b"},
+		{"('b', true, '{cold}'), ('c', false, '{cold}')", "b"}, // its own left the cluster
+		{"('b', true, '{}')", proxmox.FakeNode},                // on that node's own storage
+	} {
+		f.exec(t, "DELETE FROM capacity_nodes")
+		if c.nodes != "" {
+			f.exec(t, `INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, shared_storage_ids)
+				SELECT node, online, 8, 1024, 10, 0, now(), shared::text[] FROM (VALUES `+c.nodes+`) v(node, online, shared)`)
+		}
+		if node, storage, err := f.archiveVia(ctx, f.get(t, id)); err != nil || node != c.want || storage != coldStorage {
+			t.Errorf("with %q: %s on %s, %v; want %s", c.nodes, storage, node, err, c.want)
+		}
 	}
 }
 
@@ -482,5 +552,151 @@ func TestAnArchiveIsRestoredWhereItsStorageIs(t *testing.T) {
 	shared := []nodeLoad{node("a", []string{"tank", "cold"}, []string{"cold"})}
 	if p, wait := place(shared, want, "tank", 3, 1, now); p.node != "a" {
 		t.Errorf("with its holder gone: %+v %q", p, wait)
+	}
+}
+
+// The container of an igloo may be all that is left of it: it is not removed
+// before its archive was seen on the storage.
+func TestAContainerIsNotRemovedWhileItsArchiveIsMissing(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id := f.savedFor(t, &dialled{}, 20)
+	vmid := f.vmidOf(t, id)
+	pve := &broken{Fake: f.fake, remove: errors.New("connection reset")}
+	f.pve = pve
+	f.tend(t)
+	f.warnedAgo(t, id, 73*time.Hour)
+	f.tend(t)
+	pve.remove = nil
+	if _, err := f.fake.DeleteBackup(ctx, proxmox.FakeNode, coldStorage, f.get(t, id).ArchiveRef); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, "UPDATE igloos SET status_at = now() - interval '61 minutes' WHERE id = $1", id)
+	f.tend(t)
+	if ig := f.get(t, id); ig.Status != "archived" || !strings.Contains(ig.Error, "is not on cold") {
+		t.Errorf("%s (%s)", ig.Status, ig.Error)
+	}
+	if _, ok := f.fake.Container(vmid); !ok {
+		t.Error("the container is gone, and so is the igloo")
+	}
+}
+
+// Whether the archive was recorded is unknown when the database fails just
+// then, so the backup stays and the igloo's record decides what it is.
+func TestAnArchiveStaysWhenRecordingItFails(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id := f.savedFor(t, &dialled{}, 20)
+	f.exec(t, `CREATE FUNCTION pg_temp_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'the server closed the connection'; END $$`)
+	f.exec(t, `CREATE TRIGGER archive_fails BEFORE UPDATE OF archive_ref ON igloos FOR EACH ROW EXECUTE FUNCTION pg_temp_fail()`)
+	f.tend(t)
+	f.warnedAgo(t, id, 73*time.Hour)
+	f.tend(t)
+	if ig := f.get(t, id); ig.Status != "saved" || ig.ArchivedAt.Valid || len(f.cold(t)) != 1 {
+		t.Fatalf("%s (%s) with archives %+v", ig.Status, ig.Error, f.cold(t))
+	}
+	// The next try clears it away and makes its own.
+	f.exec(t, "DROP TRIGGER archive_fails ON igloos")
+	f.exec(t, "UPDATE igloos SET status_at = now() - interval '25 hours' WHERE id = $1", id)
+	f.tend(t)
+	if ig := f.get(t, id); ig.Status != "archived" || len(f.cold(t)) != 1 || f.cold(t)[0].Volid != ig.ArchiveRef {
+		t.Fatalf("%s (%s) with archives %+v", ig.Status, ig.Error, f.cold(t))
+	}
+	if _, err := f.Delete(ctx, id.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if len(f.cold(t)) != 0 {
+		t.Errorf("left after a delete: %+v", f.cold(t))
+	}
+}
+
+// Someone who tries to resume on the last day is not left with nothing.
+func TestAResumeThatFailsOnTheLastDayGivesThreeMore(t *testing.T) {
+	ctx := context.Background()
+	for name, fail := range map[string]func(t *testing.T, f *fixture, id pgtype.UUID){
+		"the restore fails": func(t *testing.T, f *fixture, id pgtype.UUID) {
+			f.pve = &broken{Fake: f.fake, restore: errors.New("the backup server does not answer")}
+			if _, err := f.Start(ctx, id.String(), audit.Event{}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := NewProvisioner(f.Service, testNetwork, "iglu", "local-zfs").Next(ctx); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"no capacity came free": func(t *testing.T, f *fixture, id pgtype.UUID) {
+			f.exec(t, "UPDATE igloos SET wait_action = 'start', wait_reason = 'full', wait_since = now(), wait_until = now() WHERE id = $1", id)
+			if _, err := store.New(f.pool).EndIglooWait(ctx, store.EndIglooWaitParams{ID: id, Error: "No capacity came free"}); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, 20000, 20099)
+			id := f.archived(t, &dialled{})
+			f.exec(t, "UPDATE igloos SET archived_at = date_trunc('second', now()) - interval '91 days', status_at = now() - interval '91 days' WHERE id = $1", id)
+			f.tend(t)
+			f.warnedAgo(t, id, 73*time.Hour)
+			fail(t, f, id)
+			for range 2 { // the first pass removes what the resume left
+				f.exec(t, "UPDATE igloos SET status_at = now() - interval '61 minutes' WHERE id = $1", id)
+				f.tend(t)
+			}
+			if !f.exists(t, id) || len(f.cold(t)) != 1 {
+				t.Fatal("deleted right after the resume failed")
+			}
+			if got := f.told(t, notify.IglooArchive); len(got) != 3 || !strings.Contains(got[2], " is deleted on "+time.Now().UTC().Add(72*time.Hour).Format("2 January 2006")) {
+				t.Errorf("warnings %q", got)
+			}
+			f.warnedAgo(t, id, 73*time.Hour)
+			f.tend(t)
+			if f.exists(t, id) {
+				t.Error("kept past its three more days")
+			}
+		})
+	}
+}
+
+// What a failed resume left may have become evidence since.
+func TestAResumeKeepsAContainerThatIsEvidence(t *testing.T) {
+	ctx := context.Background()
+	for name, keep := range map[string]func(t *testing.T, f *fixture, id pgtype.UUID){
+		"on legal hold": func(t *testing.T, f *fixture, id pgtype.UUID) {
+			f.exec(t, "UPDATE igloos SET legal_hold = true WHERE id = $1", id)
+		},
+		"with a forensic snapshot": func(t *testing.T, f *fixture, id pgtype.UUID) {
+			if _, err := f.fake.Snapshot(ctx, proxmox.FakeNode, f.vmidOf(t, id), forensicPrefix+"20261201-120000", ""); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, 20000, 20099)
+			id := f.archived(t, &dialled{})
+			p := NewProvisioner(f.Service, testNetwork, "iglu", "local-zfs")
+			start := func() {
+				t.Helper()
+				if _, err := f.Start(ctx, id.String(), audit.Event{}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := p.Next(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			start()
+			f.exec(t, "UPDATE igloos SET status_at = now() - interval '1 day' WHERE id = $1", id)
+			if _, err := f.Recover(ctx); err != nil {
+				t.Fatal(err)
+			}
+			vmid := f.vmidOf(t, id)
+			keep(t, f, id)
+			start()
+			if c, ok := f.fake.Container(vmid); !ok || c.Status != "running" {
+				t.Errorf("the container is gone or another: %+v", c)
+			}
+			if ig := f.get(t, id); ig.Status != "archived" || !strings.Contains(ig.Error, "ask an administrator") || strings.Contains(ig.Error, "hold") {
+				t.Errorf("%s (%s)", ig.Status, ig.Error)
+			}
+		})
 	}
 }

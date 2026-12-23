@@ -849,6 +849,7 @@ type Igloo struct {
 	BackupsBytes         int64
 	ArchivedAt           pgtype.Timestamptz
 	ArchiveVmid          pgtype.Int4
+	ArchiveNode          pgtype.Text
 	ArchiveIp            *netip.Addr
 	ArchiveBytes         int64
 	ArchiveNotice        string

@@ -26,10 +26,12 @@ WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', '
 -- Puts an igloo in error with a readable reason, unless its status moved on.
 -- One that is its archive (a resume failed) goes back to archived, and one that
 -- was being archived, the only saving that starts from saved, back to saved:
--- both are as good as before.
+-- both are as good as before. The archived one's owner is warned afresh before
+-- it is deleted, as it may be past its last day by now.
 UPDATE igloos SET status = CASE WHEN archived_at IS NOT NULL THEN 'archived'
                                 WHEN status = 'saving' AND saved_at IS NOT NULL THEN 'saved' ELSE 'error' END,
-    error = @error, status_detail = '', status_at = now()
+    error = @error, status_detail = '', status_at = now(),
+    archive_notice = CASE WHEN archived_at IS NULL THEN archive_notice ELSE '' END
 WHERE id = @id AND status = @expected_status
 RETURNING status;
 

@@ -69,6 +69,10 @@ func (s *Service) SavePoints(ctx context.Context, ig Igloo) ([]SavePoint, error)
 	return out, nil
 }
 
+// evidence is a snapshot that Iglu never deletes by itself: a forensic one, or
+// one that somebody took outside Iglu.
+func (p SavePoint) evidence() bool { return p.Kind == "forensic" || p.Kind == "other" }
+
 // savable are the statuses a save point action may start from.
 var savable = []string{"running", "stopped"}
 
