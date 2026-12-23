@@ -90,12 +90,24 @@ func TestAPullRequestIsCheckedOutAndUpdated(t *testing.T) {
 	gitIn(t, repo, "switch", "-q", "main")
 	refused("a commit that is not pushed, seen from main", 409)
 	write(repo, "keep.txt", "not in git")
+	// Hooks that come with the pull request, as husky's do, would run its new
+	// code with the reviewer's token at hand.
+	gitIn(t, repo, "config", "core.hooksPath", repo)
+	if err := os.WriteFile(filepath.Join(repo, "post-checkout"), []byte("#!/bin/sh\ntouch hooked\n"), 0o700); err != nil { //nolint:gosec // G306: a hook has to be executable
+		t.Fatal(err)
+	}
 	got, err = c.UpdatePR(ctx, agentapi.PRUpdate{CloneRequest: req, Discard: true})
 	if err != nil || got.Head != next || gitSays(t, repo, "rev-parse", "HEAD") != next || gitSays(t, repo, "branch", "--show-current") != "pr-7" {
 		t.Fatalf("discarding update = %+v, %v; want head %s", got, err, next)
 	}
-	if err := os.Remove(filepath.Join(repo, "keep.txt")); err != nil { // files git does not know stay
-		t.Error(err)
+	if _, err := os.Stat(filepath.Join(repo, "hooked")); err == nil {
+		t.Error("the update ran the repository's hook")
+	}
+	gitIn(t, repo, "config", "--unset", "core.hooksPath")
+	for _, name := range []string{"post-checkout", "keep.txt"} { // files git does not know stay
+		if err := os.Remove(filepath.Join(repo, name)); err != nil {
+			t.Error(err)
+		}
 	}
 	if _, err := c.UpdatePR(ctx, agentapi.PRUpdate{CloneRequest: req}); err != nil {
 		t.Errorf("an update with nothing to lose = %v", err)

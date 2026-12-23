@@ -50,7 +50,8 @@ func (s *Server) pullRequest(ctx context.Context, dest string, req agentapi.Clon
 	}
 	steps = append(steps, []string{"rev-parse", "HEAD"})
 	for _, step := range steps {
-		if out, err = s.Git.Run(ctx, append([]string{"git", "-C", dest}, step...), env, nil); err != nil {
+		// No hooks: they may be the pull request's own, and env has the person's token.
+		if out, err = s.Git.Run(ctx, append([]string{"git", "-C", dest, "-c", "core.hooksPath=/dev/null"}, step...), env, nil); err != nil {
 			return out, "", err
 		}
 	}
