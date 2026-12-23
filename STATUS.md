@@ -255,6 +255,7 @@ Row 22, live collaboration, needs row 21. The rows are under "P2 order of work".
 - [#403](https://github.com/mchrisgm/iglu-code/pull/403) P2 row 17: several servers, restore drills and disaster recovery (§15.3).
 - [#404](https://github.com/mchrisgm/iglu-code/pull/404) P2 row 18: upgrades, staged agent rollout, release channels (§15.4).
 - [#405](https://github.com/mchrisgm/iglu-code/pull/405) P2 row 7: duplicating, transferring and exporting igloos (§25).
+- [#407](https://github.com/mchrisgm/iglu-code/pull/407) P2 row 16: team templates (§12.16).
 - [#408](https://github.com/mchrisgm/iglu-code/pull/408) P2 row 19: virtual machine igloos and their Packer templates (§12.18, §12.7).
 - [#410](https://github.com/mchrisgm/iglu-code/pull/410) P2 row 20: graphics cards for igloos (§12.17).
 
