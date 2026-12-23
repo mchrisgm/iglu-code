@@ -196,6 +196,31 @@ func TestAPersonReachesTheirIgloo(t *testing.T) {
 	}
 }
 
+// A command that ends at once must not close the person's half before the
+// person's computer has heard that the command was accepted.
+func TestAQuickCommandIsAnsweredBeforeItsEnd(t *testing.T) {
+	c := newGate(t).in(t)
+	for i := range 40 {
+		var all sync.WaitGroup
+		for range 20 {
+			all.Go(func() {
+				s, err := c.NewSession()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if out, err := s.Output("true"); err != nil {
+					t.Errorf("round %d: the command said %q, %v", i, out, err)
+				}
+			})
+		}
+		all.Wait()
+		if t.Failed() {
+			return
+		}
+	}
+}
+
 func TestATerminalPassesKeysThrough(t *testing.T) {
 	g := newGate(t)
 	s, err := g.in(t).NewSession()

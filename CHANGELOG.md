@@ -1000,6 +1000,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- A command over the SSH gateway that ends at once, such as `ssh <igloo>@<gateway> true`, no longer
+  fails now and then with a closed channel (#395).
 - Iglu kept a connection open to every running igloo's agent, and opened another each minute.
   Unused connections now close.
 - A removal from an access review that the database could not make is tried again.
