@@ -621,7 +621,7 @@ func TestAHaltCutsAnAnswerStillStreaming(t *testing.T) {
 				t.Errorf("after the halt: %v, want the answer cut off", err)
 			}
 			// The request it cut is still in the access log.
-			for deadline := time.Now().Add(2 * time.Second); len(f.svc.Tail(f.site.ID, 1)) == 0; time.Sleep(10 * time.Millisecond) {
+			for deadline := time.Now().Add(2 * time.Second); len(f.svc.logs.tail(f.site.ID)) == 0; time.Sleep(10 * time.Millisecond) {
 				if time.Now().After(deadline) {
 					t.Fatal("the cut request was not logged")
 				}
@@ -656,8 +656,34 @@ func TestTouchChecksViewersAgainAtOnce(t *testing.T) {
 	}
 }
 
-// What can take a viewer's access away is announced on the channel the server
-// listens to, so every instance checks again (spec §24.6).
+// The edge's own loop ends what is open once it is told, not at its next
+// minute (spec §15.3).
+func TestTouchEndsWhatIsOpenAtOnce(t *testing.T) {
+	f := newShared(t)
+	e := f.edge(f.svc, rawBackend(t, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n"))
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	go e.Run(ctx)
+	front := httptest.NewServer(e)
+	defer front.Close()
+	conn, rd := ask(t, front.URL, f.bob(t, e), "")
+	defer func() { _ = conn.Close() }()                   // before front.Close, which waits for the request
+	if _, err := http.ReadResponse(rd, nil); err != nil { //nolint:bodyclose // the connection under it is read to its end and closed
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(), `UPDATE igloos SET status = 'quarantined'`); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Touch()
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.ReadAll(rd); err != nil {
+		t.Errorf("after the touch: %v, want the answer cut off", err)
+	}
+}
+
+// What can take away something a person has open is announced on the channels
+// the servers listen to, so each checks again (spec §15.3, §24.6); what only
+// counts is not.
 func TestSessionAndAccountChangesAreAnnounced(t *testing.T) {
 	f := newShared(t)
 	ctx := t.Context()
@@ -666,24 +692,46 @@ func TestSessionAndAccountChangesAreAnnounced(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Release()
-	if _, err := conn.Exec(ctx, "LISTEN iglu_entitlements"); err != nil {
+	if _, err := conn.Exec(ctx, "LISTEN iglu_entitlements; LISTEN iglu_changes"); err != nil {
 		t.Fatal(err)
 	}
 	project := f.row(t, `INSERT INTO projects (name, slug, owner_id) VALUES ('P', 'pp', $1) RETURNING id::text`, f.owner)
-	for _, sql := range []string{
-		`DELETE FROM sessions`,
-		`UPDATE users SET status = 'suspended', suspended_reason = 'manual'`,
-		`INSERT INTO project_members (project_id, user_id) VALUES ('` + project + `', '` + f.other + `')`,
-		`INSERT INTO barriers (name, mode) VALUES ('wall', 'block')`,
+	f.row(t, `INSERT INTO cli_tokens (user_id, machine, os, client_version, scopes, token_hash, token_expires_at, refresh_hash, created_at, last_used_at, expires_at)
+		VALUES ($1, 'laptop', 'linux', '1.0.0', '{tunnel}', 'a', now() + interval '1 day', 'b', now(), now(), now() + interval '1 day') RETURNING id::text`, f.other)
+	for _, c := range []struct{ sql, table string }{
+		{`UPDATE cli_tokens SET last_used_at = now()`, ""},
+		{`UPDATE cli_tokens SET revoked_at = now()`, "cli_tokens"},
+		{`UPDATE igloos SET last_active_at = now()`, ""},
+		{`UPDATE igloos SET status = 'saving'`, ""},
+		{`UPDATE igloos SET status = 'quarantined'`, "igloos"},
+		{`UPDATE igloos SET network_cut_at = now()`, "igloos"},
+		{`UPDATE sites SET health_failures = health_failures + 1, updated_at = now()`, ""},
+		{`UPDATE sites SET state = 'down', updated_at = now()`, "sites"},
+		{`INSERT INTO site_names (name, kind) VALUES ('intranet', 'reserved')`, "site_names"},
+		{`WITH r AS (INSERT INTO roles (name) VALUES ('auditors') RETURNING id) INSERT INTO role_assignments (role_id, principal_type, principal_id) SELECT id, 'user', '` + f.other + `' FROM r`, "role_assignments"},
+		{`WITH s AS (INSERT INTO support_sessions (igloo_id, user_id, level, reason, security_investigation, created_at, expires_at)
+			SELECT id, '` + f.other + `', 'workspace', 'help', false, now(), now() + interval '1 hour' FROM igloos) SELECT`, ""},
+		{`DELETE FROM support_sessions`, "support_sessions"},
+		{`DELETE FROM sessions`, "sessions"},
+		{`UPDATE users SET status = 'suspended', suspended_reason = 'manual'`, "users"},
+		{`INSERT INTO project_members (project_id, user_id) VALUES ('` + project + `', '` + f.other + `')`, "project_members"},
+		{`INSERT INTO barriers (name, mode) VALUES ('wall', 'block')`, "barriers"},
 	} {
-		if _, err := f.pool.Exec(ctx, sql); err != nil {
-			t.Fatalf("%s: %v", sql, err)
+		if _, err := f.pool.Exec(ctx, c.sql+`; NOTIFY iglu_changes, 'end'`); err != nil {
+			t.Fatalf("%s: %v", c.sql, err)
 		}
-		wait, cancel := context.WithTimeout(ctx, 2*time.Second)
-		_, err := conn.Conn().WaitForNotification(wait)
-		cancel()
-		if err != nil {
-			t.Fatalf("%s was not announced: %v", sql, err)
+		var heard []string
+		for len(heard) == 0 || heard[len(heard)-1] != "end" {
+			wait, cancel := context.WithTimeout(ctx, 2*time.Second)
+			n, err := conn.Conn().WaitForNotification(wait)
+			cancel()
+			if err != nil {
+				t.Fatal(err)
+			}
+			heard = append(heard, n.Payload)
+		}
+		if got := strings.Join(heard[:len(heard)-1], " "); got != c.table {
+			t.Errorf("%s announced %q, want %q", c.sql, got, c.table)
 		}
 	}
 }

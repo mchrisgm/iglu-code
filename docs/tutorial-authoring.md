@@ -172,7 +172,7 @@ ids of their own that are not listed.
 | AIUsage | `ai-usage-days`, `ai-usage-period`, `ai-usage-totals` |
 | Access | `profile-access-requests`, `profile-access`, `request-access-send` |
 | Access Reviews | `access-review-create`, `access-review-items`, `access-review-report`, `access-review-summary`, `access-reviews-list`, `access-reviews-new` |
-| Admin Backups | `backups-coverage` |
+| Admin Backups | `backups-coverage`, `backups-drill-run`, `backups-drills`, `backups-targets-edit`, `backups-targets` |
 | Admin Downloads | `dlp-pattern-edit`, `dlp-pattern-form`, `dlp-pattern-new`, `dlp-pattern-save`, `dlp-patterns`, `downloads-report` |
 | Admin Hosting | `admin-hosting`, `hosting-action-confirm`, `hosting-admin-list`, `hosting-filters`, `hosting-names-tab`, `hosting-names` |
 | Admin Privacy | `privacy-blockers`, `privacy-erase-result`, `privacy-erase-submit`, `privacy-erase`, `privacy-erasures`, `privacy-export`, `privacy-person`, `privacy-purges`, `privacy-search` |
@@ -291,7 +291,7 @@ ids of their own that are not listed.
 | Status Admin | `status-admin-components`, `status-admin-new`, `status-admin-override`, `status-admin-posts` |
 | Step Up | `step-up-sign-in` |
 | Support Form | `live-support-form` |
-| System Status | `system-checks`, `system-versions`, `system-workers` |
+| System Status | `system-checks`, `system-servers`, `system-versions`, `system-workers` |
 | Templates | `templates-actions`, `templates-cves`, `templates-group`, `templates-versions` |
 | Tutorial Editor | `tutorial-add-step`, `tutorial-delete-confirm`, `tutorial-delete`, `tutorial-duplicate`, `tutorial-form`, `tutorial-history`, `tutorial-preview`, `tutorial-save` |
 | Tutorial Library | `tutorials-list`, `tutorials-new` |

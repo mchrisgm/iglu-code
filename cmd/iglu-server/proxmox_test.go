@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -112,9 +113,25 @@ func TestTheIglooNetworkMustFitTogether(t *testing.T) {
 	if err != nil || cfg.Subnet.String() != "10.77.0.0/22" || cfg.Internal.String() != "10.77.0.2" {
 		t.Fatalf("good network = %+v, %v", cfg, err)
 	}
-	for key, bad := range map[string]string{"network.igloo_subnet": "10.77.0.0", "network.igloo_gateway": "10.99.0.1", "network.igloo_dns": "resolver"} {
+	for key, bad := range map[string]any{"network.igloo_subnet": "10.77.0.0", "network.igloo_gateway": "10.99.0.1", "network.igloo_dns": "resolver",
+		"network.iglu_server_ips": []string{"10.99.0.4"}} {
 		if _, err := loadNetwork(read(map[string]any{key: bad})); err == nil || !strings.Contains(err.Error(), key) {
 			t.Errorf("%s = %q gave %v", key, bad, err)
 		}
+	}
+	pair := []string{"10.77.0.4", "10.77.0.5"}
+	if cfg, err = loadNetwork(read(map[string]any{"network.iglu_server_ips": pair})); err != nil || len(cfg.Servers) != 2 {
+		t.Fatalf("two servers = %+v, %v", cfg, err)
+	}
+}
+
+// Spec §15.3: a second server whose address is missing from the list would
+// run, and no igloo would answer it.
+func TestAServerMustBeOneOfThoseIgloosAccept(t *testing.T) {
+	if err := ownAddress([]netip.Addr{netip.MustParseAddr("192.0.2.4")}); err == nil {
+		t.Error("a host none of whose addresses is listed may start")
+	}
+	if err := ownAddress([]netip.Addr{netip.MustParseAddr("192.0.2.4"), netip.MustParseAddr("127.0.0.1")}); err != nil {
+		t.Error(err)
 	}
 }

@@ -201,7 +201,7 @@ export function haltText(h: components['schemas']['LiveHalt']): string {
 }
 
 /** What a worker's dot says. */
-export const workerStateText = { ok: 'Working', failing: 'Last run failed', silent: 'No heartbeat' } as const
+export const workerStateText = { ok: 'Working', failing: 'Last run failed', silent: 'No heartbeat', standby: 'Waiting for a server to lead' } as const
 
 const decided = (detail?: string) => (detail === 'approved' ? 'approved' : detail === 'pending' ? 'approved once, and waits for another approver' : 'refused')
 

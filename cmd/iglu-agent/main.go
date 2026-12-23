@@ -84,7 +84,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	igluIP, err := netip.ParseAddr(u.Hostname())
 	if err != nil {
-		return errors.New("-iglu must name Iglu by its IP address, the only address the agent accepts calls from")
+		return errors.New("-iglu must name Iglu by its IP address, whose servers alone may call the agent")
 	}
 
 	cert, err := agent.Certificate(*state)
@@ -101,14 +101,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		}
 	}
 
+	callers := &agent.Callers{Iglu: igluIP, Ask: agent.AskServers(*iglu, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}})}
 	srv := &agent.Server{
-		Iglu: igluIP, ControlHash: control, Dir: *state, Version: version, Started: time.Now(),
+		Iglu: callers, ControlHash: control, Dir: *state, Version: version, Started: time.Now(),
 		Root: "/", Now: time.Now, Sync: syscall.Sync, Git: agent.DefaultGit(), Journal: agent.DefaultJournal, Patch: agent.DefaultPatcher(), Work: agent.DefaultWork(),
 		Apps:        agent.DefaultApps(),
 		CodeQuality: agentapi.CodeQualityDir,
 		HooksSpool:  agentapi.HooksSpool,
-		Sites:       agent.DefaultSites(igluIP),
-		SSH:         agent.DefaultSSH(igluIP, *state),
+		Sites:       agent.DefaultSites(callers),
+		SSH:         agent.DefaultSSH(*state),
 		Dev:         agent.AsDev,
 		Jobs:        agent.DefaultJobs(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		Commands:    agent.DefaultCommands(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
@@ -136,7 +137,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Client: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}},
 	}}
 	go func() { _ = gs.Serve(gitLn) }()
-	go func() { // locked package settings are rechecked every five minutes (spec §9.3)
+	go func() { // locked package settings are rechecked every five minutes (spec §9.3), and Iglu's servers with them
 		for t := time.NewTicker(5 * time.Minute); ; {
 			select {
 			case <-ctx.Done():
@@ -144,6 +145,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 				return
 			case <-t.C:
 				srv.RecheckLocks()
+				callers.Refresh()
 			}
 		}
 	}()

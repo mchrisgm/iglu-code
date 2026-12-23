@@ -10,7 +10,7 @@ The rows are under "P2 order of work".
 
 ## Open pull requests
 
-- [#402](https://github.com/mchrisgm/iglu-code/pull/402) P2 row 6: read-only sharing and support access (§12.14, §20).
+- [#403](https://github.com/mchrisgm/iglu-code/pull/403) P2 row 17: several servers, restore drills and disaster recovery (§15.3).
 
 ## Merged pull requests
 
@@ -252,6 +252,7 @@ The rows are under "P2 order of work".
 - [#395](https://github.com/mchrisgm/iglu-code/pull/395) P2 row 5: anomaly rules and alerts (§17).
 - [#400](https://github.com/mchrisgm/iglu-code/pull/400) P2 row 8: the archive (§12.8).
 - [#401](https://github.com/mchrisgm/iglu-code/pull/401) P2 row 4: encryption-at-rest checks (§18).
+- [#402](https://github.com/mchrisgm/iglu-code/pull/402) P2 row 6: read-only sharing and support access (§12.14, §20).
 
 ## P0 order of work
 
@@ -912,7 +913,7 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 | 14 | Branch protection profiles for new repositories ([#309](https://github.com/mchrisgm/iglu-code/issues/309)) | §10.1 | none | done (D-810, D-811); not tried against the real GitHub and Azure DevOps |
 | 15 | Configuration as code: commits to `configio.git_repo`, drift, Propose from git | §13.4 | none | done (D-812, D-813); not tried against the real GitHub and Azure DevOps |
 | 16 | Team templates: publish, sanitise, scan, approve, version, use ([#288](https://github.com/mchrisgm/iglu-code/issues/288), part of [#280](https://github.com/mchrisgm/iglu-code/issues/280) and [#319](https://github.com/mchrisgm/iglu-code/issues/319)) | §12.16, §5.8 | 7 (clone path) | |
-| 17 | Iglu server high availability, DR targets and restore drills: leader election, shared limits, single samplers, `iglu-admin dr`, the DR runbook | §15.3 | 5, 8 | |
+| 17 | Iglu server high availability, DR targets and restore drills: leader election, shared limits, single samplers, `iglu-admin dr`, the DR runbook | §15.3 | 5, 8 | done ([#403](https://github.com/mchrisgm/iglu-code/pull/403)); D-900 to D-905. Tried with several servers on one database and the simulated Proxmox, not with a real Proxmox, Proxmox Backup Server, Patroni or keepalived |
 | 18 | Rolling upgrades and staged agent rollout: upgrade check and rollback, signed agent updates, release channels and feature flags | §15.4 | 17 | |
 | 19 | VM igloos (Linux) and Packer-built VM templates (part of [#305](https://github.com/mchrisgm/iglu-code/issues/305)) | §12.18, §12.7 | 8 | |
 | 20 | GPU workspaces: inventory, shared, MIG and dedicated modes, placement, limits, use on graphs and in metering (rest of [#305](https://github.com/mchrisgm/iglu-code/issues/305), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.17 | 2, 5, 19 | |

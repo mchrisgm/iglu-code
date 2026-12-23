@@ -23,9 +23,11 @@ type Service struct {
 	queries  *store.Queries
 	settings *settings.Service
 	cache    cache
-	// Changed, if set, is called after each change to what entitlements are
-	// made of, so the reconcile loop runs at once (spec §12.5).
-	Changed func()
+	// Changed, if set, hears what changed in the database, whichever server
+	// did it (spec §15.3), and must not block: a table that entitlements are
+	// made of, what the triggers of migration 00902 announce, or "" for
+	// anything at all, once it begins to listen.
+	Changed func(what string)
 	// Listening, if set, hears whether the change listener is connected, as
 	// its heartbeat (spec §19.1).
 	Listening func(up bool)

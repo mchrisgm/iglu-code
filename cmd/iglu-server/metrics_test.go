@@ -20,7 +20,7 @@ func TestTheStatusPageWatchesWorkersThatExist(t *testing.T) {
 		t.Fatal(err)
 	}
 	registered := map[string]bool{}
-	name := regexp.MustCompile(`monitor\.(?:Every\([a-zA-Z]+|Register\(?)(?:, |)"([a-z-]+)"`)
+	name := regexp.MustCompile(`monitor\.(?:(?:Every|OnLeader)\([a-zA-Z]+|Register\(?)(?:, |)"([a-z-]+)"`)
 	for _, f := range files {
 		src, err := os.ReadFile(f) //nolint:gosec // G304: this package's own files
 		if err != nil {

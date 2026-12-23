@@ -34,6 +34,7 @@ func TestConfigMustFitTogether(t *testing.T) {
 		"ipv6":             func(c *Config) { c.Subnet = netip.MustParsePrefix("fd00::/64") },
 		"gateway outside":  func(c *Config) { c.Gateway = netip.MustParseAddr("10.1.0.1") },
 		"internal outside": func(c *Config) { c.Internal = netip.MustParseAddr("10.1.0.2") },
+		"server outside":   func(c *Config) { c.Servers = []netip.Addr{netip.MustParseAddr("10.1.0.2")} },
 		"no bridge":        func(c *Config) { c.Bridge = "" },
 		"no resolver":      func(c *Config) { c.DNS = netip.Addr{} },
 	} {
@@ -42,6 +43,36 @@ func TestConfigMustFitTogether(t *testing.T) {
 		if err := c.Validate(); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// Spec §15.3: several Iglu servers answer igloos on one shared address, and
+// each connects to them from its own.
+func TestEveryIgluServerMayReachAnIgloo(t *testing.T) {
+	id := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
+	c := config("10.77.0.0/22")
+	if got := SSH(c, id).Source; got != "10.77.0.2" {
+		t.Errorf("one server: source = %q", got)
+	}
+	c.Servers = []netip.Addr{netip.MustParseAddr("10.77.0.4"), netip.MustParseAddr("10.77.0.5")}
+	rules := append(Baseline(c, id), append(Cut(c, id), append(Sites(c, id, []int{8443}), SSH(c, id))...)...)
+	in := 0
+	for _, r := range rules {
+		switch {
+		case r.Type == "in":
+			in++
+			if r.Source != "10.77.0.2,10.77.0.4,10.77.0.5" {
+				t.Errorf("%s: source = %q", r.Comment, r.Source)
+			}
+		case strings.Contains(r.Dest, ","):
+			t.Errorf("%s: an igloo may reach a server's own address: %q", r.Comment, r.Dest)
+		}
+	}
+	if in != 4 {
+		t.Errorf("%d IN rules, want the apps, the agent, a site and SSH", in)
+	}
+	if !c.reserved(c.Servers[1]) {
+		t.Error("a server's address could be given to an igloo")
 	}
 }
 

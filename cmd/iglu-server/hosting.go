@@ -58,10 +58,10 @@ func newEdge(ctx context.Context, cfg config, sites *hosting.Service, sessions *
 	}
 	go e.Run(ctx)
 	go monitor.Every(ctx, "site-traffic", time.Minute, nil, sites.Flush)
-	go monitor.Every(ctx, "site-lifecycle", time.Minute, nil, sites.Tend)
+	go monitor.OnLeader(ctx, "site-lifecycle", time.Minute, nil, sites.Tend)
 	// Every 10 s, the shortest hosting.health_check_interval; CheckHealth skips passes not yet due.
-	go monitor.Every(ctx, "site-health", 10*time.Second, nil, sites.CheckHealth)
-	go monitor.Every(ctx, "site-access-summary", 24*time.Hour, nil, sites.Summarize)
+	go monitor.OnLeader(ctx, "site-health", 10*time.Second, nil, sites.CheckHealth)
+	go monitor.OnLeader(ctx, "site-access-summary", 24*time.Hour, nil, sites.Summarize)
 	return e
 }
 
@@ -94,10 +94,6 @@ func listenShortNames(ctx context.Context, addr string, e *hosting.Edge) error {
 	slog.Info("listening for short names", "event", "hosting.short_names_listening", "addr", ln.Addr().String())
 	return serve(ctx, ln, e.ShortNames())
 }
-
-// followSites has a site change wake the reconciler, which applies its
-// listener and firewall rule in the igloo.
-func followSites(sites *hosting.Service, wake func()) { sites.Changed = wake }
 
 // newSites keeps hosted sites (spec §24) with people's entitlements and
 // groups, the audit log, notices and the data rules' cap.

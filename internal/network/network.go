@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,6 +40,20 @@ type Config struct {
 	// Gateway is the igloo gateway; Internal is the address of Iglu's
 	// igloo-facing listener and egress proxy; DNS is the igloo resolver.
 	Gateway, Internal, DNS netip.Addr
+	// Servers are the Iglu servers' own addresses on the subnet when several
+	// share Internal (spec §15.3): each connects to igloos from its own.
+	Servers []netip.Addr
+}
+
+// iglu is where Iglu's connections to an igloo come from, as a rule's source.
+func (c Config) iglu() string {
+	all := []string{c.Internal.String()}
+	for _, a := range c.Servers {
+		if a != c.Internal {
+			all = append(all, a.String())
+		}
+	}
+	return strings.Join(all, ",")
 }
 
 // Validate checks that the addresses fit together.
@@ -57,12 +72,17 @@ func (c Config) Validate() error {
 	case !c.DNS.IsValid():
 		return errors.New("network.igloo_dns is not an address")
 	}
+	for _, a := range c.Servers {
+		if !c.Subnet.Contains(a) {
+			return fmt.Errorf("network.iglu_server_ips: %s is outside the igloo subnet %s", a, c.Subnet)
+		}
+	}
 	return nil
 }
 
 // reserved reports addresses never given to an igloo.
 func (c Config) reserved(a netip.Addr) bool {
-	return a == c.Subnet.Addr() || a == broadcast(c.Subnet) || a == c.Gateway || a == c.Internal || a == c.DNS
+	return a == c.Subnet.Addr() || a == broadcast(c.Subnet) || a == c.Gateway || a == c.Internal || a == c.DNS || slices.Contains(c.Servers, a)
 }
 
 func broadcast(p netip.Prefix) netip.Addr {
@@ -88,7 +108,35 @@ const ipKey int64 = 0x69676c6970
 // free, else the lowest free. One allocation runs at a time across every
 // Iglu instance; the unique index on active addresses backs that up.
 func Allocate(ctx context.Context, pool *pgxpool.Pool, cfg Config, iglooID pgtype.UUID, again netip.Addr) (netip.Addr, net.HardwareAddr, error) {
-	mac := MAC(iglooID)
+	return allocate(ctx, pool, cfg, iglooID, again, func(q *store.Queries, ip netip.Addr, mac net.HardwareAddr) error {
+		if err := q.InsertIPAllocation(ctx, store.InsertIPAllocationParams{Ip: ip, IglooID: iglooID}); err != nil {
+			return err
+		}
+		n, err := q.SetIglooAddress(ctx, store.SetIglooAddressParams{Ip: &ip, Mac: mac, ID: iglooID})
+		if err == nil && n == 0 {
+			err = fmt.Errorf("igloo %s already has an address, or does not exist", iglooID)
+		}
+		return err
+	})
+}
+
+// AllocateDrill gives what a restore drill restores an address of its own, held
+// by no igloo, so the egress proxy and Iglu's other services do not know it.
+func AllocateDrill(ctx context.Context, pool *pgxpool.Pool, cfg Config, sample pgtype.UUID) (netip.Addr, net.HardwareAddr, error) {
+	return allocate(ctx, pool, cfg, sample, netip.Addr{}, func(q *store.Queries, ip netip.Addr, mac net.HardwareAddr) error {
+		if err := q.InsertIPAllocation(ctx, store.InsertIPAllocationParams{Ip: ip}); err != nil {
+			return err
+		}
+		n, err := q.SetDrillAddress(ctx, store.SetDrillAddressParams{Ip: &ip, Mac: mac, ID: sample})
+		if err == nil && n == 0 {
+			err = fmt.Errorf("drill sample %s already has an address, or does not exist", sample)
+		}
+		return err
+	})
+}
+
+func allocate(ctx context.Context, pool *pgxpool.Pool, cfg Config, id pgtype.UUID, again netip.Addr, record func(*store.Queries, netip.Addr, net.HardwareAddr) error) (netip.Addr, net.HardwareAddr, error) {
+	mac := MAC(id)
 	var ip netip.Addr
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", ipKey); err != nil {
@@ -115,17 +163,7 @@ func Allocate(ctx context.Context, pool *pgxpool.Pool, cfg Config, iglooID pgtyp
 		if !ip.IsValid() {
 			return ErrNoAddress
 		}
-		if err := q.InsertIPAllocation(ctx, store.InsertIPAllocationParams{Ip: ip, IglooID: iglooID}); err != nil {
-			return err
-		}
-		n, err := q.SetIglooAddress(ctx, store.SetIglooAddressParams{Ip: &ip, Mac: mac, ID: iglooID})
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return fmt.Errorf("igloo %s already has an address, or does not exist", iglooID)
-		}
-		return nil
+		return record(q, ip, mac)
 	})
 	if err != nil {
 		return netip.Addr{}, nil, err
@@ -164,7 +202,7 @@ func comment(iglooID pgtype.UUID, purpose string) string {
 func Baseline(cfg Config, iglooID pgtype.UUID) []proxmox.Rule {
 	internal, dns := cfg.Internal.String(), cfg.DNS.String()
 	return []proxmox.Rule{
-		{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: internal, Dport: "8080:8089", Comment: comment(iglooID, "apps"), Enable: 1},
+		{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.iglu(), Dport: "8080:8089", Comment: comment(iglooID, "apps"), Enable: 1},
 		{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: internal, Dport: "3128", Comment: comment(iglooID, "proxy"), Enable: 1},
 		{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: internal, Dport: "8788", Comment: comment(iglooID, "internal"), Enable: 1},
 		{Type: "out", Action: "ACCEPT", Proto: "udp", Dest: dns, Dport: "53", Comment: comment(iglooID, "dns-udp"), Enable: 1},
@@ -188,8 +226,15 @@ func Data(iglooID pgtype.UUID, slug string, to []netip.AddrPort) []proxmox.Rule 
 // igloo may reach nothing, so it keeps running for investigation.
 func Cut(cfg Config, iglooID pgtype.UUID) []proxmox.Rule {
 	return []proxmox.Rule{
-		{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.Internal.String(), Dport: strconv.Itoa(agentapi.Port), Comment: comment(iglooID, "agent"), Enable: 1},
+		{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.iglu(), Dport: strconv.Itoa(agentapi.Port), Comment: comment(iglooID, "agent"), Enable: 1},
 	}
+}
+
+// Drill is the firewall of an igloo a restore drill restored (spec §15.3): Iglu
+// may reach its agent, which may enrol with Iglu, and nothing else gets in or
+// out, neither the proxy nor the resolver.
+func Drill(cfg Config, sample pgtype.UUID) []proxmox.Rule {
+	return append(Cut(cfg, sample), proxmox.Rule{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: cfg.Internal.String(), Dport: "8788", Comment: comment(sample, "internal"), Enable: 1})
 }
 
 // Sites are the IN rules for hosted sites (spec §24.1): Iglu's host may
@@ -197,7 +242,7 @@ func Cut(cfg Config, iglooID pgtype.UUID) []proxmox.Rule {
 func Sites(cfg Config, iglooID pgtype.UUID, ports []int) []proxmox.Rule {
 	out := make([]proxmox.Rule, 0, len(ports))
 	for _, p := range ports {
-		out = append(out, proxmox.Rule{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.Internal.String(), Dport: strconv.Itoa(p),
+		out = append(out, proxmox.Rule{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.iglu(), Dport: strconv.Itoa(p),
 			Comment: comment(iglooID, "site-"+strconv.Itoa(p)), Enable: 1})
 	}
 	return out
@@ -206,7 +251,7 @@ func Sites(cfg Config, iglooID pgtype.UUID, ports []int) []proxmox.Rule {
 // SSH is the IN rule of an igloo a local editor may connect to (spec §26.3):
 // Iglu's gateway may reach its SSH server, and nobody else.
 func SSH(cfg Config, iglooID pgtype.UUID) proxmox.Rule {
-	return proxmox.Rule{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.Internal.String(), Dport: strconv.Itoa(agentapi.SSHPort),
+	return proxmox.Rule{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.iglu(), Dport: strconv.Itoa(agentapi.SSHPort),
 		Comment: comment(iglooID, "ssh"), Enable: 1}
 }
 

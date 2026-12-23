@@ -99,6 +99,8 @@ In this order. Each guide names what it needs from the one before.
 | Encrypting disks and backups, and the Encryption status card | [Encryption at rest](docs/admin/storage-encryption.md) |
 | Every key: where it is, who holds it, how to replace it | [Key register](#key-register), below |
 | Rotating the keys of Iglu's own encryption | [Encryption keys](docs/admin/encryption-keys.md) |
+| Running two or more Iglu servers, with Postgres, the load balancer and the address for igloos | [High availability](docs/admin/high-availability.md) |
+| When the whole site is lost | [Disaster recovery runbook](docs/dr-runbook.md) |
 | Setting up a cluster: network, shared storage, gateway pair, node labels | [Cluster](docs/admin/cluster.md), [More than one node](docs/admin/network.md#more-than-one-node) |
 | Draining and patching nodes, and a node that fails | [Cluster](docs/admin/cluster.md) |
 | Monitoring and alerts | [Alerts](docs/admin/alerts.md), [Metrics](docs/admin/metrics.md), [Live console](docs/admin/live-console.md), [Status page](docs/admin/status-page.md) |
@@ -565,7 +567,32 @@ creates nor checks the jobs, and Recover does not use a replica. More in
 
 Iglu backs up igloos through Proxmox ([Igloo backups](docs/admin/backups.md)). Backing up
 Iglu itself, its database and keys, is yours to set up: [Platform
-backups](docs/admin/platform-backups.md).
+backups](docs/admin/platform-backups.md). Every week Iglu restores three igloos' backups in a pool of
+their own to check that they work.
+
+## High availability
+
+Run two or more Iglu servers behind the firm's load balancer, and one can fail without anyone
+noticing for longer than a reconnect. They share a Postgres with a synchronous standby (Patroni, or
+the firm's managed Postgres), a few folders, and one address on the igloo network that keepalived
+moves between them. One of them leads and does the work that must happen once; if it stops, another
+takes over within 20 seconds. [High availability](docs/admin/high-availability.md) has the topology,
+the configuration for each part, and a way to test it.
+
+## Disaster recovery
+
+If the whole site is lost, Iglu can come back at a second one from its synced backups. In short:
+
+1. stand Iglu up there from the release binaries, with the first site shut off;
+2. restore Postgres, or promote the standby;
+3. import the newest configuration bundle, only if the database cannot be recovered;
+4. `iglu-admin dr point` leads Iglu to that site's Proxmox cluster;
+5. `iglu-admin dr restore` brings the igloos back in order: priority groups first, then the most recently
+   used.
+
+`iglu-admin dr check` says at any time what is ready. The [disaster recovery
+runbook](docs/dr-runbook.md) has every step, what to prepare, how to rehearse it and how to go back.
+**Igloos without a backup schedule do not come back.**
 
 ## Key register
 
@@ -607,7 +634,7 @@ read it and what it misses.
 
 ## Alerts
 
-Iglu checks 17 rules every minute, and tells the security team when one fires: possible crypto
+Iglu checks 18 rules every minute, and tells the security team when one fires: possible crypto
 mining, far more data than usual, a sign-in from a new country. One of them acts by itself: an
 igloo that contacts a mining pool is quarantined. Change the limits, or turn a rule off, in
 **Admin → Alerts → Rules**. [Alerts](docs/admin/alerts.md) lists the rules and says how to send
@@ -620,9 +647,8 @@ built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.m
 with its decision or issue.
 
 **Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), duplicate,
-transfer and export (§25), server HA and DR
-(§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
-and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
+transfer and export (§25), rolling upgrades (§15.4), team templates (§12.16), GPU
+workspaces (§12.17), VM and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote
 MCP endpoint (§26.4), which an AI assistant would reach over HTTPS and sign in to with OAuth:
 `iglu mcp` runs on the person's own computer.

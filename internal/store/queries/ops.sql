@@ -26,8 +26,8 @@ WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'creating', 'deleting', 'arc
 ORDER BY id;
 
 -- name: InsertStop :one
-INSERT INTO ops_stops (scope, targets, mode, reason, created_by)
-VALUES (@scope, @targets, @mode, @reason, sqlc.narg(created_by))
+INSERT INTO ops_stops (scope, targets, mode, reason, created_by, server_id)
+VALUES (@scope, @targets, @mode, @reason, sqlc.narg(created_by), sqlc.narg(server_id))
 RETURNING id, created_at;
 
 -- name: InsertStopItem :exec
@@ -61,18 +61,22 @@ ORDER BY (i.status = 'pending'), i.finished_at DESC NULLS LAST, g.name;
 -- The igloos a stop has still to reach, for its run or its resumption.
 SELECT i.igloo_id FROM ops_stop_items i WHERE i.stop_id = @stop_id AND i.status = 'pending';
 
--- name: UnfinishedStops :many
-SELECT id, mode FROM ops_stops WHERE finished_at IS NULL ORDER BY created_at;
-
 -- name: StalledStops :many
--- Unfinished stops on which no igloo has ended for a while: their server is
--- gone (spec §15.1).
-SELECT s.id FROM ops_stops s
+-- Unfinished stops whose server is gone (spec §15.1), or on which no igloo
+-- has ended for a while. With @starting also those that name no server.
+SELECT s.id, s.server_id FROM ops_stops s
 WHERE s.finished_at IS NULL
-  AND s.created_at < now() - make_interval(secs => @idle_seconds::float8)
-  AND NOT EXISTS (SELECT 1 FROM ops_stop_items i
-                  WHERE i.stop_id = s.id AND i.finished_at >= now() - make_interval(secs => @idle_seconds::float8))
+  AND (s.server_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM server_instances v
+                                               WHERE v.id = s.server_id AND v.seen_at >= now() - make_interval(secs => @lease_seconds::float8))
+    OR s.server_id IS NULL AND @starting::boolean
+    OR s.created_at < now() - make_interval(secs => @idle_seconds::float8)
+       AND NOT EXISTS (SELECT 1 FROM ops_stop_items i
+                       WHERE i.stop_id = s.id AND i.finished_at >= now() - make_interval(secs => @idle_seconds::float8)))
 ORDER BY s.created_at;
+
+-- name: TakeStop :execrows
+-- Takes over a stop, unless another server did meanwhile.
+UPDATE ops_stops SET server_id = sqlc.narg(server_id) WHERE id = @id AND finished_at IS NULL AND server_id IS NOT DISTINCT FROM sqlc.narg(was);
 
 -- name: GroupNames :many
 SELECT id::text, name FROM groups WHERE id = ANY(@ids::uuid[]);

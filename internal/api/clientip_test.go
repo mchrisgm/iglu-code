@@ -98,6 +98,24 @@ func TestRateLimiterAllowsTheLimitThenRefuses(t *testing.T) {
 	}
 }
 
+// Spec §15.3: the limit per address is every server's together, a share each.
+func TestServersShareTheLimitPerAddress(t *testing.T) {
+	l, _ := newTestLimiter(300)
+	running := 3
+	l.servers = func() int { return running }
+	n := 0
+	for ok := true; ok; n++ {
+		ok, _ = l.allow(netip.MustParseAddr("198.51.100.9"))
+	}
+	if n-1 != 100 {
+		t.Errorf("one of three servers let %d through, want 100", n-1)
+	}
+	running = 0 // none has beaten yet
+	if ok, _ := l.allow(netip.MustParseAddr("198.51.100.10")); !ok {
+		t.Error("refused before the servers know each other")
+	}
+}
+
 func TestRateLimiterKeepsClientsApart(t *testing.T) {
 	l, _ := newTestLimiter(2)
 	a, b := netip.MustParseAddr("198.51.100.1"), netip.MustParseAddr("198.51.100.2")

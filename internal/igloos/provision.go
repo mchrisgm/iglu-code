@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -42,13 +43,17 @@ type Provisioner struct {
 	// heartbeat (spec §19.1).
 	Beat func(error)
 	wake chan struct{}
+	// drills is this server's restore drill, and drillWait how long a restored
+	// igloo may take to enrol.
+	drills    drills
+	drillWait time.Duration
 }
 
 // NewProvisioner returns a Provisioner with four workers.
 func NewProvisioner(svc *Service, net network.Config, pool, storage string) *Provisioner {
 	return &Provisioner{
 		svc: svc, network: net, pool: pool, storage: storage, Workers: 4,
-		wake: make(chan struct{}, 1),
+		wake: make(chan struct{}, 1), drillWait: EnrolWindow,
 	}
 }
 
@@ -277,7 +282,12 @@ func (b *build) run(ctx context.Context) error {
 			return fmt.Errorf("%s: its container %d is not on the cluster", tpl, from)
 		}
 		if !plan.Vmid.Valid {
-			vmid, err := svc.AllocateVMID(ctx, b.id)
+			vmid := int(plan.ArchiveVmid.Int32)
+			if plan.ArchiveIsBackup { // its own number, which its backups are filed under
+				err = svc.takeVMID(ctx, b.id, vmid, guests)
+			} else {
+				vmid, err = svc.AllocateVMID(ctx, b.id)
+			}
 			if err != nil {
 				return err
 			}
@@ -365,6 +375,9 @@ func (b *build) run(ctx context.Context) error {
 		if have["unprivileged"] != "1" {
 			return errors.New(tpl + " is a privileged container; igloos must be unprivileged")
 		}
+		if plan.ArchiveIsBackup && !isContainerOf(have, b.id, plan.ShortID.String) {
+			return errOtherIgloos
+		}
 		values := containerConfig(b.p.network, plan, size, have)
 		if plan.RestoreFrom.Valid { // the backup names the igloo it was taken of
 			values.Set("hostname", "iglu-"+plan.Name)
@@ -426,6 +439,18 @@ func (b *build) run(ctx context.Context) error {
 	svc.Drives.Started(ctx, node, vmid, b.id.String())
 	// The igloo now enrols itself (§12.3); until it does it stays starting.
 	return q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: "Waiting for the igloo to check in"})
+}
+
+// errOtherIgloos is a backup filed under an igloo's container id that is not
+// its own: the id was another's by then, so Iglu's database is older than the
+// backup.
+var errOtherIgloos = errors.New("the backup under this igloo's container id is of another igloo: this one was deleted after the time that Iglu's database is from")
+
+// isContainerOf says whether a container's configuration is the igloo's, by the
+// description or the tag Iglu gave it.
+func isContainerOf(have map[string]string, id pgtype.UUID, short string) bool {
+	return strings.Contains(have["description"], id.String()) ||
+		slices.Contains(strings.Split(have["tags"], ";"), "iglu-"+short)
 }
 
 // description names the igloo and its owner on Proxmox, and nothing secret.

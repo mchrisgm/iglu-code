@@ -108,6 +108,18 @@ func (s *Server) EnrolIgloo(ctx context.Context, req EnrolIglooRequestObject) (E
 	return EnrolIgloo200JSONResponse{Token: creds.Token, ControlToken: creds.Control}, nil
 }
 
+// GetServerAddresses implements StrictServerInterface.
+func (s *Server) GetServerAddresses(context.Context, GetServerAddressesRequestObject) (GetServerAddressesResponseObject, error) {
+	out := GetServerAddresses200JSONResponse{Addresses: []string{}}
+	if s.igloos != nil && s.igloos.Internal.IsValid() {
+		out.Addresses = append(out.Addresses, s.igloos.Internal.String())
+		for _, a := range s.igloos.Servers {
+			out.Addresses = append(out.Addresses, a.String())
+		}
+	}
+	return out, nil
+}
+
 // GitCredential implements StrictServerInterface: the credential broker
 // (spec §10). The token is never logged; refusals say why in words the
 // helper shows git's user.

@@ -26,7 +26,7 @@ const (
 func testSites(t *testing.T, from string) (*Sites, *systemd) {
 	t.Helper()
 	sd := &systemd{running: map[string]bool{}}
-	st := &Sites{Root: t.TempDir(), Systemctl: sd.run, From: netip.MustParseAddr(from),
+	st := &Sites{Root: t.TempDir(), Systemctl: sd.run, From: &Callers{Iglu: netip.MustParseAddr(from)},
 		Listen: func(int) (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") },
 		Dial: func(ctx context.Context, port int) (net.Conn, error) {
 			var d net.Dialer

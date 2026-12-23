@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -132,6 +133,24 @@ func runMockAgents(ctx context.Context, pool *pgxpool.Pool, svc *igloos.Service)
 // internalPort is the internal listener's port (spec §2, "Listeners and ports").
 const internalPort = 8788
 
+// ownAddress checks that this host is one of the servers sharing the address
+// for igloos (spec §15.3): the igloos' firewalls would drop what another
+// host sends them.
+func ownAddress(servers []netip.Addr) error {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return err
+	}
+	for _, a := range addrs {
+		if ip, ok := a.(*net.IPNet); ok {
+			if own, ok := netip.AddrFromSlice(ip.IP); ok && slices.Contains(servers, own.Unmap()) {
+				return nil
+			}
+		}
+	}
+	return errors.New("network.iglu_server_ips holds none of this host's addresses, so igloos would refuse this server; add its address on the igloo subnet to the list first")
+}
+
 // listenInternal opens the internal listener: HTTPS with a certificate from
 // Iglu's internal CA, bound to Iglu's address on the igloo subnet only, or to
 // the loopback address in mock mode.
@@ -146,7 +165,7 @@ func listenInternal(ctx context.Context, pool *pgxpool.Pool, keys *keyring.Keyri
 	addr := netip.AddrPortFrom(ip, internalPort).String()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return nil, fmt.Errorf("the internal listener cannot open %s (network.iglu_internal_ip must be an address of this host): %w", addr, err)
+		return nil, fmt.Errorf("the internal listener cannot open %s (network.iglu_internal_ip must be an address of this host; for one shared by several servers, set net.ipv4.ip_nonlocal_bind=1): %w", addr, err)
 	}
 	slog.Info("internal listener", "event", "server.internal_listening", "addr", addr)
 	return tls.NewListener(ln, ca.ServerTLS(ip)), nil
@@ -165,7 +184,7 @@ func listenEgress(mock bool, ip netip.Addr) (net.Listener, error) {
 	addr := netip.AddrPortFrom(ip, egressPort).String()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return nil, fmt.Errorf("the egress proxy cannot open %s (network.iglu_internal_ip must be an address of this host): %w", addr, err)
+		return nil, fmt.Errorf("the egress proxy cannot open %s (network.iglu_internal_ip must be an address of this host; for one shared by several servers, set net.ipv4.ip_nonlocal_bind=1): %w", addr, err)
 	}
 	slog.Info("egress proxy", "event", "egress.listening", "addr", addr)
 	return ln, nil
@@ -298,6 +317,9 @@ func loadNetwork(read func(key string, into any) error) (network.Config, error) 
 		errs = append(errs, fmt.Errorf("network.igloo_subnet: %w", err))
 	}
 	cfg.Subnet = p
+	if err := read("network.iglu_server_ips", &cfg.Servers); err != nil {
+		return cfg, err
+	}
 	parse("network.igloo_gateway", gateway, &cfg.Gateway)
 	parse("network.iglu_internal_ip", internal, &cfg.Internal)
 	parse("network.igloo_dns", dns, &cfg.DNS)

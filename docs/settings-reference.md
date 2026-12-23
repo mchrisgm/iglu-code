@@ -1815,6 +1815,22 @@ Iglu address for igloos. The address on the igloo subnet where Iglu's internal l
 | Since | 0.1.0 |
 | First-start value from | the `INTERNAL_LISTENER_IP` environment variable |
 
+### `network.iglu_server_ips`
+
+Addresses of the Iglu servers. With two or more Iglu servers, each server's own address on the igloo subnet. The address for igloos is then the one they share through keepalived. Igloos accept connections from every address in this list. Leave empty with one server.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Igloo network |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `network.igloo_dns`
 
 Igloo resolver. The DNS resolver igloos use. It should answer public names and only the internal names in the data source catalogue.
@@ -3870,6 +3886,70 @@ Backup window. When igloo backups run, written HH:MM-HH:MM in the server's time 
 | Type | string |
 | Default | `"01:00-05:00"` |
 | Subcategory | Igloo backups |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `dr.restore_drill`
+
+Restore drills. How often Iglu restores the newest backups of three igloos picked at random, apart from everything else, to see that they start and can be read. It deletes them again afterwards. A drill that fails is a high-severity alert.
+
+| | |
+|---|---|
+| Type | enum (off, weekly, monthly) |
+| Default | `"weekly"` |
+| Subcategory | Disaster recovery |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `dr.drill_pool`
+
+Resource pool for restore drills. The Proxmox resource pool that restore drills restore into, apart from the igloos' own. scripts/create-proxmox-role.sh makes it.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"iglu-drill"` |
+| Subcategory | Disaster recovery |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `dr.rpo_hours`
+
+Recovery point target. The most work, in hours, that losing the cluster may cost. Admin → Backups compares it with the igloo that has gone longest without a new backup.
+
+| | |
+|---|---|
+| Type | int, min 1, max 8760, in hours |
+| Default | `24` |
+| Subcategory | Disaster recovery |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `dr.rto_hours`
+
+Recovery time target. How soon, in hours, an igloo must work again after losing the cluster. Admin → Backups compares it with the slowest restore of the last drill.
+
+| | |
+|---|---|
+| Type | int, min 1, max 8760, in hours |
+| Default | `8` |
+| Subcategory | Disaster recovery |
 | Scopes | global |
 | Control | hard |
 | Restart needed | none |

@@ -254,10 +254,8 @@ func (s *Store) ChangeIncident(ctx context.Context, i Incident, version int, not
 }
 
 // Record adds one measured minute of st to each component's day, and drops
-// days older than History.
-//
-// shortcut: every server adds its own minute, so this counts right only
-// while P1 runs one server; elect one recorder when servers are added (§15.3).
+// days older than History. Every call counts a minute, so only the leader of
+// several servers may record (spec §15.3).
 func (s *Store) Record(ctx context.Context, st Status) error {
 	day := pgtype.Date{Time: st.UpdatedAt.UTC().Truncate(24 * time.Hour), Valid: true}
 	arg := store.AddStatusMinuteParams{Day: day}

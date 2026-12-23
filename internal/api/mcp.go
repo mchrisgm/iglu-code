@@ -10,9 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"math"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -20,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/servers"
 )
 
 // mcpPreviewLasts is how long an action's preview can be confirmed.
@@ -245,14 +244,20 @@ func (s *Server) CallMcpTool(ctx context.Context, request CallMcpToolRequestObje
 			return nil, err
 		}
 	}
-	if ok, retry := s.mcpLimiter.take(session.UserID, float64(perMinute)); !ok {
+	ok, retry, err := servers.Allow(ctx, s.export.Pool, "mcp:"+session.UserID, perMinute)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
 		// The refusals are audited as often as calls are let through, so that
 		// an assistant caught in a loop cannot fill the audit log.
-		if ok, _ := s.mcpLimiter.take("refused:"+session.UserID, float64(perMinute)); ok {
+		if ok, _, err := servers.Allow(ctx, s.export.Pool, "mcp-refused:"+session.UserID, perMinute); err != nil {
+			return nil, err
+		} else if ok {
 			s.recordMcp(ctx, tool, args, "rate_limited", audit.Denied)
 		}
 		if x, ok := ctx.Value(exchangeKey{}).(exchange); ok {
-			x.w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retry.Seconds()))))
+			retryAfter(x.w, retry)
 		}
 		return refused{status: http.StatusTooManyRequests, body: Error{Error: "rate_limited",
 			Message: fmt.Sprintf("AI assistants may call Iglu's tools %d times a minute. Wait a moment and try again.", perMinute)}}, nil

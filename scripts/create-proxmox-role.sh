@@ -1,7 +1,7 @@
 #!/bin/sh
 # Creates the Proxmox user, role and API token Iglu uses (spec §12.1, §31).
 # Run it once as root on any node of the cluster:
-#   [IGLU_DATA=1] [IGLU_HA=1] scripts/create-proxmox-role.sh [pool] [storage] [bridge] [backup storage] [archive storage]
+#   [IGLU_DATA=1] [IGLU_HA=1] [DRILL_POOL=iglu-drill] scripts/create-proxmox-role.sh [pool] [storage] [bridge] [backup storage] [archive storage]
 # It prints the token secret once; put it in Iglu's environment as
 # IGLU_PVE_TOKEN_SECRET and set cluster.pve_token_id to iglu@pve!iglu.
 set -eu
@@ -11,6 +11,7 @@ STORAGE=${2:-local-zfs}
 BRIDGE=${3:-vmbr1}
 BACKUP=${4:-}
 ARCHIVE=${5:-}
+DRILL_POOL=${DRILL_POOL:-iglu-drill}
 ROLE=IgluProvisioner
 PRIVS="VM.Allocate VM.Clone VM.Audit VM.Config.CPU VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback VM.Backup Datastore.AllocateSpace Datastore.Audit SDN.Use"
 
@@ -31,6 +32,9 @@ if [ -n "$BACKUP" ]; then
   pveum acl modify "/storage/$BACKUP" -user iglu@pve -role "$ROLE"
   pveum role add IgluBackupJobs -privs "Sys.Modify" 2>/dev/null || pveum role modify IgluBackupJobs -privs "Sys.Modify"
   pveum acl modify / -user iglu@pve -role IgluBackupJobs -propagate 0
+  # Restore drills (spec §15.3) restore into a pool of their own: dr.drill_pool.
+  pveum pool add "$DRILL_POOL" -comment "Iglu restore drills" 2>/dev/null || true
+  pveum acl modify "/pool/$DRILL_POOL" -user iglu@pve -role "$ROLE"
 fi
 
 # The cold archive (spec §12.8): once an igloo's container is gone, Proxmox

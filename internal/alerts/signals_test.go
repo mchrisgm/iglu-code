@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,20 @@ func (f *fixture) requests(t *testing.T, site string, when time.Time, requests, 
 func (f *fixture) signIn(t *testing.T, who any, when time.Time, outcome, network, country string) {
 	t.Helper()
 	f.exec(t, `INSERT INTO sign_in_events (at, user_id, provider, outcome, network, country) VALUES ($1, $2, 'microsoft', $3, $4, $5)`, when, who, outcome, network, country)
+}
+
+// drill is a restore drill that just ended, with how each backup in it did.
+func (f *fixture) drill(t *testing.T, results ...string) {
+	t.Helper()
+	result := "passed"
+	if slices.Contains(results, "failed") {
+		result = "failed"
+	}
+	f.exec(t, `UPDATE restore_drills SET at = at - interval '1 week'`)
+	id := f.row(t, `INSERT INTO restore_drills (scheduled, at, finished_at, result) VALUES (true, $1, $1, $2) RETURNING id::text`, f.now, result)
+	for i, r := range results {
+		f.exec(t, `INSERT INTO restore_drill_samples (drill_id, position, igloo_name, backup, backup_at, finished_at, result) VALUES ($1, $2, 'risk', 'pbs:x', $3, $3, $4)`, id, i, f.now, r)
+	}
 }
 
 func (f *fixture) downloads(t *testing.T, n int, checks string) {
@@ -114,6 +129,8 @@ func TestEachBuiltInRule(t *testing.T) {
 		{"team-quota-pressure", quota(0.89), quota(0.95), "Quant used 95% or more of its cores for 1 hour."},
 		{"backup-gap", func(t *testing.T, f *fixture) { f.exec(t, `UPDATE igloos SET backup_gap_since = $1`, f.at(48*60)) }, func(t *testing.T, f *fixture) { f.exec(t, `UPDATE igloos SET backup_gap_since = $1`, f.at(49*60)) },
 			"Has had no new backup for 49 hours, though it should be backed up."},
+		{"restore-drill-failed", func(t *testing.T, f *fixture) { f.drill(t, "passed") }, func(t *testing.T, f *fixture) { f.drill(t, "passed", "failed", "passed") },
+			"1 of 3 backups did not come back in the last restore drill."},
 		{"credential-spike", many(git, 30), many(git, 1), "Asked for Git credentials 31 times in 10 minutes."},
 		{"login-anomalies", func(t *testing.T, f *fixture) {
 			for range 5 {

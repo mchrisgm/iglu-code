@@ -59,7 +59,7 @@ func tunnelClient(t *testing.T, http2 bool) *agentapi.Client {
 		t.Fatal(err)
 	}
 	sites, _ := testSites(t, "127.0.0.1")
-	s := &Server{ControlHash: agentapi.Hash(control), Started: time.Now(), Root: t.TempDir(), Now: time.Now, Iglu: netip.MustParseAddr("127.0.0.1"), Sites: sites}
+	s := &Server{ControlHash: agentapi.Hash(control), Started: time.Now(), Root: t.TempDir(), Now: time.Now, Iglu: mustLoopback(), Sites: sites}
 	ts := httptest.NewUnstartedServer(s.Handler())
 	ts.EnableHTTP2 = http2
 	ts.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}}

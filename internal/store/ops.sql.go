@@ -158,8 +158,8 @@ func (q *Queries) InsertFreeze(ctx context.Context, arg InsertFreezeParams) (Ins
 }
 
 const insertStop = `-- name: InsertStop :one
-INSERT INTO ops_stops (scope, targets, mode, reason, created_by)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO ops_stops (scope, targets, mode, reason, created_by, server_id)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING id, created_at
 `
 
@@ -169,6 +169,7 @@ type InsertStopParams struct {
 	Mode      string
 	Reason    string
 	CreatedBy pgtype.UUID
+	ServerID  pgtype.UUID
 }
 
 type InsertStopRow struct {
@@ -183,6 +184,7 @@ func (q *Queries) InsertStop(ctx context.Context, arg InsertStopParams) (InsertS
 		arg.Mode,
 		arg.Reason,
 		arg.CreatedBy,
+		arg.ServerID,
 	)
 	var i InsertStopRow
 	err := row.Scan(&i.ID, &i.CreatedAt)
@@ -298,29 +300,43 @@ func (q *Queries) PendingStopItems(ctx context.Context, stopID pgtype.UUID) ([]p
 }
 
 const stalledStops = `-- name: StalledStops :many
-SELECT s.id FROM ops_stops s
+SELECT s.id, s.server_id FROM ops_stops s
 WHERE s.finished_at IS NULL
-  AND s.created_at < now() - make_interval(secs => $1::float8)
-  AND NOT EXISTS (SELECT 1 FROM ops_stop_items i
-                  WHERE i.stop_id = s.id AND i.finished_at >= now() - make_interval(secs => $1::float8))
+  AND (s.server_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM server_instances v
+                                               WHERE v.id = s.server_id AND v.seen_at >= now() - make_interval(secs => $1::float8))
+    OR s.server_id IS NULL AND $2::boolean
+    OR s.created_at < now() - make_interval(secs => $3::float8)
+       AND NOT EXISTS (SELECT 1 FROM ops_stop_items i
+                       WHERE i.stop_id = s.id AND i.finished_at >= now() - make_interval(secs => $3::float8)))
 ORDER BY s.created_at
 `
 
-// Unfinished stops on which no igloo has ended for a while: their server is
-// gone (spec §15.1).
-func (q *Queries) StalledStops(ctx context.Context, idleSeconds float64) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, stalledStops, idleSeconds)
+type StalledStopsParams struct {
+	LeaseSeconds float64
+	Starting     bool
+	IdleSeconds  float64
+}
+
+type StalledStopsRow struct {
+	ID       pgtype.UUID
+	ServerID pgtype.UUID
+}
+
+// Unfinished stops whose server is gone (spec §15.1), or on which no igloo
+// has ended for a while. With @starting also those that name no server.
+func (q *Queries) StalledStops(ctx context.Context, arg StalledStopsParams) ([]StalledStopsRow, error) {
+	rows, err := q.db.Query(ctx, stalledStops, arg.LeaseSeconds, arg.Starting, arg.IdleSeconds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []StalledStopsRow
 	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i StalledStopsRow
+		if err := rows.Scan(&i.ID, &i.ServerID); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -474,6 +490,25 @@ func (q *Queries) Stops(ctx context.Context, id pgtype.UUID) ([]StopsRow, error)
 	return items, nil
 }
 
+const takeStop = `-- name: TakeStop :execrows
+UPDATE ops_stops SET server_id = $1 WHERE id = $2 AND finished_at IS NULL AND server_id IS NOT DISTINCT FROM $3
+`
+
+type TakeStopParams struct {
+	ServerID pgtype.UUID
+	ID       pgtype.UUID
+	Was      pgtype.UUID
+}
+
+// Takes over a stop, unless another server did meanwhile.
+func (q *Queries) TakeStop(ctx context.Context, arg TakeStopParams) (int64, error) {
+	result, err := q.db.Exec(ctx, takeStop, arg.ServerID, arg.ID, arg.Was)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const templateNames = `-- name: TemplateNames :many
 SELECT DISTINCT ON (id) id, name FROM templates WHERE id = ANY($1::text[]) ORDER BY id, version DESC
 `
@@ -493,35 +528,6 @@ func (q *Queries) TemplateNames(ctx context.Context, ids []string) ([]TemplateNa
 	for rows.Next() {
 		var i TemplateNamesRow
 		if err := rows.Scan(&i.ID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const unfinishedStops = `-- name: UnfinishedStops :many
-SELECT id, mode FROM ops_stops WHERE finished_at IS NULL ORDER BY created_at
-`
-
-type UnfinishedStopsRow struct {
-	ID   pgtype.UUID
-	Mode string
-}
-
-func (q *Queries) UnfinishedStops(ctx context.Context) ([]UnfinishedStopsRow, error) {
-	rows, err := q.db.Query(ctx, unfinishedStops)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []UnfinishedStopsRow
-	for rows.Next() {
-		var i UnfinishedStopsRow
-		if err := rows.Scan(&i.ID, &i.Mode); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

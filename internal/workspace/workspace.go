@@ -31,6 +31,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/workers"
 )
 
 const (
@@ -99,6 +100,7 @@ type Service struct {
 	liveRecheck time.Duration
 	active      map[pgtype.UUID]time.Time // when each igloo's activity was last written
 	sockets     map[*watched]OpenSession  // open WebSockets, for the live console
+	changed     workers.Bell              // rung by Recheck
 }
 
 // OpenSession is a person's browser session in an igloo's app, since its

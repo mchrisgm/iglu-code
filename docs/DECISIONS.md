@@ -257,7 +257,8 @@ because settings such as the trusted proxy list are read on every request.
   balancer a client can reach N times the limit. That is acceptable for this limit,
   whose job is to stop one client from flooding the service, and it avoids a database
   write per request. The login limit (20 per minute per IP, §31) protects accounts, so
-  when it lands with sign-in it will be decided again with that in mind.
+  when it lands with sign-in it will be decided again with that in mind. *Amended by D-902:
+  with several servers, each takes its share of the 300.*
 - The limits are constants, as §31 states them, not settings. Health endpoints count
   like any other request. The login, internal-API and egress limits arrive with those
   features.
@@ -374,6 +375,7 @@ because settings such as the trusted proxy list are read on every request.
 - **The login limit (20 a minute per client) is counted in memory**, like the global
   limit in D-020. `shortcut:` with several server instances each counts on its own;
   move both to Postgres or a shared store when Iglu first runs more than one.
+  *Amended by D-902: all servers count it together.*
 - **The mock identity provider implements the same `identity.Authenticator` interface
   the real ones will.** Its "authorisation code" is a person's short name, and its
   people are the cast of spec §30. Its sign-in page (`/mock/sign-in`) arrives with the
@@ -3719,7 +3721,8 @@ The spec: `/readyz` checks "Entra JWKS cached, egress proxy listening, workers a
 versions (Iglu, agents per igloo, code-server per template) and the last successful
 run of each background worker".
 
-- **Heartbeats live in memory, per instance** (`internal/workers`). Readiness is a
+- **Heartbeats live in memory, per instance** (`internal/workers`; *amended by D-901: the
+  servers show each other theirs*). Readiness is a
   question about the instance being asked, and the load balancer asks each one; a
   table shared by instances would let a healthy one hide a stuck one. System status
   shows the instance that answered, and says so.
@@ -5884,7 +5887,8 @@ Slice 8h.
 - **Ten at a time**: a pool of `ops.StopBatch` = 10 workers, each igloo bounded by ten
   minutes. An igloo busy with another action is waited for, every two seconds, then
   stopped. A stop a restart interrupted is resumed at startup after recovery.
-  *Amended by D-193: another server takes a stalled stop over after 15 minutes.*
+  *Amended by D-193: another server takes a stalled stop over after 15 minutes. Amended by
+  D-900: after ten seconds, once the server that carried it out has gone silent.*
 - **Modes** use the igloo's own actions, so status, events and audit stay as for any
   action. `save_and_stop` is `Park` with the reason "emergency stop": a graceful
   shutdown, then the autosave of the stopped disk (the same save as the spec's "autosave
@@ -11399,3 +11403,115 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **`POST /api/mock/igloo-age` exists in mock mode only.** It makes the caller's own igloo older and runs the
   worker, because the feature is otherwise two weeks of waiting.
 
+## D-900: One of several Iglu servers leads (§15.3)
+
+- **The leader holds a Postgres advisory lock on a connection of its own.** Postgres ends that session
+  after 15 silent seconds (`idle_session_timeout`), and the leader itself gives up after 10, so two never lead at
+  once. A lease row would have needed clocks that agree. There is no second system to run, such as
+  etcd: without Postgres no Iglu server can do anything anyway.
+- **Work that must happen once is the leader's**, and every other server lists it as standing by. What is each
+  server's own, such as its egress usage and its certificates, runs on all of them. The older advisory locks of
+  single workers stay: they cost nothing, and they hold while the lead changes hands.
+- **What a server alone knows is a row it writes every five seconds** (`server_instances`): that it runs, its
+  workers, its open workspaces and data connections, its refusals. The table is unlogged, like those for the
+  console and the limits: after a crash of Postgres it is right again in seconds, and it costs the standby
+  nothing.
+- **An emergency stop names the server that carries it out** (`ops_stops.server_id`). When that one goes silent,
+  another goes on within ten seconds. One that names no server, because `iglu-admin` began it or it is from
+  before this version, is taken over by a server that starts, as every unfinished stop was before.
+- **`/readyz` fails on a database that is a replica**, where nothing can be saved, and says so. The load
+  balancer asks `/readyz?check=database`: the whole of `/readyz` also fails while Proxmox is down, and would
+  take every server out at once.
+- **Iglu does not promote Postgres.** The guide describes Patroni and leaves the choice open: a wrong promotion
+  loses data, and the firm's database team has its own way.
+
+## D-901: What the servers tell each other goes through Postgres (§15.3, §19.5)
+
+- **Notifications are hints, and the periodic checks stay.** Triggers announce what ends somebody's access or
+  changes a site; every server then runs the check it would have run at its next pass. A lost notification
+  costs up to a minute, never a missed revocation. Settings are read again before anything is worked out
+  from them.
+- **One server samples the cluster for every live console**, as §15.3 asks for the Proxmox pollers. A server
+  that does not lead asks through `live_relay` only while a console is open on it.
+- **Console lines are copied to the database only while more than one server runs**, and the newest of each source
+  are kept. Alone, a server shows those it has in memory, as before.
+- **The servers do not talk to each other directly.** That would need another listener, certificates and
+  firewall rules, and Postgres is there.
+
+## D-902: Limits that hold across servers (§15.3, §31; amends D-020 and D-025)
+
+- **Counted together in the database:** starting a sign-in (20 a minute per address), tool calls of AI assistants,
+  and what D-020 left out: downloads and approval decisions, 60 a minute per person each. §15.3
+  names no numbers for the last two. 60 is above what a person does by hand and stops a script.
+- **The 300 requests a minute per address stay in memory, divided by the servers that run**, as §15.3 says. With a
+  load balancer that keeps a client on one server, that client gets one share only: 150 a minute with two.
+- **The limits per hosted site, per igloo and per workspace connection count on each server.** They protect that
+  server's own memory and bandwidth.
+
+## D-903: One address for igloos, moved by keepalived (§15.3, §7)
+
+- **Igloos keep the single `network.iglu_internal_ip`.** It is baked into templates and into every firewall,
+  so a second address would have meant rebuilding them all.
+- **`network.iglu_server_ips` lists the servers' own addresses**, from which they connect to agents. Igloo firewalls
+  let exactly these in. A server whose address is missing from the list does not start: no igloo would answer
+  it, and that would look like every igloo being broken.
+- **Agents ask Iglu which addresses to take calls from** (`GET /internal/servers`). An agent is started
+  with the shared address alone, and a list pushed to it could not come from a server it does not know yet.
+  It asks when an unknown address calls, at most every ten seconds, and every five minutes, so a server that was
+  removed is forgotten. The answer needs no token: the agent of a drill's copy has none that works, and an igloo
+  sees these addresses anyway. It comes over HTTPS with Iglu's internal CA, so another igloo cannot give it.
+- **A session key for a local editor works from the server that sent it** (`from=` in the key's line) and no
+  longer from one address in the SSH server's configuration, which would have needed a restart for each new
+  server (amends D-804).
+- **Shared folders are compared, not assumed.** Each server reports the marker of D-701 for the four folders the
+  servers must share. A folder that is not shared fails a worker that names it, before somebody's download is
+  missing on the other server.
+- **When a server starts, an igloo that another one is busy with is left alone.** Its container may be
+  missing for a good reason.
+
+## D-904: Restore drills (§15.3)
+
+- **The three backups are restored one after the other.** Large disks take hours, and a drill must not slow down
+  the cluster.
+- **The "drill network" is a firewall around each drill container on the igloos' bridge**, which lets it reach
+  Iglu's internal address and nothing else, in a resource pool of its own. A bridge apart would need Iglu's
+  address on it too, since the template has that address built in and the check is that the agent enrols. Mount points, devices and further network cards are removed first, and a
+  container that still has one is not started.
+- **The restored igloo cannot act for the original.** Backups leave out the agent's credentials, and the drill
+  gives it one that lists the work folder and nothing else.
+- **A drill is told apart from a fault of its surroundings.** One cut short by a stopping server is tried again,
+  three times at most. A backup that was deleted since is dropped and does not count as failed.
+- **Results are rows** (`restore_drill_samples`) where the spec has `sample_json`, because a container that a stopped server
+  left behind has to be found again.
+- **The Backups page shows targets next to measurements.** `dr.rpo_hours` (24) is compared with the igloo that has gone
+  longest without a new backup, and `dr.rto_hours` (8) with the slowest restore of the last drill.
+
+## D-905: Disaster recovery at a second site (§15.3)
+
+- **`iglu-admin dr` does the steps and `docs/dr-runbook.md` gives their order.** `dr check` says what is missing, `dr bundle`
+  finds the newest sound configuration bundle, `dr point` moves the settings to the new cluster, and
+  `dr restore` brings igloos back. Nothing decides by itself that a site is lost.
+- **An igloo comes back as if from the archive**, with its newest backup as the archive. Placement, admission, sizes, the
+  firewall and the audit log are then the same as on any other day. It keeps its container id, since Proxmox Backup
+  Server files backups by it. A recovery never deletes a backup.
+- **An igloo comes back only from its own backup.** Container ids are used again, so a backup counts from the moment
+  the igloo got its id (`igloos.vmid_at`, which replaces `resumed_at` of D-822 to D-826), on the Backups page and in Save
+  points too. When the database is older than a backup, that moment is not enough: the provisioner also reads
+  whose container came out of the backup, and does not start another igloo's.
+- **A backup that failed its verify job is passed over** for the one before it.
+- **Order:** priority groups (`capacity.priority_groups`) first, then the most recently used. Igloos that ran start again;
+  saved ones wait until their owner resumes them. After seven days in the queue an igloo waits for its owner too.
+  `--first N` brings back a few, for a rehearsal.
+- **`dr point` and `dr restore` refuse while an Iglu server runs**, and `dr point` warns when the cluster already
+  has igloos. Two sites that both think they are the live one would fight over the same people's work.
+- **`dr point` changes only where things are**: the settings of the category "Cluster, backup & DR" and the archive storage. It
+  refuses any that needs a second person's approval, and records each change in the audit log like the web page
+  does. It checks that the cluster and its storages answer before it stores anything.
+- **Encryption checks of the lost site are forgotten**, because a storage with the same name here may be open. Where encrypted
+  storage is required, Iglu does not start at the second site until its own checks are in.
+- **The bundle is a second way, for when the database is lost too.** It is imported on the web page as always, with its approvals.
+  Backups cannot be given back to their owners from it: it holds no igloos.
+- **`Datastore.Allocate` on the second site's backup storage** is needed to restore a backup whose container is gone, as in
+  D-826. The runbook grants it for the recovery and takes it away afterwards.
+- **Not tried against a real Proxmox or Proxmox Backup Server.** The guide asks for a rehearsal, which is also the only
+  honest measurement of the recovery time.

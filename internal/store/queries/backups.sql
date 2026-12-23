@@ -28,9 +28,9 @@ WHERE restore_from = ANY(@volids::text[]) AND status IN ('waiting', 'queued', 'c
 
 -- name: BackupCoverage :many
 -- Admin → Backups (spec §15.3): the igloos a backup job may name, with whose
--- they are, and since when its container has been its own. Keep the filter in
+-- they are, and since when the container id has been its own. Keep the filter in
 -- step with BackupCandidates.
-SELECT i.id, i.owner_id, i.name, u.display_name AS owner_name, i.node, i.vmid::int AS vmid, greatest(i.created_at, i.resumed_at)::timestamptz AS made_at
+SELECT i.id, i.owner_id, i.name, u.display_name AS owner_name, i.node, i.vmid::int AS vmid, i.vmid_at
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.vmid IS NOT NULL AND i.node <> '' AND NOT i.practice
   AND i.status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving')

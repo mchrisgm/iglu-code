@@ -64,6 +64,13 @@ func (s *Service) archiveDays(ctx context.Context, owner pgtype.UUID) (after, ke
 // follow waits for a Proxmox task that may outlast one Wait, such as the
 // backup of a whole disk, and restarts the igloo's stuck timer as it goes.
 func (s *Service) follow(ctx context.Context, id pgtype.UUID, status, detail, upid string) error {
+	return s.waitLong(ctx, upid, func() error {
+		return store.New(s.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: id, Status: status, Detail: detail})
+	})
+}
+
+// waitLong waits up to longTask for a Proxmox task, and calls each now and then.
+func (s *Service) waitLong(ctx context.Context, upid string, each func() error) error {
 	ctx, done := context.WithTimeout(ctx, longTask)
 	defer done()
 	for {
@@ -71,7 +78,7 @@ func (s *Service) follow(ctx context.Context, id pgtype.UUID, status, detail, up
 		if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 			return err
 		}
-		if err := store.New(s.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: id, Status: status, Detail: detail}); err != nil {
+		if err := each(); err != nil {
 			return err
 		}
 	}
@@ -221,8 +228,14 @@ func (s *Service) expendable(ctx context.Context, ig Igloo) error {
 	if err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(guests, func(g proxmox.Resource) bool { return ig.Vmid.Valid && g.VMID == int(ig.Vmid.Int32) }) {
+	i := slices.IndexFunc(guests, func(g proxmox.Resource) bool { return ig.Vmid.Valid && g.VMID == int(ig.Vmid.Int32) })
+	if i < 0 {
 		return nil // gone already
+	}
+	// At another site its number may be somebody else's; what a restore leaves
+	// has the tags the igloo had.
+	if ig.ArchiveIsBackup && !tagged(guests[i].Tags) {
+		return numberTaken(guests[i].VMID)
 	}
 	points, err := s.SavePoints(ctx, ig)
 	if err != nil {
@@ -386,9 +399,11 @@ func (s *Service) tendArchive(ctx context.Context, q *store.Queries, ig Igloo) e
 		// The warnings start over once the hold is lifted.
 		return s.warn(ctx, ig, "", "", "")
 	case !ig.ArchivedAt.Valid: // it runs again, so its archive has done its work
-		if err := s.removeArchive(ctx, ig); err != nil {
-			s.archiveFailed(ctx, ig, err.Error())
-			return err
+		if !ig.ArchiveIsBackup {
+			if err := s.removeArchive(ctx, ig); err != nil {
+				s.archiveFailed(ctx, ig, err.Error())
+				return err
+			}
 		}
 		return q.ForgetArchive(ctx, store.ForgetArchiveParams{ID: ig.ID, ArchiveRef: ig.ArchiveRef})
 	case ig.WaitAction.Valid || ig.StatusAt.Time.After(now.Add(-time.Hour)):

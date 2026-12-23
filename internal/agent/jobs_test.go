@@ -139,7 +139,7 @@ func jobClient(t *testing.T, s *Server) *agentapi.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Iglu, s.ControlHash, s.Now = netip.MustParseAddr("127.0.0.1"), agentapi.Hash(control), time.Now
+	s.Iglu, s.ControlHash, s.Now = mustLoopback(), agentapi.Hash(control), time.Now
 	ts := httptest.NewUnstartedServer(s.Handler())
 	ts.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}}
 	ts.StartTLS()

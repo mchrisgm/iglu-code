@@ -27,13 +27,38 @@ tests:
               summary: Iglu's readiness check "proxmox" is failing
               description: GET /readyz has reported "proxmox" failing for 5 minutes. The server log names the cause ("readiness check failing").
 
-  # Two igloos queued; one leaves at minute 5, then nothing for 15 minutes.
+  # The leader stops at minute 3. The other server takes over in time; when
+  # that stops leading too, nobody does.
   - interval: 1m
     input_series:
-      - series: 'iglu_queue_length{instance="iglu:443"}'
+      - series: 'iglu_leader{instance="iglu-a:443"}'
+        values: '1x3 0x20'
+      - series: 'iglu_leader{instance="iglu-b:443"}'
+        values: '0x4 1x5 0x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: IgluNoLeader
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: IgluNoLeader
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: No Iglu server does the shared background work
+              description: Nothing that is done once runs, such as reconciling igloos, backups and alerts. The servers' logs name the cause ("this server cannot reach the others through the database").
+
+  # Two igloos queued; one server takes one at minute 5, then neither takes
+  # any for 15 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'iglu_queue_length{instance="iglu-a:443"}'
         values: '2x30'
-      - series: 'iglu_queue_wait_seconds_count{instance="iglu:443"}'
+      - series: 'iglu_queue_length{instance="iglu-b:443"}'
+        values: '2x30'
+      - series: 'iglu_queue_wait_seconds_count{instance="iglu-a:443"}'
         values: '0x4 1x26'
+      - series: 'iglu_queue_wait_seconds_count{instance="iglu-b:443"}'
+        values: '0x30'
     alert_rule_test:
       - eval_time: 15m
         alertname: IgluQueueStuck
@@ -41,7 +66,7 @@ tests:
       - eval_time: 21m
         alertname: IgluQueueStuck
         exp_alerts:
-          - exp_labels: { severity: warning, instance: "iglu:443" }
+          - exp_labels: { severity: warning }
             exp_annotations:
               summary: The provisioning queue has not moved for 15 minutes
               description: "2 igloos are queued and none was taken in 15 minutes. Check cluster capacity and the provisioning workers."
@@ -92,7 +117,7 @@ tests:
       - eval_time: 16m
         alertname: IgluDiskCeiling
         exp_alerts:
-          - exp_labels: { severity: warning, resource: disk, instance: "iglu:443" }
+          - exp_labels: { severity: warning, resource: disk }
             exp_annotations:
               summary: Cluster storage for igloos is 90% full
               description: New igloos and save points may soon fail. Free space or add storage.

@@ -39,8 +39,8 @@ type Sites struct {
 	// Listen opens a site's listener; Dial reaches a port on this machine.
 	Listen func(port int) (net.Listener, error)
 	Dial   func(ctx context.Context, port int) (net.Conn, error)
-	// From is the one address the listeners accept.
-	From netip.Addr
+	// From holds the only addresses the listeners accept.
+	From *Callers
 
 	mu      sync.Mutex
 	running map[string]*served
@@ -86,7 +86,7 @@ func (sv *served) track(c net.Conn, on bool) {
 }
 
 // DefaultSites runs real listeners and systemctl.
-func DefaultSites(from netip.Addr) *Sites {
+func DefaultSites(from *Callers) *Sites {
 	return &Sites{Root: "/", From: from,
 		Systemctl: func(ctx context.Context, args ...string) ([]byte, error) {
 			return exec.CommandContext(ctx, "systemctl", args...).CombinedOutput() //nolint:gosec // fixed verbs and checked unit names
@@ -397,7 +397,7 @@ func closeWrite(c net.Conn) {
 // onlyFrom drops connections from anyone but Iglu.
 type onlyFrom struct {
 	net.Listener
-	from netip.Addr
+	from *Callers
 }
 
 func (l *onlyFrom) Accept() (net.Conn, error) {
@@ -406,7 +406,7 @@ func (l *onlyFrom) Accept() (net.Conn, error) {
 		if err != nil {
 			return nil, err
 		}
-		if ap, err := netip.ParseAddrPort(c.RemoteAddr().String()); err == nil && ap.Addr().Unmap() == l.from {
+		if ap, err := netip.ParseAddrPort(c.RemoteAddr().String()); err == nil && l.from.Has(ap.Addr()) {
 			return c, nil
 		}
 		_ = c.Close()

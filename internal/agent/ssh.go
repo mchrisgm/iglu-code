@@ -25,16 +25,15 @@ import (
 
 // SSH runs OpenSSH for Iglu's gateway (spec §26.3), in a unit of its own that
 // exists only while the igloo's sync.local_ide is on. It takes a key and
-// nothing else, for dev and from Iglu's address; the keys it takes are the
-// ones Iglu sends for one session each, never dev's own authorized_keys.
+// nothing else, and for dev only; the keys it takes are the ones Iglu sends
+// for one session each, never dev's own authorized_keys, and each works only
+// from the address of the server that sent it.
 type SSH struct {
 	// Root prefixes the system paths; "/" in an igloo.
 	Root string
 	// State is where the igloo's host key is kept, with the agent's secrets.
 	State string
-	// From is the one address a sign-in may come from.
-	From netip.Addr
-	Now  func() time.Time
+	Now   func() time.Time
 	// Systemctl runs systemctl on iglu-sshd.service only.
 	Systemctl func(ctx context.Context, args ...string) ([]byte, error)
 
@@ -48,8 +47,8 @@ type sessionKey struct {
 }
 
 // DefaultSSH is the SSH server of an Iglu template.
-func DefaultSSH(from netip.Addr, state string) *SSH {
-	return &SSH{Root: "/", State: state, From: from, Now: time.Now,
+func DefaultSSH(state string) *SSH {
+	return &SSH{Root: "/", State: state, Now: time.Now,
 		Systemctl: func(ctx context.Context, args ...string) ([]byte, error) {
 			return exec.CommandContext(ctx, "systemctl", args...).CombinedOutput() //nolint:gosec // fixed verbs and one unit
 		}}
@@ -95,7 +94,7 @@ AuthenticationMethods publickey
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
-AllowUsers dev@%s
+AllowUsers dev
 AuthorizedKeysFile %s
 PermitUserRC no
 DisableForwarding yes
@@ -104,7 +103,7 @@ PrintMotd no
 AcceptEnv LANG LC_*
 Subsystem sftp internal-sftp
 LoginGraceTime 20
-`, agentapi.SSHPort, filepath.Join(s.State, sshHostKey), s.From, sshKeysFile)
+`, agentapi.SSHPort, filepath.Join(s.State, sshHostKey), sshKeysFile)
 	if cfg.Proxy != "" { // Files.apply has checked both values
 		out += fmt.Sprintf("SetEnv http_proxy=%[1]s https_proxy=%[1]s HTTP_PROXY=%[1]s HTTPS_PROXY=%[1]s no_proxy=%[2]s NO_PROXY=%[2]s\n", cfg.Proxy, cfg.NoProxy)
 	}
@@ -201,10 +200,11 @@ func (s *SSH) hostKey() (ssh.PublicKey, error) {
 	return signer.PublicKey(), nil
 }
 
-// session lets one key sign in for SSHKeyLife and answers with the host key.
+// session lets one key sign in for SSHKeyLife, from the address of the server
+// that sent it, and answers with the host key.
 // sshd itself holds the key to its time, so a line left behind by an agent
 // that stopped is worth nothing.
-func (s *SSH) session(ctx context.Context, public string) (agentapi.SSHReady, error) {
+func (s *SSH) session(ctx context.Context, public string, from netip.Addr) (agentapi.SSHReady, error) {
 	key, _, options, rest, err := ssh.ParseAuthorizedKey([]byte(public))
 	if err != nil || key.Type() != ssh.KeyAlgoED25519 || len(options) > 0 || len(bytes.TrimSpace(rest)) > 0 {
 		return agentapi.SSHReady{}, errBadKey
@@ -222,8 +222,8 @@ func (s *SSH) session(ctx context.Context, public string) (agentapi.SSHReady, er
 		return agentapi.SSHReady{}, err
 	}
 	expires := s.Now().Add(agentapi.SSHKeyLife)
-	s.keys = append(s.keys, sessionKey{expires: expires, line: fmt.Sprintf(`restrict,pty,expiry-time="%s" %s`,
-		expires.UTC().Format("20060102150405Z"), ssh.MarshalAuthorizedKey(key))})
+	s.keys = append(s.keys, sessionKey{expires: expires, line: fmt.Sprintf(`restrict,pty,from="%s",expiry-time="%s" %s`,
+		from.Unmap(), expires.UTC().Format("20060102150405Z"), ssh.MarshalAuthorizedKey(key))})
 	if err := s.writeKeys(); err != nil {
 		return agentapi.SSHReady{}, err
 	}
@@ -271,7 +271,12 @@ func (s *Server) sshSession(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the session cannot be read", http.StatusBadRequest)
 		return
 	}
-	ready, err := s.SSH.session(r.Context(), req.PublicKey)
+	src, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		http.Error(w, "the session cannot be read", http.StatusBadRequest)
+		return
+	}
+	ready, err := s.SSH.session(r.Context(), req.PublicKey, src.Addr())
 	switch {
 	case errors.Is(err, errBadKey):
 		http.Error(w, err.Error(), http.StatusBadRequest)

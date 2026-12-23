@@ -30,7 +30,7 @@ func TestLogStreamReadsAnAllowedUnitAndMasksSecrets(t *testing.T) {
 		`not json`,
 	}, "\n") + "\n"
 	s := &Server{
-		Iglu: netip.MustParseAddr("127.0.0.1"), ControlHash: agentapi.Hash(control), Now: time.Now,
+		Iglu: mustLoopback(), ControlHash: agentapi.Hash(control), Now: time.Now,
 		Journal: func(_ context.Context, args []string) (io.ReadCloser, error) {
 			asked = args
 			return io.NopCloser(strings.NewReader(journal)), nil

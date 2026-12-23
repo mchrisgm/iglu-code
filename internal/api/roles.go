@@ -89,6 +89,9 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"RecoverClusterNode":    "cluster.manage",
 	"RecoverIgloo":          "cluster.manage",
 	"GetBackupCoverage":     "backups.manage",
+	"StartRestoreDrill":     "backups.manage",
+	"GetDrTargets":          "backups.manage",
+	"SetDrTargets":          "settings.manage",
 	// Signing someone out everywhere is part of what users.suspend allows.
 	"RevokeAdminSessions": "users.suspend",
 	"ListUsers":           "users.read",
@@ -716,6 +719,7 @@ func (r refused) VisitCheckAccessResponse(w http.ResponseWriter) error    { retu
 func (r refused) VisitListUsersResponse(w http.ResponseWriter) error      { return r.write(w) }
 func (r refused) VisitListSettingsResponse(w http.ResponseWriter) error   { return r.write(w) }
 func (r refused) VisitChangeSettingsResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitSetDrTargetsResponse(w http.ResponseWriter) error   { return r.write(w) }
 func (r refused) VisitSuspendUserResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitErasePersonResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitReinstateUserResponse(w http.ResponseWriter) error  { return r.write(w) }

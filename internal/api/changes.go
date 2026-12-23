@@ -279,6 +279,8 @@ var ungoverned = map[string]string{
 	"ReturnClusterNode":            "returning a node only lets placement use it again",
 	"RecoverClusterNode":           "recovery cannot wait for a second approver while a node is down; it moves igloos and gives nobody access",
 	"RecoverIgloo":                 "recovery cannot wait for a second approver while a node is down; it moves igloos and gives nobody access",
+	"StartRestoreDrill":            "restores copies apart from everything else and deletes them; it changes no setting or access",
+	"SetDrTargets":                 "the numbers Admin → Backups compares with; no setting that guards anything changes",
 	"CheckRuntimeUpdates":          "reads upstream release indexes; it changes nothing",
 	"AddRuntimeMetadata":           "adds an unpublished version with no artifact, which no igloo can get",
 	"ImportRuntime":                "adds an unpublished version no igloo can get until publishing, which is governed",

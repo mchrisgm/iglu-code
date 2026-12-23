@@ -76,7 +76,8 @@ type Node struct {
 	Online bool
 }
 
-// Worker is a background worker's health: "ok", "failing" or "silent".
+// Worker is a background worker's health: "ok", "failing", "silent" or, for
+// the seconds between two leading servers, "standby".
 type Worker struct {
 	Name, State string
 }

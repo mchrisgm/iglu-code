@@ -445,10 +445,10 @@ func TestDeleteBackupNamesTheVolumeAndTakesATaskOrNone(t *testing.T) {
 
 func TestBackupsCarryWhatAVerifyJobFound(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, `{"data":[{"volid":"pbs:backup/ct/1/a","vmid":1,"ctime":2,"verification":{"state":"failed","upid":"UPID:x"}},{"volid":"pbs:backup/ct/1/b","vmid":1,"ctime":1}]}`)
+		_, _ = io.WriteString(w, `{"data":[{"volid":"pbs:backup/ct/1/a","vmid":1,"ctime":2,"verification":{"state":"failed","upid":"UPID:elsa:00004F37:0039E469:00000000:5CA78B83:verificationjob:v-1:root@pam:"}},{"volid":"pbs:backup/ct/1/b","vmid":1,"ctime":1,"verification":{"state":"ok","upid":"UPID:x"}}]}`)
 	})
 	got, err := c.Backups(context.Background(), "pve1", "pbs", 1)
-	if err != nil || len(got) != 2 || got[0].Verification != "failed" || got[1].Verification != "" {
+	if err != nil || len(got) != 2 || got[0].Verification != "failed" || got[0].VerifiedAt.Unix() != 0x5CA78B83 || got[1].Verification != "ok" || !got[1].VerifiedAt.IsZero() {
 		t.Errorf("backups = %+v, %v", got, err)
 	}
 }

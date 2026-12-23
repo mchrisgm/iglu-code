@@ -408,7 +408,7 @@ func (s *Service) status(ctx context.Context, config Decode) (Status, error) {
 			out.Problems = append(out.Problems, "no folder is set for "+f.Name+" ("+f.Setting+")")
 			continue
 		}
-		mark, err := marker(f.Path)
+		mark, err := Marker(f.Path)
 		var c *store.StorageCheck
 		if err == nil {
 			mine[mark] = true
@@ -499,10 +499,10 @@ func (s *Service) judge(kind, name, where string, c *store.StorageCheck) Item {
 	return item
 }
 
-// marker is what Iglu wrote into its folder dir, written now if it is not
+// Marker is what Iglu wrote into its folder dir, written now if it is not
 // there yet. The host's check reads it back, which proves that the folder it
 // looked at is this one, whatever each side calls it.
-func marker(dir string) (string, error) {
+func Marker(dir string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil { // as whatever fills it does
 		return "", err
 	}

@@ -437,7 +437,7 @@ func TestBackupCoverageFlagsIgloosWithNoRecentBackup(t *testing.T) {
 	f.Entitlements = ents{"backup.schedule": `"daily"`}
 	for name, vmid := range map[string]int{"fresh": 20000, "stale": 20001, "never": 20002} {
 		f.container(t, vmid, "")
-		f.exec(t, `INSERT INTO igloos (owner_id, name, status, vmid, node, created_at) VALUES ($1, $2, 'stopped', $3, 'pve-mock', now() - interval '30 days')`, f.owner, name, vmid)
+		f.exec(t, `INSERT INTO igloos (owner_id, name, status, vmid, node, vmid_at) VALUES ($1, $2, 'stopped', $3, 'pve-mock', now() - interval '30 days')`, f.owner, name, vmid)
 	}
 	f.fake.BackUp(20000, "pbs", f.Now().Add(-time.Hour))
 	f.fake.BackUp(20001, "pbs", f.Now().Add(-72*time.Hour))

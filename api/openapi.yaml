@@ -36,8 +36,17 @@ paths:
     get:
       operationId: getReadyz
       summary: Readiness. Every dependency Iglu needs is working.
+      description: |
+        A load balancer in front of several Iglu servers asks for
+        `?check=database`: a dependency that is down for all of them, such as
+        Proxmox, would otherwise take every server out of service.
       tags: [health]
       security: []
+      parameters:
+        - name: check
+          in: query
+          description: Runs this check only. A name Iglu does not know fails.
+          schema: { type: string }
       responses:
         "200":
           description: Every check passed.
@@ -4785,6 +4794,34 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /internal/servers:
+    get:
+      operationId: getServerAddresses
+      summary: The addresses Iglu's servers call igloos from.
+      description: |
+        Served only on the internal listener. With several servers (spec
+        §15.3) each calls an igloo from its own address, and an agent takes
+        calls from these addresses alone. It needs no token: the agent of a
+        restore drill's copy has none that works, and every igloo sees these
+        addresses in the calls it gets.
+      tags: [internal]
+      security: []
+      responses:
+        "200":
+          description: The addresses.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [addresses]
+                properties:
+                  addresses:
+                    type: array
+                    description: "`network.iglu_internal_ip`, then `network.iglu_server_ips`."
+                    items:
+                      type: string
+        "429":
+          $ref: "#/components/responses/Error"
   /internal/git-credential:
     post:
       operationId: gitCredential
@@ -5981,8 +6018,9 @@ paths:
         now, with the cause of each failure; Iglu's version; the agent
         versions its igloos run, with how many run each; the code-server
         version of each template, where its package manifest names one; and
-        each background worker of the instance that answers, with its last
-        heartbeat and its last successful run.
+        each background worker, with its last heartbeat and its last successful
+        run, from the instance that answers or, for work that is done once, from
+        the one that leads; and the Iglu servers that share the database.
       tags: [admin]
       responses:
         "200":
@@ -6319,6 +6357,8 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+        "429":
           $ref: "#/components/responses/Error"
   /api/admin/audit/export:
     get:
@@ -7952,7 +7992,8 @@ paths:
       description: |
         Every igloo a backup job may name, with its newest backup on the backup
         storage; `missing` marks one with none in the last 48 hours (spec §15.3).
-        Needs `backups.manage`.
+        With the latest restore drills, newest first, and how the recovery targets
+        are met. Needs `backups.manage`.
       tags: [admin]
       responses:
         "200":
@@ -7961,7 +8002,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [storage, igloos, total_bytes, unreachable_nodes]
+                required: [storage, igloos, total_bytes, unreachable_nodes, drills, targets]
                 properties:
                   storage: {type: string}
                   igloos:
@@ -7972,9 +8013,90 @@ paths:
                   unreachable_nodes:
                     type: array
                     items: {type: string}
+                  verified_at:
+                    type: string
+                    format: date-time
+                    description: When the last verify job on the backup storage began. Absent when none has looked at these backups.
+                  drills:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RestoreDrill"
+                  targets:
+                    $ref: "#/components/schemas/DrTargets"
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/backups/drill:
+    post:
+      operationId: startRestoreDrill
+      summary: Start a restore drill now.
+      description: |
+        Restores the newest backups of three igloos picked at random, apart from
+        everything else, to see that they start and can be read, and deletes them
+        again (spec §15.3). It begins within a minute and can take hours; `GET
+        /api/admin/backups` says how it goes. Refused with 409 while another drill
+        runs, when backups are off and when no igloo has one. Needs
+        `backups.manage`. Recorded as `backup.drill.start`.
+      tags: [admin]
+      responses:
+        "204":
+          description: The drill is asked for.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/dr-targets:
+    get:
+      operationId: getDrTargets
+      summary: The recovery targets, and what is measured against them.
+      description: |
+        How much work losing the cluster may cost and how soon an igloo must work
+        again (spec §15.3), with the age of the newest backup and the time of the
+        last drill's slowest restore. Needs `backups.manage`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The targets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DrTargets"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: setDrTargets
+      summary: Change the recovery targets.
+      description: |
+        Changes the settings `dr.rpo_hours` and `dr.rto_hours`, and is recorded as
+        a change of settings. Needs `settings.manage`.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rpo_hours, rto_hours]
+              properties:
+                rpo_hours: {type: integer, minimum: 1, maximum: 8760}
+                rto_hours: {type: integer, minimum: 1, maximum: 8760}
+      responses:
+        "200":
+          description: The targets as they are now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DrTargets"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/admin/cluster:
     get:
@@ -10979,6 +11101,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/admin/barrier-events:
     get:
       operationId: listBarrierEvents
@@ -11282,6 +11406,8 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+        "429":
           $ref: "#/components/responses/Error"
   /api/me/usage:
     get:
@@ -14347,6 +14473,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/data-sources/{source}/access:
     get:
       operationId: getDataSourceAccess
@@ -14589,6 +14717,8 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+        "429":
           $ref: "#/components/responses/Error"
   /api/reviews/mine:
     get:
@@ -15368,6 +15498,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/admin/change-requests/{change}/reject:
     post:
       operationId: rejectChangeRequest
@@ -15409,6 +15541,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/admin/change-requests/{change}/review:
     post:
       operationId: reviewChangeRequest
@@ -15448,6 +15582,8 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+        "429":
           $ref: "#/components/responses/Error"
   /api/admin/change-requests/{change}/withdraw:
     post:
@@ -16970,6 +17106,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
   /api/approvals:
@@ -17103,6 +17241,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/downloads/{download}/files/{n}/preview:
     get:
       operationId: previewDownloadFile
@@ -17165,6 +17305,8 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "410":
+          $ref: "#/components/responses/Error"
+        "429":
           $ref: "#/components/responses/Error"
   /api/igloos/{id}/shares:
     get:
@@ -20140,7 +20282,8 @@ components:
           type: string
         state:
           type: string
-          enum: [ok, failing, silent]
+          enum: [ok, failing, silent, standby]
+          description: standby while another Iglu server is about to take over its work.
     LiveHistory:
       type: object
       additionalProperties: false
@@ -21914,6 +22057,52 @@ components:
           type: string
           description: What a verify job last found of the newest backup.
           enum: [ok, failed]
+    RestoreDrill:
+      type: object
+      required: [id, at, scheduled, result, detail, samples]
+      properties:
+        id: {type: string, format: uuid}
+        at: {type: string, format: date-time}
+        scheduled: {type: boolean, description: Whether dr.restore_drill began it and not a person.}
+        requested_by_name: {type: string}
+        finished_at: {type: string, format: date-time}
+        result:
+          $ref: "#/components/schemas/RestoreDrillResult"
+        detail: {type: string, description: Why it could not try any backup.}
+        samples:
+          type: array
+          items:
+            $ref: "#/components/schemas/RestoreDrillSample"
+    RestoreDrillSample:
+      type: object
+      required: [igloo_name, backup_at, result, detail]
+      properties:
+        igloo_name: {type: string}
+        backup_at: {type: string, format: date-time}
+        result:
+          $ref: "#/components/schemas/RestoreDrillResult"
+        detail: {type: string, description: What was wrong with it.}
+        seconds: {type: integer, description: How long it took from the start of the restore until its work folder was read.}
+    RestoreDrillResult:
+      type: string
+      enum: [running, passed, failed]
+      x-enum-varnames: [RestoreDrillRunning, RestoreDrillPassed, RestoreDrillFailed]
+    DrTargets:
+      type: object
+      required: [rpo_hours, rto_hours, rpo_missed, rto_missed]
+      properties:
+        rpo_hours: {type: integer}
+        rto_hours: {type: integer}
+        backup_age_seconds:
+          type: integer
+          format: int64
+          description: How long the igloo longest without a new backup has gone without one, among those whose policy asks for backups. Absent when none does.
+        restore_seconds:
+          type: integer
+          format: int64
+          description: How long the slowest restore of the last finished drill took. Absent when no backup passed in it.
+        rpo_missed: {type: boolean}
+        rto_missed: {type: boolean}
     SavePoint:
       type: object
       required: [name, note, kind]
@@ -23570,8 +23759,17 @@ components:
             0 when you may not.
     SystemStatus:
       type: object
-      required: [version, checks, workers, agents, templates]
+      required: [version, database_role, servers, checks, workers, agents, templates]
       properties:
+        database_role:
+          type: string
+          enum: [primary, replica, unreachable]
+          description: What the database is in a high-availability Postgres.
+        servers:
+          type: array
+          description: The Iglu servers that share the database, the longest running first. One that stopped without saying so is listed for a day.
+          items:
+            $ref: "#/components/schemas/SystemServer"
         version:
           type: string
           description: Iglu's version, as built.
@@ -23591,6 +23789,33 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TemplateCodeServer"
+    SystemServer:
+      type: object
+      required: [host, version, started_at, seen_at, role, here, failing]
+      properties:
+        host:
+          type: string
+        version:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        seen_at:
+          type: string
+          format: date-time
+          description: When it last said that it runs; every 5 seconds while it does.
+        role:
+          type: string
+          enum: [leader, standby, lost]
+          description: The leader does the work that must be done once. When it goes silent for 15 seconds, a server standing by takes over.
+        here:
+          type: boolean
+          description: Set for the server that answers.
+        failing:
+          type: array
+          description: Its own background workers that are silent or whose last run failed.
+          items:
+            type: string
     SystemCheck:
       type: object
       required: [name, ok, error]
@@ -28244,6 +28469,10 @@ components:
           additionalProperties:
             type: string
             enum: [ok, failing]
+        database_role:
+          type: string
+          enum: [primary, replica, unreachable]
+          description: What the database this instance uses is in a high-availability Postgres. Only a primary takes writes, so anything else fails the `database` check.
     JobDraft:
       type: object
       additionalProperties: false

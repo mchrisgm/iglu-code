@@ -52,8 +52,8 @@ func newJobs(pool *pgxpool.Pool, config *settings.Service, records *igloos.Servi
 // runJobs queues what is due, starts what may run and settles what ended,
 // until ctx ends.
 func runJobs(ctx context.Context, svc *jobs.Service, monitor *workers.Monitor) {
-	go monitor.Every(ctx, "jobs", jobs.PassEvery, svc.Woken(), svc.Pass)
-	go monitor.Every(ctx, "job-history", time.Hour, nil, svc.Prune)
+	go monitor.OnLeader(ctx, "jobs", jobs.PassEvery, svc.Woken(), svc.Pass)
+	go monitor.OnLeader(ctx, "job-history", time.Hour, nil, svc.Prune)
 }
 
 // jobReport takes what an igloo says about a run: a setup step of its

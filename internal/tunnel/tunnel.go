@@ -128,8 +128,9 @@ type Service struct {
 	sshSeats live.Seats
 	mu       sync.Mutex
 	commands map[*command]struct{}
-	checked  time.Time // the last pass that worked
-	policies time.Time // the last pass that read policies
+	checked  time.Time   // the last pass that worked
+	policies time.Time   // the last pass that read policies
+	changed  atomic.Bool // set by Recheck
 }
 
 // New returns the service over pool.
@@ -643,7 +644,7 @@ func (s *Service) pass(ctx context.Context, now time.Time) error {
 		open[h].cut(h, x.Why)
 		delete(open, h)
 	}
-	if now.Sub(s.policies) < policyEvery { // only this pass reads or writes policies
+	if !s.changed.Swap(false) && now.Sub(s.policies) < policyEvery { // only this pass reads or writes policies
 		return nil
 	}
 	s.policies = now
@@ -698,6 +699,10 @@ func fromRow(t store.Tunnel) Tunnel {
 	}
 	return out
 }
+
+// Recheck has the next Pass read the owners' policies again whatever the
+// time: something may have changed that a tunnel needs.
+func (s *Service) Recheck() { s.changed.Store(true) }
 
 // Kill asks the server that holds a tunnel to cut it, which takes at most
 // Every. It returns false when the tunnel is closed already.

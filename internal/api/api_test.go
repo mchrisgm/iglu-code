@@ -128,6 +128,23 @@ func TestReadyzNamesTheFailingCheckWithoutItsCause(t *testing.T) {
 	}
 }
 
+// Spec §15.3: a load balancer must not take every server out because
+// something they share, such as Proxmox, is down.
+func TestReadyzRunsTheOneCheckALoadBalancerNeeds(t *testing.T) {
+	s := New(Config{Checks: map[string]Check{
+		"database": func(context.Context) error { return nil },
+		"proxmox":  func(context.Context) error { return errors.New("down") },
+	}})
+	for path, want := range map[string]int{"/readyz": 503, "/readyz?check=database": 200, "/readyz?check=proxmox": 503, "/readyz?check=databse": 503} {
+		if rec := do(t, s, http.MethodGet, path); rec.Code != want {
+			t.Errorf("%s = %d, want %d", path, rec.Code, want)
+		}
+	}
+	if got := decode[Readiness](t, do(t, s, http.MethodGet, "/readyz?check=database")); len(got.Checks) != 1 || got.DatabaseRole == nil {
+		t.Errorf("one check = %+v", got)
+	}
+}
+
 func TestReadyzTreatsAPanickingCheckAsFailing(t *testing.T) {
 	s := New(Config{Checks: map[string]Check{"database": func(context.Context) error { panic("boom") }}})
 	rec := do(t, s, http.MethodGet, "/readyz")

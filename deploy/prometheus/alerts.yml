@@ -22,9 +22,21 @@ groups:
           summary: Iglu's readiness check "{{ $labels.check }}" is failing
           description: GET /readyz has reported "{{ $labels.check }}" failing for 5 minutes. The server log names the cause ("readiness check failing").
 
+      - alert: IgluNoLeader
+        # Of the servers that share a database one leads (spec §15.3). None
+        # leads for some seconds when the leader stops or fails.
+        expr: sum without (instance) (iglu_leader) == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: No Iglu server does the shared background work
+          description: Nothing that is done once runs, such as reconciling igloos, backups and alerts. The servers' logs name the cause ("this server cannot reach the others through the database").
+
       - alert: IgluQueueStuck
-        # Igloos are waiting and none has left the queue for 15 minutes.
-        expr: iglu_queue_length > 0 and on (instance) increase(iglu_queue_wait_seconds_count[15m]) == 0
+        # Igloos are waiting and none has left the queue for 15 minutes, on
+        # any server.
+        expr: max without (instance) (iglu_queue_length) > 0 and sum without (instance) (increase(iglu_queue_wait_seconds_count[15m])) == 0
         labels:
           severity: warning
         annotations:
@@ -33,7 +45,7 @@ groups:
 
       - alert: IgluGroupQuotaNearlyFull
         # Iglu also tells the group's owners in the app (spec §5.8).
-        expr: iglu_group_quota_used_ratio >= 0.9
+        expr: max without (instance) (iglu_group_quota_used_ratio) >= 0.9
         for: 1h
         labels:
           severity: warning
@@ -66,7 +78,7 @@ groups:
           description: Admin, System status shows the worker's last successful run; the server log has its errors.
 
       - alert: IgluDiskCeiling
-        expr: iglu_host_usage_ratio{resource="disk"} > 0.85
+        expr: max without (instance) (iglu_host_usage_ratio{resource="disk"}) > 0.85
         for: 15m
         labels:
           severity: warning
