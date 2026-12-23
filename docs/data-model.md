@@ -4298,9 +4298,94 @@ Support access to an igloo.
 - Index `support_sessions_user`: `(user_id)`
 - Unique index `support_sessions_igloo_id_user_id_level_key`: `(igloo_id, user_id, level)`
 
+### Table `team_template_groups`
+
+Which groups each team template is shared with.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `template_id` | `text` | no |  |
+| `group_id` | `uuid` | no |  |
+
+- `PRIMARY KEY (template_id, group_id)`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+- Index `team_template_groups_group`: `(group_id)`
+
+### Table `template_publish_groups`
+
+The group owners' answers.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `publish_id` | `uuid` | no |  |
+| `group_id` | `uuid` | no |  |
+| `decision` | `text` | no | `''::text` |
+| `decided_by` | `uuid` | yes |  |
+| `decided_at` | `timestamp with time zone` | yes |  |
+| `reason` | `text` | no | `''::text` |
+
+- `PRIMARY KEY (publish_id, group_id)`
+- `FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+- `FOREIGN KEY (publish_id) REFERENCES template_publishes(id) ON DELETE CASCADE`
+- Index `template_publish_groups_group`: `(group_id)`
+
+### Table `template_publishes`
+
+Team templates being made from an igloo.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `requested_by` | `uuid` | no |  |
+| `igloo_id` | `uuid` | yes |  |
+| `igloo_name` | `text` | no |  |
+| `template_id` | `text` | no |  |
+| `next_version` | `boolean` | no |  |
+| `version` | `text` | no | `''::text` |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `version_note` | `text` | no | `''::text` |
+| `keep_work` | `boolean` | no |  |
+| `owner_group_id` | `uuid` | yes |  |
+| `based_on_template_id` | `text` | no |  |
+| `based_on_version` | `text` | no |  |
+| `mode` | `text` | no |  |
+| `status` | `text` | no | `'queued'::text` |
+| `status_at` | `timestamp with time zone` | no | `now()` |
+| `detail` | `text` | no | `''::text` |
+| `ended_at` | `timestamp with time zone` | yes |  |
+| `tries` | `smallint` | no | `0` |
+| `node` | `text` | no | `''::text` |
+| `copy_vmid` | `integer` | yes |  |
+| `ip` | `inet` | yes |  |
+| `mac` | `macaddr` | yes |  |
+| `booted_at` | `timestamp with time zone` | yes |  |
+| `cert_fingerprint` | `text` | no | `''::text` |
+| `control_sealed` | `bytea` | yes |  |
+| `template_vmid` | `integer` | yes |  |
+| `enrol_key_hash` | `bytea` | yes |  |
+| `disk_gb` | `integer` | no | `0` |
+| `clean_json` | `jsonb` | yes |  |
+| `manifest_json` | `jsonb` | yes |  |
+| `sbom_json` | `jsonb` | yes |  |
+| `vuln_summary_json` | `jsonb` | yes |  |
+| `scan_problem` | `text` | no | `''::text` |
+| `scanned_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE SET NULL`
+- `FOREIGN KEY (owner_group_id) REFERENCES groups(id) ON DELETE SET NULL`
+- `FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE CASCADE`
+- Index `template_publishes_by`: `(requested_by)`
+- Index `template_publishes_open`: `(status, created_at) WHERE (ended_at IS NULL)`
+- Index `template_publishes_template`: `(template_id)`
+- Unique index `template_publishes_igloo`: `(igloo_id) WHERE (ended_at IS NULL)`
+
 ### Table `templates`
 
-The images igloos are made from.
+What igloos are made from.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -4324,8 +4409,24 @@ The images igloos are made from.
 | `node_labels` | `text[]` | no | `'{}'::text[]` |
 | `sbom_json` | `jsonb` | yes |  |
 | `apps` | `text[]` | no | `'{vscode}'::text[]` |
+| `scope` | `text` | no | `'official'::text` |
+| `owner_group_id` | `uuid` | yes |  |
+| `author_id` | `uuid` | yes |  |
+| `author_groups` | `uuid[]` | no | `'{}'::uuid[]` |
+| `based_on_template_id` | `text` | no | `''::text` |
+| `based_on_version` | `text` | no | `''::text` |
+| `version_note` | `text` | no | `''::text` |
+| `status_note` | `text` | no | `''::text` |
+| `disk_gb` | `integer` | no | `0` |
+| `deleted_at` | `timestamp with time zone` | yes |  |
+| `container_gone_at` | `timestamp with time zone` | yes |  |
+| `rescanned_at` | `timestamp with time zone` | yes |  |
 
 - `PRIMARY KEY (id, version)`
+- `FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (owner_group_id) REFERENCES groups(id) ON DELETE SET NULL`
+- Index `templates_author`: `(author_id) WHERE (scope = 'team'::text)`
+- Index `templates_owner_group`: `(owner_group_id) WHERE (scope = 'team'::text)`
 
 ### Table `training_due`
 
@@ -4474,7 +4575,7 @@ Metering, chargeback and budgets.
 |---|---|---|---|
 | `igloo_id` | `uuid` | no |  |
 | `hour` | `timestamp with time zone` | no |  |
-| `user_id` | `uuid` | no |  |
+| `user_id` | `uuid` | yes |  |
 | `billing_group_id` | `uuid` | yes |  |
 | `cost_centre` | `text` | no |  |
 | `igloo_name` | `text` | no |  |
@@ -4540,7 +4641,7 @@ Metering.
 |---|---|---|---|
 | `igloo_id` | `uuid` | no |  |
 | `minute` | `timestamp with time zone` | no |  |
-| `user_id` | `uuid` | no |  |
+| `user_id` | `uuid` | yes |  |
 | `billing_group_id` | `uuid` | yes |  |
 | `cost_centre` | `text` | no |  |
 | `igloo_name` | `text` | no |  |

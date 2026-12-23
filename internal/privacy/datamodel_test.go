@@ -61,7 +61,7 @@ var purposes = map[string]string{
 	"upgrade_checks":             "What the next release of Iglu would change here",
 	"upgrades":                   "Each server's upgrades, and the release it ran before",
 	"storage_checks":             "Which storages and folders were found encrypted at rest",
-	"templates":                  "The images igloos are made from",
+	"team_template_groups":       "Which groups each team template is shared with",
 	"tutorial_images":            "Pictures in custom tutorials",
 	"goose_db_version":           "Which migrations have run",
 }
