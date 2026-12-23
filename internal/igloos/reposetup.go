@@ -17,8 +17,10 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/repoconfig"
+	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -156,7 +158,7 @@ func (s *Service) TendSetup(ctx context.Context) error {
 			return err
 		}
 		for _, r := range rows {
-			if err := s.setupOn(ctx, r); err != nil {
+			if err := s.setupOn(ctx, r); err != nil && !errors.Is(err, errStepTaken) {
 				slog.WarnContext(ctx, "an igloo's setup could not go on", "event", "igloo.setup_failed", "igloo_id", r.Igloo.ID.String(), "error", err.Error())
 			}
 		}
@@ -169,6 +171,9 @@ func (s *Service) TendSetup(ctx context.Context) error {
 func (s *Service) setupOn(ctx context.Context, o store.OpenIglooSetupsRow) error {
 	r, ig := o.IglooSetup, o.Igloo
 	fail := func(why string) error {
+		if err := s.beginStep(ctx, &r); err != nil {
+			return err
+		}
 		return s.endStep(ctx, r, ig, SetupResult{Result: "failed", Reason: why}, "")
 	}
 	quiet := func(since pgtype.Timestamptz) bool { // a server that has just begun has heard nothing yet
@@ -194,8 +199,63 @@ func (s *Service) setupOn(ctx context.Context, o store.OpenIglooSetupsRow) error
 	case r.RunID.Valid && quiet(r.SentAt):
 		return fail("The igloo's agent did not answer for 10 minutes.")
 	}
+	if ok, err := s.trusts(ctx, ig, r.Repo); err != nil {
+		return err
+	} else if !ok {
+		return fail("Iglu no longer uses the settings file of " + r.Repo + " for this igloo's owner, so its steps do not run.")
+	}
 	return s.sendStep(ctx, r, ig)
 }
+
+// TrustsRepos says which repositories' settings files count for a person
+// (spec §11.1): their policy allows it, and an administrator listed the
+// repository.
+func TrustsRepos(ents map[string]entitlements.Field, settings interface{ Decode(string, any) error }) (func(source.Repo) bool, error) {
+	var allowed string
+	if f, ok := ents["source.repo_config"]; ok {
+		if err := json.Unmarshal(f.Value, &allowed); err != nil {
+			return nil, fmt.Errorf("source.repo_config: %w", err)
+		}
+	}
+	var patterns []string
+	if allowed == "trusted_only" {
+		if err := settings.Decode("source.trusted_repo_patterns", &patterns); err != nil {
+			return nil, err
+		}
+	}
+	return func(r source.Repo) bool { return source.Matches(patterns, r) }, nil
+}
+
+// trusts asks again, before each step: an igloo's setup is kept, and a reset
+// runs it again long after its repository was trusted.
+func (s *Service) trusts(ctx context.Context, ig Igloo, repo string) (bool, error) {
+	if s.Entitlements == nil {
+		return true, nil
+	}
+	ents, err := s.Entitlements.For(ctx, ig.OwnerID.String())
+	if err != nil {
+		return false, err
+	}
+	trusts, err := TrustsRepos(ents, s.Settings)
+	return err == nil && trusts(source.Repo{FullName: repo}), err
+}
+
+// beginStep gives r's next step a run, unless it has one.
+func (s *Service) beginStep(ctx context.Context, r *store.IglooSetup) error {
+	if r.RunID.Valid {
+		return nil
+	}
+	run, now := pgtype.UUID{Bytes: uuid.New(), Valid: true}, s.stamp()
+	n, err := store.New(s.pool).SetSetupSent(ctx, store.SetSetupSentParams{IglooID: r.IglooID, Step: r.Step, RunID: run, Now: now})
+	if err == nil && n == 0 {
+		err = errStepTaken
+	}
+	r.RunID, r.SentAt = run, now
+	return err
+}
+
+// errStepTaken: the setup was taken back or retried a moment ago.
+var errStepTaken = errors.New("the setup changed meanwhile")
 
 // sendStep asks the igloo's agent for the next step. The agent runs an id
 // once, so a step whose answer was lost is asked for again.
@@ -204,12 +264,8 @@ func (s *Service) sendStep(ctx context.Context, r store.IglooSetup, ig Igloo) er
 	if err != nil {
 		return err
 	}
-	q := store.New(s.pool)
-	if !r.RunID.Valid {
-		r.RunID, r.SentAt = pgtype.UUID{Bytes: uuid.New(), Valid: true}, s.stamp()
-		if n, err := q.SetSetupSent(ctx, store.SetSetupSentParams{IglooID: r.IglooID, Step: r.Step, RunID: r.RunID, Now: r.SentAt}); err != nil || n == 0 {
-			return err
-		}
+	if err := s.beginStep(ctx, &r); err != nil {
+		return err
 	}
 	err = agent.RunSetup(ctx, agentapi.SetupStep{ID: r.RunID.String(), Dir: r.Dir, File: r.File, SHA256: r.Sha256, Step: int(r.Step), MemoryBytes: JobMemory(ig.SettingsJson)})
 	if no, ok := errors.AsType[*agentapi.Refused](err); ok {
@@ -217,13 +273,12 @@ func (s *Service) sendStep(ctx context.Context, r store.IglooSetup, ig Igloo) er
 		if no.Status == http.StatusNotFound {
 			why = "The igloo's template is older than repository setup. Move the igloo to the template's newest version."
 		}
-		r.RunID.Valid = true
 		return s.endStep(ctx, r, ig, SetupResult{Result: "failed", Reason: why}, "")
 	}
 	if err != nil {
 		return fmt.Errorf("the step is sent again: %w", err)
 	}
-	return q.SetSetupHeard(ctx, store.SetSetupHeardParams{IglooID: r.IglooID, RunID: r.RunID, Now: s.stamp()})
+	return store.New(s.pool).SetSetupHeard(ctx, store.SetSetupHeardParams{IglooID: r.IglooID, RunID: r.RunID, Now: s.stamp()})
 }
 
 // JobMemory is the most memory a program Iglu starts may use: 90% of the
