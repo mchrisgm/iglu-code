@@ -48,10 +48,11 @@ test('a Windows igloo is made, and its desktop takes keys, text and files', asyn
   const keys = desk.getByRole('textbox', { name: /^The desktop’s keyboard/ })
   await expect(keys).toBeFocused()
 
-  // Keys go in, and what is copied there comes out.
+  // Keys go in, and what is copied there comes out. The browser's own clipboard has text too, as it does outside a test.
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await desk.keyboard.type('profit')
   await desk.keyboard.press('Control+c')
-  await expect(desk.locator('.desktop__note')).toContainText(/^Copied/)
+  await expect(desk.locator('.desktop__note')).toHaveText('Copied from the desktop.')
   await checked(desk, 'windows-desktop', project)
   await desk.getByRole('button', { name: 'Clipboard' }).click()
   const clipboard = desk.getByRole('dialog', { name: 'Clipboard' })
@@ -68,6 +69,17 @@ test('a Windows igloo is made, and its desktop takes keys, text and files', asyn
   await desk.keyboard.press('Control+c')
   await desk.getByRole('button', { name: 'Clipboard' }).click()
   await expect(clipboard.getByRole('textbox', { name: 'Text' })).toHaveValue('profit and loss')
+
+  // What is copied outside the desktop goes in with Ctrl+V alone.
+  await clipboard.getByRole('textbox', { name: 'Text' }).fill(', 2026')
+  await clipboard.getByRole('textbox', { name: 'Text' }).selectText()
+  await desk.keyboard.press('ControlOrMeta+c')
+  await clipboard.getByRole('button', { name: 'Close' }).click()
+  await keys.focus()
+  await desk.keyboard.press('Control+v')
+  await desk.keyboard.press('Control+c')
+  await desk.getByRole('button', { name: 'Clipboard' }).click()
+  await expect(clipboard.getByRole('textbox', { name: 'Text' })).toHaveValue('profit and loss, 2026')
   await clipboard.getByRole('button', { name: 'Close' }).click()
 
   // A file goes in, and comes out again.

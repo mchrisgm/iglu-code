@@ -114,6 +114,16 @@ export function openDesktop(igloo: string, box: HTMLElement, hears: Hears): Sess
   })
   keys.addEventListener('compositionend', () => (keys.value = ''))
 
+  // Whether the desktop's clipboard is newer than the browser's, which would undo it at the next Ctrl+V: a browser does not
+  // always let a page write its clipboard. Text copied on this page, or in another window, is newer again.
+  let newer = false
+  const older = () => {
+    newer = false
+  }
+  const left = new AbortController()
+  for (const at of ['copy', 'cut']) document.addEventListener(at, older, { signal: left.signal })
+  window.addEventListener('blur', older, { signal: left.signal })
+
   const paste = (text: string) => {
     const out = new Guacamole.StringWriter(client.createClipboardStream('text/plain'))
     out.sendText(text)
@@ -122,7 +132,7 @@ export function openDesktop(igloo: string, box: HTMLElement, hears: Hears): Sess
   keys.addEventListener('paste', (e) => {
     e.preventDefault()
     const text = e.clipboardData?.getData('text/plain')
-    if (text && may.includes('paste')) paste(text)
+    if (text && !newer && may.includes('paste')) paste(text)
     typeV()
   })
   client.onclipboard = (stream, type) => {
@@ -130,7 +140,10 @@ export function openDesktop(igloo: string, box: HTMLElement, hears: Hears): Sess
     let text = ''
     const from = new Guacamole.StringReader(stream)
     from.ontext = (more) => (text += more)
-    from.onend = () => hears.copied(text)
+    from.onend = () => {
+      newer = true
+      hears.copied(text)
+    }
   }
 
   client.onfile = (stream, type, name) => {
@@ -213,6 +226,7 @@ export function openDesktop(igloo: string, box: HTMLElement, hears: Hears): Sess
 
   const close = () => {
     over = true
+    left.abort()
     resized.disconnect()
     window.clearTimeout(settling)
     window.clearTimeout(pasting)
@@ -225,7 +239,10 @@ export function openDesktop(igloo: string, box: HTMLElement, hears: Hears): Sess
   return {
     close,
     focus,
-    paste,
+    paste: (text) => {
+      newer = true
+      paste(text)
+    },
     press: (all) => {
       for (const k of all) key(true, k)
       for (const k of [...all].reverse()) key(false, k)
