@@ -85,7 +85,7 @@ func TestAGuestJoinsAnIgloo(t *testing.T) {
 	}{
 		"nobody":   {`{"user_ids":[],"role":"pair","minutes":60}`, http.StatusUnprocessableEntity},
 		"no role":  {strings.Replace(invite, `"pair"`, `"owner"`, 1), http.StatusUnprocessableEntity},
-		"too long": {strings.Replace(invite, `60`, `241`, 1), http.StatusUnprocessableEntity},
+		"too long": {strings.Replace(invite, `:60}`, `:241}`, 1), http.StatusUnprocessableEntity},
 	} {
 		if rec := send(s, http.MethodPost, path, tt.body, alice); rec.Code != tt.want {
 			t.Errorf("%s = %d %s, want %d", name, rec.Code, rec.Body, tt.want)
