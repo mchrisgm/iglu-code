@@ -403,12 +403,14 @@ const StalledAfter = 15 * time.Minute
 
 // TakeOver runs the unfinished stops whose server is gone (spec §15.1,
 // §15.3), so none is left half done, and those nothing has moved on for idle.
-func (s *Service) TakeOver(ctx context.Context, idle time.Duration) {
+// A server that starts also takes those that name no server: the restart may
+// have cut them short, and two may work one stop (D-325).
+func (s *Service) TakeOver(ctx context.Context, idle time.Duration, starting bool) {
 	q := store.New(s.pool)
 	failed := func(id string, err error) {
 		slog.Error("an unfinished emergency stop was not taken over", "event", "ops.emergency_stop_resume_failed", "stop_id", id, "error", err.Error())
 	}
-	rows, err := q.StalledStops(ctx, store.StalledStopsParams{IdleSeconds: idle.Seconds(), LeaseSeconds: servers.Lease.Seconds()})
+	rows, err := q.StalledStops(ctx, store.StalledStopsParams{IdleSeconds: idle.Seconds(), LeaseSeconds: servers.Lease.Seconds(), Starting: starting})
 	if err != nil {
 		failed("", err)
 		return
@@ -436,8 +438,8 @@ func (s *Service) server() (id pgtype.UUID) {
 func (s *Service) Watch(ctx context.Context) {
 	tick := time.NewTicker(10 * time.Second)
 	defer tick.Stop()
-	for {
-		s.TakeOver(ctx, StalledAfter)
+	for starting := true; ; starting = false {
+		s.TakeOver(ctx, StalledAfter, starting)
 		select {
 		case <-ctx.Done():
 			return

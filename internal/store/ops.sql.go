@@ -304,14 +304,16 @@ SELECT s.id, s.server_id FROM ops_stops s
 WHERE s.finished_at IS NULL
   AND (s.server_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM server_instances v
                                                WHERE v.id = s.server_id AND v.seen_at >= now() - make_interval(secs => $1::float8))
-    OR s.created_at < now() - make_interval(secs => $2::float8)
+    OR s.server_id IS NULL AND $2::boolean
+    OR s.created_at < now() - make_interval(secs => $3::float8)
        AND NOT EXISTS (SELECT 1 FROM ops_stop_items i
-                       WHERE i.stop_id = s.id AND i.finished_at >= now() - make_interval(secs => $2::float8)))
+                       WHERE i.stop_id = s.id AND i.finished_at >= now() - make_interval(secs => $3::float8)))
 ORDER BY s.created_at
 `
 
 type StalledStopsParams struct {
 	LeaseSeconds float64
+	Starting     bool
 	IdleSeconds  float64
 }
 
@@ -321,9 +323,9 @@ type StalledStopsRow struct {
 }
 
 // Unfinished stops whose server is gone (spec §15.1), or on which no igloo
-// has ended for a while.
+// has ended for a while. With @starting also those that name no server.
 func (q *Queries) StalledStops(ctx context.Context, arg StalledStopsParams) ([]StalledStopsRow, error) {
-	rows, err := q.db.Query(ctx, stalledStops, arg.LeaseSeconds, arg.IdleSeconds)
+	rows, err := q.db.Query(ctx, stalledStops, arg.LeaseSeconds, arg.Starting, arg.IdleSeconds)
 	if err != nil {
 		return nil, err
 	}

@@ -174,14 +174,14 @@ func TestAStopReachesItsScopeTenAtATimeAndLeavesAFreeze(t *testing.T) {
 		t.Fatal(err)
 	}
 	halted = nil
-	s.TakeOver(ctx, StalledAfter)
+	s.TakeOver(ctx, StalledAfter, false)
 	if len(halted) != 0 {
 		t.Errorf("a fresh stop was taken over: %d halted", len(halted))
 	}
 	if _, err := pool.Exec(ctx, "UPDATE ops_stops SET created_at = now() - interval '1 hour' WHERE id = $1", lost.ID); err != nil {
 		t.Fatal(err)
 	}
-	s.TakeOver(ctx, StalledAfter)
+	s.TakeOver(ctx, StalledAfter, false)
 	if got, err := s.StopByID(ctx, lost.ID); err != nil || got.FinishedAt == nil || got.Remaining != 0 || len(halted) != 12 {
 		t.Errorf("a stalled stop was not resumed: %+v %v", got, err)
 	}
@@ -205,20 +205,36 @@ func TestAStopReachesItsScopeTenAtATimeAndLeavesAFreeze(t *testing.T) {
 		o.ServerID, o.Halt = uuid.NewString(), s.Halt
 	}
 	beat("5 seconds")
-	others[0].TakeOver(ctx, StalledAfter)
+	others[0].TakeOver(ctx, StalledAfter, false)
 	if len(halted) != 0 {
 		t.Errorf("a stop was taken from a server that runs: %d halted", len(halted))
 	}
 	beat("20 seconds")
 	var both sync.WaitGroup
 	for _, o := range others {
-		both.Go(func() { o.TakeOver(ctx, StalledAfter) })
+		both.Go(func() { o.TakeOver(ctx, StalledAfter, false) })
 	}
 	both.Wait()
 	if got, err := s.StopByID(ctx, lost.ID); err != nil || got.FinishedAt == nil || len(halted) != 12 {
 		t.Errorf("the stop of server %s that is gone = %+v, %v, %d halted", first, got, err, len(halted))
 	}
 	s.ServerID = ""
+
+	// One that names no server, begun by the command line or before servers
+	// had names, is taken over by a server that starts and by no other.
+	lost, err = s.Begin(ctx, d, audit.Event{Actor: audit.Actor{UserID: admin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	halted = nil
+	others[0].TakeOver(ctx, StalledAfter, false)
+	if len(halted) != 0 {
+		t.Errorf("a stop that may still run was taken over: %d halted", len(halted))
+	}
+	others[0].TakeOver(ctx, StalledAfter, true)
+	if got, err := s.StopByID(ctx, lost.ID); err != nil || got.FinishedAt == nil || len(halted) != 12 {
+		t.Errorf("the stop without a server = %+v, %v, %d halted", got, err, len(halted))
+	}
 
 	// A stop by tag reaches the containers carrying it, and freezes their owners.
 	s.Tagged = func(context.Context, string) ([]int32, error) { return []int32{22000}, nil }

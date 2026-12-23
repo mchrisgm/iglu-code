@@ -63,11 +63,12 @@ SELECT i.igloo_id FROM ops_stop_items i WHERE i.stop_id = @stop_id AND i.status 
 
 -- name: StalledStops :many
 -- Unfinished stops whose server is gone (spec §15.1), or on which no igloo
--- has ended for a while.
+-- has ended for a while. With @starting also those that name no server.
 SELECT s.id, s.server_id FROM ops_stops s
 WHERE s.finished_at IS NULL
   AND (s.server_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM server_instances v
                                                WHERE v.id = s.server_id AND v.seen_at >= now() - make_interval(secs => @lease_seconds::float8))
+    OR s.server_id IS NULL AND @starting::boolean
     OR s.created_at < now() - make_interval(secs => @idle_seconds::float8)
        AND NOT EXISTS (SELECT 1 FROM ops_stop_items i
                        WHERE i.stop_id = s.id AND i.finished_at >= now() - make_interval(secs => @idle_seconds::float8)))
