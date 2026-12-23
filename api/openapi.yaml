@@ -32227,7 +32227,7 @@ components:
       properties:
         code:
           type: string
-          enum: [legal_hold, investigation, open_alert, igloo_export, template_publish, active_igloo, break_glass, group_owner, project_owner]
+          enum: [legal_hold, held_record, investigation, open_alert, igloo_export, template_publish, active_igloo, break_glass, group_owner, project_owner]
         name:
           type: string
           description: The igloo, group or project it concerns.

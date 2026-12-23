@@ -284,10 +284,17 @@ SELECT (json_build_object(
 )::jsonb)::jsonb AS data;
 
 -- name: ErasureBlockers :many
--- What stops a person's erasure (spec §21.1): an igloo on legal hold, one
+-- What stops a person's erasure (spec §21.1): an igloo on legal hold, what was
+-- recorded of them in an igloo of someone else's that a hold covers, an igloo
 -- under investigation (quarantined), an alert about them nobody closed, a full export of an igloo of theirs (Proxmox may have finished the file of a failed one), a team template being made from an igloo of theirs, an igloo in use (running, queued or
 -- busy: its owner saves, transfers or stops it first), a break-glass account, groups or projects they own.
 SELECT 'legal_hold'::text AS code, i.name FROM igloos i WHERE i.owner_id = @user_id AND i.legal_hold
+UNION ALL
+(SELECT 'held_record', d.igloo_name FROM desktop_sessions d JOIN igloos h ON h.legal_hold AND (h.id = d.igloo_id OR h.owner_id = d.owner_id)
+ WHERE @user_id IN (d.owner_id, d.user_id) AND h.owner_id <> @user_id
+ UNION
+ SELECT 'held_record', e.igloo_name FROM command_events e JOIN igloos h ON h.legal_hold AND h.id = e.igloo_id
+ WHERE e.user_id = @user_id AND h.owner_id <> @user_id)
 UNION ALL
 SELECT 'investigation', i.name FROM igloos i WHERE i.owner_id = @user_id AND i.quarantine_json <> '{}'::jsonb
 UNION ALL

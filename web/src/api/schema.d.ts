@@ -19538,7 +19538,7 @@ export interface components {
         /** @description Something that stops an erasure until someone deals with it. */
         ErasureBlocker: {
             /** @enum {string} */
-            code: "legal_hold" | "investigation" | "open_alert" | "igloo_export" | "template_publish" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
+            code: "legal_hold" | "held_record" | "investigation" | "open_alert" | "igloo_export" | "template_publish" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
             /** @description The igloo, group or project it concerns. */
             name?: string;
             message: string;

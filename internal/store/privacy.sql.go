@@ -81,6 +81,12 @@ func (q *Queries) DeletePrivacyExport(ctx context.Context, id pgtype.UUID) (int6
 const erasureBlockers = `-- name: ErasureBlockers :many
 SELECT 'legal_hold'::text AS code, i.name FROM igloos i WHERE i.owner_id = $1 AND i.legal_hold
 UNION ALL
+(SELECT 'held_record', d.igloo_name FROM desktop_sessions d JOIN igloos h ON h.legal_hold AND (h.id = d.igloo_id OR h.owner_id = d.owner_id)
+ WHERE $1 IN (d.owner_id, d.user_id) AND h.owner_id <> $1
+ UNION
+ SELECT 'held_record', e.igloo_name FROM command_events e JOIN igloos h ON h.legal_hold AND h.id = e.igloo_id
+ WHERE e.user_id = $1 AND h.owner_id <> $1)
+UNION ALL
 SELECT 'investigation', i.name FROM igloos i WHERE i.owner_id = $1 AND i.quarantine_json <> '{}'::jsonb
 UNION ALL
 SELECT 'open_alert', a.rule_name FROM alerts a WHERE a.user_id = $1 AND a.status IN ('open', 'acknowledged')
@@ -106,7 +112,8 @@ type ErasureBlockersRow struct {
 	Name string
 }
 
-// What stops a person's erasure (spec §21.1): an igloo on legal hold, one
+// What stops a person's erasure (spec §21.1): an igloo on legal hold, what was
+// recorded of them in an igloo of someone else's that a hold covers, an igloo
 // under investigation (quarantined), an alert about them nobody closed, a full export of an igloo of theirs (Proxmox may have finished the file of a failed one), a team template being made from an igloo of theirs, an igloo in use (running, queued or
 // busy: its owner saves, transfers or stops it first), a break-glass account, groups or projects they own.
 func (q *Queries) ErasureBlockers(ctx context.Context, userID pgtype.UUID) ([]ErasureBlockersRow, error) {

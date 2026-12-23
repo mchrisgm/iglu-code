@@ -83,6 +83,8 @@ are in the format of Apache Guacamole; its `guacenc` program turns them into vid
 Admin → Privacy → **Erase** first lists anything that stops the erasure:
 
 - an igloo on legal hold (a second admin must remove the hold);
+- commands or a desktop that were recorded of them in someone else's igloo, such as one they helped with or
+  handed over, while a legal hold on an igloo of its owner keeps the record;
 - an igloo quarantined for an investigation;
 - an igloo in use (its owner or an admin saves, transfers or stops it first);
 - a [full export](exports.md#keeping-and-deleting) of an igloo of theirs, also a failed one, as Proxmox may have

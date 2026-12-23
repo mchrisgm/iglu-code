@@ -2042,6 +2042,7 @@ const (
 	ErasureBlockerCodeActiveIgloo     ErasureBlockerCode = "active_igloo"
 	ErasureBlockerCodeBreakGlass      ErasureBlockerCode = "break_glass"
 	ErasureBlockerCodeGroupOwner      ErasureBlockerCode = "group_owner"
+	ErasureBlockerCodeHeldRecord      ErasureBlockerCode = "held_record"
 	ErasureBlockerCodeIglooExport     ErasureBlockerCode = "igloo_export"
 	ErasureBlockerCodeInvestigation   ErasureBlockerCode = "investigation"
 	ErasureBlockerCodeLegalHold       ErasureBlockerCode = "legal_hold"
@@ -2058,6 +2059,8 @@ func (e ErasureBlockerCode) Valid() bool {
 	case ErasureBlockerCodeBreakGlass:
 		return true
 	case ErasureBlockerCodeGroupOwner:
+		return true
+	case ErasureBlockerCodeHeldRecord:
 		return true
 	case ErasureBlockerCodeIglooExport:
 		return true
