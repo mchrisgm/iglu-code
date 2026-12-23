@@ -351,7 +351,11 @@ func (f *Fake) checkEncryption(node string, c EncryptionCheck) (EncryptionReport
 	r := EncryptionReport{Version: 1, Node: node, CheckedAt: time.Now().UTC().Truncate(time.Second),
 		Paths: []EncryptedPath{{Path: DrivesRoot, Encryption: found(DrivesRoot, "rpool/iglu/drives")}}}
 	for _, id := range c.Storages {
-		r.Storages = append(r.Storages, EncryptedStorage{ID: id, Type: "zfspool", Encryption: found(id, "rpool/iglu/"+id)})
+		s := EncryptedStorage{ID: id, Type: "zfspool", Encryption: found(id, "rpool/iglu/"+id)}
+		if strings.HasPrefix(id, "pbs") {
+			s.Type, s.Detail = "pbs", "client-side encryption"
+		}
+		r.Storages = append(r.Storages, s)
 	}
 	return r, nil
 }

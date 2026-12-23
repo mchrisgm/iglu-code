@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
@@ -6,6 +7,21 @@ import { expect, test as base, type Page } from '@playwright/test'
 export function clientAddress(name: string): string {
   const [a, b, c] = createHash('sha256').update(name).digest()
   return `10.${a}.${b}.${c}`
+}
+
+/** Runs iglu-admin on the test's database, with the fixed key iglu-server has in mock mode, and answers what it printed. */
+export function igluAdmin(args: string[], input = ''): string {
+  const run = spawnSync('../bin/iglu-admin', args, {
+    env: {
+      ...process.env,
+      IGLU_DATABASE_URL: process.env.IGLU_TEST_DATABASE_URL ?? 'postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable',
+      IGLU_ENC_KEYS: 'mock:' + createHash('sha256').update('iglu mock mode: not a secret').digest('base64'),
+      IGLU_BASE_URL: 'http://localhost:8787',
+    },
+    input,
+    encoding: 'utf8',
+  })
+  return run.stdout + run.stderr
 }
 
 const skipOnboarding = (page: Page) =>
