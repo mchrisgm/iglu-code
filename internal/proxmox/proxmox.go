@@ -59,6 +59,9 @@ type API interface {
 	// Snapshots lists a container's snapshots, oldest first.
 	Snapshots(ctx context.Context, node string, vmid int) ([]Snapshot, error)
 	DeleteSnapshot(ctx context.Context, node string, vmid int, name string) (string, error)
+	// MakeTemplate turns a stopped container without snapshots into a
+	// template, for good. The task id is empty when Proxmox did it at once.
+	MakeTemplate(ctx context.Context, node string, vmid int) (string, error)
 	// Delete destroys a stopped container and removes it from every job.
 	Delete(ctx context.Context, node string, vmid int) (string, error)
 	// Wait returns once the task has ended, with an error if it failed.
@@ -378,6 +381,11 @@ func (c *Client) Clone(ctx context.Context, req CloneRequest) (string, error) {
 // Migrate implements API: POST /nodes/{node}/lxc/{vmid}/migrate.
 func (c *Client) Migrate(ctx context.Context, req MigrateRequest) (string, error) {
 	return c.task(ctx, http.MethodPost, lxc(req.Node, req.VMID)+"/migrate", url.Values{"target": {req.Target}})
+}
+
+// MakeTemplate implements API: POST /nodes/{node}/lxc/{vmid}/template.
+func (c *Client) MakeTemplate(ctx context.Context, node string, vmid int) (string, error) {
+	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/template", nil)
 }
 
 // Configure implements API.
