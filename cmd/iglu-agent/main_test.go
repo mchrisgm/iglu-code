@@ -17,7 +17,7 @@ func TestTheAgentNeedsIgluByAddressOverHTTPS(t *testing.T) {
 }
 
 func TestAFreshAgentWithoutItsKeyStopsBeforeServing(t *testing.T) {
-	err := run(context.Background(), []string{"-iglu", "https://10.77.0.2:8788", "-state", t.TempDir(), "-enrol-key-file", t.TempDir() + "/missing"}, io.Discard, io.Discard)
+	err := run(context.Background(), []string{"-iglu", "https://10.77.0.2:8788", "-iface", "lo", "-state", t.TempDir(), "-enrol-key-file", t.TempDir() + "/missing"}, io.Discard, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "enrolment key") {
 		t.Errorf("got %v", err)
 	}

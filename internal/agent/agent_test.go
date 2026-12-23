@@ -206,6 +206,53 @@ func TestEnrolKeepsTheTokenAndOnlyTheControlHash(t *testing.T) {
 	}
 }
 
+// A duplicate is a clone of another igloo's disk (spec §25.1), so it starts
+// with that one's credentials, SSH host keys and job records.
+func TestACopiedDiskForgetsTheIglooItCameFrom(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	if err := Claim(dir, "02:aa:bb:cc:dd:01"); err != nil {
+		t.Fatal(err)
+	}
+	keep := func(name string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("0123456789abcdef0123456789abcdef"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keep("control.sha256")
+	keep("token")
+	keep("jobs/run-1.json")
+
+	if err := Claim(dir, "02:aa:bb:cc:dd:01"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := Enrolled(dir); !ok || err != nil {
+		t.Fatalf("a restart forgot the enrolment: %v", err)
+	}
+
+	if err := Claim(dir, "02:aa:bb:cc:dd:02"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := Enrolled(dir); ok || err != nil {
+		t.Errorf("the copy counts as enrolled: %v", err)
+	}
+	for _, name := range []string{"token", "jobs"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the copy kept %s: %v", name, err)
+		}
+	}
+	keep("token")
+	if err := Claim(dir, "02:aa:bb:cc:dd:02"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "token")); err != nil {
+		t.Errorf("the copy forgot its own token at its next start: %v", err)
+	}
+}
+
 func TestEnrolReportsARefusal(t *testing.T) {
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, `{"error":"refused"}`, http.StatusForbidden)
