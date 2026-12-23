@@ -127,6 +127,11 @@ kept from, until it no longer crosses. When something new is found, its owner ge
 and `barrier.report` is audited. Holders of `barriers.exempt` are not listed, except for
 data sources.
 
+## Team templates
+
+A barrier hides a [team template](team-templates.md#using-one) from everyone on the other side of its
+authors' groups, and a crossing does not open it.
+
 ## Wall crossings
 
 In a crossing-required barrier, two people on opposite sides can work together

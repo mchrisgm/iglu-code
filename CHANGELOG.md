@@ -11,6 +11,13 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Team templates (§12.16): a person whose policy allows it saves an igloo they set up as a template for their groups. Iglu
+  cleans a copy of keys, sign-ins, history and work, scans it, and asks an owner of each group. Colleagues find it
+  under **Team templates** in the new igloo dialog. Group owners look after the versions; the disk is billed to the group.
+  It is off until a policy sets **Publish team templates** and a number of **Team templates**. It needs
+  `trivy` or `grype` on the nodes and this release's `iglu-hostd`. Read
+  [Team templates](docs/admin/team-templates.md). **Rebuild your templates first**: an igloo with an older agent
+  can't be saved as one.
 - Duplicating igloos (§25.1): an owner whose policy allows it makes a second igloo from one of theirs or from
   one of its save points, after an approval. Admins and helpdesk can do it for them.
 - Handing igloos over (§25.2): an owner whose policy allows it, or an admin, offers an igloo to somebody.

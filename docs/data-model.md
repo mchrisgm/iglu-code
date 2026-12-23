@@ -908,7 +908,7 @@ group above it.
 | `running_cores`, `running_memory_gb`, `running_igloos` | `integer` | yes | Limits on running igloos; null means no limit. |
 | `total_disk_gb` | `integer` | yes | Disk of every igloo that is not archived or being deleted. |
 | `gpus` | `integer` | yes | GPUs of running igloos. |
-| `team_templates` | `integer` | yes | Stored now; counted once team templates are. |
+| `team_templates` | `integer` | yes | Most team templates of the group and those below it (spec §12.16). |
 | `sites` | `integer` | yes | Hosted sites not ended; a new one is refused past it. |
 | `version` | `integer` | no | Starts at 1; a change names the version it replaces. |
 | `updated_by` | `uuid` | yes | References `users`. |
