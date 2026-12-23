@@ -4,8 +4,9 @@
 # https://systemd.io/BUILDING_IMAGES/
 set -eu
 
-# cloud-init writes the network of each igloo; this drops the build's.
-printf 'source /etc/network/interfaces.d/*\n\nauto lo\niface lo inet loopback\n' >/etc/network/interfaces
+# cloud-init writes the network of each igloo; this drops the build's. "lo" is
+# in its file, with the DNS server: a second "lo" here would take that away.
+echo 'source /etc/network/interfaces.d/*' >/etc/network/interfaces
 rm -f /etc/network/interfaces.d/50-cloud-init /var/lib/dhcp/*.leases
 
 cloud-init clean --logs --seed

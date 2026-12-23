@@ -11817,6 +11817,10 @@ flags of an unprivileged container; and a container takes new flags only when it
   comes with §12.17 and Windows with its own row.
 - **The scan runs inside the build machine.** The nightly one opens the disks of templates on the
   node, read-only through `qemu-nbd`, never those of igloos.
+- **Tried in QEMU, without Proxmox** (2026-12-23): the installer with `preseed.cfg`, `setup.sh`, `seal.sh`, and a
+  clone on a larger disk with a cloud-init drive like Proxmox's. The clone got its name, address, DNS server, disk
+  size and machine id, let nobody in over SSH, and its agent asked for its first tokens. Left to try: `packer build` on a real
+  Proxmox, the downloads in `provision.sh`, and the clock, which needs KVM.
 
 ## D-917: Copying, handing over and importing virtual machines (§25, §12.18)
 
