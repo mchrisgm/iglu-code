@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -22,6 +23,7 @@ type page struct {
 	send   chan []byte
 	closed chan struct{}
 	once   sync.Once
+	gone   atomic.Bool
 
 	mu  sync.Mutex
 	got [][]string // every instruction, with its opcode
@@ -65,7 +67,11 @@ func (p *page) Write(message []byte) error {
 	return nil
 }
 
-func (p *page) Close() { p.once.Do(func() { close(p.closed) }) }
+func (p *page) Close() {
+	p.once.Do(func() { close(p.closed) })
+	time.Sleep(10 * time.Millisecond) // as if it said why
+	p.gone.Store(true)
+}
 
 func (p *page) says(elements ...string) { p.send <- Encode(elements...) }
 
@@ -423,6 +429,9 @@ func TestCuttingASessionClosesBothEnds(t *testing.T) {
 	}
 	if err := <-ended; err != nil {
 		t.Errorf("ended with %v", err)
+	}
+	if !p.gone.Load() {
+		t.Error("the relay ended before the browser was told")
 	}
 	ended <- nil
 	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))

@@ -75,7 +75,9 @@ func (c *Conn) Relay(ctx context.Context, b Browser, rules Rules) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	x := &relay{Conn: c, b: b, rules: rules, leaving: map[string]*transfer{}, acks: map[string]chan string{}, entering: map[int]bool{}, busy: make(chan struct{}, transfers)}
+	closed := make(chan struct{})
 	context.AfterFunc(ctx, func() {
+		defer close(closed)
 		_ = c.Close()
 		b.Close()
 	})
@@ -91,6 +93,7 @@ func (c *Conn) Relay(ctx context.Context, b Browser, rules Rules) error {
 	cancel()
 	upErr := <-up
 	x.files.Wait()
+	<-closed // the browser is told why first
 	if x.problem != nil {
 		return x.problem
 	}
