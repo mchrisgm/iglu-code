@@ -144,7 +144,7 @@ DELETE FROM users WHERE id = @user_id;
 -- Everything Iglu's tables hold about one person, for a subject access
 -- export (spec §21.1), as one JSON object of sections. Audit events are
 -- added in Go, where their personal fields are opened.
-SELECT json_build_object(
+SELECT (json_build_object(
   'profile', (SELECT json_build_object('id', u.id, 'display_name', u.display_name, 'email', u.email, 'status', u.status,
       'suspended_at', u.suspended_at, 'created_at', u.created_at, 'last_login_at', u.last_login_at, 'department', u.department,
       'job_title', u.job_title, 'cost_centre', u.cost_centre, 'manager', m.display_name, 'persona', u.persona)
@@ -186,6 +186,8 @@ SELECT json_build_object(
       FROM igloos i WHERE i.owner_id = @user_id),
   'transfer_offers', (SELECT coalesce(json_agg(json_build_object('igloo', i.name, 'message', o.message, 'status', o.status, 'created_at', o.created_at, 'decided_at', o.decided_at, 'offered_by_them', o.offered_by = @user_id, 'offered_to_them', o.to_user_id = @user_id) ORDER BY o.created_at), '[]')
       FROM transfer_offers o JOIN igloos i ON i.id = o.igloo_id WHERE @user_id IN (o.from_user_id, o.to_user_id, o.offered_by)),
+  'igloo_exports', (SELECT coalesce(json_agg(json_build_object('igloo', e.igloo_name, 'reason', e.reason, 'status', e.status, 'bytes', e.bytes, 'created_at', e.created_at, 'exported_by_them', e.exported_by IS NOT DISTINCT FROM @user_id) ORDER BY e.created_at), '[]')
+      FROM igloo_exports e WHERE @user_id IN (e.owner_id, e.exported_by)),
   'jobs', (SELECT coalesce(json_agg(json_build_object('igloo', i.name, 'name', j.name, 'type', j.type, 'command', j.argv_json, 'notebook', j.notebook_path, 'parameters', j.params_json, 'variables', j.env_json, 'schedule', nullif(j.schedule_cron, ''), 'created_at', j.created_at) ORDER BY j.created_at), '[]')
       FROM jobs j JOIN igloos i ON i.id = j.igloo_id WHERE j.owner_id = @user_id),
   'job_runs', (SELECT coalesce(json_agg(json_build_object('job', j.name, 'trigger', r.trigger, 'status', r.status, 'reason', r.reason, 'queued_at', r.queued_at, 'started_at', r.started_at, 'ended_at', r.ended_at, 'exit_code', r.exit_code, 'files', r.output_files_json) ORDER BY r.queued_at), '[]')
@@ -193,7 +195,8 @@ SELECT json_build_object(
   'access_requests', (SELECT coalesce(json_agg(json_build_object('field', a.field, 'value', a.value, 'justification', a.justification, 'status', a.status, 'created_at', a.created_at, 'decided_at', a.decided_at, 'requested_by_them', a.user_id = @user_id, 'decided_by_them', a.decided_by = @user_id) ORDER BY a.created_at), '[]')
       FROM access_requests a WHERE a.user_id = @user_id OR a.decided_by = @user_id),
   'change_requests', (SELECT coalesce(json_agg(json_build_object('kind', c.kind, 'target_id', c.target_id, 'reason', c.reason, 'status', c.status, 'created_at', c.created_at, 'decided_at', c.decided_at, 'authored_by_them', c.author_id = @user_id, 'decided_by_them', c.decided_by = @user_id) ORDER BY c.created_at), '[]')
-      FROM change_requests c WHERE c.author_id = @user_id OR c.decided_by = @user_id),
+      FROM change_requests c WHERE c.author_id = @user_id OR c.decided_by = @user_id)
+)::jsonb || json_build_object( -- a function takes 100 arguments at most: 50 sections
   'data_access_requests', (SELECT coalesce(json_agg(json_build_object('source', d.name, 'mode', r.mode, 'justification', r.justification, 'status', r.status, 'created_at', r.created_at, 'decided_at', r.decided_at, 'requested_by_them', r.user_id = @user_id, 'decided_by_them', @user_id IN (r.owner_decided_by, r.manager_decided_by)) ORDER BY r.created_at), '[]')
       FROM data_access_requests r JOIN data_sources d ON d.id = r.source_id WHERE @user_id IN (r.user_id, r.owner_decided_by, r.manager_decided_by)),
   'data_access_grants', (SELECT coalesce(json_agg(json_build_object('source', d.name, 'mode', g.mode, 'approved_at', g.approved_at, 'expires_at', g.expires_at, 'revoked_at', g.revoked_at) ORDER BY g.approved_at), '[]')
@@ -254,17 +257,19 @@ SELECT json_build_object(
       FROM sites s WHERE s.owner_id = @user_id),
   'sites_visited', (SELECT coalesce(json_agg(json_build_object('site', s.name, 'first_seen', v.first_seen, 'last_seen', v.last_seen, 'requests', v.requests) ORDER BY v.last_seen), '[]')
       FROM site_viewers v JOIN sites s ON s.id = v.site_id WHERE v.user_id = @user_id)
-)::jsonb AS data;
+)::jsonb)::jsonb AS data;
 
 -- name: ErasureBlockers :many
 -- What stops a person's erasure (spec §21.1): an igloo on legal hold, one
--- under investigation (quarantined), an alert about them nobody closed, an igloo in use (running, queued or
+-- under investigation (quarantined), an alert about them nobody closed, a full export of an igloo of theirs, an igloo in use (running, queued or
 -- busy: its owner saves, transfers or stops it first), a break-glass account, groups or projects they own.
 SELECT 'legal_hold'::text AS code, i.name FROM igloos i WHERE i.owner_id = @user_id AND i.legal_hold
 UNION ALL
 SELECT 'investigation', i.name FROM igloos i WHERE i.owner_id = @user_id AND i.quarantine_json <> '{}'::jsonb
 UNION ALL
 SELECT 'open_alert', a.rule_name FROM alerts a WHERE a.user_id = @user_id AND a.status IN ('open', 'acknowledged')
+UNION ALL
+SELECT 'igloo_export', e.igloo_name FROM igloo_exports e WHERE e.owner_id = @user_id AND e.status <> 'failed'
 UNION ALL
 SELECT 'active_igloo', i.name FROM igloos i WHERE i.owner_id = @user_id AND i.status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting')
   AND NOT i.legal_hold AND i.quarantine_json = '{}'::jsonb

@@ -27,6 +27,7 @@ var blockerText = map[string]string{
 	"legal_hold":    "An igloo of theirs is on legal hold. A second admin must remove the hold first.",
 	"investigation": "An igloo of theirs is quarantined for an investigation. Close it and destroy the igloo first.",
 	"open_alert":    "An alert about them is still open. Resolve it, or mark it as false, on the Alerts page first.",
+	"igloo_export":  "A full export of an igloo of theirs is on the export storage. An admin deletes it under Admin → Exports first.",
 	"active_igloo":  "An igloo of theirs is in use. Its owner or an admin saves, transfers or stops it first.",
 	"break_glass":   "This is the break-glass account. Remove it from break-glass first.",
 	"group_owner":   "They own a group. Give the group another owner first.",

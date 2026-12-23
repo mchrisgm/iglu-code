@@ -103,7 +103,7 @@ func (s *Server) GetDuplicateChoices(ctx context.Context, request GetDuplicateCh
 	if d.no == nil {
 		var busy *igloos.Busy
 		var no *igloos.Refusal
-		switch err := igloos.Copyable(ig); {
+		switch err := igloos.Copyable(ig, "duplicated"); {
 		case errors.As(err, &busy):
 			d.no = new(copyBusy(busy))
 		case errors.As(err, &no):

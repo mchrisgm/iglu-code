@@ -10903,6 +10903,21 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **An import is a new igloo for someone an admin picks**, restored from a file in that storage.
   Its settings are clamped to what that person may have. A file that Iglu did not write can be
   imported when the admin says which template it came from.
+- **The storage is its own**, neither the one for backups nor the archive: backup jobs prune what
+  they find of a container, and an import may read any file there.
+- **`features.export: off` stops an admin too**, as it says that nothing leaves these igloos. The
+  admin changes the policy first, which is on the record.
+- **A running igloo is stopped while its disk is copied**, and starts again, so the copy is
+  consistent.
+- **The exported igloo's owner is told**, with the reason, when it is exported and again when
+  someone else gets an igloo made from it. An information barrier between the owner and the admin
+  hides the export; one between the two owners stops the import.
+- **An imported container is checked before it starts.** Iglu refuses one with extra mounts,
+  devices, network cards, raw LXC options or features that Docker does not need, and one whose disk
+  is larger than the new igloo may have. What is on the disk is the admin's judgement, as for a
+  template.
+- **An export stays until an admin deletes it**, also after its igloo is gone, and stops the
+  erasure of its owner (§21.1) until then. Iglu never deletes a file there that it has no record of.
 
 ## D-800: The iglu command signs in with the OAuth device flow (§24.7, §15.4)
 

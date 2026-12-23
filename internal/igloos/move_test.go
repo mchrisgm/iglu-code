@@ -113,15 +113,15 @@ func TestMoveWorkCopiesTheFolderAndTellsTheOwner(t *testing.T) {
 	if err := f.moveWork(ctx, next, owner, "next", old, d, func(string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.restored) != 1 || d.restored[0].Files != 1 {
+	if len(d.restored) != 1 || d.restored[0].Files != 5 {
 		t.Errorf("restored %+v", d.restored)
 	}
-	if got := f.events(t, next, "move.done"); len(got) != 1 || got[0]["files"] != float64(1) {
+	if got := f.events(t, next, "move.done"); len(got) != 1 || got[0]["files"] != float64(5) {
 		t.Errorf("move.done events %v", got)
 	}
 	var title, body string
 	if err := f.pool.QueryRow(ctx, "SELECT title, body FROM notifications WHERE kind = $1", notify.IglooMoved).Scan(&title, &body); err != nil ||
-		title != "Your work is in next" || body != "1 file (under 1 MB) copied from enrolling. Check your work, then delete enrolling." {
+		title != "Your work is in next" || body != "5 files (under 1 MB) copied from enrolling. Check your work, then delete enrolling." {
 		t.Errorf("notice %q %q, %v", title, body, err)
 	}
 

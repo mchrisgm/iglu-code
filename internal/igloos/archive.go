@@ -443,7 +443,7 @@ func (s *Service) tendSaved(ctx context.Context) error {
 		return err
 	}
 	q := store.New(s.pool)
-	busy, err := q.Archiving(ctx, []string{copyingTo, transferringTo})
+	busy, err := q.Archiving(ctx, []string{copyingTo, transferringTo, exportingAs})
 	if err != nil {
 		return err
 	}

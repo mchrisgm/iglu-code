@@ -276,6 +276,7 @@ wins. A value that is not valid stops the server from starting.
 | `AUDIT_RETENTION_DAYS` | `2555` | `privacy.retention_audit_days`: How many days audit events are kept. Older events are copied to an archive file, behind a signed checkpoint, and then deleted from the database. |
 | `COMMAND_AUDIT_RETENTION_DAYS` | `180` | `privacy.retention_command_events_days`: How many days the commands recorded in igloos' terminals are kept, where command audit applies. |
 | `IGLU_DOWNLOAD_REQUEST_TTL_HOURS` | `72` | `downloads.request_ttl_hours`: How many hours a download request waits for a decision before it expires and its files are deleted. A change counts for requests made after it. |
+| `PVE_EXPORT_STORAGE` | `""` | `igloos.export_storage`: The Proxmox storage that full igloo exports are written to and imported from: a directory storage on an encrypted path of the hosts, that holds nothing else. Leave empty to have no full exports or imports. Exports made before a change stay where they are. |
 <!-- seed-table:end -->
 
 `make build` also builds `bin/iglu-agent`, the agent that runs inside every igloo

@@ -146,7 +146,11 @@ func (s *Service) bringSettings(ctx context.Context, row store.ClaimEnrolledIglo
 	if row.RestoreFrom.Valid || row.DuplicateFrom != nil {
 		// The disk has the settings and the dotfiles of its time.
 		start.SavedHash = pgtype.Text{Valid: true}
-		return q.StartIglooPersonal(ctx, start)
+		err := q.StartIglooPersonal(ctx, start)
+		if err == nil && row.ImportNode.Valid { // those are of whoever had the igloo
+			err = q.IglooPersonalTransferred(ctx, store.IglooPersonalTransferredParams{IglooID: row.ID, UserID: row.OwnerID})
+		}
+		return err
 	}
 	if row.MovedFrom.Valid {
 		if old, err := q.IglooByID(ctx, row.MovedFrom); err == nil && old.Status == "running" {

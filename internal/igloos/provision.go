@@ -325,7 +325,7 @@ func (b *build) run(ctx context.Context) error {
 	target := cmp.Or(plan.Node, node)
 	if plan.RestoreFrom.Valid { // "Restore as new igloo" (spec §15.3)
 		node = target
-		step, detail = "restore", "Restoring the backup"
+		step, detail, whose = "restore", "Restoring the backup", "The backup"
 		if archived {
 			detail = "Restoring, this may take a few minutes"
 		}
@@ -382,7 +382,12 @@ func (b *build) run(ctx context.Context) error {
 		// Proxmox says unprivileged must not be changed after creation, so a
 		// privileged template is refused rather than converted.
 		if have["unprivileged"] != "1" {
-			return errors.New(tpl + " is a privileged container; igloos must be unprivileged")
+			return errors.New(whose + " is a privileged container; igloos must be unprivileged")
+		}
+		if plan.ImportNode.Valid {
+			if err := importable(have, size.DiskGB); err != nil {
+				return err
+			}
 		}
 		values := containerConfig(b.p.network, plan, size, have)
 		if plan.RestoreFrom.Valid { // the backup names the igloo it was taken of

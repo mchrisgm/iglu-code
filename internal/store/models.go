@@ -911,6 +911,7 @@ type Igloo struct {
 	BackupsBytes         int64
 	BackupGapSince       pgtype.Timestamptz
 	DuplicateFrom        []byte
+	ImportNode           pgtype.Text
 	ArchivedAt           pgtype.Timestamptz
 	ArchiveVmid          pgtype.Int4
 	ArchiveNode          pgtype.Text
@@ -941,6 +942,24 @@ type IglooEvent struct {
 	Ts       pgtype.Timestamptz
 	Kind     string
 	DataJson []byte
+}
+
+type IglooExport struct {
+	ID         pgtype.UUID
+	IglooID    pgtype.UUID
+	IglooName  string
+	OwnerID    pgtype.UUID
+	ExportedBy pgtype.UUID
+	Reason     string
+	MadeOf     []byte
+	Status     string
+	Storage    string
+	Node       string
+	File       string
+	Bytes      int64
+	Problem    string
+	CreatedAt  pgtype.Timestamptz
+	EndedAt    pgtype.Timestamptz
 }
 
 type IglooOrphan struct {

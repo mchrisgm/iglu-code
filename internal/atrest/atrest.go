@@ -48,6 +48,7 @@ const (
 	IglooStorage   = "igloo_storage"
 	BackupStorage  = "backup_storage"
 	ArchiveStorage = "archive_storage"
+	ExportStorage  = "export_storage"
 	DriveFolder    = "drives"
 	OwnFolder      = "folder"
 	Database       = "database"
@@ -307,13 +308,14 @@ func (s *Service) Nodes(ctx context.Context, q *store.Queries, storage string) (
 // storage is one storage in Proxmox, and what Iglu keeps on it.
 type storage struct{ kind, id, what string }
 
-// storages are the Proxmox storages of igloos, their backups and their
-// archives. An id may be empty.
+// storages are the Proxmox storages of igloos, their backups, their archives
+// and their exports. An id may be empty.
 func (s *Service) storages(config Decode) ([]storage, error) {
-	var igloos, backups, archives string
-	err := errors.Join(config("cluster.pve_storage", &igloos), config("backup.storage", &backups), config("saving.archive_storage", &archives))
+	var igloos, backups, archives, exports string
+	err := errors.Join(config("cluster.pve_storage", &igloos), config("backup.storage", &backups), config("saving.archive_storage", &archives),
+		config("igloos.export_storage", &exports))
 	return []storage{{IglooStorage, cmp.Or(igloos, s.Storage), "the igloo storage "}, {BackupStorage, backups, "the backup storage "},
-		{ArchiveStorage, archives, "the archive storage "}}, err
+		{ArchiveStorage, archives, "the archive storage "}, {ExportStorage, exports, "the export storage "}}, err
 }
 
 // Status judges everything that should be encrypted.
@@ -393,7 +395,7 @@ func (s *Service) status(ctx context.Context, config Decode) (Status, error) {
 			out.Items = append(out.Items, item)
 		}
 		// Placement keeps igloos off the nodes that are not encrypted. Every
-		// node makes backups and archives.
+		// node makes backups, archives and exports.
 		if !one {
 			out.Problems = append(out.Problems, st.what+st.id+" was not found encrypted on any node in the last 7 days")
 		} else if st.kind != IglooStorage && len(not) > 0 {

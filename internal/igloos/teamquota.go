@@ -43,6 +43,14 @@ func needOf(settings, gpu []byte, creating bool) need {
 	return n
 }
 
+// from keeps an import where its file can be read: on node, or anywhere the
+// storage of that file is shared with.
+func (n *need) from(node pgtype.Text, file string) {
+	if node.Valid {
+		n.template, n.archive, n.holder = 0, archiveOn(file), node.String
+	}
+}
+
 // wait is why a request does not fit now: the group whose pooled quota it
 // would pass, and the words its owner sees.
 type wait struct {
@@ -232,6 +240,7 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 		if size.near, err = besideSource(ctx, q, ig.DuplicateFrom); err != nil {
 			return err
 		}
+		size.from(ig.ImportNode, ig.RestoreFrom.String)
 		wt, at, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, size)
 		if err != nil || wt != nil {
 			still = wt != nil

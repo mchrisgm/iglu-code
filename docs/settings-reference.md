@@ -2691,13 +2691,30 @@ Largest export of work files. How many GB of files an export of an igloo's work 
 |---|---|
 | Type | int, min 1, max 1000, in GB |
 | Default | `10` |
-| Subcategory | Download approval |
+| Subcategory | Exports |
 | Scopes | global |
 | Control | hard |
 | Restart needed | none |
 | Needs a second approver | no |
 | Sensitive | no |
 | Since | 0.1.0 |
+
+### `igloos.export_storage`
+
+Export storage. The Proxmox storage that full igloo exports are written to and imported from: a directory storage on an encrypted path of the hosts, that holds nothing else. Leave empty to have no full exports or imports. Exports made before a change stay where they are.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Exports |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `PVE_EXPORT_STORAGE` environment variable |
 
 ### `features.file_upload`
 

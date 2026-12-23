@@ -282,6 +282,9 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		if err := r.svc.EndOffers(ctx); err != nil {
 			slog.ErrorContext(ctx, "old transfer offers could not be ended", "event", "reconcile.offers_failed", "error", err.Error())
 		}
+		if err := r.svc.EndLostExports(ctx); err != nil {
+			slog.ErrorContext(ctx, "lost exports could not be ended", "event", "reconcile.exports_failed", "error", err.Error())
+		}
 		targets, err := store.New(r.svc.pool).ReconcileTargets(ctx)
 		if err != nil {
 			return err

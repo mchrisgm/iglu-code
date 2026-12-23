@@ -65,6 +65,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `identities` | user id, provider login, refresh token (encrypted) | Sign-in accounts | Entra ID, GitHub | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_definitions` | owner id, settings, jobs | Saved igloo configurations | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_events` | linked to an igloo, so its owner | Igloo lifecycle history | Iglu | Until the igloo is deleted |
+| `igloo_exports` | user ids of the owner and the admin, the admin's reason, the igloo's name and settings | Full exports of igloos on the export storage | Admins | Until an admin deletes the export; it stops the owner's erasure |
 | `igloo_personal` | linked to an igloo, so its owner | What an igloo has of its owner's editor settings and dotfiles | Iglu | Until the igloo is deleted |
 | `igloo_presets` | user id, settings | New-igloo presets | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_runtimes` | linked to an igloo, so its owner | Installed runtimes | Iglu | Until the igloo is deleted |

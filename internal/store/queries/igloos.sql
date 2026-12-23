@@ -52,11 +52,11 @@ SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY
 -- name: InsertIgloo :one
 -- A new igloo waits in the provision queue.
 INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, project_id, restore_from,
-                    duplicate_from, practice, practice_tutorial, scm_providers, kind, pr_ref_json)
+                    duplicate_from, practice, practice_tutorial, scm_providers, kind, pr_ref_json, import_node)
 VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'),
         sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id), sqlc.narg(project_id), sqlc.narg(restore_from),
         sqlc.narg(duplicate_from), sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial), coalesce(sqlc.narg(scm_providers)::text[], '{}'),
-        CASE WHEN sqlc.narg(pr_ref_json)::jsonb IS NULL THEN 'normal' ELSE 'pr' END, coalesce(sqlc.narg(pr_ref_json)::jsonb, '{}'))
+        CASE WHEN sqlc.narg(pr_ref_json)::jsonb IS NULL THEN 'normal' ELSE 'pr' END, coalesce(sqlc.narg(pr_ref_json)::jsonb, '{}'), sqlc.narg(import_node))
 RETURNING id;
 
 -- name: AddIglooProvider :exec
@@ -91,7 +91,7 @@ RETURNING i.id, i.status, extract(epoch FROM now() - next.status_at)::float8 AS 
 -- name: ProvisionPlan :one
 -- What provisioning needs to know about one igloo and its template.
 SELECT i.id, i.short_id, i.owner_id, i.name, i.settings_json, i.vmid, i.node, i.ip, i.mac, i.restore_from,
-       i.duplicate_from, i.archived_at, i.archive_ip,
+       i.duplicate_from, i.archived_at, i.archive_ip, i.import_node,
        -- The owner's sign-in name: the Microsoft UPN, else the GitHub login.
        coalesce((SELECT login FROM identities d WHERE d.user_id = i.owner_id
                  ORDER BY d.provider <> 'microsoft', d.linked_at LIMIT 1), '')::text AS upn,
@@ -151,7 +151,7 @@ WHERE id = (
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
     ORDER BY status_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json, restore_from, duplicate_from, archived_at;
+RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json, restore_from, duplicate_from, archived_at, import_node;
 
 -- name: SetIglooSettingsHash :exec
 -- Records the hash of the configuration the agent last applied, which the

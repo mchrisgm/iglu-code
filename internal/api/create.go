@@ -355,7 +355,7 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 		}
 	}
 	typed := func(string) bool { return !moved }
-	if n.Copy != nil { // what was not sent is the source's, cut back likewise
+	if n.Copy != nil || n.Import != nil { // what was not sent is the source's, cut back likewise
 		sent := asked
 		typed = func(field string) bool { _, ok := sent[field]; return ok }
 		if asked, err = withinRights(ents, stored(n.Settings)); err != nil {

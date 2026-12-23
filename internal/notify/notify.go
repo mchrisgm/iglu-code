@@ -138,7 +138,7 @@ var Kinds = []Kind{
 	{IglooAdminMessage, "Messages from administrators about your igloos", false},
 	{IglooDuplicated, "An administrator duplicating your igloo", true},
 	{IglooExported, "An administrator exporting your work", true},
-	{IglooTransfer, "Igloos offered to you, and what became of the ones you offered", false},
+	{IglooTransfer, "Igloos offered or given to you, and what became of the ones you offered", false},
 	{IglooWorkspaceLogs, "An administrator reading your igloo's logs", true},
 	{IglooSupportAccess, "An administrator looking into your igloo to help you", true},
 	{IglooShared, "Someone sharing an igloo's files with you", false},

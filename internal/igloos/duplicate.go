@@ -85,15 +85,16 @@ func (s *Service) CopyChoices(ctx context.Context, ig Igloo) (CopyChoices, error
 	return c, nil
 }
 
-// Copyable refuses to copy an igloo whose state rules it out.
-func Copyable(ig Igloo) error {
+// Copyable refuses to copy an igloo whose state rules it out. It can't be
+// done, which is duplicated or exported.
+func Copyable(ig Igloo, done string) error {
 	switch {
 	case ig.Practice:
-		return &Refusal{"practice", "A practice igloo can't be duplicated."}
+		return &Refusal{"practice", "A practice igloo can't be " + done + "."}
 	case ig.Status == "quarantined" || string(ig.QuarantineJson) != "{}":
 		return &Refusal{"kept", "This igloo is under review by IT."}
 	case ig.Status == "archived":
-		return &Refusal{"archived", "This igloo is in the archive. Resume it first, then duplicate it."}
+		return &Refusal{"archived", "This igloo is in the archive, so it can't be " + done + ". Resume it first."}
 	case !slices.Contains(copyable, ig.Status):
 		return &Busy{Status: ig.Status}
 	}
@@ -106,7 +107,7 @@ var copyable = []string{"running", "stopped", "saved"}
 // copySource checks that ig can be copied from savePoint, or from its disk
 // now, and returns the least disk its copy can have, in GB.
 func (s *Service) copySource(ctx context.Context, ig Igloo, savePoint string, stop bool) (int, error) {
-	if err := Copyable(ig); err != nil {
+	if err := Copyable(ig, "duplicated"); err != nil {
 		return 0, err
 	}
 	if savePoint == "" {
@@ -248,21 +249,8 @@ func (s *Service) copyDisk(ctx context.Context, onto pgtype.UUID, c CopyOf, disk
 			return intact(was, clone(c.SavePoint))
 		case was == "running" && !c.Stop:
 			return intact(was, s.fromSnapshot(ctx, ig, clone))
-		case was == "running":
-			if err := s.stopWork(ctx, ig); err != nil {
-				return err
-			}
 		}
-		err := s.Drives.Unbind(ctx, ig.Node, int(ig.Vmid.Int32)) // the next start binds them again
-		if err == nil {
-			err = clone("")
-		}
-		if was == "running" {
-			if down := s.startWork(ctx, ig); down != nil {
-				return errors.Join(err, down)
-			}
-		}
-		return intact(was, err)
+		return s.atRest(ctx, ig, was, func() error { return clone("") })
 	}
 
 	for until := time.Now().Add(copyWait); ; {
@@ -305,6 +293,26 @@ func (s *Service) copyDisk(ctx context.Context, onto pgtype.UUID, c CopyOf, disk
 			return "", ctx.Err()
 		}
 	}
+}
+
+// atRest runs f while an igloo's container is stopped and without network
+// drives, and starts it again if it ran. A failure of f does it no harm.
+func (s *Service) atRest(ctx context.Context, ig Igloo, was string, f func() error) error {
+	if was == "running" {
+		if err := s.stopWork(ctx, ig); err != nil {
+			return err
+		}
+	}
+	err := s.Drives.Unbind(ctx, ig.Node, int(ig.Vmid.Int32)) // the next start binds them again
+	if err == nil {
+		err = f()
+	}
+	if was == "running" {
+		if down := s.startWork(ctx, ig); down != nil {
+			return errors.Join(err, down)
+		}
+	}
+	return intact(was, err)
 }
 
 // fromSnapshot has clone copy a snapshot of a running igloo, taken once its

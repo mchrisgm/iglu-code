@@ -360,7 +360,7 @@ func TestFilesLeavingThroughAnAppAreCheckedWhenDownloadsAreOn(t *testing.T) {
 	t.Cleanup(backend.Close)
 	target, _ := url.Parse(backend.URL)
 	checks := downloads.New(f.pool, t.TempDir(), nil)
-	checks.Policy = func(context.Context, string) (downloads.Rules, []string, error) {
+	checks.Policy = func(context.Context, string, string) (downloads.Rules, []string, error) {
 		return downloads.Rules{MaxFileMB: 1, AllowedExtensions: []string{".csv"}, BlockedExtensions: []string{".pem"}, DLPScan: "secrets"}, nil, nil
 	}
 	f.CheckFile = checks.CheckDirect

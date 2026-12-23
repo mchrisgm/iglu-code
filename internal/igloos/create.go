@@ -65,11 +65,14 @@ type NewIgloo struct {
 	// Copy, if set, is the igloo whose disk the new one copies instead of its
 	// template's (Duplicate, spec §25.1), and CopyJobs brings its jobs along,
 	// turned off. ApprovedFor is the person whose approval to duplicate it is
-	// used up; empty when their policies ask for none. Reason is why an admin
-	// makes the copy, for the audit log.
-	Copy                *CopyOf
-	CopyJobs            bool
-	ApprovedFor, Reason string
+	// used up; empty when their policies ask for none.
+	Copy        *CopyOf
+	CopyJobs    bool
+	ApprovedFor string
+	// Import, if set, is the full export that RestoreFrom names (spec §25.3).
+	Import *ImportOf
+	// Reason is why an admin makes the copy or the import, for the audit log.
+	Reason string
 }
 
 // LatestTemplate is the version of a template that new igloos get.
@@ -124,7 +127,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		}
 	}
 	for _, ref := range n.Repos {
-		if n.MovedFrom != "" || n.Copy != nil {
+		if n.MovedFrom != "" || n.Copy != nil || n.Import != nil {
 			break // the repositories come with the work folder or the disk, not by cloning
 		}
 		if _, err := s.cloneRequest(ctx, owner, ref); err != nil {
@@ -190,6 +193,19 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			return Igloo{}, err
 		}
 	}
+	var importNode pgtype.Text
+	if n.Import != nil {
+		if status, err := store.New(s.pool).UserStatus(ctx, owner); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return Igloo{}, err
+		} else if status != "active" {
+			return Igloo{}, &Refusal{Code: "not_active", Message: "That person has no active account."}
+		}
+		var gb int
+		if err := json.Unmarshal(n.Settings["igloos.disk_gb"], &gb); err != nil || gb < n.Import.DiskGB {
+			return Igloo{}, diskTooSmall(n.Import.Igloo, n.Import.DiskGB)
+		}
+		importNode = pgtype.Text{String: n.Import.Node, Valid: true}
+	}
 	var ig Igloo
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -230,6 +246,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			return err
 		}
 		size.near = src.Node
+		size.from(importNode, n.RestoreFrom)
 		wt, at, err := s.admit(ctx, q, pgtype.UUID{}, owner, billing, size)
 		if err != nil {
 			return err
@@ -242,6 +259,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			ScmProviders:     slices.Compact(providers),
 			RestoreFrom:      pgtype.Text{String: n.RestoreFrom, Valid: n.RestoreFrom != ""},
 			DuplicateFrom:    copyOf,
+			ImportNode:       importNode,
 			PracticeTutorial: pgtype.Text{String: n.Practice, Valid: n.Practice != ""},
 		})
 		var pgErr *pgconn.PgError
@@ -304,6 +322,9 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		}
 		if n.RestoreFrom != "" {
 			by.Details["restored_from"] = n.RestoreFrom
+		}
+		if n.Import != nil {
+			by.Details["imported"], by.Details["reason"] = n.Import, n.Reason
 		}
 		if n.Copy != nil {
 			by.Details["duplicated_from"], by.Details["save_point"] = n.Copy.Igloo, n.Copy.SavePoint

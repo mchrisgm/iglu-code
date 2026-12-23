@@ -2636,6 +2636,36 @@ Igloo lifecycle history.
 - Index `igloo_events_igloo`: `(igloo_id, ts DESC)`
 - Index `igloo_events_setup_step`: `(ts) WHERE (kind = 'setup.step_ended'::text)`
 
+### Table `igloo_exports`
+
+Full exports of igloos on the export storage.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `igloo_id` | `uuid` | yes |  |
+| `igloo_name` | `text` | no |  |
+| `owner_id` | `uuid` | no |  |
+| `exported_by` | `uuid` | yes |  |
+| `reason` | `text` | no |  |
+| `made_of` | `jsonb` | no |  |
+| `status` | `text` | no | `'making'::text` |
+| `storage` | `text` | no |  |
+| `node` | `text` | no |  |
+| `file` | `text` | no | `''::text` |
+| `bytes` | `bigint` | no | `0` |
+| `problem` | `text` | no | `''::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `ended_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (exported_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE SET NULL`
+- `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `igloo_exports_by`: `(exported_by)`
+- Index `igloo_exports_igloo`: `(igloo_id)`
+- Index `igloo_exports_owner`: `(owner_id)`
+
 ### Table `igloo_orphans`
 
 Containers on Proxmox that no igloo owns.
@@ -2796,6 +2826,7 @@ Igloos.
 | `backups_bytes` | `bigint` | no | `0` |
 | `backup_gap_since` | `timestamp with time zone` | yes |  |
 | `duplicate_from` | `jsonb` | yes |  |
+| `import_node` | `text` | yes |  |
 | `archived_at` | `timestamp with time zone` | yes |  |
 | `archive_vmid` | `integer` | yes |  |
 | `archive_node` | `text` | yes |  |

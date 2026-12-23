@@ -125,7 +125,7 @@ func (q *Queries) IgloosAwaitingBackups(ctx context.Context, volids []string) (i
 }
 
 const setIglooRestoredFrom = `-- name: SetIglooRestoredFrom :exec
-UPDATE igloos SET restore_from = $1 WHERE id = $2
+UPDATE igloos SET restore_from = $1, import_node = NULL WHERE id = $2
 `
 
 type SetIglooRestoredFromParams struct {
