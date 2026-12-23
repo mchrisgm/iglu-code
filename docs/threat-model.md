@@ -122,7 +122,7 @@ tenant. Each of those can do everything Iglu can.
 
 ### From one igloo to another, to Iglu or to the cluster
 
-- Igloos are unprivileged containers in their own network. The Proxmox firewall drops traffic
+- Igloos are unprivileged containers or virtual machines in their own network. The Proxmox firewall drops traffic
   between them, and allows only Iglu's listener, the DNS resolver and the igloo gateway.
 - The internal listener asks for the igloo's own token on a call from the igloo's own address,
   limits how often each igloo may call, and never returns anything about another igloo.
@@ -285,7 +285,9 @@ These risks are known and accepted, or need the firm to do something:
 | **What people can see, they can copy**, by clipboard, typing or a phone | Limit who can open the data at all |
 | **Files are kept back from a share by name.** A password inside `notes.md` is shown to whoever the igloo is shared with | [Secret scanning](admin/secret-scanning.md); leave `sharing.share_view` off where it matters |
 | **Controls inside the igloo can be worked around** by the person in it: extensions, git hooks, the terminal switch, [command audit](admin/command-audit.md) | They are marked *advisory* in the [README](../README.md#hard-and-advisory-controls); use push protection at the git host as the hard control |
-| **Containers share the node's kernel.** A kernel flaw could let an igloo reach its node | Patch nodes often ([README](../README.md#patching-proxmox-nodes)); do not allow Docker or administrator rights where they are not needed |
+| **Containers share the node's kernel.** A kernel flaw could let an igloo reach its node | Patch nodes often ([README](../README.md#patching-proxmox-nodes)); do not allow Docker or administrator rights where they are not needed; give work that needs both a [virtual machine](admin/vm-igloos.md) |
+| **The saved memory of a virtual machine holds secrets.** With `saving.vm_ram_snapshots` on, whatever its programs had in memory lies on the igloo storage until the save point goes | It is off by default; turn it on only on encrypted storage ([virtual machine igloos](admin/vm-igloos.md#saving-with-programs-running)) |
+| **A virtual machine's backup holds its agent's credentials**, which a container's leaves out | They end at the igloo's next start and work from no other igloo; encrypt the backups |
 | **Admins of the systems around Iglu** (Proxmox, the host, Entra, Key Vault) can bypass it | Keep them few, separate and audited there |
 | **The audit chain shows tampering but cannot undo it.** Someone who controls the database could cut off its end and rebuild | Archive it to storage that cannot be rewritten ([audit](admin/audit.md)) |
 | **An event can be lost** if Iglu stops between a change and its record | [Issue 113](https://github.com/mchrisgm/iglu-code/issues/113) |
@@ -300,6 +302,6 @@ These risks are known and accepted, or need the firm to do something:
 
 ## Added with the next tier
 
-Each of these changes this model when it is built: virtual machine and Windows igloos
-(another kernel boundary, desktop passwords, clipboard limits), GPU pass-through, live
+Each of these changes this model when it is built: Windows igloos
+(desktop passwords, clipboard limits), GPU pass-through, live
 collaboration (guests in an igloo), igloo export, running Iglu on more than one server, and signed updates for agents.

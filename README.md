@@ -88,6 +88,7 @@ In this order. Each guide names what it needs from the one before.
 | Topic | Guide |
 |---|---|
 | Building templates, scanning them and the monthly rebuild | [Template versions](docs/admin/templates.md) |
+| Igloos that are virtual machines: allowing them, saving running programs, what differs | [Virtual machine igloos](docs/admin/vm-igloos.md) |
 | Every environment variable | [Environment](#environment), below |
 | Running behind the firm's reverse proxy | [Installing](docs/admin/installing.md#behind-the-firms-reverse-proxy) |
 | Backing up and restoring Iglu: database, `IGLU_ENC_KEYS`, the backup encryption key | [Platform backups](docs/admin/platform-backups.md) |
@@ -654,9 +655,9 @@ Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-**Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), duplicate,
-transfer and export (§25), team templates (§12.16), GPU
-workspaces (§12.17), VM and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
+**Scale and convenience (P2), not built yet:** duplicate, transfer and export (§25), team templates
+(§12.16), GPU workspaces (§12.17), Windows workspaces (§12.18), live collaboration (§12.19) and
+ticketing (§13.5).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote
 MCP endpoint (§26.4), which an AI assistant would reach over HTTPS and sign in to with OAuth:
 `iglu mcp` runs on the person's own computer.

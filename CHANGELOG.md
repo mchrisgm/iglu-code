@@ -11,6 +11,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Virtual machine igloos (§12.18, §12.7): an igloo can be a Linux virtual machine, for kernel modules, for
+  Docker without limits, or to have programs still running after **Finish** and **Resume**. Policies decide
+  who may have one, how large it may be and whether running programs are saved. `iglu-admin template
+  build` makes their template with Packer. Read [Virtual machine igloos](docs/admin/vm-igloos.md). **Run
+  `scripts/create-proxmox-role.sh` again**, also if you only use containers: draining a node needs a right
+  that the script left out before. The label `no-vms` keeps virtual machines off a node.
 - Upgrades (§15.4): `iglu-admin upgrade` checks a new release, backs up, installs it on a server and goes
   back by itself when it does not work. Servers of the last release keep running meanwhile. New agents,
   editor extensions and `iglu-hostd` reach igloos and nodes by themselves, signed with your own key and
@@ -1038,6 +1044,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- An igloo starts again after going back to a save point from before its last start. Rebuild your
+  templates for this, as it needs the agent of this version.
 - A command over the SSH gateway that ends at once, such as `ssh <igloo>@<gateway> true`, no longer
   fails now and then with a closed channel (#395).
 - Iglu kept a connection open to every running igloo's agent, and opened another each minute.

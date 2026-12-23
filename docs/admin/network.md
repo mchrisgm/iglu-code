@@ -62,7 +62,7 @@ it replaces the igloo's firewall rules and writes an `igloo.reconcile` audit eve
 
 ## The firewall every igloo has
 
-Iglu turns on the container's Proxmox firewall with the IP and MAC filters, drops
+Iglu turns on the Proxmox firewall of the container or virtual machine with the IP and MAC filters, drops
 everything in and out by default, and allows only:
 
 | Direction | What | Comment on the rule |
@@ -73,7 +73,7 @@ everything in and out by default, and allows only:
 | Out | To Iglu's address, TCP 8788 (internal listener) | `iglu:<igloo-id>:internal` |
 | Out | To the resolver, UDP and TCP 53 | `iglu:<igloo-id>:dns-udp`, `iglu:<igloo-id>:dns-tcp` |
 
-Rules for attached data sources and hosted sites are added by those features. Any other rule on an igloo's container, including one added by hand on
+Rules for attached data sources and hosted sites are added by those features. Any other rule on an igloo, including one added by hand on
 Proxmox, is removed the next time Iglu applies the firewall.
 
 ## The igloo gateway

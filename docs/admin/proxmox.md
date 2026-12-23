@@ -293,7 +293,8 @@ only grow a disk; a lower disk limit holds for new igloos.
 ## Save points
 
 A save point is a Proxmox snapshot of the igloo's disk: files, installed tools and
-configuration, not running programs. `base` is taken after the first configure and is
+configuration, not running programs (a [virtual machine](vm-igloos.md#saving-with-programs-running) can keep
+those too, if a policy says so). `base` is taken after the first configure and is
 what Reset goes back to. Named save points are `save-<UTC time>` with an optional note;
 the owner's `saving.save_points_max` caps how many an igloo keeps (0, the default,
 allows none). Iglu itself takes autosaves (`auto-…`), when it stops an igloo or on the

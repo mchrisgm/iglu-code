@@ -222,6 +222,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Installing](admin/installing.md) | The host, the environment file, the reverse proxy |
 | [Upgrading](admin/upgrading.md) and [which versions work together](compatibility.md) | A new release, going back, agents and iglu-hostd, release channels |
 | [Proxmox](admin/proxmox.md) | Connecting the cluster, how igloos are built and stopped |
+| [Virtual machine igloos](admin/vm-igloos.md) | Allowing them, saving running programs, what differs from containers |
 | [Cluster](admin/cluster.md) | Nodes, placement, draining, failures |
 | [iglu-hostd](admin/iglu-hostd.md) | The helper on each node |
 | [Capacity](admin/capacity.md) | How much is admitted, and the queue |
