@@ -540,7 +540,7 @@ func references(o object) []reference {
 var NamesOnly = []string{"key_vault", "storage"}
 
 // storageSettings hold the name of a Proxmox storage.
-var storageSettings = []string{"cluster.pve_storage", "backup.storage"}
+var storageSettings = []string{"cluster.pve_storage", "backup.storage", "saving.archive_storage"}
 
 // MapNames gives every Key Vault secret and Proxmox storage name an
 // object's file holds to replace, and writes back what it answers.
