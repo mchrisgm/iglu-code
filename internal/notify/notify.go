@@ -83,6 +83,8 @@ const (
 	BudgetTopUpPending    = "budget.top_up_pending"
 	BudgetTopUpDecided    = "budget.top_up_decided"
 	IglooBudgetStopped    = "igloo.budget_stopped"
+	IglooGPUSoon          = "igloo.gpu_soon"
+	IglooGPUStopped       = "igloo.gpu_stopped"
 	AddressPoolFull       = "alert.address_pool"
 	IglooMisplaced        = "alert.igloo_misplaced"
 	ArchiveFailed         = "alert.archive_failed"
@@ -169,6 +171,8 @@ var Kinds = []Kind{
 	{BudgetTopUpPending, "Budget top-ups waiting for your decision", false},
 	{BudgetTopUpDecided, "Decisions on the budget top-ups you asked for", false},
 	{IglooBudgetStopped, "An igloo stopped because its team's budget is used up", false},
+	{IglooGPUSoon, "An igloo that must give its GPU back soon", false},
+	{IglooGPUStopped, "An igloo stopped to free its GPU", false},
 	{TrainingDue, "Required training due to be taken again", false},
 	{TrainingOverdue, "Your required training, or a team member's, overdue", false},
 	{TemplateVulnerable, "A template version deprecated after a vulnerability scan", false},

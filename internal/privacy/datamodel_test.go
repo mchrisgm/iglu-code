@@ -37,6 +37,7 @@ var purposes = map[string]string{
 	"external_groups":            "Groups read from Entra ID and GitHub",
 	"first_start_imports":        "Environment values imported once",
 	"group_external_links":       "Which directory groups fill which Iglu groups",
+	"gpus":                       "The graphics cards of each Proxmox node, and what they are used for",
 	"group_parents":              "Nested groups",
 	"group_policies":             "Which policies a group has",
 	"budget_events":              "The budget alerts each month has already sent",

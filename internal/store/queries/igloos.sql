@@ -131,9 +131,9 @@ WHERE id = @id AND status = @expected_status;
 UPDATE igloos SET programs_point = @name::text WHERE id = @id;
 
 -- name: UpsertTemplate :exec
-INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at, apps, kind)
+INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at, apps, kind, gpu_driver)
 VALUES (@id, @version, @name, @description, @flavour, @status, @vmid, coalesce(sqlc.narg(built_at)::timestamptz, now()),
-    coalesce(sqlc.narg(apps)::text[], '{vscode}'), coalesce(sqlc.narg(kind)::text, 'lxc'))
+    coalesce(sqlc.narg(apps)::text[], '{vscode}'), coalesce(sqlc.narg(kind)::text, 'lxc'), @gpu_driver)
 ON CONFLICT (id, version) DO NOTHING;
 
 -- name: EnrolCandidate :one
@@ -206,9 +206,9 @@ WHERE d.result = '' AND d.booted_at IS NOT NULL AND d.control_sealed IS NULL AND
 -- Registers a built template version with its enrolment key (spec §12.7). Every
 -- version of a template is of one kind, as igloos move between versions.
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version,
-    package_manifest_json, sbom_ref, sbom_json, apps, node_labels, kind)
+    package_manifest_json, sbom_ref, sbom_json, apps, node_labels, kind, gpu_driver)
 SELECT @id, @version, @name, @description, @flavour, @vmid::int, @build_id, @enrol_key_hash::bytea, @agent_version,
-    @package_manifest_json::jsonb, @sbom_ref, sqlc.narg(sbom_json)::jsonb, @apps::text[], @node_labels::text[], @kind::text
+    @package_manifest_json::jsonb, @sbom_ref, sqlc.narg(sbom_json)::jsonb, @apps::text[], @node_labels::text[], @kind::text, @gpu_driver::text
 WHERE NOT EXISTS (SELECT 1 FROM templates t WHERE t.id = @id AND t.kind <> @kind::text);
 
 -- name: SetTemplateEnrolKey :exec
@@ -222,7 +222,8 @@ SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent
        i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
        i.name, i.template_id, i.template_version, i.apps_json,
        (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at,
-       (i.network_cut_at IS NOT NULL)::boolean AS network_cut, i.practice, i.billing_group_id, i.workspace_kind
+       (i.network_cut_at IS NOT NULL)::boolean AS network_cut, i.practice, i.billing_group_id, i.workspace_kind,
+       (SELECT min(a.allocated_at) FROM gpu_allocations a WHERE a.igloo_id = i.id)::timestamptz AS gpu_since
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''

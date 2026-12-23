@@ -278,6 +278,7 @@ func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrol
 	}
 	manifest := []byte("{}")
 	var sbomRef string
+	var driver string
 	apps := []string{"vscode"} // what every build before manifests listed apps shipped
 	if t.Manifest != nil && t.Manifest.Apps != nil {
 		apps = t.Manifest.Apps
@@ -302,6 +303,7 @@ func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrol
 		if manifest, err = json.Marshal(t.Manifest); err != nil {
 			return err
 		}
+		driver = t.Manifest.GPUDriver
 		if t.AgentVersion == "" {
 			t.AgentVersion = t.Manifest.Agent
 		}
@@ -319,7 +321,7 @@ func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrol
 		ID: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, Flavour: t.Flavour,
 		Vmid: int32(t.VMID), BuildID: t.BuildID, EnrolKeyHash: keyHash(enrolKey), AgentVersion: t.AgentVersion, //nolint:gosec // checked by the table's range
 		PackageManifestJson: manifest, SbomRef: sbomRef, SbomJson: t.SBOM, Apps: apps,
-		NodeLabels: append([]string{}, t.NodeLabels...), Kind: t.Kind,
+		NodeLabels: append([]string{}, t.NodeLabels...), Kind: t.Kind, GpuDriver: driver,
 	})
 	if err == nil && n == 0 {
 		err = fmt.Errorf("the other versions of template %s are of another kind; use another ID, as an igloo cannot turn from a container into a virtual machine", t.ID)

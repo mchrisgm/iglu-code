@@ -331,14 +331,17 @@ func (s *Server) setGPUs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	have := config(out)
-	if len(g.GPUs) > 0 && (!slices.Contains(strings.Split(have["tags"], ";"), "iglu") || tool == "pct" && have["unprivileged"] != "1") {
-		refuse(w, r, http.StatusConflict, "only an igloo can have a graphics card")
-		return
-	}
-	var want []string
 	key := "hostpci"
 	if tool == "pct" {
 		key = "dev"
+	}
+	igloo := slices.Contains(strings.Split(have["tags"], ";"), "iglu") && (tool == "qm" || have["unprivileged"] == "1")
+	if !igloo && (len(g.GPUs) > 0 || len(changes(have, key, nil)) > 0) {
+		refuse(w, r, http.StatusConflict, "this is no igloo, so its graphics cards are not Iglu's to change")
+		return
+	}
+	var want []string
+	if tool == "pct" {
 		want, err = s.nodes(r.Context(), g.GPUs)
 	} else {
 		want, err = s.mappings(r.Context(), g.GPUs, strings.Contains(have["machine"], "q35"))

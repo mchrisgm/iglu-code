@@ -1151,6 +1151,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				// Backups picked at random are restored apart from everything else,
 				// to see that they work (spec §15.3).
 				go monitor.OnLeader(ctx, "restore-drills", igloos.DrillEvery, iglooRecords.DrillWoken(), provisioner.TendDrills)
+				// Graphics cards are found on their nodes, split as chosen, and
+				// shared ones shared fairly (spec §12.17).
+				go monitor.OnLeader(ctx, "gpus", igloos.GPUsEvery, iglooRecords.GPUsWoken(), iglooRecords.TendGPUs)
 				// People's extensions and dotfiles go into their new igloos, and
 				// their editor settings come out of running ones (spec §26.1, §26.2).
 				go monitor.OnLeader(ctx, "personal-settings", 15*time.Second, nil, iglooRecords.TendPersonal(make(chan struct{}, 8)))

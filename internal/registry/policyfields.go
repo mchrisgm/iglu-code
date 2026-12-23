@@ -151,11 +151,11 @@ var policyFields = []Definition{
 
 	// GPUs.
 	policy(Definition{Key: "gpu.mode", Label: "GPU", Help: "How an igloo may use a GPU: not at all, a shared GPU, a MIG slice of one, or a whole GPU.",
-		Type: TypeEnum, Allowed: []string{"none", "shared", "mig", "dedicated"}, Default: "none", Category: "igloos_resources", Subcategory: "GPUs", Merge: MergeMostPermissive, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
-	policy(Definition{Key: "gpu.models", Label: "GPU models", Help: "The GPU models an igloo may have, by model name.",
-		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "igloos_resources", Subcategory: "GPUs", Merge: MergeUnion, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
-	policy(Definition{Key: "gpu.max_per_igloo", Label: "GPUs per igloo", Help: "How many GPUs one igloo may have.",
-		Type: TypeInt, Default: 0, Min: zero, Category: "igloos_resources", Subcategory: "GPUs", Merge: MergeMax, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
+		Type: TypeEnum, Allowed: []string{"none", "shared", "mig", "dedicated"}, Default: "none", OptIn: true, Category: "igloos_resources", Subcategory: "GPUs", Merge: MergeMostPermissive, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
+	policy(Definition{Key: "gpu.models", Label: "GPU models", Help: "The GPU models an igloo may have, as Admin → Cluster names them; * stands for any text. A slice has its card's name and its size, such as A100-PCIE-40GB 3g.20gb, so A100* allows both.",
+		Type: TypeList, Elem: TypeString, Default: []string{}, PickFromGlobs: true, Category: "igloos_resources", Subcategory: "GPUs", Merge: MergeUnion, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
+	policy(Definition{Key: "gpu.max_per_igloo", Label: "GPUs per igloo", Help: "How many GPUs, or slices of one, an igloo may have.",
+		Type: TypeInt, Default: 0, Min: zero, OptIn: true, Category: "igloos_resources", Subcategory: "GPUs", Merge: MergeMax, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
 	policy(Definition{Key: "gpu.max_running_hours", Label: "GPU hours per run", Help: "How long an igloo with a GPU may run before Iglu saves and stops it, so GPUs are not held idle.",
 		Type: TypeInt, Default: 0, Min: zero, Unit: "hours", Category: "igloos_resources", Subcategory: "GPUs", Merge: MergeMax, Control: ControlHard}),
 

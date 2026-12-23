@@ -35,7 +35,7 @@ var errRunningQuarantine = &Refusal{"kept", "It is quarantined and still running
 func (s *Service) MoveOff(ctx context.Context, id string, by audit.Event) (Igloo, error) {
 	var to placement
 	return s.act(ctx, id, by, &action{
-		name: "move_off", from: drainable, to: "moving", detail: "Moving to another node",
+		name: "move_off", from: drainable, to: "moving", detail: "Moving to another node", chosen: &to,
 		check: func(ctx context.Context, ig Igloo) (err error) {
 			if ig.Status == "quarantined" {
 				// Moving it would mean stopping it: that is security's call.
@@ -43,14 +43,14 @@ func (s *Service) MoveOff(ctx context.Context, id string, by audit.Event) (Igloo
 					return cmp.Or(err, error(errRunningQuarantine))
 				}
 				// It cannot start before a release, so no drive is mounted for it.
-				to, err = s.placeAway(ctx, ig)
+				to, err = s.placeAway(ctx, ig, false)
 				return err
 			}
 			to, err = s.placeWithDrives(ctx, ig)
 			return err
 		},
 		work: func(ctx context.Context, ig Igloo, was string) error {
-			if was == "running" && IsVM(ig.WorkspaceKind) {
+			if was == "running" && IsVM(ig.WorkspaceKind) && !hasGPU(ig) {
 				err := s.move(ctx, &ig, to.node, true)
 				if err == nil {
 					return nil
@@ -82,7 +82,7 @@ func (s *Service) placeWithDrives(ctx context.Context, ig Igloo) (placement, err
 	var tried []string
 	var why error
 	for {
-		to, err := s.placeAway(ctx, ig, tried...)
+		to, err := s.placeAway(ctx, ig, ig.Status == "running", tried...)
 		if err != nil {
 			if why != nil {
 				err = &Refusal{"no_node", why.Error() + ". " + err.Error()}
@@ -101,11 +101,12 @@ func (s *Service) placeWithDrives(ctx context.Context, ig Igloo) (placement, err
 	}
 }
 
-// placeAway picks the node an igloo moves to, never its own (spec §15.3).
+// placeAway picks the node an igloo moves to, never its own (spec §15.3), and
+// the GPUs it gets there if it starts there.
 // shortcut: the choice is not held until the move ends, so a start placed in
 // between can take the same room; admission's ratios still bound each node.
 // Holding it needs a reservation row per move.
-func (s *Service) placeAway(ctx context.Context, ig Igloo, not ...string) (p placement, err error) {
+func (s *Service) placeAway(ctx context.Context, ig Igloo, starts bool, not ...string) (p placement, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		nodes, err := q.LockCapacityNodes(ctx)
@@ -116,12 +117,18 @@ func (s *Service) placeAway(ctx context.Context, ig Igloo, not ...string) (p pla
 		if err != nil {
 			return err
 		}
-		n := needOf(ig.SettingsJson, ig.GpuJson, false)
+		n := needOf(ig.SettingsJson, false)
+		if !starts {
+			n.gpu = gpuAsk{}
+		}
 		if n.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 			return err
 		}
 		loads, err := s.loadsOf(ctx, q, nodes, committed)
 		if err != nil {
+			return err
+		}
+		if err := s.withGPUs(ctx, q, loads, n, ig.ID); err != nil {
 			return err
 		}
 		others := slices.DeleteFunc(loads, func(l nodeLoad) bool { return l.Node == ig.Node || slices.Contains(not, l.Node) })
@@ -130,7 +137,7 @@ func (s *Service) placeAway(ctx context.Context, ig Igloo, not ...string) (p pla
 		if p, why = place(others, n, storage, cpu, mem, s.Now()); why != "" {
 			return &Refusal{"no_node", why}
 		}
-		return placed(ctx, q, ig.ID, p, false)
+		return nil
 	})
 	return p, err
 }

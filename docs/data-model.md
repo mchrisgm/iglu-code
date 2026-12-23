@@ -2430,6 +2430,47 @@ Which migrations have run.
 
 - `PRIMARY KEY (id)`
 
+### Table `gpu_allocations`
+
+Which igloo has which GPU.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `gpu_id` | `uuid` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `slice` | `text` | no | `''::text` |
+| `allocated_at` | `timestamp with time zone` | no | `now()` |
+| `over_since` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (gpu_id, slice, igloo_id)`
+- `FOREIGN KEY (gpu_id) REFERENCES gpus(id) ON DELETE CASCADE`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- Index `gpu_allocations_igloo`: `(igloo_id)`
+
+### Table `gpus`
+
+The graphics cards of each Proxmox node, and what they are used for.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `node` | `text` | no |  |
+| `pci_address` | `text` | no |  |
+| `model` | `text` | no | `''::text` |
+| `memory_gb` | `integer` | no | `0` |
+| `driver` | `text` | no | `''::text` |
+| `mig_capable` | `boolean` | no | `false` |
+| `mode` | `text` | no | `'off'::text` |
+| `mig_profile` | `text` | no | `''::text` |
+| `mig_profiles` | `text[]` | no | `'{}'::text[]` |
+| `slices_json` | `jsonb` | no | `'[]'::jsonb` |
+| `state` | `text` | no | `'ready'::text` |
+| `state_reason` | `text` | no | `''::text` |
+| `seen_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `gpus_node_pci_address_key`: `(node, pci_address)`
+
 ### Table `grants`
 
 Granted access requests.
@@ -2904,6 +2945,7 @@ Igloos.
 | `agent_protocol` | `integer` | no | `0` |
 | `programs_point` | `text` | yes |  |
 | `agent_rolled_back` | `boolean` | no | `false` |
+| `wait_gpu` | `text` | no | `''::text` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`
@@ -4327,6 +4369,7 @@ The images igloos are made from.
 | `sbom_json` | `jsonb` | yes |  |
 | `apps` | `text[]` | no | `'{vscode}'::text[]` |
 | `kind` | `text` | no | `'lxc'::text` |
+| `gpu_driver` | `text` | no | `''::text` |
 
 - `PRIMARY KEY (id, version)`
 

@@ -131,6 +131,8 @@ type Service struct {
 	Updates Updates
 	// drillWake says that someone asked for a restore drill.
 	drillWake chan struct{}
+	// gpuWake says that an admin chose another use for a graphics card.
+	gpuWake chan struct{}
 	// graphs keeps containers' statistics for a minute, disk the work
 	// folders' usage for ten (spec §19.3).
 	graphs expiring[graphKey, []proxmox.RRDPoint]
@@ -144,7 +146,7 @@ type Service struct {
 func New(pool *pgxpool.Pool, pve proxmox.API, log *audit.Log, keys *keyring.Keyring, first, last int) *Service {
 	return &Service{
 		pool: pool, pve: pve, audit: log, keys: keys, First: first, Last: last, Now: time.Now,
-		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second, setupWake: make(chan struct{}, 1), drillWake: make(chan struct{}, 1),
+		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second, setupWake: make(chan struct{}, 1), drillWake: make(chan struct{}, 1), gpuWake: make(chan struct{}, 1),
 	}
 }
 

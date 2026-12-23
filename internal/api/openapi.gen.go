@@ -9157,7 +9157,9 @@ type ClusterNode struct {
 
 	// DrainNote While draining or recovering, why the next igloo could not move.
 	DrainNote string `json:"drain_note"`
-	Gpus      int    `json:"gpus"`
+
+	// Gpus The graphics cards iglu-hostd found there (spec §12.17).
+	Gpus int `json:"gpus"`
 
 	// HostdError Why it does not have the newer iglu-hostd, once that was sent while the node is in maintenance.
 	HostdError string `json:"hostd_error"`
@@ -17018,7 +17020,6 @@ type GetChargebackParamsFormat string
 
 // ChangeClusterNodeJSONBody defines body for ChangeClusterNode for application/json ContentType.
 type ChangeClusterNodeJSONBody struct {
-	Gpus   int      `json:"gpus"`
 	Labels []string `json:"labels"`
 }
 
@@ -20981,7 +20982,7 @@ type ServerInterface interface {
 	// ListClusterNodes The cluster's nodes.
 	// (GET /api/admin/cluster)
 	ListClusterNodes(w http.ResponseWriter, r *http.Request)
-	// ChangeClusterNode Set a node's labels and GPU count.
+	// ChangeClusterNode Set a node's labels.
 	// (PATCH /api/admin/cluster/nodes/{node})
 	ChangeClusterNode(w http.ResponseWriter, r *http.Request, node NodeName)
 	// DrainClusterNode Drain a node for maintenance.
@@ -85210,7 +85211,7 @@ type StrictServerInterface interface {
 	// ListClusterNodes The cluster's nodes.
 	// (GET /api/admin/cluster)
 	ListClusterNodes(ctx context.Context, request ListClusterNodesRequestObject) (ListClusterNodesResponseObject, error)
-	// ChangeClusterNode Set a node's labels and GPU count.
+	// ChangeClusterNode Set a node's labels.
 	// (PATCH /api/admin/cluster/nodes/{node})
 	ChangeClusterNode(ctx context.Context, request ChangeClusterNodeRequestObject) (ChangeClusterNodeResponseObject, error)
 	// DrainClusterNode Drain a node for maintenance.

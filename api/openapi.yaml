@@ -8767,7 +8767,7 @@ paths:
   /api/admin/cluster/nodes/{node}:
     patch:
       operationId: changeClusterNode
-      summary: Set a node's labels and GPU count.
+      summary: Set a node's labels.
       description: |
         Labels such as `gpu`, `windows` or `fast-disk` steer placement
         (spec §15.3): lowercase letters, digits and dashes, up to 32
@@ -8782,7 +8782,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [labels, gpus]
+              required: [labels]
               properties:
                 labels:
                   type: array
@@ -8790,10 +8790,6 @@ paths:
                   items:
                     type: string
                     pattern: "^[a-z0-9][a-z0-9-]{0,31}$"
-                gpus:
-                  type: integer
-                  minimum: 0
-                  maximum: 64
       responses:
         "200":
           description: The node as it now is.
@@ -26623,6 +26619,7 @@ components:
           format: int64
         gpus:
           type: integer
+          description: The graphics cards iglu-hostd found there (spec §12.17).
         storage_ids:
           type: array
           items:

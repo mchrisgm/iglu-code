@@ -5853,7 +5853,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Set a node's labels and GPU count.
+         * Set a node's labels.
          * @description Labels such as `gpu`, `windows` or `fast-disk` steer placement
          *     (spec §15.3): lowercase letters, digits and dashes, up to 32
          *     characters, at most 20. Needs `cluster.manage`. Recorded as
@@ -16019,6 +16019,7 @@ export interface components {
             storage_gb: number;
             /** Format: int64 */
             storage_used_gb: number;
+            /** @description The graphics cards iglu-hostd found there (spec §12.17). */
             gpus: number;
             storage_ids: string[];
             /**
@@ -26888,7 +26889,6 @@ export interface operations {
             content: {
                 "application/json": {
                     labels: string[];
-                    gpus: number;
                 };
             };
         };

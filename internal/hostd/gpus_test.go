@@ -227,6 +227,7 @@ func TestSetGPUsGivesAGuestExactlyItsCards(t *testing.T) {
 		"a VM without PCI Express": {func(n *gpuNode) { n.vm = "tags: iglu\n" }, 102, []hostapi.GPURef{a10}, http.StatusNoContent, []string{update, "qm set 102 --hostpci0 mapping=iglu-pve2-0000-d8-00"}},
 
 		"another guest":                       {func(n *gpuNode) { n.container = "tags: igluish\nunprivileged: 1\n" }, 101, []hostapi.GPURef{t4}, http.StatusConflict, nil},
+		"taking another guest's card":         {func(n *gpuNode) { n.vm = "hostpci0: 0000:d8:00\n" }, 102, nil, http.StatusConflict, nil},
 		"a privileged container":              {func(n *gpuNode) { n.container = "tags: iglu\n" }, 101, []hostapi.GPURef{t4}, http.StatusConflict, nil},
 		"a card kept for VMs":                 {nil, 101, []hostapi.GPURef{a10}, http.StatusConflict, nil},
 		"a card of the containers for a VM":   {nil, 102, []hostapi.GPURef{t4}, http.StatusConflict, nil},

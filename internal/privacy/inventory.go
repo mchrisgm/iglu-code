@@ -69,6 +69,7 @@ var Tables = map[string]Table{
 	"egress_usage_hours":       {"user id, igloo id, hourly counts; the host only for AI services", "Metering and AI usage", "egress_usage", "privacy.retention_usage_months"},
 	"feature_flags":            {actorOnly, "Which features are on for each release channel", "Admins", withObject},
 	"git_credential_issues":    {"linked to an igloo, so its owner", "Git credentials issued", "Iglu", withIgloo},
+	"gpu_allocations":          {"linked to an igloo, so its owner", "Which igloo has which GPU", "Iglu", withIgloo},
 	"grants":                   {"user ids", "Granted access requests", "Deciders", withAccount},
 	"group_budgets":            {actorOnly, "Monthly budgets", "Admins", withObject},
 	"group_members":            {"user ids", "Group membership", "Admins, owners, directory sync", withAccount},
@@ -162,7 +163,7 @@ var Tables = map[string]Table{
 var Impersonal = []string{
 	"ai_providers", "anomaly_rules", "barrier_sides", "budget_events", "ca_bundles", "capacity_nodes", "capacity_samples", "change_approval_state",
 	"code_quality_profiles", "config_signing_keys", "custom_tutorials", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
-	"group_parents", "group_policies", "group_quota_samples", "group_spend", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
+	"gpus", "group_parents", "group_policies", "group_quota_samples", "group_spend", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
 	"package_registries", "privacy_purge_runs", "branch_protection_profiles", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "server_keys",
 	"setup_progress", "site_health_checks", "status_days", "storage_checks", "templates", "tutorial_images", "upgrade_checks", "upgrades",
 }

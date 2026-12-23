@@ -95,6 +95,9 @@ type action struct {
 	// still, if set, may refuse it once the igloo's row is locked, for what
 	// changed since check. It must not take long.
 	still func(ctx context.Context, q *store.Queries, ig Igloo) error
+	// chosen, if set, is the node that check picked, with its GPUs, instead of
+	// one that admission picks.
+	chosen *placement
 	// details join the audit record.
 	details map[string]any
 	// work is done in the background; nil leaves the igloo to the
@@ -203,7 +206,7 @@ func (s *Service) start(ctx context.Context, ig Igloo, up bool) error {
 		return err
 	}
 	// Its programs can only go on in the machine they ran in.
-	same := len(due) == 0 && len(sizeConfig(size, have)) == 0 && !tooSmall(size, have)
+	same := len(due) == 0 && len(sizeConfig(size, have)) == 0 && !tooSmall(size, have) && !hasGPU(ig) && !passesGPU(have)
 	switch {
 	case up && !same:
 		if err := s.shutDown(ctx, ig); err != nil {
@@ -225,8 +228,11 @@ func (s *Service) start(ctx context.Context, ig Igloo, up bool) error {
 		if err := s.prepareDrives(ctx, ig.ID, ig.OwnerID, ig.TemplateID, ig.SettingsJson, ig.Node, int(ig.Vmid.Int32)); err != nil {
 			return err
 		}
+		if err := s.setGPUs(ctx, ig.Node, int(ig.Vmid.Int32), ig.ID, have); err != nil {
+			return s.release(ctx, ig.ID, err)
+		}
 		if err := s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) }); err != nil {
-			return fmt.Errorf("the igloo did not start: %w", err)
+			return s.release(ctx, ig.ID, fmt.Errorf("the igloo did not start: %w", err))
 		}
 	}
 	s.Drives.Started(ctx, ig.Node, int(ig.Vmid.Int32), ig.ID.String())
@@ -395,7 +401,7 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 					return err
 				}
 			}
-			size := needOf(ig.SettingsJson, ig.GpuJson, restores)
+			size := needOf(ig.SettingsJson, restores)
 			size.practice = ig.Practice
 			if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 				return err
@@ -426,14 +432,18 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 			if err := q.ClearIglooWait(ctx, ig.ID); err != nil {
 				return err
 			}
-			if a.name == "recover" { // its check chose the node, away from the failed one
-				at = placement{}
+			if a.chosen == nil {
+				if err := s.placed(ctx, q, ig.ID, at, restores); err != nil {
+					return err
+				}
+				if !restores && at.node != "" && at.node != ig.Node && ig.Vmid.Valid {
+					a.work = s.movingFirst(at.node, a.work)
+				}
 			}
-			if err := placed(ctx, q, ig.ID, at, restores); err != nil {
+		}
+		if a.chosen != nil {
+			if err := s.placed(ctx, q, ig.ID, *a.chosen, false); err != nil {
 				return err
-			}
-			if !restores && at.node != "" && at.node != ig.Node && ig.Vmid.Valid {
-				a.work = s.movingFirst(at.node, a.work)
 			}
 		}
 		moved, err := q.BeginIglooAction(ctx, store.BeginIglooActionParams{ID: ig.ID, Status: a.to, Detail: a.detail, ExpectedStatus: was})

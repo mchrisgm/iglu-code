@@ -214,9 +214,10 @@ func (q *Queries) ClusterCommitment(ctx context.Context) (ClusterCommitmentRow, 
 }
 
 const clusterNodes = `-- name: ClusterNodes :many
-SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.gpus, n.storage_ids, n.last_seen,
+SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.storage_ids, n.last_seen,
        n.state_reason, n.state_at, n.drain_at, n.drain_note, n.recover_at, n.hostd_version, n.hostd_error,
        (count(i.id) FILTER (WHERE i.status IN ('running', 'stopped', 'saved', 'moving', 'starting', 'configuring', 'stopping', 'saving', 'restoring', 'quarantined')))::int AS to_move,
+       (SELECT count(*) FROM gpus g WHERE g.node = n.node AND g.state <> 'missing')::int AS gpus,
        (CASE WHEN n.last_seen IS NULL OR n.last_seen < $1 THEN 'offline' ELSE n.state END)::text AS state,
        count(i.id)::int AS igloos,
        count(i.id) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined'))::int AS running,
@@ -233,7 +234,6 @@ type ClusterNodesRow struct {
 	StorageGb         int64
 	StorageUsedGb     int64
 	Labels            []string
-	Gpus              int32
 	StorageIds        []string
 	LastSeen          pgtype.Timestamptz
 	StateReason       string
@@ -244,6 +244,7 @@ type ClusterNodesRow struct {
 	HostdVersion      string
 	HostdError        string
 	ToMove            int32
+	Gpus              int32
 	State             string
 	Igloos            int32
 	Running           int32
@@ -269,7 +270,6 @@ func (q *Queries) ClusterNodes(ctx context.Context, offlineBefore pgtype.Timesta
 			&i.StorageGb,
 			&i.StorageUsedGb,
 			&i.Labels,
-			&i.Gpus,
 			&i.StorageIds,
 			&i.LastSeen,
 			&i.StateReason,
@@ -280,6 +280,7 @@ func (q *Queries) ClusterNodes(ctx context.Context, offlineBefore pgtype.Timesta
 			&i.HostdVersion,
 			&i.HostdError,
 			&i.ToMove,
+			&i.Gpus,
 			&i.State,
 			&i.Igloos,
 			&i.Running,
@@ -437,7 +438,7 @@ func (q *Queries) FollowIglooNode(ctx context.Context, arg FollowIglooNodeParams
 }
 
 const hAIgloos = `-- name: HAIgloos :many
-SELECT id, vmid::int AS vmid, node, status
+SELECT id, vmid::int AS vmid, node, status, (gpu_json <> '{}')::boolean AS gpu
 FROM igloos
 WHERE vmid IS NOT NULL AND node <> ''
   AND status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving')
@@ -449,10 +450,12 @@ type HAIgloosRow struct {
 	Vmid   int32
 	Node   string
 	Status string
+	Gpu    bool
 }
 
 // Igloos with a container on the cluster, for Proxmox HA (spec §15.3,
-// D-252): the same set a backup job may name.
+// D-252): the same set a backup job may name. gpu: it was given a GPU of its
+// node, without which it would not start on another, so Proxmox must not try.
 func (q *Queries) HAIgloos(ctx context.Context) ([]HAIgloosRow, error) {
 	rows, err := q.db.Query(ctx, hAIgloos)
 	if err != nil {
@@ -467,6 +470,7 @@ func (q *Queries) HAIgloos(ctx context.Context) ([]HAIgloosRow, error) {
 			&i.Vmid,
 			&i.Node,
 			&i.Status,
+			&i.Gpu,
 		); err != nil {
 			return nil, err
 		}
@@ -703,9 +707,8 @@ const nodeCommitments = `-- name: NodeCommitments :many
 SELECT node,
        coalesce(sum((settings_json->>'igloos.cores')::int) FILTER (WHERE running), 0)::int AS cores,
        coalesce(sum((settings_json->>'igloos.memory_mb')::bigint) FILTER (WHERE running), 0)::bigint AS memory_mb,
-       coalesce(sum((gpu_json->>'count')::int) FILTER (WHERE running), 0)::int AS gpus,
        (count(*) FILTER (WHERE owner_id = $1))::int AS mine
-FROM (SELECT node, settings_json, gpu_json, owner_id,
+FROM (SELECT node, settings_json, owner_id,
              status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running
       FROM igloos WHERE node <> '' AND status NOT IN ('archived', 'deleting')) i
 GROUP BY node
@@ -715,7 +718,6 @@ type NodeCommitmentsRow struct {
 	Node     string
 	Cores    int32
 	MemoryMb int64
-	Gpus     int32
 	Mine     int32
 }
 
@@ -734,7 +736,6 @@ func (q *Queries) NodeCommitments(ctx context.Context, owner pgtype.UUID) ([]Nod
 			&i.Node,
 			&i.Cores,
 			&i.MemoryMb,
-			&i.Gpus,
 			&i.Mine,
 		); err != nil {
 			return nil, err
@@ -811,19 +812,18 @@ func (q *Queries) ReturnNode(ctx context.Context, node string) (string, error) {
 }
 
 const setClusterNodeLabels = `-- name: SetClusterNodeLabels :one
-UPDATE capacity_nodes SET labels = $1::text[], gpus = $2 WHERE node = $3
+UPDATE capacity_nodes SET labels = $1::text[] WHERE node = $2
 RETURNING node
 `
 
 type SetClusterNodeLabelsParams struct {
 	Labels []string
-	Gpus   int32
 	Node   string
 }
 
-// What an admin sets on a node (spec §15.3): its labels and GPU count.
+// What an admin sets on a node (spec §15.3): its labels.
 func (q *Queries) SetClusterNodeLabels(ctx context.Context, arg SetClusterNodeLabelsParams) (string, error) {
-	row := q.db.QueryRow(ctx, setClusterNodeLabels, arg.Labels, arg.Gpus, arg.Node)
+	row := q.db.QueryRow(ctx, setClusterNodeLabels, arg.Labels, arg.Node)
 	var node string
 	err := row.Scan(&node)
 	return node, err
@@ -856,7 +856,7 @@ func (q *Queries) SetNodeMaintenance(ctx context.Context, node string) error {
 }
 
 const templatePlacement = `-- name: TemplatePlacement :one
-SELECT node_labels, kind, vmid FROM templates WHERE id = $1 AND version = $2
+SELECT node_labels, kind, vmid, gpu_driver FROM templates WHERE id = $1 AND version = $2
 `
 
 type TemplatePlacementParams struct {
@@ -868,14 +868,20 @@ type TemplatePlacementRow struct {
 	NodeLabels []string
 	Kind       string
 	Vmid       int32
+	GpuDriver  string
 }
 
 // The labels a node needs for igloos of this template version, what they are,
-// and its number on Proxmox, for placement (spec §15.3).
+// its number on Proxmox and its GPU driver, for placement (spec §15.3).
 func (q *Queries) TemplatePlacement(ctx context.Context, arg TemplatePlacementParams) (TemplatePlacementRow, error) {
 	row := q.db.QueryRow(ctx, templatePlacement, arg.ID, arg.Version)
 	var i TemplatePlacementRow
-	err := row.Scan(&i.NodeLabels, &i.Kind, &i.Vmid)
+	err := row.Scan(
+		&i.NodeLabels,
+		&i.Kind,
+		&i.Vmid,
+		&i.GpuDriver,
+	)
 	return i, err
 }
 
