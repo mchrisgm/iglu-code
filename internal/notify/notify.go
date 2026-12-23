@@ -59,6 +59,9 @@ const (
 	IglooExported         = "igloo.exported"
 	IglooTransfer         = "igloo.transfer"
 	IglooWorkspaceLogs    = "igloo.workspace_logs"
+	TeamTemplateApproval  = "team_template.approval"
+	TeamTemplateDecided   = "team_template.decided"
+	TeamTemplateBlocked   = "team_template.deprecated"
 	IglooSupportAccess    = "igloo.support_access"
 	IglooShared           = "igloo.shared"
 	IglooEmergencyStop    = "igloo.emergency_stop"
@@ -139,6 +142,9 @@ var Kinds = []Kind{
 	{IglooDuplicated, "An administrator duplicating your igloo", true},
 	{IglooExported, "An administrator exporting your work", true},
 	{IglooTransfer, "Igloos offered or given to you, and what became of the ones you offered", false},
+	{TeamTemplateApproval, "A team template waiting for your answer, as an owner of a group", false},
+	{TeamTemplateDecided, "What became of a team template you made", false},
+	{TeamTemplateBlocked, "A team template to make again, because the template below it was blocked", false},
 	{IglooWorkspaceLogs, "An administrator reading your igloo's logs", true},
 	{IglooSupportAccess, "An administrator looking into your igloo to help you", true},
 	{IglooShared, "Someone sharing an igloo's files with you", false},

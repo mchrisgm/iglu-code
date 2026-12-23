@@ -23,6 +23,7 @@ var TimelineKinds = []string{
 	"alert.raised",
 	"setup.step_ended", "setup.done", "setup.extensions",
 	"action.transfer", "transfer.offered", "transfer.accepted", "transfer.declined", "transfer.withdrawn", "transfer.expired",
+	"template.requested", "template.published",
 }
 
 // TimelineEntry is one event on an igloo's timeline. Only the fields its
@@ -43,7 +44,8 @@ type TimelineEntry struct {
 	Repo string
 	// Keys are the settings an edit changed.
 	Keys []string
-	// What is what the reconcile loop put right, or the rule an alert came from.
+	// What is what the reconcile loop put right, the rule an alert came from,
+	// or the team template made of the igloo.
 	What string
 	// Installed and Skipped are the owner's editor extensions that an igloo
 	// took and those its policy does not allow (spec §26.1).

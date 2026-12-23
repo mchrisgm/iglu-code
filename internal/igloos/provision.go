@@ -43,10 +43,10 @@ type Provisioner struct {
 	// heartbeat (spec §19.1).
 	Beat func(error)
 	wake chan struct{}
-	// drills is this server's restore drill, and drillWait how long a restored
-	// igloo may take to enrol.
-	drills    drills
-	drillWait time.Duration
+	// drills is this server's restore drill and publishes its work on team
+	// templates. drillWait is how long a copy of an igloo may take to enrol.
+	drills, publishes beside
+	drillWait         time.Duration
 }
 
 // NewProvisioner returns a Provisioner with four workers.
@@ -347,9 +347,15 @@ func (b *build) run(ctx context.Context) error {
 	}
 	err = b.do(ctx, step, detail, func() error {
 		if dup != nil {
-			node, err = svc.copyDisk(ctx, b.id, plan.OwnerID, *dup, size.DiskGB, clone, func() error {
-				return q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: detail})
-			})
+			node, err = svc.copyDisk(ctx, copyTo{
+				owner: plan.OwnerID, diskGB: size.DiskGB, details: map[string]any{"duplicate": b.id.String()},
+				made: func(node string) error {
+					return q.SetIglooNode(ctx, store.SetIglooNodeParams{ID: b.id, Node: node})
+				},
+				waiting: func() error {
+					return q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: detail})
+				},
+			}, *dup, clone)
 			return err
 		}
 		upid, err := create()
