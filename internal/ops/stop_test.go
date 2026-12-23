@@ -192,10 +192,10 @@ func TestAStopReachesItsScopeTenAtATimeAndLeavesAFreeze(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	beat := func(ago string) {
+	beat := func(server, ago string) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, `INSERT INTO server_instances (id, host, version, seen_at) VALUES ($1, 'a', '1', now() - $2::interval)
-			ON CONFLICT (id) DO UPDATE SET seen_at = excluded.seen_at`, s.ServerID, ago); err != nil {
+			ON CONFLICT (id) DO UPDATE SET seen_at = excluded.seen_at`, server, ago); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -203,13 +203,14 @@ func TestAStopReachesItsScopeTenAtATimeAndLeavesAFreeze(t *testing.T) {
 	first, others := s.ServerID, []*Service{New(pool), New(pool)}
 	for _, o := range others {
 		o.ServerID, o.Halt = uuid.NewString(), s.Halt
+		beat(o.ServerID, "0 seconds") // or the other takes it for gone as well
 	}
-	beat("5 seconds")
+	beat(first, "5 seconds")
 	others[0].TakeOver(ctx, StalledAfter, false)
 	if len(halted) != 0 {
 		t.Errorf("a stop was taken from a server that runs: %d halted", len(halted))
 	}
-	beat("20 seconds")
+	beat(first, "20 seconds")
 	var both sync.WaitGroup
 	for _, o := range others {
 		both.Go(func() { o.TakeOver(ctx, StalledAfter, false) })
