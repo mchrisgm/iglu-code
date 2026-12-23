@@ -6,7 +6,7 @@ import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, 
 import { IglooData } from './IglooData'
 import { CloneRepo } from './CloneRepo'
 import { bytesText, canClone, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
-import { badgeOf, editorPageAction, hostDown, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
+import { badgeOf, busy, editorPageAction, hostDown, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
 import { PRBadge, PRNotice } from './PullRequest'
 import { useLoad } from './useLoad'
@@ -92,6 +92,12 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
   useEffect(() => {
     if (igloo.pr && status !== igloo.status) onChanged()
   }, [status])
+  // An update can be over between two live figures, which then never show it.
+  useEffect(() => {
+    if (!igloo.pr || !busy(igloo.status)) return
+    const timer = setTimeout(onChanged, 2000)
+    return () => clearTimeout(timer)
+  }, [igloo])
   const size = sizeText(igloo.settings)
   const jobs = useWatched<IglooJobs>(`/api/igloos/${igloo.id}/jobs`, (d) => watchJobs(d.jobs))
   // Off in the person's policies hides jobs (spec §23.2), but not those saved before. An admin who may only look gets 404.

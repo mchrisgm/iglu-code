@@ -152,10 +152,11 @@ func iglooPR(ig igloos.Igloo) *IglooPullRequest {
 	return &out
 }
 
-// prEnds says when the igloo of a closed pull request is deleted.
-func (s *Server) prEnds(ig *Igloo) {
-	if ig.Pr != nil && ig.Pr.ClosedAt != nil {
-		ig.Pr.DeletesAt = new(ig.Pr.ClosedAt.Add(s.igloos.PRGrace()))
+// prEnds says when the igloo of a closed pull request is deleted; nothing for
+// one that is not, as it is on legal hold or put away.
+func (s *Server) prEnds(ig igloos.Igloo, out *Igloo) {
+	if out.Pr != nil && out.Pr.ClosedAt != nil && !ig.LegalHold && ig.Status != "quarantined" && ig.Status != "archived" {
+		out.Pr.DeletesAt = new(out.Pr.ClosedAt.Add(s.igloos.PRGrace()))
 	}
 }
 

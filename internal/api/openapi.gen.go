@@ -9927,7 +9927,8 @@ type IglooPullRequest struct {
 
 	// DeletesAt When the igloo is deleted because of that, unless it is kept or
 	// `unpushed` is not `none`; in `GET /api/igloos` and one igloo's
-	// page only.
+	// page only. Absent for one that Iglu does not delete, as it is on
+	// legal hold, quarantined or archived.
 	DeletesAt *time.Time `json:"deletes_at,omitempty"`
 
 	// Fork The repository its branch is in, when that is another one.

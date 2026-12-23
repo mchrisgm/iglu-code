@@ -1,5 +1,5 @@
 import type { components } from '../api/schema'
-import type { IglooStatus } from './iglooView'
+import { busy, type IglooStatus } from './iglooView'
 
 export type IglooPR = components['schemas']['IglooPullRequest']
 export type Pull = components['schemas']['PullRequest']
@@ -16,9 +16,9 @@ const hour = 3_600_000
 export function closedText(pr: IglooPR, status: IglooStatus, now: Date): string {
   if (pr.state === 'open') return ''
   const was = `Pull request #${pr.number} was ${pr.state}.`
-  if (pr.unpushed === 'some') return `${was} This igloo holds work that is not pushed, so Iglu won’t delete it. Keep it, or delete it yourself.`
-  if (pr.unpushed === 'unknown' && status !== 'running') return `${was} Iglu can’t tell whether all work in this igloo is pushed, so it won’t delete it. Keep it, or delete it yourself.`
   if (!pr.deletes_at) return was
+  if (pr.unpushed === 'some') return `${was} This igloo holds work that is not pushed, so Iglu won’t delete it. Keep it, or delete it yourself.`
+  if (pr.unpushed === 'unknown' && status !== 'running' && !busy(status)) return `${was} Iglu can’t tell whether all work in this igloo is pushed, so it won’t delete it. Keep it, or delete it yourself.`
   const left = new Date(pr.deletes_at).getTime() - now.getTime()
   const hours = Math.max(1, Math.round(left / hour))
   const goes = left <= 0 ? 'Iglu is about to delete this igloo' : `Iglu deletes this igloo in ${hours} ${hours === 1 ? 'hour' : 'hours'}`

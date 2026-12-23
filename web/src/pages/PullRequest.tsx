@@ -20,6 +20,9 @@ export function PRBadge({ pr }: { pr: IglooPR }) {
   )
 }
 
+/** The button that was pressed is gone, so what became of it takes the focus. */
+const focus = (el: HTMLElement | null) => el?.focus()
+
 type Props = {
   igloo: Igloo
   /** Its status now, where that is known sooner than the igloo is. */
@@ -35,9 +38,15 @@ export function PRNotice({ igloo, status = igloo.status, owner, onChanged, onDel
   const [doing, setDoing] = useState<'update' | 'keep'>()
   const [problem, setProblem] = useState('')
   const [unsaved, setUnsaved] = useState<UnsavedRepo[]>()
+  const [kept, setKept] = useState(false)
   const [send] = useState(sendOnce)
   const { pr } = igloo
-  if (!pr) return null
+  if (!pr)
+    return kept ? (
+      <p className="notice" role="status" tabIndex={-1} ref={focus} data-tour="igloo-pr-kept">
+        {igloo.name} is a normal igloo now. Iglu won’t delete it because of its pull request.
+      </p>
+    ) : null
   const closed = closedText(pr, status, new Date())
   if (!closed && !behind(pr, status)) return null
 
@@ -48,6 +57,7 @@ export function PRNotice({ igloo, status = igloo.status, owner, onChanged, onDel
       .then(
         (i) => {
           setUnsaved(undefined)
+          setKept(what === 'keep')
           onChanged(i)
         },
         (e: ApiError) => {

@@ -251,6 +251,24 @@ func TestAWebhookProvesItselfAndOnlyNamesThePullRequest(t *testing.T) {
 	pulls.Set("firm/risk-dashboard", 12, source.Merged)
 	signed(event)
 	state("pr-12", "merged")
+	// Its owner reads when it goes, unless it stays because of a legal hold.
+	ends := func() *time.Time {
+		t.Helper()
+		for _, ig := range decode[struct{ Igloos []Igloo }](t, call(s, http.MethodGet, "/api/igloos", dave)).Igloos {
+			if ig.Name == "pr-12" && ig.Pr != nil {
+				return ig.Pr.DeletesAt
+			}
+		}
+		t.Fatal("pr-12 is not in the list")
+		return nil
+	}
+	if at := ends(); at == nil || time.Until(*at) > 24*time.Hour || time.Until(*at) < 23*time.Hour {
+		t.Errorf("the igloo goes at %v", at)
+	}
+	exec(t, pool, `UPDATE igloos SET legal_hold = true WHERE name = 'pr-12'`)
+	if at := ends(); at != nil {
+		t.Errorf("on legal hold, and the igloo goes at %v", at)
+	}
 
 	ado := `{"eventType":"git.pullrequest.updated","resource":{"pullRequestId":31,"repository":{"name":"risk-models","project":{"name":"quantresearch"}}}}`
 	pulls.Set("firm/QuantResearch/risk-models", 31, source.Closed)

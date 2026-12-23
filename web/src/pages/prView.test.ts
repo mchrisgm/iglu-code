@@ -25,8 +25,10 @@ describe('the pull request of an igloo', () => {
     expect(closedText({ ...closed, unpushed: 'some' }, 'saved', now)).toBe('Pull request #12 was closed. This igloo holds work that is not pushed, so Iglu won’t delete it. Keep it, or delete it yourself.')
     expect(closedText({ ...closed, unpushed: 'unknown' }, 'saved', now)).toBe('Pull request #12 was closed. Iglu can’t tell whether all work in this igloo is pushed, so it won’t delete it. Keep it, or delete it yourself.')
     expect(closedText({ ...closed, unpushed: 'unknown' }, 'running', now)).toBe('Pull request #12 was closed. Iglu deletes this igloo in 23 hours, unless you keep it or it holds work that is not pushed.')
-    // What an action answers does not say when; the next refresh does.
+    expect(closedText({ ...closed, unpushed: 'unknown' }, 'starting', now)).toMatch(/unless you keep it or it holds work that is not pushed\.$/)
+    // One on legal hold, say; nor does what an action answers say when, and the next refresh does.
     expect(closedText({ ...closed, deletes_at: undefined }, 'saved', now)).toBe('Pull request #12 was closed.')
+    expect(closedText({ ...closed, deletes_at: undefined, unpushed: 'some' }, 'quarantined', now)).toBe('Pull request #12 was closed.')
   })
 
   it('gives its igloo a name to start from', () => {

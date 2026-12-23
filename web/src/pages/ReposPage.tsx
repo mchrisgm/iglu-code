@@ -162,7 +162,7 @@ function Pulls({ repo, onOpen }: { repo: Repo; onOpen: (pr: PickedPR) => void })
     <>
       {!may_open && (
         <p className="page__hint">
-          You can’t open pull requests in igloos yet. Request access to Pull request igloos on <Link to="/profile">your profile</Link>.
+          You can’t open pull requests in igloos yet. On <Link to="/profile">your profile</Link>, request access to both Pull request igloos and Pull request igloos per person.
         </p>
       )}
       <ul className="rows" aria-label={`Pull requests of ${repo.full_name}`} data-tour="repo-pull-list">

@@ -144,7 +144,7 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 		return nil, err
 	}
 	out := noted(igloo(ig), note)
-	s.prEnds(&out)
+	s.prEnds(ig, &out)
 	down, err := s.hostsDown(ctx)
 	if err != nil {
 		return nil, err
@@ -875,7 +875,7 @@ func (s *Server) onCard(ctx context.Context, ig igloos.Igloo, note igloos.Templa
 	if end, ok := igloos.IdleStopAt(ig); ok {
 		out.IdleStopAt = &end
 	}
-	s.prEnds(out)
+	s.prEnds(ig, out)
 	if note.Scan != nil {
 		if c := severityCounts(note.Scan.Counts); c.Critical+c.High > 0 {
 			out.TemplateVulnerabilities = &c

@@ -92,6 +92,13 @@ test('a pull request opens in an igloo, is brought up to date, and its igloo is 
   await expect(card).toContainText('Running', { timeout: 40_000 })
   await expect(card.getByRole('button', { name: 'Update to latest' })).toHaveCount(0)
 
+  // The igloo's own page brings the next commits in, and sees that it is done.
+  await change(page, number, 'push')
+  await card.getByRole('link', { name, exact: true }).click()
+  await page.getByRole('button', { name: 'Update to latest' }).click()
+  await expect(page.getByRole('button', { name: 'Update to latest' })).toHaveCount(0, { timeout: 40_000 })
+  await page.goto('/')
+
   // It closes: the igloo is saved and stopped, and says what becomes of it.
   await change(page, number, 'close')
   await page.reload()
@@ -105,6 +112,7 @@ test('a pull request opens in an igloo, is brought up to date, and its igloo is 
   await expect(page.getByText(`Pull request #${number} was closed.`)).toBeVisible()
   await checked(page, 'pr-page', project)
   await page.getByRole('button', { name: `Keep ${name}` }).click()
+  await expect(page.getByText(`${name} is a normal igloo now.`)).toBeFocused()
   await expect(page.getByText(`Pull request #${number} was closed.`)).toBeHidden()
   await expect(page.getByRole('link', { name: `PR #${number}` })).toBeHidden()
 })
