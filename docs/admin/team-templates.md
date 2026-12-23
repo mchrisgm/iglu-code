@@ -47,7 +47,7 @@ shows an error after about 20 minutes: its owner chooses **Retry** on its card a
 |---|---|
 | History | Shell, Python, R, database and editor history |
 | Keys and sign-ins | `~/.ssh`, git's stored credentials and identity, `~/.aws`, `~/.azure`, `~/.kube`, `~/.docker`, `.netrc`, `.pgpass`, `.npmrc`, `.Renviron`, the GitHub command, AI assistants |
-| Settings of the person | Dotfiles and the links into them, VS Code's settings and state |
+| Settings of the person | Dotfiles and the links into them, VS Code's settings and state, and what an editor on the person's own computer keeps in the igloo |
 | Iglu's own | Secrets, the agent's token and certificate, the internal CA (replaced with the current one), data connections, sites, SSH keys, scheduled commands |
 | Temporary files | `/tmp`, `/var/tmp`, `~/.cache`, the system journal |
 | Containers | Everything that Docker or Podman keeps: images, containers and volumes. Counted with the temporary files |

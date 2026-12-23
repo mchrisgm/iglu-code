@@ -44,7 +44,11 @@ var personalFiles = []struct {
 		".local/share/jupyter/notebook_secret", ".jupyter/jupyter_server_config.json", ".jupyter/jupyter_notebook_config.json",
 	}},
 	{agentapi.CleanDotfiles, []string{dotfilesDir, dotfilesDir + ".iglu-new"}},
-	{agentapi.CleanEditor, []string{editorUser, ".local/share/code-server/logs", ".local/share/code-server/coder-logs", ".local/share/code-server/coder.json", ".config/code-server"}},
+	{agentapi.CleanEditor, []string{
+		editorUser, ".local/share/code-server/logs", ".local/share/code-server/coder-logs", ".local/share/code-server/coder.json", ".config/code-server",
+		// An editor on the person's own computer keeps its settings, its logs and copies of edited files here.
+		".vscode-server*", ".vscodium-server*", ".cursor-server*", ".windsurf-server*", ".config/JetBrains", ".local/share/JetBrains",
+	}},
 	{agentapi.CleanTemp, []string{".cache", ".iglu", ".local/share/docker", ".local/share/containers"}},
 }
 
