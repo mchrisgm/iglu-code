@@ -191,6 +191,16 @@ func (s *Service) crossing(ctx context.Context, q *store.Queries, id pgtype.UUID
 			out = append(out, Suspension{Resource: r, Name: p.Name, Owners: []string{owner}, People: people})
 		}
 	}
+	shares, err := q.SharesBy(ctx, ids(everyone))
+	if err != nil {
+		return nil, err
+	}
+	for _, ig := range shares {
+		owner, r := ig.OwnerID.String(), Resource{Igloo, ig.ID.String()}
+		if people := kept(unique(texts(ig.People)), owner, r); len(people) > 0 {
+			out = append(out, Suspension{Resource: r, Name: ig.Name, Owners: []string{owner}, People: people})
+		}
+	}
 	sources, err := q.SidedDataSources(ctx)
 	if err != nil {
 		return nil, err

@@ -1420,6 +1420,25 @@ var globalSettings = []Definition{
 		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
+		Key:   "sharing.deny_globs",
+		Label: "Files never shared",
+		Help: "Name patterns of files and folders that a read-only share and support access never show, whatever the letter case. " +
+			"* stands for any characters and ? for one. A pattern with a / is matched from the work folder down, one without on every name. .git and .env files are always hidden.",
+		// No [ or \: a pattern that cannot be read would hide everything.
+		Type: TypeList, Elem: TypeString, Pattern: `^[^\[\]\\\s/][^\[\]\\]{0,199}$`,
+		Default: []string{"*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.kdbx", "*.ovpn", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", ".netrc", "_netrc", ".npmrc", ".pypirc",
+			".git-credentials", ".pgpass", ".aws", ".azure", ".gcloud", ".ssh", ".gnupg", ".kube", ".docker", "*.env", "credentials.json", "secrets.*"},
+		EnvSeed: "SHARE_DENY_GLOBS", Category: "files_downloads", Subcategory: "Sharing", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "sharing.share_starts_igloo",
+		Label: "Opening a share starts the igloo",
+		Help: "Whether opening someone's shared files starts their saved igloo. The start counts against the owner's limits. " +
+			"When off, the viewer is told that the owner must start it.",
+		Type: TypeBool, Default: false,
+		EnvSeed: "SHARE_STARTS_IGLOO", Category: "igloos_resources", Subcategory: "Sharing", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:   "hosting.reserved_names",
 		Label: "Reserved names",
 		Help: "Words no site may be named, added to the built-in list (www, api, admin, iglu, ws, login, auth, mail, static, status, docs), " +

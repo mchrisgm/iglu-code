@@ -3619,6 +3619,29 @@ Which setup steps are done.
 
 - `PRIMARY KEY (id)`
 
+### Table `shares`
+
+Igloos shared read only.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `igloo_id` | `uuid` | no |  |
+| `grantee_user_id` | `uuid` | no |  |
+| `mode` | `text` | no | `'view'::text` |
+| `message` | `text` | no | `''::text` |
+| `created_by` | `uuid` | no |  |
+| `created_at` | `timestamp with time zone` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `last_viewed_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE`
+- `FOREIGN KEY (grantee_user_id) REFERENCES users(id) ON DELETE CASCADE`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- Index `shares_grantee`: `(grantee_user_id)`
+- Unique index `shares_igloo_id_grantee_user_id_key`: `(igloo_id, grantee_user_id)`
+
 ### Table `site_blobs`
 
 Published snapshot files.
@@ -3891,6 +3914,27 @@ Status overrides.
 
 - `PRIMARY KEY (component)`
 - `FOREIGN KEY (set_by) REFERENCES users(id) ON DELETE SET NULL`
+
+### Table `support_sessions`
+
+Support access to an igloo.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `igloo_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `level` | `text` | no |  |
+| `reason` | `text` | no |  |
+| `security_investigation` | `boolean` | no |  |
+| `created_at` | `timestamp with time zone` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `support_sessions_user`: `(user_id)`
+- Unique index `support_sessions_igloo_id_user_id_level_key`: `(igloo_id, user_id, level)`
 
 ### Table `templates`
 

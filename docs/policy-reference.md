@@ -42,9 +42,9 @@ write policies in [Policies](admin/policies.md).
 | `features.docker` | Docker. Whether containers may run inside the igloo (nesting on the hypervisor). | bool | `false` | on when any grant turns it on | off turns it off | hard |
 | `features.snapshots` | Save points. Whether the person may take and restore save points of their igloo. | bool | `false` | on when any grant turns it on | off turns it off | hard |
 | `features.reset` | Reset. Whether the person may reset their igloo to its template. | bool | `false` | on when any grant turns it on | off turns it off | hard |
-| `sharing.share_view` | Share a view. Whether a person may let others watch their igloo. | bool | `false` | on when any grant turns it on | off turns it off | hard |
-| `sharing.share_scope` | Share with. Who a view may be shared with: people in a group the person is in, or anyone who uses Iglu. | enum: same_group, any_user | `"same_group"` | the most permissive | lowers it to the restrict's level | hard |
-| `sharing.share_max_days` | Longest share. How many days a shared view may last. | int | `0` | the highest | lowers it to the restrict's value | hard |
+| `sharing.share_view` | Share files read only. Whether a person may let others see the files in their igloo's work folder, without changing or downloading them. | bool | `false` | on when any grant turns it on | off turns it off | hard |
+| `sharing.share_scope` | Share with. Who an igloo's files may be shared with: people in a group the person is in (Everyone does not count), or anyone who uses Iglu. | enum: same_group, any_user | `"same_group"` | the most permissive | lowers it to the restrict's level | hard |
+| `sharing.share_max_days` | Longest share. The most days a share of an igloo's files may last. 0 leaves it at the usual 7 days. | int | `0` | the highest | lowers it to the restrict's value | hard |
 | `sync.settings_sync` | Settings sync. Whether editor settings follow the person from igloo to igloo. | bool | `false` | on when any grant turns it on | off turns it off | hard |
 | `sync.dotfiles` | Dotfiles. Whether the person's dotfiles repository is applied to new igloos. | bool | `false` | on when any grant turns it on | off turns it off | hard |
 | `sync.local_ide` | Local editor. Whether a desktop editor may connect to the igloo through Iglu's SSH gateway. It needs file upload and download on, since it would bypass them. | enum: off, ssh_gateway | `"off"` | the most permissive | lowers it to the restrict's level | hard |

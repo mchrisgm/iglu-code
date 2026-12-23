@@ -54,6 +54,8 @@ const (
 	IglooIdleStopped      = "igloo.idle_stopped"
 	IglooAdminMessage     = "igloo.admin_message"
 	IglooWorkspaceLogs    = "igloo.workspace_logs"
+	IglooSupportAccess    = "igloo.support_access"
+	IglooShared           = "igloo.shared"
 	IglooEmergencyStop    = "igloo.emergency_stop"
 	IglooHostMaintenance  = "igloo.host_maintenance"
 	SiteChanged           = "site.changed"
@@ -124,6 +126,8 @@ var Kinds = []Kind{
 	{IglooIdleStopped, "An igloo stopped for being idle", false},
 	{IglooAdminMessage, "Messages from administrators about your igloos", false},
 	{IglooWorkspaceLogs, "An administrator reading your igloo's logs", true},
+	{IglooSupportAccess, "An administrator looking into your igloo to help you", true},
+	{IglooShared, "Someone sharing an igloo's files with you", false},
 	{IglooEmergencyStop, "An emergency stop of your igloos", true},
 	{IglooHostMaintenance, "A running igloo about to restart on another server", true},
 	{JobFinished, "A job of yours that finished", false},

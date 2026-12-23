@@ -1468,6 +1468,18 @@ type SetupProgress struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type Share struct {
+	ID            pgtype.UUID
+	IglooID       pgtype.UUID
+	GranteeUserID pgtype.UUID
+	Mode          string
+	Message       string
+	CreatedBy     pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+	ExpiresAt     pgtype.Timestamptz
+	LastViewedAt  pgtype.Timestamptz
+}
+
 type Site struct {
 	ID                   pgtype.UUID
 	IglooID              pgtype.UUID
@@ -1623,6 +1635,17 @@ type StatusOverride struct {
 	ExpiresAt pgtype.Timestamptz
 	SetBy     pgtype.UUID
 	SetAt     pgtype.Timestamptz
+}
+
+type SupportSession struct {
+	ID                    pgtype.UUID
+	IglooID               pgtype.UUID
+	UserID                pgtype.UUID
+	Level                 string
+	Reason                string
+	SecurityInvestigation bool
+	CreatedAt             pgtype.Timestamptz
+	ExpiresAt             pgtype.Timestamptz
 }
 
 type Template struct {
