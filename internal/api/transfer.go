@@ -20,6 +20,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/source"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 // transferring is what a session may do about giving an igloo away (spec
@@ -512,7 +513,10 @@ func (s *Server) ListTransfers(ctx context.Context, _ ListTransfersRequestObject
 	for _, o := range all {
 		out.Offers = append(out.Offers, transferOffer(o, session, false))
 	}
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	return out, withTickets(ctx, s, ticketing.Transfer, out.Offers, func(r *TransferOffer) (openapi_types.UUID, **RequestTicket) { return r.Id, &r.Ticket })
 }
 
 // offerFor is an offer the session may see, with its igloo, or a refusal.

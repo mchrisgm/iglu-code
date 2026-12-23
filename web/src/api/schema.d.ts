@@ -7170,6 +7170,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/integrations/ticketing/retry-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tickets that have not reached the ticketing tools.
+         * @description Needs `integrations.manage` (spec §13.5). Tickets still to be made, and
+         *     those whose last step failed, the oldest first, up to 200. They say
+         *     nothing about the request itself, which not every admin may read.
+         */
+        get: operations["listTicketRetryQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing/retry-queue/{ticket}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try a waiting ticket again now.
+         * @description Needs `integrations.manage`; no recent sign-in, because Iglu would try
+         *     by itself within ten minutes. Audited as `ticket.retry`.
+         */
+        post: operations["retryTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/integrations/ticketing/{connection}": {
         parameters: {
             query?: never;
@@ -12165,6 +12208,52 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description The ticket of a request in the firm's ticketing tool (spec §13.5).
+         *     Missing when requests of its kind make no tickets.
+         */
+        RequestTicket: {
+            provider: components["schemas"]["TicketProvider"];
+            /** @description What people call it, such as REQ0010003 or OPS-12. */
+            number?: string;
+            /** @description Where it opens in the ticketing tool. */
+            url?: string;
+            /** @description Its state there when Iglu last looked. */
+            state?: string;
+            /** Format: date-time */
+            synced_at?: string;
+            /** @description The ticketing tool does not have it yet; Iglu goes on trying. */
+            pending: boolean;
+            /** @description The request is decided in the ticket, and nowhere else. */
+            decides: boolean;
+            /**
+             * @description The decision that Iglu took from the ticket.
+             * @enum {string}
+             */
+            decision?: "approved" | "rejected";
+            /** @description Who made that decision in the ticketing tool. */
+            decided_by?: string;
+            /** @description What is wrong with the ticket, for the people on the request. */
+            problem?: string;
+        };
+        /** @description A ticket that has not reached the ticketing tool yet, or whose last step failed. */
+        WaitingTicket: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["TicketKind"];
+            connection: string;
+            connection_name: string;
+            provider: components["schemas"]["TicketProvider"];
+            number?: string;
+            url?: string;
+            tries: number;
+            /** Format: date-time */
+            next_at: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description What went wrong at the last try; empty before the first. */
+            error: string;
+        };
         /** @description A connection to a ticketing tool (spec §13.5). */
         TicketConnection: {
             id: string;
@@ -13551,6 +13640,7 @@ export interface components {
             after?: unknown;
         };
         TransferOffer: {
+            ticket?: components["schemas"]["RequestTicket"];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -14178,6 +14268,7 @@ export interface components {
         };
         /** @description The making of one version of a team template (spec §12.16). */
         TemplatePublish: {
+            ticket?: components["schemas"]["RequestTicket"];
             /** Format: uuid */
             id: string;
             template: string;
@@ -16197,6 +16288,7 @@ export interface components {
             steps: components["schemas"]["EntitlementStep"][];
         };
         AccessRequest: {
+            ticket?: components["schemas"]["RequestTicket"];
             /** Format: uuid */
             id: string;
             field: string;
@@ -16224,6 +16316,7 @@ export interface components {
             grant_expires_at?: string;
         };
         PendingAccessRequest: {
+            ticket?: components["schemas"]["RequestTicket"];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -16436,6 +16529,7 @@ export interface components {
          *     applied and is kept for the record (spec §13.1).
          */
         ChangeRequest: {
+            ticket?: components["schemas"]["RequestTicket"];
             /** Format: uuid */
             id: string;
             /** @description Who proposed it. Missing once their account is gone. */
@@ -17597,6 +17691,7 @@ export interface components {
             igloos?: string[];
         };
         DataAccessRequest: {
+            ticket?: components["schemas"]["RequestTicket"];
             /** Format: uuid */
             id: string;
             requester: components["schemas"]["PersonRef"];
@@ -17719,6 +17814,7 @@ export interface components {
             masked: string;
         };
         DownloadRequest: {
+            ticket?: components["schemas"]["RequestTicket"];
             /**
              * @description `files` takes files out of the igloo. `duplicate` asks for leave to
              *     duplicate it once (spec §25.1): it names no files and gives no link.
@@ -18256,6 +18352,7 @@ export interface components {
         };
         /** @description A time-boxed crossing of an information barrier between two people, or by one to a resource of the other's (spec §5.9). */
         BarrierCrossing: {
+            ticket?: components["schemas"]["RequestTicket"];
             /** Format: uuid */
             id: string;
             barrier: components["schemas"]["NamedRef"];
@@ -30103,6 +30200,54 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listTicketRetryQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The retry queue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tickets: components["schemas"]["WaitingTicket"][];
+                        total: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    retryTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is tried within seconds. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getTicketConnection: {

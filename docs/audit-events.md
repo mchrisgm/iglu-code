@@ -337,6 +337,11 @@ changes nothing and records nothing, except a refused sign-in.
 | `ai_provider.create` / `ai_provider.change` | ai_provider | Someone with `settings.manage` adds an AI provider to the catalogue or changes one (spec §12.11), after change approval. | `name`, `version`, `egress_domains`, `extension_ids`, `via_gateway`, `enabled` |
 | `ticket_integration.create` / `ticket_integration.change` | ticket_integration | Someone with `integrations.manage` adds or changes a connection to ServiceNow or Jira (spec §13.5), after change approval. | `name`, `provider`, `base_url`, `auth`, `enabled`, `version` |
 | `ticket_integration.test` | ticket_integration | Someone with `integrations.manage` tests a connection. Outcome `failure` when it does not work. | `error` when it failed |
+| `ticket.create` | ticket | Iglu made the ticket of a request in ServiceNow or Jira (spec §13.5). | `object_type` and `object_id` (the request), `connection`, `ticket` (its number) |
+| `ticket.sync` | ticket | The ticket's state there changed. | as above, `from`, `to` |
+| `ticket.close` | ticket | The request is over, and Iglu closed the ticket. | as above, `outcome` |
+| `ticket.fail` | ticket | A step with the ticketing tool failed, the first time in a row; Iglu goes on trying. Outcome `failure`. | as above, `status` (what the tool answered, 0 for none), or `error` `gone` when it no longer has the ticket |
+| `ticket.retry` | ticket | Someone with `integrations.manage` had a waiting ticket tried at once. | |
 | `ticket_mapping.change` | ticket_mapping | Someone with `integrations.manage` says what a kind of request becomes in a ticketing tool, after change approval. | `create_ticket`, `connection`, `target`, `approval_source`, `version` |
 | `ai_policy.acknowledge` | ai_provider | Someone ticks the firm's AI usage policy for a provider in the new-igloo dialog, the first time only. | `text` (the wording they ticked) |
 | `pending_user.invite` / `pending_user.change` | pending_user | Someone with `users.preprovision` sets a person up by email before their first sign-in, or changes the invitation (spec §4.2). One that gives roles waits for change approval. | `groups`, `roles`, `github_login`, `persona`, `active_from`, `expires_at`, `lookup` |

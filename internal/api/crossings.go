@@ -13,12 +13,15 @@ import (
 
 	"github.com/google/uuid"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/projects"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 // ListBarrierCrossings is the crossings register (spec §5.9).
@@ -27,7 +30,8 @@ func (s *Server) ListBarrierCrossings(ctx context.Context, _ ListBarrierCrossing
 	if err != nil {
 		return nil, err
 	}
-	return ListBarrierCrossings200JSONResponse{Crossings: crossingRows(all)}, nil
+	rows, err := s.crossingRows(ctx, all)
+	return ListBarrierCrossings200JSONResponse{Crossings: rows}, err
 }
 
 // ListMyBarrierCrossings lists the crossings the caller is part of.
@@ -40,7 +44,8 @@ func (s *Server) ListMyBarrierCrossings(ctx context.Context, _ ListMyBarrierCros
 	if err != nil {
 		return nil, err
 	}
-	return ListMyBarrierCrossings200JSONResponse{Crossings: crossingRows(mine)}, nil
+	rows, err := s.crossingRows(ctx, mine)
+	return ListMyBarrierCrossings200JSONResponse{Crossings: rows}, err
 }
 
 // RequestBarrierCrossing asks for the caller to cross a barrier.
@@ -213,12 +218,12 @@ func (s *Server) ExportBarrierCrossings(ctx context.Context, _ ExportBarrierCros
 		ContentLength: int64(buf.Len())}, nil
 }
 
-func crossingRows(in []barriers.Crossing) []BarrierCrossing {
+func (s *Server) crossingRows(ctx context.Context, in []barriers.Crossing) ([]BarrierCrossing, error) {
 	out := make([]BarrierCrossing, len(in))
 	for i, c := range in {
 		out[i] = crossingRow(c)
 	}
-	return out
+	return out, withTickets(ctx, s, ticketing.BarrierCrossing, out, func(r *BarrierCrossing) (openapi_types.UUID, **RequestTicket) { return r.Id, &r.Ticket })
 }
 
 func crossingRow(c barriers.Crossing) BarrierCrossing {

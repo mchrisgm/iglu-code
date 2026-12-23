@@ -26,6 +26,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 // governedOp says how an operation goes through change approval (spec
@@ -277,6 +278,7 @@ var ungoverned = map[string]string{
 	"TestDataSource":               "tries a data source's connection; it changes nothing",
 	"TestTicketConnection":         "tries a ticketing tool's connection; it changes nothing",
 	"PreviewTicketMapping":         "a question asked with POST; it changes nothing",
+	"RetryTicket":                  "does now what Iglu does by itself within minutes",
 	"SetGroupOwners":               "owners manage members, which access reviews cover (§13.1)",
 	"ProvisionUserIglooDefinition": "builds what the person saved, within their own entitlements, and tells them (§13.4)",
 	"SendIglooMessage":             "a notice to an igloo's owner; it changes no setting or access",
@@ -778,29 +780,10 @@ func changeEvent(action string, cr changes.Request) audit.Event {
 		Details: map[string]any{"kind": cr.Kind, "target": cr.TargetID, "operation": cr.Operation, "mode": string(cr.Mode)}}
 }
 
-// kindNames are the kinds of governed object in words, for notices.
-var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of objects, not credentials
-	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
-	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
-	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas", "usage_rates": "usage rates", "budget": "a group's budget",
-	"egress_set": "an egress set", "naming_rule": "a naming rule", "branch_protection_profile": "a branch protection profile", "repo_location": "a repository location", "repo_template": "a repository template", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "pending_user": "an invitation", "ai_provider": "an AI provider", "ticket_integration": "a ticketing connection", "ticket_mapping": "a ticket mapping", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
-	"runtime_version": "a runtime version", "status_component": "a component's state on the status page", "barrier": "an information barrier", "code_quality_profile": "a code-quality profile", "dlp_pattern": "a DLP pattern", "anomaly_rule": "an anomaly rule", "tutorial": "a tutorial", "legal_hold": "a legal hold", "support_access": "support access to someone's workspace",
-	"config_import": "a configuration import",
-}
-
-// changeSummary says what a request changes in words: "A change to a policy."
+// changeSummary says what a request changes in words: "It changes a policy."
 func changeSummary(cr changes.Request) string {
-	name, ok := kindNames[cr.Kind]
-	if !ok {
-		name = cr.Kind
-	}
-	switch {
-	case cr.Method == http.MethodDelete:
-		return "It removes " + name + "."
-	case cr.TargetID == "" && cr.Kind != "settings":
-		return "It adds " + name + "."
-	}
-	return "It changes " + name + "."
+	verb, object := changes.InWords(cr.Kind, cr.Method, cr.TargetID)
+	return "It " + verb + "s " + object + "."
 }
 
 // changeViewer is what the caller may do with change requests, worked out
@@ -949,7 +932,7 @@ func (s *Server) ListChangeRequests(ctx context.Context, request ListChangeReque
 	for _, cr := range list {
 		out = append(out, viewer.row(cr))
 	}
-	return ListChangeRequests200JSONResponse{ChangeRequests: out}, nil
+	return ListChangeRequests200JSONResponse{ChangeRequests: out}, withTickets(ctx, s, ticketing.ChangeRequest, out, changeTicket)
 }
 
 // GetChangeRequest shows one change request.
@@ -968,7 +951,8 @@ func (s *Server) GetChangeRequest(ctx context.Context, request GetChangeRequestR
 	if err != nil {
 		return nil, err
 	}
-	return GetChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+	row, err := withTicket(ctx, s, ticketing.ChangeRequest, s.changeRow(ctx, cr), changeTicket)
+	return GetChangeRequest200JSONResponse(row), err
 }
 
 // WithdrawChangeRequest takes back the caller's own pending request.

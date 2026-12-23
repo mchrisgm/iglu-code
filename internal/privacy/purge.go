@@ -35,7 +35,7 @@ const (
 )
 
 // NotStored are the types whose stores later rows build (session recording is
-// P2; download tickets with ticketing, P2).
+// P2).
 // Their settings exist so compliance can confirm them now; the row that adds
 // a store adds its purge here.
 var NotStored = []string{SessionRecordings}
@@ -220,6 +220,9 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 		{Downloads, downloads, []table{
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
 				return q.PurgeDownloadRequests(ctx, store.PurgeDownloadRequestsParams{Before: b, MaxRows: m})
+			},
+			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
+				return q.PurgeTicketLinks(ctx, store.PurgeTicketLinksParams{Before: b, MaxRows: m})
 			},
 		}},
 		{Usage, usageBefore, []table{

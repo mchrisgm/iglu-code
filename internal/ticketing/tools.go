@@ -139,6 +139,9 @@ func (n serviceNow) one(ctx context.Context, c Connection, table, field, value s
 	}
 	err := n.s.call(ctx, c, http.MethodGet, "/table/"+url.PathEscape(table), url.Values{"sysparm_query": {field + "=" + value},
 		"sysparm_fields": {"sys_id,number,correlation_id,active"}, "sysparm_limit": {"1"}}, nil, &got)
+	if missing(err) { // how some instances say that they found none
+		return nowRecord{}, false, nil
+	}
 	if err != nil || len(got.Result) == 0 || !strings.EqualFold(is(got.Result[0]), value) {
 		return nowRecord{}, false, err
 	}
@@ -186,7 +189,7 @@ func (n serviceNow) approvers(ctx context.Context, c Connection, t Ticket, m Map
 	}
 	if err := n.s.call(ctx, c, http.MethodGet, "/table/sysapproval_approver", url.Values{"sysparm_query": {"sysapproval=" + t.ID},
 		"sysparm_fields": {"sysapproval,state,approver.name,approver.email,approver.user_name"}, "sysparm_exclude_reference_link": {"true"},
-		"sysparm_limit": {"100"}}, nil, &got); err != nil {
+		"sysparm_limit": {"100"}}, nil, &got); err != nil && !missing(err) {
 		return nil, err
 	}
 	var out []Person

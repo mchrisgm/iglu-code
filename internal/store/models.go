@@ -1966,6 +1966,33 @@ type TicketIntegration struct {
 	UpdatedAt        pgtype.Timestamptz
 }
 
+type TicketLink struct {
+	ID           pgtype.UUID
+	ObjectType   string
+	ObjectID     pgtype.UUID
+	ConnectionID string
+	Provider     string
+	Target       string
+	TicketID     string
+	Number       string
+	Url          string
+	State        string
+	SyncedAt     pgtype.Timestamptz
+	Attached     bool
+	Comment      string
+	Closing      bool
+	Decision     string
+	DeciderID    pgtype.UUID
+	DecidedBy    string
+	Refused      string
+	Problem      string
+	Tries        int32
+	NextAt       pgtype.Timestamptz
+	LastError    string
+	CreatedAt    pgtype.Timestamptz
+	DoneAt       pgtype.Timestamptz
+}
+
 type TicketMapping struct {
 	Kind           string
 	CreateTicket   bool
@@ -1981,6 +2008,24 @@ type TicketMapping struct {
 	CloseFields    []byte
 	Version        int32
 	UpdatedAt      pgtype.Timestamptz
+}
+
+type TicketRequest struct {
+	Kind           string
+	ID             pgtype.UUID
+	RequesterID    pgtype.UUID
+	Parties        []pgtype.UUID
+	IglooName      string
+	Detail         []byte
+	Justification  string
+	SourceName     string
+	Classification string
+	Open           bool
+	Settled        bool
+	Outcome        string
+	DecidedBy      string
+	Note           string
+	CreatedAt      pgtype.Timestamptz
 }
 
 type TrainingDue struct {

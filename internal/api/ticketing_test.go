@@ -27,6 +27,7 @@ func ticketServer(t *testing.T) (*Server, *ticketing.Fake, *pgxpool.Pool) {
 	s, pool := changeServer(t)
 	fake := ticketing.NewFake("not-a-real-secret")
 	s.tickets = ticketing.New(pool, origin, fake)
+	s.tickets.Audit = s.audit
 	s.tickets.Secrets = func(_ context.Context, name string) (string, error) {
 		if name != "ticketing-secret" {
 			return "", errors.New("no such secret")
@@ -119,7 +120,7 @@ func TestAdminsChooseWhatARequestBecomes(t *testing.T) {
 	rec := send(s, http.MethodPost, ticketPath+"/mappings/preview", preview, carol)
 	got := decode[TicketPreview](t, rec)
 	if rec.Code != http.StatusOK || got.Connection != "ServiceNow" || got.Target != "sc_request" ||
-		got.Fields["short_description"] != "Access request: 8 cores for 30 days" || !strings.Contains(got.DescriptionHtml, "<p>") {
+		got.Fields["short_description"] != "Access request: Cores per igloo: 8, for 30 days" || !strings.Contains(got.DescriptionHtml, "<p>") {
 		t.Errorf("preview = %d %s", rec.Code, rec.Body)
 	}
 	if m := decode[TicketMapping](t, send(s, http.MethodGet, mapping, "", carol)); m.Version != 0 {
@@ -239,5 +240,70 @@ func TestAnImportPutsBackTicketing(t *testing.T) {
 	if v, _ = validate(); len(v.Problems) != 1 || !strings.Contains(v.Problems[0], "servicenow") {
 		b, _ := json.Marshal(v)
 		t.Errorf("another tool under the same id: %s", b)
+	}
+}
+
+// ticketsFor connects the fake ServiceNow and maps a kind of request to it.
+func ticketsFor(t *testing.T, s *Server, admin *http.Cookie, kind, source string) {
+	t.Helper()
+	if rec := send(s, http.MethodPost, ticketPath, snow, admin); rec.Code != http.StatusCreated && rec.Code != http.StatusConflict {
+		t.Fatalf("connect = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPut, ticketPath+"/mappings/"+kind, strings.Replace(toSnow, `"either"`, `"`+source+`"`, 1), admin); rec.Code != http.StatusOK {
+		t.Fatalf("map = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestARequestShowsItsTicketAndTheQueueWhatWaits(t *testing.T) {
+	s, fake, _ := ticketServer(t)
+	carol, dave := signIn(t, s, "microsoft", "carol"), signIn(t, s, "microsoft", "dave")
+	ticketsFor(t, s, carol, "access_request", "iglu")
+	fake.Down = true
+	if rec := send(s, http.MethodPost, "/api/me/access-requests", `{"field":"igloos.cores","value":8,"justification":"The risk model.","days":7}`, dave); rec.Code != http.StatusCreated {
+		t.Fatalf("ask = %d %s", rec.Code, rec.Body)
+	}
+	mine := func() *RequestTicket {
+		rec := send(s, http.MethodGet, "/api/me/access-requests", "", dave)
+		return decode[ListMyAccessRequests200JSONResponse](t, rec).Requests[0].Ticket
+	}
+	queue := func() ListTicketRetryQueue200JSONResponse {
+		rec := send(s, http.MethodGet, ticketPath+"/retry-queue", "", carol)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("queue = %d %s", rec.Code, rec.Body)
+		}
+		return decode[ListTicketRetryQueue200JSONResponse](t, rec)
+	}
+	if got := mine(); got == nil || !got.Pending || got.Provider != "servicenow" || got.Number != nil {
+		t.Errorf("right after asking the request shows %+v", got)
+	}
+	if err := s.tickets.Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	waiting := queue()
+	if waiting.Total != 1 || len(waiting.Tickets) != 1 || waiting.Tickets[0].Tries != 1 || waiting.Tickets[0].Error == "" || waiting.Tickets[0].Kind != "access_request" {
+		t.Fatalf("the queue is %+v", waiting)
+	}
+	retry := ticketPath + "/retry-queue/" + waiting.Tickets[0].Id.String() + "/retry"
+	for _, path := range []string{ticketPath + "/retry-queue", retry} {
+		method := map[bool]string{true: http.MethodPost, false: http.MethodGet}[path == retry]
+		if rec := send(s, method, path, "", dave); rec.Code != http.StatusForbidden {
+			t.Errorf("a person without a role: %s = %d", path, rec.Code)
+		}
+	}
+	fake.Down = false
+	if rec := send(s, http.MethodPost, retry, "", carol); rec.Code != http.StatusAccepted {
+		t.Errorf("retry = %d %s", rec.Code, rec.Body)
+	}
+	if err := s.tickets.Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := mine(); got == nil || got.Pending || *got.Number != fake.Tickets()[0].Number || got.Url == nil || got.Decides {
+		t.Errorf("the request shows %+v", got)
+	}
+	if got := queue(); got.Total != 0 || len(got.Tickets) != 0 {
+		t.Errorf("the queue is %+v", got)
+	}
+	if rec := send(s, http.MethodPost, strings.Replace(retry, waiting.Tickets[0].Id.String(), "00000000-0000-4000-8000-000000000000", 1), "", carol); rec.Code != http.StatusNotFound {
+		t.Errorf("retry of none = %d %s", rec.Code, rec.Body)
 	}
 }

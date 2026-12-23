@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -22,7 +23,9 @@ type Service struct {
 	Secrets func(ctx context.Context, name string) (string, error)
 	// BaseURL is Iglu's own address, for links.
 	BaseURL string
-	Now     func() time.Time
+	// Audit records what happens to tickets.
+	Audit *audit.Log
+	Now   func() time.Time
 
 	mu      sync.Mutex
 	bearers map[string]bearer // by connection and version

@@ -149,6 +149,7 @@ var mergedColumns = map[string]string{
 	"template_publishes.requested_by":    "moved",
 	"template_publish_groups.decided_by": "kept",
 	"download_approvers.user_id":         "moved; dropped where the user kept already approves, or asked",
+	"ticket_links.decider_id":           "moved",
 	"download_decisions.approver_id":     "moved; dropped where the user kept already decided",
 }
 
@@ -180,6 +181,7 @@ var mergeMoves = []string{
 	"UPDATE igloo_exports SET exported_by = $2 WHERE exported_by = $1",
 	"UPDATE templates SET author_id = $2 WHERE author_id = $1",
 	"UPDATE template_publishes SET requested_by = $2 WHERE requested_by = $1",
+	"UPDATE ticket_links SET decider_id = $2 WHERE decider_id = $1",
 	"UPDATE jobs SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE job_runs SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE command_events SET user_id = $2 WHERE user_id = $1",

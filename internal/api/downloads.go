@@ -24,6 +24,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 var (
@@ -181,7 +182,7 @@ func (s *Server) ListMyDownloads(ctx context.Context, _ ListMyDownloadsRequestOb
 	for _, r := range all {
 		out.Requests = append(out.Requests, downloadRow(r))
 	}
-	return out, nil
+	return out, withTickets(ctx, s, ticketing.DownloadRequest, out.Requests, downloadTicket)
 }
 
 // ListDownloadApprovals lists the requests the caller may decide.
@@ -207,7 +208,7 @@ func (s *Server) ListDownloadApprovals(ctx context.Context, _ ListDownloadApprov
 		row.DecidedByMe = &a.DecidedByMe
 		out.Requests = append(out.Requests, row)
 	}
-	return out, nil
+	return out, withTickets(ctx, s, ticketing.DownloadRequest, out.Requests, downloadTicket)
 }
 
 // GetDownloadRequest returns one request to its requester or an approver.
@@ -240,7 +241,8 @@ func (s *Server) GetDownloadRequest(ctx context.Context, request GetDownloadRequ
 			return nil, err
 		}
 	}
-	return GetDownloadRequest200JSONResponse(row), nil
+	row, err = withTicket(ctx, s, ticketing.DownloadRequest, row, downloadTicket)
+	return GetDownloadRequest200JSONResponse(row), err
 }
 
 // withDecisions is a request with its approvers' decisions.

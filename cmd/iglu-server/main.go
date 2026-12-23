@@ -473,7 +473,7 @@ func metricsState(pool *pgxpool.Pool, records *igloos.Service, pools *quotas.Ser
 	}
 }
 
-// featureCounts reads the gauges of change requests, drives and sites.
+// featureCounts reads the gauges of change requests, drives, sites and tickets.
 func featureCounts(ctx context.Context, q *store.Queries, state *metrics.State) error {
 	changes, err := q.ChangeRequestCounts(ctx)
 	if err != nil {
@@ -497,6 +497,11 @@ func featureCounts(ctx context.Context, q *store.Queries, state *metrics.State) 
 	for _, r := range sites {
 		state.Sites = append(state.Sites, metrics.SiteCount{Exposure: r.Exposure, State: r.State, Sites: int(r.Sites)})
 	}
+	tickets, err := q.TicketQueueLength(ctx)
+	if err != nil {
+		return err
+	}
+	state.Tickets = int(tickets)
 	drill, err := q.LastDrill(ctx)
 	if err == nil {
 		state.Drill = new(drill.Result == "passed")
@@ -944,6 +949,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	tickets := ticketing.New(pool, cfg.baseURL, ticketTools)
 	tickets.Secrets = keptSecrets(vault)
+	tickets.Audit = auditLog
+	go monitor.OnLeader(ctx, "ticketing", ticketing.PassEvery, nil, tickets.Pass)
 	controls := ops.New(pool)
 	controls.ServerID = server.ID
 	controls.Audit, controls.Notices, controls.Settings = auditLog, notices, config

@@ -134,6 +134,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `template_publish_groups` | user id of who answered, their reason | The group owners' answers | Group owners | With the request |
 | `template_publishes` | user id, the igloo's name, their note, counts of what was cleaned | Team templates being made from an igloo | The person | 90 days if it was not published; else Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `templates` | for a team template: who published it, the groups they were in, their note | What igloos are made from | Admins, the person | The row stays for the igloos made from it; erasing the person empties their name |
+| `ticket_links` | the approver's user id, or their name in the ticketing tool; linked to a request, so its requester | The tickets of requests in ServiceNow or Jira | Iglu, the ticketing tool | `privacy.retention_downloads_days` once closed, or until the request is gone |
 | `training_due` | user id, tutorials due and when | Required training | Policies | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `transfer_offers` | user ids of the owner, the recipient and who offered it, message | Offers to hand an igloo to someone else | The person, admins | 30 days after the answer |
 | `tunnels` | user id, igloo id, port, bytes | Connections into igloos from the person's computer: the iglu command's tunnels and SSH | The iglu command and the person's SSH client | `privacy.retention_usage_months` |
@@ -189,8 +190,7 @@ The last two columns are for the firm's own regulatory references and its confir
 | suspended_users | `privacy.pseudonymise_delay_days` | 30 days | | |
 
 Session recordings have their setting now; their store comes with session recording
-(P2), and the links from downloads to tickets with ticketing (P2). Until then the purge
-report lists them as `not stored yet`.
+(P2). Until then the purge report lists them as `not stored yet`.
 
 ## DPIA template
 

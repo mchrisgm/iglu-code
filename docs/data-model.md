@@ -4452,6 +4452,45 @@ The connections to ServiceNow and Jira, with the names of their secrets.
 - `PRIMARY KEY (id)`
 - Unique index `ticket_integrations_name`: `(lower(name))`
 
+### Table `ticket_links`
+
+The tickets of requests in ServiceNow or Jira.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `object_type` | `text` | no |  |
+| `object_id` | `uuid` | no |  |
+| `connection_id` | `text` | no |  |
+| `provider` | `text` | no |  |
+| `target` | `text` | no | `''::text` |
+| `ticket_id` | `text` | no | `''::text` |
+| `number` | `text` | no | `''::text` |
+| `url` | `text` | no | `''::text` |
+| `state` | `text` | no | `''::text` |
+| `synced_at` | `timestamp with time zone` | yes |  |
+| `attached` | `boolean` | no | `false` |
+| `comment` | `text` | no | `''::text` |
+| `closing` | `boolean` | no | `false` |
+| `decision` | `text` | no | `''::text` |
+| `decider_id` | `uuid` | yes |  |
+| `decided_by` | `text` | no | `''::text` |
+| `refused` | `text` | no | `''::text` |
+| `problem` | `text` | no | `''::text` |
+| `tries` | `integer` | no | `0` |
+| `next_at` | `timestamp with time zone` | no | `now()` |
+| `last_error` | `text` | no | `''::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `done_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (connection_id) REFERENCES ticket_integrations(id)`
+- `FOREIGN KEY (decider_id) REFERENCES users(id) ON DELETE SET NULL`
+- Index `ticket_links_decider`: `(decider_id) WHERE (decider_id IS NOT NULL)`
+- Index `ticket_links_due`: `(connection_id, next_at) WHERE (done_at IS NULL)`
+- Index `ticket_links_ticket`: `(connection_id, ticket_id) WHERE (done_at IS NULL)`
+- Unique index `ticket_links_object_type_object_id_key`: `(object_type, object_id)`
+
 ### Table `ticket_mappings`
 
 What each kind of request becomes in a ticketing tool.

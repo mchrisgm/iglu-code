@@ -17,6 +17,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 // dataView is what a person's rules give them over the catalogue (§8.3).
@@ -270,7 +271,8 @@ func (s *Server) dataRequests(ctx context.Context, rs []datasources.Request) ([]
 			Status: DataAccessRequestStatus(r.Status), OwnerDecidedBy: person(r.OwnerDecidedBy, names), ManagerDecidedBy: person(r.ManagerDecidedBy, names),
 			DecidedAt: r.DecidedAt, Note: r.Note, CreatedAt: r.CreatedAt})
 	}
-	return out, nil
+	err = withTickets(ctx, s, ticketing.DataAccessRequest, out, func(r *DataAccessRequest) (openapi_types.UUID, **RequestTicket) { return r.Id, &r.Ticket })
+	return out, err
 }
 
 // CreateDataAccessRequest asks for access to a source.

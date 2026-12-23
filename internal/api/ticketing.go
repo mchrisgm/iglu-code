@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/status"
@@ -164,6 +166,69 @@ func (a exportAnswer) VisitExportTicketMappingResponse(w http.ResponseWriter) er
 	return a.answer.write(w)
 }
 
+// ListTicketRetryQueue lists the tickets that wait for another try.
+func (s *Server) ListTicketRetryQueue(ctx context.Context, _ ListTicketRetryQueueRequestObject) (ListTicketRetryQueueResponseObject, error) {
+	waiting, total, err := s.tickets.RetryQueue(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := ListTicketRetryQueue200JSONResponse{Tickets: make([]WaitingTicket, len(waiting)), Total: total}
+	for i, w := range waiting {
+		out.Tickets[i] = WaitingTicket{Id: uuidOf(w.ID), Kind: TicketKind(w.Kind), Connection: w.Connection, ConnectionName: w.ConnectionName, Provider: TicketProvider(w.Provider),
+			Number: optional(w.Number), Url: optional(w.URL), Tries: w.Tries, NextAt: w.NextAt, CreatedAt: w.CreatedAt, Error: w.Error}
+	}
+	return out, nil
+}
+
+// RetryTicket makes a waiting ticket's next try due now.
+func (s *Server) RetryTicket(ctx context.Context, request RetryTicketRequestObject) (RetryTicketResponseObject, error) {
+	err := s.tickets.Retry(ctx, request.Ticket.String())
+	if ref, ok := ticketRefusal(err); ok {
+		return ref, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "ticket.retry", TargetType: "ticket", TargetID: request.Ticket.String(), Outcome: audit.Success})
+	return RetryTicket202Response{}, nil
+}
+
+// withTickets gives each row the ticket of its request (spec §13.5). of says
+// which request a row is, and where its ticket goes.
+func withTickets[T any](ctx context.Context, s *Server, kind string, rows []T, of func(*T) (openapi_types.UUID, **RequestTicket)) error {
+	if s.tickets == nil || len(rows) == 0 {
+		return nil
+	}
+	ids := make([]string, len(rows))
+	for i := range rows {
+		id, _ := of(&rows[i])
+		ids[i] = id.String()
+	}
+	tickets, err := s.tickets.Of(ctx, kind, ids...)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		if x := tickets[ids[i]]; x != nil {
+			_, at := of(&rows[i])
+			*at = &RequestTicket{Provider: TicketProvider(x.Provider), Number: optional(x.Number), Url: optional(x.URL), State: optional(x.State), SyncedAt: x.SyncedAt,
+				Pending: x.Pending, Decides: x.Decides, Decision: (*RequestTicketDecision)(optional(x.Decision)), DecidedBy: optional(x.DecidedBy), Problem: optional(x.Problem)}
+		}
+	}
+	return nil
+}
+
+// withTicket is withTickets for one row.
+func withTicket[T any](ctx context.Context, s *Server, kind string, row T, of func(*T) (openapi_types.UUID, **RequestTicket)) (T, error) {
+	one := []T{row}
+	err := withTickets(ctx, s, kind, one, of)
+	return one[0], err
+}
+
+func downloadTicket(r *DownloadRequest) (openapi_types.UUID, **RequestTicket) { return r.Id, &r.Ticket }
+func changeTicket(r *ChangeRequest) (openapi_types.UUID, **RequestTicket)     { return r.Id, &r.Ticket }
+func publishTicket(r *TemplatePublish) (openapi_types.UUID, **RequestTicket)  { return r.Id, &r.Ticket }
+
 func ticketConnectionEvent(action string, c ticketing.Connection) audit.Event {
 	return audit.Event{Action: action, TargetType: "ticket_integration", TargetID: c.ID, Outcome: audit.Success,
 		Details: map[string]any{"name": c.Name, "provider": c.Provider, "base_url": c.BaseURL, "auth": c.Auth, "enabled": c.Enabled, "version": c.Version}}
@@ -208,6 +273,7 @@ func (r refused) VisitGetTicketConnectionResponse(w http.ResponseWriter) error  
 func (r refused) VisitCreateTicketConnectionResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitChangeTicketConnectionResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitTestTicketConnectionResponse(w http.ResponseWriter) error   { return r.write(w) }
+func (r refused) VisitRetryTicketResponse(w http.ResponseWriter) error            { return r.write(w) }
 func (r refused) VisitGetTicketMappingResponse(w http.ResponseWriter) error       { return r.write(w) }
 func (r refused) VisitPutTicketMappingResponse(w http.ResponseWriter) error       { return r.write(w) }
 func (r refused) VisitPreviewTicketMappingResponse(w http.ResponseWriter) error   { return r.write(w) }

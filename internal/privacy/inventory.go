@@ -138,6 +138,7 @@ var Tables = map[string]Table{
 	"search_recent":            {"user id, recently opened results", "Recent search results", "The person", withAccount},
 	"ssh_keys":                 {"user id, label, public key", "SSH keys for the person's own editor", "The person", "Until the person removes it"},
 	"training_due":             {"user id, tutorials due and when", "Required training", "Policies", withAccount},
+	"ticket_links":             {"the approver's user id, or their name in the ticketing tool; linked to a request, so its requester", "The tickets of requests in ServiceNow or Jira", "Iglu, the ticketing tool", "privacy.retention_downloads_days once closed, or until the request is gone"},
 	"tunnels":                  {"user id, igloo id, port, bytes", "Connections into igloos from the person's computer: the iglu command's tunnels and SSH", "The iglu command and the person's SSH client", "privacy.retention_usage_months"},
 	"igloo_exports":            {"user ids of the owner and the admin, the admin's reason, the igloo's name and settings", "Full exports of igloos on the export storage", "Admins", "Until an admin deletes the export; it stops the owner's erasure"},
 	"templates":                {"for a team template: who published it, the groups they were in, their note", "What igloos are made from", "Admins, the person", "The row stays for the igloos made from it; erasing the person empties their name"},

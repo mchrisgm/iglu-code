@@ -8,7 +8,68 @@ package store
 import (
 	"context"
 	"net/netip"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const claimTicketLink = `-- name: ClaimTicketLink :one
+UPDATE ticket_links SET tries = tries + 1, next_at = $1::timestamptz
+WHERE id = (SELECT l.id FROM ticket_links l WHERE l.connection_id = $2 AND l.done_at IS NULL AND l.next_at <= $3
+            ORDER BY l.next_at FOR UPDATE SKIP LOCKED LIMIT 1)
+RETURNING id, object_type, object_id, connection_id, provider, target, ticket_id, number, url, state, synced_at, attached, comment, closing, decision, decider_id, decided_by, refused, problem, tries, next_at, last_error, created_at, done_at
+`
+
+type ClaimTicketLinkParams struct {
+	Lease        pgtype.Timestamptz
+	ConnectionID string
+	Now          pgtype.Timestamptz
+}
+
+// The connection's ticket that has been due longest. It counts as a failed try
+// until the work on it is kept, so that a server that stops in between leaves
+// it to the next.
+func (q *Queries) ClaimTicketLink(ctx context.Context, arg ClaimTicketLinkParams) (TicketLink, error) {
+	row := q.db.QueryRow(ctx, claimTicketLink, arg.Lease, arg.ConnectionID, arg.Now)
+	var i TicketLink
+	err := row.Scan(
+		&i.ID,
+		&i.ObjectType,
+		&i.ObjectID,
+		&i.ConnectionID,
+		&i.Provider,
+		&i.Target,
+		&i.TicketID,
+		&i.Number,
+		&i.Url,
+		&i.State,
+		&i.SyncedAt,
+		&i.Attached,
+		&i.Comment,
+		&i.Closing,
+		&i.Decision,
+		&i.DeciderID,
+		&i.DecidedBy,
+		&i.Refused,
+		&i.Problem,
+		&i.Tries,
+		&i.NextAt,
+		&i.LastError,
+		&i.CreatedAt,
+		&i.DoneAt,
+	)
+	return i, err
+}
+
+const dropTicketLink = `-- name: DropTicketLink :exec
+DELETE FROM ticket_links WHERE id = $1 AND ticket_id = ''
+`
+
+// Forgets a ticket that was never made, for a request that no longer needs one
+// from this connection.
+func (q *Queries) DropTicketLink(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, dropTicketLink, id)
+	return err
+}
 
 const insertTicketIntegration = `-- name: InsertTicketIntegration :exec
 INSERT INTO ticket_integrations (id, name, provider, base_url, auth, username, cloud_id, secret_ref, webhook_secret_ref, webhook_ips, enabled)
@@ -94,6 +155,89 @@ func (q *Queries) PutTicketMapping(ctx context.Context, arg PutTicketMappingPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const retryTicketLink = `-- name: RetryTicketLink :execrows
+UPDATE ticket_links SET next_at = now() WHERE id = $1 AND done_at IS NULL
+`
+
+func (q *Queries) RetryTicketLink(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, retryTicketLink, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const saveTicketLink = `-- name: SaveTicketLink :exec
+UPDATE ticket_links SET target = $1, ticket_id = $2, number = $3, url = $4, state = $5, synced_at = $6,
+    attached = $7, comment = $8, closing = $9, decision = $10, decider_id = $11, decided_by = $12, refused = $13, problem = $14,
+    tries = $15, next_at = $16, last_error = $17, done_at = $18
+WHERE id = $19
+`
+
+type SaveTicketLinkParams struct {
+	Target    string
+	TicketID  string
+	Number    string
+	Url       string
+	State     string
+	SyncedAt  pgtype.Timestamptz
+	Attached  bool
+	Comment   string
+	Closing   bool
+	Decision  string
+	DeciderID pgtype.UUID
+	DecidedBy string
+	Refused   string
+	Problem   string
+	Tries     int32
+	NextAt    pgtype.Timestamptz
+	LastError string
+	DoneAt    pgtype.Timestamptz
+	ID        pgtype.UUID
+}
+
+func (q *Queries) SaveTicketLink(ctx context.Context, arg SaveTicketLinkParams) error {
+	_, err := q.db.Exec(ctx, saveTicketLink,
+		arg.Target,
+		arg.TicketID,
+		arg.Number,
+		arg.Url,
+		arg.State,
+		arg.SyncedAt,
+		arg.Attached,
+		arg.Comment,
+		arg.Closing,
+		arg.Decision,
+		arg.DeciderID,
+		arg.DecidedBy,
+		arg.Refused,
+		arg.Problem,
+		arg.Tries,
+		arg.NextAt,
+		arg.LastError,
+		arg.DoneAt,
+		arg.ID,
+	)
+	return err
+}
+
+const sweepTicketLinks = `-- name: SweepTicketLinks :exec
+INSERT INTO ticket_links (object_type, object_id, connection_id, provider)
+SELECT r.kind, r.id, c.id, c.provider
+FROM ticket_mappings m JOIN ticket_integrations c ON c.id = m.integration_id AND c.enabled JOIN ticket_requests r ON r.kind = m.kind
+WHERE m.create_ticket AND (r.open OR r.settled AND r.created_at > greatest(m.updated_at, now() - interval '1 hour'))
+ON CONFLICT (object_type, object_id) DO NOTHING
+`
+
+// Notes a ticket to be made for every request of a mapped kind that waits for
+// a decision, or that was decided before this pass could see it.
+// shortcut: it reads every request there is; look at those since the last
+// pass only if that ever takes longer than a fraction of a second.
+func (q *Queries) SweepTicketLinks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, sweepTicketLinks)
+	return err
 }
 
 const ticketIntegration = `-- name: TicketIntegration :one
@@ -200,6 +344,219 @@ func (q *Queries) TicketMappings(ctx context.Context) ([]TicketMapping, error) {
 	return items, nil
 }
 
+const ticketQueueLength = `-- name: TicketQueueLength :one
+SELECT count(*) FROM ticket_links WHERE done_at IS NULL AND (ticket_id = '' OR last_error <> '')
+`
+
+func (q *Queries) TicketQueueLength(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, ticketQueueLength)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const ticketRequest = `-- name: TicketRequest :one
+SELECT r.kind, r.id, r.requester_id, r.parties, r.igloo_name, r.detail, r.justification, r.source_name, r.classification, r.open, r.settled, r.outcome, r.decided_by, r.note, r.created_at, u.display_name AS requester_name,
+    coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' ORDER BY i.linked_at LIMIT 1), nullif(u.email, ''), '')::text AS requester_upn
+FROM ticket_requests r LEFT JOIN users u ON u.id = r.requester_id
+WHERE r.kind = $1 AND r.id = $2
+`
+
+type TicketRequestParams struct {
+	Kind string
+	ID   pgtype.UUID
+}
+
+type TicketRequestRow struct {
+	Kind           string
+	ID             pgtype.UUID
+	RequesterID    pgtype.UUID
+	Parties        []pgtype.UUID
+	IglooName      string
+	Detail         []byte
+	Justification  string
+	SourceName     string
+	Classification string
+	Open           bool
+	Settled        bool
+	Outcome        string
+	DecidedBy      string
+	Note           string
+	CreatedAt      pgtype.Timestamptz
+	RequesterName  pgtype.Text
+	RequesterUpn   string
+}
+
+func (q *Queries) TicketRequest(ctx context.Context, arg TicketRequestParams) (TicketRequestRow, error) {
+	row := q.db.QueryRow(ctx, ticketRequest, arg.Kind, arg.ID)
+	var i TicketRequestRow
+	err := row.Scan(
+		&i.Kind,
+		&i.ID,
+		&i.RequesterID,
+		&i.Parties,
+		&i.IglooName,
+		&i.Detail,
+		&i.Justification,
+		&i.SourceName,
+		&i.Classification,
+		&i.Open,
+		&i.Settled,
+		&i.Outcome,
+		&i.DecidedBy,
+		&i.Note,
+		&i.CreatedAt,
+		&i.RequesterName,
+		&i.RequesterUpn,
+	)
+	return i, err
+}
+
+const ticketRetryQueue = `-- name: TicketRetryQueue :many
+SELECT l.id, l.object_type, l.object_id, l.connection_id, l.provider, l.target, l.ticket_id, l.number, l.url, l.state, l.synced_at, l.attached, l.comment, l.closing, l.decision, l.decider_id, l.decided_by, l.refused, l.problem, l.tries, l.next_at, l.last_error, l.created_at, l.done_at, c.name AS connection_name FROM ticket_links l JOIN ticket_integrations c ON c.id = l.connection_id
+WHERE l.done_at IS NULL AND (l.ticket_id = '' OR l.last_error <> '') ORDER BY l.created_at LIMIT $1
+`
+
+type TicketRetryQueueRow struct {
+	ID             pgtype.UUID
+	ObjectType     string
+	ObjectID       pgtype.UUID
+	ConnectionID   string
+	Provider       string
+	Target         string
+	TicketID       string
+	Number         string
+	Url            string
+	State          string
+	SyncedAt       pgtype.Timestamptz
+	Attached       bool
+	Comment        string
+	Closing        bool
+	Decision       string
+	DeciderID      pgtype.UUID
+	DecidedBy      string
+	Refused        string
+	Problem        string
+	Tries          int32
+	NextAt         pgtype.Timestamptz
+	LastError      string
+	CreatedAt      pgtype.Timestamptz
+	DoneAt         pgtype.Timestamptz
+	ConnectionName string
+}
+
+// What has not reached the ticketing tools yet: tickets to be made, and later
+// steps that failed.
+func (q *Queries) TicketRetryQueue(ctx context.Context, most int32) ([]TicketRetryQueueRow, error) {
+	rows, err := q.db.Query(ctx, ticketRetryQueue, most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TicketRetryQueueRow
+	for rows.Next() {
+		var i TicketRetryQueueRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ObjectType,
+			&i.ObjectID,
+			&i.ConnectionID,
+			&i.Provider,
+			&i.Target,
+			&i.TicketID,
+			&i.Number,
+			&i.Url,
+			&i.State,
+			&i.SyncedAt,
+			&i.Attached,
+			&i.Comment,
+			&i.Closing,
+			&i.Decision,
+			&i.DeciderID,
+			&i.DecidedBy,
+			&i.Refused,
+			&i.Problem,
+			&i.Tries,
+			&i.NextAt,
+			&i.LastError,
+			&i.CreatedAt,
+			&i.DoneAt,
+			&i.ConnectionName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ticketsOf = `-- name: TicketsOf :many
+SELECT i.id::uuid AS object_id, coalesce(l.provider, c.provider, '')::text AS provider, coalesce(l.number, '')::text AS number,
+    coalesce(l.url, '')::text AS url, coalesce(l.state, '')::text AS state, l.synced_at, coalesce(l.decision, '')::text AS decision,
+    coalesce(u.display_name, l.decided_by, '')::text AS decided_by, coalesce(l.problem, '')::text AS problem,
+    coalesce(m.create_ticket AND c.enabled AND m.approval_source = 'ticket' AND (l.id IS NULL OR l.connection_id = m.integration_id AND l.done_at IS NULL), false)::boolean AS decides
+FROM unnest($1::uuid[]) AS i(id)
+LEFT JOIN ticket_links l ON l.object_type = $2 AND l.object_id = i.id
+LEFT JOIN users u ON u.id = l.decider_id
+LEFT JOIN ticket_mappings m ON m.kind = $2
+LEFT JOIN ticket_integrations c ON c.id = m.integration_id
+WHERE l.id IS NOT NULL OR m.create_ticket AND c.enabled AND EXISTS (SELECT 1 FROM ticket_requests r WHERE r.kind = $2 AND r.id = i.id AND r.open)
+`
+
+type TicketsOfParams struct {
+	Ids  []pgtype.UUID
+	Kind string
+}
+
+type TicketsOfRow struct {
+	ObjectID  pgtype.UUID
+	Provider  string
+	Number    string
+	Url       string
+	State     string
+	SyncedAt  pgtype.Timestamptz
+	Decision  string
+	DecidedBy string
+	Problem   string
+	Decides   bool
+}
+
+// The tickets of these requests of a kind, those still to be noted as well.
+// decides says that only the ticket decides.
+func (q *Queries) TicketsOf(ctx context.Context, arg TicketsOfParams) ([]TicketsOfRow, error) {
+	rows, err := q.db.Query(ctx, ticketsOf, arg.Ids, arg.Kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TicketsOfRow
+	for rows.Next() {
+		var i TicketsOfRow
+		if err := rows.Scan(
+			&i.ObjectID,
+			&i.Provider,
+			&i.Number,
+			&i.Url,
+			&i.State,
+			&i.SyncedAt,
+			&i.Decision,
+			&i.DecidedBy,
+			&i.Problem,
+			&i.Decides,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateTicketIntegration = `-- name: UpdateTicketIntegration :execrows
 UPDATE ticket_integrations SET name = $1, base_url = $2, auth = $3, username = $4, cloud_id = $5,
     secret_ref = $6, webhook_secret_ref = $7, webhook_ips = $8, enabled = $9,
@@ -241,4 +598,17 @@ func (q *Queries) UpdateTicketIntegration(ctx context.Context, arg UpdateTicketI
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const wakeTicketLinks = `-- name: WakeTicketLinks :exec
+UPDATE ticket_links l SET next_at = now()
+WHERE l.done_at IS NULL AND l.tries = 0 AND l.next_at > now()
+  AND NOT EXISTS (SELECT 1 FROM ticket_requests r WHERE r.kind = l.object_type AND r.id = l.object_id AND r.open)
+`
+
+// Makes the tickets due whose request is over or gone, and that are not being
+// retried.
+func (q *Queries) WakeTicketLinks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, wakeTicketLinks)
+	return err
 }

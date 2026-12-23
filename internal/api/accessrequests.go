@@ -9,10 +9,13 @@ import (
 	"net/http"
 	"time"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 // ListMyAccessRequests lists the signed-in person's requests (spec §5.5).
@@ -31,7 +34,8 @@ func (s *Server) ListMyAccessRequests(ctx context.Context, _ ListMyAccessRequest
 			return nil, err
 		}
 	}
-	return ListMyAccessRequests200JSONResponse{Requests: out}, nil
+	err = withTickets(ctx, s, ticketing.AccessRequest, out, func(r *AccessRequest) (openapi_types.UUID, **RequestTicket) { return r.Id, &r.Ticket })
+	return ListMyAccessRequests200JSONResponse{Requests: out}, err
 }
 
 // CreateAccessRequest asks for a locked feature for some days.
@@ -108,7 +112,8 @@ func (s *Server) ListAccessRequestsToDecide(ctx context.Context, _ ListAccessReq
 			return nil, err
 		}
 	}
-	return ListAccessRequestsToDecide200JSONResponse{Requests: out}, nil
+	err = withTickets(ctx, s, ticketing.AccessRequest, out, func(r *PendingAccessRequest) (openapi_types.UUID, **RequestTicket) { return r.Id, &r.Ticket })
+	return ListAccessRequestsToDecide200JSONResponse{Requests: out}, err
 }
 
 // DecideAccessRequest approves or denies an open request.

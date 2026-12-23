@@ -11457,6 +11457,58 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing/retry-queue:
+    get:
+      operationId: listTicketRetryQueue
+      summary: List the tickets that have not reached the ticketing tools.
+      description: |
+        Needs `integrations.manage` (spec §13.5). Tickets still to be made, and
+        those whose last step failed, the oldest first, up to 200. They say
+        nothing about the request itself, which not every admin may read.
+      tags: [admin]
+      responses:
+        "200":
+          description: The retry queue.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tickets, total]
+                properties:
+                  tickets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WaitingTicket"
+                  total:
+                    type: integer
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing/retry-queue/{ticket}/retry:
+    post:
+      operationId: retryTicket
+      summary: Try a waiting ticket again now.
+      description: |
+        Needs `integrations.manage`; no recent sign-in, because Iglu would try
+        by itself within ten minutes. Audited as `ticket.retry`.
+      tags: [admin]
+      parameters:
+        - name: ticket
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: It is tried within seconds.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/integrations/ticketing/{connection}:
     get:
       operationId: getTicketConnection
@@ -20805,6 +20857,74 @@ components:
               change_request:
                 $ref: "#/components/schemas/ChangeRequest"
   schemas:
+    RequestTicket:
+      type: object
+      description: |
+        The ticket of a request in the firm's ticketing tool (spec §13.5).
+        Missing when requests of its kind make no tickets.
+      required: [provider, pending, decides]
+      properties:
+        provider:
+          $ref: "#/components/schemas/TicketProvider"
+        number:
+          type: string
+          description: What people call it, such as REQ0010003 or OPS-12.
+        url:
+          type: string
+          description: Where it opens in the ticketing tool.
+        state:
+          type: string
+          description: Its state there when Iglu last looked.
+        synced_at:
+          type: string
+          format: date-time
+        pending:
+          type: boolean
+          description: The ticketing tool does not have it yet; Iglu goes on trying.
+        decides:
+          type: boolean
+          description: The request is decided in the ticket, and nowhere else.
+        decision:
+          type: string
+          enum: [approved, rejected]
+          description: The decision that Iglu took from the ticket.
+        decided_by:
+          type: string
+          description: Who made that decision in the ticketing tool.
+        problem:
+          type: string
+          description: What is wrong with the ticket, for the people on the request.
+    WaitingTicket:
+      type: object
+      description: A ticket that has not reached the ticketing tool yet, or whose last step failed.
+      required: [id, kind, connection, connection_name, provider, tries, next_at, created_at, error]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/TicketKind"
+        connection:
+          type: string
+        connection_name:
+          type: string
+        provider:
+          $ref: "#/components/schemas/TicketProvider"
+        number:
+          type: string
+        url:
+          type: string
+        tries:
+          type: integer
+        next_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        error:
+          type: string
+          description: What went wrong at the last try; empty before the first.
     TicketConnection:
       type: object
       description: A connection to a ticketing tool (spec §13.5).
@@ -22952,6 +23072,8 @@ components:
       additionalProperties: false
       required: [id, igloo_id, igloo_name, from, to, by, message, status, created_at, expires_at, may_withdraw]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         id: {type: string, format: uuid}
         igloo_id: {type: string, format: uuid}
         igloo_name: {type: string}
@@ -23910,6 +24032,8 @@ components:
       description: The making of one version of a team template (spec §12.16).
       required: [id, template, name, description, note, next_version, status, status_at, created_at, author, igloo, keep_work, based_on, groups, may_decide, may_withdraw]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         id:
           type: string
           format: uuid
@@ -27026,6 +27150,8 @@ components:
       type: object
       required: [id, field, value, justification, days, status, note, created_at, decided_by]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         id:
           type: string
           format: uuid
@@ -27061,6 +27187,8 @@ components:
       type: object
       required: [id, user_id, user, field, value, justification, days, created_at, escalated]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         id:
           type: string
           format: uuid
@@ -27396,6 +27524,8 @@ components:
       required: [id, kind, target_id, operation, method, path, reason, status, mode, stale, stale_reason, created_at, expires_at,
                  decision_comment, can_decide, can_withdraw, needs_review, can_review, review_comment]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         id:
           type: string
           format: uuid
@@ -28944,6 +29074,8 @@ components:
       type: object
       required: [id, requester, source, source_name, mode, auth_mode, subpaths, justification, days, igloos, approval, rule, status, note, created_at]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         id: {type: string, format: uuid}
         requester: {$ref: "#/components/schemas/PersonRef"}
         source: {type: string}
@@ -29141,6 +29273,8 @@ components:
       required: [id, kind, igloo_id, igloo_name, requester_id, requester_name, justification, status, files, file_count, total_bytes, findings, approvals_needed,
         auto_approved, created_at, expires_at]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         kind:
           type: string
           enum: [files, duplicate, work]
@@ -30042,6 +30176,8 @@ components:
       description: A time-boxed crossing of an information barrier between two people, or by one to a resource of the other's (spec §5.9).
       required: [id, barrier, user, counterpart, reason, status, days, created_at, note]
       properties:
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
         id:
           type: string
           format: uuid

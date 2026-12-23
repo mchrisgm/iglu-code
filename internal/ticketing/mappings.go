@@ -37,20 +37,24 @@ type Kind struct {
 	Name string
 	// Sample is what the preview shows a mapping with.
 	Sample Request
+	// page is where one is decided in Iglu, with ID for its own.
+	page string
+	// sum says in a few words what one asks for.
+	sum func(r store.TicketRequestRow, d detail) string
 }
 
 var sampleRequester = Requester{Name: "Dave Okafor", UPN: "dave@firm.example"}
 
 // Kinds are all of them, in the order the pages list them.
 var Kinds = []Kind{
-	{AccessRequest, "Access request", Request{Summary: "8 cores for 30 days", Justification: "The nightly risk model no longer fits into 4 cores."}},
-	{DataAccessRequest, "Data access request", Request{Summary: "Read access to Trades PROD for 30 days", Justification: "Reconciling the March trades.", Source: "Trades PROD", Classification: "restricted"}},
-	{DownloadRequest, "Download request", Request{Summary: "2 files, 1.4 MB, from risk-models", Justification: "The charts for the monthly report.", Igloo: "risk-models"}},
-	{Transfer, "Transfer", Request{Summary: "risk-models from Dave Okafor to Fiona Berg", Justification: "I am moving to another team.", Igloo: "risk-models"}},
-	{ChangeRequest, "Change request", Request{Summary: "Change a policy: Developer-Standard", Justification: "Developers need a bigger disk."}},
-	{TeamTemplate, "Team template approval", Request{Summary: "Quant base 1.1 from risk-models", Justification: "Adds the pricing library.", Igloo: "risk-models"}},
-	{BarrierCrossing, "Information barrier crossing", Request{Summary: "Research and Trading for 7 days", Justification: "Legal asked for a joint review."}},
-	{ProblemReport, "Problem report", Request{Summary: "The terminal stops after a minute", Justification: "It started this morning. Restarting did not help.", Igloo: "risk-models"}},
+	{AccessRequest, "Access request", Request{Summary: "Cores per igloo: 8, for 30 days", Justification: "The nightly risk model no longer fits into 4 cores."}, "/requests", sumAccess},
+	{DataAccessRequest, "Data access request", Request{Summary: "Read access to Trades PROD, for 30 days", Justification: "Reconciling the March trades.", Source: "Trades PROD", Classification: "restricted"}, "/requests", sumData},
+	{DownloadRequest, "Download request", Request{Summary: "2 files (3 MB) from risk-models", Justification: "The charts for the monthly report.", Igloo: "risk-models"}, "/approvals/downloads/ID", sumDownload},
+	{Transfer, "Transfer", Request{Summary: "risk-models, from Dave Okafor to Fiona Berg", Justification: "I am moving to another team.", Igloo: "risk-models"}, "/?transfer=ID", sumTransfer},
+	{ChangeRequest, "Change request", Request{Summary: "Change a policy: Developer-Standard", Justification: "Developers need a bigger disk."}, "/admin/changes/ID", sumChange},
+	{TeamTemplate, "Team template approval", Request{Summary: "Quant base, for Quants", Justification: "Adds the pricing library.", Igloo: "risk-models"}, "/team-templates?publish=ID", sumTemplate},
+	{BarrierCrossing, "Information barrier crossing", Request{Summary: "Research and Trading, for 7 days", Justification: "Legal asked for a joint review."}, "/admin/barriers", sumCrossing},
+	{ProblemReport, "Problem report", Request{Summary: "The terminal stops after a minute", Justification: "It started this morning. Restarting did not help.", Igloo: "risk-models"}, "/admin/problems/ID", nil},
 }
 
 func kindOf(id string) (Kind, bool) {
@@ -423,7 +427,8 @@ func (s *Service) Preview(ctx context.Context, m Mapping) (Preview, error) {
 	}
 	k, _ := kindOf(m.Kind)
 	r := k.Sample
-	r.Kind, r.ID, r.Requester, r.Link = k.ID, "00000000-0000-4000-8000-000000000000", sampleRequester, s.BaseURL+"/requests"
+	r.Kind, r.ID, r.Requester = k.ID, "00000000-0000-4000-8000-000000000000", sampleRequester
+	r.Link = s.link(k, r.ID)
 	return Preview{Connection: c, Target: m.Target, Category: m.Category, Fields: fill(m.Fields, r)}, nil
 }
 

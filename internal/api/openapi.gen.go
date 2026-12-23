@@ -4242,6 +4242,24 @@ func (e RepoTemplateDraftSource) Valid() bool {
 	}
 }
 
+// Defines values for RequestTicketDecision.
+const (
+	RequestTicketDecisionApproved RequestTicketDecision = "approved"
+	RequestTicketDecisionRejected RequestTicketDecision = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the RequestTicketDecision enum.
+func (e RequestTicketDecision) Valid() bool {
+	switch e {
+	case RequestTicketDecisionApproved:
+		return true
+	case RequestTicketDecisionRejected:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RequiredTrainingStatus.
 const (
 	Due     RequiredTrainingStatus = "due"
@@ -8104,6 +8122,10 @@ type AccessRequest struct {
 	Note   string              `json:"note"`
 	Status AccessRequestStatus `json:"status"`
 
+	// Ticket The ticket of a request in the firm's ticketing tool (spec §13.5).
+	// Missing when requests of its kind make no tickets.
+	Ticket *RequestTicket `json:"ticket,omitempty"`
+
 	// Value The value asked for.
 	Value any `json:"value"`
 }
@@ -8990,6 +9012,10 @@ type BarrierCrossing struct {
 	} `json:"resource,omitempty"`
 	Status BarrierCrossingStatus `json:"status"`
 
+	// Ticket The ticket of a request in the firm's ticketing tool (spec §13.5).
+	// Missing when requests of its kind make no tickets.
+	Ticket *RequestTicket `json:"ticket,omitempty"`
+
 	// User A group or a person, by id and name.
 	User NamedRef `json:"user"`
 }
@@ -9492,6 +9518,10 @@ type ChangeRequest struct {
 
 	// TargetId Which object. Empty for one that does not exist until the request applies.
 	TargetId string `json:"target_id"`
+
+	// Ticket The ticket of a request in the firm's ticketing tool (spec §13.5).
+	// Missing when requests of its kind make no tickets.
+	Ticket *RequestTicket `json:"ticket,omitempty"`
 }
 
 // ChangeRequestMode How it came to apply: `four_eyes` through a second person; at once
@@ -9957,6 +9987,10 @@ type DataAccessRequest struct {
 	SourceName string                  `json:"source_name"`
 	Status     DataAccessRequestStatus `json:"status"`
 	Subpaths   []string                `json:"subpaths"`
+
+	// Ticket The ticket of a request in the firm's ticketing tool (spec §13.5).
+	// Missing when requests of its kind make no tickets.
+	Ticket *RequestTicket `json:"ticket,omitempty"`
 }
 
 // DataAccessRequestApproval defines model for DataAccessRequest.Approval.
@@ -10544,8 +10578,12 @@ type DownloadRequest struct {
 
 	// Status An export is `preparing` while Iglu packs it, when `total_bytes`
 	// says how much it has read, and `failed` when that did not work.
-	Status     DownloadRequestStatus `json:"status"`
-	TotalBytes int64                 `json:"total_bytes"`
+	Status DownloadRequestStatus `json:"status"`
+
+	// Ticket The ticket of a request in the firm's ticketing tool (spec §13.5).
+	// Missing when requests of its kind make no tickets.
+	Ticket     *RequestTicket `json:"ticket,omitempty"`
+	TotalBytes int64          `json:"total_bytes"`
 
 	// UsesLeft Once approved, how many more times the link works.
 	UsesLeft *int `json:"uses_left,omitempty"`
@@ -13720,6 +13758,10 @@ type PendingAccessRequest struct {
 	Id            openapi_types.UUID `json:"id"`
 	Justification string             `json:"justification"`
 
+	// Ticket The ticket of a request in the firm's ticketing tool (spec §13.5).
+	// Missing when requests of its kind make no tickets.
+	Ticket *RequestTicket `json:"ticket,omitempty"`
+
 	// User The requester's display name.
 	User   string             `json:"user"`
 	UserId openapi_types.UUID `json:"user_id"`
@@ -14721,6 +14763,39 @@ type RepoTemplateDraft struct {
 
 // RepoTemplateDraftSource Kept on change.
 type RepoTemplateDraftSource string
+
+// RequestTicket The ticket of a request in the firm's ticketing tool (spec §13.5).
+// Missing when requests of its kind make no tickets.
+type RequestTicket struct {
+	// DecidedBy Who made that decision in the ticketing tool.
+	DecidedBy *string `json:"decided_by,omitempty"`
+
+	// Decides The request is decided in the ticket, and nowhere else.
+	Decides bool `json:"decides"`
+
+	// Decision The decision that Iglu took from the ticket.
+	Decision *RequestTicketDecision `json:"decision,omitempty"`
+
+	// Number What people call it, such as REQ0010003 or OPS-12.
+	Number *string `json:"number,omitempty"`
+
+	// Pending The ticketing tool does not have it yet; Iglu goes on trying.
+	Pending bool `json:"pending"`
+
+	// Problem What is wrong with the ticket, for the people on the request.
+	Problem  *string        `json:"problem,omitempty"`
+	Provider TicketProvider `json:"provider"`
+
+	// State Its state there when Iglu last looked.
+	State    *string    `json:"state,omitempty"`
+	SyncedAt *time.Time `json:"synced_at,omitempty"`
+
+	// Url Where it opens in the ticketing tool.
+	Url *string `json:"url,omitempty"`
+}
+
+// RequestTicketDecision The decision that Iglu took from the ticket.
+type RequestTicketDecision string
 
 // RequiredTraining defines model for RequiredTraining.
 type RequiredTraining struct {
@@ -16038,6 +16113,10 @@ type TemplatePublish struct {
 	StatusAt    time.Time             `json:"status_at"`
 	Template    string                `json:"template"`
 
+	// Ticket The ticket of a request in the firm's ticketing tool (spec §13.5).
+	// Missing when requests of its kind make no tickets.
+	Ticket *RequestTicket `json:"ticket,omitempty"`
+
 	// Version The version it became.
 	Version *string `json:"version,omitempty"`
 
@@ -16439,6 +16518,10 @@ type TransferOffer struct {
 
 	// Status `handing_over` while the igloo is saved for its new owner.
 	Status TransferOfferStatus `json:"status"`
+
+	// Ticket The ticket of a request in the firm's ticketing tool (spec §13.5).
+	// Missing when requests of its kind make no tickets.
+	Ticket *RequestTicket `json:"ticket,omitempty"`
 
 	// To The recipient.
 	To NamedRef `json:"to"`
@@ -16965,6 +17048,25 @@ type UserOverride struct {
 	User    string             `json:"user"`
 	UserId  openapi_types.UUID `json:"user_id"`
 	Version int                `json:"version"`
+}
+
+// WaitingTicket A ticket that has not reached the ticketing tool yet, or whose last step failed.
+type WaitingTicket struct {
+	Connection     string    `json:"connection"`
+	ConnectionName string    `json:"connection_name"`
+	CreatedAt      time.Time `json:"created_at"`
+
+	// Error What went wrong at the last try; empty before the first.
+	Error string             `json:"error"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// Kind A kind of request that can become tickets.
+	Kind     TicketKind     `json:"kind"`
+	NextAt   time.Time      `json:"next_at"`
+	Number   *string        `json:"number,omitempty"`
+	Provider TicketProvider `json:"provider"`
+	Tries    int            `json:"tries"`
+	Url      *string        `json:"url,omitempty"`
 }
 
 // WorkspaceTutorial defines model for WorkspaceTutorial.
@@ -22423,6 +22525,12 @@ type ServerInterface interface {
 	// PutTicketMapping Say what a kind of request becomes in a ticketing tool.
 	// (PUT /api/admin/integrations/ticketing/mappings/{kind})
 	PutTicketMapping(w http.ResponseWriter, r *http.Request, kind TicketKind, params PutTicketMappingParams)
+	// ListTicketRetryQueue List the tickets that have not reached the ticketing tools.
+	// (GET /api/admin/integrations/ticketing/retry-queue)
+	ListTicketRetryQueue(w http.ResponseWriter, r *http.Request)
+	// RetryTicket Try a waiting ticket again now.
+	// (POST /api/admin/integrations/ticketing/retry-queue/{ticket}/retry)
+	RetryTicket(w http.ResponseWriter, r *http.Request, ticket openapi_types.UUID)
 	// GetTicketConnection One connection to a ticketing tool.
 	// (GET /api/admin/integrations/ticketing/{connection})
 	GetTicketConnection(w http.ResponseWriter, r *http.Request, connection string)
@@ -30576,6 +30684,46 @@ func (siw *ServerInterfaceWrapper) PutTicketMapping(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutTicketMapping(w, r, kind, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTicketRetryQueue operation middleware
+func (siw *ServerInterfaceWrapper) ListTicketRetryQueue(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTicketRetryQueue(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RetryTicket operation middleware
+func (siw *ServerInterfaceWrapper) RetryTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticket" -------------
+	var ticket openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticket", r.PathValue("ticket"), &ticket, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticket", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryTicket(w, r, ticket)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -44353,6 +44501,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/integrations/ticketing/mappings/preview", wrapper.PreviewTicketMapping)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/integrations/ticketing/mappings/{kind}", wrapper.GetTicketMapping)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/integrations/ticketing/mappings/{kind}", wrapper.PutTicketMapping)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/integrations/ticketing/retry-queue", wrapper.ListTicketRetryQueue)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/integrations/ticketing/retry-queue/{ticket}/retry", wrapper.RetryTicket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/integrations/ticketing/{connection}", wrapper.GetTicketConnection)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/integrations/ticketing/{connection}", wrapper.ChangeTicketConnection)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/integrations/ticketing/{connection}/test", wrapper.TestTicketConnection)
@@ -59696,6 +59846,116 @@ func (response PutTicketMapping422JSONResponse) VisitPutTicketMappingResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTicketRetryQueueRequestObject struct {
+}
+
+type ListTicketRetryQueueResponseObject interface {
+	VisitListTicketRetryQueueResponse(w http.ResponseWriter) error
+}
+
+type ListTicketRetryQueue200JSONResponse struct {
+	Tickets []WaitingTicket `json:"tickets"`
+	Total   int             `json:"total"`
+}
+
+func (response ListTicketRetryQueue200JSONResponse) VisitListTicketRetryQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTicketRetryQueue401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListTicketRetryQueue401JSONResponse) VisitListTicketRetryQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTicketRetryQueue403JSONResponse Error
+
+func (response ListTicketRetryQueue403JSONResponse) VisitListTicketRetryQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryTicketRequestObject struct {
+	Ticket openapi_types.UUID `json:"ticket"`
+}
+
+type RetryTicketResponseObject interface {
+	VisitRetryTicketResponse(w http.ResponseWriter) error
+}
+
+type RetryTicket202Response struct {
+}
+
+func (response RetryTicket202Response) VisitRetryTicketResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type RetryTicket401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RetryTicket401JSONResponse) VisitRetryTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryTicket403JSONResponse Error
+
+func (response RetryTicket403JSONResponse) VisitRetryTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryTicket404JSONResponse Error
+
+func (response RetryTicket404JSONResponse) VisitRetryTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -89070,6 +89330,12 @@ type StrictServerInterface interface {
 	// PutTicketMapping Say what a kind of request becomes in a ticketing tool.
 	// (PUT /api/admin/integrations/ticketing/mappings/{kind})
 	PutTicketMapping(ctx context.Context, request PutTicketMappingRequestObject) (PutTicketMappingResponseObject, error)
+	// ListTicketRetryQueue List the tickets that have not reached the ticketing tools.
+	// (GET /api/admin/integrations/ticketing/retry-queue)
+	ListTicketRetryQueue(ctx context.Context, request ListTicketRetryQueueRequestObject) (ListTicketRetryQueueResponseObject, error)
+	// RetryTicket Try a waiting ticket again now.
+	// (POST /api/admin/integrations/ticketing/retry-queue/{ticket}/retry)
+	RetryTicket(ctx context.Context, request RetryTicketRequestObject) (RetryTicketResponseObject, error)
 	// GetTicketConnection One connection to a ticketing tool.
 	// (GET /api/admin/integrations/ticketing/{connection})
 	GetTicketConnection(ctx context.Context, request GetTicketConnectionRequestObject) (GetTicketConnectionResponseObject, error)
@@ -95690,6 +95956,56 @@ func (sh *strictHandler) PutTicketMapping(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutTicketMappingResponseObject); ok {
 		if err := validResponse.VisitPutTicketMappingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTicketRetryQueue operation middleware
+func (sh *strictHandler) ListTicketRetryQueue(w http.ResponseWriter, r *http.Request) {
+	var request ListTicketRetryQueueRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTicketRetryQueue(ctx, request.(ListTicketRetryQueueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTicketRetryQueue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTicketRetryQueueResponseObject); ok {
+		if err := validResponse.VisitListTicketRetryQueueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RetryTicket operation middleware
+func (sh *strictHandler) RetryTicket(w http.ResponseWriter, r *http.Request, ticket openapi_types.UUID) {
+	var request RetryTicketRequestObject
+
+	request.Ticket = ticket
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RetryTicket(ctx, request.(RetryTicketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RetryTicket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RetryTicketResponseObject); ok {
+		if err := validResponse.VisitRetryTicketResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

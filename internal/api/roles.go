@@ -381,6 +381,8 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"CreateTicketConnection":   "integrations.manage",
 	"ChangeTicketConnection":   "integrations.manage",
 	"TestTicketConnection":     "integrations.manage",
+	"ListTicketRetryQueue":     "integrations.manage",
+	"RetryTicket":              "integrations.manage",
 	"ListTicketMappings":       "integrations.manage",
 	"GetTicketMapping":         "integrations.manage",
 	"PutTicketMapping":         "integrations.manage",

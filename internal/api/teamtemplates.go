@@ -17,6 +17,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 // Team templates (spec §12.16): who may publish one, what its approvers see, and
@@ -339,6 +340,10 @@ func (s *Server) GetTemplatePublish(ctx context.Context, request GetTemplatePubl
 		return *no, nil
 	}
 	out, err := s.publishDetail(ctx, x, session, manager)
+	if err != nil {
+		return nil, err
+	}
+	out, err = withTicket(ctx, s, ticketing.TeamTemplate, out, publishTicket)
 	return GetTemplatePublish200JSONResponse(out), err
 }
 
@@ -482,7 +487,10 @@ func (s *Server) ListTeamTemplates(ctx context.Context, _ ListTeamTemplatesReque
 	for _, x := range publishes {
 		out.Publishes = append(out.Publishes, publishRow(x, session, manager))
 	}
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	return out, withTickets(ctx, s, ticketing.TeamTemplate, out.Publishes, publishTicket)
 }
 
 // afterTemplate is a team template as it stands once err, from a change of it,
