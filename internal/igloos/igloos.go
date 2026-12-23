@@ -282,30 +282,32 @@ func (s *Service) failStuck(ctx context.Context) ([]string, error) {
 	return failed, nil
 }
 
-// fail puts an igloo in error, with an event and an audit record in the same
-// transaction. It does nothing if the igloo's status has moved on.
+// fail puts an igloo in error, or back where it is unharmed, with an event and
+// an audit record in the same transaction. It does nothing if the igloo's status has moved on.
 func (s *Service) fail(ctx context.Context, id pgtype.UUID, was, reason, code string) (bool, error) {
-	changed := false
+	now := ""
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		n, err := q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: id, Error: reason, ExpectedStatus: was})
-		if err != nil || n == 0 {
+		var err error
+		if now, err = markError(ctx, q, id, reason, was); err != nil || now == "" {
 			return err
 		}
-		changed = true
 		data, _ := json.Marshal(map[string]string{"from": was, "reason": code})
 		if err := q.InsertIglooEvent(ctx, store.InsertIglooEventParams{IglooID: id, Kind: "recovery.error", DataJson: data}); err != nil {
 			return err
 		}
 		return s.audit.Record(ctx, tx, audit.Event{
 			Action: "igloo.recover", TargetType: "igloo", TargetID: id.String(), Outcome: audit.Success,
-			Details: map[string]any{"from": was, "to": "error", "reason": code},
+			Details: map[string]any{"from": was, "to": now, "reason": code},
 		})
 	})
-	if err == nil && changed {
-		s.broke(ctx, id, reason)
+	if err != nil {
+		return false, err
 	}
-	return changed, err
+	if now != "" && now != "saved" { // an archiving cut short is nothing its owner asked for
+		s.failed(ctx, id, now, reason)
+	}
+	return now != "", nil
 }
 
 // tagged reports whether a guest carries the iglu tag. Proxmox separates

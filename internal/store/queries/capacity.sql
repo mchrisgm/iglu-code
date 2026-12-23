@@ -135,7 +135,7 @@ SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, 
        count(i.id) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined'))::int AS running,
        coalesce(sum((i.settings_json->>'igloos.cores')::int) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')), 0)::int AS cores_committed,
        coalesce(sum((i.settings_json->>'igloos.memory_mb')::bigint) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')), 0)::bigint AS memory_committed_mb
-FROM capacity_nodes n LEFT JOIN igloos i ON i.node = n.node AND i.status NOT IN ('archived', 'deleting')
+FROM capacity_nodes n LEFT JOIN igloos i ON i.node = n.node AND i.status NOT IN ('archived', 'deleting') AND NOT (i.status = 'quarantined' AND i.vmid IS NULL)
 GROUP BY n.node ORDER BY n.node;
 
 -- name: SetClusterNodeLabels :one
@@ -192,7 +192,7 @@ WHERE node = @node AND state = 'draining';
 -- The igloos a drain must move off @node: saved and stopped first, then the
 -- running ones, oldest first.
 SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status FROM igloos i JOIN users u ON u.id = i.owner_id
-WHERE i.node = @node AND i.status NOT IN ('archived', 'deleting')
+WHERE i.node = @node AND i.status NOT IN ('archived', 'deleting') AND NOT (i.status = 'quarantined' AND i.vmid IS NULL)
 ORDER BY i.status = 'running', i.created_at, i.id;
 
 -- name: IglooHasDrives :one

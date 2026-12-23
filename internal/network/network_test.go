@@ -103,7 +103,7 @@ func TestAddressesSkipReservedAndCoolingOnes(t *testing.T) {
 	cfg := config("10.77.0.0/29") // .1 gateway, .2 internal, .3 dns, .7 broadcast: .4 .5 .6 free
 	a, b, c, d := f.igloo(t, "aaa"), f.igloo(t, "bbb"), f.igloo(t, "ccc"), f.igloo(t, "ddd")
 
-	ip, mac, err := Allocate(ctx, f.pool, cfg, a)
+	ip, mac, err := Allocate(ctx, f.pool, cfg, a, netip.Addr{})
 	if err != nil || ip.String() != "10.77.0.4" || mac.String() != MAC(a).String() {
 		t.Fatalf("first = %s %s %v", ip, mac, err)
 	}
@@ -111,25 +111,46 @@ func TestAddressesSkipReservedAndCoolingOnes(t *testing.T) {
 	if err := f.pool.QueryRow(ctx, "SELECT host(ip) || ' ' || mac::text FROM igloos WHERE id = $1", a).Scan(&stored); err != nil || stored != "10.77.0.4 "+MAC(a).String() {
 		t.Errorf("stored %q, %v", stored, err)
 	}
-	if ip, _, _ := Allocate(ctx, f.pool, cfg, b); ip.String() != "10.77.0.5" {
+	if ip, _, _ := Allocate(ctx, f.pool, cfg, b, netip.Addr{}); ip.String() != "10.77.0.5" {
 		t.Errorf("second = %s", ip)
 	}
 	if err := Release(ctx, f.pool, a); err != nil {
 		t.Fatal(err)
 	}
 	// .4 is cooling down, so the third igloo gets .6 and the fourth nothing.
-	if ip, _, _ := Allocate(ctx, f.pool, cfg, c); ip.String() != "10.77.0.6" {
+	if ip, _, _ := Allocate(ctx, f.pool, cfg, c, netip.Addr{}); ip.String() != "10.77.0.6" {
 		t.Errorf("third = %s", ip)
 	}
-	if _, _, err := Allocate(ctx, f.pool, cfg, d); !errors.Is(err, ErrNoAddress) {
+	if _, _, err := Allocate(ctx, f.pool, cfg, d, netip.Addr{}); !errors.Is(err, ErrNoAddress) {
 		t.Errorf("full subnet gave %v", err)
 	}
 	// After the cool-down .4 is free again.
 	if _, err := f.pool.Exec(ctx, "UPDATE ip_allocations SET released_at = now() - interval '11 minutes' WHERE released_at IS NOT NULL"); err != nil {
 		t.Fatal(err)
 	}
-	if ip, _, err := Allocate(ctx, f.pool, cfg, d); err != nil || ip.String() != "10.77.0.4" {
+	if ip, _, err := Allocate(ctx, f.pool, cfg, d, netip.Addr{}); err != nil || ip.String() != "10.77.0.4" {
 		t.Errorf("after cool-down = %s %v", ip, err)
+	}
+}
+
+func TestAnIglooGetsItsOldAddressBackWhileThatIsFree(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	cfg := config("10.77.0.0/28")
+	back, late := f.igloo(t, "aaa"), f.igloo(t, "bbb")
+	old := netip.MustParseAddr("10.77.0.9")
+
+	if ip, _, err := Allocate(ctx, f.pool, cfg, back, old); err != nil || ip != old {
+		t.Errorf("a free old address gave %s, %v", ip, err)
+	}
+	if ip, _, err := Allocate(ctx, f.pool, cfg, late, old); err != nil || ip.String() != "10.77.0.4" {
+		t.Errorf("a taken old address gave %s, %v", ip, err)
+	}
+	// One the subnet no longer holds, and the gateway, are never handed out.
+	for i, a := range []string{"10.99.0.9", "10.77.0.1"} {
+		if ip, _, err := Allocate(ctx, f.pool, cfg, f.igloo(t, "old-"+string(rune('a'+i))), netip.MustParseAddr(a)); err != nil || ip.String() == a {
+			t.Errorf("old address %s gave %s, %v", a, ip, err)
+		}
 	}
 }
 
@@ -146,7 +167,7 @@ func TestConcurrentAllocationsGetDistinctAddresses(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range ids {
 		wg.Go(func() {
-			ip, _, err := Allocate(ctx, f.pool, cfg, ids[i])
+			ip, _, err := Allocate(ctx, f.pool, cfg, ids[i], netip.Addr{})
 			if err != nil {
 				t.Error(err)
 			}

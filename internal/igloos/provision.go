@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -103,7 +104,7 @@ func (p *Provisioner) Next(ctx context.Context) (bool, error) {
 		if err := b.configure(ctx, row); err != nil {
 			b.fail(ctx, err)
 		} else {
-			p.svc.ready(ctx, row.ID)
+			p.svc.ready(ctx, row.ID, row.ArchivedAt.Valid)
 		}
 		return true, nil
 	case !errors.Is(err, pgx.ErrNoRows):
@@ -117,7 +118,7 @@ func (p *Provisioner) Next(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	metrics.QueueWait.Observe(claimed.WaitedSeconds)
-	b := &build{p: p, id: claimed.ID, status: "creating", step: "plan"}
+	b := &build{p: p, id: claimed.ID, status: claimed.Status, step: "plan"}
 	if err := b.run(ctx); err != nil {
 		b.fail(ctx, err)
 	}
@@ -176,7 +177,8 @@ func (b *build) move(ctx context.Context, to string) error {
 	return nil
 }
 
-// fail puts the igloo in error with the reason, and records which step broke.
+// fail puts the igloo in error with the reason, or leaves it archived when it
+// was being restored, and records which step broke.
 func (b *build) fail(ctx context.Context, err error) {
 	if errors.Is(err, errStopped) {
 		return
@@ -187,10 +189,10 @@ func (b *build) fail(ctx context.Context, err error) {
 	reason := err.Error()
 	slog.Error("an igloo could not be built", "event", "provision.failed", "igloo_id", b.id.String(), "step", b.step, "error", reason)
 	q := store.New(b.p.svc.pool)
-	n, dbErr := q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: b.id, Error: reason, ExpectedStatus: b.status})
-	if dbErr == nil && n > 0 {
+	now, dbErr := markError(ctx, q, b.id, reason, b.status)
+	if dbErr == nil && now != "" {
 		dbErr = b.event(ctx, "provision.failed", map[string]any{"step": b.step, "error": reason})
-		b.p.svc.broke(ctx, b.id, reason)
+		b.p.svc.failed(ctx, b.id, now, reason)
 		if errors.Is(err, network.ErrNoAddress) {
 			b.p.svc.poolFull(ctx)
 		}
@@ -238,7 +240,9 @@ func (b *build) run(ctx context.Context) error {
 		return err
 	}
 	tpl := "Template " + plan.TemplateID + " " + plan.TemplateVersion
+	archived := plan.ArchivedAt.Valid // back from its archive (spec §12.8): it needs no template
 	switch {
+	case archived:
 	case !plan.TemplateVmid.Valid:
 		return errors.New(tpl + " is not registered")
 	case plan.TemplateStatus.String == "blocked":
@@ -247,6 +251,15 @@ func (b *build) run(ctx context.Context) error {
 	from := int(plan.TemplateVmid.Int32)
 
 	var node string
+	if archived && plan.Vmid.Valid {
+		err = b.do(ctx, "tidy", "Removing what the last try left", func() error {
+			return svc.shed(ctx, b.id)
+		})
+		if err != nil {
+			return err
+		}
+		plan.Vmid, plan.Ip = pgtype.Int4{}, nil
+	}
 	err = b.do(ctx, "address", "Choosing a container id and an address", func() error {
 		guests, err := pve.Resources(ctx, "vm")
 		if err != nil {
@@ -256,6 +269,9 @@ func (b *build) run(ctx context.Context) error {
 			if g.VMID == from {
 				node = g.Node
 			}
+		}
+		if archived {
+			node = plan.Node
 		}
 		if node == "" {
 			return fmt.Errorf("%s: its container %d is not on the cluster", tpl, from)
@@ -268,7 +284,11 @@ func (b *build) run(ctx context.Context) error {
 			plan.Vmid = pgtype.Int4{Int32: int32(vmid), Valid: true} //nolint:gosec // within the configured range
 		}
 		if plan.Ip == nil {
-			ip, mac, err := network.Allocate(ctx, svc.pool, b.p.network, b.id)
+			var had netip.Addr
+			if plan.ArchiveIp != nil {
+				had = *plan.ArchiveIp
+			}
+			ip, mac, err := network.Allocate(ctx, svc.pool, b.p.network, b.id, had)
 			if err != nil {
 				return err
 			}
@@ -292,7 +312,11 @@ func (b *build) run(ctx context.Context) error {
 	target := cmp.Or(plan.Node, node)
 	if plan.RestoreFrom.Valid { // "Restore as new igloo" (spec §15.3)
 		node = target
-		step, detail, create = "restore", "Restoring the backup", func() (string, error) {
+		step, detail = "restore", "Restoring the backup"
+		if archived {
+			detail = "Restoring, this may take a few minutes"
+		}
+		create = func() (string, error) {
 			return pve.Restore(ctx, proxmox.RestoreRequest{
 				Node: node, VMID: vmid, Volid: plan.RestoreFrom.String, Storage: b.p.storage, Pool: b.p.pool, Unique: true,
 			})
@@ -305,6 +329,9 @@ func (b *build) run(ctx context.Context) error {
 		}
 		if err := q.SetIglooNode(ctx, store.SetIglooNodeParams{ID: b.id, Node: node}); err != nil {
 			return err
+		}
+		if plan.RestoreFrom.Valid {
+			return svc.follow(ctx, b.id, b.status, detail, upid)
 		}
 		return pve.Wait(ctx, upid)
 	})

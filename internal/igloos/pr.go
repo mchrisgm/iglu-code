@@ -421,7 +421,7 @@ func (s *Service) cleanUp(ctx context.Context, ig Igloo, p PR) error {
 		}
 		return allowed(ctx, ig)
 	}
-	a.still = func(ctx context.Context, q *store.Queries) error {
+	a.still = func(ctx context.Context, q *store.Queries, _ Igloo) error {
 		ig, err := q.LockPRIgloo(ctx, ig.ID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotDue

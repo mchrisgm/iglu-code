@@ -35,6 +35,10 @@ tools, your repositories and the data you may use.
   the terminal, as your access allows.
 - **Finish** saves your files and installed tools and stops the igloo, so it costs nothing
   while you are away. **Resume** brings it back exactly as you left it.
+- An igloo you leave saved for a while, two weeks unless your firm chose otherwise, may move to the
+  **archive**. You are told three days before. Its files are kept, but not its save points and backups,
+  and **Resume** then takes a few minutes. Its card says when the archive is deleted, and you are
+  warned 14 days and 3 days before that. After that its files are gone.
 - A badge on each card says what the igloo is doing. A **Practice** badge marks a practice
   igloo from a tutorial: it is deleted a day after it was made. A **PR #12** badge marks an igloo
   for a [pull request](#pull-requests) and links to it.

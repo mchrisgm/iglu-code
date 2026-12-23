@@ -93,6 +93,8 @@ type API interface {
 	// DeleteBackup removes one backup volume. The task id is empty when
 	// Proxmox did it at once.
 	DeleteBackup(ctx context.Context, node, storage, volid string) (string, error)
+	// Backup makes one backup of a guest now, a task: vzdump. It prunes nothing.
+	Backup(ctx context.Context, req BackupRequest) (string, error)
 	// Restore restores a container backup, a task.
 	Restore(ctx context.Context, req RestoreRequest) (string, error)
 	// Migrate moves a container to another node; it returns the task.

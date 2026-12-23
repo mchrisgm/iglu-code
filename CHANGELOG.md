@@ -11,6 +11,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- The archive (§12.8): igloos saved for two weeks move to a storage you name, and leave the
+  cluster. Their owners are told first, resume them when they like, and are warned before an
+  archive is deleted after 90 days. It is off until you set **Archive storage**; run
+  `scripts/create-proxmox-role.sh` again with that storage as the fifth argument first. A legal
+  hold keeps an igloo out of the archive, and an archive from being deleted. **Groups on legal
+  hold** puts the new igloos of whole groups on hold. Read [The archive](docs/admin/archive.md).
 - Alerts (§17): 17 rules look every minute for what is out of the ordinary, such as crypto mining,
   a person moving far more data than usual or a sign-in from a new country. **Admin → Alerts**
   shows each with its evidence. A rule can also tell the owner, stop or quarantine the igloo, or

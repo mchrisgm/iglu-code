@@ -27,6 +27,10 @@ type spot struct {
 	// drives: it has network drives attached, so only a node with
 	// iglu-hostd can take it.
 	drives bool
+	// archive is the storage an archived igloo is restored from, which its
+	// node must reach: holder, where the archive was made, or any node when
+	// the storage is shared.
+	archive, holder string
 }
 
 // placement is the node an igloo goes to and why, for its events.
@@ -83,6 +87,10 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 			reason = "no free GPU"
 		case storage != "" && !slices.Contains(nd.StorageIds, storage):
 			reason = "no " + storage + " storage"
+		case n.archive != "" && !slices.Contains(nd.StorageIds, n.archive):
+			reason = "no " + n.archive + " storage"
+		case n.archive != "" && nd.Node != n.holder && !slices.Contains(nd.SharedStorageIds, n.archive):
+			reason = "its archive is on " + n.holder
 		case n.drives && !nd.hostd:
 			reason = "no iglu-hostd to mount its drives"
 		}

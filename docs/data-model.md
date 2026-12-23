@@ -2780,6 +2780,14 @@ Igloos.
 | `backups_bytes` | `bigint` | no | `0` |
 | `backup_gap_since` | `timestamp with time zone` | yes |  |
 | `duplicate_from` | `jsonb` | yes |  |
+| `archived_at` | `timestamp with time zone` | yes |  |
+| `archive_vmid` | `integer` | yes |  |
+| `archive_node` | `text` | yes |  |
+| `archive_ip` | `inet` | yes |  |
+| `archive_bytes` | `bigint` | no | `0` |
+| `archive_notice` | `text` | no | `''::text` |
+| `archive_notice_at` | `timestamp with time zone` | yes |  |
+| `resumed_at` | `timestamp with time zone` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`

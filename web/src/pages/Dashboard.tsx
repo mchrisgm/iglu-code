@@ -11,7 +11,7 @@ import { GettingStarted } from './Onboarding'
 import { byProject, type Project } from './projectView'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { chipReach, pendingItems, sectionsOf, vulnText, actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, hostDown, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo, pollEvery } from './iglooView'
+import { archiveEndsSoon, archiveText, chipReach, pendingItems, sectionsOf, vulnText, actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, hostDown, lifetimeOver, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo, pollEvery } from './iglooView'
 import { decidable, type ReviewItem } from './reviewView'
 import { cloneProgress } from './newIglooView'
 
@@ -395,9 +395,14 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askF
           </>
         )}
       </dl>
+      {igloo.archive && (
+        <p className={archiveEndsSoon(igloo.archive, new Date()) ? 'notice' : 'igloo__description'} data-tour="igloo-archive">
+          {archiveText(igloo.archive, lifetimeOver(igloo.created_at, igloo.settings, new Date()))}
+        </p>
+      )}
       {igloo.template_blocked_until && (
         <p className="notice notice--error" data-tour="igloo-template-blocked">
-          {blockedText(igloo.template_blocked_until, new Date())}
+          {blockedText(igloo.template_blocked_until, new Date(), igloo.status === 'archived')}
         </p>
       )}
       {movedFrom && movedFrom.status !== 'deleting' && (
@@ -711,7 +716,7 @@ function DeleteIgloo({ igloo, onClose, onDeleted }: { igloo: Igloo; onClose: () 
         </>
       }
     >
-      <p>Its container, disk, every save point and all its backups are deleted. Work not pushed to a repository is lost, and this cannot be undone.</p>
+      <p>{igloo.archive ? 'Its archive is' : 'Its container, disk, every save point and all its backups are'} deleted. Work not pushed to a repository is lost, and this cannot be undone.</p>
       <Unsaved repos={unsaved} advice="Deleting the igloo loses it. Push it first if you want to keep it." />
       <TextField label={`Type ${igloo.name} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
       {problem && (

@@ -327,12 +327,13 @@ func startIglooTool(s *Server, ctx context.Context, _ identity.Session, in igloo
 	if err != nil {
 		return mcpPlan{}, err
 	}
-	if ig.Status != "stopped" && ig.Status != "saved" {
-		return mcpPlan{}, refuse(http.StatusConflict, "busy", "%s is %s. Only a stopped or saved igloo can be started.", ig.Name, ig.Status)
-	}
-	what := "Start " + ig.Name + "."
-	if ig.Status == "saved" {
-		what = "Resume " + ig.Name + " from its save point."
+	what := map[string]string{
+		"stopped":  "Start " + ig.Name + ".",
+		"saved":    "Resume " + ig.Name + " from its save point.",
+		"archived": "Resume " + ig.Name + " from its archive. This may take a few minutes.",
+	}[ig.Status]
+	if what == "" {
+		return mcpPlan{}, refuse(http.StatusConflict, "busy", "%s is %s. Only a stopped, saved or archived igloo can be started.", ig.Name, ig.Status)
 	}
 	return mcpPlan{
 		preview: map[string]any{"does": what, "igloo": ig},

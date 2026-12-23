@@ -33,7 +33,7 @@ var withContainer = []string{"starting", "configuring", "cloning", "running", "s
 // without a container has no points.
 func (s *Service) Graphs(ctx context.Context, ig Igloo, timeframe string) (Graphs, error) {
 	if !ig.Vmid.Valid || ig.Node == "" || !slices.Contains(withContainer, ig.Status) {
-		return Graphs{Points: []proxmox.RRDPoint{}}, nil
+		return Graphs{StorageOnly: ig.Status == "archived", Points: []proxmox.RRDPoint{}}, nil
 	}
 	points, _, err := s.graphs.get(graphKey{ig.Node, int(ig.Vmid.Int32), timeframe}, s.Now(), graphTTL, func() ([]proxmox.RRDPoint, error) {
 		return s.pve.RRDData(ctx, ig.Node, int(ig.Vmid.Int32), timeframe)

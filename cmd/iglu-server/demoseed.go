@@ -63,8 +63,8 @@ type demo struct {
 
 // seedDemo writes the demo story the first time it runs on a database; after
 // that every part of it is the user's, so a deleted thing is not made again.
-// It returns a function that publishes the snapshot site once its igloo runs,
-// or nil when there is nothing to do.
+// It returns a function that publishes the snapshot site and archives the old
+// backtest once their igloos run, or nil when there is nothing to do.
 //
 // shortcut: the marker is set first and the parts are not one transaction: a
 // start that fails half way leaves a partial story, so use a new database.
@@ -86,7 +86,7 @@ func seedDemo(ctx context.Context, d demo) (func(context.Context) error, error) 
 			return nil, fmt.Errorf("demo %s: %w", step.name, err)
 		}
 	}
-	return s.publish, nil
+	return func(ctx context.Context) error { return errors.Join(s.publish(ctx), s.archive(ctx)) }, nil
 }
 
 // demoStory carries what one seeding run made to the steps after.
@@ -94,6 +94,7 @@ type demoStory struct {
 	demo
 	people, groups map[string]string // code or name to id
 	snapshot       struct{ site, igloo, owner string }
+	archived       string
 }
 
 // signedIn records what signing in would for the people the story is about,
@@ -348,9 +349,14 @@ func (s *demoStory) roles(ctx context.Context) error {
 	return err
 }
 
-// demoIgloos are the demo's igloos beside old-python, one for each app.
+// archivedIgloo is alice's igloo that has been moved to the archive.
+const archivedIgloo = "q3-backtest"
+
+// demoIgloos are the demo's igloos beside old-python: one for each app, and
+// one that is archived.
 var demoIgloos = []struct{ owner, name, template, app, description string }{
 	{"alice", "risk-app", "base", "vscode", "The risk dashboard and the pages around it."},
+	{"alice", archivedIgloo, "python-data", "jupyterlab", "The backtest behind the third quarter's review."},
 	{"bob", "risk-notebook", "python-data", "jupyterlab", "Position notebooks."},
 	{"kim", "rates-models", "python-data", "rstudio", "Rates models in R."},
 }
@@ -370,7 +376,10 @@ func (s *demoStory) igloosOf(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", ig.name, err)
 		}
-		if ig.owner == "alice" {
+		switch {
+		case ig.name == archivedIgloo:
+			s.archived = made.ID.String()
+		case ig.owner == "alice":
 			s.snapshot.igloo, s.snapshot.owner = made.ID.String(), s.people["alice"]
 		}
 	}
@@ -445,21 +454,48 @@ func (s *demoStory) scheduled(ctx context.Context) error {
 	return nil
 }
 
-// publish puts the first version on ops-docs once its igloo runs.
-func (s *demoStory) publish(ctx context.Context) error {
+// until waits for an igloo to reach a status.
+func (s *demoStory) until(ctx context.Context, igloo, status string) (igloos.Igloo, error) {
 	for {
-		ig, err := s.igloos.Get(ctx, s.snapshot.igloo)
-		if err != nil {
-			return err
-		}
-		if ig.Status == "running" {
-			break
+		ig, err := s.igloos.Get(ctx, igloo)
+		if err != nil || ig.Status == status {
+			return ig, err
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return ig, ctx.Err()
 		case <-time.After(time.Second):
 		}
+	}
+}
+
+// archive saves alice's old igloo and lets the days pass after which it is
+// archived (spec §12.8): first the warning, then the move.
+// shortcut: the fake cluster forgets its archives when the server restarts, so
+// this one resumes only until then; keep them on disk if the demo must.
+func (s *demoStory) archive(ctx context.Context) error {
+	if _, err := s.until(ctx, s.archived, "running"); err != nil {
+		return err
+	}
+	if _, err := s.igloos.Finish(ctx, s.archived, igloos.Finish{Keep: 1, Anyway: true}, audit.Event{Actor: audit.Actor{UserID: s.snapshot.owner, Display: "Alice Adams"}}); err != nil {
+		return err
+	}
+	ig, err := s.until(ctx, s.archived, "saved")
+	for _, days := range []int{20, 4} {
+		if err == nil {
+			err = s.igloos.Age(ctx, ig, days)
+		}
+	}
+	if err == nil {
+		_, err = s.until(ctx, s.archived, "archived")
+	}
+	return err
+}
+
+// publish puts the first version on ops-docs once its igloo runs.
+func (s *demoStory) publish(ctx context.Context) error {
+	if _, err := s.until(ctx, s.snapshot.igloo, "running"); err != nil {
+		return err
 	}
 	page := []byte("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Operations notes</title>" +
 		"<h1>Operations notes</h1><p>A published snapshot: it stays up while the igloo is stopped.</p></html>\n")
