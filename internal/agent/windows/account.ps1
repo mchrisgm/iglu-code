@@ -2,6 +2,7 @@
 # are an administrator, and the new password unless it stays as it is.
 # Groups go by SID, because their names are in Windows' own language.
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'  # else it is written to the errors, as XML
 trap { [Console]::Error.WriteLine("$_"); exit 1 }
 $in = [Console]::In.ReadToEnd() | ConvertFrom-Json
 $there = Get-LocalUser -Name $in.user -ErrorAction SilentlyContinue

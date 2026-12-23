@@ -2,8 +2,9 @@
 
 Credentials never sit in files you can read: each call asks the iglu-data
 helper, which asks Iglu's data broker and keeps the answer in tmpfs until it
-expires. The non-secret settings come from /etc/profile.d/iglu-data.sh, which
-Iglu writes when sources are attached; ~/data/README.md lists them.
+expires (on Windows it asks each time). The non-secret settings come from the
+file PROFILE, which Iglu writes when sources are attached; data/README.md in
+your home folder lists them.
 
     import iglu_data
     conn = iglu_data.connect("trades-uat")        # a DB-API connection
@@ -35,6 +36,10 @@ HELPER = "/usr/local/bin/iglu-data"
 PROFILE = "/etc/profile.d/iglu-data.sh"
 # The igloo's trust store in one file, with the firm's CAs.
 CAS = "/etc/ssl/certs/ca-certificates.crt"
+if os.name == "nt":  # a Windows igloo (internal/agentapi/desktop.go); its drives have letters, which the agent tests
+    HELPER = r"C:\Program Files\Iglu\iglu-data.exe"
+    PROFILE = r"C:\ProgramData\Iglu\public\data\iglu-data.sh"
+    CAS = r"C:\ProgramData\Iglu\public\ca.pem"
 # pyodbc's pre-connect attribute for an Entra access token (Microsoft ODBC
 # Driver for SQL Server: SQL_COPT_SS_ACCESS_TOKEN).
 SQL_COPT_SS_ACCESS_TOKEN = 1256
@@ -122,7 +127,7 @@ def url(source):
 
 # tls_mode as PyMySQL's options, each checked against a real server.
 _MYSQL_URL_TLS = {
-    "VERIFY_IDENTITY": "ssl_ca=%s&ssl_check_hostname=true" % CAS,
+    "VERIFY_IDENTITY": "ssl_ca=%s&ssl_check_hostname=true" % quote(CAS),
     "VERIFY_CA": "ssl_verify_cert=1",
     "REQUIRED": "ssl_verify_cert=0",
 }

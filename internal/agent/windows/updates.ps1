@@ -3,8 +3,8 @@
 # whose licence nobody has accepted, is left to the person.
 # Source: https://learn.microsoft.com/en-us/windows/win32/wua_sdk/searching--downloading--and-installing-updates
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'  # else it is written to the errors, as XML
 trap { [Console]::Error.WriteLine("$_"); exit 1 }
-$ProgressPreference = 'SilentlyContinue'
 $kinds = @(
     '0fa1201d-4330-4fa8-8ae9-b877473b6441', # Security Updates
     'e6cf1350-c01b-414d-a61f-263d14d133b4', # Critical Updates

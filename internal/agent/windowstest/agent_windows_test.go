@@ -271,7 +271,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		t.Errorf("status %+v", st)
 	}
 
-	t.Run("the user gets a password and a folder", func(t *testing.T) {
+	if !t.Run("the user gets a password and a folder", func(t *testing.T) {
 		ready, err := c.SetDesktop(ctx, agentapi.Desktop{Password: userPassword, Sudo: true})
 		must(t, err)
 		if len(ready.CertSHA256) != 64 {
@@ -291,7 +291,9 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		if info, err := os.Stat(filepath.Join(agentapi.WindowsHome, "work")); err != nil || !info.IsDir() {
 			t.Errorf("the work folder: %v", err)
 		}
-	})
+	}) {
+		t.FailNow() // nothing below works without
+	}
 
 	t.Run("the settings", func(t *testing.T) {
 		_, err := c.ApplyConfig(ctx, agentapi.Config{Proxy: "http://" + i.ip.String() + ":3128", NoProxy: "localhost,127.0.0.1," + i.ip.String() + ",.firm.example",
