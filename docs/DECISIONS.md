@@ -11838,3 +11838,182 @@ flags of an unprivileged container; and a container takes new flags only when it
   connection and open again.
 - **The maintenance banner** is the status page's: planned maintenance now shows in the app from 15
   minutes before. With several servers nobody is told, because nothing stops.
+
+## D-911: An agent enrols again after its disk went back (§12.3, §12.8)
+
+- Every start replaces an igloo's tokens, so a save point from before the last start held tokens that
+  Iglu no longer had. Containers had this fault too.
+- The agent asks for new ones when it boots, and when Iglu calls with a token it does not know. It
+  is told no more than that.
+- Iglu answers only for an igloo it has just taken back itself, from that igloo's own network address and
+  card, with the template's key and the certificate it enrolled with. The permission ends when the
+  start has given it new tokens.
+- The agent notes the network card it enrolled with. A copy of a virtual machine has another card and drops the first
+  one's certificate and tokens.
+- The agent's protocol number stays 1, because no release has shipped with it.
+
+## D-912: What a virtual machine igloo is (§12.18, §12.7)
+
+- **The template decides the kind**, and all versions of a template are of one kind. An igloo cannot turn
+  into the other kind. The dialog asks for the kind first and shows its templates.
+- **One lifecycle.** The Proxmox client finds out what a guest is, so create, start, Finish, archive,
+  drain and drill are the same code for both. Only what Proxmox sets differently differs.
+- **`workspace.vm_sizes` replaces the container's ceilings part by part.** A part left out keeps the
+  container's. Sizes above the new ceiling come down when a person changes the kind.
+- **The address is set through cloud-init and checked once**, by asking the guest agent at the first boot.
+  From then on the firewall holds it to that address.
+- **cloud-init does not upgrade packages at the first start.** The monthly rebuild patches templates,
+  and an upgrade would add minutes and need the internet.
+- **`features.docker` has no effect in a virtual machine.** It switches nesting on the hypervisor, which is
+  the node's risk. Docker in a machine with a kernel of its own is not.
+- **"Supports virtual machines" is a label** (`no-vms`), because Proxmox tells it only to tokens that
+  may audit the node, and nearly every node supports them.
+
+## D-913: Saving running programs (§12.18)
+
+- `saving.vm_ram_snapshots` is off by default, because the saved memory holds secrets that Iglu
+  otherwise keeps on tmpfs. It applies to Finish and to every stop by Iglu that saves.
+- The save point is taken while the programs run, then the machine shuts down cleanly. If it fails, the
+  igloo is saved like a container. So a person never loses files because the memory could not be saved.
+- Resume goes back to that save point only if it is still the newest one, the size is the same and no
+  blocked runtime has to be replaced. Otherwise the igloo starts afresh from the same disk.
+- Proxmox starts a machine that goes back to such a save point, so on a stopped igloo Iglu shuts it down
+  again. What forbids a start, such as a freeze, forbids this too.
+- Forensic save points never hold the memory: security would have to read a person's secrets.
+- Backups and archives do not hold it, because Proxmox leaves snapshots out of both.
+
+## D-914: Draining moves running virtual machines (§15.3)
+
+- Iglu tries a live migration first and falls back to stop, move and start. Proxmox refuses the first when
+  the disk is on local storage with save points. Owners get the same notice in both cases, with words that fit.
+- The Proxmox role now has `VM.Migrate`. The script had left it out, so that draining failed for containers
+  too on a cluster set up with it.
+
+## D-915: No network drives and no file viewer in virtual machines yet (§8.5, §15.2)
+
+- `iglu-hostd` mounts a drive on the node and binds it into a container, which a virtual machine cannot use.
+  virtiofs needs an administrator per folder, cannot be read-only there, and stops live migration and
+  memory snapshots. Mounting inside the machine would show its owner the service account's password. Iglu
+  refuses with a reason ([#406](https://github.com/mchrisgm/iglu-code/issues/406)).
+- The viewer for a stopped igloo's files does not open a virtual machine's disk. Its file system was written by the
+  igloo's owner, and mounting it would hand that to the node's kernel. The forensic save point has
+  the files.
+
+## D-916: Virtual machine templates are built from the Iglu host with Packer (§12.7)
+
+- **`iglu-admin template build`** runs Packer with the `hashicorp/proxmox` plugin, both with pinned versions. A
+  build script on a node, as for containers, would need Packer and the internet on a hypervisor.
+- **A token of its own.** Builds type on a console and upload an installer. Iglu's own token cannot,
+  and the server never reads the build token.
+- **From Debian's network installer**, with the checksum in the repository and the preseed file
+  checked by its digest. A cloud image would be quicker, but its contents are decided elsewhere.
+- **No passwords.** The build signs in with an SSH key made for it, which the last step removes together
+  with the host keys, the machine id and cloud-init's traces.
+- **`linux-vm` has what `python-data` has**, from the same `provision.sh`. A graphics card template
+  comes with §12.17 and Windows with its own row.
+- **The scan runs inside the build machine.** The nightly one opens the disks of templates on the
+  node, read-only through `qemu-nbd`, never those of igloos.
+- **Tried in QEMU, without Proxmox** (2026-12-23): the installer with `preseed.cfg`, `setup.sh`, `seal.sh`, and a
+  clone on a larger disk with a cloud-init drive like Proxmox's. The clone got its name, address, DNS server, disk
+  size and machine id, let nobody in over SSH, and its agent asked for its first tokens. Left to try: `packer build` on a real
+  Proxmox, the downloads in `provision.sh`, and the clock, which needs KVM.
+
+## D-917: Copying, handing over and importing virtual machines (§25, §12.18)
+
+- **A running virtual machine is copied without a snapshot.** Proxmox mirrors the disk of a running one and has
+  the guest agent hold its file systems still at the end (`clone_disk` in `PVE/QemuServer.pm`, `BlockJob.pm`,
+  read 2026-12-23). A container needs a snapshot for that (D-707).
+- **Its save points can be copied where the storage can.** Iglu asks Proxmox (`GET …/feature?feature=copy`) and
+  shows the ones that it cannot copy as such. LVM-thin and Ceph can, ZFS cannot. For a container Proxmox copies the
+  mounted snapshot, so there it does not matter.
+- **Save points with memory are deleted when an igloo changes hands**, after one of the disk alone is taken.
+  The memory has the owner's secrets, tokens and open sessions in it, and Proxmox cannot take it out of a
+  snapshot. They go before the igloo changes hands, so that a failure never leaves them with the new owner.
+- **An imported virtual machine may have only what is on a list**, where an imported container may have all but
+  what is on one. A restored configuration can pass options to QEMU itself, attach a disk or a device of the node,
+  or run a script there. Its drives must be volumes of its own number.
+
+## D-918: What an igloo with a graphics card asks for (§12.17, §6)
+
+- **The three policy fields are also the igloo's settings**: `gpu.mode`, one model in `gpu.models`, and a count in
+  `gpu.max_per_igloo`. The policy says the most. An igloo starts at none and asks, so a policy that allows cards
+  gives nobody one unasked. The dialog shows one control for the three.
+- **A slice is a model of its own**, named like `A100-PCIE-40GB 3g.20gb`. Policies, prices, free places and quotas then
+  work for each size without a field more. `gpu.models` takes `*`, so that `A100*` covers a card and its slices.
+- **A shared card has a price of its own**, as `Tesla T4 (shared)`, because a place on it is not a card. In a
+  pooled quota, a place or a slice counts as one GPU.
+- **All cards of an igloo are on one node and of one model.** Nothing on the card's side needs that for shared
+  ones, but no spec text asks for a mixture, and the count means little with one.
+
+## D-919: An igloo holds its card only while it runs (§12.17, §12.9)
+
+- The card is given in the same transaction and under the same locks as the place on a node, at each start. The
+  database takes it back whenever an igloo's status becomes stopped, saved or archived, so no step can forget to. A
+  quarantined igloo keeps it until it is stopped.
+- **Each start asks the policy of now**, as the settings of a stopped or waiting igloo were last checked when it
+  ran. A policy that no longer allows the card of a running igloo ends it as `gpu.max_running_hours` does: the owner
+  has 30 minutes. Settings that only restrict take effect at once, but here programs would be lost.
+- **A restart keeps the card, unless the settings ask for another.** Then the igloo stops and starts as any other,
+  and waits if none is free. A drain does the same when no other node has a free card: the node has to empty.
+- Who waits for a card queues behind others who wait for the same kind, not behind or before anyone else. So a
+  popular card does not hold up igloos without one.
+- `gpu.max_running_hours` counts from the start that gave the card. The owner hears of it 30 minutes before.
+
+## D-920: iglu-hostd finds the cards and puts them in (§12.17, §8.5)
+
+- Proxmox lets only `root@pam` pass a node's device to a container (`devN`), so this is `iglu-hostd`'s work, as bind
+  mounts are. It finds the cards in sysfs and with `nvidia-smi`. Iglu asks every minute, and again after
+  each change.
+- **Virtual machines get their card through a Proxmox resource mapping**, which `iglu-hostd` makes. With the card's
+  address in its configuration, a virtual machine could no longer be cloned or restored with an API token
+  (`check_mapping_access` in `PVE/QemuServer.pm`, read 2026-12-23). With a mapping that takes `Mapping.Use`, which
+  `IGLU_GPU=1 scripts/create-proxmox-role.sh` grants.
+- **It does not take a driver off a card.** A card for virtual machines must be bound to `vfio-pci` by the
+  node's own configuration. Unbinding a driver in use can hang the node. Iglu says when a card is not bound as
+  its use needs.
+- **MIG slices are made again after each restart of a node**, because the card forgets them (NVIDIA's MIG guide).
+  All slices of a card have one size: admins choose a size, not a layout.
+- **A node whose `iglu-hostd` does not answer gives out no cards** until it does, since nothing could put one into an
+  igloo. Those that igloos hold stay theirs.
+- Before each start `iglu-hostd` sets exactly the cards the igloo holds and removes any other, since a copy or a
+  restored backup brings along what the original had.
+
+## D-921: Fair use of a shared card (§12.17)
+
+- The card cannot limit one container's memory. So Iglu reads each minute on the node what each container holds
+  (`nvidia-smi` names the processes, their cgroup the container). Its share is the card's memory divided by
+  `gpu.shared_per_card`, 4 unless changed.
+- An igloo over its share is told, and saved and stopped if it still is 10 minutes later. Ending only the
+  program that uses most was the other choice. It would lose work without a save point, and the owner might not see why.
+- Time on the card is not limited: the card shares it out in turns, and NVIDIA offers no setting for a container.
+
+## D-922: GPU templates and the driver (§12.17, §12.7)
+
+- **A container template names the driver it was built for**, and its igloos go only to nodes with exactly that
+  version, since NVIDIA's libraries refuse any other. The version comes from the build's manifest.
+- **NVIDIA's packages come from their repository for Debian**, all pinned to one version, and the repository is
+  removed afterwards. Its key is in a package whose checksum is in `provision.sh`. NVIDIA's `.run` installer is not
+  meant for package updates or scans, and Debian's own packages are too old for CUDA 13.
+- **CUDA and cuDNN come with PyTorch's wheels.** A second copy from the CUDA toolkit would add several gigabytes and
+  could differ in version. Who needs `nvcc` installs it.
+- **Driver 580 or newer, and cards from 2018 on (Turing).** CUDA 13 and NVIDIA's open kernel modules both start there.
+- **`gpu-vm` brings a pinned driver of its own**, from NVIDIA's branch with the longest support, with modules that DKMS
+  builds for each new kernel. It starts by UEFI, as Proxmox advises for graphics cards, without Secure Boot,
+  because nobody signs those modules.
+- **Tried** (2026-12-23) in Debian 12: both sets of packages, the modules built for Debian's kernel, PyTorch with its CUDA
+  runtime and cuDNN loading without a card, and `apt` working afterwards. In QEMU, `preseed.cfg` partitioned the disk
+  for UEFI and installed Debian and GRUB on it. There was no NVIDIA card to try anything on.
+
+## D-923: A virtual machine with a card stops to move (§12.17, §12.18, §15.3)
+
+- Proxmox refuses to migrate it while it runs and to save its memory, because the card's own memory cannot be copied.
+  A drain stops, moves and starts it. **Save running programs** does nothing for it.
+
+## D-924: What Iglu knows of a card's use (§12.17, §17, §19)
+
+- The agent asks `nvidia-smi` in the igloo: every 5 seconds while someone looks at the live console, and once a
+  minute for usage, graphs, the metric and the rule that finds idle cards.
+- **On a shared card the figure is the whole card's.** NVIDIA counts time for the card. So on a shared card,
+  one busy igloo hides an idle one.
+- **A slice has no such figure**, only the use of its memory, so the rule never finds an idle one. `gpu.max_running_hours`
+  is what helps there ([#409](https://github.com/mchrisgm/iglu-code/issues/409)).

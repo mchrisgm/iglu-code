@@ -193,6 +193,12 @@ func TestAFileFromElsewhereIsImportedOnceItsTemplateIsNamed(t *testing.T) {
 	if rec := send(s, http.MethodPost, "/api/admin/exports/import", body(`,"template_id":"base","template_version":"0.9"`), carol); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "template_gone" {
 		t.Errorf("with a version that is not registered = %d %s", rec.Code, rec.Body)
 	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO templates (id, version, name, flavour, status, vmid, kind) VALUES ('machine', '1', 'Machine', 'linux-vm', 'current', 9001, 'vm_linux')`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/exports/import", body(`,"template_id":"machine","template_version":"1"`), carol); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "This file holds a container, and the template makes Linux virtual machines.") {
+		t.Errorf("with a template of the other kind = %d %s", rec.Code, rec.Body)
+	}
 	rec := send(s, http.MethodPost, "/api/admin/exports/import", body(`,"template_id":"base","template_version":"1","disk_gb":15`), carol)
 	if made := decode[Igloo](t, rec); rec.Code != http.StatusAccepted || fmt.Sprint(made.Settings["igloos.disk_gb"]) != "15" {
 		t.Fatalf("import = %d %s", rec.Code, rec.Body)

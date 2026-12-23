@@ -1,10 +1,11 @@
 #!/bin/sh
-# Builds an igloo template container on a Proxmox node (spec §12.7).
+# Builds an igloo template container on a Proxmox node (spec §12.7). Virtual
+# machine templates are built with "iglu-admin template build".
 #
 #   scripts/build-template.sh FLAVOUR [VERSION]
 #
-# FLAVOUR is base, python-data or data-plus. VERSION defaults to the date and
-# a build number, such as 2026.12.1. Run it as root on the node, from a copy
+# FLAVOUR is base, python-data, data-plus or gpu. VERSION defaults to the date
+# and a build number, such as 2026.12.1. Run it as root on the node, from a copy
 # of the Iglu repository, with:
 #
 #   IGLU_URL    the internal listener, https://<network.iglu_internal_ip>:8788
@@ -18,7 +19,9 @@
 # and optionally VMID (default: the next free id), STORAGE (local-lvm),
 # BRIDGE (vmbr0; the build needs the internet through it, with DHCP),
 # OSTEMPLATE (default: the newest debian-12-standard in local:vztmpl),
-# TEMPLATE_ID (default: FLAVOUR) and OUT (default /root/iglu-templates).
+# TEMPLATE_ID (default: FLAVOUR) and OUT (default /root/iglu-templates). The
+# flavour gpu is for nodes with one version of NVIDIA's driver: GPU_DRIVER
+# (default: this node's), 580 or newer (spec §12.17).
 #
 # It creates the container, runs deploy/template/provision.sh inside it,
 # writes the package manifest and an SBOM (syft's, if syft is installed),
@@ -28,9 +31,9 @@
 set -eu
 
 die() { echo "build-template: $*" >&2; exit 1; }
-{ [ $# -ge 1 ] && [ $# -le 2 ]; } || die "usage: $0 base|python-data|data-plus [VERSION]"
+{ [ $# -ge 1 ] && [ $# -le 2 ]; } || die "usage: $0 base|python-data|data-plus|gpu [VERSION]"
 FLAVOUR=$1
-case $FLAVOUR in base | python-data | data-plus) ;; *) die "FLAVOUR must be base, python-data or data-plus" ;; esac
+case $FLAVOUR in base | python-data | data-plus | gpu) ;; *) die "FLAVOUR must be base, python-data, data-plus or gpu" ;; esac
 [ "$(id -u)" -eq 0 ] || die "run it as root on the Proxmox node"
 : "${IGLU_URL:?set IGLU_URL to https://<network.iglu_internal_ip>:8788}"
 : "${AGENT:?set AGENT to the iglu-agent binary}"
@@ -54,6 +57,14 @@ WHEEL=$(find "$CLIENTS" -maxdepth 1 -name 'jupyterlab_iglu-*-py3-none-any.whl' 2
 { [ -r "$VSIX" ] && [ -r "$ADDIN" ] && [ -n "$WHEEL" ]; } || die "no editor integrations in $CLIENTS; run make clients first"
 RUNTIMES=${RUNTIMES:-}
 [ -z "$RUNTIMES" ] || [ -r "$RUNTIMES/runtimes.list" ] || die "$RUNTIMES has no runtimes.list; write it with iglu-admin runtimes export"
+if [ "$FLAVOUR" = gpu ]; then
+	GPU_DRIVER=${GPU_DRIVER:-$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -n 1)}
+	case $GPU_DRIVER in
+	'') die "this node has no NVIDIA driver; set GPU_DRIVER to the version of the nodes that have one" ;;
+	*[!0-9.]* | [!0-9]* | *[!0-9]) die "GPU_DRIVER is not a version, such as 580.105.08" ;;
+	esac
+	[ "${GPU_DRIVER%%.*}" -ge 580 ] || die "the template's PyTorch needs NVIDIA driver 580 or newer, not $GPU_DRIVER"
+fi
 TEMPLATE_ID=${TEMPLATE_ID:-$FLAVOUR}
 case $TEMPLATE_ID in [a-z0-9]*) ;; *) die "TEMPLATE_ID must start with a lower-case letter or digit" ;; esac
 case $TEMPLATE_ID in *[!a-z0-9-]*) die "TEMPLATE_ID may hold lower-case letters, digits and hyphens" ;; esac
@@ -98,7 +109,7 @@ until pct exec "$VMID" -- getent hosts deb.debian.org >/dev/null 2>&1; do
 	sleep 1
 done
 
-printf 'FLAVOUR=%s\nIGLU_URL=%s\nBUILD_ID=%s\n' "$FLAVOUR" "$IGLU_URL" "$BUILD_ID" >"$WORK/build.env"
+printf 'FLAVOUR=%s\nIGLU_URL=%s\nBUILD_ID=%s\nGPU_DRIVER=%s\n' "$FLAVOUR" "$IGLU_URL" "$BUILD_ID" "${GPU_DRIVER:-}" >"$WORK/build.env"
 printf '%s\n' "$KEY" >"$WORK/enrol.key"
 pct exec "$VMID" -- install -d -m 0700 /root/iglu-build
 for f in "$WORK/build.env" "$WORK/enrol.key" "$PROVISION" "$AGENT" "$CA" "$VSIX" "$ADDIN" "$WHEEL" "$HOOKS" "$DATA_HELPER" "$DATA_MODULE"; do
@@ -117,6 +128,7 @@ pct exec "$VMID" -- sh /root/iglu-build/provision.sh
 mkdir -p "$DEST"
 pct pull "$VMID" /root/iglu-build/manifest.json "$DEST/manifest.json"
 pct exec "$VMID" -- rm -rf /root/iglu-build
+# These would be the same in every igloo; the agent makes each its own host key.
 pct exec "$VMID" -- sh -c 'rm -f /etc/ssh/ssh_host_* /etc/machine-id; : >/etc/machine-id'
 pct shutdown "$VMID" --timeout 60
 

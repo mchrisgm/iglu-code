@@ -410,8 +410,12 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 	if err != nil {
 		return err
 	}
+	ents = entitlements.ForKind(ents, t.WorkspaceKind)
 	if t.Practice {
 		ents = PracticeEntitlements(ents)
+	}
+	if parked, err := r.gpuHours(ctx, t, ents); err != nil || parked {
+		return err
 	}
 	if err := r.policies(ctx, t, ents); err != nil {
 		return err

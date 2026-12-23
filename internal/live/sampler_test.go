@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/alerts"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -42,6 +43,26 @@ func TestAlertsAreForThoseWhoReadThem(t *testing.T) {
 	// The snapshot is everyone's: a console without alerts.read has none.
 	if plain, err := s.For(ctx, Reach{Everywhere: true}); err != nil || plain.Header.Alerts != nil || plain.Igloos[1].Alerts != 0 {
 		t.Errorf("without alerts.read = %+v, %v", plain, err)
+	}
+}
+
+func TestAnIgloosGPUIsAskedForOnlyWhereThereIsOne(t *testing.T) {
+	with, without := uuid.New(), uuid.New()
+	f := &fakeSources{now: time.Unix(1060, 0), rows: []store.LiveIgloosRow{row(without, 0, "running")}}
+	src, asked, busy := f.sources(), 0, 0.4
+	src.GPUs = func(context.Context) (map[string]agentapi.GPU, error) {
+		asked++
+		return map[string]agentapi.GPU{with.String(): {Cards: 1, Use: &busy, Memory: 1, MemoryMax: 4}}, nil
+	}
+	s := NewSampler(src)
+	if _, err := s.Sample(t.Context()); err != nil || asked != 0 {
+		t.Fatalf("asked %d times without a GPU, %v", asked, err)
+	}
+	f.rows = append(f.rows, row(with, 0, "running"))
+	f.rows[1].Gpus = 1
+	snap, err := s.Sample(t.Context())
+	if err != nil || snap.Igloos[0].GPU != nil || snap.Igloos[1].GPU == nil || *snap.Igloos[1].GPU != 0.4 || *snap.Igloos[1].GPUMemory != 0.25 {
+		t.Errorf("igloos = %+v, %v", snap.Igloos, err)
 	}
 }
 

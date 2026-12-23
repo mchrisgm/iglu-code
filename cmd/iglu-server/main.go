@@ -30,6 +30,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/alerts"
 	"github.com/mchrisgm/iglu-code/internal/api"
@@ -503,6 +504,14 @@ func featureCounts(ctx context.Context, q *store.Queries, state *metrics.State) 
 		return err
 	}
 	state.Tickets = int(tickets)
+	gpus, err := q.GPUUseByModel(ctx)
+	if err != nil {
+		return err
+	}
+	state.GPUs = map[string]float64{}
+	for _, g := range gpus {
+		state.GPUs[g.GpuModel] = g.Used
+	}
 	drill, err := q.LastDrill(ctx)
 	if err == nil {
 		state.Drill = new(drill.Result == "passed")
@@ -574,9 +583,10 @@ func browserSessions(open []workspace.OpenSession) map[string][]live.Session {
 // liveSampler reads what the live operations console shows (spec §19.5):
 // containers from Proxmox, igloos and sign-ins from the database, workers,
 // open workspaces and egress denials from every server's memory.
-func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor, server *servers.Server, platform func(context.Context) (live.Platform, error), siteAddress func(string) string, open func() map[string][]live.Session, relay *live.Relay) *live.Sampler {
+func liveSampler(pool *pgxpool.Pool, pve proxmox.API, gpus func(context.Context) (map[string]agentapi.GPU, error), monitor *workers.Monitor, server *servers.Server, platform func(context.Context) (live.Platform, error), siteAddress func(string) string, open func() map[string][]live.Session, relay *live.Relay) *live.Sampler {
 	return live.NewSampler(live.Sources{
 		Resources: pve.Resources,
+		GPUs:      gpus,
 		Platform:  platform,
 		Workers: func() []live.Worker {
 			now := time.Now()
@@ -982,7 +992,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		iglooRecords.Updates = updates(cfg.mock, server)
 		iglooRecords.BaseURL = cfg.baseURL
-		liveConsole = liveSampler(pool, pve, monitor, server, livePlatform(room, config, controls), func(name string) string { return sites.Address(name) }, func() map[string][]live.Session { return browserSessions(workspaces.OpenSessions()) }, relay)
+		liveConsole = liveSampler(pool, pve, iglooRecords.GPUUse, monitor, server, livePlatform(room, config, controls), func(name string) string { return sites.Address(name) }, func() map[string][]live.Session { return browserSessions(workspaces.OpenSessions()) }, relay)
 		iglooRecords.Internal, iglooRecords.Servers = iglooNet.Internal, iglooNet.Servers
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
@@ -1005,6 +1015,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				cfg.hostFake.OnAdopt = func(node string, a hostapi.Adopt) error { return fake.Adopt(a.VMID, node) }
 				cfg.hostFake.Snapshots = mockSavePoints(fake)
 				cfg.hostFake.Scan = mockTemplateScan
+				mockGPUs(cfg.hostFake, fake)
+				if err := iglooRecords.TendGPUs(ctx); err != nil { // so that the demo's igloos need not wait for the first look
+					return err
+				}
 			}
 		}
 		var pvePool, storage string
@@ -1162,7 +1176,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				})
 				// What each igloo has and uses, once a minute (spec §14.1). It looks
 				// twice as often, so a late tick skips no minute.
-				meter.Guests = pve.Resources
+				meter.Guests, meter.GPUs = pve.Resources, iglooRecords.GPUUse
 				go monitor.OnLeader(ctx, "metering", 30*time.Second, nil, meter.Pass)
 				// The cluster's backup jobs follow who may have backups (spec §15.3).
 				backups := 10 * time.Minute
@@ -1178,6 +1192,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				// Backups picked at random are restored apart from everything else,
 				// to see that they work (spec §15.3).
 				go monitor.OnLeader(ctx, "restore-drills", igloos.DrillEvery, iglooRecords.DrillWoken(), provisioner.TendDrills)
+				// Graphics cards are found on their nodes, split as chosen, and
+				// shared ones shared fairly (spec §12.17).
+				go monitor.OnLeader(ctx, "gpus", igloos.GPUsEvery, iglooRecords.GPUsWoken(), iglooRecords.TendGPUs)
 				// Igloos that people save as team templates are copied, cleaned and
 				// scanned (spec §12.16).
 				go monitor.OnLeader(ctx, "team-templates", igloos.PublishEvery, iglooRecords.PublishWoken(), provisioner.TendPublishes)

@@ -208,7 +208,7 @@ func (s *Service) shed(ctx context.Context, id pgtype.UUID) error {
 	if err := s.expendable(ctx, ig); err != nil {
 		return err
 	}
-	if err := store.New(s.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: ig.ID, Status: ig.Status, Detail: "Removing its container"}); err != nil {
+	if err := store.New(s.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: ig.ID, Status: ig.Status, Detail: "Removing it from the cluster"}); err != nil {
 		return err
 	}
 	if err := s.removeContainer(ctx, ig, s.shutDown); err != nil {

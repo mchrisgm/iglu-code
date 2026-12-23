@@ -88,6 +88,8 @@ In this order. Each guide names what it needs from the one before.
 | Topic | Guide |
 |---|---|
 | Building templates, scanning them and the monthly rebuild | [Template versions](docs/admin/templates.md) |
+| Igloos that are virtual machines: allowing them, saving running programs, what differs | [Virtual machine igloos](docs/admin/vm-igloos.md) |
+| Igloos with a graphics card: preparing the nodes, sharing or splitting cards, policies, driver updates | [Graphics cards](docs/admin/gpu.md) |
 | Letting people share the igloos they set up as templates | [Team templates](docs/admin/team-templates.md) |
 | Every environment variable | [Environment](#environment), below |
 | Running behind the firm's reverse proxy | [Installing](docs/admin/installing.md#behind-the-firms-reverse-proxy) |
@@ -195,6 +197,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_HOSTD_CA`, `IGLU_HOSTD_CERT`, `IGLU_HOSTD_KEY` | none | Paths to `ca.crt`, `iglu.crt` and `iglu.key` from `scripts/install-hostd.sh`; required with `IGLU_HOSTD_NODES`. |
 | `IGLU_DATA_AWS_ACCESS_KEY_ID`, `IGLU_DATA_AWS_SECRET_ACCESS_KEY` | none | Iglu's own AWS (or S3-compatible) key, used to assume the role of an `s3` data source that names `role_arn` and no service account. See [Data sources](docs/admin/data-sources.md#credentials-for-igloos). |
 | `IGLU_PVE_TOKEN_SECRET` | none | The secret of the Proxmox API token named in `cluster.pve_token_id`. Needed once `cluster.pve_url` is set. See [Proxmox](docs/admin/proxmox.md). |
+| `IGLU_PVE_BUILD_TOKEN_SECRET` | none | Read by `iglu-admin template build` only: the secret of the Proxmox API token named in `templates.build_token_id`, unless `templates.build_token_ref` names it in Key Vault. See [Virtual machine templates](docs/admin/templates.md#virtual-machine-templates). |
 | `IGLU_FORENSIC_EXPORT_PATH` | none (mock mode: a folder in the temporary directory) | Where forensic bundles of quarantined igloos are written on the Iglu host. Put it on an encrypted volume. Unset, exports are refused. See [Operations](docs/admin/operations.md#quarantine). |
 | `ROLE_MAP` | none | Gives built-in roles to Microsoft Entra groups at the first start: comma-separated `role=group object ID` entries, such as `admin=0f1e2d3c-…`. Read once; after that roles are managed in Iglu. See [Roles and admins](docs/admin/roles.md). In mock mode it defaults to the demo cast's roles. |
 | `IGLU_BOOTSTRAP_ADMIN_UPNS` | none | Emergency admin list: comma-separated Microsoft sign-in names (UPNs) that hold the `admin` role whatever roles are stored. For first setup and for getting back in; Iglu logs a warning at every use. Remove it afterwards. See [Roles and admins](docs/admin/roles.md). |
@@ -620,6 +623,7 @@ copy of each key marked *vault* in the firm's vault, apart from backups.
 | Entra secret or certificate Iglu opens Key Vault with | `AZURE_CLIENT_SECRET`, or the file in `AZURE_CLIENT_CERTIFICATE_PATH` | Identity team | The same way | Igloos get no secrets from Key Vault until a new one is set |
 | Service identity for Azure DevOps | Key Vault (`source.ado_identity_secret_ref`) | Identity team | The same way | New Azure DevOps repositories get no branch policies until a new one is set |
 | Proxmox API token | `IGLU_PVE_TOKEN_SECRET` | Infrastructure team | Making a second token for the same Proxmox user, changing `cluster.pve_token_id` and the environment, then deleting the first ([guide](docs/admin/proxmox.md#create-the-api-token)) | Iglu cannot start or stop igloos until a new one is set |
+| Proxmox API token for template builds | Key Vault (`templates.build_token_ref`) or `IGLU_PVE_BUILD_TOKEN_SECRET` | Infrastructure team | As above, for the user `iglu-build@pve` and `templates.build_token_id` | Virtual machine templates cannot be built until a new one is set |
 | The agent TLS CA: Iglu's internal CA, which signs the certificate igloo agents check when they reach Iglu | The database, sealed with `IGLU_ENC_KEYS`. Valid 10 years | Nobody: Iglu makes it and it never leaves | It cannot be replaced in place: a new one means new templates | Every template needs the new CA and a rebuild ([guide](docs/admin/proxmox.md#templates-and-enrolment)), and agents in running igloos no longer trust Iglu |
 | CA of `iglu-hostd` (`ca.key`), offline (*vault*) | Where `scripts/install-hostd.sh ca` was run, never on a node or on Iglu | Infrastructure team | Making a new CA and installing each node again ([guide](docs/admin/iglu-hostd.md#certificates)). Certificates last 825 days | No certificate for a new node, until a new CA is on all of them |
 | Key that signs configuration exports and forensic bundles | Key Vault (`configio.signing_key_ref`), or the database, sealed | Platform team | A new seed in the secret ([guide](docs/admin/config-export.md#the-signing-key)) | New bundles are signed by a new key, and importing one signed by the old key asks for an extra confirmation |
@@ -657,8 +661,8 @@ Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-**Scale and convenience (P2), not built yet:** Packer VM templates (§12.7),
-GPU workspaces (§12.17), VM and Windows workspaces (§12.18), live collaboration (§12.19) and
+**Scale and convenience (P2), not built yet:** GPU workspaces (§12.17),
+Windows workspaces (§12.18), live collaboration (§12.19) and
 ticketing (§13.5).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote
 MCP endpoint (§26.4), which an AI assistant would reach over HTTPS and sign in to with OAuth:

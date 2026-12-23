@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import { drainText, hostdText, nodeLoadText, recoverText, nodeState, parseLabels, seenText, type ClusterNode, type ClusterNodes, type NodeIgloo, type Orphan } from './clusterView'
+import { ClusterGPUs } from './ClusterGPUs'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 
@@ -117,6 +118,7 @@ export function Cluster() {
           })}
         </ul>
       )}
+      <ClusterGPUs canManage={can_manage} />
       {can_manage && <Orphans />}
       {editing && (
         <EditLabels
@@ -172,29 +174,29 @@ export function Cluster() {
   )
 }
 
-/** Containers tagged iglu that no igloo owns, as Iglu's last start found them (spec §12.1). */
+/** Containers and VMs tagged iglu that no igloo owns, as Iglu's last start found them (spec §12.1). */
 function Orphans() {
   const loaded = useLoad(() => getJSON<{ orphans: Orphan[] }>('/api/admin/igloos/orphans'))
   return (
     <section aria-labelledby="orphans" data-tour="cluster-orphans">
-      <h2 id="orphans">Containers without an igloo</h2>
+      <h2 id="orphans">Containers and virtual machines without an igloo</h2>
       <p className="page__hint">Tagged iglu on Proxmox, but no igloo owns them. Iglu looks when it starts and never deletes them: decide in Proxmox.</p>
       {loaded.status === 'loading' ? (
-        <Skeleton label="Loading containers" lines={1} />
+        <Skeleton label="Loading containers and virtual machines" lines={1} />
       ) : loaded.status === 'error' ? (
-        <ErrorState title="Unable to load these containers" onRetry={loaded.retry}>
+        <ErrorState title="Unable to load this list" onRetry={loaded.retry}>
           Check your connection and try again.
         </ErrorState>
       ) : loaded.data.orphans.length === 0 ? (
         <p>None found when Iglu last started.</p>
       ) : (
-        <ul className="rows" aria-label="Containers without an igloo">
+        <ul className="rows" aria-label="Containers and virtual machines without an igloo">
           {loaded.data.orphans.map((o) => (
             <li key={o.vmid}>
-              <div className="rows__title">{o.name || `Container ${o.vmid}`}</div>
+              <div className="rows__title">{o.name || `Number ${o.vmid}`}</div>
               <div className="rows__meta">
                 <span>
-                  Container {o.vmid} on {o.node}
+                  Number {o.vmid} on {o.node}
                 </span>
                 <span>Tags: {o.tags}</span>
                 <span>{seenText(o.last_seen)}</span>
@@ -353,17 +355,14 @@ function Recover({ node, onClose, onDone }: { node: ClusterNode; onClose: () => 
 
 function EditLabels({ node, onClose, onSaved }: { node: ClusterNode; onClose: () => void; onSaved: (n: ClusterNode) => void }) {
   const [text, setText] = useState(node.labels.join(', '))
-  const [gpus, setGpus] = useState(String(node.gpus))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const parsed = parseLabels(text)
-  const count = Number(gpus)
-  const gpuError = Number.isInteger(count) && count >= 0 && count <= 64 ? '' : 'Enter a whole number from 0 to 64.'
   const save = () => {
-    if ('error' in parsed || gpuError) return
+    if ('error' in parsed) return
     setBusy(true)
     setError('')
-    sendJSON<ClusterNode>('PATCH', `/api/admin/cluster/nodes/${encodeURIComponent(node.name)}`, { labels: parsed.labels, gpus: count }).then(onSaved, (e: unknown) => {
+    sendJSON<ClusterNode>('PATCH', `/api/admin/cluster/nodes/${encodeURIComponent(node.name)}`, { labels: parsed.labels }).then(onSaved, (e: unknown) => {
       setBusy(false)
       setError((e instanceof ApiError && e.detail) || 'That did not work. Check your connection and try again.')
     })
@@ -378,7 +377,7 @@ function EditLabels({ node, onClose, onSaved }: { node: ClusterNode; onClose: ()
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={save} loading={busy} disabled={'error' in parsed || !!gpuError} data-tour="cluster-labels-save">
+          <Button onClick={save} loading={busy} disabled={'error' in parsed} data-tour="cluster-labels-save">
             Save labels
           </Button>
         </>
@@ -391,12 +390,11 @@ function EditLabels({ node, onClose, onSaved }: { node: ClusterNode; onClose: ()
       )}
       <TextField
         label="Labels"
-        help="Separate them with commas, such as gpu, fast-disk."
+        help="Separate them with commas, such as gpu, fast-disk. no-vms keeps virtual machines off the node."
         value={text}
         error={'error' in parsed ? parsed.error : undefined}
         onChange={(e) => setText(e.target.value)}
       />
-      <TextField label="GPUs" type="number" min={0} max={64} value={gpus} error={gpuError || undefined} onChange={(e) => setGpus(e.target.value)} />
     </Dialog>
   )
 }

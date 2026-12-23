@@ -97,6 +97,7 @@ per person are in Iglu itself.
 | `iglu_drive_mounts{state}` | gauge | Network drives attached to running igloos: `mounted`, `pending` (it is mounted when the igloo next starts), or why it is not: `error`, `blocked`, `outside_hours`, `expired`. |
 | `iglu_sites{exposure,state}` | gauge | Hosted sites that have not ended, by who may open them (`private`, `iglu_users`, `firm`) and state (`live`, `down`, `asleep` and so on). |
 | `iglu_node_state{node,state}` | gauge | Each compute node's state: 1 for the one it is in (`active`, `draining`, `maintenance` or `offline`), 0 for the others. |
+| `iglu_gpu_utilisation_ratio{model}` | gauge | How busy the graphics cards that running igloos hold are, 0 to 1, averaged by model, from the last minute. A MIG slice has no figure ([#409](https://github.com/mchrisgm/iglu-code/issues/409)). |
 | `iglu_backup_age_seconds_max` | gauge | The longest any igloo whose policy asks for backups has gone without a new one, counted from when it was made until its first. Read from the backup storage every 10 minutes; no series before that, when no igloo should have backups, or on a server that does not lead. |
 | `iglu_restore_drill_success` | gauge | 1 when the last [restore drill](backups.md#restore-drills) passed, 0 when it failed. No series before the first. |
 | `iglu_ticket_queue_length` | gauge | Tickets that wait to reach ServiceNow or Jira (spec §13.5): those still to be made, and those whose last step failed. |

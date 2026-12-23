@@ -36,8 +36,13 @@ var testNetwork = network.Config{
 func (f *fixture) provisioning(t *testing.T) *Provisioner {
 	t.Helper()
 	ctx := context.Background()
+	kind := KindContainer
+	if f.vm {
+		kind = KindLinuxVM
+		f.fake.AddVMTemplate(9000)
+	}
 	if err := store.New(f.pool).UpsertTemplate(ctx, store.UpsertTemplateParams{
-		ID: "base", Version: "2026.12.1", Name: "Base", Flavour: "base", Status: "current", Vmid: 9000,
+		ID: "base", Version: "2026.12.1", Name: "Base", Flavour: "base", Status: "current", Vmid: 9000, Kind: pgtype.Text{String: kind, Valid: true},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -227,8 +232,11 @@ func TestTheNodesHelperSetsKeyctlForDockerAndClearsItWithDocker(t *testing.T) {
 	}
 
 	ig, _ := f.Get(ctx, id.String())
-	ig.SettingsJson = []byte(`{"igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 40, "features.docker": false}`)
-	if err := f.resize(ctx, ig); err != nil {
+	have, err := f.fake.Config(ctx, proxmox.FakeNode, 20000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.resize(ctx, ig, sizes{Cores: 2, MemoryMB: 4096, DiskGB: 40}, have); err != nil {
 		t.Fatal(err)
 	}
 	if ct, _ := f.fake.Container(20000); features() != "" || ct.Config.Get("cores") != "2" {
@@ -315,7 +323,7 @@ func TestAnIglooThatCannotBeBuiltSaysWhy(t *testing.T) {
 					t.Fatal(err)
 				}
 			}},
-		{name: "container gone", version: "2026.12.1", reason: "container 9001 is not on the cluster",
+		{name: "container gone", version: "2026.12.1", reason: "number 9001 is not on the cluster",
 			setup: func(t *testing.T, f *fixture) {
 				if _, err := f.pool.Exec(ctx, "UPDATE templates SET vmid = 9001"); err != nil {
 					t.Fatal(err)
@@ -378,7 +386,7 @@ func TestAPracticeIglooIsTagged(t *testing.T) {
 	plan := store.ProvisionPlanRow{OwnerID: pgtype.UUID{Valid: true}, ShortID: pgtype.Text{String: "abc", Valid: true}, Ip: &ip}
 	for practice, want := range map[bool]bool{true: true, false: false} {
 		plan.Practice = practice
-		tags := containerConfig(testNetwork, plan, sizes{}, nil).Get("tags")
+		tags := guestConfig(testNetwork, plan, sizes{}, map[string]string{"rootfs": ""}).Get("tags")
 		if strings.Contains(tags, ";iglu-practice") != want {
 			t.Errorf("practice %v: tags %q", practice, tags)
 		}

@@ -1,9 +1,10 @@
 #!/bin/sh
 # The profile.d lines are written with $PATH unexpanded on purpose.
 # shellcheck disable=SC2016
-# Provisions an igloo template from inside the build container (spec §12.7).
-# scripts/build-template.sh pushes this file, build.env and the files it
-# names into /root/iglu-build and runs it as root. It ends by writing
+# Provisions an igloo template from inside the build container or, for the
+# flavours linux-vm and gpu-vm, the build VM (spec §12.7). scripts/build-template.sh or
+# Packer (deploy/packer/linux) puts this file, build.env and the files it names
+# into /root/iglu-build and runs it as root. It ends by writing
 # /root/iglu-build/manifest.json.
 #
 # Pinned downloads are checked against the SHA-256 below. To move to a newer
@@ -12,7 +13,7 @@ set -eu
 
 BUILD=/root/iglu-build
 # shellcheck source=/dev/null
-. "$BUILD/build.env" # FLAVOUR, IGLU_URL, BUILD_ID
+. "$BUILD/build.env" # FLAVOUR, IGLU_URL, BUILD_ID and, for gpu, GPU_DRIVER
 
 CODE_SERVER_VERSION=4.151.0
 CODE_SERVER_SHA256=e1b6f213383e0c5021ee5652a68769b99879fbdcc01cc0eac01a16967143be01
@@ -42,9 +43,24 @@ PRETTIER_SHA256=ffa3b7561988ecf005bf73684c2a04364470f11c8c12834224bc8915d797467c
 JUPYTERLAB_CODE_FORMATTER_VERSION=3.1.0
 VSCODE_RUFF_VERSION=2026.102.0
 VSCODE_PRETTIER_VERSION=12.4.0
+# NVIDIA's packages (spec §12.17). The keyring package brings the key that apt
+# checks their repository with. A container needs the libraries of its node's
+# driver, so build-template.sh names that one; a virtual machine has a driver of
+# its own, from the branch NVIDIA supports longest. PyTorch's wheels bring the
+# CUDA runtime and cuDNN; CUDA 13 needs driver 580 or newer.
+CUDA_KEYRING_VERSION=1.1-1
+CUDA_KEYRING_SHA256=e7f219eab6fe4819cdb5c15b98233dc3420302d9c00883219cd3d896857cf48d
+VM_GPU_DRIVER=580.196.11
+TORCH_VERSION=2.16.0
 
 die() { echo "provision: $*" >&2; exit 1; }
-case $FLAVOUR in base | python-data | data-plus) ;; *) die "unknown flavour $FLAVOUR" ;; esac
+# linux-vm has what python-data has; gpu and gpu-vm have PyTorch beside that.
+case $FLAVOUR in
+base | python-data | data-plus | linux-vm) GPU_DRIVER= ;;
+gpu) [ -n "${GPU_DRIVER:-}" ] || die "GPU_DRIVER, the version of the node's NVIDIA driver, is missing" ;;
+gpu-vm) GPU_DRIVER=$VM_GPU_DRIVER ;;
+*) die "unknown flavour $FLAVOUR" ;;
+esac
 export DEBIAN_FRONTEND=noninteractive
 
 # fetch URL SHA256 FILE downloads URL to FILE and refuses it unless it hashes to SHA256.
@@ -247,6 +263,37 @@ JSON
 	su - dev -c 'code-server --install-extension ms-python.python --install-extension ms-toolsai.jupyter'
 fi
 
+if [ -n "$GPU_DRIVER" ]; then
+	# All of NVIDIA's packages from one version of the driver: apt would mix them.
+	cat >/etc/apt/preferences.d/iglu-nvidia <<PIN
+Package: libcuda* libnv* nvidia-* firmware-nvidia-*
+Pin: version $GPU_DRIVER-*
+Pin-Priority: 1001
+PIN
+	fetch "https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/cuda-keyring_${CUDA_KEYRING_VERSION}_all.deb" \
+		"$CUDA_KEYRING_SHA256" cuda-keyring.deb
+	dpkg -i cuda-keyring.deb
+	apt-get update
+	if [ "$FLAVOUR" = gpu ]; then
+		# The node has the kernel module; here is only what programs load, and
+		# nvidia-smi. Keeping the card awake is the node's work too.
+		apt-get install -y --no-install-recommends nvidia-driver-cuda
+		systemctl mask nvidia-persistenced.service
+	else
+		# NVIDIA's open modules, for cards from 2018 (Turing) on. DKMS builds them
+		# again for each new kernel, so the headers follow the kernel's package.
+		apt-get install -y --no-install-recommends linux-headers-amd64 nvidia-driver-cuda nvidia-kernel-open-dkms
+		dkms status nvidia | grep -q ': installed' || die "the NVIDIA kernel module was not built"
+		rm -f /var/lib/dkms/mok.* # a key made for this build; DKMS makes another
+	fi
+	# An igloo keeps this version: another one would not fit the node's driver,
+	# and igloos seldom reach NVIDIA's repository.
+	apt-get purge -y cuda-keyring
+	[ "$(dpkg-query -W -f '${Version}' nvidia-driver-cuda | sed 's/-[^-]*$//')" = "$GPU_DRIVER" ] || die "the NVIDIA driver is not $GPU_DRIVER"
+	uv pip install --python "$VENV" "torch==$TORCH_VERSION"
+	"$VENV/bin/python" -c 'import torch; assert torch.version.cuda and torch.backends.cudnn.version()'
+fi
+
 if [ "$FLAVOUR" = data-plus ]; then
 	apt-get install -y --no-install-recommends libaio1 mariadb-client sqlite3
 	ic=https://download.oracle.com/otn_software/linux/instantclient/$ORACLE_IC_DIR
@@ -273,8 +320,6 @@ fi
 
 apt-get clean
 rm -rf /var/lib/apt/lists/* /tmp/*
-# The agent makes each igloo a host key of its own; these would be the same in all.
-rm -f /etc/ssh/ssh_host_*
 
 # The workspace apps the template ships (spec §12.15): what is installed.
 apps='"vscode"'
@@ -298,7 +343,7 @@ tools=$(jq -n --arg pc "$PRE_COMMIT_VERSION" --arg pch "$PRE_COMMIT_HOOKS_VERSIO
 	--arg nb "$NBSTRIPOUT_VERSION" --arg pr "$PRETTIER_VERSION" --arg gl "$GITLEAKS_VERSION" \
 	'{"pre-commit": $pc, "pre-commit-hooks": $pch, ruff: $ruff, nbstripout: $nb, prettier: $pr, gitleaks: $gl}')
 jq -n --arg cs "$(dpkg-query -W -f '${Version}' code-server)" --arg agent "$(/usr/local/bin/iglu-agent -version)" \
-	--argjson apps "[$apps]" --argjson tools "$tools" --slurpfile dpkg /tmp/dpkg.json --slurpfile pip /tmp/pip.json \
-	'{"code-server": $cs, apps: $apps, tools: $tools, agent: $agent, dpkg: $dpkg[0], pip: $pip[0]}' >"$BUILD/manifest.json"
+	--arg gpu "$GPU_DRIVER" --argjson apps "[$apps]" --argjson tools "$tools" --slurpfile dpkg /tmp/dpkg.json --slurpfile pip /tmp/pip.json \
+	'{"code-server": $cs, apps: $apps, tools: $tools, agent: $agent, "gpu-driver": $gpu, dpkg: $dpkg[0], pip: $pip[0]}' >"$BUILD/manifest.json"
 rm -f /tmp/dpkg.json /tmp/pip.json
 echo "provisioned $FLAVOUR"

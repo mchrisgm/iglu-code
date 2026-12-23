@@ -197,6 +197,7 @@ ids of their own that are not listed.
 | Check Access | `check-access-answer`, `check-access-form` |
 | Clone Repo | `igloo-clone` |
 | Cluster | `cluster-drain-progress`, `cluster-drain`, `cluster-labels-save`, `cluster-labels`, `cluster-nodes`, `cluster-orphans`, `cluster-recover-all`, `cluster-recover-progress`, `cluster-recover`, `cluster-return` |
+| Cluster GPUs | `cluster-gpu-save`, `cluster-gpu-use`, `cluster-gpus` |
 | Code Quality Profiles | `code-quality-checks`, `code-quality-edit`, `code-quality-form`, `code-quality-list`, `code-quality-new`, `code-quality-report-link`, `code-quality-save` |
 | Code Quality Report | `code-quality-report` |
 | Command Audit | `command-audit-agree`, `command-audit-decide`, `command-audit-form`, `command-audit-list`, `command-audit-read`, `command-audit-requests` |
@@ -253,7 +254,7 @@ ids of their own that are not listed.
 | My Crossings | `profile-crossing-ask`, `profile-crossing-send`, `profile-crossings` |
 | My Data | `my-data-download`, `my-data-holds`, `my-data-locations`, `my-data-monitoring`, `my-data-notice`, `my-data-retention` |
 | My Secrets | `my-secrets-change`, `my-secrets-confirm-delete`, `my-secrets-delete`, `my-secrets-delivery`, `my-secrets-expires`, `my-secrets-list`, `my-secrets-locked`, `my-secrets-name`, `my-secrets-new`, `my-secrets-save`, `my-secrets-scope`, `my-secrets-value`, `profile-my-secrets` |
-| New Igloo | `duplicate-disk`, `edit-igloo-restart`, `edit-igloo-save`, `new-igloo-ai`, `new-igloo-billing`, `new-igloo-budget`, `new-igloo-capacity`, `new-igloo-cost`, `new-igloo-create`, `new-igloo-data`, `new-igloo-discard`, `new-igloo-languages`, `new-igloo-name`, `new-igloo-pr`, `new-igloo-preset-save`, `new-igloo-presets`, `new-igloo-progress`, `new-igloo-recorded`, `new-igloo-repo`, `new-igloo-repos`, `new-igloo-reset`, `new-igloo-save-preset`, `new-igloo-start`, `new-igloo-summary`, `new-igloo-team-templates`, `new-igloo-team`, `new-igloo-template-scan`, `new-igloo-templates` |
+| New Igloo | `duplicate-disk`, `edit-igloo-restart`, `edit-igloo-save`, `new-igloo-ai`, `new-igloo-billing`, `new-igloo-budget`, `new-igloo-capacity`, `new-igloo-cost`, `new-igloo-create`, `new-igloo-data`, `new-igloo-discard`, `new-igloo-gpu`, `new-igloo-kind`, `new-igloo-languages`, `new-igloo-name`, `new-igloo-pr`, `new-igloo-preset-save`, `new-igloo-presets`, `new-igloo-progress`, `new-igloo-recorded`, `new-igloo-repo`, `new-igloo-repos`, `new-igloo-reset`, `new-igloo-save-preset`, `new-igloo-start`, `new-igloo-summary`, `new-igloo-team-templates`, `new-igloo-team`, `new-igloo-template-scan`, `new-igloo-templates` |
 | Notifications | `mark-all-read-button`, `notification-kinds`, `notifications-list` |
 | Nudge | `profile-learning`, `profile-nudges` |
 | Onboarding | `getting-started-dismiss`, `getting-started-finish-work`, `getting-started-new-igloo`, `getting-started-open-igloo`, `getting-started`, `help-button`, `help-learn`, `help-panel`, `help-report`, `help-section`, `help-support`, `help-welcome`, `recommended`, `required-training`, `welcome-persona`, `welcome-skip`, `welcome-tour`, `welcome`, `whats-new-dismiss`, `whats-new` |

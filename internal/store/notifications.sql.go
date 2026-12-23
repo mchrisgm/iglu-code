@@ -346,6 +346,17 @@ func (q *Queries) OwnersOfGroupsOf(ctx context.Context, userID pgtype.UUID) ([]p
 	return items, nil
 }
 
+const reminderSentAt = `-- name: ReminderSentAt :one
+SELECT sent_at FROM notification_reminders WHERE key = $1
+`
+
+func (q *Queries) ReminderSentAt(ctx context.Context, key string) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, reminderSentAt, key)
+	var sent_at pgtype.Timestamptz
+	err := row.Scan(&sent_at)
+	return sent_at, err
+}
+
 const unmuteNotifications = `-- name: UnmuteNotifications :exec
 DELETE FROM notification_mutes WHERE user_id = $1 AND kind = $2
 `

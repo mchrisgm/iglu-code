@@ -116,7 +116,7 @@ has settled. Releasing it then gives the network back.
 
 A step that fails is listed on the igloo's row and in the audit event; the quarantine
 holds anyway. A failed firewall cut, secrets wipe or token revocation can be run again
-(**Try again** on the Quarantine list, or quarantine it again). **Stop container** on a row shuts
+(**Try again** on the Quarantine list, or quarantine it again). **Shut down** on a row shuts
 down an igloo that was quarantined while running and takes a second save point. The owner sees "This igloo is under review by IT" and can't open, start,
 delete or share it. It still counts toward their igloo limit unless you choose
 **Exclude from quota**.

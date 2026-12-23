@@ -12,6 +12,8 @@ export type Picks = Record<string, Mode>
 
 type Props = {
   template: string
+  /** The igloo is a virtual machine, which network drives do not reach (spec §8.5). */
+  machine: boolean
   settings: Record<string, unknown>
   /** The settings this dialog draws: a fix may set only these. */
   fixable: string[]
@@ -32,21 +34,24 @@ const kindIcons = { Drives: 'drive', Databases: 'database', Storage: 'storage', 
  * igloo's settings still miss with a one-click fix; sources that need an
  * approval offer a request instead. Auto-attach sources start ticked.
  */
-export function NewIglooData({ template, settings, fixable, picks, onPicks, onFix, onAsked, fromRepo }: Props) {
+export function NewIglooData({ template, machine, settings, fixable, picks, onPicks, onFix, onAsked, fromRepo }: Props) {
   const loaded = useLoad(() => getJSON<{ sources: MySource[]; tutorials: GateTutorial[] }>('/api/data-sources'))
   const [asking, setAsking] = useState<MySource>()
-  // Tick the auto-attach sources once, when the list first arrives.
+  // Tick the auto-attach sources once, when the list first arrives. A virtual
+  // machine has no drives; back on a container, its automatic ones are ticked again.
   const seeded = useRef(false)
   useEffect(() => {
-    if (loaded.status !== 'ready' || seeded.current) return
-    seeded.current = true
-    const auto: Picks = {}
+    if (loaded.status !== 'ready') return
+    const next = { ...picks }
     for (const s of loaded.data.sources) {
+      const drive = kindOf(s.type) === 'Drives'
       const o = s.options.find((x) => x.auto_attach && x.requires_approval === 'none')
-      if (o) auto[s.slug] = o.mode
+      if (drive && machine) delete next[s.slug]
+      else if (o && (drive || !seeded.current)) next[s.slug] ??= o.mode
     }
-    if (Object.keys(auto).length) onPicks({ ...auto, ...picks })
-  }, [loaded.status])
+    seeded.current = true
+    if (Object.keys(next).sort().join() !== Object.keys(picks).sort().join()) onPicks(next)
+  }, [loaded.status, machine])
   if (loaded.status === 'loading') return <Skeleton label="Loading data sources" lines={3} />
   if (loaded.status === 'error')
     return (
@@ -68,6 +73,7 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
             <legend>{kind}</legend>
             <ul className="data-list">
               {here.map((s) => {
+                const noDrive = machine && kind === 'Drives'
                 const a = now.get(s.slug)
                 const mode = picks[s.slug]
                 const tutorials = loaded.data.tutorials ?? []
@@ -82,6 +88,8 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
                         <Checkbox
                           label={s.name}
                           checked={mode !== undefined}
+                          disabled={noDrive && mode === undefined}
+                          note={noDrive ? 'Not in a virtual machine yet, only in a container.' : undefined}
                           onChange={(e) => {
                             const next = { ...picks }
                             if (e.target.checked) next[s.slug] = a.modes[a.modes.length - 1]

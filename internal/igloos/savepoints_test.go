@@ -106,11 +106,29 @@ func TestRestoreDeletesLaterSavePointsAndStartsTheIglooAgain(t *testing.T) {
 		t.Fatalf("Later = %v, %v", later, err)
 	}
 	applied := len(d.applied)
+	// The agent enrols again, as its disk went back, between Iglu's reading of
+	// its credentials and their rotation.
+	sealed, err := f.keys.Seal([]byte("enrolled again"), controlContext(uid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raced := false
+	d.onStatus = func() {
+		if c, _ := f.fake.Container(f.vmidOf(t, uid)); !raced && len(c.RolledBack) == 1 && c.Status == "running" {
+			raced = true
+			if _, err := f.pool.Exec(ctx, `UPDATE igloos SET agent_control_sealed = $1 WHERE id = $2`, sealed, uid); err != nil {
+				t.Error(err)
+			}
+		}
+	}
 
 	if _, err := f.Restore(ctx, id, "save-20261218-093000", audit.Event{}); err != nil {
 		t.Fatal(err)
 	}
 	f.actions.Wait()
+	if !raced {
+		t.Error("the agent did not enrol again")
+	}
 	if status, reason := f.statusOf(t, uid); status != "running" {
 		t.Fatalf("after the restore: %s (%s)", status, reason)
 	}

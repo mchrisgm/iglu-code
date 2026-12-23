@@ -17,6 +17,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -368,12 +369,20 @@ func (s *Service) ImportOf(e Export) (NewIgloo, error) {
 }
 
 // foreignKeys are the parts of a container's configuration that reach past
-// its own disk and its address in the igloo network.
-var foreignKeys = regexp.MustCompile(`^(mp\d+|dev\d+|net[1-9]\d*|unused\d+|hookscript|lxc)$`)
+// its own disk and its address in the igloo network, give it more of the node
+// than Iglu counts, or keep Iglu from deleting it.
+var foreignKeys = regexp.MustCompile(`^(mp\d+|dev\d+|net[1-9]\d*|unused\d+|hookscript|lxc|cpuunits|protection)$`)
 
-// importable refuses a restored container that Iglu would not have made: the
-// file may have come to the export storage from anywhere.
-func importable(have map[string]string, diskGB int) error {
+// importable refuses a restored container or VM that Iglu would not have made:
+// the file may have come to the export storage from anywhere, and Proxmox
+// restores most of the configuration in it as it is.
+func importable(have map[string]string, vmid, diskGB int) error {
+	if proxmox.IsVM(have) {
+		if err := importableVM(have, vmid); err != nil {
+			return err
+		}
+		return fits(have, diskGB)
+	}
 	for _, k := range slices.Sorted(maps.Keys(have)) {
 		if foreignKeys.MatchString(k) {
 			return fmt.Errorf("the imported container has %s set, which an igloo never has", k)
@@ -384,8 +393,48 @@ func importable(have map[string]string, diskGB int) error {
 			return fmt.Errorf("the imported container has the feature %s, which an igloo never has", flag)
 		}
 	}
-	if mb, ok := diskMB(have["rootfs"]); ok && mb > int64(diskGB)*1024 {
+	return fits(have, diskGB)
+}
+
+// fits checks the size of an imported disk.
+func fits(have map[string]string, diskGB int) error {
+	if mb, ok := diskMB(have[proxmox.SystemDisk(proxmox.IsVM(have))]); ok && mb > int64(diskGB)*1024 {
 		return fmt.Errorf("the imported disk is %d GB, and this igloo may have %d GB. Import it again with a larger disk", (mb+1023)/1024, diskGB)
+	}
+	return nil
+}
+
+// vmKeys are the parts of a VM's configuration that stay within it. Others,
+// such as args, hookscript, hostpci0 or cicustom, reach the node, and some, such
+// as cpuunits or protection, are not an igloo's to set.
+var vmKeys = regexp.MustCompile(`^(acpi|agent|allow-ksm|arch|balloon|bios|boot|bootdisk|ciupgrade|cores|cpu|description|digest|hotplug|ipconfig0|keyboard|kvm|localtime|machine|memory|meta|name|nameserver|net0|numa|onboot|ostype|rng0|scsihw|searchdomain|serial0|smbios1|sockets|startdate|startup|tablet|tags|vga|vmgenid)$`)
+
+var vmDrive = regexp.MustCompile(`^(ide|sata|scsi|virtio|efidisk|tpmstate)\d+$`)
+
+// importableVM is importable for the configuration of a virtual machine. Its
+// drives are its own system disk, those that its firmware needs, and the one
+// that cloud-init reads: Proxmox would also attach another machine's disk, or
+// one of the node's.
+func importableVM(have map[string]string, vmid int) error {
+	foreign := func(key string) error {
+		return fmt.Errorf("the imported virtual machine has %s set to something an igloo never has", key)
+	}
+	own := regexp.MustCompile(fmt.Sprintf(`^[A-Za-z][A-Za-z0-9._-]*:(%d/)?vm-%d-(disk-\d+|cloudinit)(\.[a-z0-9]+)?$`, vmid, vmid))
+	for _, k := range slices.Sorted(maps.Keys(have)) {
+		drive := vmDrive.MatchString(k)
+		volume, _, _ := strings.Cut(have[k], ",")
+		switch {
+		case drive && volume == "none", drive && own.MatchString(volume) && strings.Contains(volume, "-cloudinit"):
+		case drive && own.MatchString(volume) && (k == "scsi0" || k == "efidisk0" || k == "tpmstate0"):
+		case k == "serial0" && have[k] != "socket", k == "sockets" && have[k] != "1": // Iglu counts cores, which are per socket
+			return foreign(k)
+		case !drive && vmKeys.MatchString(k):
+		default:
+			return foreign(k)
+		}
+	}
+	if have["scsi0"] == "" {
+		return errors.New("the imported virtual machine has no disk scsi0, which igloos start from")
 	}
 	return nil
 }

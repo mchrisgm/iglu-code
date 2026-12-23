@@ -41,6 +41,9 @@ notebook. Iglu cannot know what those are.
   opens no new pages until the copy is made, and an emergency stop that saves waits for the copy. Cutting its
   network works at once. The copy is as after a power cut, so a database may need to repair itself.
   The owner can choose to stop it for the copy instead.
+- **A running [virtual machine](vm-igloos.md)** is copied without a snapshot, as Proxmox copies its disk while it
+  runs. The copy has its files and none of its running programs. A save point of a virtual machine can be copied
+  on LVM-thin and Ceph storage. ZFS cannot do that, so on ZFS the dialog offers only the igloo as it is now.
 - **An igloo that runs with network drives** is always stopped for the copy and started again after, because
   Proxmox does not clone a container that has folders of its node mounted. For the same reason a save point
   that was taken with drives connected cannot be copied.

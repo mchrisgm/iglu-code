@@ -68,14 +68,22 @@ func (s *Server) adoptGuest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := fmt.Sprintf("%d.conf", a.VMID)
-	src := filepath.Join(pve, "nodes", a.From, "lxc", name)
-	dst := filepath.Join(pve, "nodes", m.NodeName, "lxc", name)
-	if err := os.Rename(src, dst); err != nil {
+	for _, kind := range []string{"lxc", "qemu-server"} { // containers, virtual machines
+		dst := filepath.Join(pve, "nodes", m.NodeName, kind, name)
+		err = os.Rename(filepath.Join(pve, "nodes", a.From, kind, name), dst)
+		if err == nil {
+			break
+		}
 		if _, here := os.Stat(dst); errors.Is(err, os.ErrNotExist) && here == nil {
 			done(r, "vmid", a.VMID, "from", a.From, "already", true)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		if !errors.Is(err, os.ErrNotExist) {
+			break
+		}
+	}
+	if err != nil {
 		slog.Error("a container could not be adopted", "vmid", a.VMID, "from", a.From, "error", err.Error())
 		http.Error(w, "the container could not be adopted", http.StatusInternalServerError)
 		return

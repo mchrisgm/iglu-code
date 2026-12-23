@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/url"
 	"strings"
 	"testing"
@@ -402,7 +403,6 @@ func TestAnImportIsHeldToItsDiskAndToAPlainContainer(t *testing.T) {
 		{url.Values{"mp0": {"/etc,mp=/mnt/host"}}, "mp0"},
 		{url.Values{"net1": {"name=eth1,bridge=vmbr0"}}, "net1"},
 		{url.Values{"hookscript": {"local:snippets/x.sh"}}, "hookscript"},
-		{url.Values{"dev0": {"/dev/kvm"}}, "dev0"},
 		{nil, "900 GB"},
 	} {
 		if c.set == nil {
@@ -440,11 +440,84 @@ func TestAnImportIsHeldToItsDiskAndToAPlainContainer(t *testing.T) {
 
 func TestAnImportedContainerHasOnlyWhatDockerNeeds(t *testing.T) {
 	have := map[string]string{"features": "nesting=1,keyctl=1", "net0": "name=eth0", "rootfs": "local:subvol-1,size=10G", "hostname": "x"}
-	if err := importable(have, 10); err != nil {
+	if err := importable(have, 105, 10); err != nil {
 		t.Error(err)
 	}
 	have["features"] = "nesting=1,mount=nfs"
-	if err := importable(have, 10); err == nil || !strings.Contains(err.Error(), "mount=nfs") {
+	if err := importable(have, 105, 10); err == nil || !strings.Contains(err.Error(), "mount=nfs") {
 		t.Errorf("with a feature that mounts: %v", err)
+	}
+	have["features"], have["protection"] = "", "1"
+	if err := importable(have, 105, 10); err == nil || !strings.Contains(err.Error(), "protection") {
+		t.Errorf("one that Iglu could not delete: %v", err)
+	}
+	delete(have, "protection")
+	have["dev0"] = "/dev/kvm"
+	if err := importable(have, 105, 10); err == nil || !strings.Contains(err.Error(), "dev0") {
+		t.Errorf("one with a device of its node: %v", err)
+	}
+}
+
+func TestAnImportedVirtualMachineReachesNothingOfItsNode(t *testing.T) {
+	plain := map[string]string{"agent": "1", "boot": "order=scsi0", "cores": "2", "ide2": "local-zfs:vm-105-cloudinit,media=cdrom,size=4M", "ipconfig0": "ip=10.0.0.9/24",
+		"memory": "4096", "name": "x", "net0": "virtio=02:00:00:00:00:01,bridge=vmbr1", "scsi0": "local-zfs:vm-105-disk-0,iothread=1,size=20G", "scsihw": "virtio-scsi-single",
+		"serial0": "socket", "smbios1": "uuid=1", "sockets": "1", "vga": "serial0", "vmgenid": "1"}
+	if err := importable(plain, 105, 20); err != nil {
+		t.Error(err)
+	}
+	if err := importable(plain, 105, 10); err == nil || !strings.Contains(err.Error(), "20 GB") {
+		t.Errorf("a disk that is too large: %v", err)
+	}
+	for key, value := range map[string]string{
+		"args": "-device vfio-pci", "hookscript": "local:snippets/x.sh", "hostpci0": "0000:01:00", "usb0": "host=1-1", "virtiofs0": "srv", "cicustom": "user=local:snippets/u.yml",
+		"cipassword": "x", "sshkeys": "ssh-ed25519", "net1": "virtio,bridge=vmbr0", "serial0": "/dev/ttyS0", "serial1": "socket", "parallel0": "/dev/parport0",
+		"sockets": "16", "vcpus": "64", "cpuunits": "10000", "protection": "1",
+		"scsi1": "local-zfs:vm-105-disk-1,size=1G", "scsi0": "/dev/sda", "efidisk0": "local-zfs:vm-200-disk-0", "ide2": "local:iso/x.iso,media=cdrom", "virtio0": "local-zfs:vm-105-disk-0",
+	} {
+		have := maps.Clone(plain)
+		have[key] = value
+		if err := importable(have, 105, 20); err == nil || !strings.Contains(err.Error(), key+" ") {
+			t.Errorf("%s=%s: %v", key, value, err)
+		}
+	}
+	delete(plain, "scsi0")
+	if err := importable(plain, 105, 20); err == nil {
+		t.Error("one without a disk is taken")
+	}
+}
+
+func TestAVirtualMachineIsExportedAndImported(t *testing.T) {
+	ctx := context.Background()
+	f, id := builtVM(t, &dialled{})
+	f.keepPrograms(t, id)
+	_, err := f.Finish(ctx, id.String(), Finish{Keep: 5, Anyway: true}, audit.Event{})
+	f.done(t, id, err, "saved")
+	admin := f.exporting(t)
+	e := f.exported(t, id, admin)
+	if e.Status != "ready" || !proxmox.VMBackup(e.File) || !strings.Contains(string(e.Record.MadeOf), `"disk_gb": 20`) {
+		t.Fatalf("the export is %+v, made of %s", e, e.Record.MadeOf)
+	}
+	if ig := f.get(t, id); ig.Status != "saved" || !ig.ProgramsPoint.Valid {
+		t.Errorf("the igloo is %s, its programs in %q", ig.Status, ig.ProgramsPoint.String)
+	}
+	n, err := f.ImportOf(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.Owner, n.Name, n.MaxIgloos, n.MaxRunning = f.person(t, "Rita"), "again", 9, 9
+	n.Settings["igloos.disk_gb"] = json.RawMessage("20")
+	made, err := f.Create(ctx, as(admin), n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewProvisioner(f.Service, testNetwork, "iglu", "local-zfs").Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ig := f.get(t, made.ID)
+	if ig.Status != "starting" || ig.WorkspaceKind != KindLinuxVM || ig.ProgramsPoint.Valid {
+		t.Fatalf("the import is a %s, %s (%s)", ig.WorkspaceKind, ig.Status, ig.Error)
+	}
+	if c := f.guest(t, made.ID); !c.VM || c.Config.Get("name") != "iglu-again" || c.Status != "running" {
+		t.Errorf("the import's guest: %+v", c)
 	}
 }

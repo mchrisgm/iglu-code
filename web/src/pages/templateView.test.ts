@@ -5,7 +5,7 @@ import { byTemplate, changesFrom, findings, serious, severityText } from './temp
 const none = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 }
 const version = (id: string, v: string, extra: Partial<TemplateVersion> = {}): TemplateVersion => ({
   id, version: v, name: id === 'base' ? 'Base' : 'Python data', description: '', flavour: id, status: 'current', vmid: 9000,
-  built_at: '2026-12-01T00:00:00Z', agent_version: '0.1.0', igloos: 0, ...extra,
+  built_at: '2026-12-01T00:00:00Z', agent_version: '0.1.0', igloos: 0, kind: 'lxc', gpu_driver: '', ...extra,
 })
 
 describe('byTemplate', () => {

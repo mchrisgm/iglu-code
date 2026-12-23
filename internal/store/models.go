@@ -769,6 +769,31 @@ type GitCredentialIssue struct {
 	IssuedAt pgtype.Timestamptz
 }
 
+type Gpu struct {
+	ID          pgtype.UUID
+	Node        string
+	PciAddress  string
+	Model       string
+	MemoryGb    int32
+	Driver      string
+	MigCapable  bool
+	Mode        string
+	MigProfile  string
+	MigProfiles []string
+	SlicesJson  []byte
+	State       string
+	StateReason string
+	SeenAt      pgtype.Timestamptz
+}
+
+type GpuAllocation struct {
+	GpuID       pgtype.UUID
+	IglooID     pgtype.UUID
+	Slice       string
+	AllocatedAt pgtype.Timestamptz
+	OverSince   pgtype.Timestamptz
+}
+
 type Grant struct {
 	ID        pgtype.UUID
 	UserID    pgtype.UUID
@@ -958,6 +983,9 @@ type Igloo struct {
 	ArchiveIsBackup      bool
 	VmidAt               pgtype.Timestamptz
 	AgentProtocol        int32
+	ProgramsPoint        pgtype.Text
+	AgentRolledBack      bool
+	WaitGpu              string
 }
 
 type IglooDefinition struct {
@@ -1914,6 +1942,8 @@ type Template struct {
 	DeletedAt           pgtype.Timestamptz
 	ContainerGoneAt     pgtype.Timestamptz
 	RescannedAt         pgtype.Timestamptz
+	Kind                string
+	GpuDriver           string
 }
 
 type TemplatePublish struct {
@@ -2233,6 +2263,7 @@ type UsageSample struct {
 	Gpus            int32
 	Windows         bool
 	GpuUsed         pgtype.Float4
+	GpuMemoryUsed   pgtype.Float4
 }
 
 type User struct {

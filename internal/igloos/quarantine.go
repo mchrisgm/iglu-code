@@ -126,7 +126,7 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 		}
 		snap("", "live")
 		if stop && running {
-			if err := s.shutDown(ctx, ig); err != nil {
+			if err := s.stopHeld(ctx, ig); err != nil {
 				problem("stop", err)
 			} else {
 				snap("-stopped", "stopped")
@@ -291,7 +291,7 @@ func (s *Service) requarantine(ctx context.Context, ig Igloo, stop bool, by audi
 		}
 	}
 	if slices.Contains(again, "stop") {
-		if err := s.shutDown(ctx, ig); err != nil {
+		if err := s.stopHeld(ctx, ig); err != nil {
 			problem("stop", err)
 		} else {
 			name := forensicPrefix + s.Now().UTC().Format("20060102-150405") + "-stopped"
@@ -364,6 +364,14 @@ func (s *Service) Release(ctx context.Context, id, reason string, by audit.Event
 		return Igloo{}, err
 	}
 	return s.Get(ctx, id)
+}
+
+// stopHeld stops an igloo under review, which gives its GPUs back by that.
+func (s *Service) stopHeld(ctx context.Context, ig Igloo) error {
+	if err := s.shutDown(ctx, ig); err != nil {
+		return err
+	}
+	return store.New(s.pool).ReleaseGPUs(ctx, ig.ID)
 }
 
 // stopIfRunning shuts the container down when Proxmox says it runs.

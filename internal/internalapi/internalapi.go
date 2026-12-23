@@ -100,7 +100,7 @@ func (s *Server) EnrolIgloo(ctx context.Context, req EnrolIglooRequestObject) (E
 	}
 	creds, err := s.igloos.Enrol(ctx, igloos.Enrolment{
 		Source: api.ClientIP(ctx), MAC: b.Mac, Key: b.EnrolKey, BuildID: b.TemplateBuildId,
-		CertSHA256: strings.ToLower(b.CertSha256),
+		CertSHA256: strings.ToLower(b.CertSha256), Again: b.Again != nil && *b.Again,
 	})
 	if errors.Is(err, igloos.ErrEnrolRefused) {
 		return EnrolIgloo403JSONResponse{Error: "refused", Message: "Enrolment refused."}, nil

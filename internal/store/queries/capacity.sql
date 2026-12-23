@@ -127,9 +127,10 @@ ORDER BY active_at, i.id LIMIT @top;
 -- name: ClusterNodes :many
 -- Admin → Cluster (spec §15.3): every node with what its igloos have
 -- committed. Offline is a node not seen online since @offline_before.
-SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.gpus, n.storage_ids, n.last_seen,
+SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.storage_ids, n.last_seen,
        n.state_reason, n.state_at, n.drain_at, n.drain_note, n.recover_at, n.hostd_version, n.hostd_error,
        (count(i.id) FILTER (WHERE i.status IN ('running', 'stopped', 'saved', 'moving', 'starting', 'configuring', 'stopping', 'saving', 'restoring', 'quarantined')))::int AS to_move,
+       (SELECT count(*) FROM gpus g WHERE g.node = n.node AND g.state <> 'missing')::int AS gpus,
        (CASE WHEN n.last_seen IS NULL OR n.last_seen < @offline_before THEN 'offline' ELSE n.state END)::text AS state,
        count(i.id)::int AS igloos,
        count(i.id) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined'))::int AS running,
@@ -139,8 +140,8 @@ FROM capacity_nodes n LEFT JOIN igloos i ON i.node = n.node AND i.status NOT IN 
 GROUP BY n.node ORDER BY n.node;
 
 -- name: SetClusterNodeLabels :one
--- What an admin sets on a node (spec §15.3): its labels and GPU count.
-UPDATE capacity_nodes SET labels = @labels::text[], gpus = @gpus WHERE node = @node
+-- What an admin sets on a node (spec §15.3): its labels.
+UPDATE capacity_nodes SET labels = @labels::text[] WHERE node = @node
 RETURNING node;
 
 -- name: NodeCommitments :many
@@ -149,17 +150,16 @@ RETURNING node;
 SELECT node,
        coalesce(sum((settings_json->>'igloos.cores')::int) FILTER (WHERE running), 0)::int AS cores,
        coalesce(sum((settings_json->>'igloos.memory_mb')::bigint) FILTER (WHERE running), 0)::bigint AS memory_mb,
-       coalesce(sum((gpu_json->>'count')::int) FILTER (WHERE running), 0)::int AS gpus,
        (count(*) FILTER (WHERE owner_id = @owner))::int AS mine
-FROM (SELECT node, settings_json, gpu_json, owner_id,
+FROM (SELECT node, settings_json, owner_id,
              status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running
       FROM igloos WHERE node <> '' AND status NOT IN ('archived', 'deleting')) i
 GROUP BY node;
 
 -- name: TemplatePlacement :one
--- The labels a node needs for igloos of this template version, and its
--- container, for placement (spec §15.3).
-SELECT node_labels, vmid FROM templates WHERE id = @id AND version = @version;
+-- The labels a node needs for igloos of this template version, what they are,
+-- its number on Proxmox and its GPU driver, for placement (spec §15.3).
+SELECT node_labels, kind, vmid, gpu_driver FROM templates WHERE id = @id AND version = @version;
 
 -- name: DrainNode :one
 -- Starts draining a node (spec §15.3): igloos move off it, running ones not
@@ -191,7 +191,8 @@ WHERE node = @node AND state = 'draining';
 -- name: IgloosOnNode :many
 -- The igloos a drain must move off @node: saved and stopped first, then the
 -- running ones, oldest first.
-SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status FROM igloos i JOIN users u ON u.id = i.owner_id
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status, i.workspace_kind, (i.gpu_json <> '{}')::boolean AS has_gpu
+FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.node = @node AND i.status NOT IN ('archived', 'deleting') AND NOT (i.status = 'quarantined' AND i.vmid IS NULL)
 ORDER BY i.status = 'running', i.created_at, i.id;
 
@@ -216,8 +217,9 @@ UPDATE capacity_nodes SET recover_at = NULL, drain_note = '' WHERE node = @node;
 
 -- name: HAIgloos :many
 -- Igloos with a container on the cluster, for Proxmox HA (spec §15.3,
--- D-252): the same set a backup job may name.
-SELECT id, vmid::int AS vmid, node, status
+-- D-252): the same set a backup job may name. gpu: it was given a GPU of its
+-- node, without which it would not start on another, so Proxmox must not try.
+SELECT id, vmid::int AS vmid, node, status, (gpu_json <> '{}')::boolean AS gpu
 FROM igloos
 WHERE vmid IS NOT NULL AND node <> ''
   AND status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving')

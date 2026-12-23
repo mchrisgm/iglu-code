@@ -22,6 +22,7 @@ Commands:
   orphans                       List containers tagged iglu that no igloo owns
   template register FLAGS       Register a built template; its enrolment key is read from stdin
   template import-scan FLAGS    Store a template version's vulnerability scan, read from stdin
+  template build FLAGS          Build a virtual machine template with Packer, register it and store its scan
   storage import-check [FLAGS]  Store what scripts/check-storage-encryption.sh printed, read from stdin;
                                 with --node NAME, only if it is about that host
   runtimes export DIR           Write the default language versions' artifacts for a template build
@@ -36,14 +37,16 @@ Commands:
   upgrade check|run|rollback    Move this server to the release this program came with, or back (docs/admin/upgrading.md)
   dr check|bundle|point|restore Bring Iglu and its igloos back at the recovery site (docs/dr-runbook.md)
 
-rotate-keys, verify-audit, template import-scan, storage import-check,
-internal-ca and breakglass read
+rotate-keys, verify-audit, template import-scan, template build, storage
+import-check, internal-ca and breakglass read
 IGLU_DATABASE_URL and IGLU_ENC_KEYS from the environment, as iglu-server does;
+template build also reads IGLU_PVE_BUILD_TOKEN_SECRET;
 template register, orphans, runtimes export, resolver-config and gateway-config
 need IGLU_DATABASE_URL; verify-audit-archive needs neither;
 status post also stores the post when the database answers; upgrade needs both;
 emergency-stop and dr need both, and IGLU_PVE_TOKEN_SECRET.
 Run "iglu-admin template register -h", "iglu-admin template import-scan -h",
+"iglu-admin template build -h",
 "iglu-admin status post -h", "iglu-admin emergency-stop -h", "iglu-admin upgrade" or
 "iglu-admin dr" for more.
 `
@@ -72,6 +75,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	}
 	if flags.NArg() >= 2 && flags.Arg(0) == "template" && flags.Arg(1) == "import-scan" {
 		return importScan(ctx, flags.Args()[2:], getenv, stdin, stdout, stderr)
+	}
+	if flags.NArg() >= 2 && flags.Arg(0) == "template" && flags.Arg(1) == "build" {
+		return buildTemplate(ctx, flags.Args()[2:], getenv, stdout, stderr)
 	}
 	if flags.NArg() >= 2 && flags.Arg(0) == "storage" && flags.Arg(1) == "import-check" {
 		return importStorageCheck(ctx, flags.Args()[2:], getenv, stdin, stdout, stderr)

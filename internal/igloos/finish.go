@@ -157,6 +157,7 @@ func (s *Service) Finish(ctx context.Context, id string, fin Finish, by audit.Ev
 		},
 		work: func(ctx context.Context, ig Igloo, _ string) error {
 			s.dropReplacedPatches(ctx, ig)
+			programs := s.savePrograms(ctx, ig, name, fin.Note)
 			if err := s.stopWork(ctx, ig); err != nil {
 				return err
 			}
@@ -166,7 +167,7 @@ func (s *Service) Finish(ctx context.Context, id string, fin Finish, by audit.Ev
 					return intact("stopped", fmt.Errorf("save point %s could not be replaced: %w", fin.Replace, err))
 				}
 			}
-			if err := s.task(ctx, func() (string, error) { return s.pve.Snapshot(ctx, ig.Node, vmid, name, fin.Note) }); err != nil {
+			if err := s.saveStopped(ctx, ig, name, fin.Note, programs); err != nil {
 				return intact("stopped", fmt.Errorf("the save point was not taken: %w", err))
 			}
 			if fin.Keep <= 0 {

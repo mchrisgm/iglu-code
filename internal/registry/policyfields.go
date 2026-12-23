@@ -145,17 +145,17 @@ var policyFields = []Definition{
 	policy(Definition{Key: "workspace.apps", Label: "Workspace apps", Help: "The apps an igloo may run.",
 		Type: TypeList, Elem: TypeEnum, Allowed: []string{"vscode", "jupyterlab", "rstudio", "terminal", "desktop"}, Default: []string{}, Category: "igloos_resources", Subcategory: "Workspace apps", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
 	policy(Definition{Key: "workspace.kinds", Label: "Igloo kinds", Help: "What an igloo may be: a Linux container, a Linux virtual machine or a Windows virtual machine.",
-		Type: TypeList, Elem: TypeEnum, Allowed: []string{"lxc", "vm_linux", "vm_windows"}, Default: []string{}, Category: "igloos_resources", Subcategory: "Workspace apps", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
+		Type: TypeList, Elem: TypeEnum, Allowed: []string{"lxc", "vm_linux", "vm_windows"}, Default: []string{"lxc"}, Category: "igloos_resources", Subcategory: "Workspace apps", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
 	policy(Definition{Key: "workspace.windows_templates", Label: "Windows templates", Help: "The Windows templates igloos may be made from, by template ID.",
 		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "igloos_resources", Subcategory: "Workspace apps", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
 
 	// GPUs.
 	policy(Definition{Key: "gpu.mode", Label: "GPU", Help: "How an igloo may use a GPU: not at all, a shared GPU, a MIG slice of one, or a whole GPU.",
-		Type: TypeEnum, Allowed: []string{"none", "shared", "mig", "dedicated"}, Default: "none", Category: "igloos_resources", Subcategory: "GPUs", Merge: MergeMostPermissive, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
-	policy(Definition{Key: "gpu.models", Label: "GPU models", Help: "The GPU models an igloo may have, by model name.",
-		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "igloos_resources", Subcategory: "GPUs", Merge: MergeUnion, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
-	policy(Definition{Key: "gpu.max_per_igloo", Label: "GPUs per igloo", Help: "How many GPUs one igloo may have.",
-		Type: TypeInt, Default: 0, Min: zero, Category: "igloos_resources", Subcategory: "GPUs", Merge: MergeMax, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
+		Type: TypeEnum, Allowed: []string{"none", "shared", "mig", "dedicated"}, Default: "none", OptIn: true, Category: "igloos_resources", Subcategory: "GPUs", Merge: MergeMostPermissive, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
+	policy(Definition{Key: "gpu.models", Label: "GPU models", Help: "The GPU models an igloo may have, as Admin → Cluster names them; * stands for any text. A slice has its card's name and its size, such as A100-PCIE-40GB 3g.20gb, so A100* allows both.",
+		Type: TypeList, Elem: TypeString, Default: []string{}, PickFromGlobs: true, Category: "igloos_resources", Subcategory: "GPUs", Merge: MergeUnion, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
+	policy(Definition{Key: "gpu.max_per_igloo", Label: "GPUs per igloo", Help: "How many GPUs, or slices of one, an igloo may have.",
+		Type: TypeInt, Default: 0, Min: zero, OptIn: true, Category: "igloos_resources", Subcategory: "GPUs", Merge: MergeMax, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
 	policy(Definition{Key: "gpu.max_running_hours", Label: "GPU hours per run", Help: "How long an igloo with a GPU may run before Iglu saves and stops it, so GPUs are not held idle.",
 		Type: TypeInt, Default: 0, Min: zero, Unit: "hours", Category: "igloos_resources", Subcategory: "GPUs", Merge: MergeMax, Control: ControlHard}),
 
@@ -244,7 +244,7 @@ var policyFields = []Definition{
 	// rules (§5.3); preferences suggest rather than grant (D-086).
 	policy(Definition{Key: "workspace.default_app", Label: "Default app", Help: "The app an igloo opens first, when it is one of the allowed apps. A suggestion: the person's own choice wins.",
 		Type: TypeEnum, Allowed: []string{"vscode", "jupyterlab", "rstudio", "terminal", "desktop"}, Default: "vscode", Category: "igloos_resources", Subcategory: "Workspace apps", Merge: MergePreference, Control: ControlAdvisory, Scopes: igloo}),
-	policy(Definition{Key: "workspace.vm_sizes", Label: "Virtual machine sizes", Help: "The largest virtual machine an igloo may be, apart from the container limits, since virtual machines need more memory.",
+	policy(Definition{Key: "workspace.vm_sizes", Label: "Virtual machine sizes", Help: "The largest virtual machine an igloo may be, apart from the container limits, since virtual machines need more memory. A part left out keeps the container's limit.",
 		Type: TypeObject, Fields: []Definition{
 			{Key: "cores", Label: "Cores per virtual machine", Type: TypeInt, Min: zero, Merge: MergeMax},
 			{Key: "memory_mb", Label: "Memory per virtual machine", Type: TypeInt, Min: zero, Unit: "MB", Merge: MergeMax},

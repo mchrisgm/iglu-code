@@ -11,16 +11,17 @@ Each node shows:
   store it, so a node that comes back is active again at the next reading.
 - **Load:** the cores and memory its running igloos have been given, against its size,
   and how many igloos it holds.
-- **Labels and GPUs**, set by an admin with `cluster.manage` (**Edit labels**). Labels
-  are lowercase letters, digits and dashes, such as `gpu`, `windows` or `fast-disk`, at
+- **Labels**, set by an admin with `cluster.manage` (**Edit labels**). They
+  are lowercase letters, digits and dashes, such as `windows` or `fast-disk`, at
   most 20 a node. Placement matches them against what a template asks for.
+- **GPUs:** how many NVIDIA cards `iglu-hostd` found there.
 - **Storage:** the Proxmox storages the node has.
 
 Changing labels is recorded as `cluster.node.change`. It does not go through change
 approval: labels say where igloos may run, and give nobody access.
 
-`shortcut:` the GPU count is entered by hand until GPU pass-through reads the cluster's
-PCI mappings (`/cluster/mapping/pci`).
+**GPUs**, below the nodes, lists each graphics card with its use, its state and the igloos that hold
+it. [Graphics cards](gpu.md) says how to choose what each is for.
 
 ## Storage and network
 
@@ -42,6 +43,8 @@ is recorded as `cluster.node.drain`.
   muted). 10 minutes later each running igloo stops, moves and starts again on another
   node, so its agent comes back with fresh secrets as at any start. **Move running
   igloos now** skips the 10 minutes, for a host that is failing.
+- A running [virtual machine](vm-igloos.md) moves while its programs run (`qm migrate --online`). When
+  Proxmox cannot do that, it stops, moves and starts like a container.
 - Before an igloo with a network drive moves, the new node's `iglu-hostd` mounts the
   drive. If it cannot, another node is tried. If none can, the igloo stays where it is,
   the row shows why, and the drain tries again.
@@ -49,16 +52,14 @@ is recorded as `cluster.node.drain`.
 - The row shows how many igloos are left, when running ones start moving, and, if the
   next one cannot go anywhere (no other node has room or the labels it needs), why.
   The page refreshes every 5 seconds while a node drains.
-- A quarantined igloo whose container is still running holds the drain, and the row says
-  so: security presses **Stop container** on it in Operations → Quarantine. A stopped one
+- A quarantined igloo that is still running holds the drain, and the row says
+  so: security presses **Shut down** on it in Operations → Quarantine. A stopped one
   moves like any other and stays quarantined, with its network cut and save points.
 - Once nothing is left to move the node is in **Maintenance**. Igloos in error stay where
-  they are: their containers are not running.
+  they are: they are not running.
 
 **Return to service** (also step-up, recorded as `cluster.node.return`) makes a draining
 or maintenance node active again. Igloos already moved stay where they are.
-
-`shortcut:` igloo VMs, and with them `qm migrate --online`, do not exist yet.
 
 ### Kernel-patching runbook
 
@@ -140,7 +141,8 @@ Every new igloo, start and resume picks a node (spec §15.3), in the same step t
 checks capacity, so two requests cannot both take a node's last room.
 
 1. **Hard filters.** The node is active and online, carries every label the template
-   asks for (`template register --node-labels`), has a free GPU if the igloo needs one,
+   asks for (`template register --node-labels`), is not labelled `no-vms` if the igloo is a
+   [virtual machine](vm-igloos.md), has [the GPUs](gpu.md) the igloo asks for free, with the driver its template needs,
    has the igloo storage (`cluster.pve_storage`), and has room for the igloo within the
    overcommit ratios (`capacity.cpu_overcommit`, `capacity.mem_overcommit`) on its own.
 2. **Scoring.** The lowest share of the node committed once the igloo is on it, then the
@@ -154,7 +156,7 @@ configuration.
 
 A new igloo is cloned on its template's node and then moved to the chosen one; a backup
 restored as a new igloo goes straight there. A stopped or saved igloo whose chosen node
-is not the one it is on is moved before it starts (`pct migrate`). The choice and its
+is not the one it is on is moved before it starts (`pct migrate`, or `qm migrate`). The choice and its
 reasons, and every move, appear on the igloo's timeline: "Placed on pve2: 40% committed
 after placing it, 1 of the owner's igloos there; skipped pve1 (draining)".
 

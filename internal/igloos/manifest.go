@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -28,9 +29,13 @@ type Manifest struct {
 	CodeServer string    `json:"code-server,omitempty"`
 	Apps       []string  `json:"apps,omitempty"`
 	Agent      string    `json:"agent,omitempty"`
+	GPUDriver  string    `json:"gpu-driver,omitempty"` // the version of NVIDIA's libraries
 	Dpkg       []Package `json:"dpkg"`
 	Pip        []Package `json:"pip,omitempty"`
 }
+
+// driverVersion is how NVIDIA numbers its drivers.
+var driverVersion = regexp.MustCompile(`^\d+(\.\d+){1,2}$`)
 
 // ParseManifest reads a manifest and checks every package has a name.
 func ParseManifest(r io.Reader) (Manifest, error) {
@@ -52,6 +57,9 @@ func ParseManifest(r io.Reader) (Manifest, error) {
 		if err := checkApps(m.Apps); err != nil {
 			return Manifest{}, err
 		}
+	}
+	if m.GPUDriver != "" && !driverVersion.MatchString(m.GPUDriver) {
+		return Manifest{}, errors.New("igloos: the manifest's gpu-driver is a version, such as 580.105.08")
 	}
 	for _, p := range append(m.Dpkg, m.Pip...) {
 		if p.Name == "" || p.Version == "" {

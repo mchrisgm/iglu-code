@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/alerts"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -46,6 +47,8 @@ type Sources struct {
 	SiteAddress func(name string) string
 	// Sessions are the open workspace sessions by igloo id; nil means none.
 	Sessions func() map[string][]Session
+	// GPUs says how busy the GPUs of igloos are, by igloo id; nil has none.
+	GPUs func(ctx context.Context) (map[string]agentapi.GPU, error)
 	// Alerts counts the open alerts a viewer may see; nil has none.
 	Alerts func(ctx context.Context, v alerts.Viewer) (alerts.Unresolved, error)
 	// Feed reads the events feed's actions; nil has none.
@@ -154,6 +157,12 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 	if s.src.Sessions != nil {
 		sessions = s.src.Sessions()
 	}
+	var gpus map[string]agentapi.GPU
+	if s.src.GPUs != nil && slices.ContainsFunc(rows, func(r store.LiveIgloosRow) bool { return r.Gpus > 0 }) {
+		if gpus, err = s.src.GPUs(ctx); err != nil {
+			return Snapshot{}, fmt.Errorf("live: gpus: %w", err)
+		}
+	}
 	byVMID := make(map[int]proxmox.Resource, len(guests))
 	for _, g := range guests {
 		byVMID[g.VMID] = g
@@ -173,6 +182,13 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 		_ = json.Unmarshal(r.AppsJson, &ig.Apps)
 		_ = json.Unmarshal(r.DataSources, &ig.DataSources)
 		_ = json.Unmarshal(r.Sites, &ig.Sites)
+		if g, ok := gpus[ig.ID]; ok {
+			ig.GPU = g.Use
+			if g.MemoryMax > 0 {
+				memory := float64(g.Memory) / float64(g.MemoryMax)
+				ig.GPUMemory = &memory
+			}
+		}
 		snap.Header.BrowserSessions += len(ig.Sessions)
 		_ = json.Unmarshal(r.Jobs, &ig.Jobs)
 		var tunnels []Session

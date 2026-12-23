@@ -289,6 +289,7 @@ var ungoverned = map[string]string{
 	"CancelQueuedIgloo":            "takes one request out of the capacity queue, as its owner may",
 	"PromoteQueuedIgloo":           "reorders the capacity queue; nothing is configured",
 	"ChangeClusterNode":            "labels steer where igloos are placed; they give nobody access",
+	"ChangeGpu":                    "says what a graphics card is used for; policies, which need approval, say who may have one",
 	"DrainClusterNode":             "maintenance has to start when the host needs it; it moves igloos and gives nobody access",
 	"ReturnClusterNode":            "returning a node only lets placement use it again",
 	"RecoverClusterNode":           "recovery cannot wait for a second approver while a node is down; it moves igloos and gives nobody access",

@@ -63,6 +63,8 @@ type State struct {
 	Sites                  []SiteCount
 	// Nodes is each compute node's state.
 	Nodes map[string]string
+	// GPUs is how busy igloos' GPUs are, 0 to 1, by model.
+	GPUs map[string]float64
 	// OldestBackup is when the igloo longest without a new backup last had
 	// one, among those whose policy asks for backups; zero when there is none
 	// or it is not measured yet.
@@ -113,6 +115,7 @@ var (
 	drivesDesc    = prometheus.NewDesc("iglu_drive_mounts", "Network drives attached to running igloos, by state (spec §8.5).", []string{"state"}, nil)
 	sitesDesc     = prometheus.NewDesc("iglu_sites", "Hosted sites that have not ended, by exposure and state (spec §24).", []string{"exposure", "state"}, nil)
 	nodeStateDesc = prometheus.NewDesc("iglu_node_state", "Each compute node's state: 1 for the state it is in, 0 for the others (spec §15.3).", []string{"node", "state"}, nil)
+	gpuDesc       = prometheus.NewDesc("iglu_gpu_utilisation_ratio", "How busy the GPUs igloos hold are, 0 to 1, averaged by model; a slice has no figure (spec §12.17).", []string{"model"}, nil)
 	backupAgeDesc = prometheus.NewDesc("iglu_backup_age_seconds_max",
 		"The longest any igloo that should be backed up has gone without a new backup, in seconds (spec §15.3).", nil, nil)
 	drillDesc  = prometheus.NewDesc("iglu_restore_drill_success", "1 when the last restore drill passed, 0 when it failed (spec §15.3).", nil, nil)
@@ -126,7 +129,7 @@ type stateCollector struct {
 
 func (stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	for _, d := range []*prometheus.Desc{igloosDesc, templatesDesc, agentsDesc, queueDesc, workersDesc, readyDesc, groupQuotaDesc, committedDesc, hostUsageDesc,
-		changesDesc, drivesDesc, sitesDesc, nodeStateDesc, backupAgeDesc, drillDesc, ticketDesc, leaderDesc} {
+		changesDesc, drivesDesc, sitesDesc, nodeStateDesc, gpuDesc, backupAgeDesc, drillDesc, ticketDesc, leaderDesc} {
 		ch <- d
 	}
 }
@@ -187,6 +190,9 @@ func (c stateCollector) Collect(ch chan<- prometheus.Metric) {
 		for _, is := range NodeStates {
 			gauge(nodeStateDesc, one(state == is), node, is)
 		}
+	}
+	for model, v := range s.GPUs {
+		gauge(gpuDesc, v, model)
 	}
 	if !s.OldestBackup.IsZero() {
 		gauge(backupAgeDesc, max(0, time.Since(s.OldestBackup).Seconds()))

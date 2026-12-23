@@ -99,6 +99,9 @@ func (s *Server) openPR(ctx context.Context, n *igloos.NewIgloo, asked PullReque
 	if err != nil {
 		return nil, err
 	}
+	if ents, _, err = s.forTemplate(ctx, ents, n.Template); err != nil {
+		return nil, err
+	}
 	may, err := s.prChoices(ents, 0)
 	if err != nil {
 		return nil, err

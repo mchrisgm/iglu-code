@@ -24,12 +24,16 @@ type spot struct {
 	labels   []string
 	template int32
 	current  string
+	// vm: it is a virtual machine, which a node labelled noVMs cannot run.
+	vm bool
 	// near is the node of the igloo that a new one is copied from, where its
 	// disk is made before any move.
 	near string
 	// drives: it has network drives attached, so only a node with
 	// iglu-hostd can take it.
 	drives bool
+	// driver is the version of the GPU driver in its template.
+	driver string
 	// archive is the storage an archived igloo is restored from, which its
 	// node must reach: holder, where the archive was made, or any node when
 	// the storage is shared.
@@ -40,18 +44,27 @@ type spot struct {
 type placement struct {
 	node string
 	why  string
+	gpus []gpuUnit
 }
 
 // nodeLoad is one node as placement weighs it.
 type nodeLoad struct {
 	store.CapacityNode
-	cores, gpus, mine int
-	memoryMB          int64
+	cores, mine int
+	memoryMB    int64
+	// gpus are the cards the igloo would get there; noGPU is why it cannot.
+	gpus  []gpuUnit
+	noGPU string
 	// hostd: the node has an iglu-hostd to mount drives with.
 	hostd bool
 	// open: encrypted storage is required, and this node's was not found so.
 	open bool
 }
+
+// noVMs is the label of a node that cannot run virtual machines, such as one
+// without hardware virtualisation. Proxmox does not say so itself unless Iglu
+// may audit the node.
+const noVMs = "no-vms"
 
 // nodeLabel is a node label's form, as Admin → Cluster checks it.
 var nodeLabel = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
@@ -90,8 +103,10 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 			reason = nd.State
 		case missing(nd.Labels, n.labels) != "":
 			reason = "no " + missing(nd.Labels, n.labels) + " label"
-		case n.gpus > 0 && int(nd.Gpus)-nd.gpus < n.gpus:
-			reason = "no free GPU"
+		case n.vm && slices.Contains(nd.Labels, noVMs):
+			reason = "takes no virtual machines"
+		case nd.noGPU != "":
+			reason = nd.noGPU
 		case storage != "" && !slices.Contains(nd.StorageIds, storage):
 			reason = "no " + storage + " storage"
 		case nd.open && nd.Node != there:
@@ -132,7 +147,7 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 			best = f
 		}
 	}
-	p.node = best.Node
+	p.node, p.gpus = best.Node, best.gpus
 	p.why = fmt.Sprintf("%s: %.0f%% committed after placing it, %d of the owner's igloos there", best.Node, best.share*100, best.mine)
 	if len(skipped) > 0 {
 		p.why += "; skipped " + summary(skipped)
@@ -171,8 +186,8 @@ func boolRank(b bool) int {
 }
 
 // spotOf is where igloo id of this template version may go: the template's
-// labels, whether it has drives, and its container for a new igloo or
-// current for an existing one. A template Iglu does not know places with no
+// labels, whether it is a VM or has drives, and its number on Proxmox for a
+// new igloo or current for an existing one. A template Iglu does not know places with no
 // labels.
 // shortcut: a brand-new igloo's data is attached after it is placed, so the
 // drive filter reaches it from its first start or wait on; until then its
@@ -189,18 +204,21 @@ func spotOf(ctx context.Context, q *store.Queries, id pgtype.UUID, template, ver
 	if errors.Is(err, pgx.ErrNoRows) {
 		return spot{current: current, drives: drives}, nil
 	}
-	sp := spot{labels: t.NodeLabels, current: current, drives: drives}
+	sp := spot{labels: t.NodeLabels, vm: IsVM(t.Kind), current: current, drives: drives, driver: t.GpuDriver}
 	if current == "" {
 		sp.template = t.Vmid
 	}
 	return sp, err
 }
 
-// placed records the node placement chose, and why, in the igloo's events
-// (spec §15.3); for a new igloo it also becomes the node the provisioner
-// puts its container on. A placement with no node, before the sampler has
-// seen one, records nothing.
-func placed(ctx context.Context, q *store.Queries, id pgtype.UUID, p placement, fresh bool) error {
+// placed gives the igloo the GPUs placement chose, and records the node, and
+// why, in its events (spec §15.3); for a new igloo it also becomes the node the
+// provisioner puts its container on. A placement with no node, before the
+// sampler has seen one, records none.
+func (s *Service) placed(ctx context.Context, q *store.Queries, id pgtype.UUID, p placement, fresh bool) error {
+	if err := s.allocate(ctx, q, id, p); err != nil {
+		return err
+	}
 	if p.node == "" {
 		return nil
 	}
@@ -217,22 +235,32 @@ func placed(ctx context.Context, q *store.Queries, id pgtype.UUID, p placement, 
 // configuration moves; on local storage Proxmox copies the disk.
 func (s *Service) movingFirst(node string, work func(context.Context, Igloo, string) error) func(context.Context, Igloo, string) error {
 	return func(ctx context.Context, ig Igloo, was string) error {
-		if err := s.move(ctx, &ig, node); err != nil {
+		if err := s.move(ctx, &ig, node, false); err != nil {
 			return err
 		}
 		return work(ctx, ig, was)
 	}
 }
 
-// move migrates ig's stopped container to node and records where it now is.
-func (s *Service) move(ctx context.Context, ig *Igloo, node string) error {
+// move migrates ig to node and records where it now is. It must have stopped,
+// unless it is a VM that moves online, while its programs run. Its GPU stays
+// behind: Proxmox does not move a VM that has one.
+func (s *Service) move(ctx context.Context, ig *Igloo, node string, online bool) error {
 	q := store.New(s.pool)
-	_ = q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: ig.ID, Detail: "Moving to " + node, Status: ig.Status})
-	err := s.task(ctx, func() (string, error) {
-		return s.pve.Migrate(ctx, proxmox.MigrateRequest{Node: ig.Node, VMID: int(ig.Vmid.Int32), Target: node})
+	if !online {
+		have, err := s.pve.Config(ctx, ig.Node, int(ig.Vmid.Int32))
+		if err != nil {
+			return err
+		}
+		if err := s.setGPUs(ctx, ig.Node, int(ig.Vmid.Int32), pgtype.UUID{}, have); err != nil {
+			return err
+		}
+	}
+	err := s.telling(ctx, *ig, "Moving to "+node, func() (string, error) {
+		return s.pve.Migrate(ctx, proxmox.MigrateRequest{Node: ig.Node, VMID: int(ig.Vmid.Int32), Target: node, Online: online})
 	})
 	if err != nil {
-		return fmt.Errorf("the container did not move to %s: %w", node, err)
+		return fmt.Errorf("the igloo did not move to %s: %w", node, err)
 	}
 	from := ig.Node
 	ig.Node = node

@@ -118,7 +118,7 @@ func (s *Service) copyWork(ctx context.Context, old Igloo, to Agent, detail func
 		// Its container runs only for the copy, even when a rule keeps the
 		// igloo stopped (a template blocked past its grace period): nothing in
 		// it is opened to anyone, and it is stopped again after.
-		if err := s.wake(ctx, old); err != nil {
+		if err := s.wake(ctx, &old); err != nil {
 			return agentapi.Restored{}, err
 		}
 		// Each report of the copy restarts the old igloo's stuck timer too.
@@ -156,8 +156,9 @@ func (s *Service) copyWork(ctx context.Context, old Igloo, to Agent, detail func
 }
 
 // wake starts a stopped igloo's container for a move's copy. The igloo shows
-// starting meanwhile, which also keeps every other action off it.
-func (s *Service) wake(ctx context.Context, ig Igloo) error {
+// starting meanwhile, which also keeps every other action off it. Its agent may
+// have new credentials afterwards.
+func (s *Service) wake(ctx context.Context, ig *Igloo) error {
 	q := store.New(s.pool)
 	n, err := q.MoveIglooStatus(ctx, store.MoveIglooStatusParams{ID: ig.ID, Status: "starting", Detail: "Starting to copy its work folder", ExpectedStatus: ig.Status})
 	if err != nil {
@@ -166,7 +167,13 @@ func (s *Service) wake(ctx context.Context, ig Igloo) error {
 	if n == 0 {
 		return fmt.Errorf("%s changed status, so its work folder was not read", ig.Name)
 	}
-	err = s.prepareDrives(ctx, ig.ID, ig.OwnerID, ig.TemplateID, ig.SettingsJson, ig.Node, int(ig.Vmid.Int32))
+	have, err := s.pve.Config(ctx, ig.Node, int(ig.Vmid.Int32))
+	if err == nil { // a copy needs no GPU, and the one it had may be another's now
+		err = s.setGPUs(ctx, ig.Node, int(ig.Vmid.Int32), pgtype.UUID{}, have)
+	}
+	if err == nil {
+		err = s.prepareDrives(ctx, ig.ID, ig.OwnerID, ig.TemplateID, ig.SettingsJson, ig.Node, int(ig.Vmid.Int32))
+	}
 	if err == nil {
 		err = s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) })
 	}
@@ -174,15 +181,13 @@ func (s *Service) wake(ctx context.Context, ig Igloo) error {
 		s.Drives.Started(ctx, ig.Node, int(ig.Vmid.Int32), ig.ID.String())
 	}
 	if err != nil {
-		return errors.Join(fmt.Errorf("%s did not start: %w", ig.Name, err), s.settle(ctx, ig, "starting"))
+		return errors.Join(fmt.Errorf("%s did not start: %w", ig.Name, err), s.settle(ctx, *ig, "starting"))
 	}
-	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
-	if err == nil {
-		err = s.awaitAgent(ctx, ig.ID, agent)
-	}
+	now, _, err := s.awaitAgent(ctx, ig.ID)
 	if err != nil {
-		return errors.Join(fmt.Errorf("%s's agent did not answer: %w", ig.Name, err), s.sleep(ctx, ig))
+		return errors.Join(fmt.Errorf("%s's agent did not answer: %w", ig.Name, err), s.sleep(ctx, *ig))
 	}
+	ig.AgentControlSealed = now.AgentControlSealed
 	return q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: ig.ID, Status: "starting", Detail: "Sending its work folder"})
 }
 

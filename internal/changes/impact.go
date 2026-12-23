@@ -44,8 +44,8 @@ type Snapshot struct {
 type named struct{ id, name string }
 
 type igloo struct {
-	id, name, owner, ownerName, status string
-	settings                           map[string]json.RawMessage
+	id, name, owner, ownerName, status, kind string
+	settings                                 map[string]json.RawMessage
 }
 
 // Snapshot reads the present state, or the state inside the caller's
@@ -99,7 +99,7 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 		return snap, fmt.Errorf("changes: impact: igloos: %w", err)
 	}
 	for _, i := range igloos {
-		ig := igloo{id: i.ID.String(), name: i.Name, owner: i.OwnerID.String(), ownerName: i.OwnerName, status: i.Status}
+		ig := igloo{id: i.ID.String(), name: i.Name, owner: i.OwnerID.String(), ownerName: i.OwnerName, status: i.Status, kind: i.WorkspaceKind}
 		if err := json.Unmarshal(i.SettingsJson, &ig.settings); err != nil {
 			return snap, fmt.Errorf("changes: impact: igloo %s settings: %w", ig.id, err)
 		}
@@ -228,7 +228,7 @@ func Compare(before, after Snapshot) Impact {
 		if ig.status != "running" {
 			continue
 		}
-		newly := tightened(before.byKey[ig.owner], after.byKey[ig.owner], ig.settings)
+		newly := tightened(entitlements.ForKind(before.byKey[ig.owner], ig.kind), entitlements.ForKind(after.byKey[ig.owner], ig.kind), ig.settings)
 		switch {
 		case len(newly) == 0:
 		case slices.ContainsFunc(newly, func(k string) bool { d, _ := registry.Lookup(k); return d.Restart == registry.RestartIgloo }):

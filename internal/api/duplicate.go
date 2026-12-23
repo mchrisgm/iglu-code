@@ -40,6 +40,7 @@ func (s *Server) duplicateRights(ctx context.Context, session identity.Session, 
 	if err != nil {
 		return nil, duplicating{}, err
 	}
+	ents = entitlements.ForKind(ents, ig.WorkspaceKind)
 	d, mine := duplicating{level: entitled[string](ents, "features.duplicate")}, owner == session.UserID
 	forbid := func(code, message string) *refused {
 		return &refused{status: http.StatusForbidden, body: Error{Error: code, Message: message}}
@@ -98,7 +99,7 @@ func (s *Server) GetDuplicateChoices(ctx context.Context, request GetDuplicateCh
 	if err != nil {
 		return nil, err
 	}
-	if d.no == nil && !allowed {
+	if d.no == nil && (!allowed || !mayHave(ents, ig.WorkspaceKind)) {
 		d.no = &refused{body: Error{Error: "template_not_allowed", Message: "The igloo's owner may no longer use its template, so it can't be duplicated."}}
 	}
 	if d.leave != nil && d.leave.Status == "approved" {
@@ -155,7 +156,10 @@ func (s *Server) GetDuplicateChoices(ctx context.Context, request GetDuplicateCh
 	}
 	out.NeedsStop, out.DiskGb = from.NeedsStop, from.DiskGB
 	for _, p := range from.SavePoints {
-		to := CopyPoint{Name: p.Name, Note: p.Note, Kind: CopyPointKind(p.Kind), DiskGb: p.DiskGB, Usable: !p.Drives}
+		to := CopyPoint{Name: p.Name, Note: p.Note, Kind: CopyPointKind(p.Kind), DiskGb: p.DiskGB, Usable: p.Why == ""}
+		if p.Why != "" {
+			to.Why = new(CopyPointWhy(p.Why))
+		}
 		if !p.Taken.IsZero() {
 			to.TakenAt = &p.Taken
 		}

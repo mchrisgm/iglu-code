@@ -44,13 +44,13 @@ func TestPlacementFiltersThenPrefersTheEmptiestNode(t *testing.T) {
 	}
 
 	// Labels, GPUs, storage and the template are hard filters.
-	gpu := need{cores: 2, memoryMB: 1024, gpus: 1, spot: spot{labels: []string{"gpu"}}}
-	labelled := []nodeLoad{node("a", 16, 0, nil), node("b", 16, 0, func(n *nodeLoad) { n.Labels, n.Gpus = []string{"gpu"}, 1; n.gpus = 1 }),
-		node("c", 16, 12, func(n *nodeLoad) { n.Labels, n.Gpus = []string{"gpu", "fast-disk"}, 2 })}
-	if p, _ := place(labelled, gpu, "tank", 3, 1, now); p.node != "c" {
+	gpu := need{cores: 2, memoryMB: 1024, spot: spot{labels: []string{"gpu"}}}
+	labelled := []nodeLoad{node("a", 16, 0, nil), node("b", 16, 0, func(n *nodeLoad) { n.Labels, n.noGPU = []string{"gpu"}, "no free Tesla T4" }),
+		node("c", 16, 12, func(n *nodeLoad) { n.Labels, n.gpus = []string{"gpu", "fast-disk"}, make([]gpuUnit, 1) })}
+	if p, _ := place(labelled, gpu, "tank", 3, 1, now); p.node != "c" || len(p.gpus) != 1 {
 		t.Errorf("gpu = %+v", p)
 	}
-	if _, wait := place(labelled[:2], gpu, "tank", 3, 1, now); wait != "Waiting for a node that can take it: a (no gpu label); b (no free GPU)." {
+	if _, wait := place(labelled[:2], gpu, "tank", 3, 1, now); wait != "Waiting for a node that can take it: a (no gpu label); b (no free Tesla T4)." {
 		t.Errorf("no gpu node: %q", wait)
 	}
 	local := []nodeLoad{node("a", 16, 0, func(n *nodeLoad) { n.SharedStorageIds = nil }),
@@ -82,6 +82,15 @@ func TestPlacementFiltersThenPrefersTheEmptiestNode(t *testing.T) {
 	helped := []nodeLoad{node("a", 16, 0, nil), node("b", 16, 10, func(n *nodeLoad) { n.hostd = true })}
 	if p, _ := place(helped, need{cores: 1, spot: spot{drives: true}}, "tank", 3, 1, now); p.node != "b" || !strings.Contains(p.why, "a (no iglu-hostd to mount its drives)") {
 		t.Errorf("drives = %+v", p)
+	}
+
+	// A virtual machine keeps off a node labelled as unable to run one.
+	old := []nodeLoad{node("a", 16, 0, func(n *nodeLoad) { n.Labels = []string{"no-vms"} }), node("b", 16, 10, nil)}
+	if p, _ := place(old, need{cores: 1, spot: spot{vm: true}}, "tank", 3, 1, now); p.node != "b" || !strings.Contains(p.why, "a (takes no virtual machines)") {
+		t.Errorf("a virtual machine = %+v", p)
+	}
+	if p, _ := place(old, need{cores: 1}, "tank", 3, 1, now); p.node != "a" {
+		t.Errorf("a container = %+v", p)
 	}
 
 	// While encryption is required, a node whose storage was not found

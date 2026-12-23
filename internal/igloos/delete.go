@@ -112,8 +112,8 @@ func (s *Service) removeContainer(ctx context.Context, ig Igloo, stop func(conte
 			if g.VMID != vmid {
 				continue
 			}
-			if err := s.pve.Configure(ctx, ig.Node, vmid, url.Values{"hostname": {"iglu-deleting-" + ig.ShortID.String}}); err != nil {
-				return fmt.Errorf("the container could not be renamed before deleting: %w", err)
+			if err := s.pve.Configure(ctx, ig.Node, vmid, url.Values{nameKey(IsVM(ig.WorkspaceKind)): {"iglu-deleting-" + ig.ShortID.String}}); err != nil {
+				return fmt.Errorf("the igloo could not be renamed before deleting: %w", err)
 			}
 			if g.Status == "running" {
 				if err := stop(ctx, ig); err != nil {
@@ -133,7 +133,7 @@ func (s *Service) removeContainer(ctx context.Context, ig Igloo, stop func(conte
 		}
 		if here {
 			if err := s.task(ctx, func() (string, error) { return s.pve.Delete(ctx, ig.Node, vmid) }); err != nil {
-				return fmt.Errorf("the container could not be deleted: %w", err)
+				return fmt.Errorf("the igloo could not be deleted from Proxmox: %w", err)
 			}
 		}
 	}
@@ -155,14 +155,14 @@ func (s *Service) removeBackups(ctx context.Context, ig Igloo) error {
 	}
 	all, err := s.pve.Backups(ctx, ig.Node, storage, int(ig.Vmid.Int32))
 	if err != nil {
-		return fmt.Errorf("the backups could not be listed, so the container was not deleted: %w", err)
+		return fmt.Errorf("the backups could not be listed, so the igloo was not deleted: %w", err)
 	}
 	for _, b := range all {
 		if b.Volid == ig.ArchiveRef {
 			continue
 		}
 		if err := s.task(ctx, func() (string, error) { return s.pve.DeleteBackup(ctx, ig.Node, storage, b.Volid) }); err != nil {
-			return fmt.Errorf("a backup could not be removed, so the container was not deleted: %w", err)
+			return fmt.Errorf("a backup could not be removed, so the igloo was not deleted: %w", err)
 		}
 	}
 	return nil

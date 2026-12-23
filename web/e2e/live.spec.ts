@@ -41,6 +41,8 @@ const playBack = async (page: Page) => {
         groups: [rates, quants],
         apps: ['vscode', 'jupyter'],
         gpus: 1,
+        gpu: 0.65,
+        gpuMemory: 0.4,
         alerts: 2,
         alertSeverity: 'high',
         updateAvailable: true,
@@ -122,6 +124,7 @@ test('without WebSocket or event stream the console polls, and its table sorts a
   await expect(rows.filter({ hasText: 'old-report' })).toContainText('Legal hold')
   // Apps, GPUs, sessions, data (PROD marked in words too), site chips and flags (spec §19.5).
   await expect(hot).toContainText('vscode, jupyter')
+  await expect(hot).toContainText('1 · 65%')
   await expect(hot).toContainText('Update available')
   await expect(hot).toContainText('Maya Moore in jupyter')
   await expect(hot).toContainText('Trades PROD')

@@ -26,15 +26,22 @@ tools, your repositories and the data you may use.
 - **More** holds **Patch now**, **Refresh secrets**, **Duplicate**, **Transfer**, **Export**,
   **Save as team template**, **Reset** (back to how the igloo was first set up, after you confirm) and **Delete**.
 - **New igloo** makes one. Pick a template, give it a name, and choose its size within
-  what your access allows. It can start from repositories you clone, a blank workspace, or
+  what your access allows. If you may use both a **container** and a **virtual machine**, choose
+  under **Kind**: a container suits most work, and a virtual machine is for Docker, kernel modules and
+  programs that should go on after a break. It can start from repositories you clone, a blank workspace, or
   a new project (with a new repository named by your firm's rules, or repositories you
   already have), which it makes first and then carries on with. For a repository you can
   also give a ref (a commit, a tag, or for example `refs/pull/12/head`) to check out; a
   large clone shows how far it has got.
+- **GPU**, in the same dialog, offers the graphics cards you may use with the template you picked, and how many
+  are free. The igloo has its card while it runs. **Finish** when you are done, so that the next person can have
+  it. If none is free, your igloo waits its turn. On a shared card, keep to your share of its memory: Iglu warns
+  you if you use more, and saves and stops the igloo 10 minutes later.
 - **Open** takes you into a running igloo in your browser: VS Code, JupyterLab, RStudio or
   the terminal, as your access allows.
 - **Finish** saves your files and installed tools and stops the igloo, so it costs nothing
-  while you are away. **Resume** brings it back exactly as you left it.
+  while you are away. **Resume** brings it back exactly as you left it. Running programs stop, unless
+  the igloo is a virtual machine and its card says **Saved with programs running**.
 - An igloo you leave saved for a while, two weeks unless your firm chose otherwise, may move to the
   **archive**. You are told three days before. Its files are kept, but not its save points and backups,
   and **Resume** then takes a few minutes. Its card says when the archive is deleted, and you are

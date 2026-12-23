@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -59,6 +60,26 @@ func TestIglooGraphsAreForWhoeverMaySeeTheIgloo(t *testing.T) {
 	}
 	if p := g.Points[59]; p.DiskMax == nil || p.Cpu != nil || p.Time.IsZero() {
 		t.Errorf("a saved igloo's sample %+v", p)
+	}
+
+	// How busy its GPU was comes from the samples of every minute. A slice of a
+	// card says only what memory it uses.
+	at := g.Points[57].Time
+	if _, err := pool.Exec(ctx, `UPDATE igloos SET status = 'running', gpu_json = '{"mode": "shared", "model": "Tesla T4 (shared)", "count": 1}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fake.Start(ctx, proxmox.FakeNode, 20001); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO usage_samples (igloo_id, minute, user_id, cost_centre, igloo_name, template_id, status, running, cores, memory_mb, disk_gb, gpus, gpu_used, gpu_memory_used)
+		SELECT i.id, s.minute, i.owner_id, '', i.name, '', 'running', true, 2, 4096, 20, 1, s.used, s.memory
+		FROM igloos i, (VALUES ($2::timestamptz, 50::real, 25::real), ($3, NULL, 75)) s (minute, used, memory) WHERE i.id = $1`, id, at, at.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	p := decode[IglooGraphs](t, call(s, http.MethodGet, path, alice)).Points
+	if len(p) != 60 || p[57].Gpu == nil || *p[57].Gpu != 0.5 || *p[57].GpuMemory != 0.25 || p[58].Gpu != nil || *p[58].GpuMemory != 0.75 || p[56].Gpu != nil {
+		t.Errorf("GPU points = %+v", p[56:])
 	}
 
 	// Proxmox gone: a readable 503, never Proxmox's own words.

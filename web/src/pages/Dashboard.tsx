@@ -15,7 +15,7 @@ import { byProject, type Project } from './projectView'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SaveAsTemplate } from './SaveAsTemplate'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { archiveEndsSoon, archiveText, chipReach, pendingItems, sectionsOf, vulnText, actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, hostDown, lifetimeOver, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo, pollEvery } from './iglooView'
+import { archiveEndsSoon, archiveText, chipReach, pendingItems, sectionsOf, vulnText, actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, hostDown, keepsPrograms, kindName, lifetimeOver, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo, pollEvery } from './iglooView'
 import { decidable, type ReviewItem } from './reviewView'
 import { cloneProgress } from './newIglooView'
 
@@ -347,6 +347,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, o
         <>
           {igloo.pr && <PRBadge pr={igloo.pr} />}
           {igloo.practice && <StatusBadge tone="info">Practice</StatusBadge>}
+          {igloo.workspace_kind !== 'lxc' && <StatusBadge tone="neutral">{kindName[igloo.workspace_kind]}</StatusBadge>}
           <StatusBadge tone={badgeOf(igloo).tone}>{badgeOf(igloo).label}</StatusBadge>
         </>
       }
@@ -776,7 +777,7 @@ function DeleteIgloo({ igloo, onClose, onDeleted }: { igloo: Igloo; onClose: () 
         </>
       }
     >
-      <p>{igloo.archive ? 'Its archive is' : 'Its container, disk, every save point and all its backups are'} deleted. Work not pushed to a repository is lost, and this cannot be undone.</p>
+      <p>{igloo.archive ? 'Its archive is' : 'Its disk, every save point and all its backups are'} deleted. Work not pushed to a repository is lost, and this cannot be undone.</p>
       <Unsaved repos={unsaved} advice="Deleting the igloo loses it. Push it first if you want to keep it." />
       <TextField label={`Type ${igloo.name} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
       {problem && (
@@ -855,7 +856,11 @@ function FinishWork({ igloo, onClose, onFinished }: { igloo: Igloo; onClose: () 
         </>
       }
     >
-      <p>Your files and installed tools are saved. Running programs stop, and the igloo uses no processors or memory until you resume it.</p>
+      <p>
+        {keepsPrograms(igloo)
+          ? 'Your files, installed tools and running programs are saved. The igloo uses no processors or memory until you resume it, and the programs then go on where they were. Connections they had to other systems are cut.'
+          : 'Your files and installed tools are saved. Running programs stop, and the igloo uses no processors or memory until you resume it.'}
+      </p>
       {awake.length > 0 && (
         <p className="notice" role="status">
           {awake.length === 1 ? 'This site keeps' : 'These sites keep'} the igloo awake and will go to sleep: {awake.join(', ')}.

@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { ApiError, getJSON, sendJSON, sendOnce, type Entitlement, type SettingCategory, type SettingDefinition } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Checkbox, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { askedGPU, askFor as askForGPU, fits, type GPUOffer, gpuText, noGPU, offerKey, offerText, withFittingGPU } from './gpuView'
 import { estimateText, type CapacityEstimate } from './capacityView'
 import { teamLine } from './quotaView'
 import { RequestAccess } from './Access'
@@ -15,8 +16,8 @@ import { mayCreateRepos, ProjectStart } from './ProjectFields'
 import { CopyFrom } from './CopyFrom'
 import { adjustedText, copyName, diskFor, stopFor, type DuplicateChoices } from './duplicateView'
 import { reposPath, type ProjectChoices, type ProjectDetail } from './projectView'
-import { busy, recordingText, statusLabel, type Igloo } from './iglooView'
-import { changedSettings, choiceWord, progress, recording, ruledName, sections, startOfProject, suggestName, summary, rstudioWithoutR, withShippedApps, quickStart, type Drawn, cloneProgress, startTemplate } from './newIglooView'
+import { busy, kindName, recordingText, statusLabel, type Igloo, type WorkspaceKind } from './iglooView'
+import { changedSettings, choiceWord, cloneProgress, type Drawn, fieldsOf, forKind, progress, quickStart, recording, rstudioWithoutR, ruledName, sections, startOfProject, startTemplate, suggestName, summary, withinSizes, withShippedApps } from './newIglooView'
 import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { madeBy } from './teamTemplateView'
@@ -33,13 +34,14 @@ type Violation = components['schemas']['SettingViolation']
 type Checked = components['schemas']['SettingsChecked']
 type Requestable = { max_days: number; fields: SettingDefinition[]; categories: SettingCategory[] }
 type Settings = Record<string, unknown>
-type Loaded = { projects?: ProjectChoices; choices: Choices; ents: Map<string, Entitlement>; defaults: Settings; requestable: Requestable }
+type Loaded = { projects?: ProjectChoices; gpus: GPUOffer[]; choices: Choices; ents: Map<string, Entitlement>; defaults: Settings; requestable: Requestable }
 export type Row = Clone & { id: number }
 type Preset = components['schemas']['IglooPreset']
 
 /** How long the dialog waits after the last change before it checks the settings (spec §6). */
 const checkAfter = 300
 const watchEvery = 2000
+const gpusEvery = 15_000
 const maxRepos = 10
 
 const plural = new Intl.PluralRules('en')
@@ -68,6 +70,8 @@ type Props = {
   copy?: Copying
 }
 
+const gpuOffers = () => getJSON<{ offers: GPUOffer[] }>('/api/gpus').then((r) => r.offers)
+
 export type Copying = { igloo: Igloo; choices: DuplicateChoices }
 
 export type PickedRepo = { provider: Clone['provider']; full_name: string; branch?: string }
@@ -95,11 +99,12 @@ export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, pro
       getJSON<Requestable>('/api/me/access-requests/fields'),
       // The project choices only add "Start from" options, so the dialog works without them.
       editing || project || pr || copy ? undefined : getJSON<ProjectChoices>('/api/projects/choices').catch(() => undefined),
+      gpuOffers().catch(() => []), // read again while the dialog is open
     ]).then(
       // Editing starts from the igloo's own values; a setting added since it was made takes its default.
       // A pull request's igloo starts smaller than the person's usual one.
-      ([choices, { fields }, checked, requestable, projects]) =>
-        setLoaded({ projects, choices, ents: new Map(fields.map((f) => [f.key, f])), defaults: { ...checked.settings, ...(pr && choices.pr?.size), ...copy?.choices.settings, ...editing?.settings }, requestable }),
+      ([choices, { fields }, checked, requestable, projects, gpus]) =>
+        setLoaded({ projects, gpus, choices, ents: new Map(fields.map((f) => [f.key, f])), defaults: { ...checked.settings, ...(pr && choices.pr?.size), ...copy?.choices.settings, ...editing?.settings }, requestable }),
       () => setFailed(true),
     )
   }
@@ -195,33 +200,57 @@ type SetUpProps = {
 }
 
 function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr, copy, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
-  const { choices, ents, defaults, requestable } = loaded
+  const { choices, defaults, requestable } = loaded
   // The page's project, or one made in "Start from".
   const [project, setProject] = useState(given)
   const formId = useId()
-  const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
   const usable = choices.templates.filter((t) => t.allowed && t.status !== 'blocked')
-  const [quick] = useState(() => quickStart(start, usable.filter((t) => !t.team), entValues['workspace.apps']))
+  const [quick] = useState(() => quickStart(start, usable.filter((t) => !t.team), loaded.ents.get('workspace.apps')?.value))
+  const kindOf = (id: string): WorkspaceKind => choices.templates.find((t) => t.id === id)?.kind ?? 'lxc'
+  const driverOf = (id: string) => choices.templates.find((t) => t.id === id)?.gpu_driver ?? ''
   // What a repository's file can suggest (spec §11.1) is held together, so a suggestion is made and undone as one.
-  const [draft, setDraft] = useState<Draft>(() => ({
-    settings: quick.app ? { ...defaults, 'workspace.default_app': quick.app } : defaults,
-    template: copy?.igloo.template_id ?? startTemplate(usable, given?.template ?? quick.template),
-    // The Languages picker (spec §12.22): each language's default picked first, or what the copied igloo has.
-    langs: Object.fromEntries(choices.languages.map((l) => [l.lang, (copy ? copy.choices.runtimes[l.lang] : l.default) ?? ''])),
-    data: {},
-  }))
+  const [draft, setDraft] = useState<Draft>(() => {
+    const template = copy?.igloo.template_id ?? startTemplate(usable, given?.template ?? quick.template)
+    const settings = quick.app ? { ...defaults, 'workspace.default_app': quick.app } : defaults
+    return {
+      settings: editing ? settings : withinSizes(settings, forKind(loaded.ents, kindOf(template))),
+      template,
+      // The Languages picker (spec §12.22): each language's default picked first, or what the copied igloo has.
+      langs: Object.fromEntries(choices.languages.map((l) => [l.lang, (copy ? copy.choices.runtimes[l.lang] : l.default) ?? ''])),
+      data: {},
+    }
+  })
   const { settings, template, langs, data: dataPicks } = draft
   const setPart = <K extends keyof Choice>(part: K, v: Choice[K]) => setDraft((d) => ({ ...d, [part]: v }))
   const setSettings = (v: Settings) => setPart('settings', v)
-  const setTemplate = (v: string) => setPart('template', v)
-  const shipped = choices.templates.find((t) => t.id === (editing?.template_id ?? template))?.apps
+  // How many GPUs are free changes while the dialog is open (spec §12.17).
+  const [gpus, setGPUs] = useState(loaded.gpus)
+  const mayHaveGPU = (loaded.ents.get('gpu.mode')?.value ?? 'none') !== 'none'
+  useEffect(() => {
+    if (!mayHaveGPU) return
+    const timer = setInterval(() => gpuOffers().then(setGPUs, () => undefined), gpusEvery)
+    return () => clearInterval(timer)
+  }, [mayHaveGPU])
+  // A template of another kind has other sizes: what is over them comes down to them. So does a GPU it cannot use.
+  const setTemplate = (v: string) =>
+    setDraft((d) => {
+      const sized = kindOf(v) === kindOf(d.template) ? d.settings : withinSizes(d.settings, forKind(loaded.ents, kindOf(v)))
+      return { ...d, template: v, settings: withFittingGPU(sized, gpus, { kind: kindOf(v), gpu_driver: driverOf(v) }) }
+    })
+  const templateId = editing?.template_id ?? template
+  const shipped = choices.templates.find((t) => t.id === templateId)?.apps
+  const kind = editing?.workspace_kind ?? kindOf(template)
+  const ents = useMemo(() => forKind(loaded.ents, kind), [loaded.ents, kind])
+  const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
+  const kinds = [...new Set(usable.map((t) => t.kind))]
+  const ofKind = choices.templates.filter((t) => kinds.length < 2 || t.kind === kind)
   // The policy grants secret patterns; the dialog offers the catalogue entries they match (spec §12.10).
   // Apps are those the policy allows that the template ships (spec §12.15).
   const pickable = useMemo(
     () => ({ ...withShippedApps(entValues, shipped), 'secrets.secret_names': choices.secrets.map((s) => s.id), 'ai.ai_providers': choices.ai_providers.map((p) => p.id) }),
     [choices, entValues, shipped],
   )
-  const drawn = useMemo(() => sections(choices.categories, choices.fields, pickable), [choices, pickable])
+  const drawn = useMemo(() => sections(choices.categories, fieldsOf(choices.fields, kind), pickable), [choices, kind, pickable])
   // Fields whose values are catalogue ids, shown by name and description.
   const namedBy: Record<string, Named> = useMemo(
     () => ({
@@ -269,7 +298,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
   useEffect(() => {
     let current = true // an answer about older settings must not replace a newer one
     const timer = setTimeout(() => {
-      sendJSON<Checked>('POST', '/api/igloos/validate-settings', { settings: chosen(), billing_group: billTo || undefined }).then(
+      sendJSON<Checked>('POST', '/api/igloos/validate-settings', { settings: chosen(), template_id: templateId || undefined, billing_group: billTo || undefined }).then(
         (r) => current && (setViolations(r.violations), setCosts(r)),
         () => current && setCosts({}), // Create checks again and says what is wrong
       )
@@ -278,7 +307,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
       current = false
       clearTimeout(timer)
     }
-  }, [settings, billTo])
+  }, [settings, billTo, templateId])
 
   // Whether an igloo this size would start now or wait for capacity (spec §12.9), checked as the settings are.
   const [estimate, setEstimate] = useState('')
@@ -297,6 +326,10 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
       clearTimeout(timer)
     }
   }, [editing, cores, memory, disk, billing_group])
+
+  const wanted = askedGPU(settings)
+  const gpu = wanted && gpus.find((o) => offerKey(o) === offerKey(wanted))
+  const waitsForGPU = !!wanted && !!gpu && gpu.free < wanted.count
 
   const cloning = !pr && from === 'clone'
   // A project still to be made: the igloo waits for it.
@@ -392,6 +425,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
         <span className="new-igloo__template-head">
           <strong>{t.name}</strong>
           <StatusBadge tone="neutral">{t.team ? `version ${t.version}` : t.version}</StatusBadge>
+          {kinds.length < 2 && t.kind !== 'lxc' && <StatusBadge tone="neutral">{kindName[t.kind]}</StatusBadge>}
           {t.status !== 'current' && <StatusBadge tone={t.status === 'blocked' ? 'danger' : 'info'}>{choiceWord(t.status)}</StatusBadge>}
         </span>
         {t.for_analysts && <span className="new-igloo__tag">Recommended for analysts</span>}
@@ -557,17 +591,32 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                 data-tour="new-igloo-name"
               />
               <TextField label="Description (optional)" value={description} onChange={(e) => changed(setDescription)(e.target.value)} maxLength={500} />
+              {!copy && kinds.length > 1 && (
+                <fieldset className="new-igloo__group" data-tour="new-igloo-kind">
+                  <legend>Kind</legend>
+                  {kinds.map((k) => (
+                    <Radio
+                      key={k}
+                      name={`${formId}-kind`}
+                      checked={kind === k}
+                      onChange={() => changed(setTemplate)(usable.find((t) => t.kind === k)?.id ?? template)}
+                      label={kindName[k]}
+                      note={kindNote[k]}
+                    />
+                  ))}
+                </fieldset>
+              )}
               {!copy && <fieldset className="new-igloo__group" data-tour="new-igloo-templates">
                 <legend>Template</legend>
                 {choices.templates.length === 0 ? (
                   <p className="page__hint">No templates are registered yet. Ask IT to add one.</p>
                 ) : (
-                  <div className="new-igloo__templates">{choices.templates.filter((t) => !t.team).map(templateCard)}</div>
+                  <div className="new-igloo__templates">{ofKind.filter((t) => !t.team).map(templateCard)}</div>
                 )}
-                {choices.templates.some((t) => t.team) && (
+                {ofKind.some((t) => t.team) && (
                   <div className="new-igloo__group" role="group" aria-labelledby={`${formId}-teams`} data-tour="new-igloo-team-templates">
                     <h4 id={`${formId}-teams`}>Team templates</h4>
-                    <div className="new-igloo__templates">{choices.templates.filter((t) => t.team).map(templateCard)}</div>
+                    <div className="new-igloo__templates">{ofKind.filter((t) => t.team).map(templateCard)}</div>
                   </div>
                 )}
               </fieldset>}
@@ -631,6 +680,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                 )}
                 <NewIglooData
                   template={template}
+                  machine={kind !== 'lxc'}
                   settings={settings}
                   fixable={keys}
                   picks={dataPicks}
@@ -674,13 +724,26 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                       error={violationOf(f.def.key)?.message}
                       onChange={(v) => changed(setSettings)({ ...settings, [f.def.key]: v })}
                     />
+                  ) : (f.def.key === 'gpu.models' || f.def.key === 'gpu.max_per_igloo') && !f.control.locked ? null : f.def.key === 'gpu.mode' && !f.control.locked ? (
+                    <GPUChoice
+                      key={f.def.key}
+                      offers={gpus}
+                      template={{ kind, gpu_driver: driverOf(templateId) }}
+                      others={editing || copy ? [] : usable.filter((t) => gpus.some((o) => fits(o, t)))}
+                      settings={settings}
+                      waits={waitsForGPU}
+                      fromRepo={suggested(draft, 'settings', f.def.key)}
+                      error={(violationOf('gpu.mode') ?? violationOf('gpu.models') ?? violationOf('gpu.max_per_igloo'))?.message}
+                      onChange={(v) => changed(setSettings)({ ...settings, ...v })}
+                    />
                   ) : (
                   <Field
                     key={f.def.key}
                     field={f}
                     value={settings[f.def.key]}
                     violation={violationOf(f.def.key)}
-                    requestable={requestable.fields.some((d) => d.key === f.def.key)}
+                    // A virtual machine's sizes are not the setting that a request would raise.
+                    requestable={requestable.fields.some((d) => d.key === f.def.key) && ents.get(f.def.key) === loaded.ents.get(f.def.key)}
                     named={namedBy[f.def.key]}
                     fromRepo={suggested(draft, 'settings', f.def.key)}
                     onAsk={() => setAsking({ def: f.def, value: ents.get(f.def.key)?.value })}
@@ -708,7 +771,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
             {choices.team.cores_used >= choices.team.cores_limit && '. A new igloo waits until the team has room.'}
           </p>
         )}
-        {!editing && estimate && (
+        {!editing && estimate && !waitsForGPU && (
           <p className="new-igloo__counts" role="status" data-tour="new-igloo-capacity">
             {estimate}
           </p>
@@ -1027,6 +1090,13 @@ function Part({ id, title, children }: { id: string; title: string; children: Re
   )
 }
 
+/** What each kind is for (spec §12.18). */
+const kindNote: Record<WorkspaceKind, string> = {
+  lxc: 'Starts in seconds and uses only the memory your programs need. Right for most work.',
+  vm_linux: 'A computer of its own, with its own kernel. For Docker without limits, kernel modules and a whole GPU. It takes longer to start.',
+  vm_windows: 'For tools that run only on Windows.',
+}
+
 function Radio({ name, checked, onChange, label, note }: { name: string; checked: boolean; onChange: () => void; label: string; note: string }) {
   const id = useId()
   return (
@@ -1196,6 +1266,63 @@ function Field({ field: { def, control }, value, violation, requestable, named, 
       )
     }
   }
+}
+
+/** One choice in place of the three GPU settings (spec §6, §12.17): what the template can use, with how many are free now. */
+function GPUChoice({ offers, template, others, settings, waits, fromRepo, error, onChange }: {
+  offers: GPUOffer[]
+  template: { kind: WorkspaceKind; gpu_driver: string }
+  /** Templates the person may use that fit some offer. */
+  others: { name: string }[]
+  settings: Settings
+  waits: boolean
+  fromRepo: boolean
+  error?: string
+  onChange: (v: Settings) => void
+}) {
+  const here = offers.filter((o) => fits(o, template))
+  const asked = askedGPU(settings)
+  const picked = asked && here.find((o) => offerKey(o) === offerKey(asked))
+  const help = waits
+    ? 'All of these are in use. The igloo waits in the queue until one is free.'
+    : here.length
+      ? 'The igloo has it while it runs, and gives it back when it stops.'
+      : offers.length === 0
+        ? 'No node has a GPU for you now.'
+        : others.length
+          ? `This template cannot use a GPU. For one, pick ${new Intl.ListFormat('en', { type: 'disjunction' }).format(others.map((t) => t.name))} under Basics.`
+          : 'This template cannot use a GPU. Ask IT for one that can.'
+  return (
+    <div className="new-igloo__field" data-tour="new-igloo-gpu">
+      <Select
+        label="GPU"
+        value={asked ? offerKey(asked) : ''}
+        disabled={here.length === 0 && !asked}
+        help={help}
+        error={error}
+        onChange={(e) => {
+          const o = here.find((x) => offerKey(x) === e.target.value)
+          onChange(o ? askForGPU(o, 1) : noGPU)
+        }}
+      >
+        <option value="">None</option>
+        {here.map((o) => (
+          <option key={offerKey(o)} value={offerKey(o)}>
+            {offerText(o)}
+          </option>
+        ))}
+        {asked && !picked && <option value={offerKey(asked)}>{asked.model ? gpuText(asked) : choiceWord(asked.mode)} (not offered now)</option>}
+      </Select>
+      {picked && picked.most > 1 && (
+        <Select label="How many" value={String(asked.count)} onChange={(e) => onChange(askForGPU(picked, Number(e.target.value)))}>
+          {Array.from({ length: Math.max(picked.most, asked.count) }, (_, i) => (
+            <option key={i}>{i + 1}</option>
+          ))}
+        </Select>
+      )}
+      {fromRepo && <FromRepo />}
+    </div>
+  )
 }
 
 type AIChoice = components['schemas']['AIProviderChoice']

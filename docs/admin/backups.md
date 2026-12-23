@@ -45,7 +45,8 @@ script granted it needs the script run again, with the same arguments.
 
 Jobs back up in `snapshot` mode, keep the retention as Proxmox prune settings (each
 igloo keeps what its owner's policy says; one backup when none is set), and leave out
-`/var/lib/iglu` and `/run/iglu`, which hold the agent's credentials. Bind mounts, such as
+`/var/lib/iglu` and `/run/iglu`, which hold the agent's credentials. (Proxmox backs up a [virtual
+machine](vm-igloos.md#what-else-is-different) whole, so those are in its backup.) Bind mounts, such as
 network drives, are never in a backup. Quarantined and archived igloos are not backed up.
 
 ## Restoring
@@ -55,7 +56,7 @@ a backup under **Backups**:
 
 - **Restore** replaces the igloo's disk with the backup. The save points on the disk go,
   and the dialog names them first. The igloo then starts and enrols again with a new
-  agent token, because the agent's old credentials were never in the backup. Refused
+  agent token, because the agent's old credentials are not in the backup or no longer work. Refused
   while the igloo has forensic save points or is on legal hold. Restoring an igloo that
   is not running starts it, so it is refused, not queued, while there is no capacity for
   it in the team's quota or the cluster.
@@ -106,15 +107,15 @@ having no recent backup. Above the list are the recovery targets and the restore
 A verify job reads a backup's data. A drill checks that an igloo comes back from it. Every week Iglu
 picks three igloos at random that have a backup, and for each one in turn:
 
-1. restores the newest backup into a new container in the resource pool `iglu-drill`, apart from the
+1. restores the newest backup into a new container or virtual machine in the resource pool `iglu-drill`, apart from the
    igloos, with 2 cores and 4 GB of memory;
 2. takes off its network drives, devices and extra network cards, and closes its firewall so that
-   it reaches Iglu and nothing else. If one of these stays, the container is not started;
+   it reaches Iglu and nothing else. If one of these stays, it is not started;
 3. starts it, waits up to 10 minutes for its agent to enrol, and reads its work folder;
-4. deletes the container.
+4. deletes it.
 
-The igloos themselves are not touched, and the restored copy holds none of their credentials: a
-backup leaves those out. A backup deleted before its turn is passed over for another igloo's. When
+The igloos themselves are not touched, and the restored copy cannot use their credentials: a
+container's backup leaves those out, and the agent in a copy of a virtual machine drops them. A backup deleted before its turn is passed over for another igloo's. When
 the Iglu server stops during a drill, the next one to lead begins that backup again, up to three
 times.
 
@@ -129,7 +130,7 @@ due, the rule **Restore drill failed** ([Alerts](alerts.md)) tells the admins, a
 | `dr.restore_drill` | `weekly` | How often a drill runs by itself: `weekly`, `monthly` or `off`. |
 | `dr.drill_pool` | `iglu-drill` | The Proxmox resource pool drills restore into. It must not be the igloos' pool. `scripts/create-proxmox-role.sh` makes it ([Proxmox](proxmox.md#create-the-api-token)). |
 
-A drill needs room for one small container on the igloos' storage. It is not counted against a
+A drill needs room for one small igloo on the igloos' storage. It is not counted against a
 team's quota or the cluster's capacity.
 
 ## Recovery targets

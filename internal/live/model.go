@@ -38,9 +38,13 @@ type Igloo struct {
 	NetIn     *float64 `json:"netIn"`
 	NetOut    *float64 `json:"netOut"`
 	Disk      *float64 `json:"disk"`
-	// Apps are the workspace apps it runs; GPUs how many it has.
+	// Apps are the workspace apps it runs.
 	Apps []string `json:"apps"`
-	GPUs int      `json:"gpus"`
+	// GPUs is how many it holds, GPU the share of the time they work and
+	// GPUMemory the share of their memory in use; nil where its agent cannot say.
+	GPUs      int      `json:"gpus"`
+	GPU       *float64 `json:"gpu"`
+	GPUMemory *float64 `json:"gpuMemory"`
 	// DataSources are the data sources attached to it.
 	DataSources []DataSource `json:"dataSources"`
 	// Sites are the sites it hosts that have not ended.

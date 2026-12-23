@@ -73,13 +73,15 @@ type dialled struct {
 	// rotateLost makes the answer to /rotate go missing, after the agent
 	// took the new tokens ("after") or before it did ("before").
 	accepts, rotateLost string
-	apps                []agentapi.AppsRequest
-	appsDown            string // an app that will not start
-	sites               []agentapi.SitesRequest
-	own                 own
-	setups              []agentapi.SetupStep
-	setupErr            error
-	jobLog              []byte
+	// unknown runs when the agent refuses another control token.
+	unknown  func()
+	apps     []agentapi.AppsRequest
+	appsDown string // an app that will not start
+	sites    []agentapi.SitesRequest
+	own      own
+	setups   []agentapi.SetupStep
+	setupErr error
+	jobLog   []byte
 }
 
 func (d *dialled) Tunnel(context.Context, int) (agentapi.Stream, error) {
@@ -226,6 +228,9 @@ func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 		return agentapi.Status{}, errors.New("connection refused")
 	}
 	if d.accepts != "" && d.control != d.accepts {
+		if d.unknown != nil {
+			d.unknown()
+		}
 		return agentapi.Status{}, errors.New("the agent answered 401 Unauthorized to GET /status")
 	}
 	d.statusAnswers++
@@ -647,6 +652,11 @@ func (d *dialled) StatsStream(_ context.Context, fn func(agentapi.StatsSample) e
 
 func (d *dialled) Processes(context.Context) (agentapi.Processes, error) {
 	return agentapi.Processes{}, nil
+}
+
+func (d *dialled) GPU(context.Context) (agentapi.GPU, error) {
+	busy := 0.5
+	return agentapi.GPU{Cards: 1, Use: &busy, Memory: 1 << 30, MemoryMax: 4 << 30}, nil
 }
 
 func (d *dialled) TestData(context.Context, string) (agentapi.DataTest, error) {

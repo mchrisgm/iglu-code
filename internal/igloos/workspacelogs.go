@@ -35,7 +35,12 @@ func (s *Service) Stats(ctx context.Context, ig Igloo, fn func(agentapi.StatsSam
 	if err != nil {
 		return err
 	}
-	return agent.StatsStream(ctx, fn)
+	return agent.StatsStream(ctx, func(sample agentapi.StatsSample) error {
+		if !hasGPU(ig) {
+			sample.GPU = nil
+		}
+		return fn(sample)
+	})
 }
 
 // Processes asks a running igloo's agent for its busiest processes and

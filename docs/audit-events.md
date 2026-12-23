@@ -268,7 +268,8 @@ changes nothing and records nothing, except a refused sign-in.
 | `feature_flag.update` | feature_flag | Someone with `upgrades.manage` turns a feature on or off for a release channel. The target is its policy field. | `before`, `after` |
 | `server.upgrade` | server | `iglu-admin upgrade run` ended on a server (no actor). The target is the host's name. | `from`, `to`, `state` (`done`, `failed` or `rolled_back`), `detail` |
 | `server.rollback` | server | `iglu-admin upgrade rollback` ended on a server (no actor). | `from`, `to`, `state`, `detail` |
-| `cluster.node.change` | node | Someone with `cluster.manage` sets a node's labels and GPU count in Admin → Cluster. | `labels`, `gpus` |
+| `cluster.node.change` | node | Someone with `cluster.manage` sets a node's labels in Admin → Cluster. | `labels` |
+| `cluster.gpu.change` | gpu | Someone with `cluster.manage` chooses what a graphics card is for (spec §12.17). | `node`, `pci`, `model`, `from`, `to` |
 | `storage.check` | cluster | Someone with `settings.manage` asks every node whether its storage is encrypted (spec §18). | `unanswered` (the nodes that did not answer) |
 | `storage.checked` | host | The result of a check of a host's storage is stored: from its iglu-hostd when it says something new, or from `iglu-admin storage import-check` every time. No actor for a node's. | `source` (`node` or `import`), `checked` (how many storages and folders), `unencrypted` (their names) |
 | `igloo.restore_backup` | igloo | Someone who may start an igloo replaces its disk with one of its backups, having confirmed the save points that go. The igloo then starts and enrols again. | `owner`, `from`, `backup`, `taken`, `discarded` |

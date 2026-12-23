@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, deleteJSON, getJSON, sendJSON, sendOnce } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Dialog, ErrorState, Icon, Skeleton, TextField } from '../components'
-import { backupScheduleText, verifyText, backupTitle, deletable, restoredName, savePointKind, savePointRows, unsavedText, type Igloo } from './iglooView'
+import { backupScheduleText, verifyText, backupTitle, deletable, keepsPrograms, restoredName, savePointKind, savePointRows, unsavedText, type Igloo } from './iglooView'
 import { dateFormat } from '../time'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
@@ -169,6 +169,7 @@ export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { ig
         <>
           <p className="rows__meta">
             {pending.point.note || savePointKind(pending.point.kind)} · {pending.point.name}
+            {pending.point.programs && ' · with the programs that were running'}
           </p>
           {pending.verb === 'delete' ? (
             <p>The save point is deleted and cannot be brought back.</p>
@@ -190,8 +191,10 @@ export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { ig
       ) : (
         <>
           <p className="notice">
-            A save point keeps files and installed tools, not running programs. One taken while the igloo runs holds the files as they were at that moment, like
-            after a power cut.
+            {keepsPrograms(igloo)
+              ? 'Finish work keeps your files, installed tools and running programs. Any other save point keeps files and tools only.'
+              : 'A save point keeps files and installed tools, not running programs.'}{' '}
+            One taken while the igloo runs holds the files as they were at that moment, like after a power cut.
           </p>
           {!points ? (
             failed ? (
@@ -208,7 +211,7 @@ export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { ig
                   <div>
                     <span className="rows__title">{p.note || (p.taken_at ? when(new Date(p.taken_at)) : savePointKind(p.kind))}</span>
                     <span className="rows__meta">
-                      <span>{savePointKind(p.kind)}</span>
+                      <span>{p.programs ? 'Saved with programs running' : savePointKind(p.kind)}</span>
                       {p.taken_at && <span>{when(new Date(p.taken_at))}</span>}
                       <span>{p.name}</span>
                     </span>

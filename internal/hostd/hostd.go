@@ -34,6 +34,9 @@ type Server struct {
 	Root string
 	// PVE stands in for /etc/pve in tests; empty outside them.
 	PVE string
+	// FS stands in for / before /sys, /proc and /dev in tests of graphics
+	// cards; empty outside them.
+	FS string
 	// Run runs mount and umount (exec outside tests).
 	Run func(ctx context.Context, name string, args ...string) error
 	// Output runs pct config and returns what it printed (Output outside tests).
@@ -76,6 +79,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /view_files", s.viewFiles)
 	mux.HandleFunc("POST /set_services", s.setServices)
 	mux.HandleFunc("POST /storage_encryption_check", s.storageEncryptionCheck)
+	mux.HandleFunc("POST /gpus", s.readGPUs)
+	mux.HandleFunc("POST /set_mig", s.setMIG)
+	mux.HandleFunc("POST /set_gpus", s.setGPUs)
 	mux.HandleFunc("POST /version", s.version)
 	mux.HandleFunc("POST /update", s.update)
 	mux.HandleFunc("POST /scan_template", s.scanTemplate)

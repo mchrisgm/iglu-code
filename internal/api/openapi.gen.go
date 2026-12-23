@@ -1158,6 +1158,24 @@ func (e CopyPointKind) Valid() bool {
 	}
 }
 
+// Defines values for CopyPointWhy.
+const (
+	CopyPointDrives  CopyPointWhy = "drives"
+	CopyPointStorage CopyPointWhy = "storage"
+)
+
+// Valid indicates whether the value is a known member of the CopyPointWhy enum.
+func (e CopyPointWhy) Valid() bool {
+	switch e {
+	case CopyPointDrives:
+		return true
+	case CopyPointStorage:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DataAccessHolderMode.
 const (
 	DataAccessHolderModeRead      DataAccessHolderMode = "read"
@@ -2241,6 +2259,72 @@ func (e FreezeDraftScope) Valid() bool {
 	case FreezeDraftScopeGroups:
 		return true
 	case FreezeDraftScopeTemplates:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GpuState.
+const (
+	GpuStateMissing  GpuState = "missing"
+	GpuStateNotReady GpuState = "not_ready"
+	GpuStateReady    GpuState = "ready"
+)
+
+// Valid indicates whether the value is a known member of the GpuState enum.
+func (e GpuState) Valid() bool {
+	switch e {
+	case GpuStateMissing:
+		return true
+	case GpuStateNotReady:
+		return true
+	case GpuStateReady:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GpuOfferMode.
+const (
+	GpuOfferModeDedicated GpuOfferMode = "dedicated"
+	GpuOfferModeMig       GpuOfferMode = "mig"
+	GpuOfferModeShared    GpuOfferMode = "shared"
+)
+
+// Valid indicates whether the value is a known member of the GpuOfferMode enum.
+func (e GpuOfferMode) Valid() bool {
+	switch e {
+	case GpuOfferModeDedicated:
+		return true
+	case GpuOfferModeMig:
+		return true
+	case GpuOfferModeShared:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GpuUse.
+const (
+	GpuUseDedicated GpuUse = "dedicated"
+	GpuUseMig       GpuUse = "mig"
+	GpuUseOff       GpuUse = "off"
+	GpuUseShared    GpuUse = "shared"
+)
+
+// Valid indicates whether the value is a known member of the GpuUse enum.
+func (e GpuUse) Valid() bool {
+	switch e {
+	case GpuUseDedicated:
+		return true
+	case GpuUseMig:
+		return true
+	case GpuUseOff:
+		return true
+	case GpuUseShared:
 		return true
 	default:
 		return false
@@ -5874,6 +5958,27 @@ func (e UsageReportScopes) Valid() bool {
 	case UsageReportScopesGroups:
 		return true
 	case UsageReportScopesMine:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkspaceKind.
+const (
+	Lxc       WorkspaceKind = "lxc"
+	VmLinux   WorkspaceKind = "vm_linux"
+	VmWindows WorkspaceKind = "vm_windows"
+)
+
+// Valid indicates whether the value is a known member of the WorkspaceKind enum.
+func (e WorkspaceKind) Valid() bool {
+	switch e {
+	case Lxc:
+		return true
+	case VmLinux:
+		return true
+	case VmWindows:
 		return true
 	default:
 		return false
@@ -9718,7 +9823,9 @@ type ClusterNode struct {
 
 	// DrainNote While draining or recovering, why the next igloo could not move.
 	DrainNote string `json:"drain_note"`
-	Gpus      int    `json:"gpus"`
+
+	// Gpus The graphics cards iglu-hostd found there (spec §12.17).
+	Gpus int `json:"gpus"`
 
 	// HostdError Why it does not have the newer iglu-hostd, once that was sent while the node is in maintenance.
 	HostdError string `json:"hostd_error"`
@@ -9933,15 +10040,26 @@ type CopyPoint struct {
 	Name   string        `json:"name"`
 	Note   string        `json:"note"`
 
+	// Programs It holds the programs that were running, so going back to it brings them back too (spec §12.18). Only a virtual machine has these; absent otherwise.
+	Programs *bool `json:"programs,omitempty"`
+
 	// TakenAt Absent when Proxmox does not say.
 	TakenAt *time.Time `json:"taken_at,omitempty"`
+	Usable  bool       `json:"usable"`
 
-	// Usable False for one taken with network drives connected.
-	Usable bool `json:"usable"`
+	// Why Why it can't be copied, when it is not usable: `drives` for one
+	// taken with network drives connected, `storage` where the storage
+	// copies no save point of a virtual machine.
+	Why *CopyPointWhy `json:"why,omitempty"`
 }
 
 // CopyPointKind defines model for CopyPoint.Kind.
 type CopyPointKind string
+
+// CopyPointWhy Why it can't be copied, when it is not usable: `drives` for one
+// taken with network drives connected, `storage` where the storage
+// copies no save point of a virtual machine.
+type CopyPointWhy string
 
 // CostEstimate defines model for CostEstimate.
 type CostEstimate struct {
@@ -10896,6 +11014,9 @@ type EmergencyStopItemStatus string
 
 // EnrolRequest defines model for EnrolRequest.
 type EnrolRequest struct {
+	// Again Set by an agent that has credentials and asks whether Iglu expects it to take new ones, as after its disk went back to a save point. A refusal is then expected and not recorded.
+	Again *bool `json:"again,omitempty"`
+
 	// CertSha256 SHA-256 of the agent's self-signed TLS certificate (DER), which Iglu pins.
 	CertSha256 string `json:"cert_sha256"`
 
@@ -11296,6 +11417,91 @@ type GitCredentialRequest struct {
 	Protocol string `json:"protocol"`
 }
 
+// Gpu A graphics card as Admin → Cluster shows it (spec §12.17).
+type Gpu struct {
+	// Driver The node's NVIDIA driver version; empty while the card is kept for virtual machines.
+	Driver string `json:"driver"`
+	Held   int    `json:"held"`
+
+	// Holders The igloos that hold it; empty for callers without `cluster.manage`.
+	Holders  []GpuHolder        `json:"holders"`
+	Id       openapi_types.UUID `json:"id"`
+	MemoryGb int                `json:"memory_gb"`
+
+	// MigCapable The card can be split into slices.
+	MigCapable bool `json:"mig_capable"`
+
+	// MigProfile The size of its slices, with `mig`.
+	MigProfile string `json:"mig_profile"`
+
+	// MigProfiles The slice sizes it can have; empty until it is first split.
+	MigProfiles []string `json:"mig_profiles"`
+
+	// Mode What a graphics card is used for (spec §12.17).
+	Mode       GpuUse `json:"mode"`
+	Model      string `json:"model"`
+	Node       string `json:"node"`
+	PciAddress string `json:"pci_address"`
+
+	// Places How many igloos can hold it at once.
+	Places int      `json:"places"`
+	State  GpuState `json:"state"`
+
+	// StateReason What it still needs.
+	StateReason string `json:"state_reason"`
+}
+
+// GpuState defines model for Gpu.State.
+type GpuState string
+
+// GpuHolder defines model for GpuHolder.
+type GpuHolder struct {
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+	OwnerName string             `json:"owner_name"`
+
+	// Slice Which slice of the card, by its number on the node; empty for the whole card.
+	Slice string `json:"slice"`
+}
+
+// GpuOffer A kind of GPU people can ask for (spec §12.17).
+type GpuOffer struct {
+	// Driver The NVIDIA driver version a container's template must be built with; empty for a whole card, which brings its own.
+	Driver string `json:"driver"`
+
+	// Free How many igloos can have one now.
+	Free int `json:"free"`
+
+	// MemoryMb The memory one igloo has, its share of a shared card.
+	MemoryMb int          `json:"memory_mb"`
+	Mode     GpuOfferMode `json:"mode"`
+
+	// Model As `gpu.models` names it. A slice has its card's name and its size, such as A100-PCIE-40GB 3g.20gb.
+	Model string `json:"model"`
+
+	// Most The most one igloo can have, on one node and under the caller's policies.
+	Most  int `json:"most"`
+	Total int `json:"total"`
+}
+
+// GpuOfferMode defines model for GpuOffer.Mode.
+type GpuOfferMode string
+
+// GpuUsage How busy an igloo's GPUs are, taken together; absent without one. A shared card counts what every igloo on it does (spec §12.17).
+type GpuUsage struct {
+	Cards int `json:"cards"`
+
+	// Memory Bytes in use.
+	Memory    int64 `json:"memory"`
+	MemoryMax int64 `json:"memory_max"`
+
+	// Use The share of the time a program ran on them, 0 to 1; absent where the driver does not say, as for a slice.
+	Use *float32 `json:"use,omitempty"`
+}
+
+// GpuUse What a graphics card is used for (spec §12.17).
+type GpuUse string
+
 // GraphPoint One sample, averaged over its period. Null where nothing was recorded.
 type GraphPoint struct {
 	Cores *float64 `json:"cores"`
@@ -11314,6 +11520,12 @@ type GraphPoint struct {
 
 	// DiskWrite Bytes per second written to disk.
 	DiskWrite *float64 `json:"diskWrite"`
+
+	// Gpu The share of the time its GPUs worked, 0 to 1 (spec §12.17); absent without one, and where its agent cannot say.
+	Gpu *float64 `json:"gpu,omitempty"`
+
+	// GpuMemory The share of its GPUs' memory in use, 0 to 1.
+	GpuMemory *float64 `json:"gpuMemory,omitempty"`
 
 	// Memory Bytes in use.
 	Memory *float64 `json:"memory"`
@@ -11821,6 +12033,10 @@ type Igloo struct {
 		TutorialId string    `json:"tutorial_id"`
 	} `json:"practice,omitempty"`
 
+	// ProgramsSaved Saved with its programs running (spec §12.18): resuming brings them
+	// back as they were. Absent otherwise.
+	ProgramsSaved *bool `json:"programs_saved,omitempty"`
+
 	// ProjectId The project the igloo was made for, if any (spec §10.1).
 	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
 
@@ -11857,6 +12073,10 @@ type Igloo struct {
 
 	// Waiting A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
 	Waiting *IglooWait `json:"waiting,omitempty"`
+
+	// WorkspaceKind What an igloo is (spec §12.18), as its template says: a container
+	// (`lxc`), a Linux virtual machine or a Windows one.
+	WorkspaceKind WorkspaceKind `json:"workspace_kind"`
 }
 
 // IglooStatus `waiting` is a new igloo waiting for capacity (see `waiting`).
@@ -12370,7 +12590,10 @@ type IglooStatsSample struct {
 	Cpu       float32 `json:"cpu"`
 	DiskRead  float32 `json:"disk_read"`
 	DiskWrite float32 `json:"disk_write"`
-	Memory    int64   `json:"memory"`
+
+	// Gpu How busy an igloo's GPUs are, taken together; absent without one. A shared card counts what every igloo on it does (spec §12.17).
+	Gpu    *GpuUsage `json:"gpu,omitempty"`
+	Memory int64     `json:"memory"`
 
 	// MemoryMax 0 without a limit.
 	MemoryMax int64 `json:"memory_max"`
@@ -12842,7 +13065,13 @@ type LiveIgloo struct {
 	// Disk Share of the disk in use, 0 to 1.
 	Disk *float64 `json:"disk"`
 
-	// Gpus How many GPUs it has.
+	// Gpu The share of the time its GPUs work, 0 to 1 (spec §12.17); null where its agent cannot say, as for a slice.
+	Gpu *float64 `json:"gpu"`
+
+	// GpuMemory The share of their memory in use.
+	GpuMemory *float64 `json:"gpuMemory"`
+
+	// Gpus How many GPUs it holds.
 	Gpus int `json:"gpus"`
 
 	// Groups The owner's groups, primary first (direct memberships by when they began, then groups held through Entra or GitHub by name). Built-in groups are left out.
@@ -14365,6 +14594,10 @@ type ProvisionedIgloo struct {
 		TutorialId string    `json:"tutorial_id"`
 	} `json:"practice,omitempty"`
 
+	// ProgramsSaved Saved with its programs running (spec §12.18): resuming brings them
+	// back as they were. Absent otherwise.
+	ProgramsSaved *bool `json:"programs_saved,omitempty"`
+
 	// ProjectId The project the igloo was made for, if any (spec §10.1).
 	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
 
@@ -14405,6 +14638,10 @@ type ProvisionedIgloo struct {
 
 	// Waiting A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
 	Waiting *IglooWait `json:"waiting,omitempty"`
+
+	// WorkspaceKind What an igloo is (spec §12.18), as its template says: a container
+	// (`lxc`), a Linux virtual machine or a Windows one.
+	WorkspaceKind WorkspaceKind `json:"workspace_kind"`
 }
 
 // ProvisionedIglooStatus `waiting` is a new igloo waiting for capacity (see `waiting`).
@@ -15188,6 +15425,9 @@ type SavePoint struct {
 	Name string        `json:"name"`
 	Note string        `json:"note"`
 
+	// Programs It holds the programs that were running, so going back to it brings them back too (spec §12.18). Only a virtual machine has these; absent otherwise.
+	Programs *bool `json:"programs,omitempty"`
+
 	// TakenAt Absent when Proxmox does not say.
 	TakenAt *time.Time `json:"taken_at,omitempty"`
 }
@@ -15497,6 +15737,9 @@ type SettingsCheck struct {
 
 	// Settings Igloo setting key → chosen value. Leave a setting out to take its default.
 	Settings map[string]any `json:"settings"`
+
+	// TemplateId The template it is made from. A virtual machine is held to sizes of its own (`workspace.vm_sizes`); a container when left out.
+	TemplateId *string `json:"template_id,omitempty"`
 }
 
 // SettingsChecked defines model for SettingsChecked.
@@ -16160,9 +16403,9 @@ type TemplateCVE struct {
 // TemplateChoice The version of a template new igloos get: the newest that is not
 // blocked, or the newest when every version is (spec §12.7).
 type TemplateChoice struct {
-	// Allowed In the person's `igloos.allowed_templates`; a blocked template is
-	// never offered. Team templates are listed only for whoever may use
-	// them.
+	// Allowed In the person's `igloos.allowed_templates`, and of a kind in their
+	// `workspace.kinds`; a blocked template is never offered. Team
+	// templates are listed only for whoever may use them.
 	Allowed bool `json:"allowed"`
 
 	// Apps The workspace apps the version ships (spec §12.15); an igloo made from it may run only these.
@@ -16171,10 +16414,17 @@ type TemplateChoice struct {
 	Flavour     string               `json:"flavour"`
 
 	// ForAnalysts The flavour is meant for analysts (python-data and data-plus), so the dialog tags it "Recommended for analysts" (spec §6).
-	ForAnalysts bool                 `json:"for_analysts"`
-	Id          string               `json:"id"`
-	Name        string               `json:"name"`
-	Status      TemplateChoiceStatus `json:"status"`
+	ForAnalysts bool `json:"for_analysts"`
+
+	// GpuDriver The NVIDIA driver version a GPU template was built with, which the node's must equal; empty without GPU software (spec §12.17).
+	GpuDriver string `json:"gpu_driver"`
+	Id        string `json:"id"`
+
+	// Kind What an igloo is (spec §12.18), as its template says: a container
+	// (`lxc`), a Linux virtual machine or a Windows one.
+	Kind   WorkspaceKind        `json:"kind"`
+	Name   string               `json:"name"`
+	Status TemplateChoiceStatus `json:"status"`
 
 	// Team Whose a team template is and where it came from (spec §12.16).
 	Team            *TeamTemplateOrigin `json:"team,omitempty"`
@@ -16281,11 +16531,18 @@ type TemplateVersion struct {
 	BuiltAt     time.Time  `json:"built_at"`
 	Description string     `json:"description"`
 	Flavour     string     `json:"flavour"`
-	Id          string     `json:"id"`
+
+	// GpuDriver The NVIDIA driver version in a GPU template (spec §12.17); empty without GPU software.
+	GpuDriver string `json:"gpu_driver"`
+	Id        string `json:"id"`
 
 	// Igloos How many igloos were built from this version.
-	Igloos int    `json:"igloos"`
-	Name   string `json:"name"`
+	Igloos int `json:"igloos"`
+
+	// Kind What an igloo is (spec §12.18), as its template says: a container
+	// (`lxc`), a Linux virtual machine or a Windows one.
+	Kind WorkspaceKind `json:"kind"`
+	Name string        `json:"name"`
 
 	// ScannedAt When the newest vulnerability scan was imported; absent until one is.
 	ScannedAt *time.Time     `json:"scanned_at,omitempty"`
@@ -16295,7 +16552,7 @@ type TemplateVersion struct {
 	Team    *TeamTemplateOrigin `json:"team,omitempty"`
 	Version string              `json:"version"`
 
-	// Vmid The template container on Proxmox.
+	// Vmid The template's number on Proxmox.
 	Vmid int `json:"vmid"`
 
 	// Vulnerabilities The newest vulnerability scan of a template version (spec §12.7):
@@ -16566,6 +16823,10 @@ type TransferCheck struct {
 
 	// Ok Whether the igloo can go to them now.
 	Ok bool `json:"ok"`
+
+	// ProgramPoints How many save points of a virtual machine are deleted, because they
+	// hold its running programs and with them its owner's secrets.
+	ProgramPoints int `json:"program_points"`
 
 	// Repos The repositories Iglu cloned into it.
 	Repos []TransferRepo `json:"repos"`
@@ -17189,6 +17450,10 @@ type WaitingTicket struct {
 	Tries    int            `json:"tries"`
 	Url      *string        `json:"url,omitempty"`
 }
+
+// WorkspaceKind What an igloo is (spec §12.18), as its template says: a container
+// (`lxc`), a Linux virtual machine or a Windows one.
+type WorkspaceKind string
 
 // WorkspaceTutorial defines model for WorkspaceTutorial.
 type WorkspaceTutorial struct {
@@ -18158,7 +18423,6 @@ type GetChargebackParamsFormat string
 
 // ChangeClusterNodeJSONBody defines body for ChangeClusterNode for application/json ContentType.
 type ChangeClusterNodeJSONBody struct {
-	Gpus   int      `json:"gpus"`
 	Labels []string `json:"labels"`
 }
 
@@ -18699,6 +18963,17 @@ type ImportIglooExportParams struct {
 	// the person means. For 24 hours, the same key from the same person
 	// returns the first answer instead of acting again (spec §12.1).
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ChangeGpuJSONBody defines body for ChangeGpu for application/json ContentType.
+type ChangeGpuJSONBody struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// MigProfile With `mig`, the size of every slice, one of the card's `mig_profiles`.
+	MigProfile *string `json:"mig_profile,omitempty"`
+
+	// Mode What a graphics card is used for (spec §12.17).
+	Mode GpuUse `json:"mode"`
 }
 
 // CreateGroupParams defines parameters for CreateGroup.
@@ -22316,6 +22591,9 @@ type SetFeatureFlagJSONRequestBody = FeatureChannels
 // CreateFreezeJSONRequestBody defines body for CreateFreeze for application/json ContentType.
 type CreateFreezeJSONRequestBody = FreezeDraft
 
+// ChangeGpuJSONRequestBody defines body for ChangeGpu for application/json ContentType.
+type ChangeGpuJSONRequestBody ChangeGpuJSONBody
+
 // CreateGroupJSONRequestBody defines body for CreateGroup for application/json ContentType.
 type CreateGroupJSONRequestBody = GroupDraft
 
@@ -22990,7 +23268,7 @@ type ServerInterface interface {
 	// ListClusterNodes The cluster's nodes.
 	// (GET /api/admin/cluster)
 	ListClusterNodes(w http.ResponseWriter, r *http.Request)
-	// ChangeClusterNode Set a node's labels and GPU count.
+	// ChangeClusterNode Set a node's labels.
 	// (PATCH /api/admin/cluster/nodes/{node})
 	ChangeClusterNode(w http.ResponseWriter, r *http.Request, node NodeName)
 	// DrainClusterNode Drain a node for maintenance.
@@ -23152,6 +23430,12 @@ type ServerInterface interface {
 	// LiftFreeze Lift a freeze in force, or cancel a scheduled one.
 	// (POST /api/admin/freeze/{freeze}/lift)
 	LiftFreeze(w http.ResponseWriter, r *http.Request, freeze openapi_types.UUID)
+	// ListGpus The cluster's graphics cards.
+	// (GET /api/admin/gpus)
+	ListGpus(w http.ResponseWriter, r *http.Request)
+	// ChangeGpu Choose what a graphics card is used for.
+	// (PUT /api/admin/gpus)
+	ChangeGpu(w http.ResponseWriter, r *http.Request)
 	// ListGroups List groups.
 	// (GET /api/admin/groups)
 	ListGroups(w http.ResponseWriter, r *http.Request)
@@ -23899,6 +24183,9 @@ type ServerInterface interface {
 	// ListFreezes Freezes in force or scheduled, for the banner every signed-in page shows.
 	// (GET /api/freezes)
 	ListFreezes(w http.ResponseWriter, r *http.Request)
+	// ListGpuOffers The GPUs the caller's igloos may have, and how many are free.
+	// (GET /api/gpus)
+	ListGpuOffers(w http.ResponseWriter, r *http.Request)
 	// InvitePendingMember Invite someone into a group before their first sign-in.
 	// (POST /api/groups/{group}/pending-members)
 	InvitePendingMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params InvitePendingMemberParams)
@@ -29713,6 +30000,34 @@ func (siw *ServerInterfaceWrapper) LiftFreeze(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.LiftFreeze(w, r, freeze)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListGpus operation middleware
+func (siw *ServerInterfaceWrapper) ListGpus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGpus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeGpu operation middleware
+func (siw *ServerInterfaceWrapper) ChangeGpu(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeGpu(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -40020,6 +40335,20 @@ func (siw *ServerInterfaceWrapper) ListFreezes(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListGpuOffers operation middleware
+func (siw *ServerInterfaceWrapper) ListGpuOffers(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGpuOffers(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // InvitePendingMember operation middleware
 func (siw *ServerInterfaceWrapper) InvitePendingMember(w http.ResponseWriter, r *http.Request) {
 
@@ -47186,6 +47515,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dr-targets", wrapper.GetDrTargets)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/dr-targets", wrapper.SetDrTargets)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/cluster", wrapper.ListClusterNodes)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/gpus", wrapper.ListGpuOffers)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/gpus", wrapper.ListGpus)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/gpus", wrapper.ChangeGpu)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/drain", wrapper.DrainClusterNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/igloos", wrapper.ListClusterNodeIgloos)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/recover", wrapper.RecoverClusterNode)
@@ -57803,6 +58135,149 @@ func (response LiftFreeze404JSONResponse) VisitLiftFreezeResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGpusRequestObject struct {
+}
+
+type ListGpusResponseObject interface {
+	VisitListGpusResponse(w http.ResponseWriter) error
+}
+
+type ListGpus200JSONResponse struct {
+	Gpus []Gpu `json:"gpus"`
+}
+
+func (response ListGpus200JSONResponse) VisitListGpusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGpus401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListGpus401JSONResponse) VisitListGpusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGpus403JSONResponse Error
+
+func (response ListGpus403JSONResponse) VisitListGpusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeGpuRequestObject struct {
+	Body *ChangeGpuJSONRequestBody
+}
+
+type ChangeGpuResponseObject interface {
+	VisitChangeGpuResponse(w http.ResponseWriter) error
+}
+
+type ChangeGpu200JSONResponse Gpu
+
+func (response ChangeGpu200JSONResponse) VisitChangeGpuResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeGpu400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeGpu400JSONResponse) VisitChangeGpuResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeGpu401JSONResponse Error
+
+func (response ChangeGpu401JSONResponse) VisitChangeGpuResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeGpu403JSONResponse Error
+
+func (response ChangeGpu403JSONResponse) VisitChangeGpuResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeGpu404JSONResponse Error
+
+func (response ChangeGpu404JSONResponse) VisitChangeGpuResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeGpu409JSONResponse Error
+
+func (response ChangeGpu409JSONResponse) VisitChangeGpuResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -77065,6 +77540,43 @@ func (response ListFreezes401JSONResponse) VisitListFreezesResponse(w http.Respo
 	return err
 }
 
+type ListGpuOffersRequestObject struct {
+}
+
+type ListGpuOffersResponseObject interface {
+	VisitListGpuOffersResponse(w http.ResponseWriter) error
+}
+
+type ListGpuOffers200JSONResponse struct {
+	Offers []GpuOffer `json:"offers"`
+}
+
+func (response ListGpuOffers200JSONResponse) VisitListGpuOffersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGpuOffers401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListGpuOffers401JSONResponse) VisitListGpuOffersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type InvitePendingMemberRequestObject struct {
 	Group  openapi_types.UUID `json:"group"`
 	Params InvitePendingMemberParams
@@ -92504,7 +93016,7 @@ type StrictServerInterface interface {
 	// ListClusterNodes The cluster's nodes.
 	// (GET /api/admin/cluster)
 	ListClusterNodes(ctx context.Context, request ListClusterNodesRequestObject) (ListClusterNodesResponseObject, error)
-	// ChangeClusterNode Set a node's labels and GPU count.
+	// ChangeClusterNode Set a node's labels.
 	// (PATCH /api/admin/cluster/nodes/{node})
 	ChangeClusterNode(ctx context.Context, request ChangeClusterNodeRequestObject) (ChangeClusterNodeResponseObject, error)
 	// DrainClusterNode Drain a node for maintenance.
@@ -92666,6 +93178,12 @@ type StrictServerInterface interface {
 	// LiftFreeze Lift a freeze in force, or cancel a scheduled one.
 	// (POST /api/admin/freeze/{freeze}/lift)
 	LiftFreeze(ctx context.Context, request LiftFreezeRequestObject) (LiftFreezeResponseObject, error)
+	// ListGpus The cluster's graphics cards.
+	// (GET /api/admin/gpus)
+	ListGpus(ctx context.Context, request ListGpusRequestObject) (ListGpusResponseObject, error)
+	// ChangeGpu Choose what a graphics card is used for.
+	// (PUT /api/admin/gpus)
+	ChangeGpu(ctx context.Context, request ChangeGpuRequestObject) (ChangeGpuResponseObject, error)
 	// ListGroups List groups.
 	// (GET /api/admin/groups)
 	ListGroups(ctx context.Context, request ListGroupsRequestObject) (ListGroupsResponseObject, error)
@@ -93413,6 +93931,9 @@ type StrictServerInterface interface {
 	// ListFreezes Freezes in force or scheduled, for the banner every signed-in page shows.
 	// (GET /api/freezes)
 	ListFreezes(ctx context.Context, request ListFreezesRequestObject) (ListFreezesResponseObject, error)
+	// ListGpuOffers The GPUs the caller's igloos may have, and how many are free.
+	// (GET /api/gpus)
+	ListGpuOffers(ctx context.Context, request ListGpuOffersRequestObject) (ListGpuOffersResponseObject, error)
 	// InvitePendingMember Invite someone into a group before their first sign-in.
 	// (POST /api/groups/{group}/pending-members)
 	InvitePendingMember(ctx context.Context, request InvitePendingMemberRequestObject) (InvitePendingMemberResponseObject, error)
@@ -97827,6 +98348,61 @@ func (sh *strictHandler) LiftFreeze(w http.ResponseWriter, r *http.Request, free
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(LiftFreezeResponseObject); ok {
 		if err := validResponse.VisitLiftFreezeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListGpus operation middleware
+func (sh *strictHandler) ListGpus(w http.ResponseWriter, r *http.Request) {
+	var request ListGpusRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListGpus(ctx, request.(ListGpusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGpus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGpusResponseObject); ok {
+		if err := validResponse.VisitListGpusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeGpu operation middleware
+func (sh *strictHandler) ChangeGpu(w http.ResponseWriter, r *http.Request) {
+	var request ChangeGpuRequestObject
+
+	var body ChangeGpuJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeGpu(ctx, request.(ChangeGpuRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeGpu")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeGpuResponseObject); ok {
+		if err := validResponse.VisitChangeGpuResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -104838,6 +105414,30 @@ func (sh *strictHandler) ListFreezes(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListFreezesResponseObject); ok {
 		if err := validResponse.VisitListFreezesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListGpuOffers operation middleware
+func (sh *strictHandler) ListGpuOffers(w http.ResponseWriter, r *http.Request) {
+	var request ListGpuOffersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListGpuOffers(ctx, request.(ListGpuOffersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGpuOffers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGpuOffersResponseObject); ok {
+		if err := validResponse.VisitListGpuOffersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -46,6 +46,9 @@ WHERE o.user_id <> @user_id::uuid AND o.group_id IN (SELECT member_groups_of(@us
 -- Records that a timed notice is being sent; 0 rows means it was sent before.
 INSERT INTO notification_reminders (key) VALUES ($1) ON CONFLICT DO NOTHING;
 
+-- name: ReminderSentAt :one
+SELECT sent_at FROM notification_reminders WHERE key = $1;
+
 -- name: ExpiringAssignments :many
 -- Role assignments that end within the window, with who holds and who gave them.
 SELECT a.id, r.name AS role_name, a.principal_type, a.principal_id, a.created_by, a.expires_at::timestamptz AS expires_at

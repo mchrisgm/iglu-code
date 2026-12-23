@@ -18,10 +18,11 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// ShutdownGrace is how long a stopping container may shut down on its own
+// ShutdownGrace is how long a stopping igloo may shut down on its own
 // before Proxmox stops it (spec §12.6).
 const ShutdownGrace = 30 * time.Second
 
@@ -61,22 +62,46 @@ func (s *Service) Of(ctx context.Context, owner string) ([]Igloo, error) {
 
 // Restart shuts a running igloo down and starts it again, which applies
 // settings that wait for a restart (the "Restart now" of spec §12.5).
+//
+// One that asks for another GPU than it has, or for none any more, is stopped
+// and then started as any other: it waits for its card if none is free.
 func (s *Service) Restart(ctx context.Context, id string, by audit.Event) (Igloo, error) {
-	return s.act(ctx, id, by, &action{
-		name: "restart", from: []string{"running"}, to: "stopping", detail: "Restarting",
-		work: func(ctx context.Context, ig Igloo, _ string) error {
-			// Its container may be down already, such as after a failed start
-			// on the node Proxmox HA moved it to.
-			if up, err := s.containerRuns(ctx, ig); err != nil {
+	now, err := s.Get(ctx, id)
+	if err != nil {
+		return now, err
+	}
+	ask, err := s.gpuAllowed(ctx, now.OwnerID, now.SettingsJson)
+	if err != nil {
+		return Igloo{}, err
+	}
+	a := &action{name: "restart", from: []string{"running"}, to: "stopping", detail: "Restarting"}
+	if ask != heldGPU(now.GpuJson) {
+		a.done, a.next = "stopped", s.startNext(id, by)
+	}
+	a.work = func(ctx context.Context, ig Igloo, _ string) error {
+		// Its container may be down already, such as after a failed start
+		// on the node Proxmox HA moved it to.
+		if up, err := s.containerRuns(ctx, ig); err != nil {
+			return err
+		} else if up {
+			if err := s.stopWork(ctx, ig); err != nil {
 				return err
-			} else if up {
-				if err := s.stopWork(ctx, ig); err != nil {
-					return err
-				}
 			}
-			return s.startWork(ctx, ig)
-		},
-	})
+		}
+		if a.next != nil {
+			return nil
+		}
+		return s.startWork(ctx, ig)
+	}
+	return s.act(ctx, id, by, a)
+}
+
+// startNext starts an igloo anew after an action, or queues it.
+func (s *Service) startNext(id string, by audit.Event) func(context.Context) error {
+	return func(ctx context.Context) error {
+		_, err := s.Start(ctx, id, by)
+		return err
+	}
 }
 
 // action is one thing done to an existing igloo: it moves the igloo from
@@ -94,11 +119,16 @@ type action struct {
 	// still, if set, may refuse it once the igloo's row is locked, for what
 	// changed since check. It must not take long.
 	still func(ctx context.Context, q *store.Queries, ig Igloo) error
+	// chosen, if set, is the node that check picked, with its GPUs, instead of
+	// one that admission picks.
+	chosen *placement
 	// details join the audit record.
 	details map[string]any
 	// work is done in the background; nil leaves the igloo to the
 	// provisioner, which builds it again from its archive.
 	work func(ctx context.Context, ig Igloo, was string) error
+	// next, if set, follows once the igloo is in done. It must not take long.
+	next func(ctx context.Context) error
 	// limit is how long the work may take, instead of StuckAfter.
 	limit time.Duration
 	// unattended: nobody asked for it, so a failure is told to the admins.
@@ -137,7 +167,7 @@ func (s *Service) Start(ctx context.Context, id string, by audit.Event) (Igloo, 
 		return s.act(ctx, id, by, s.restoring())
 	}
 	return s.act(ctx, id, by, &action{
-		name: "start", from: []string{"stopped", "saved"}, to: "starting", detail: "Starting the container", done: "running",
+		name: "start", from: []string{"stopped", "saved"}, to: "starting", detail: "Starting", done: "running",
 		already: []string{"starting", "running"}, check: s.startable,
 		work: func(ctx context.Context, ig Igloo, _ string) error { return s.startWork(ctx, ig) },
 	})
@@ -179,11 +209,20 @@ func (s *Service) retryable(ctx context.Context, ig Igloo) error {
 	return nil
 }
 
-func (s *Service) startWork(ctx context.Context, ig Igloo) error {
+func (s *Service) startWork(ctx context.Context, ig Igloo) error { return s.start(ctx, ig, false) }
+
+// start brings an igloo up. One that is up runs already, as a rollback to a
+// save point that holds its programs starts it.
+func (s *Service) start(ctx context.Context, ig Igloo, up bool) error {
 	if err := s.noteWork(ctx, ig.ID, WorkUnknown); err != nil {
 		return err
 	}
-	if err := s.resize(ctx, ig); err != nil {
+	size, err := readSizes(ig.SettingsJson)
+	if err != nil {
+		return err
+	}
+	have, err := s.pve.Config(ctx, ig.Node, int(ig.Vmid.Int32))
+	if err != nil {
 		return err
 	}
 	// Blocked versions past their grace period switch at this start, after
@@ -192,26 +231,39 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	if err != nil {
 		return err
 	}
-	if len(due) > 0 {
-		if err := s.saveBeforeSwitch(ctx, ig, due); err != nil {
+	// Its programs can only go on in the machine they ran in.
+	same := len(due) == 0 && len(sizeConfig(size, have)) == 0 && !tooSmall(size, have) && !hasGPU(ig) && !passesGPU(have)
+	switch {
+	case up && !same:
+		if err := s.shutDown(ctx, ig); err != nil {
 			return err
 		}
+		up = false
+	case !up && same:
+		up = s.resumePrograms(ctx, ig)
 	}
-	if err := s.prepareDrives(ctx, ig.ID, ig.OwnerID, ig.TemplateID, ig.SettingsJson, ig.Node, int(ig.Vmid.Int32)); err != nil {
-		return err
-	}
-	if err := s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) }); err != nil {
-		return fmt.Errorf("the container did not start: %w", err)
+	if !up {
+		if err := s.resize(ctx, ig, size, have); err != nil {
+			return err
+		}
+		if len(due) > 0 {
+			if err := s.saveBeforeSwitch(ctx, ig, due); err != nil {
+				return err
+			}
+		}
+		if err := s.prepareDrives(ctx, ig.ID, ig.OwnerID, ig.TemplateID, ig.SettingsJson, ig.Node, int(ig.Vmid.Int32)); err != nil {
+			return err
+		}
+		if err := s.setGPUs(ctx, ig.Node, int(ig.Vmid.Int32), ig.ID, have); err != nil {
+			return s.release(ctx, ig.ID, err)
+		}
+		if err := s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) }); err != nil {
+			return s.release(ctx, ig.ID, fmt.Errorf("the igloo did not start: %w", err))
+		}
 	}
 	s.Drives.Started(ctx, ig.Node, int(ig.Vmid.Int32), ig.ID.String())
-	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	agent, err := s.renewAgent(ctx, ig)
 	if err != nil {
-		return err
-	}
-	if err := s.awaitAgent(ctx, ig.ID, agent); err != nil {
-		return fmt.Errorf("the agent did not answer after the start: %w", err)
-	}
-	if agent, err = s.rotateAgent(ctx, ig, agent); err != nil {
 		return err
 	}
 	if len(due) > 0 {
@@ -240,25 +292,16 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	return s.applySecrets(ctx, ig.ID, now.OwnerID, agent, now.SettingsJson)
 }
 
-// resize gives the stopped container the cores, memory and docker its
-// settings ask for. A start is the safe restart at which smaller resources
-// take effect (spec §12.5).
-func (s *Service) resize(ctx context.Context, ig Igloo) error {
-	size, err := readSizes(ig.SettingsJson)
-	if err != nil {
-		return err
-	}
-	have, err := s.pve.Config(ctx, ig.Node, int(ig.Vmid.Int32))
-	if err != nil {
-		return err
-	}
+// resize gives the stopped igloo, which has have on Proxmox, the cores, memory
+// and docker its settings ask for. A start is the safe restart at which
+// smaller resources take effect (spec §12.5).
+func (s *Service) resize(ctx context.Context, ig Igloo, size sizes, have map[string]string) error {
 	if err := s.setSize(ctx, ig.Node, int(ig.Vmid.Int32), size, have, sizeConfig(size, have)); err != nil {
-		return fmt.Errorf("the container's size was not changed: %w", err)
+		return fmt.Errorf("the igloo's size was not changed: %w", err)
 	}
-	// An edit may have grown the disk (spec §5.4); it never shrinks one.
-	if mb, ok := diskMB(have["rootfs"]); ok && mb < int64(size.DiskGB)*1024 {
+	if tooSmall(size, have) {
 		if err := s.task(ctx, func() (string, error) {
-			return s.pve.Resize(ctx, ig.Node, int(ig.Vmid.Int32), "rootfs", strconv.Itoa(size.DiskGB)+"G")
+			return s.pve.Resize(ctx, ig.Node, int(ig.Vmid.Int32), proxmox.SystemDisk(proxmox.IsVM(have)), strconv.Itoa(size.DiskGB)+"G")
 		}); err != nil {
 			return fmt.Errorf("the disk did not grow: %w", err)
 		}
@@ -266,8 +309,15 @@ func (s *Service) resize(ctx context.Context, ig Igloo) error {
 	return nil
 }
 
+// tooSmall says whether the disk has yet to grow to its size, as after an edit
+// (spec §5.4). A disk never shrinks.
+func tooSmall(size sizes, have map[string]string) bool {
+	mb, ok := diskMB(have[proxmox.SystemDisk(proxmox.IsVM(have))])
+	return ok && mb < int64(size.DiskGB)*1024
+}
+
 // diskMB reads the size from a Proxmox disk entry such as
-// "local-zfs:subvol-101-disk-0,size=10G" (pct.conf), in MB.
+// "local-zfs:subvol-101-disk-0,size=10G" (pct.conf, qm.conf), in MB.
 func diskMB(entry string) (int64, bool) {
 	for part := range strings.SplitSeq(entry, ",") {
 		v, ok := strings.CutPrefix(part, "size=")
@@ -304,7 +354,7 @@ func (s *Service) shutDown(ctx context.Context, ig Igloo) error {
 	if err := s.task(ctx, func() (string, error) {
 		return s.pve.Shutdown(ctx, ig.Node, int(ig.Vmid.Int32), ShutdownGrace)
 	}); err != nil {
-		return fmt.Errorf("the container did not stop: %w", err)
+		return fmt.Errorf("the igloo did not stop: %w", err)
 	}
 	s.releaseDrives(ctx, ig)
 	return nil
@@ -346,6 +396,12 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	// A failed node's recovery brings back what was running; it is not a new
 	// start. Practice igloos never count (§29.3).
 	most := int64(-1)
+	var gpu gpuAsk
+	if starts {
+		if gpu, err = s.gpuAllowed(ctx, ig.OwnerID, ig.SettingsJson); err != nil {
+			return Igloo{}, err
+		}
+	}
 	if starts && a.name != "recover" && !ig.Practice {
 		// Read before the transaction: they take their own connections.
 		if err := s.withinBudget(ctx, ig.OwnerID, ig.BillingGroupID); err != nil {
@@ -377,8 +433,8 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 					return err
 				}
 			}
-			size := needOf(ig.SettingsJson, ig.GpuJson, restores)
-			size.practice = ig.Practice
+			size := needOf(ig.SettingsJson, restores)
+			size.practice, size.gpu = ig.Practice, gpu
 			if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 				return err
 			}
@@ -408,14 +464,18 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 			if err := q.ClearIglooWait(ctx, ig.ID); err != nil {
 				return err
 			}
-			if a.name == "recover" { // its check chose the node, away from the failed one
-				at = placement{}
+			if a.chosen == nil {
+				if err := s.placed(ctx, q, ig.ID, at, restores); err != nil {
+					return err
+				}
+				if !restores && at.node != "" && at.node != ig.Node && ig.Vmid.Valid {
+					a.work = s.movingFirst(at.node, a.work)
+				}
 			}
-			if err := placed(ctx, q, ig.ID, at, restores); err != nil {
+		}
+		if a.chosen != nil {
+			if err := s.placed(ctx, q, ig.ID, *a.chosen, false); err != nil {
 				return err
-			}
-			if !restores && at.node != "" && at.node != ig.Node && ig.Vmid.Valid {
-				a.work = s.movingFirst(at.node, a.work)
 			}
 		}
 		moved, err := q.BeginIglooAction(ctx, store.BeginIglooActionParams{ID: ig.ID, Status: a.to, Detail: a.detail, ExpectedStatus: was})
@@ -533,6 +593,12 @@ func (s *Service) finish(ctx context.Context, ig Igloo, was string, a *action) {
 			err = event(ctx, q, ig.ID, "action.done", map[string]any{"action": a.name, "ms": time.Since(began).Milliseconds()})
 		}
 		if err == nil {
+			if a.next != nil && n > 0 {
+				if err := a.next(ctx); err != nil {
+					slog.Warn("what follows an igloo action failed", "event", "igloo.next_failed", "igloo_id", ig.ID.String(), "action", a.name, "error", err.Error())
+					s.unharmed(ctx, ig.ID, done, "It did not start again: "+err.Error())
+				}
+			}
 			return
 		}
 	}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -63,17 +62,13 @@ func (s *Service) SyncHA(ctx context.Context) error {
 	}
 	ours, taken := map[int]bool{}, map[int]bool{}
 	for _, r := range have {
-		vmid, err := strconv.Atoi(strings.TrimPrefix(r.SID, "ct:"))
-		if err != nil {
-			continue
-		}
-		taken[vmid] = true
-		ours[vmid] = r.Comment == proxmox.HAComment
+		taken[r.VMID()] = true
+		ours[r.VMID()] = r.Comment == proxmox.HAComment
 	}
 	keep := map[int]bool{}
 	for _, ig := range igs {
 		vmid := int(ig.Vmid)
-		if !on {
+		if !on || ig.Gpu {
 			continue
 		}
 		keep[vmid] = true
@@ -159,11 +154,14 @@ func (s *Service) unplaceable(ctx context.Context, q *store.Queries, id, node st
 	if err != nil {
 		return "", err
 	}
-	n := needOf(ig.SettingsJson, ig.GpuJson, false)
+	n := needOf(ig.SettingsJson, false)
 	if n.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 		return "", err
 	}
 	loads, err := s.loadsOf(ctx, q, nodes, committed)
+	if err == nil {
+		err = s.withGPUs(ctx, q, loads, n, ig.ID)
+	}
 	if err != nil {
 		return "", err
 	}

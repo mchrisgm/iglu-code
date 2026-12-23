@@ -19,6 +19,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -325,10 +326,14 @@ func (s *Service) setAside(ctx context.Context, ig Igloo, was string) error {
 		back = "stopped"
 	}
 	vmid := int(ig.Vmid.Int32)
-	if err := s.Drives.Unbind(ctx, ig.Node, vmid); err != nil {
+	if err := s.unbindDrives(ctx, ig); err != nil {
 		return intact(back, err)
 	}
-	if was == "saved" {
+	programs, err := s.ProgramPoints(ctx, ig)
+	if err != nil {
+		return intact(back, err)
+	}
+	if was == "saved" && len(programs) == 0 {
 		return nil
 	}
 	if err := s.task(ctx, func() (string, error) {
@@ -336,7 +341,29 @@ func (s *Service) setAside(ctx context.Context, ig Igloo, was string) error {
 	}); err != nil {
 		return intact(back, fmt.Errorf("the save point was not taken: %w", err))
 	}
+	for _, name := range programs {
+		if err := s.task(ctx, func() (string, error) { return s.pve.DeleteSnapshot(ctx, ig.Node, vmid, name) }); err != nil {
+			return intact(back, fmt.Errorf("save point %s holds its owner's running programs and could not be deleted: %w", name, err))
+		}
+	}
 	return intact(back, s.pruneAutosaves(ctx, ig))
+}
+
+// ProgramPoints are the save points of ig that hold its programs as they ran.
+// Their memory has its owner's secrets and sign-ins in it, so they do not go
+// to a new owner.
+func (s *Service) ProgramPoints(ctx context.Context, ig Igloo) ([]string, error) {
+	if !IsVM(ig.WorkspaceKind) {
+		return nil, nil
+	}
+	points, err := s.SavePoints(ctx, ig)
+	var names []string
+	for _, p := range points {
+		if p.Programs {
+			names = append(names, p.Name)
+		}
+	}
+	return names, err
 }
 
 // handOver gives a stopped igloo to the recipient of an offer, with nothing
@@ -416,7 +443,7 @@ func (s *Service) notHandedOver(ctx context.Context, o Offer, reason error) {
 
 var ownerTag = regexp.MustCompile(`\bowner-[0-9a-f]{8}\b`)
 
-// relabel puts the new owner on the container. It is only a label, so a
+// relabel puts the new owner on the container or VM. It is only a label, so a
 // failure is logged.
 func (s *Service) relabel(ctx context.Context, ig Igloo) {
 	if ig.Status == "archived" || !ig.Vmid.Valid {
@@ -432,10 +459,10 @@ func (s *Service) relabel(ctx context.Context, ig Igloo) {
 			return err
 		}
 		return s.pve.Configure(ctx, ig.Node, int(ig.Vmid.Int32), url.Values{
-			"description": {description(ig.ID, upn)}, "tags": {ownerTag.ReplaceAllString(have["tags"], tagOf(ig.OwnerID))}, "hostname": {"iglu-" + ig.Name}})
+			"description": {description(ig.ID, upn)}, "tags": {ownerTag.ReplaceAllString(have["tags"], tagOf(ig.OwnerID))}, nameKey(proxmox.IsVM(have)): {"iglu-" + ig.Name}})
 	}()
 	if err != nil {
-		slog.WarnContext(ctx, "a transferred igloo's container still names its previous owner", "event", "igloo.relabel_failed", "igloo_id", ig.ID.String(), "error", err.Error())
+		slog.WarnContext(ctx, "a transferred igloo still names its previous owner", "event", "igloo.relabel_failed", "igloo_id", ig.ID.String(), "error", err.Error())
 	}
 }
 

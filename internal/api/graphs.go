@@ -38,7 +38,26 @@ func (s *Server) GetIglooGraphs(ctx context.Context, request GetIglooGraphsReque
 	for i, p := range g.Points {
 		out.Points[i] = graphPoint(p)
 	}
+	if n := len(g.Points); n > 1 {
+		busy, err := s.igloos.GPUGraph(ctx, ig, time.Unix(g.Points[0].Time, 0), int32(g.Points[1].Time-g.Points[0].Time)) //nolint:gosec // hours at most
+		if err != nil {
+			return nil, err
+		}
+		for _, b := range busy {
+			if i := int(b.Period); i < n {
+				out.Points[i].Gpu, out.Points[i].GpuMemory = known(b.Used), known(b.Memory)
+			}
+		}
+	}
 	return out, nil
+}
+
+// known is v, or nil for the -1 of a figure nobody could give.
+func known(v float64) *float64 {
+	if v < 0 {
+		return nil
+	}
+	return &v
 }
 
 func graphPoint(p proxmox.RRDPoint) GraphPoint {

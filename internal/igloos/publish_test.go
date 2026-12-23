@@ -200,6 +200,7 @@ func TestAnIglooBecomesATeamTemplateOnceItsGroupsOwnerApproves(t *testing.T) {
 			Report: json.RawMessage(`{"SchemaVersion":2,"Results":[{"Vulnerabilities":[{"VulnerabilityID":"CVE-1","PkgName":"git","InstalledVersion":"1:2.47","FixedVersion":"1:2.48","Severity":"HIGH"}]}]}`),
 			Dpkg:   []hostapi.TemplatePackage{{Name: "git", Version: "1:2.47"}, {Name: "jq", Version: "1.7"}}, Pip: []hostapi.TemplatePackage{{Name: "polars", Version: "1.17"}}}, nil
 	}
+	x.exec(t, "UPDATE templates SET gpu_driver = '535'")
 	asked := x.ask(t, x.draft("quant-base", x.quants))
 	if asked.Status != "queued" || !strings.HasPrefix(asked.TemplateID, "team-quant-base-") || asked.BasedOnTemplateID != x.igloo.TemplateID || asked.BasedOnVersion != x.igloo.TemplateVersion {
 		t.Fatalf("asked = %+v", asked.TemplatePublish)
@@ -247,6 +248,10 @@ func TestAnIglooBecomesATeamTemplateOnceItsGroupsOwnerApproves(t *testing.T) {
 	if len(all) != 1 || all[0].ID != asked.TemplateID || all[0].Version != "1" || all[0].Status != "current" || all[0].OwnerGroupName != "Quants" ||
 		all[0].AuthorName != "Olga Owner" || len(all[0].Groups) != 1 || all[0].Groups[0].Name != "Quants" || all[0].DiskGb == 0 {
 		t.Fatalf("team templates = %+v", all)
+	}
+	latest, err := x.Templates(ctx)
+	if err != nil || len(latest) != 2 || slices.ContainsFunc(latest, func(l LatestTemplate) bool { return l.GpuDriver != "535" }) {
+		t.Errorf("its igloos cannot use the GPUs of the template it came from: %+v, %v", latest, err)
 	}
 	for _, action := range []string{"team_template.request", "team_template.clean", "team_template.scan", "team_template.approve", "team_template.publish"} {
 		if x.audits(t, action, "success") != 1 {

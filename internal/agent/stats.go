@@ -35,7 +35,9 @@ type usage struct {
 	cores               float64
 }
 
-// readUsage reads the container's cgroup (v2) and network counters.
+// readUsage reads the container's cgroup (v2) and network counters. In a
+// virtual machine that is the kernel's root cgroup, which counts everything but
+// says nothing of memory (docs.kernel.org, cgroup-v2, memory.current).
 func (s *Server) readUsage() usage {
 	cg, proc := cmp.Or(s.CgroupRoot, "/sys/fs/cgroup"), cmp.Or(s.ProcRoot, "/proc")
 	u := usage{at: s.Now(), cores: float64(runtime.NumCPU())}
@@ -51,6 +53,19 @@ func (s *Server) readUsage() usage {
 	}
 	u.memory = parseUint(readText(filepath.Join(cg, "memory.current")))
 	u.memoryMax = parseUint(readText(filepath.Join(cg, "memory.max"))) // "max" reads as 0
+	if u.memory == 0 {
+		var free uint64
+		for line := range strings.Lines(readText(filepath.Join(proc, "meminfo"))) {
+			switch f := strings.Fields(line); {
+			case len(f) < 2:
+			case f[0] == "MemTotal:":
+				u.memoryMax = parseUint(f[1]) * 1024
+			case f[0] == "MemAvailable:":
+				free = parseUint(f[1]) * 1024
+			}
+		}
+		u.memory = u.memoryMax - min(free, u.memoryMax)
+	}
 	for line := range strings.Lines(readText(filepath.Join(cg, "io.stat"))) {
 		for _, kv := range strings.Fields(line) {
 			if v, ok := strings.CutPrefix(kv, "rbytes="); ok {
@@ -107,7 +122,11 @@ func (s *Server) statsStream(w http.ResponseWriter, r *http.Request) {
 		case <-tick.C:
 		}
 		next := s.readUsage()
-		if enc.Encode(sample(prev, next)) != nil || rc.Flush() != nil {
+		now := sample(prev, next)
+		if g := s.readGPU(r.Context()); g.Cards > 0 {
+			now.GPU = &g
+		}
+		if enc.Encode(now) != nil || rc.Flush() != nil {
 			return
 		}
 		prev = next

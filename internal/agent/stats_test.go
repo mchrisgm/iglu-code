@@ -128,7 +128,8 @@ func TestTheAgentServesPsAndStatsOverItsAPI(t *testing.T) {
 	write(t, cg, map[string]string{"cpu.stat": "usage_usec 0\n", "memory.current": "100\n", "memory.max": "max\n"})
 	write(t, proc, map[string]string{"1/stat": statLine("1", "init", 1, 1), "1/cmdline": "/sbin/init\x00"})
 	s := &Server{Iglu: mustLoopback(), ControlHash: agentapi.Hash(control), Now: time.Now,
-		ProcRoot: proc, CgroupRoot: cg, StatsEvery: 10 * time.Millisecond, PsWindow: time.Millisecond}
+		ProcRoot: proc, CgroupRoot: cg, StatsEvery: 10 * time.Millisecond, PsWindow: time.Millisecond,
+		SMI: func(context.Context) ([]byte, error) { return os.ReadFile("../nvidia/testdata/node.xml") }}
 	s.Files, _ = testFiles(t)
 	ts := httptest.NewUnstartedServer(s.Handler())
 	ts.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}}
@@ -151,5 +152,19 @@ func TestTheAgentServesPsAndStatsOverItsAPI(t *testing.T) {
 	})
 	if !errors.Is(err, stop) || samples[1].Memory != 100 || samples[1].MemoryMax != 0 {
 		t.Fatalf("samples = %+v, %v", samples, err)
+	}
+	if g, err := c.GPU(t.Context()); err != nil || g.Cards != 3 || samples[1].GPU == nil || *samples[1].GPU.Use != *g.Use {
+		t.Errorf("gpu = %+v, %v; in a sample %+v", g, err, samples[1].GPU)
+	}
+}
+
+// The root cgroup, all a virtual machine has, does not count memory.
+func TestAVirtualMachinesMemoryComesFromProc(t *testing.T) {
+	proc, cg := t.TempDir(), t.TempDir()
+	write(t, cg, map[string]string{"cpu.stat": "usage_usec 1000000\n"})
+	write(t, proc, map[string]string{"meminfo": "MemTotal:        8388608 kB\nMemFree:          524288 kB\nMemAvailable:    6291456 kB\n"})
+	s := &Server{ProcRoot: proc, CgroupRoot: cg, Now: time.Now}
+	if u := s.readUsage(); u.memory != 2<<30 || u.memoryMax != 8<<30 || u.cpuMicros != 1e6 {
+		t.Errorf("usage = %+v", u)
 	}
 }

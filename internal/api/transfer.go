@@ -105,6 +105,7 @@ func (s *Server) checkTransfer(ctx context.Context, session identity.Session, ig
 	if err != nil {
 		return r, c, err
 	}
+	ents = entitlements.ForKind(ents, ig.WorkspaceKind)
 	var own map[string]json.RawMessage
 	if err := json.Unmarshal(ig.SettingsJson, &own); err != nil {
 		return r, c, err
@@ -151,7 +152,7 @@ func (s *Server) checkTransfer(ctx context.Context, session identity.Session, ig
 	switch {
 	case err != nil:
 		return r, c, err
-	case !allowed:
+	case !allowed || !mayHave(ents, ig.WorkspaceKind):
 		return no("template_not_allowed", "They may not use the igloo's template.")
 	case now < was:
 		return no("disk_too_large", fmt.Sprintf("Its disk has %d GB and they may have %d. A disk can't be made smaller.", was, now))
@@ -245,7 +246,9 @@ func (s *Server) leftBehind(ctx context.Context, session identity.Session, ig ig
 		}
 		c.Sites = len(sites)
 	}
-	return all, nil
+	points, err := s.igloos.ProgramPoints(ctx, ig)
+	c.ProgramPoints = len(points)
+	return all, err
 }
 
 // repoAccess notes which of an igloo's repositories someone reaches with

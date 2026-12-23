@@ -11,6 +11,19 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Graphics cards (§12.17): igloos can use the NVIDIA cards of your nodes. Under **Admin → Cluster** you choose for each
+  card whether containers share it, whether it is split into slices, or whether one virtual machine gets all of
+  it. Policies say who may ask for which model, how many, and for how many hours. The New igloo dialog shows how many are free;
+  if none is, the igloo waits its turn. How busy a card is shows on the igloo's page, in the live console, in usage
+  and to the rule that finds idle ones. New template flavours `gpu` and `gpu-vm` bring CUDA and PyTorch. Read
+  [Graphics cards](docs/admin/gpu.md). **Install the new `iglu-hostd` on the nodes with cards**: it finds
+  them, so the number of GPUs is no longer typed in.
+- Virtual machine igloos (§12.18, §12.7): an igloo can be a Linux virtual machine, for kernel modules, for
+  Docker without limits, or to have programs still running after **Finish** and **Resume**. Policies decide
+  who may have one, how large it may be and whether running programs are saved. `iglu-admin template
+  build` makes their template with Packer. Read [Virtual machine igloos](docs/admin/vm-igloos.md). **Run
+  `scripts/create-proxmox-role.sh` again**, also if you only use containers: draining a node needs a right
+  that the script left out before. The label `no-vms` keeps virtual machines off a node.
 - Team templates (§12.16): a person whose policy allows it saves an igloo they set up as a template for their groups. Iglu
   cleans a copy of keys, sign-ins, history and work, scans it, and asks an owner of each group. Colleagues find it
   under **Team templates** in the new igloo dialog. Group owners look after the versions; the disk is billed to the group.
@@ -1058,6 +1071,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- An igloo starts again after going back to a save point from before its last start. Rebuild your
+  templates for this, as it needs the agent of this version.
 - A command over the SSH gateway that ends at once, such as `ssh <igloo>@<gateway> true`, no longer
   fails now and then with a closed channel (#395).
 - Iglu kept a connection open to every running igloo's agent, and opened another each minute.

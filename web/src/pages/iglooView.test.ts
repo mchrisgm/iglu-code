@@ -74,6 +74,7 @@ describe('host unavailable', () => {
     expect(badgeOf({ ...ig, host_unavailable: true })).toEqual({ label: 'Host unavailable', tone: 'danger' })
     expect(badgeOf({ ...ig, setup: { state: 'failed', step: 2, steps: 3 } })).toEqual({ label: 'Running (setup failed)', tone: 'danger' })
     expect(badgeOf({ ...ig, status: 'saved', setup: { state: 'failed', step: 2, steps: 3 } }).label).toBe('Saved')
+    expect(badgeOf({ ...ig, status: 'saved', programs_saved: true }).label).toBe('Saved with programs running')
   })
 })
 

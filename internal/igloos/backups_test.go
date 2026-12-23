@@ -31,8 +31,11 @@ func (m settingsMap) Decode(key string, into any) error {
 }
 
 func TestBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T) {
+	bothKinds(t, testBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew)
+}
+
+func testBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T, f *fixture) {
 	ctx := context.Background()
-	f := newFixture(t, 20000, 20099)
 	d := &dialled{}
 	id := f.built(t, d)
 	vmid := f.vmidOf(t, id)
@@ -116,8 +119,8 @@ func TestBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T)
 		t.Fatalf("restored igloo %s (%s)", status, reason)
 	}
 	c, _ := f.fake.Container(f.vmidOf(t, fresh.ID))
-	if c.Config.Get("hostname") != "iglu-restored-one" || c.VMID == vmid {
-		t.Errorf("new container %d named %q", c.VMID, c.Config.Get("hostname"))
+	if name := c.Config.Get(nameKey(f.vm)); name != "iglu-restored-one" || c.VMID == vmid || c.VM != f.vm {
+		t.Errorf("new guest %d named %q, a virtual machine: %t", c.VMID, name, c.VM)
 	}
 
 	// Off: the job goes.
@@ -337,7 +340,7 @@ func TestABackupThatCannotBeRemovedKeepsTheIglooUntilDeletedAgain(t *testing.T) 
 		t.Fatal(err)
 	}
 	f.actions.Wait()
-	if status, reason := f.statusOf(t, id); status != "error" || !strings.HasPrefix(reason, "a backup could not be removed, so the container was not deleted: ") {
+	if status, reason := f.statusOf(t, id); status != "error" || !strings.HasPrefix(reason, "a backup could not be removed, so the igloo was not deleted: ") {
 		t.Errorf("after a protected backup: %s (%s)", status, reason)
 	}
 	if _, ok := f.fake.Container(vmid); !ok {

@@ -4,12 +4,12 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P2 (scale and convenience). P1 is closed; see "P1 tier summary".
-**Next task:** P2 rows 19 to 21 (VM igloos, GPU, Windows), in the thread that did group C and row 8.
+**Next task:** P2 row 21 (Windows), in the thread that did group C and rows 8 and 17 to 20.
 Row 22, live collaboration, needs row 21. The rows are under "P2 order of work".
 
 ## Open pull requests
 
-- P2 row 16: team templates (§12.16), [#407](https://github.com/mchrisgm/iglu-code/pull/407).
+- [#410](https://github.com/mchrisgm/iglu-code/pull/410), P2 row 20: graphics cards for igloos (§12.17), on `feat/p2-12.17-gpu-workspaces`.
 
 ## Merged pull requests
 
@@ -255,6 +255,7 @@ Row 22, live collaboration, needs row 21. The rows are under "P2 order of work".
 - [#403](https://github.com/mchrisgm/iglu-code/pull/403) P2 row 17: several servers, restore drills and disaster recovery (§15.3).
 - [#404](https://github.com/mchrisgm/iglu-code/pull/404) P2 row 18: upgrades, staged agent rollout, release channels (§15.4).
 - [#405](https://github.com/mchrisgm/iglu-code/pull/405) P2 row 7: duplicating, transferring and exporting igloos (§25).
+- [#408](https://github.com/mchrisgm/iglu-code/pull/408) P2 row 19: virtual machine igloos and their Packer templates (§12.18, §12.7).
 
 ## P0 order of work
 
@@ -917,8 +918,8 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 | 16 | Team templates: publish, sanitise, scan, approve, version, use ([#288](https://github.com/mchrisgm/iglu-code/issues/288), part of [#280](https://github.com/mchrisgm/iglu-code/issues/280) and [#319](https://github.com/mchrisgm/iglu-code/issues/319)) | §12.16, §5.8 | 7 (clone path) | done ([#407](https://github.com/mchrisgm/iglu-code/pull/407)); D-711 to D-714, migration 00706. Tried against the simulated Proxmox and made-up scanner output, not with a real `pct`, Trivy or Grype. Containers only: a virtual machine igloo is refused |
 | 17 | Iglu server high availability, DR targets and restore drills: leader election, shared limits, single samplers, `iglu-admin dr`, the DR runbook | §15.3 | 5, 8 | done ([#403](https://github.com/mchrisgm/iglu-code/pull/403)); D-900 to D-905. Tried with several servers on one database and the simulated Proxmox, not with a real Proxmox, Proxmox Backup Server, Patroni or keepalived |
 | 18 | Rolling upgrades and staged agent rollout: upgrade check and rollback, signed agent updates, release channels and feature flags | §15.4 | 17 | done ([#404](https://github.com/mchrisgm/iglu-code/pull/404)); D-906 to D-910. Tried for real with Docker Compose and under systemd: an upgrade, one that was cut off, a broken release that goes back, a rollback, and iglu-hostd updating itself. Agents were updated in mock mode and tests only, and no load balancer was tried |
-| 19 | VM igloos (Linux) and Packer-built VM templates (part of [#305](https://github.com/mchrisgm/iglu-code/issues/305)) | §12.18, §12.7 | 8 | |
-| 20 | GPU workspaces: inventory, shared, MIG and dedicated modes, placement, limits, use on graphs and in metering (rest of [#305](https://github.com/mchrisgm/iglu-code/issues/305), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.17 | 2, 5, 19 | |
+| 19 | VM igloos (Linux) and Packer-built VM templates (part of [#305](https://github.com/mchrisgm/iglu-code/issues/305)) | §12.18, §12.7 | 8 | done ([#408](https://github.com/mchrisgm/iglu-code/pull/408)); D-911 to D-917. Network drives do not reach virtual machines yet ([#406](https://github.com/mchrisgm/iglu-code/issues/406)). The template's install, seal and first start were tried in QEMU, not on a real Proxmox |
+| 20 | GPU workspaces: inventory, shared, MIG and dedicated modes, placement, limits, use on graphs and in metering (rest of [#305](https://github.com/mchrisgm/iglu-code/issues/305), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.17 | 2, 5, 19 | in review ([#410](https://github.com/mchrisgm/iglu-code/pull/410)); D-918 to D-924. Nobody can say how busy a slice is, so the rule for idle GPUs does not see one ([#409](https://github.com/mchrisgm/iglu-code/issues/409)). The templates' driver and PyTorch were tried in Debian; nothing was tried with a real card, a real `nvidia-smi` or a real Proxmox |
 | 21 | Windows workspaces and the browser desktop: Windows agent, `guacd` tunnel, recordings, licensing ([#321](https://github.com/mchrisgm/iglu-code/issues/321), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.18, §12.7 | 3, 19 | |
 | 22 | Live collaboration: invites, watch and pair, the co-editing server, desktop sharing (rest of [#280](https://github.com/mchrisgm/iglu-code/issues/280), [#319](https://github.com/mchrisgm/iglu-code/issues/319) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.19 | 3, 6, 21 | |
 | 23 | Ticketing (ServiceNow and Jira) and Report a problem ([#312](https://github.com/mchrisgm/iglu-code/issues/312)) | §13.5 | 7, 16, 22 | |

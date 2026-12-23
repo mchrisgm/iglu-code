@@ -101,6 +101,9 @@ type Server struct {
 	// StatsEvery and PsWindow override agentapi.StatsEvery and the second
 	// GET /ps measures over (tests).
 	StatsEvery, PsWindow time.Duration
+	// SMI answers `nvidia-smi -q -x` (smi when nil; tests set it).
+	SMI  func(ctx context.Context) ([]byte, error)
+	gpus gpuState
 
 	// changing is held for reading by the calls that a restart would cut
 	// short, and for writing while the agent replaces itself.
@@ -114,6 +117,14 @@ type Server struct {
 	// prevHash is the control hash before the last rotation, accepted until
 	// the new one is used: Iglu may never have had the answer to /rotate.
 	prevHash []byte
+
+	// Again enrols once more and returns the new control hash (AskAgain).
+	Again func(ctx context.Context) ([]byte, error)
+	// asking is held while the agent asks, which it last did at asked.
+	asking sync.Mutex
+	asked  time.Time
+	// askPause overrides againPause (tests).
+	askPause time.Duration
 }
 
 // authorize is agentapi.Authorize against the control hash, or the one before
@@ -174,6 +185,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /work-archive", s.restore)
 	mux.HandleFunc("GET /stats/stream", s.statsStream)
 	mux.HandleFunc("GET /ps", s.ps)
+	mux.HandleFunc("GET /gpu", s.gpu)
 	mux.HandleFunc("POST /rotate", s.rotate)
 	mux.HandleFunc("POST /sanitise", s.sanitise)
 	mux.HandleFunc("GET /files", s.files)
@@ -204,6 +216,9 @@ func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if reason := s.authorize(r); reason != "" {
 			slog.Warn("a call to the agent was refused", "from", r.RemoteAddr, "path", r.URL.Path, "reason", reason)
+			if reason == agentapi.WrongToken { // from Iglu: its address was right
+				go s.AskAgain(context.WithoutCancel(r.Context()))
+			}
 			http.Error(w, "refused", http.StatusUnauthorized)
 			return
 		}

@@ -189,7 +189,7 @@ func TestASavePointIsCopiedAsItWas(t *testing.T) {
 	}
 	usable := map[string]bool{}
 	for _, p := range choices.SavePoints {
-		usable[p.Name] = !p.Drives
+		usable[p.Name] = p.Why == ""
 	}
 	if !choices.NeedsStop || choices.DiskGB != 12 || choices.SavePoints[1].DiskGB != 10 || len(usable) != 3 || !usable["base"] || !usable["save-20261201-100000"] || usable["save-20261202-100000"] {
 		t.Errorf("choices %+v", choices)

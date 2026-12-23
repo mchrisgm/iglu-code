@@ -159,6 +159,81 @@ func (q *Queries) FoldUsage(ctx context.Context, arg FoldUsageParams) error {
 	return err
 }
 
+const gPUUseByModel = `-- name: GPUUseByModel :many
+SELECT gpu_model, (avg(gpu_used) / 100)::float8 AS used FROM usage_samples
+WHERE minute = (SELECT max(minute) FROM usage_samples) AND minute > now() - interval '5 minutes' AND running AND gpu_used IS NOT NULL
+GROUP BY gpu_model ORDER BY gpu_model
+`
+
+type GPUUseByModelRow struct {
+	GpuModel string
+	Used     float64
+}
+
+// How busy the GPUs of running igloos were in the newest minute, by model, 0 to
+// 1 (spec §19.2). A model whose driver does not say is left out, and so is a
+// minute long past.
+func (q *Queries) GPUUseByModel(ctx context.Context) ([]GPUUseByModelRow, error) {
+	rows, err := q.db.Query(ctx, gPUUseByModel)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GPUUseByModelRow
+	for rows.Next() {
+		var i GPUUseByModelRow
+		if err := rows.Scan(&i.GpuModel, &i.Used); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iglooGPUUse = `-- name: IglooGPUUse :many
+SELECT floor(extract(epoch FROM minute - $1::timestamptz) / $2::int)::int AS period,
+       coalesce(avg(gpu_used) / 100, -1)::float8 AS used, coalesce(avg(gpu_memory_used) / 100, -1)::float8 AS memory
+FROM usage_samples WHERE igloo_id = $3 AND minute >= $1::timestamptz AND gpus > 0 AND running
+GROUP BY period ORDER BY period
+`
+
+type IglooGPUUseParams struct {
+	Since   pgtype.Timestamptz
+	Seconds int32
+	IglooID pgtype.UUID
+}
+
+type IglooGPUUseRow struct {
+	Period int32
+	Used   float64
+	Memory float64
+}
+
+// An igloo's use of its GPUs, 0 to 1, averaged over periods of @seconds from
+// @since on, by the number of the period; -1 where nobody could say.
+func (q *Queries) IglooGPUUse(ctx context.Context, arg IglooGPUUseParams) ([]IglooGPUUseRow, error) {
+	rows, err := q.db.Query(ctx, iglooGPUUse, arg.Since, arg.Seconds, arg.IglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooGPUUseRow
+	for rows.Next() {
+		var i IglooGPUUseRow
+		if err := rows.Scan(&i.Period, &i.Used, &i.Memory); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertUsageRates = `-- name: InsertUsageRates :one
 INSERT INTO usage_rates (effective_from, currency, basis, per_vcpu_hour_running, per_gb_ram_hour_running, per_gb_day_disk, per_gb_day_snapshot,
     per_gb_day_archive, per_gb_day_backup, per_gb_egress, per_windows_vm_hour, per_ai_request_json, per_gpu_hour_json, created_by)
@@ -389,13 +464,15 @@ func (q *Queries) SampleTeamTemplates(ctx context.Context, arg SampleTeamTemplat
 const sampleUsage = `-- name: SampleUsage :exec
 WITH guest AS (
     SELECT unnest($3::int[]) AS vmid, unnest($4::real[]) AS cpu, unnest($5::int[]) AS memory_mb
+), gpu AS (
+    SELECT unnest($6::uuid[]) AS igloo_id, nullif(unnest($7::real[]), -1) AS used, nullif(unnest($8::real[]), -1) AS memory
 ), i AS (
-    SELECT igloos.id, igloos.owner_id, igloos.name, igloos.description, igloos.kind, igloos.workspace_kind, igloos.node, igloos.apps_json, igloos.gpu_json, igloos.pr_ref_json, igloos.template_id, igloos.template_version, igloos.vmid, igloos.ip, igloos.mac, igloos.status, igloos.status_at, igloos.status_detail, igloos.error, igloos.settings_json, igloos.settings_hash, igloos.billing_group_id, igloos.agent_token_hash, igloos.agent_cert_fingerprint, igloos.agent_version, igloos.repo_refs_json, igloos.legal_hold, igloos.quarantine_json, igloos.saved_at, igloos.archive_ref, igloos.created_at, igloos.last_active_at, igloos.expires_at, igloos.agent_control_sealed, igloos.short_id, igloos.delivered_secrets, igloos.project_id, igloos.data_files_hash, igloos.policy_versions_json, igloos.wait_action, igloos.wait_save_point, igloos.wait_group_id, igloos.wait_reason, igloos.wait_since, igloos.wait_until, igloos.wait_priority, igloos.restore_from, igloos.practice, igloos.practice_tutorial, igloos.network_cut_at, igloos.moved_from, igloos.runtimes_json, igloos.scm_providers, igloos.save_points_bytes, igloos.finish_after_jobs, igloos.backups_bytes, igloos.backup_gap_since, igloos.duplicate_from, igloos.import_node, igloos.archived_at, igloos.archive_vmid, igloos.archive_node, igloos.archive_ip, igloos.archive_bytes, igloos.archive_notice, igloos.archive_notice_at, igloos.archive_is_backup, igloos.vmid_at, igloos.agent_protocol, status NOT IN ('waiting', 'queued', 'creating', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')
-           AND NOT coalesce(vmid = ANY($6::int[]), false) AS running
+    SELECT igloos.id, igloos.owner_id, igloos.name, igloos.description, igloos.kind, igloos.workspace_kind, igloos.node, igloos.apps_json, igloos.gpu_json, igloos.pr_ref_json, igloos.template_id, igloos.template_version, igloos.vmid, igloos.ip, igloos.mac, igloos.status, igloos.status_at, igloos.status_detail, igloos.error, igloos.settings_json, igloos.settings_hash, igloos.billing_group_id, igloos.agent_token_hash, igloos.agent_cert_fingerprint, igloos.agent_version, igloos.repo_refs_json, igloos.legal_hold, igloos.quarantine_json, igloos.saved_at, igloos.archive_ref, igloos.created_at, igloos.last_active_at, igloos.expires_at, igloos.agent_control_sealed, igloos.short_id, igloos.delivered_secrets, igloos.project_id, igloos.data_files_hash, igloos.policy_versions_json, igloos.wait_action, igloos.wait_save_point, igloos.wait_group_id, igloos.wait_reason, igloos.wait_since, igloos.wait_until, igloos.wait_priority, igloos.restore_from, igloos.practice, igloos.practice_tutorial, igloos.network_cut_at, igloos.moved_from, igloos.runtimes_json, igloos.scm_providers, igloos.save_points_bytes, igloos.finish_after_jobs, igloos.backups_bytes, igloos.backup_gap_since, igloos.duplicate_from, igloos.import_node, igloos.archived_at, igloos.archive_vmid, igloos.archive_node, igloos.archive_ip, igloos.archive_bytes, igloos.archive_notice, igloos.archive_notice_at, igloos.archive_is_backup, igloos.vmid_at, igloos.agent_protocol, igloos.programs_point, igloos.agent_rolled_back, igloos.wait_gpu, status NOT IN ('waiting', 'queued', 'creating', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')
+           AND NOT coalesce(vmid = ANY($9::int[]), false) AS running
     FROM igloos WHERE (vmid IS NOT NULL OR archive_ref <> '') AND NOT practice
 )
 INSERT INTO usage_samples (igloo_id, minute, user_id, billing_group_id, cost_centre, igloo_name, template_id, status, running,
-    cores, memory_mb, disk_gb, cpu_used, memory_used_mb, save_points_bytes, archive_bytes, backups_bytes, published_bytes, gpu_model, gpus, windows)
+    cores, memory_mb, disk_gb, cpu_used, memory_used_mb, save_points_bytes, archive_bytes, backups_bytes, published_bytes, gpu_model, gpus, gpu_used, gpu_memory_used, windows)
 SELECT i.id, $1, i.owner_id, i.billing_group_id,
        coalesce(nullif(g.cost_centre, ''), nullif(u.cost_centre, ''), $2::text),
        i.name, i.template_id, i.status, i.running,
@@ -403,9 +480,10 @@ SELECT i.id, $1, i.owner_id, i.billing_group_id,
        CASE WHEN i.vmid IS NULL THEN 0 ELSE coalesce((i.settings_json->>'igloos.disk_gb')::int, 0) END,
        coalesce(guest.cpu, 0), coalesce(guest.memory_mb, 0), i.save_points_bytes, i.archive_bytes, i.backups_bytes,
        coalesce((SELECT sum(v.bytes) FROM site_versions v JOIN sites s ON s.id = v.site_id WHERE s.igloo_id = i.id AND s.ended_at IS NULL), 0)::bigint,
-       coalesce(i.gpu_json->>'model', ''), coalesce((i.gpu_json->>'count')::int, 0), i.workspace_kind = 'vm_windows'
+       coalesce(i.gpu_json->>'model', ''), coalesce((i.gpu_json->>'count')::int, 0), gpu.used, gpu.memory, i.workspace_kind = 'vm_windows'
 FROM i JOIN users u ON u.id = i.owner_id LEFT JOIN groups g ON g.id = i.billing_group_id
 LEFT JOIN guest ON guest.vmid = i.vmid AND i.running
+LEFT JOIN gpu ON gpu.igloo_id = i.id AND i.running
 ON CONFLICT (igloo_id, minute) DO NOTHING
 `
 
@@ -415,6 +493,9 @@ type SampleUsageParams struct {
 	Vmids             []int32
 	Cpu               []float32
 	MemoryMb          []int32
+	GpuIgloos         []pgtype.UUID
+	GpuUsed           []float32
+	GpuMemory         []float32
 	Stopped           []int32
 }
 
@@ -423,6 +504,8 @@ type SampleUsageParams struct {
 // owner's, else the default. @vmids, @cpu and @memory_mb are what Proxmox says
 // each container uses, and @stopped the ones it says are down, as while an
 // igloo is restored or moved. A practice igloo is nobody's to pay for (§29.3).
+// @gpu_igloos, @gpu_used and @gpu_memory are what the agents of igloos with a
+// GPU say of it, in percent, with -1 for what they cannot (§12.17).
 func (q *Queries) SampleUsage(ctx context.Context, arg SampleUsageParams) error {
 	_, err := q.db.Exec(ctx, sampleUsage,
 		arg.Minute,
@@ -430,6 +513,9 @@ func (q *Queries) SampleUsage(ctx context.Context, arg SampleUsageParams) error 
 		arg.Vmids,
 		arg.Cpu,
 		arg.MemoryMb,
+		arg.GpuIgloos,
+		arg.GpuUsed,
+		arg.GpuMemory,
 		arg.Stopped,
 	)
 	return err
