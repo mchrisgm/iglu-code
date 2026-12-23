@@ -1,0 +1,161 @@
+/* Someone else's igloo, read only (spec §12.14). */
+.shared__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.shared__head h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.shared__facts,
+.shared__note {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.shared__note {
+  overflow-wrap: anywhere;
+}
+
+.shared__list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.shared__list h2 {
+  margin: 0;
+}
+
+.shared__panes {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.shared__tree {
+  min-width: 0;
+  max-height: 80vh;
+  padding: var(--space-2);
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.shared__tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A folder's contents sit under its name, one step in. */
+.shared__tree ul ul,
+.shared__tree li > .notice {
+  margin-left: var(--space-4);
+}
+
+.shared__tree button:not(.btn),
+.shared__tree li > span {
+  display: block;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-2) + 1.25em);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.shared__tree li > span {
+  color: var(--color-text-secondary);
+}
+
+.shared__tree button:not(.btn) {
+  cursor: pointer;
+}
+
+.shared__tree button:not(.btn):hover {
+  background: var(--color-bg-subtle);
+}
+
+.shared__tree button[aria-current] {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-subtle-text);
+  font-weight: var(--weight-medium);
+}
+
+.shared__tree button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.shared__tree .shared__folder {
+  padding-left: var(--space-1);
+}
+
+.shared__folder[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+
+.shared__file,
+.shared__commits {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.shared__commits .field {
+  max-width: 20rem;
+}
+
+.shared__back {
+  display: none;
+  justify-self: start;
+}
+
+.shared__choose {
+  margin: 0;
+}
+
+/* On a phone the file takes the place of the tree. */
+@media (max-width: 48rem) {
+  .shared__panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shared__panes--file .shared__tree,
+  .shared__choose {
+    display: none;
+  }
+
+  .shared__back {
+    display: inline-flex;
+  }
+}
+
+.code--comment {
+  color: var(--color-text-secondary);
+  font-style: italic;
+}
+
+.code--string {
+  color: var(--color-success-subtle-text);
+}
+
+.code--number {
+  color: var(--color-running-text);
+}
+
+.code--keyword {
+  color: var(--color-accent-text);
+  font-weight: var(--weight-medium);
+}

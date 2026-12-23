@@ -53,13 +53,15 @@
 }
 
 .igloo-page__disk,
-.igloo-page__events {
+.igloo-page__events,
+.igloo-page__sharing {
   display: grid;
   gap: var(--space-3);
 }
 
 .igloo-page__disk .card__header,
-.igloo-page__events .card__header {
+.igloo-page__events .card__header,
+.igloo-page__sharing .card__header {
   margin-bottom: 0;
 }
 

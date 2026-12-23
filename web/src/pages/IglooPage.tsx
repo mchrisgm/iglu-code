@@ -13,6 +13,7 @@ import { useOwnLive } from './useOwnLive'
 import { HostingTab } from './Hosting'
 import { DownloadsTab } from './Downloads'
 import { SetupPanel, useSetup } from './SetupPanel'
+import { Sharing } from './Sharing'
 import { JobsTab, watchJobs, type IglooJobs } from './Jobs'
 import { useWatched } from './useWatched'
 import './igloo-page.css'
@@ -165,6 +166,7 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
           <div className="igloo-page__columns">
             <Disk key={status} id={igloo.id} running={status === 'running'} />
             <Events id={igloo.id} changes={live.changes} />
+            {me?.id === igloo.owner_id && status !== 'quarantined' && <Sharing igloo={igloo.id} name={igloo.name} />}
           </div>
         </>
       )}

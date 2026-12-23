@@ -62,6 +62,7 @@ const CABundles = page(() => import('./pages/CABundles'), 'CABundles')
 const SecretPage = page(() => import('./pages/Secrets'), 'SecretPage')
 const Secrets = page(() => import('./pages/Secrets'), 'Secrets')
 const SetupWizard = page(() => import('./pages/SetupWizard'), 'SetupWizard')
+const SharedViewer = page(() => import('./pages/SharedViewer'), 'SharedViewer')
 const StatusAdmin = page(() => import('./pages/StatusAdmin'), 'StatusAdmin')
 const Operations = page(() => import('./pages/Operations'), 'Operations')
 const PackageProfilePage = page(() => import('./pages/PackageProfiles'), 'PackageProfilePage')
@@ -136,6 +137,7 @@ function App() {
         <Route path="projects" element={<Projects />} />
         <Route path="repos" element={<ReposPage />} />
         <Route path="shared" element={<SharedPage />} />
+        <Route path="shared/:view" element={<SharedViewer />} />
         <Route path="projects/new" element={<NewProject />} />
         <Route path="projects/:id" element={<ProjectPage />} />
         <Route path="profile" element={<Profile />} />
