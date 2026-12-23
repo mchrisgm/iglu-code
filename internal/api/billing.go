@@ -71,11 +71,11 @@ func text(id *openapi_types.UUID) string {
 // costAndBudgets is what the dialog shows under the size: the cost of a
 // month at today's rates, and how the budgets of its group and those above
 // stand (spec §14.3, §6).
-func (s *Server) costAndBudgets(ctx context.Context, owner, group string, settings map[string]json.RawMessage) (*CostEstimate, *[]BudgetStatus, error) {
+func (s *Server) costAndBudgets(ctx context.Context, owner, group, kind string, settings map[string]json.RawMessage) (*CostEstimate, *[]BudgetStatus, error) {
 	if s.metering == nil {
 		return nil, nil, nil
 	}
-	size := metering.Size{Cores: settingInt(settings, "igloos.cores"), MemoryMB: settingInt(settings, "igloos.memory_mb"), DiskGB: settingInt(settings, "igloos.disk_gb")}
+	size := metering.Size{Cores: settingInt(settings, "igloos.cores"), MemoryMB: settingInt(settings, "igloos.memory_mb"), DiskGB: settingInt(settings, "igloos.disk_gb"), Windows: kind == igloos.KindWindowsVM}
 	size.GPU, size.GPUs = igloos.PricedGPU(settings)
 	e, err := s.metering.Estimate(ctx, size)
 	if err != nil {
