@@ -26,8 +26,8 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// The templates the mock Proxmox starts with: a container and a virtual
-// machine.
+// The templates the mock Proxmox starts with, beside mockGPUTemplate: a
+// container and a virtual machine.
 const (
 	mockTemplate   = 9000
 	mockVMTemplate = 9100
@@ -43,8 +43,8 @@ const (
 	mockAgentPin = "0000000000000000000000000000000000000000000000000000000000000000"
 )
 
-// registerMockTemplate makes the mock Proxmox's templates the "base" and the
-// "linux-vm" template, so mock igloos can be built (spec §30).
+// registerMockTemplate makes the mock Proxmox's templates the "base", the
+// "linux-vm" and the "gpu" template, so mock igloos can be built (spec §30).
 func registerMockTemplate(ctx context.Context, pool *pgxpool.Pool) error {
 	q := store.New(pool)
 	if err := q.UpsertTemplate(ctx, store.UpsertTemplateParams{
@@ -77,6 +77,18 @@ func registerMockTemplate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if err := q.SetTemplateEnrolKey(ctx, store.SetTemplateEnrolKeyParams{
 		ID: "linux-vm", Version: "2026.12.1", BuildID: "linux-vm-2026.12.1-mock", EnrolKeyHash: agentapi.Hash(mockEnrolKey),
+	}); err != nil {
+		return err
+	}
+	if err := q.UpsertTemplate(ctx, store.UpsertTemplateParams{
+		ID: "gpu", Version: "2026.12.1", Name: "GPU", Description: "Debian with NVIDIA's CUDA libraries, PyTorch and JupyterLab.",
+		Flavour: "gpu", Status: "current", Vmid: mockGPUTemplate, GpuDriver: mockGPUDriver,
+		Apps: []string{"jupyterlab", "vscode", "terminal"},
+	}); err != nil {
+		return err
+	}
+	if err := q.SetTemplateEnrolKey(ctx, store.SetTemplateEnrolKeyParams{
+		ID: "gpu", Version: "2026.12.1", BuildID: "gpu-2026.12.1-mock", EnrolKeyHash: agentapi.Hash(mockEnrolKey),
 	}); err != nil {
 		return err
 	}
@@ -229,6 +241,7 @@ func connectProxmox(ctx context.Context, mock bool, secret string, read func(key
 	if mock {
 		fake := proxmox.NewFake(mockTemplate)
 		fake.AddVMTemplate(mockVMTemplate)
+		fake.AddTemplate(mockGPUTemplate)
 		fake.Delay = 300 * time.Millisecond
 		fake.ShareStorage()                // as Ceph would be, so placement can use either node
 		fake.AddNode("pve-mock-2", 16, 64) // a cluster for Admin → Cluster (spec §15.3)

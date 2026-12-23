@@ -40,6 +40,7 @@ var mockGroups = []mockGroup{
 	{name: "Technology", owner: "carol", parent: "All Staff", costCentre: "CC-300"},
 	{name: "Developers", owner: "carol", parent: "Technology", costCentre: "CC-300", policies: []string{"Dev-Standard", "AI-Pilot", "Jobs-Scheduled", "Hosting-Firm", "Projects-Dev"}},
 	{name: "Systems", owner: "carol", parent: "Technology", costCentre: "CC-300", policies: []string{"VM-Workspaces"}},
+	{name: "Machine Learning", owner: "carol", parent: "Technology", costCentre: "CC-300", policies: []string{"GPU-Workspaces"}},
 	{name: "Research", owner: "fiona", parent: "All Staff", costCentre: "CC-100"},
 	{name: "Analysts", owner: "jane", parent: "Research", costCentre: "CC-100", policies: []string{"Analyst-Notebook"}},
 	{name: "Trading", owner: "carol", parent: "All Staff", costCentre: "CC-110"},
@@ -90,6 +91,10 @@ var mockPolicies = []struct {
 	{"VM-Workspaces", "Linux virtual machines, saved with their programs running.", policies.Grant, map[string]any{
 		"workspace.kinds": []string{"lxc", "vm_linux"}, "workspace.vm_sizes": map[string]int{"cores": 8, "memory_mb": 32768, "disk_gb": 200},
 		"igloos.allowed_templates": []string{"linux-vm"}, "saving.vm_ram_snapshots": true}},
+	{"GPU-Workspaces", "A graphics card of any kind, for 12 hours at a time.", policies.Grant, map[string]any{
+		"gpu.mode": "dedicated", "gpu.models": []string{"*"}, "gpu.max_per_igloo": 1, "gpu.max_running_hours": 12,
+		"workspace.kinds": []string{"lxc", "vm_linux"}, "workspace.apps": []string{"jupyterlab"},
+		"igloos.allowed_templates": []string{"gpu", "linux-vm"}}},
 	{"Analyst-Notebook", "Notebooks for analysts.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 2, "igloos.max_running_igloos": 1, "igloos.cores": 4, "igloos.memory_mb": 8192, "igloos.disk_gb": 50,
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
@@ -188,7 +193,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			for _, e := range existing {
 				ids[e.Name] = e.ID
 			}
-			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockCommands(ctx, pool), seedMockUsage(ctx, pool, ids), seedMockAlerts(ctx, pool, ids))
+			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockCommands(ctx, pool), seedMockUsage(ctx, pool, ids), seedMockAlerts(ctx, pool, ids), seedMockGPUs(ctx, pool))
 		}
 	}
 	// Analysts' lighter code-quality profile (spec §30): notebooks stripped and
@@ -303,7 +308,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock group %s link: %w", t.Name, err)
 		}
 	}
-	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockCommands(ctx, pool), seedMockUsage(ctx, pool, groupIDs), seedMockAlerts(ctx, pool, groupIDs), seedMockUpgrades(ctx, pool))
+	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockCommands(ctx, pool), seedMockUsage(ctx, pool, groupIDs), seedMockAlerts(ctx, pool, groupIDs), seedMockUpgrades(ctx, pool), seedMockGPUs(ctx, pool))
 }
 
 // seedMockInvitations is spec §30's pending people: Sam, found in the
@@ -426,11 +431,11 @@ func mockPerson(ctx context.Context, pool *pgxpool.Pool, code string) (string, e
 // seedMockBackups points igloo backups, archives and exports at the Fake's
 // backup storages and labels its second node (spec §15.3, §12.8, §25.3, §30), once: after that both are the admin's.
 func seedMockBackups(ctx context.Context, pool *pgxpool.Pool) error {
-	// The fake's second node carries labels and a GPU (spec §15.3); the
-	// capacity sampler fills in the rest a minute later.
+	// The fake's second node carries labels (spec §15.3); the capacity
+	// sampler fills in the rest a minute later.
 	_, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('backup.storage', '"pbs-mock"'), ('saving.archive_storage', '"pbs-archive"'), ('igloos.export_storage', '"exports-mock"') ON CONFLICT (key) DO NOTHING;
-		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, labels, gpus)
-		VALUES ('pve-mock-2', true, 16, 65536, 2048, 100, now(), '{gpu,fast-disk}', 1) ON CONFLICT (node) DO NOTHING`)
+		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, labels)
+		VALUES ('pve-mock-2', true, 16, 65536, 2048, 100, now(), '{gpu,fast-disk}') ON CONFLICT (node) DO NOTHING`)
 	return err
 }
 

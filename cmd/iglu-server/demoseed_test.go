@@ -16,6 +16,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
@@ -62,17 +63,22 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 	must(registerMockTemplate(ctx, pool))
 	must(seedMockRuntimes(ctx, pool))
 
-	fake := proxmox.NewFake(mockTemplate, demoPythonTemplate, demoBlockedTemplate)
+	fake := proxmox.NewFake(mockTemplate, demoPythonTemplate, demoBlockedTemplate, mockGPUTemplate)
 	log, ents := audit.New(pool, keys), entitlements.NewService(pool, config)
 	svc := igloos.New(pool, fake, log, keys, 20000, 20099)
 	svc.Entitlements, svc.Settings, svc.Dial = ents, config, mockDial
+	checker := &datasources.Checker{Catalog: datasources.NewCatalog(pool, nil), Access: datasources.NewAccess(pool), Fields: ents, Decode: config.Decode}
 	d := demo{pool: pool, igloos: svc, access: roles.New(pool), jobs: newJobs(pool, config, svc, ents, log, notify.New(pool)),
-		sites: newSites(pool, keys, config, ents, log, notify.New(pool), &datasources.Checker{Catalog: datasources.NewCatalog(pool, nil), Access: datasources.NewAccess(pool), Fields: ents, Decode: config.Decode})}
+		sites: newSites(pool, keys, config, ents, log, notify.New(pool), checker)}
 
 	fake.ShareStorage()
 	fake.AddNode("pve-mock-2", 16, 64)
 	fake.AddBackupStorage("pbs-archive", true)
+	host := hostapi.NewFake()
+	mockGPUs(host, fake)
+	svc.Drives = &datasources.Drives{Hosts: host.Hosts(), Broker: &datasources.Broker{Vault: mockVault, Checker: checker}}
 	must(capacity.New(pool).Sample(ctx, fake.Resources, proxmox.FakeStorage, time.Now()))
+	must(svc.TendGPUs(ctx))
 	finish, err := seedDemo(ctx, d)
 	must(err)
 	if finish == nil {
@@ -83,7 +89,7 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 		Internal: netip.MustParseAddr("10.77.0.2"), DNS: netip.MustParseAddr("10.77.0.1"),
 	}
 	p := igloos.NewProvisioner(svc, subnet, "", "")
-	for range 12 { // old-python and the four, each in two halves
+	for range 14 { // old-python and the five, each in two halves
 		_, err := p.Next(ctx)
 		must(err)
 		must(bootMockAgents(ctx, pool, svc))
@@ -96,7 +102,8 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 		return n
 	}
 	for query, want := range map[string]int{
-		`SELECT count(*) FROM igloos WHERE status = 'running'`:                            4,
+		`SELECT count(*) FROM igloos WHERE status = 'running'`:                            5,
+		`SELECT count(*) FROM gpu_allocations WHERE slice <> ''`:                          1,
 		`SELECT count(*) FROM igloos WHERE status = 'archived' AND archive_ref <> ''`:     1,
 		`SELECT count(*) FROM sites WHERE ended_at IS NULL`:                               3,
 		`SELECT count(*) FROM sites WHERE name = 'ops-docs' AND state = 'live'`:           1,
@@ -123,12 +130,12 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 
 	// Mock Proxmox is in memory: after a restart the containers are put back, so
 	// recovery does not find the demo's igloos missing.
-	restarted := proxmox.NewFake(mockTemplate, demoPythonTemplate, demoBlockedTemplate)
+	restarted := proxmox.NewFake(mockTemplate, demoPythonTemplate, demoBlockedTemplate, mockGPUTemplate)
 	must(restoreDemoContainers(ctx, pool, restarted))
 	after := igloos.New(pool, restarted, log, keys, 20000, 20099)
 	recovered, err := after.Recover(ctx)
 	must(err)
-	if len(recovered.Missing) != 0 || count(`SELECT count(*) FROM igloos WHERE status = 'running'`) != 4 {
+	if len(recovered.Missing) != 0 || count(`SELECT count(*) FROM igloos WHERE status = 'running'`) != 5 {
 		t.Errorf("after a restart: %d missing", len(recovered.Missing))
 	}
 
@@ -153,7 +160,7 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 	must(packages.NewProfiles(pool).Delete(ctx, "firm-web"))
 	again, err := seedDemo(ctx, d)
 	must(err)
-	if again != nil || count(`SELECT count(*) FROM package_profiles`) != 1 || count(`SELECT count(*) FROM igloos`) != 5 {
+	if again != nil || count(`SELECT count(*) FROM package_profiles`) != 1 || count(`SELECT count(*) FROM igloos`) != 6 {
 		t.Error("a second start seeded again")
 	}
 

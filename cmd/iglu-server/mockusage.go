@@ -33,7 +33,7 @@ func seedMockUsage(ctx context.Context, pool *pgxpool.Pool, groupIDs map[string]
 		INSERT INTO usage_rates (effective_from, currency, basis, per_vcpu_hour_running, per_gb_ram_hour_running, per_gb_day_disk, per_gb_day_snapshot,
 			per_gb_day_archive, per_gb_day_backup, per_gb_egress, per_windows_vm_hour, per_ai_request_json, per_gpu_hour_json)
 		SELECT date_trunc('month', now(), 'UTC') - interval '3 months', 'GBP', 'allocated', 0.02, 0.003, 0.003, 0.002, 0.0005, 0.001, 0.05, 0.04,
-			'{"firm-gateway": 0.004}', '{"nvidia-l4": 0.8}'
+			'{"firm-gateway": 0.004}', '{"Tesla T4 (shared)": 0.15, "L4 (shared)": 0.2, "L4": 0.7, "Tesla V100 PCIe 32GB": 1.6, "A100 80GB PCIe 3g.40gb": 1.2}'
 		WHERE NOT EXISTS (SELECT 1 FROM usage_rates)`)
 	if err != nil || made.RowsAffected() == 0 {
 		return err

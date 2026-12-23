@@ -72,6 +72,7 @@ var directory = []person{
 	{code: "ravi", name: "Ravi Rao", note: "Developer who reviews pull requests", microsoft: "ravi@firm.example", github: "ravi-rao", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	{code: "noor", name: "Noor Nasser", note: "Developer whose old igloos are archived", microsoft: "noor@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	{code: "omar", name: "Omar Osman", note: "Systems developer with virtual machines", microsoft: "omar@firm.example", department: "Technology", title: "Systems developer", costCentre: "CC-300", manager: "carol"},
+	{code: "lena", name: "Lena Lund", note: "Developer who trains models on graphics cards", microsoft: "lena@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	{code: "zoe", name: "Zoe Zhang", note: "Developer who copies igloos and passes them on", microsoft: "zoe@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	{code: "xander", name: "Xander Xu", note: "Developer who copies igloos and passes them on", microsoft: "xander@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	{code: "wanda", name: "Wanda Wood", note: "Analyst who takes over igloos", microsoft: "wanda@firm.example", department: "Research", title: "Analyst", costCentre: "CC-100", manager: "maya"},
@@ -247,8 +248,9 @@ type Team struct {
 // Teams are the seed groups with members. Their parents and policies are
 // seeded by the server in mock mode.
 var Teams = []Team{
-	{Name: "Developers", Entra: "00000000-0000-4000-8000-000000000201", Members: []string{"alice", "kim", "noor", "omar", "ravi", "sara", "theo", "wes", "xander", "yara", "zoe"}},
+	{Name: "Developers", Entra: "00000000-0000-4000-8000-000000000201", Members: []string{"alice", "kim", "lena", "noor", "omar", "ravi", "sara", "theo", "wes", "xander", "yara", "zoe"}},
 	{Name: "Systems", Entra: "00000000-0000-4000-8000-000000000204", Members: []string{"omar"}},
+	{Name: "Machine Learning", Entra: "00000000-0000-4000-8000-000000000205", Members: []string{"lena"}},
 	{Name: "Analysts", Entra: "00000000-0000-4000-8000-000000000202", Members: []string{"bob", "kim", "maya", "sam", "uma", "vic", "wanda", "yusuf"}},
 	{Name: "Trading", Entra: "00000000-0000-4000-8000-000000000203", Members: []string{"pete"}},
 	{Name: "Contractors", GitHub: "9002", Members: []string{"hugo"}},

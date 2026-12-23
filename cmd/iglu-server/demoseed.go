@@ -100,7 +100,7 @@ type demoStory struct {
 // signedIn records what signing in would for the people the story is about,
 // so their groups, policies and roles count before they first sign in.
 func (s *demoStory) signedIn(ctx context.Context) error {
-	for _, code := range []string{"alice", "bob", "kim", "maya", "carol", "nina"} {
+	for _, code := range []string{"alice", "bob", "kim", "maya", "carol", "nina", "lena"} {
 		id, err := mockPerson(ctx, s.pool, code)
 		if err != nil {
 			return err
@@ -353,26 +353,30 @@ func (s *demoStory) roles(ctx context.Context) error {
 const archivedIgloo = "q3-backtest"
 
 // demoIgloos are the demo's igloos beside old-python: one for each app, and
-// one that is archived.
-var demoIgloos = []struct{ owner, name, template, app, description string }{
-	{"alice", "risk-app", "base", "vscode", "The risk dashboard and the pages around it."},
-	{"alice", archivedIgloo, "python-data", "jupyterlab", "The backtest behind the third quarter's review."},
-	{"bob", "risk-notebook", "python-data", "jupyterlab", "Position notebooks."},
-	{"kim", "rates-models", "python-data", "rstudio", "Rates models in R."},
+// one that is archived and one with a slice of a graphics card.
+var demoIgloos = []struct{ owner, name, template, app, description, slice string }{
+	{"alice", "risk-app", "base", "vscode", "The risk dashboard and the pages around it.", ""},
+	{"alice", archivedIgloo, "python-data", "jupyterlab", "The backtest behind the third quarter's review.", ""},
+	{"bob", "risk-notebook", "python-data", "jupyterlab", "Position notebooks.", ""},
+	{"kim", "rates-models", "python-data", "rstudio", "Rates models in R.", ""},
+	{"lena", "vol-forecast", "gpu", "jupyterlab", "A volatility model that trains on a slice of a graphics card.", mockSplitCard + " " + mockSlice},
 }
 
 // igloosOf queues an igloo for each; the provisioner builds them in the mock
 // Proxmox and the mock agent enrols, as for any igloo.
 func (s *demoStory) igloosOf(ctx context.Context) error {
 	for _, ig := range demoIgloos {
+		config := map[string]json.RawMessage{
+			"igloos.cores": json.RawMessage(`1`), "igloos.memory_mb": json.RawMessage(`2048`), "igloos.disk_gb": json.RawMessage(`10`),
+			"workspace.apps": json.RawMessage(`["` + ig.app + `","terminal"]`), "workspace.default_app": json.RawMessage(`"` + ig.app + `"`),
+			"network.network_mode": json.RawMessage(`"allowlist"`), "features.file_download": json.RawMessage(`"on"`),
+			"hosting.max_exposure": json.RawMessage(`"firm"`),
+		}
+		if ig.slice != "" {
+			config["gpu.mode"], config["gpu.models"], config["gpu.max_per_igloo"] = json.RawMessage(`"mig"`), json.RawMessage(`["`+ig.slice+`"]`), json.RawMessage(`1`)
+		}
 		made, err := s.igloos.Create(ctx, audit.Event{Actor: audit.Actor{UserID: s.people[ig.owner], Display: ig.owner}}, igloos.NewIgloo{
-			Owner: s.people[ig.owner], Name: ig.name, Template: ig.template, Description: ig.description, MaxIgloos: 10, MaxRunning: 10,
-			Settings: map[string]json.RawMessage{
-				"igloos.cores": json.RawMessage(`1`), "igloos.memory_mb": json.RawMessage(`2048`), "igloos.disk_gb": json.RawMessage(`10`),
-				"workspace.apps": json.RawMessage(`["` + ig.app + `","terminal"]`), "workspace.default_app": json.RawMessage(`"` + ig.app + `"`),
-				"network.network_mode": json.RawMessage(`"allowlist"`), "features.file_download": json.RawMessage(`"on"`),
-				"hosting.max_exposure": json.RawMessage(`"firm"`),
-			}})
+			Owner: s.people[ig.owner], Name: ig.name, Template: ig.template, Description: ig.description, MaxIgloos: 10, MaxRunning: 10, Settings: config})
 		if err != nil {
 			return fmt.Errorf("%s: %w", ig.name, err)
 		}

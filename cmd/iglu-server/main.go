@@ -988,6 +988,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				cfg.hostFake.OnDocker = func(d hostapi.Docker) error { return fake.SetDocker(d.VMID, d.On) }
 				cfg.hostFake.OnAdopt = func(node string, a hostapi.Adopt) error { return fake.Adopt(a.VMID, node) }
 				cfg.hostFake.Snapshots = mockSavePoints(fake)
+				mockGPUs(cfg.hostFake, fake)
+				if err := iglooRecords.TendGPUs(ctx); err != nil { // so that the demo's igloos need not wait for the first look
+					return err
+				}
 			}
 		}
 		var pvePool, storage string
