@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -43,6 +44,7 @@ type Host interface {
 	CheckEncryption(ctx context.Context, c EncryptionCheck) (EncryptionReport, error)
 	Version(ctx context.Context) (string, error)
 	Update(ctx context.Context, f release.File, program io.Reader) error
+	ScanTemplate(ctx context.Context, r ScanRequest) (TemplateScan, error)
 }
 
 // ErrNoHelper says a node has no iglu-hostd configured.
@@ -149,6 +151,9 @@ type Fake struct {
 	OnAdopt func(node string, a Adopt) error
 	// Snapshots, if set, answers SavePointSizes.
 	Snapshots func(node string) []SavePoints
+	// Scan, if set, answers ScanTemplate; nil finds a small Debian without
+	// any vulnerability.
+	Scan func(vmid int) (TemplateScan, error)
 	// Unencrypted names storages and folders the encryption check finds open.
 	Unencrypted []string
 	// Versions are the versions of the nodes' iglu-hostd, by node; Update
@@ -390,6 +395,21 @@ func (f *Fake) checkEncryption(node string, c EncryptionCheck) (EncryptionReport
 		r.Storages = append(r.Storages, s)
 	}
 	return r, nil
+}
+
+// ScanTemplate answers at once with Scan's report.
+func (f *Fake) ScanTemplate(_ context.Context, r ScanRequest) (TemplateScan, error) {
+	if err := r.Check(); err != nil {
+		return TemplateScan{}, &Error{Status: 400, Message: err.Error()}
+	}
+	f.mu.Lock()
+	scan := f.Scan
+	f.mu.Unlock()
+	if scan != nil {
+		return scan(r.VMID)
+	}
+	return TemplateScan{Scanner: "trivy", Report: json.RawMessage(`{"SchemaVersion":2,"Results":[]}`),
+		Dpkg: []TemplatePackage{{Name: "bash", Version: "5.2.15-2+b7", Arch: "amd64"}}, Pip: []TemplatePackage{}}, nil
 }
 
 // ViewFiles shows a made-up home, as mock mode's agent does.

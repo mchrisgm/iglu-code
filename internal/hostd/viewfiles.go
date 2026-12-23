@@ -1,16 +1,12 @@
 package hostd
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"os"
 	"path"
-	"path/filepath"
 	"regexp"
-	"strconv"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
@@ -34,23 +30,12 @@ func (s *Server) viewFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock() // one mount of a disk at a time
 	defer s.mu.Unlock()
-	vmid := strconv.Itoa(v.VMID)
-	out, err := s.Output(r.Context(), "pct", "mount", vmid)
+	rootfs, unmount, err := s.mountDisk(r.Context(), v.VMID)
 	if err != nil {
 		refuse(w, r, http.StatusBadGateway, "the container's disk cannot be mounted: "+err.Error())
 		return
 	}
-	// The unmount outlives a caller who hangs up: a disk left mounted keeps the container locked.
-	defer func() {
-		if err := s.Run(context.WithoutCancel(r.Context()), "pct", "unmount", vmid); err != nil {
-			slog.ErrorContext(r.Context(), "hostd.unmount_failed", "vmid", v.VMID, "error", err.Error())
-		}
-	}()
-	// The Proxmox manual does not name the path (D-403), so read it, with its usual place to fall back on.
-	rootfs := filepath.Join("/var/lib/lxc", vmid, "rootfs")
-	if m := mounted.FindSubmatch(out); m != nil {
-		rootfs = string(m[1])
-	}
+	defer unmount()
 	viewed, err := view(rootfs, v)
 	if refused, ok := errors.AsType[*agentapi.Refused](err); ok {
 		refuse(w, r, refused.Status, refused.Message)
