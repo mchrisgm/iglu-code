@@ -42,6 +42,12 @@ jobs:
       - name: Try the agent as LocalSystem, and sign in to its desktop
         shell: pwsh
         run: ./internal/agent/windowstest/run.ps1
+      - name: What the installers wrote
+        if: failure()
+        shell: pwsh
+        run: >-
+          Get-ChildItem C:\Windows\SystemTemp, C:\Windows\Temp -Filter *.log -ErrorAction SilentlyContinue |
+          Sort-Object LastWriteTime | Select-Object -Last 4 | ForEach-Object { "::group::$_"; Get-Content -Tail 80 $_; '::endgroup::' }
       - name: Take an igloo's name from Proxmox's cloud-init drive
         shell: powershell
         run: ./internal/agent/windowstest/cloudbase.ps1
