@@ -73,9 +73,10 @@ server](storage-encryption.md#the-check).
 | `runtimes.store_dir` | Igloos fetch language versions from the server that answers |
 | `IGLU_FORENSIC_EXPORT_PATH` | Bundles are written by the server that answers |
 | `AUDIT_ARCHIVE_DIR` | One server at a time archives; the archive should be in one place |
+| `desktop.shared_path` | A desktop recorded through one server is played through any. Each server has [its own guacd](windows-igloos.md#2-run-guacd) |
 | `configio.backup_path`, `status.static_export_path` | Written by the server that leads, whichever that is |
 
-Every minute the servers compare the first four, by the small file `.iglu-volume` that Iglu keeps in
+Every minute the servers compare the first five, by the small file `.iglu-volume` that Iglu keeps in
 each. When one server uses another folder, the worker `shared-folders` fails in Admin →
 System status and names the folder.
 

@@ -157,6 +157,9 @@ Most of the time goes to downloads and the installer. The version defaults to th
 `iglu-admin template build --help` lists the rest. The folder `~/iglu-templates/<id>-<version>`
 (or `--out`) keeps the log, the package manifest, the SBOM and the scan.
 
+The flavour `windows` is built the same way, from Microsoft's installer image and with a few more things to
+prepare ([Windows igloos](windows-igloos.md#3-build-a-template)).
+
 New igloos use the template at once, but only people whose policy allows virtual machines
 see it. If a build fails, Packer deletes the half-made machine, and the log says at which step
 it stopped. If it was cut off (the host went down, say), delete the machine named
@@ -273,7 +276,7 @@ version and fixed version. `GET /api/admin/templates` returns it as `vulnerabili
 with `scanned_at`. A later scan of the same version replaces the summary. Each import
 is audited as `template.scan`.
 
-On the node, `scripts/scan-template.sh VMID` mounts the template's disk, runs Trivy
+On the node, `scripts/scan-template.sh VMID` mounts the template's disk (its largest partition), runs Trivy
 (or Grype if Trivy is not installed; `SCANNER=grype` chooses), unmounts it and prints the
 report, so the two steps above become:
 

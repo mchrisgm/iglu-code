@@ -819,7 +819,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err := config.Decode("runtimes.store_dir", &store); err != nil {
 			return err
 		}
-		return server.CheckFolders(map[string]string{"download staging": staging, "runtimes": store,
+		desktops, err := desktopDir(cfg.mock, config.Decode)
+		if err != nil {
+			return err
+		}
+		return server.CheckFolders(map[string]string{"download staging": staging, "runtimes": store, "desktops": desktops,
 			"forensic bundles": forensicDir(cfg.mock, os.Getenv), "audit archive": os.Getenv("AUDIT_ARCHIVE_DIR")})
 	})
 	downloadRequests := downloads.New(pool, staging, func() time.Duration {

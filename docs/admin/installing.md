@@ -93,6 +93,8 @@ The container uses the host's network, because Iglu needs the address on the igl
 subnet. Its file system is read-only apart from `/var/lib/iglu`. The database listens on
 `127.0.0.1:5433` and keeps its files in `/var/lib/iglu-db` (`IGLU_DB_DIR` changes that).
 
+The profile `windows` adds `guacd`, for the desktops of [Windows igloos](windows-igloos.md#2-run-guacd).
+
 Run `iglu-admin` in the same image:
 
 ```sh

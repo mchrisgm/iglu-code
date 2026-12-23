@@ -9,10 +9,10 @@ new-igloo dialog and can change them later in Edit settings.
 | `jupyterlab` | JupyterLab with `jupyter-collaboration` | 8082 |
 | `rstudio` | RStudio Server (open source) | 8083 |
 | `terminal` | ttyd, a terminal in the browser | 8084 |
-| `desktop` | Windows igloos only, through Guacamole (P2) | n/a |
+| `desktop` | [Windows igloos](windows-igloos.md) only: Windows' own remote desktop, shown through Guacamole | 3389 |
 
 Ports 8080 to 8089 are for the agent (8081) and the apps. The igloo's firewall lets only
-the Iglu host reach them.
+the Iglu host reach them, and port 3389 of a Windows igloo.
 
 ## Which apps an igloo gets
 

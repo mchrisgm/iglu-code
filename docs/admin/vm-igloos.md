@@ -12,7 +12,7 @@ own, with its own kernel. It is for work that a container cannot do:
 It costs more. It takes longer to start, holds all its memory from the moment it starts, and cannot
 have network drives yet. Containers are right for most people.
 
-This page covers Linux. Windows comes later ([STATUS.md](../../STATUS.md)).
+This page covers Linux. [Windows igloos](windows-igloos.md) are virtual machines too, with a page of their own.
 
 ## Turn it on
 

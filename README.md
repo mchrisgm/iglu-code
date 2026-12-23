@@ -89,6 +89,7 @@ In this order. Each guide names what it needs from the one before.
 |---|---|
 | Building templates, scanning them and the monthly rebuild | [Template versions](docs/admin/templates.md) |
 | Igloos that are virtual machines: allowing them, saving running programs, what differs | [Virtual machine igloos](docs/admin/vm-igloos.md) |
+| Igloos with Windows: licences, the desktop gateway, building the template, recording | [Windows igloos](docs/admin/windows-igloos.md), [Licensing decisions for IT](#licensing-decisions-for-it) |
 | Igloos with a graphics card: preparing the nodes, sharing or splitting cards, policies, driver updates | [Graphics cards](docs/admin/gpu.md) |
 | Letting people share the igloos they set up as templates | [Team templates](docs/admin/team-templates.md) |
 | Making tickets of requests and problem reports, and deciding on them there | [Ticketing](docs/admin/ticketing.md) |
@@ -651,6 +652,36 @@ investigation, and is no guarantee. It is also monitoring of staff: review it wi
 before you turn it on. [Command audit](docs/admin/command-audit.md) says what is recorded, who can
 read it and what it misses.
 
+In a Windows igloo the screen is recorded in place of commands ([Windows igloos](docs/admin/windows-igloos.md#recording)).
+
+## Licensing decisions for IT
+
+Linux igloos need no licence from Microsoft. [Windows igloos](docs/admin/windows-igloos.md) do, and whoever runs
+Iglu has to settle it before the first one. Microsoft counts them as virtual desktops on your own servers. This is
+a summary to prepare that talk with your licence partner. Your agreement and Microsoft's
+[Product Terms](https://www.microsoft.com/licensing/terms/) decide.
+
+**1. Windows 11 or Windows Server, and who holds the licence?**
+
+| Choice | What it takes | Fits | `windows.licensing_model` |
+|---|---|---|---|
+| Windows 11, for each person | A subscription that includes virtual desktops: Windows Enterprise E3 or E5, Microsoft 365 F3, E3 or E5, or Windows VDA E3 or E5 | Most firms. Microsoft's guidance lets a licensed person use up to four virtual machines, from any device | `subscription_per_person` |
+| Windows 11, for each device | Windows VDA for the device people sit at, or Windows Enterprise on it with Software Assurance | Shared computers with many users | `vda_per_device` |
+| Windows Server | Windows Server for the cores of every node it may run on, with a client access licence (CAL) for Windows Server and one for Remote Desktop Services (RDS), for each person or device | Programs that run on a server edition, where you own those licences already | `server_rds` |
+
+Microsoft explains the first two in [Windows 11 licensing for virtual
+desktops](https://www.microsoft.com/licensing/guidance/Windows-11-Licensing-for-Virtual-Desktops), and the last in
+[RDS client access licences](https://learn.microsoft.com/windows-server/remote/remote-desktop-services/rds-client-access-license).
+
+**2. How will Windows be activated?** Igloos join no domain and are not registered in Entra. Iglu lets them reach a Key
+Management Service (KMS) of your own. Name its address in `windows.activation_server`.
+
+**3. How many igloos do the licences cover?** Enter it in `windows.licences`. Iglu counts the Windows igloos, saved
+ones too, and warns admins when there are more. It does not ask Microsoft, and it does not stop anyone.
+
+**4. What else is in the template?** Office, Excel add-ins and vendors' programs have terms of their own for virtual
+desktops.
+
 ## Alerts
 
 Iglu checks 18 rules every minute, and tells the security team when one fires: possible crypto
@@ -665,8 +696,7 @@ Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-**Scale and convenience (P2), not built yet:** Windows workspaces (§12.18) and live
-collaboration (§12.19).
+**Scale and convenience (P2), not built yet:** live collaboration (§12.19).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote
 MCP endpoint (§26.4), which an AI assistant would reach over HTTPS and sign in to with OAuth:
 `iglu mcp` runs on the person's own computer.
