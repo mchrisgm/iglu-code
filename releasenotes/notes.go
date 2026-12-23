@@ -8,3 +8,8 @@ import _ "embed"
 //
 //go:embed notes.yaml
 var YAML []byte
+
+// Steps is steps.yaml: what an admin does by hand when upgrading, by release.
+//
+//go:embed steps.yaml
+var Steps []byte

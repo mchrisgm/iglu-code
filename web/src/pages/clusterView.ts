@@ -25,6 +25,14 @@ export function parseLabels(text: string): { labels: string[] } | { error: strin
   return { labels }
 }
 
+/** The node's iglu-hostd: its version, and the newer one it gets or could not get (spec §15.4); nothing for a node without one. */
+export function hostdText(n: Pick<ClusterNode, 'hostd_version' | 'hostd_update' | 'hostd_error'>): string {
+  if (!n.hostd_version && !n.hostd_update) return ''
+  const has = `iglu-hostd: ${n.hostd_version || 'an old version'}`
+  if (n.hostd_error) return `${has}. Not updated${n.hostd_update && ` to ${n.hostd_update}`}: ${n.hostd_error}`
+  return n.hostd_update ? `${has}, gets ${n.hostd_update} when the node is in maintenance` : has
+}
+
 /** How long ago a node was last seen online. */
 export function seenText(lastSeen: string | undefined, now = new Date()): string {
   if (!lastSeen) return 'Never seen online'

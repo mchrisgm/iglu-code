@@ -88,6 +88,9 @@ type Config struct {
 	Ops *ops.Service
 	// Checks are the readiness checks by name, as shown by /readyz (spec §19.1).
 	Checks map[string]Check
+	// Leaving is true while this server only finishes what it began, so that a
+	// load balancer sends people to another (spec §15.4). Nil never is.
+	Leaving func() bool
 	// Workers holds the background workers' heartbeats, for System status.
 	Workers *workers.Monitor
 	// Servers are the Iglu servers that share the database, this one among
@@ -290,6 +293,7 @@ type Config struct {
 // Server serves every route in api/openapi.yaml.
 type Server struct {
 	checks         map[string]Check
+	leaving        func() bool
 	workers        *workers.Monitor
 	servers        *servers.Server
 	metrics        http.Handler
@@ -404,6 +408,7 @@ func New(cfg Config) *Server {
 	}
 	s := &Server{
 		checks:         cfg.Checks,
+		leaving:        cfg.Leaving,
 		workers:        cfg.Workers,
 		servers:        cfg.Servers,
 		trustedProxies: cfg.TrustedProxies,
@@ -586,6 +591,9 @@ func (s *Server) GetHealthz(context.Context, GetHealthzRequestObject) (GetHealth
 // GetReadyz runs every readiness check and names the failing ones with a 503
 // (spec §19.1). Causes go to the log, never to this unauthenticated response.
 func (s *Server) GetReadyz(ctx context.Context, request GetReadyzRequestObject) (GetReadyzResponseObject, error) {
+	if s.leaving != nil && s.leaving() {
+		return GetReadyz503JSONResponse{Status: ReadinessStatusFailing, Checks: map[string]ReadinessChecks{"leaving": ReadinessChecksFailing}}, nil
+	}
 	result := Readiness{Status: ReadinessStatusOk, Checks: make(map[string]ReadinessChecks, len(s.checks))}
 	run := s.checks
 	if request.Params.Check != nil {

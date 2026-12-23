@@ -39,7 +39,7 @@ describe('the header dot and banner', () => {
     expect(dotLabel('outage')).toBe('Iglu status: Down. Open the status page')
   })
 
-  it('banners incidents in force, newest first, in one line, but not maintenance', () => {
+  it('banners incidents in force, newest first, in one line, and maintenance that is near', () => {
     const post: StatusPage['incidents']['active'][number] = {
       id: '1',
       kind: 'incident',
@@ -55,7 +55,12 @@ describe('the header dot and banner', () => {
     }
     const page = (active: StatusPage['incidents']['active']): StatusPage => ({ status: 'degraded', updated_at: '', components: [], incidents: { active, upcoming: [], past: [] } })
     const maintenance = { ...post, id: '2', kind: 'maintenance' as const, title: 'Patching', impact: 'maintenance' as const }
-    expect(bannerText(page([maintenance]))).toBeUndefined()
+    const at = Date.parse(maintenance.starts_at)
+    expect(bannerText(page([maintenance]), at)).toBe('Maintenance: Patching')
+    const soon = page([])
+    soon.incidents.upcoming = [maintenance]
+    expect(bannerText(soon, at - 16 * 60_000)).toBeUndefined()
+    expect(bannerText(soon, at - 14 * 60_000)).toMatch(/^Maintenance at .*: Patching$/)
     expect(bannerText(page([post, maintenance]))).toBe('Slow sign-in')
     const later = { ...post, id: '3', title: 'Git is down', starts_at: '2030-01-01T11:00:00Z' }
     expect(bannerText(page([post, later]))).toBe('Git is down, and 1 more incident')

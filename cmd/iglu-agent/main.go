@@ -31,10 +31,11 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agent"
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/release"
 )
 
-// version is set at build time (-ldflags "-X main.version=…").
-var version = "dev"
+// version is this program's, as an update compares it (spec §15.4).
+var version = release.Version()
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -56,6 +57,13 @@ func main() {
 		return
 	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil))) // journald keeps stdout
+	if asked, err := release.RestoreIfAsked(ctx, os.Args); asked {
+		if err != nil {
+			slog.Error("the agent from before the update could not be put back", "error", err.Error())
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		slog.Error("the agent stopped", "error", err.Error())
 		os.Exit(1)
@@ -108,6 +116,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		}
 	}
 
+	ctx, leave := context.WithCancel(ctx) // also ends when the agent has replaced itself
+	defer leave()
+	program, err := os.Executable()
+	if err != nil {
+		return err
+	}
 	callers := &agent.Callers{Iglu: igluIP, Ask: agent.AskServers(*iglu, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}})}
 	srv := &agent.Server{
 		Iglu: callers, ControlHash: control, Dir: *state, Version: version, Started: time.Now(),
@@ -125,6 +139,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Tutorials: agent.DefaultTutorials(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		Starter:   agent.DefaultStarter(*iglu, *state, &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		Runtimes:  agent.DefaultRuntimes(*iglu, *state, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
+		Update: agent.Updater{
+			Program: release.Program{Name: release.Agent, Version: version, Path: program, Key: release.Key, Units: release.SystemdUnits, Run: release.Exec},
+			Fetch:   agent.Fetch(*iglu+"/internal/releases/", *state, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
+			Leave:   leave,
+		},
 		Files: agent.DefaultFiles(func(unit string) error {
 			return exec.CommandContext(ctx, "systemctl", "restart", unit).Run() //nolint:gosec // units come from agent.Files, never from Iglu
 		}),

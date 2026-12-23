@@ -92,6 +92,13 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"StartRestoreDrill":     "backups.manage",
 	"GetDrTargets":          "backups.manage",
 	"SetDrTargets":          "settings.manage",
+	"GetUpgradeCheck":       "upgrades.manage",
+	"ListFeatureFlags":      "upgrades.manage",
+	"SetFeatureFlag":        "upgrades.manage",
+	"ListAgentRollouts":     "upgrades.manage",
+	"StartAgentRollout":     "upgrades.manage",
+	"PauseAgentRollout":     "upgrades.manage",
+	"ResumeAgentRollout":    "upgrades.manage",
 	// Signing someone out everywhere is part of what users.suspend allows.
 	"RevokeAdminSessions": "users.suspend",
 	"ListUsers":           "users.read",

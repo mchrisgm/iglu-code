@@ -192,10 +192,10 @@ func TestAStopReachesItsScopeTenAtATimeAndLeavesAFreeze(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	beat := func(id, ago string) {
+	beat := func(server, ago string) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, `INSERT INTO server_instances (id, host, version, seen_at) VALUES ($1, 'a', '1', now() - $2::interval)
-			ON CONFLICT (id) DO UPDATE SET seen_at = excluded.seen_at`, id, ago); err != nil {
+			ON CONFLICT (id) DO UPDATE SET seen_at = excluded.seen_at`, server, ago); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -203,7 +203,7 @@ func TestAStopReachesItsScopeTenAtATimeAndLeavesAFreeze(t *testing.T) {
 	first, others := s.ServerID, []*Service{New(pool), New(pool)}
 	for _, o := range others {
 		o.ServerID, o.Halt = uuid.NewString(), s.Halt
-		beat(o.ServerID, "0 seconds") // else the second sees the first as gone, too
+		beat(o.ServerID, "0 seconds") // or the other takes it for gone as well
 	}
 	beat(first, "5 seconds")
 	others[0].TakeOver(ctx, StalledAfter, false)

@@ -149,6 +149,8 @@ func (d *dialled) File(context.Context, string) (agentapi.FileContent, error) {
 	return agentapi.FileContent{}, nil
 }
 
+func (d *dialled) Update(context.Context, agentapi.Update) error { return nil }
+
 func (d *dialled) Rotate(_ context.Context, creds agentapi.Credentials) error {
 	if d.down {
 		return errors.New("connection refused")

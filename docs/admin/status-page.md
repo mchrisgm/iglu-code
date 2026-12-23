@@ -105,8 +105,8 @@ people signed in.
 Everyone signed in sees a coloured dot in the header that links to `/status`. When anything
 is not working, the word (Degraded, Down or Maintenance) sits beside it; on a phone the dot's
 name says it to screen readers instead. While an incident is in force, a banner under the
-header names the newest one, counts any others, and links to the page. Planned maintenance
-changes the dot but adds no banner.
+header names the newest one, counts any others, and links to the page. Without an incident, the
+banner announces planned maintenance from 15 minutes before it starts until it is over.
 
 ## A copy that outlives Iglu
 

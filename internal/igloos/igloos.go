@@ -126,6 +126,9 @@ type Service struct {
 	// this server began to look after them.
 	setupWake  chan struct{}
 	setupBegan time.Time
+	// Updates are the agent and iglu-hostd that came with this Iglu (spec
+	// §15.4); unset, there is nothing to roll out.
+	Updates Updates
 	// drillWake says that someone asked for a restore drill.
 	drillWake chan struct{}
 	// graphs keeps containers' statistics for a minute, disk the work

@@ -130,6 +130,8 @@ var mergedColumns = map[string]string{
 	"igloo_definitions.owner_id":         "moved, except names the user kept already has",
 	"igloo_definitions.created_by":       "kept",
 	"restore_drills.requested_by":        "kept: who asked for a drill stays in the record",
+	"agent_rollouts.started_by":          "kept",
+	"feature_flags.updated_by":           "kept",
 	// Learning and search (spec §29): a pass is never lost to a merge.
 	"tutorial_progress.user_id":      "moved; where both have a tutorial, the one passed is kept, else the kept user's",
 	"onboarding_progress.user_id":    "deleted: the kept user's own onboarding stands",

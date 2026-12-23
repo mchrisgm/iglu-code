@@ -59,6 +59,18 @@ func TestTheNightlyBackupWritesASignedBundleAndPrunesOldOnes(t *testing.T) {
 	if again, err := e.BackUpDaily(ctx, dir, 90); err != nil || again != "" {
 		t.Fatalf("a second backup the same day = %q, %v", again, err)
 	}
+	// An upgrade wants one that is newer than itself (spec §15.4).
+	if _, err := e.Pool.Exec(ctx, `INSERT INTO upgrades (host, from_version, version, bundle_asked_at) VALUES ('iglu-1', 'v1.4.0', 'v1.5.0', clock_timestamp())`); err != nil {
+		t.Fatal(err)
+	}
+	noon := e.Now()
+	e.Now = func() time.Time { return noon.Add(time.Minute) }
+	if asked, err := e.BackUpDaily(ctx, dir, 90); err != nil || asked == "" {
+		t.Fatalf("the backup an upgrade asked for = %q, %v", asked, err)
+	}
+	if again, err := e.BackUpDaily(ctx, dir, 90); err != nil || again != "" {
+		t.Fatalf("a second backup for the same upgrade = %q, %v", again, err)
+	}
 	later := time.Now().Add(25 * time.Hour) // the record's time is the database's
 	e.Now = func() time.Time { return later }
 	if next, err := e.BackUpDaily(ctx, dir, 90); err != nil || next == "" || next == path {

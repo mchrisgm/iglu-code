@@ -248,6 +248,14 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.move_off` | igloo | A drain moves an igloo off its node (no actor: the drain worker). | `owner`, `from`, `drain` (the node) |
 | `cluster.node.recover` | node | Someone with `cluster.manage`, signed in within the step-up window, confirms an offline node is powered off and starts recovering its igloos. | `reason`, `powered_off` |
 | `igloo.recover` | igloo | An igloo on a failed node is taken over by another node, by an admin or by a node's recovery (no actor). | `owner`, `from`, `node`, `to`, `backup` and `taken` when restored from a backup, `reason` |
+| `cluster.node.hostd_update` | node | A node in maintenance gets the `iglu-hostd` that came with Iglu, or could not (no actor). | `from_version`, `to_version`, `error` |
+| `agent.rollout.start` / `agent.rollout.resume` | agent | Someone with `upgrades.manage` starts the rollout of the agent that came with Iglu, or resumes one (spec §15.4). The target is the agent's version. | `stage` (percent) |
+| `agent.rollout.pause` | agent | They pause it, or Iglu does after too many failures (no actor). | `stage`, `reason`, `automatic` |
+| `agent.rollout.advance` | agent | The rollout moves to its next stage (no actor). | `from`, `stage` |
+| `igloo.agent.update` | igloo | An igloo has the new agent, or has no working new agent (no actor). | `from_version`, `to_version`, `error` |
+| `feature_flag.update` | feature_flag | Someone with `upgrades.manage` turns a feature on or off for a release channel. The target is its policy field. | `before`, `after` |
+| `server.upgrade` | server | `iglu-admin upgrade run` ended on a server (no actor). The target is the host's name. | `from`, `to`, `state` (`done`, `failed` or `rolled_back`), `detail` |
+| `server.rollback` | server | `iglu-admin upgrade rollback` ended on a server (no actor). | `from`, `to`, `state`, `detail` |
 | `cluster.node.change` | node | Someone with `cluster.manage` sets a node's labels and GPU count in Admin → Cluster. | `labels`, `gpus` |
 | `storage.check` | cluster | Someone with `settings.manage` asks every node whether its storage is encrypted (spec §18). | `unanswered` (the nodes that did not answer) |
 | `storage.checked` | host | The result of a check of a host's storage is stored: from its iglu-hostd when it says something new, or from `iglu-admin storage import-check` every time. No actor for a node's. | `source` (`node` or `import`), `checked` (how many storages and folders), `unencrypted` (their names) |

@@ -56,6 +56,7 @@ type Credentials struct {
 // shortcut: no running jobs yet; they arrive with jobs (§23).
 type Status struct {
 	Version       string `json:"version"`
+	Protocol      int    `json:"protocol,omitempty"`
 	UptimeSeconds int64  `json:"uptime_s"`
 	DiskTotal     uint64 `json:"disk_total_bytes"`
 	DiskUsed      uint64 `json:"disk_used_bytes"`

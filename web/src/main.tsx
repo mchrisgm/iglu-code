@@ -104,6 +104,7 @@ const Capacity = page(() => import('./pages/Capacity'), 'Capacity')
 const Cluster = page(() => import('./pages/Cluster'), 'Cluster')
 const Exports = page(() => import('./pages/Exports'), 'Exports')
 const AdminBackups = page(() => import('./pages/AdminBackups'), 'AdminBackups')
+const Upgrades = page(() => import('./pages/Upgrades'), 'Upgrades')
 const SystemStatus = page(() => import('./pages/SystemStatus'), 'SystemStatus')
 const Settings = page(() => import('./pages/Settings'), 'Settings')
 const IglooPage = page(() => import('./pages/IglooPage'), 'IglooPage')
@@ -255,6 +256,7 @@ function App() {
         <Route path="admin/overrides/:user/history" element={<HistoryPage kind="override" />} />
         <Route path="admin/audit" element={<Audit />} />
         <Route path="admin/system" element={<SystemStatus />} />
+        <Route path="admin/upgrades" element={<Upgrades />} />
         <Route path="admin/live" element={<Live />} />
         <Route path="admin/alerts" element={<Alerts />} />
         <Route path="admin/alerts/rules" element={<AlertRules />} />

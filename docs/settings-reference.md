@@ -4023,6 +4023,39 @@ Recover igloos automatically. Igloos on shared storage become Proxmox HA resourc
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `upgrades.rollout_stage_hours`
+
+Hours between agent rollout stages. A new agent goes to 5% of the running igloos, then 25%, then all of them. Each stage waits this long, and a rollout pauses if more than 2% of the igloos it reached have no working new agent.
+
+| | |
+|---|---|
+| Type | int, min 1, max 720, in hours |
+| Default | `24` |
+| Subcategory | Upgrades |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `upgrades.release_channel`
+
+Release channel. Whether a person gets new features first (preview) or once they have proved themselves (stable). Admin → Upgrades says which features are on for each channel.
+
+| | |
+|---|---|
+| Type | enum (stable, preview) |
+| Default | `"stable"` |
+| Subcategory | Upgrades |
+| Scopes | global, policy, user_override |
+| Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `backup.schedule`
 
 Igloo backups. How often a person's igloos are backed up: never, weekly or daily.

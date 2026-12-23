@@ -689,6 +689,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// While others run, their consoles and this one's show everybody's lines
 	// and what the leader samples of the cluster.
 	many := func() bool { return len(server.Known()) > 1 }
+	ctx, leaving := leave(ctx, func() bool { return !cfg.mock && many() }, leaveIn)
 	relay := live.NewRelay(store.New(pool), func() bool { term, _ := server.Term(); return term != nil })
 	go monitor.Every(ctx, "settings", settingsReload, nil, config.Load)
 	platformLogs := platformlog.NewArchive(ring, pool)
@@ -953,6 +954,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
+		iglooRecords.Updates = updates(cfg.mock, server)
 		iglooRecords.BaseURL = cfg.baseURL
 		liveConsole = liveSampler(pool, pve, monitor, server, livePlatform(room, config, controls), func(name string) string { return sites.Address(name) }, func() map[string][]live.Session { return browserSessions(workspaces.OpenSessions()) }, relay)
 		iglooRecords.Internal, iglooRecords.Servers = iglooNet.Internal, iglooNet.Servers
@@ -971,6 +973,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if cfg.hosts != nil {
 			iglooRecords.Drives = &datasources.Drives{Hosts: cfg.hosts, Broker: dataBroker}
 			if fake, ok := pve.(*proxmox.Fake); ok && cfg.hostFake != nil {
+				cfg.hostFake.Versions = map[string]string{proxmox.FakeNode: mockOldRelease, "pve-mock-2": mockOldRelease}
 				cfg.hostFake.OnBind = mockBinds(fake)
 				cfg.hostFake.OnDocker = func(d hostapi.Docker) error { return fake.SetDocker(d.VMID, d.On) }
 				cfg.hostFake.OnAdopt = func(node string, a hostapi.Adopt) error { return fake.Adopt(a.VMID, node) }
@@ -1008,6 +1011,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}
 			return runtimeStore.Artifact(ctx, dir, sha256)
 		}
+		internalSrv.Release = releaseProgram(iglooRecords.Updates)
 		jobsSvc = newJobs(pool, config, iglooRecords, ents, auditLog, notices)
 		internalSrv.Job = jobReport(iglooRecords, jobsSvc)
 		commands.Igloos = iglooRecords
@@ -1141,6 +1145,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go monitor.OnLeader(ctx, "backup-jobs", backups, nil, func(ctx context.Context) error {
 					return errors.Join(iglooRecords.SyncBackupJobs(ctx), iglooRecords.MeasureBackups(ctx))
 				})
+				// Igloos and nodes get the agent and iglu-hostd that came with this
+				// Iglu, in stages (spec §15.4).
+				go monitor.OnLeader(ctx, "updates", igloos.UpdatesEvery, nil, iglooRecords.TendUpdates)
 				// Backups picked at random are restored apart from everything else,
 				// to see that they work (spec §15.3).
 				go monitor.OnLeader(ctx, "restore-drills", igloos.DrillEvery, iglooRecords.DrillWoken(), provisioner.TendDrills)
@@ -1516,6 +1523,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		StatusStore: statusStore,
 		Ops:         controls,
 		Checks:      checks,
+		Leaving:     leaving,
 		Workers:     monitor,
 		Servers:     server,
 		ServerCount: func() int {
@@ -1659,6 +1667,26 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		sshStopped()
 	}
 	return err
+}
+
+// leaveIn is how long a server still serves once it was asked to stop: a load
+// balancer that looks every 5 seconds has refused it three times by then
+// (docs/admin/high-availability.md).
+const leaveIn = 20 * time.Second
+
+// leave returns a context that ends when asked does, or, while other servers
+// can take over, d later (spec §15.4 "the load balancer drains it"). leaving
+// says that it is about to.
+func leave(asked context.Context, others func() bool, d time.Duration) (ctx context.Context, leaving func() bool) {
+	ctx, end := context.WithCancel(context.WithoutCancel(asked))
+	context.AfterFunc(asked, func() {
+		defer end()
+		if others() {
+			slog.Info("this server stops once the load balancer has seen it leave", "event", "server.leaving", "seconds", d.Seconds())
+			time.Sleep(d)
+		}
+	})
+	return ctx, func() bool { return asked.Err() != nil }
 }
 
 // runServer joins the Iglu servers that share the database. The function it

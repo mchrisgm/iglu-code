@@ -161,7 +161,7 @@ RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_cont
 UPDATE igloos SET settings_hash = @settings_hash WHERE id = @id;
 
 -- name: SetIglooAgentVersion :exec
-UPDATE igloos SET agent_version = @agent_version WHERE id = @id;
+UPDATE igloos SET agent_version = @agent_version, agent_protocol = @agent_protocol WHERE id = @id;
 
 -- name: AgentControls :many
 -- Every sealed control token, for rotate-keys.
@@ -379,7 +379,7 @@ RETURNING *;
 
 -- name: AgentVersions :many
 -- How many igloos run each agent version, for System status (spec §19.1).
-SELECT agent_version, count(*)::int AS igloos FROM igloos WHERE agent_version <> '' GROUP BY agent_version ORDER BY agent_version;
+SELECT agent_version, max(agent_protocol)::int AS agent_protocol, count(*)::int AS igloos FROM igloos WHERE agent_version <> '' GROUP BY agent_version ORDER BY agent_version;
 
 -- name: TemplateCodeServers :many
 -- Each template version's code-server, from its package manifest.

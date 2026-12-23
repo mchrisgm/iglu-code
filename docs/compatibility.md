@@ -1,0 +1,44 @@
+# Which versions work together
+
+Iglu's servers, the agent in each igloo and `iglu-hostd` on each node are upgraded at different
+moments (spec §15.4). This page says which versions work together meanwhile.
+
+## The database
+
+The current release and the one before run on the same database. A release only adds to it. What a
+release stops using is taken away in a later one, and that migration carries a line that names the
+oldest release that still works afterwards, such as `-- contract: v1.6.0`. `iglu-admin upgrade
+check` shows it, and refuses to upgrade while a server older than that runs.
+
+An older server starts on a newer database as long as none of the applied migrations names a
+release newer than itself. That is why going back needs no restored database.
+
+## Agents
+
+The agent's protocol number says what it can do. It is raised when Iglu starts to need something
+older agents do not have, and Iglu works with the current number and the one before.
+
+| Protocol | What it brought | Without it |
+|---|---|---|
+| 0 | Agents from before protocols were numbered | |
+| 1 | The agent replaces itself with a newer one, and installs the editor extensions that came with it | The igloo keeps its agent and extensions until it moves to a newer template version |
+| 1 | A copy of the igloo's disk connects as an igloo of its own | The igloo can't be duplicated or exported whole, until it moves to a newer template version |
+| 1 | Folders such as `node_modules` are left out of an exported work folder | The export has them |
+
+Iglu needs protocol 0 or newer today. An igloo whose agent is older than Iglu works with is marked
+**Too old** in **Admin → Upgrades**, and features that need a newer agent stay off in it.
+
+A server also works with a newer agent, as happens when the server goes back and the igloos have
+the new agent already.
+
+## iglu-hostd
+
+Iglu works with the `iglu-hostd` of its own release and of the release before, because a node gets
+the new one while it is in maintenance, after the servers. A newer `iglu-hostd` works with an older
+server.
+
+## The iglu command
+
+The command people install on their computers warns when it is one minor version behind the server.
+It refuses to work when it is older than the server allows, and says where to get the new one
+([Command line](admin/command-line.md)).

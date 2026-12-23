@@ -254,6 +254,7 @@ The rows are under "P2 order of work".
 - [#401](https://github.com/mchrisgm/iglu-code/pull/401) P2 row 4: encryption-at-rest checks (§18).
 - [#402](https://github.com/mchrisgm/iglu-code/pull/402) P2 row 6: read-only sharing and support access (§12.14, §20).
 - [#403](https://github.com/mchrisgm/iglu-code/pull/403) P2 row 17: several servers, restore drills and disaster recovery (§15.3).
+- [#404](https://github.com/mchrisgm/iglu-code/pull/404) P2 row 18: upgrades, staged agent rollout, release channels (§15.4).
 
 ## P0 order of work
 
@@ -675,7 +676,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 22c | VS Code extension `clients/vscode-iglu`: status bar, idle warning, Iglu view panels, commands, ruff and prettier defaults | §12.20, §12.21 | done (D-439). Test connection, Request access and Name this port came with row 33b (D-613). Run now and Report a problem wait for P2 (§23, §13.5) |
 | 22d | JupyterLab extension `clients/jupyterlab-iglu`: sidebar, Insert data snippet, `%iglu` magic, idle notification | §12.20 | done (D-440). Same gaps as 22c |
 | 22e | RStudio addin `igluaddin`: Insert data snippet, Finish | §12.20 | done (D-441). `R CMD check` OK; its checks skip in CI, which has no R |
-| 22f | Templates install the extensions; pushed with agent updates | §12.20, §15.4 | done (D-442): `make clients`, build-template.sh and provision.sh install all three; the agent adds the addin to each R. Gap: pushing to running igloos waits on the P2 agent rollout (§15.4); not yet built on a real Proxmox node |
+| 22f | Templates install the extensions; pushed with agent updates | §12.20, §15.4 | done (D-442): `make clients`, build-template.sh and provision.sh install all three; the agent adds the addin to each R. Running igloos get them with the agent rollout (P2 row 18, D-907); not yet built on a real Proxmox node |
 | 23 | Firm code-quality hooks | §12.21 | done ([#284](https://github.com/mchrisgm/iglu-code/pull/284)); D-443 to D-448 |
 | 23a | Code-quality profiles: store, firm default, governed admin API, generated local-hook config | §12.21, §13.1 | done ([#284](https://github.com/mchrisgm/iglu-code/pull/284)); D-443 |
 | 23b | Admin page: Settings → Languages, tools & code quality → Code quality profiles | §12.21 | done ([#284](https://github.com/mchrisgm/iglu-code/pull/284)); D-443: Admin → Code quality, with history |
@@ -915,7 +916,7 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 | 15 | Configuration as code: commits to `configio.git_repo`, drift, Propose from git | §13.4 | none | done (D-812, D-813); not tried against the real GitHub and Azure DevOps |
 | 16 | Team templates: publish, sanitise, scan, approve, version, use ([#288](https://github.com/mchrisgm/iglu-code/issues/288), part of [#280](https://github.com/mchrisgm/iglu-code/issues/280) and [#319](https://github.com/mchrisgm/iglu-code/issues/319)) | §12.16, §5.8 | 7 (clone path) | |
 | 17 | Iglu server high availability, DR targets and restore drills: leader election, shared limits, single samplers, `iglu-admin dr`, the DR runbook | §15.3 | 5, 8 | done ([#403](https://github.com/mchrisgm/iglu-code/pull/403)); D-900 to D-905. Tried with several servers on one database and the simulated Proxmox, not with a real Proxmox, Proxmox Backup Server, Patroni or keepalived |
-| 18 | Rolling upgrades and staged agent rollout: upgrade check and rollback, signed agent updates, release channels and feature flags | §15.4 | 17 | |
+| 18 | Rolling upgrades and staged agent rollout: upgrade check and rollback, signed agent updates, release channels and feature flags | §15.4 | 17 | done ([#404](https://github.com/mchrisgm/iglu-code/pull/404)); D-906 to D-910. Tried for real with Docker Compose and under systemd: an upgrade, one that was cut off, a broken release that goes back, a rollback, and iglu-hostd updating itself. Agents were updated in mock mode and tests only, and no load balancer was tried |
 | 19 | VM igloos (Linux) and Packer-built VM templates (part of [#305](https://github.com/mchrisgm/iglu-code/issues/305)) | §12.18, §12.7 | 8 | |
 | 20 | GPU workspaces: inventory, shared, MIG and dedicated modes, placement, limits, use on graphs and in metering (rest of [#305](https://github.com/mchrisgm/iglu-code/issues/305), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.17 | 2, 5, 19 | |
 | 21 | Windows workspaces and the browser desktop: Windows agent, `guacd` tunnel, recordings, licensing ([#321](https://github.com/mchrisgm/iglu-code/issues/321), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.18, §12.7 | 3, 19 | |

@@ -272,6 +272,10 @@ var policyFields = []Definition{
 	policy(Definition{Key: "code_quality.mode", Label: "Code-quality checks", Help: "What the firm's checks do on commit: nothing, warn, or block. A requirement: the strictest value applies.",
 		Type: TypeEnum, Allowed: []string{"off", "warn", "enforce"}, Default: "off", Category: "languages_tools_quality", Subcategory: "Code quality", Merge: MergeStrictest, Control: ControlAdvisory}),
 
+	// Release channels.
+	policy(Definition{Key: "upgrades.release_channel", Label: "Release channel", Help: "Whether a person gets new features first (preview) or once they have proved themselves (stable). Admin → Upgrades says which features are on for each channel.",
+		Type: TypeEnum, Allowed: []string{"stable", "preview"}, Default: "stable", Category: "cluster_backup_dr", Subcategory: "Upgrades", Merge: MergeMostPermissive, Control: ControlHard}),
+
 	// Backups.
 	policy(Definition{Key: "backup.schedule", Label: "Igloo backups", Help: "How often a person's igloos are backed up: never, weekly or daily.",
 		Type: TypeEnum, Allowed: []string{"off", "weekly", "daily"}, Default: "off", Category: "cluster_backup_dr", Subcategory: "Igloo backups", Merge: MergeMostPermissive, Control: ControlHard}),

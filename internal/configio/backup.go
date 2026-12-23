@@ -96,8 +96,9 @@ func (e *Exporter) prune(dir string, keepDays int) error {
 }
 
 // BackUpDaily makes the nightly backup (spec §13.4) when dir is set and the
-// last one is a day old, for a worker that calls it often. Its settings are
-// read each time, so a change applies without a restart.
+// last one is a day old, or older than when an upgrade asked for one (spec
+// §15.4), for a worker that calls it often. Its settings are read each time,
+// so a change applies without a restart.
 func (e *Exporter) BackUpDaily(ctx context.Context, dir string, keepDays int) (string, error) {
 	if dir == "" {
 		return "", nil
@@ -106,7 +107,11 @@ func (e *Exporter) BackUpDaily(ctx context.Context, dir string, keepDays int) (s
 	if err != nil {
 		return "", err
 	}
-	if len(last) > 0 && e.Now().Sub(last[0].CreatedAt) < 23*time.Hour {
+	asked, err := store.New(e.Pool).BundleAsked(ctx)
+	if err != nil {
+		return "", err
+	}
+	if len(last) > 0 && e.Now().Sub(last[0].CreatedAt) < 23*time.Hour && !last[0].CreatedAt.Before(asked.Time) {
 		return "", nil
 	}
 	return e.BackUp(ctx, dir, keepDays)

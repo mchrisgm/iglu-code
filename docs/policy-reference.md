@@ -259,6 +259,7 @@ write policies in [Policies](admin/policies.md).
 
 | Field | What it does | Type | Default | Several grants | A restrict | Control |
 |---|---|---|---|---|---|---|
+| `upgrades.release_channel` | Release channel. Whether a person gets new features first (preview) or once they have proved themselves (stable). Admin → Upgrades says which features are on for each channel. | enum: stable, preview | `"stable"` | the most permissive | lowers it to the restrict's level | hard |
 | `backup.schedule` | Igloo backups. How often a person's igloos are backed up: never, weekly or daily. | enum: off, weekly, daily | `"off"` | the most permissive | lowers it to the restrict's level | hard |
 | `backup.retention` | Backups kept. How many daily, weekly and monthly backups of an igloo are kept. | object | `{}` | part by part, each by its own rule | part by part, each by its own rule | hard |
 | `backup.retention.keep_daily` | Daily backups. | int |  | the highest | lowers it to the restrict's value | hard |

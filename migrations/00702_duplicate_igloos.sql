@@ -5,8 +5,7 @@
 ALTER TABLE download_requests
     ADD COLUMN kind text NOT NULL DEFAULT 'files' CHECK (kind IN ('files', 'duplicate'));
 
-DROP VIEW download_requests_brief;
-CREATE VIEW download_requests_brief AS
+CREATE OR REPLACE VIEW download_requests_brief AS
 SELECT id, igloo_id, igloo_name, requester_id, justification, status, jsonb_path_query_array(files, '$[0 to 19]') AS files, total_bytes,
        checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged,
        site_id, site_name, file_count, kind

@@ -93,8 +93,8 @@ unprivileged offset), `file_mode=0640,dir_mode=0750` (`0660` and `0770` for rw) 
 `nosuid,nodev,noexec`. NFS mounts use the source's `vers=` (4.1 or 4.2) and `sec=`
 (`sys` or `krb5`, when set), `ro` or `rw`, and
 `nosuid,nodev,noexec`. The credentials file is dropped as soon as the mount has been
-tried, whether it worked or not. iglu-hostd refuses request fields it does not know,
-so upgrade it on every node before the server. The node needs `cifs-utils`, `nfs-common` and `conntrack`.
+tried, whether it worked or not. iglu-hostd refuses request fields it does not know. After an upgrade of Iglu each node gets the new
+one while it is in maintenance ([Upgrading](upgrading.md#iglu-hostd)). The node needs `cifs-utils`, `nfs-common` and `conntrack`.
 
 Every action is `POST /<action>` with a JSON body; unknown actions and unknown
 fields are refused. Read what it did with `journalctl -u iglu-hostd`.

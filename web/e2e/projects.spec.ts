@@ -19,6 +19,8 @@ const allowPushing = async (page: Page) => {
   await expect(allow.or(ado.getByRole('button', { name: 'Stop pushing' })).first()).toBeVisible()
   if (await allow.isVisible()) {
     await allow.click()
+    // Iglu's own menu links to her name too, until the sign-in page is there.
+    await expect(page.getByRole('heading', { name: 'Choose who to sign in as' })).toBeVisible()
     await page.getByRole('link', { name: 'Alice Adams' }).click()
   }
   await expect(ado).toContainText('Pushing allowed since')

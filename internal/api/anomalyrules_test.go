@@ -22,10 +22,10 @@ func TestAnomalyRulesAreManagedUnderChangeApproval(t *testing.T) {
 	}
 	list := decode[ListAnomalyRules200JSONResponse](t, send(s, http.MethodGet, path, "", harry))
 	i := slices.IndexFunc(list.Rules, func(r AnomalyRule) bool { return r.Id == "gpu-idle" })
-	if len(list.Rules) != 18 || i < 0 || !list.Rules[i].Builtin || *list.Rules[i].Condition.StopAfterMinutes != 120 || list.Rules[i].Condition.Hosts != nil {
+	if len(list.Rules) != 19 || i < 0 || !list.Rules[i].Builtin || *list.Rules[i].Condition.StopAfterMinutes != 120 || list.Rules[i].Condition.Hosts != nil {
 		t.Fatalf("rules = %+v", list.Rules)
 	}
-	if n := len(list.Signals); n != 20 || list.Signals[0].Id != "cpu" || list.Signals[0].Unit != AnomalySignalUnitPercent {
+	if n := len(list.Signals); n != 21 || list.Signals[0].Id != "cpu" || list.Signals[0].Unit != AnomalySignalUnitPercent {
 		t.Errorf("%d signals, first %+v", n, list.Signals[0])
 	}
 

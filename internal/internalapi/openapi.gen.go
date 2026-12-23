@@ -417,6 +417,9 @@ type ServerInterface interface {
 	// ReportJobEvent An igloo's agent reports that a job's run started, goes on or ended.
 	// (POST /internal/job-events)
 	ReportJobEvent(w http.ResponseWriter, r *http.Request)
+	// GetReleaseProgram An igloo's agent downloads the agent it is to become.
+	// (GET /internal/releases/{sha256})
+	GetReleaseProgram(w http.ResponseWriter, r *http.Request, sha256 string)
 	// GetRuntimeArtifact An igloo's agent downloads a runtime artifact from the runtime store.
 	// (GET /internal/runtimes/{sha256})
 	GetRuntimeArtifact(w http.ResponseWriter, r *http.Request, sha256 string)
@@ -532,6 +535,32 @@ func (siw *ServerInterfaceWrapper) ReportJobEvent(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReportJobEvent(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetReleaseProgram operation middleware
+func (siw *ServerInterfaceWrapper) GetReleaseProgram(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sha256" -------------
+	var sha256 string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sha256", r.PathValue("sha256"), &sha256, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sha256", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetReleaseProgram(w, r, sha256)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -737,6 +766,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/command-events", wrapper.ReportCommandEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/tutorial-events", wrapper.ReportTutorialEvent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/internal/runtimes/{sha256}", wrapper.GetRuntimeArtifact)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/internal/releases/{sha256}", wrapper.GetReleaseProgram)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/internal/starter", wrapper.GetStarter)
 
 	return m
@@ -1101,6 +1131,90 @@ func (response ReportJobEvent410JSONResponse) VisitReportJobEventResponse(w http
 	return err
 }
 
+type GetReleaseProgramRequestObject struct {
+	Sha256 string `json:"sha256"`
+}
+
+type GetReleaseProgramResponseObject interface {
+	VisitGetReleaseProgramResponse(w http.ResponseWriter) error
+}
+
+type GetReleaseProgram200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetReleaseProgram200ApplicationoctetStreamResponse) VisitGetReleaseProgramResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetReleaseProgram400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetReleaseProgram400JSONResponse) VisitGetReleaseProgramResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReleaseProgram403JSONResponse Error
+
+func (response GetReleaseProgram403JSONResponse) VisitGetReleaseProgramResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReleaseProgram404JSONResponse Error
+
+func (response GetReleaseProgram404JSONResponse) VisitGetReleaseProgramResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReleaseProgram429JSONResponse Error
+
+func (response GetReleaseProgram429JSONResponse) VisitGetReleaseProgramResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRuntimeArtifactRequestObject struct {
 	Sha256 string `json:"sha256"`
 }
@@ -1339,6 +1453,9 @@ type StrictServerInterface interface {
 	// ReportJobEvent An igloo's agent reports that a job's run started, goes on or ended.
 	// (POST /internal/job-events)
 	ReportJobEvent(ctx context.Context, request ReportJobEventRequestObject) (ReportJobEventResponseObject, error)
+	// GetReleaseProgram An igloo's agent downloads the agent it is to become.
+	// (GET /internal/releases/{sha256})
+	GetReleaseProgram(ctx context.Context, request GetReleaseProgramRequestObject) (GetReleaseProgramResponseObject, error)
 	// GetRuntimeArtifact An igloo's agent downloads a runtime artifact from the runtime store.
 	// (GET /internal/runtimes/{sha256})
 	GetRuntimeArtifact(ctx context.Context, request GetRuntimeArtifactRequestObject) (GetRuntimeArtifactResponseObject, error)
@@ -1545,6 +1662,32 @@ func (sh *strictHandler) ReportJobEvent(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReportJobEventResponseObject); ok {
 		if err := validResponse.VisitReportJobEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetReleaseProgram operation middleware
+func (sh *strictHandler) GetReleaseProgram(w http.ResponseWriter, r *http.Request, sha256 string) {
+	var request GetReleaseProgramRequestObject
+
+	request.Sha256 = sha256
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetReleaseProgram(ctx, request.(GetReleaseProgramRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetReleaseProgram")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetReleaseProgramResponseObject); ok {
+		if err := validResponse.VisitGetReleaseProgramResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -238,7 +238,7 @@ func TestAnIglooGetsAGitCredentialOverTheInternalListener(t *testing.T) {
 	}
 }
 
-func TestAnEnrolledAgentDownloadsPublishedRuntimes(t *testing.T) {
+func TestAnEnrolledAgentDownloadsPublishedRuntimesAndItsSuccessor(t *testing.T) {
 	svc, mac, _ := startingIgloo(t)
 	s, h := New(svc)
 	raw, _ := json.Marshal(agentapi.EnrolRequest{MAC: mac, EnrolKey: enrolKey, TemplateBuildID: "b1", CertSHA256: strings.Repeat("ab", 32)})
@@ -257,8 +257,10 @@ func TestAnEnrolledAgentDownloadsPublishedRuntimes(t *testing.T) {
 		}
 		return "", nil
 	}
+	s.Release = s.Artifact
+	path := "/internal/runtimes/"
 	get := func(from, token, sha string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, "/internal/runtimes/"+sha, nil)
+		req := httptest.NewRequest(http.MethodGet, path+sha, nil)
 		req.RemoteAddr = from + ":40000"
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
@@ -267,22 +269,24 @@ func TestAnEnrolledAgentDownloadsPublishedRuntimes(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		return rec
 	}
-	if rec := get("10.77.0.3", creds.Token, published); rec.Code != http.StatusOK || rec.Body.String() != "python build" ||
-		rec.Header().Get("Content-Type") != "application/octet-stream" {
-		t.Errorf("download: %d %q", rec.Code, rec.Body)
-	}
-	for _, c := range []struct {
-		what, from, token, sha string
-		want                   int
-	}{
-		{"no token", "10.77.0.3", "", published, http.StatusForbidden},
-		{"the control token", "10.77.0.3", creds.Control, published, http.StatusForbidden},
-		{"another address", "10.77.0.4", creds.Token, published, http.StatusForbidden},
-		{"not published", "10.77.0.3", creds.Token, strings.Repeat("2", 64), http.StatusNotFound},
-		{"not a checksum", "10.77.0.3", creds.Token, "..%2fetc", http.StatusNotFound},
-	} {
-		if rec := get(c.from, c.token, c.sha); rec.Code != c.want {
-			t.Errorf("%s: %d %s, want %d", c.what, rec.Code, rec.Body, c.want)
+	for _, path = range []string{"/internal/runtimes/", "/internal/releases/"} { // the agent it is to become (spec §15.4) is served the same way
+		if rec := get("10.77.0.3", creds.Token, published); rec.Code != http.StatusOK || rec.Body.String() != "python build" ||
+			rec.Header().Get("Content-Type") != "application/octet-stream" {
+			t.Errorf("%s: %d %q", path, rec.Code, rec.Body)
+		}
+		for _, c := range []struct {
+			what, from, token, sha string
+			want                   int
+		}{
+			{"no token", "10.77.0.3", "", published, http.StatusForbidden},
+			{"the control token", "10.77.0.3", creds.Control, published, http.StatusForbidden},
+			{"another address", "10.77.0.4", creds.Token, published, http.StatusForbidden},
+			{"not published", "10.77.0.3", creds.Token, strings.Repeat("2", 64), http.StatusNotFound},
+			{"not a checksum", "10.77.0.3", creds.Token, "..%2fetc", http.StatusNotFound},
+		} {
+			if rec := get(c.from, c.token, c.sha); rec.Code != c.want {
+				t.Errorf("%s, %s: %d %s, want %d", path, c.what, rec.Code, rec.Body, c.want)
+			}
 		}
 	}
 }

@@ -73,6 +73,26 @@ type AdoPushLink struct {
 	Manage       bool
 }
 
+type AgentRollout struct {
+	Version      string
+	Stage        int16
+	StartedAt    pgtype.Timestamptz
+	StartedBy    pgtype.UUID
+	StageAt      pgtype.Timestamptz
+	PausedReason string
+	PausedAt     pgtype.Timestamptz
+	CompletedAt  pgtype.Timestamptz
+}
+
+type AgentRolloutIgloo struct {
+	Version     string
+	IglooID     pgtype.UUID
+	FromVersion string
+	At          pgtype.Timestamptz
+	Ok          pgtype.Bool
+	Error       string
+}
+
 type AiPolicyAck struct {
 	UserID         pgtype.UUID
 	ProviderID     string
@@ -296,6 +316,8 @@ type CapacityNode struct {
 	DrainAt          pgtype.Timestamptz
 	DrainNote        string
 	RecoverAt        pgtype.Timestamptz
+	HostdVersion     string
+	HostdError       string
 }
 
 type CapacitySample struct {
@@ -729,6 +751,13 @@ type ExternalGroup struct {
 	Name     string
 }
 
+type FeatureFlag struct {
+	Key               string
+	ChannelStatesJson []byte
+	UpdatedBy         pgtype.UUID
+	UpdatedAt         pgtype.Timestamptz
+}
+
 type FirstStartImport struct {
 	Name       string
 	ImportedAt pgtype.Timestamptz
@@ -927,6 +956,7 @@ type Igloo struct {
 	ArchiveNoticeAt      pgtype.Timestamptz
 	ArchiveIsBackup      bool
 	VmidAt               pgtype.Timestamptz
+	AgentProtocol        int32
 }
 
 type IglooDefinition struct {
@@ -1912,6 +1942,24 @@ type TutorialProgress struct {
 	StartedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
 	CompletedAt   pgtype.Timestamptz
+}
+
+type Upgrade struct {
+	ID            int64
+	Host          string
+	FromVersion   string
+	Version       string
+	State         string
+	Detail        string
+	BundleAskedAt pgtype.Timestamptz
+	StartedAt     pgtype.Timestamptz
+	EndedAt       pgtype.Timestamptz
+}
+
+type UpgradeCheck struct {
+	Version    string
+	ReportJson []byte
+	CheckedAt  pgtype.Timestamptz
 }
 
 type UsageCost struct {
