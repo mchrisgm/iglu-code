@@ -1,9 +1,12 @@
 -- name: UsedVMIDs :many
--- Container ids igloos already hold within a range, those of archives and of
--- restore drills included.
+-- Container ids igloos already hold within a range, those of archives, of
+-- restore drills and of team templates included.
 SELECT vmid::int AS vmid FROM igloos WHERE vmid BETWEEN @first::int AND @last::int
 UNION SELECT archive_vmid FROM igloos WHERE archive_vmid BETWEEN @first::int AND @last::int
-UNION SELECT d.vmid FROM restore_drill_samples d WHERE d.vmid BETWEEN @first::int AND @last::int ORDER BY vmid;
+UNION SELECT d.vmid FROM restore_drill_samples d WHERE d.vmid BETWEEN @first::int AND @last::int
+UNION SELECT p.copy_vmid FROM template_publishes p WHERE p.copy_vmid BETWEEN @first::int AND @last::int
+UNION SELECT p.template_vmid FROM template_publishes p WHERE p.template_vmid BETWEEN @first::int AND @last::int
+UNION SELECT t.vmid FROM templates t WHERE t.scope = 'team' AND t.container_gone_at IS NULL AND t.vmid BETWEEN @first::int AND @last::int ORDER BY vmid;
 
 -- name: SetIglooVMID :execrows
 -- Gives an igloo its container id, once. One that comes back from its backup at
@@ -181,7 +184,12 @@ UNION ALL -- and those a restore drill started
 SELECT d.id, d.ip, d.mac, COALESCE(t.build_id, '')
 FROM restore_drill_samples d LEFT JOIN igloos i ON i.id = d.igloo_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
-WHERE d.result = '' AND d.booted_at IS NOT NULL AND d.control_sealed IS NULL AND d.ip IS NOT NULL AND d.mac IS NOT NULL;
+WHERE d.result = '' AND d.booted_at IS NOT NULL AND d.control_sealed IS NULL AND d.ip IS NOT NULL AND d.mac IS NOT NULL
+UNION ALL -- and the copies that become team templates
+SELECT p.id, p.ip, p.mac, COALESCE(t.build_id, '')
+FROM template_publishes p LEFT JOIN igloos i ON i.id = p.igloo_id
+LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE p.status = 'cleaning' AND p.booted_at IS NOT NULL AND p.control_sealed IS NULL AND p.ip IS NOT NULL AND p.mac IS NOT NULL;
 
 -- name: RegisterTemplate :exec
 -- Registers a built template version with its enrolment key (spec §12.7).
@@ -346,9 +354,11 @@ UPDATE igloos SET kind = 'normal' WHERE id = @id AND kind = 'pr' AND status <> '
 
 -- name: LatestTemplates :many
 -- The version new igloos get of each template (spec §12.7): the newest one
--- that is not blocked, or the newest when every version is blocked.
-SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps
-FROM templates ORDER BY id, status = 'blocked', built_at DESC, version DESC;
+-- that is not blocked, or the newest when every version is blocked. Team
+-- templates (spec §12.16) are among them, for whoever may use them.
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps,
+       scope, based_on_template_id, disk_gb
+FROM templates WHERE deleted_at IS NULL ORDER BY id, status = 'blocked', built_at DESC, version DESC;
 
 -- name: PresetsOf :many
 -- A person's new-igloo presets, by name (spec §6).
@@ -409,7 +419,7 @@ LIMIT @lim;
 -- Every template version, newest build first within a template, with the
 -- igloos built from it (spec §12.7).
 SELECT t.id, t.version, t.name, t.description, t.flavour, t.status, t.vmid, t.built_at, t.agent_version, t.blocked_at,
-       t.scanned_at, t.vuln_summary_json,
+       t.scanned_at, t.vuln_summary_json, t.scope, t.deleted_at,
        (SELECT count(*) FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version) AS igloos
 FROM templates t ORDER BY t.id, t.built_at DESC, t.version DESC;
 

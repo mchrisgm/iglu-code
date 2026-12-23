@@ -746,7 +746,7 @@ func (q *Queries) SigningKeyKnown(ctx context.Context, id string) (bool, error) 
 }
 
 const templateMetadata = `-- name: TemplateMetadata :many
-SELECT id, version, name, description, flavour, status, min_role, built_at FROM templates ORDER BY id, version
+SELECT id, version, name, description, flavour, status, min_role, built_at FROM templates WHERE scope = 'official' ORDER BY id, version
 `
 
 type TemplateMetadataRow struct {
@@ -760,7 +760,8 @@ type TemplateMetadataRow struct {
 	BuiltAt     pgtype.Timestamptz
 }
 
-// What a bundle carries of each template version: never its disk, keys or scans.
+// What a bundle carries of each official template version: never its disk, keys
+// or scans. Team templates are what people made, not configuration.
 func (q *Queries) TemplateMetadata(ctx context.Context) ([]TemplateMetadataRow, error) {
 	rows, err := q.db.Query(ctx, templateMetadata)
 	if err != nil {
