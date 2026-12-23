@@ -265,7 +265,7 @@ func (b *build) run(ctx context.Context) error {
 		}
 		plan.Vmid, plan.Ip = pgtype.Int4{}, nil
 	}
-	err = b.do(ctx, "address", "Choosing a container id and an address", func() error {
+	err = b.do(ctx, "address", "Choosing a number and an address", func() error {
 		guests, err := pve.Resources(ctx, "vm")
 		if err != nil {
 			return err

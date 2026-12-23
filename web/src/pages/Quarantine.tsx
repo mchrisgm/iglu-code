@@ -92,7 +92,7 @@ export function QuarantineForm({ igloo, owner, onCancel, onStepUp, onDone }: { i
 
 type Doing = 'release' | 'destroy' | 'hold' | 'export' | 'retry' | 'stop' | undefined
 
-const doingText = { release: 'Release', destroy: 'Destroy', hold: 'Put on legal hold', export: 'Write the forensic bundle', retry: 'Try the failed steps again', stop: 'Stop its container' }
+const doingText = { release: 'Release', destroy: 'Destroy', hold: 'Put on legal hold', export: 'Write the forensic bundle', retry: 'Try the failed steps again', stop: 'Shut down' }
 
 function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quarantined; security: boolean; legal: boolean; forensics: boolean; reload: () => void }) {
   const [doing, setDoing] = useState<Doing>()
@@ -167,7 +167,7 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
                   release: `${q.name} becomes saved, never running, and gets a new agent token. Its forensic save points are kept.`,
                   destroy: `${q.name} and its disk are deleted for good. Type its name to confirm.`,
                   hold: `${q.name} can’t be deleted, and its save points are kept, until a second admin approves removing the hold.`,
-                  stop: `${q.name}’s container shuts down and a second forensic save point is taken. What is only in memory is lost. It stays quarantined.`,
+                  stop: `${q.name} shuts down and a second forensic save point is taken. What is only in memory is lost. It stays quarantined.`,
                   retry: `Iglu cuts ${q.name}’s network, revokes its agent token and removes its secrets again, whichever of these failed.`,
                   export: `A signed bundle of ${q.name}’s settings, save points, events, audit events and egress is written on the Iglu host, not downloaded. The export is audited.`,
                 }[doing]
@@ -205,7 +205,7 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
           )}
           {security && q.was === 'running' && !q.snapshots.some((n) => n.endsWith('-stopped')) && (
             <Button onClick={() => open('stop')} data-tour="ops-quarantine-stop">
-              Stop container
+              Shut down
             </Button>
           )}
           {security && (

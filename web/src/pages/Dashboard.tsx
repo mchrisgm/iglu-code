@@ -717,7 +717,7 @@ function DeleteIgloo({ igloo, onClose, onDeleted }: { igloo: Igloo; onClose: () 
         </>
       }
     >
-      <p>{igloo.archive ? 'Its archive is' : 'Its container, disk, every save point and all its backups are'} deleted. Work not pushed to a repository is lost, and this cannot be undone.</p>
+      <p>{igloo.archive ? 'Its archive is' : 'Its disk, every save point and all its backups are'} deleted. Work not pushed to a repository is lost, and this cannot be undone.</p>
       <Unsaved repos={unsaved} advice="Deleting the igloo loses it. Push it first if you want to keep it." />
       <TextField label={`Type ${igloo.name} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
       {problem && (
