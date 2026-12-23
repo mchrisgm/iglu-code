@@ -105,6 +105,26 @@ func TestSignInAgainReusesTheUserAndRefreshesTheirDetails(t *testing.T) {
 	}
 }
 
+// Two browsers can open Iglu for the first time at the same moment.
+func TestFirstSignInsOfOneAccountMayCross(t *testing.T) {
+	f := newFixture(t)
+	failed := make(chan error, 8)
+	for range cap(failed) {
+		go func() {
+			_, err := f.SignIn(context.Background(), alice, laptop)
+			failed <- err
+		}()
+	}
+	for range cap(failed) {
+		if err := <-failed; err != nil {
+			t.Error(err)
+		}
+	}
+	if users, sessions := f.count(t, "users"), f.count(t, "sessions"); users != 1 || sessions != cap(failed) {
+		t.Errorf("%d users and %d sessions, want 1 and %d", users, sessions, cap(failed))
+	}
+}
+
 func TestSignInNeverLinksAccountsByEmail(t *testing.T) {
 	// Spec §4 and §31: the same e-mail from another provider is another person
 	// until they link the accounts themselves from a signed-in session.
