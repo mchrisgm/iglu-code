@@ -10,7 +10,7 @@ The rows are under "P2 order of work".
 
 ## Open pull requests
 
-- [#403](https://github.com/mchrisgm/iglu-code/pull/403) P2 row 17: several servers, restore drills and disaster recovery (§15.3).
+- P2 row 18: upgrades, staged agent rollout, release channels (§15.4), branch `feat/p2-15.4-upgrades`.
 
 ## Merged pull requests
 
@@ -253,6 +253,7 @@ The rows are under "P2 order of work".
 - [#400](https://github.com/mchrisgm/iglu-code/pull/400) P2 row 8: the archive (§12.8).
 - [#401](https://github.com/mchrisgm/iglu-code/pull/401) P2 row 4: encryption-at-rest checks (§18).
 - [#402](https://github.com/mchrisgm/iglu-code/pull/402) P2 row 6: read-only sharing and support access (§12.14, §20).
+- [#403](https://github.com/mchrisgm/iglu-code/pull/403) P2 row 17: several servers, restore drills and disaster recovery (§15.3).
 
 ## P0 order of work
 
