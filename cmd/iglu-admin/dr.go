@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/atrest"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -255,6 +256,16 @@ func (r *recovery) check(ctx context.Context) int {
 		}
 		line(err, key, "%s", name)
 	}
+	encryption, err := atrest.New(r.pool, r.config.Decode).Status(ctx)
+	if err != nil {
+		return r.fail(err)
+	}
+	if encryption.Required { // else Iglu starts without it
+		if len(encryption.Problems) > 0 {
+			err = errors.New(strings.Join(encryption.Problems, "; ") + ". Iglu does not start until then")
+		}
+		line(err, "Encrypted storage", "found on the storages above")
+	}
 	guests, err := pve.Resources(ctx, "vm")
 	if err != nil {
 		return r.fail(err)
@@ -457,6 +468,9 @@ func (r *recovery) point(ctx context.Context, args []string) int {
 		}
 		// What is known of the nodes is about the cluster Iglu leaves.
 		if _, err := q.ForgetNodes(ctx); err != nil {
+			return err
+		}
+		if err := q.ForgetStorageChecks(ctx); err != nil {
 			return err
 		}
 		if raw := next["saving.archive_storage"]; raw != nil {

@@ -759,14 +759,6 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return access.SessionLimits(ctx, userID, provider.Admin(), lifetime, idle, adminSessionLifetime(config))
 	}
 	go monitor.OnLeader(ctx, "limits", time.Minute, nil, server.ForgetLimits)
-	go monitor.Every(ctx, "shared-folders", time.Minute, nil, func(context.Context) error {
-		var store string
-		if err := config.Decode("runtimes.store_dir", &store); err != nil {
-			return err
-		}
-		return server.CheckFolders(map[string]string{"download staging": stagingDir(cfg.mock, os.Getenv), "runtimes": store,
-			"forensic bundles": forensicDir(cfg.mock, os.Getenv), "audit archive": os.Getenv("AUDIT_ARCHIVE_DIR")})
-	})
 	cliTokens := clitoken.New(pool)
 	go monitor.OnLeader(ctx, "sessions", sessionSweep, nil, func(ctx context.Context) error {
 		_, err := sessions.Sweep(ctx)
@@ -778,6 +770,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	auditLog := audit.New(pool, cfg.keys)
 	notices := notify.New(pool)
 	auditLog.Broken = alertBrokenChain(access, notices)
+	encryption, err := checkEncryption(ctx, cfg, pool, config.Decode, auditLog)
+	if err != nil {
+		return err
+	}
 	// People set up before their first sign-in claim their invitation in
 	// the sign-in's own transaction; one who signed in before their start
 	// date gets their groups and roles when it comes (spec §4.2).
@@ -796,7 +792,19 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	go monitor.OnLeader(ctx, "training-reminders", time.Hour, nil, (&learning.Reminders{Progress: learning.NewProgress(pool), Fields: ents,
 		Groups: groups.New(pool), Notify: notices, Now: time.Now}).Once)
 	go monitor.OnLeader(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx) })
-	downloadRequests := downloads.New(pool, stagingDir(cfg.mock, os.Getenv), func() time.Duration {
+	staging, err := stagingDir(cfg.mock, config.Decode)
+	if err != nil {
+		return err
+	}
+	go monitor.Every(ctx, "shared-folders", time.Minute, nil, func(context.Context) error {
+		var store string
+		if err := config.Decode("runtimes.store_dir", &store); err != nil {
+			return err
+		}
+		return server.CheckFolders(map[string]string{"download staging": staging, "runtimes": store,
+			"forensic bundles": forensicDir(cfg.mock, os.Getenv), "audit archive": os.Getenv("AUDIT_ARCHIVE_DIR")})
+	})
+	downloadRequests := downloads.New(pool, staging, func() time.Duration {
 		hours := 72
 		if err := config.Decode("downloads.request_ttl_hours", &hours); err != nil {
 			slog.Error("cannot read a setting; using its default", "event", "settings.read_failed", "key", "downloads.request_ttl_hours", "error", err.Error())
@@ -931,6 +939,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
+		iglooRecords.Encrypted = encryption.Nodes
 		iglooRecords.Frozen, iglooRecords.Budget, iglooRecords.KeptAwake = controls.Frozen, meter.Stop, sites.KeptAwake
 		privacySvc.DeleteIgloo = func(ctx context.Context, id string, by audit.Event) error {
 			_, err := iglooRecords.Delete(ctx, id, by)
@@ -1391,10 +1400,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	catalogue.Scanner = scanRuntime
 	if cfg.mock {
 		workspaces.Upstream = func(ig store.Igloo, app string) http.Handler { return editors.page(ig.ID.String(), ig, app) }
-		if err := mockRuntimeImports(ctx, config, catalogue); err != nil {
+		if err := errors.Join(mockRuntimeImports(ctx, config, catalogue), seedMockEncryption(ctx, encryption, config.Decode)); err != nil {
 			return err
 		}
 	}
+	go monitor.OnLeader(ctx, "storage-check", 10*time.Minute, nil, encryption.Watch)
 	go monitor.OnLeader(ctx, "download-sweep", 5*time.Minute, nil, downloadRequests.Sweep)
 	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
 		Versions: changeRequests, Groups: memberships, Roles: access, Pool: pool, Now: time.Now,
@@ -1561,6 +1571,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		AccessRequests:  requests,
 		AccessReviews:   reviews,
 		ForensicDir:     forensicDir(cfg.mock, os.Getenv),
+		Encryption:      encryption,
 		Export:          exporter,
 		ConfigGit:       configGit,
 		Audit:           auditLog,
@@ -1828,16 +1839,6 @@ func signingKeys(pool *pgxpool.Pool, ring *keyring.Keyring, config *settings.Ser
 		return ref
 	}
 	return keys
-}
-
-// stagingDir is the download staging store (spec §16.2):
-// IGLU_DOWNLOAD_STAGING_PATH, or in mock mode a folder in the temporary
-// directory. Unset otherwise, download requests are refused.
-func stagingDir(mock bool, getenv func(string) string) string {
-	if dir := getenv("IGLU_DOWNLOAD_STAGING_PATH"); dir != "" || !mock {
-		return dir
-	}
-	return filepath.Join(os.TempDir(), "iglu-downloads")
 }
 
 // dataNetworks reads data.allowed_cidrs as it is now (spec §8.1). The

@@ -22,6 +22,8 @@ Commands:
   orphans                       List containers tagged iglu that no igloo owns
   template register FLAGS       Register a built template; its enrolment key is read from stdin
   template import-scan FLAGS    Store a template version's vulnerability scan, read from stdin
+  storage import-check [FLAGS]  Store what scripts/check-storage-encryption.sh printed, read from stdin;
+                                with --node NAME, only if it is about that host
   runtimes export DIR           Write the default language versions' artifacts for a template build
   resolver-config -forward IP   Print unbound configuration for the data source catalogue's internal names
   gateway-config                Print the igloo gateway's nftables rules, with SNAT as the settings have it
@@ -33,7 +35,8 @@ Commands:
   emergency-stop FLAGS          Stop, or cut off, every igloo in a scope through the database and Proxmox, even while the web UI is down
   dr check|bundle|point|restore Bring Iglu and its igloos back at the recovery site (docs/dr-runbook.md)
 
-rotate-keys, verify-audit, template import-scan, internal-ca and breakglass read
+rotate-keys, verify-audit, template import-scan, storage import-check,
+internal-ca and breakglass read
 IGLU_DATABASE_URL and IGLU_ENC_KEYS from the environment, as iglu-server does;
 template register, orphans, runtimes export, resolver-config and gateway-config
 need IGLU_DATABASE_URL; verify-audit-archive needs neither;
@@ -67,6 +70,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	}
 	if flags.NArg() >= 2 && flags.Arg(0) == "template" && flags.Arg(1) == "import-scan" {
 		return importScan(ctx, flags.Args()[2:], getenv, stdin, stdout, stderr)
+	}
+	if flags.NArg() >= 2 && flags.Arg(0) == "storage" && flags.Arg(1) == "import-check" {
+		return importStorageCheck(ctx, flags.Args()[2:], getenv, stdin, stdout, stderr)
 	}
 	if flags.NArg() == 3 && flags.Arg(0) == "runtimes" && flags.Arg(1) == "export" {
 		return exportRuntimes(ctx, flags.Arg(2), getenv, stdout, stderr)

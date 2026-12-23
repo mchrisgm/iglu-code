@@ -46,6 +46,7 @@ Prepare the second site and keep it ready. Without these, recovery takes days in
   and certificates, and the same address on the igloo subnet as a server of the first site.
   In its environment file, change `IGLU_DATABASE_URL`, `IGLU_PVE_TOKEN_SECRET` and
   `IGLU_HOSTD_NODES` to this site's. `IGLU_ENC_KEYS` and `IGLU_BASE_URL` stay the same.
+- **Storage that is encrypted** like the first site's: [Encryption at rest](admin/storage-encryption.md).
 - **Copies of the folders** in [What to back up](admin/platform-backups.md#what-to-back-up), and of
   `runtimes.store_dir`.
 - **A template** built on that cluster ([Building a template](admin/templates.md#building-a-template)),
@@ -128,6 +129,12 @@ Name every setting that differs here; `cluster.pve_ca_file`, `cluster.pve_pool` 
 unless the cluster answers and has the storages. It takes the settings of **Cluster, backup & DR**
 and the archive storage, except those that need a second approver, which two admins change in the web
 UI later. The `PVE_*` variables do not do this: they count only at the very first start.
+
+If encrypted storage is required (`storage.require_encrypted`), Iglu starts only after a check has found
+this site's storages and folders encrypted. Run `scripts/check-storage-encryption.sh` on each node, naming
+the storages, and on this host, naming Iglu's folders, and give each result to
+`iglu-admin storage import-check` ([The check](admin/storage-encryption.md#the-check)). Checks of the first
+site do not count here.
 
 Run `iglu-admin dr check` again. It now also lists the igloos that can come back, and those that cannot,
 with the reason.

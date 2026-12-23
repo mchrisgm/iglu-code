@@ -114,6 +114,9 @@ func TestRecoveryPointsIgluAtTheOtherClusterAndBringsIgloosBack(t *testing.T) {
 	} {
 		has(mustRun(2, "point", arg), why)
 	}
+	if _, err := pool.Exec(ctx, `INSERT INTO storage_checks (node, kind, name, encrypted, keys_loaded, source, checked_at) VALUES ('pve-old', 'storage', 'local-zfs', true, true, 'import', now())`); err != nil {
+		t.Fatal(err)
+	}
 	has(mustRun(1, append(point[:4:4], "backup.storage=pbs-old")...), "backup.storage: this cluster has no storage pbs-old", "Nothing was changed")
 	if _, err := pool.Exec(ctx, "INSERT INTO server_instances (id, host, version, report_json) VALUES (gen_random_uuid(), 'iglu-1', '1', '{}')"); err != nil {
 		t.Fatal(err)
@@ -144,6 +147,9 @@ func TestRecoveryPointsIgluAtTheOtherClusterAndBringsIgloosBack(t *testing.T) {
 	if n := one[int](t, pool, "SELECT count(*) FROM capacity_nodes"); n != 0 {
 		t.Errorf("%d nodes of the old cluster are left", n)
 	}
+	if n := one[int](t, pool, "SELECT count(*) FROM storage_checks"); n != 0 {
+		t.Errorf("%d encryption checks of the old cluster are left", n)
+	}
 	if got := one[string](t, pool, "SELECT details_json->>'before' || ' ' || (details_json->>'after') || ' ' || (details_json->>'via') FROM audit_events WHERE action = 'settings.change' AND target_id = 'backup.storage'"); got != " pbs-dr iglu-admin" {
 		t.Errorf("audited %q", got)
 	}
@@ -154,6 +160,14 @@ func TestRecoveryPointsIgluAtTheOtherClusterAndBringsIgloosBack(t *testing.T) {
 	out := mustRun(1, "check")
 	has(out, "its last audit event is from 20", "UTC, 3h00m ago", "ok       Proxmox: https://pve-dr.firm.example:8006 has 1 of 1 nodes online", "ok       backup.storage: pbs-dr", "ok       Template base 1",
 		"PROBLEM  Template data 3: this cluster has no template with container id 9001", "2 can come back from a backup", "PROBLEM  Igloos: 2 cannot", "it has no backup on this cluster", "its archive pbs-dr-archive:")
+
+	if strings.Contains(out, "Encrypted storage") {
+		t.Errorf("encrypted storage is not required:\n%s", out)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('storage.require_encrypted', 'true')`); err != nil {
+		t.Fatal(err)
+	}
+	has(mustRun(1, "check"), "PROBLEM  Encrypted storage: the igloo storage local-zfs was not found encrypted", "Iglu does not start until then")
 
 	env["stdin"] = "yes\n"
 	has(mustRun(2, "restore"), "2 igloo(s) come back", "Type RESTORE 2", "nothing was restored")

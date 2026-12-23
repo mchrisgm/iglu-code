@@ -6508,6 +6508,53 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/storage-encryption:
+    get:
+      operationId: getStorageEncryption
+      summary: Whether what Iglu keeps is encrypted at rest.
+      description: |
+        Needs `system.read` for the whole organisation (spec §18). The storage
+        igloos and their backups are on, node by node, Iglu's own folders,
+        the drive folder of each node and the connection to the database,
+        each as the last check found it. A check counts for 7 days.
+      tags: [admin]
+      responses:
+        "200":
+          description: The encryption status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageEncryption"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/storage-encryption/check:
+    post:
+      operationId: checkStorageEncryption
+      summary: Ask every node now whether its storage is encrypted.
+      description: |
+        Needs `settings.manage` for the whole organisation (spec §18). Iglu
+        asks the `iglu-hostd` of every node, and answers with the status
+        after that; `failed` names the nodes that did not answer. Hosts
+        without `iglu-hostd` need `scripts/check-storage-encryption.sh` and
+        `iglu-admin storage import-check`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The encryption status after the check.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageEncryption"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/config-backups:
     get:
       operationId: getConfigBackups
@@ -22048,6 +22095,69 @@ components:
         insecure_dev:
           type: boolean
           description: True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31).
+    StorageEncryption:
+      type: object
+      required: [required, encrypted, problems, items, failed]
+      properties:
+        required:
+          type: boolean
+          description: "Whether encrypted storage is required (`storage.require_encrypted`)."
+        encrypted:
+          type: boolean
+          description: Whether every item was found encrypted in the last 7 days, but for those of kind `other`.
+        checked_at:
+          type: string
+          format: date-time
+          description: When the last check ran; absent before the first.
+        problems:
+          type: array
+          description: What keeps Iglu from starting while encryption is required, or would.
+          items:
+            type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StorageEncryptionItem"
+        failed:
+          type: array
+          description: The nodes that did not answer the check just asked for.
+          items:
+            $ref: "#/components/schemas/StorageCheckFailure"
+    StorageCheckFailure:
+      type: object
+      required: [node, reason]
+      properties:
+        node:
+          type: string
+        reason:
+          type: string
+    StorageEncryptionItem:
+      type: object
+      required: [kind, name, where, state, cipher, keys_loaded, detail]
+      properties:
+        kind:
+          type: string
+          enum: [igloo_storage, backup_storage, archive_storage, drives, folder, database, other]
+          description: "`other` is a folder that was checked and is none of Iglu's."
+        name:
+          type: string
+        where:
+          type: string
+          description: The node of a storage, the path of a folder of Iglu's, or the host of the database. Empty when no node has the storage.
+        state:
+          type: string
+          enum: [encrypted, unencrypted, stale, unchecked]
+          description: "`stale` was encrypted when last checked, more than 7 days ago."
+        cipher:
+          type: string
+        keys_loaded:
+          type: boolean
+        detail:
+          type: string
+          description: What the check looked at, or what is wrong.
+        checked_at:
+          type: string
+          format: date-time
     ConfigBackups:
       type: object
       required: [path, retention_days, backups]

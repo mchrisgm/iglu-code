@@ -24,6 +24,16 @@ func (q *Queries) ForgetNodes(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const forgetStorageChecks = `-- name: ForgetStorageChecks :exec
+DELETE FROM storage_checks
+`
+
+// Nothing at the new site was found encrypted by a check of the old one.
+func (q *Queries) ForgetStorageChecks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, forgetStorageChecks)
+	return err
+}
+
 const lastAuditEvent = `-- name: LastAuditEvent :one
 SELECT coalesce(max(ts), 'epoch')::timestamptz AS ts FROM audit_events
 `

@@ -3556,6 +3556,58 @@ Who also hears of urgent alerts. The roles whose holders are notified of high an
 | Sensitive | no |
 | Since | 0.1.0 |
 
+## Encryption & storage
+
+### `storage.require_encrypted`
+
+Require encrypted storage. Iglu makes igloos only on nodes whose igloo storage was found encrypted in the last 7 days, and does not start when that storage, the backup or archive storage or a folder of its own was not. Iglu refuses to turn this on until every one of them is.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Encryption at rest |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `REQUIRE_ENCRYPTED_STORAGE` environment variable |
+
+### `storage.check_every_hours`
+
+Check storage encryption every. How often Iglu asks the iglu-hostd on each node whether its storage is encrypted. A check counts for 7 days. Hosts without iglu-hostd, such as the one Iglu runs on, need the check script and iglu-admin storage import-check instead.
+
+| | |
+|---|---|
+| Type | int, min 1, max 168, in hours |
+| Default | `24` |
+| Subcategory | Encryption at rest |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `storage.staging_path`
+
+Download staging folder. The absolute path of the folder on the Iglu host where files wait while a download is approved. Put it on an encrypted volume, and with several Iglu servers on one they share. Empty means nobody can ask for a download, and direct ones pass through the system's temporary folder. Files waiting in the old folder do not move along.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Locations |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_DOWNLOAD_STAGING_PATH` environment variable |
+
 ## Configuration export & import
 
 ### `configio.signing_key_ref`

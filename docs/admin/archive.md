@@ -84,7 +84,7 @@ it, and the token's rights on it, until the last one is gone.
 Iglu names each archive in its notes in Proxmox (`Iglu archive of igloo <id>`). Do not prune that
 storage with a retention of its own, and do not delete an archive there: it is the igloo.
 
-`shortcut:` Iglu does not check whether the storage is a Proxmox Backup Server or encrypted.
+**Admin → [Encryption status](storage-encryption.md)** shows whether this storage was found encrypted.
 
 ## In mock mode
 

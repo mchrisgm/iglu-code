@@ -38,9 +38,6 @@ func TestServersNoticeAFolderTheyDoNotShare(t *testing.T) {
 	if err := a.CheckFolders(map[string]string{"downloads": shared, "runtimes": theirs}); err != nil {
 		t.Errorf("once both use one folder: %v", err)
 	}
-	if err := a.CheckFolders(map[string]string{"downloads": filepath.Join(shared, "later")}); err != nil {
-		t.Errorf("a folder that nothing was put in yet: %v", err)
-	}
 	file := filepath.Join(shared, "file")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)

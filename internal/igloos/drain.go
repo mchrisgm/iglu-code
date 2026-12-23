@@ -112,7 +112,11 @@ func (s *Service) placeAway(ctx context.Context, ig Igloo, not ...string) (p pla
 		if n.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 			return err
 		}
-		others := slices.DeleteFunc(s.loadsOf(nodes, committed), func(l nodeLoad) bool { return l.Node == ig.Node || slices.Contains(not, l.Node) })
+		loads, err := s.loadsOf(ctx, q, nodes, committed)
+		if err != nil {
+			return err
+		}
+		others := slices.DeleteFunc(loads, func(l nodeLoad) bool { return l.Node == ig.Node || slices.Contains(not, l.Node) })
 		storage, cpu, mem := s.placing()
 		var why string
 		if p, why = place(others, n, storage, cpu, mem, s.Now()); why != "" {

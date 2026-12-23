@@ -23,8 +23,10 @@ approvals it needs.
 
 ## Set it up
 
-Set `IGLU_DOWNLOAD_STAGING_PATH` to a folder on an encrypted volume, readable only by
-Iglu. Requested files wait there for a decision; Iglu deletes them after the last use of
+Set **Admin → Settings → Encryption & storage → Download staging folder**
+(`storage.staging_path`, first set by `IGLU_DOWNLOAD_STAGING_PATH`) to a folder on an
+[encrypted volume](storage-encryption.md#encrypt-what-iglu-keeps), readable only by Iglu, and
+restart Iglu. Requested files wait there for a decision; Iglu deletes them after the last use of
 the link, when the link expires, when the request expires
 (**Admin → Settings → Files & downloads → Download requests wait**, 72 hours by default),
 7 days after a rejection, and when the requester is suspended. Without it, requests are

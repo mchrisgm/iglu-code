@@ -7,6 +7,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/registry"
@@ -129,6 +130,9 @@ func find(values []settings.Value, key string) settings.Value {
 // emergency list and a restart. Values that are not valid give "", and Apply
 // refuses them with the reason.
 func (s *Server) locksOut(ctx context.Context, me identity.Session, changes []settings.Change) (string, error) {
+	if why, err := s.leavesOpen(ctx, changes); why != "" || err != nil {
+		return why, err
+	}
 	for _, c := range changes {
 		if c.Value == nil {
 			continue
@@ -162,6 +166,32 @@ func (s *Server) locksOut(ctx context.Context, me identity.Session, changes []se
 		}
 	}
 	return "", nil
+}
+
+// leavesOpen explains a change that would keep Iglu from starting again,
+// because encrypted storage is required and something would not be known to
+// be (spec §31).
+func (s *Server) leavesOpen(ctx context.Context, changes []settings.Change) (string, error) {
+	if s.encryption == nil {
+		return "", nil
+	}
+	changed := map[string]json.RawMessage{}
+	for _, c := range changes {
+		def, ok := registry.Lookup(c.Key)
+		switch {
+		case !ok || c.Ceiling:
+		case c.Reset:
+			changed[c.Key], _ = json.Marshal(def.Default) // a constant of the registry
+		case def.Validate(c.Value) == nil: // else Apply says what is wrong with it
+			changed[c.Key] = c.Value
+		}
+	}
+	missing, err := s.encryption.Stops(ctx, changed)
+	if err != nil || len(missing) == 0 {
+		return "", err
+	}
+	return "Encrypted storage is required, and with this change Iglu would not start again: " + strings.Join(missing, "; ") +
+		". Run the storage encryption check first (Admin → Settings → Encryption & storage).", nil
 }
 
 // settingValue is what the API shows of a value: everything but the value
@@ -323,7 +353,6 @@ var environment = []EnvironmentSetting{
 	{Name: "AUDIT_LOG_FILE", Label: "Audit log file", Help: "The file that receives a copy of every audit event, for a SIEM to pick up."},
 	{Name: "AUDIT_ARCHIVE_DIR", Label: "Audit archive folder", Help: "Where old audit events are archived before they are purged. Unset, they are kept for ever."},
 	{Name: "IGLU_FORENSIC_EXPORT_PATH", Label: "Forensic bundles folder", Help: "Where the evidence of quarantined igloos is written. It should be on an encrypted volume."},
-	{Name: "IGLU_DOWNLOAD_STAGING_PATH", Label: "Download staging folder", Help: "Where files wait while a download is approved. It should be on an encrypted volume."},
 	{Name: "IGLU_ALERT_WEBHOOK_SECRET", Label: "Alert webhook secret", Help: "Signs what Iglu sends to the alert webhook, so the receiver can tell it is from Iglu. Without it nothing is sent."},
 	{Name: "GEOIP_DATABASE_FILE", Label: "GeoIP database", Help: "A country database file in .mmdb format. With it, alerts about sign-ins from somewhere new go by country; without it, by address range."},
 	{Name: "METRICS_TOKEN", Label: "Metrics token", Help: "Lets a caller that sends it read /metrics."},

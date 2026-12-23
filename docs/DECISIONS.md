@@ -11072,6 +11072,69 @@ flags of an unprivileged container; and a container takes new flags only when it
   not tried against the real GitHub or Azure DevOps. Mock mode has a repository in memory,
   where a colleague edits a group after Iglu's first commit.
 
+## D-700: How storage encryption is checked, and what counts (§18)
+
+- **The script runs as root where the disk is**, so Iglu never looks itself. iglu-hostd carries the same
+  script inside its program (`storage_encryption_check`), and people run it by hand or from cron on hosts
+  without one. Both send the same JSON.
+- **Encrypted means every layer below is.** A ZFS dataset with native encryption and no open dataset
+  under it, or a volume group, pool or file system whose every disk is an open LUKS device. A
+  Proxmox Backup Server storage counts when it has a client-side key.
+- **What cannot be looked at counts as not encrypted:** btrfs, Ceph, NFS and SMB. Ceph's own
+  encryption is set per disk on other nodes and Proxmox reports it nowhere a node's script can trust.
+- **A result counts for 7 days** (spec) and is listed for 30, so a host that was taken away leaves
+  the card by itself.
+- **iglu-hostd is asked every 24 hours**, on the schedule §5.7's table asks for
+  (`storage.check_every_hours`). A node that does not answer is asked again ten minutes later.
+- **One forced SSH command for both reports.** `import-scan-ssh.sh` also takes `storage-check`, and no
+  other word, so a node needs one key. The key's line in `authorized_keys` names the node, and Iglu
+  takes a check of that node only: one node cannot call another one encrypted.
+- **The archive storage** (`saving.archive_storage`, §12.8) is on the card like the backup storage. An
+  archive is an igloo's only copy, and whichever node the igloo was on writes it.
+
+## D-701: How Iglu knows its own folders (§18)
+
+- **A marker, as the spec asks.** Iglu writes 32 random hex digits to `.iglu-volume` in each folder,
+  and a check reports what it read there. Paths alone prove little: a container and its host, or a
+  server and its file server, name one folder differently.
+- **The folders are** download staging, forensic bundles, configuration backups, the runtime store and the
+  audit archive. The spec names the first two; the others hold the same kinds of data. Folders
+  that are not set are left out, but for staging (D-702).
+- **Published sites and uploaded starters are not among them.** They are sealed in the database, so
+  §5.7's "site storage location" has nothing to name, and there is no such setting.
+- **`IGLU_DOWNLOAD_STAGING_PATH` is a first value now** of the setting `storage.staging_path`, because
+  §5.7 lists the staging location among the settings. An existing install keeps its folder: the
+  value is taken over at the first start of this version.
+- **The network drives' folder** is on the card and stops nothing: it holds mount points, and the
+  files are on the firm's file servers.
+- **The database** is judged by its connection only, since nothing on Iglu's side can see the
+  disk it writes to. The guide asks for an encrypted one.
+
+## D-702: What requiring encrypted storage does (§18, §31)
+
+- **New igloos and moves wait** until a node with the igloo storage was found encrypted in the last 7
+  days. An igloo already on another node keeps starting there: its data is on that disk in any
+  case, and refusing would only lock its owner out. New igloos that wait are not ahead of it in the
+  queue, since they can never have the room on its node.
+- **A new igloo may be cloned on its template's node** and moved from there before its first start.
+  The clone holds the template and nothing of a person.
+- **Iglu does not start** (§31) when the igloo storage was found encrypted on no node, when the backup
+  or archive storage was not on some node that has it, or when one of its own folders was not. For
+  igloos one encrypted node is enough, since placement keeps them off the others. Every node makes
+  backups and archives, so for those each must pass. A node that is off counts only when its last
+  check found the storage open: it writes nothing there, and nobody can check it. Iglu asks the nodes once more before it gives up, or a
+  server that was off for a week could not come back by itself.
+- **`IGLU_ALLOW_INSECURE_DEV` starts it anyway** with a warning, like the other checks of §31. Mock mode
+  does not stop either.
+- **A setting that would keep Iglu from starting is refused**, in the page, in an import and in a
+  rollback: turning the requirement on while something is open, or pointing a folder at a place
+  nobody checked. What was already missing does not block unrelated changes.
+- **No staging folder counts as a problem** while encryption is required, since direct downloads
+  then pass through the system's temporary folder. The folder a running Iglu still uses after the setting
+  changed is judged too, until the restart.
+- **The setting needs a second person** (four eyes), and so does the staging folder, because turning either
+  around weakens where data rests.
+
 ## D-814: Which repositories may set igloos up, and what counts as the file (§11.1)
 
 - **Trust is a list of names, empty at first.** `source.trusted_repo_patterns` holds globs over the

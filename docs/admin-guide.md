@@ -229,7 +229,8 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Igloo backups](admin/backups.md) and [platform backups](admin/platform-backups.md) | Backing up igloos, and Iglu itself |
 | [Disaster recovery runbook](dr-runbook.md) | Bringing Iglu and its igloos back at a second site |
 | [The archive](admin/archive.md) | Moving igloos saved for long to cheaper storage, resuming them, legal hold |
-| [Encryption keys](admin/encryption-keys.md) | The key register and rotation |
+| [Encryption at rest](admin/storage-encryption.md) | What Iglu checks on the nodes, backups and its own folders, and how to set each up |
+| [Encryption keys](admin/encryption-keys.md) and the [key register](../README.md#key-register) | Iglu's own keys and their rotation; who holds every key |
 | [Live console](admin/live-console.md) and [platform logs](admin/logs.md) | What is happening now |
 | [Alerts](admin/alerts.md) | What the anomaly rules notice, and dealing with it |
 | [Metrics](admin/metrics.md) | Prometheus, Grafana and their alerts |

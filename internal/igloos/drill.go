@@ -321,9 +321,13 @@ func (p *Provisioner) drillNode(ctx context.Context, x store.RestoreDrillSample)
 	if err != nil {
 		return "", err
 	}
+	loads, err := p.svc.loadsOf(ctx, q, nodes, committed)
+	if err != nil {
+		return "", err
+	}
 	n := need{cores: drillCores, memoryMB: drillMemoryMB, spot: spot{archive: archiveOn(x.Backup), holder: x.Node}}
 	storage, cpu, mem := p.svc.placing()
-	to, wait := place(p.svc.loadsOf(nodes, committed), n, storage, cpu, mem, p.svc.Now())
+	to, wait := place(loads, n, storage, cpu, mem, p.svc.Now())
 	if wait != "" {
 		return "", errors.New("it could not be restored anywhere. " + wait)
 	}

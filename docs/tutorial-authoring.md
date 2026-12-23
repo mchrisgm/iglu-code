@@ -172,7 +172,7 @@ ids of their own that are not listed.
 | AIUsage | `ai-usage-days`, `ai-usage-period`, `ai-usage-totals` |
 | Access | `profile-access-requests`, `profile-access`, `request-access-send` |
 | Access Reviews | `access-review-create`, `access-review-items`, `access-review-report`, `access-review-summary`, `access-reviews-list`, `access-reviews-new` |
-| Admin Backups | `backups-coverage` |
+| Admin Backups | `backups-coverage`, `backups-drill-run`, `backups-drills`, `backups-targets-edit`, `backups-targets` |
 | Admin Downloads | `dlp-pattern-edit`, `dlp-pattern-form`, `dlp-pattern-new`, `dlp-pattern-save`, `dlp-patterns`, `downloads-report` |
 | Admin Hosting | `admin-hosting`, `hosting-action-confirm`, `hosting-admin-list`, `hosting-filters`, `hosting-names-tab`, `hosting-names` |
 | Admin Privacy | `privacy-blockers`, `privacy-erase-result`, `privacy-erase-submit`, `privacy-erase`, `privacy-erasures`, `privacy-export`, `privacy-person`, `privacy-purges`, `privacy-search` |
@@ -214,6 +214,7 @@ ids of their own that are not listed.
 | Drawer Stats | `live-drawer-charts`, `live-drawer-ports`, `live-drawer-processes` |
 | Editor Settings | `editor-settings-clear`, `editor-settings-confirm-clear`, `editor-settings-download`, `editor-settings-locked`, `editor-settings-use`, `editor-settings-version`, `profile-editor-settings` |
 | Egress Sets | `egress-set-domain-list`, `egress-set-domains`, `egress-set-edit`, `egress-set-form`, `egress-set-owner`, `egress-set-save`, `egress-sets-list`, `egress-sets-new` |
+| Encryption | `encryption-check`, `encryption-items`, `encryption-status` |
 | File Viewer | `ops-file-viewer` |
 | First Day | `first-day-preview` |
 | Give Role | `assignment-eligible`, `assignment-group`, `assignment-person`, `assignment-role`, `assignment-save`, `assignment-scope-groups`, `assignment-scope-warning`, `assignment-scope` |

@@ -35,6 +35,10 @@ WHERE archive_ref <> '' AND NOT archive_is_backup AND split_part(archive_ref, ':
 -- The nodes of the cluster Iglu leaves; the sampler finds the new one's.
 DELETE FROM capacity_nodes;
 
+-- name: ForgetStorageChecks :exec
+-- Nothing at the new site was found encrypted by a check of the old one.
+DELETE FROM storage_checks;
+
 -- name: LastAuditEvent :one
 SELECT coalesce(max(ts), 'epoch')::timestamptz AS ts FROM audit_events;
 

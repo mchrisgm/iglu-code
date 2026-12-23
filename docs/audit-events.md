@@ -233,6 +233,8 @@ changes nothing and records nothing, except a refused sign-in.
 | `cluster.node.recover` | node | Someone with `cluster.manage`, signed in within the step-up window, confirms an offline node is powered off and starts recovering its igloos. | `reason`, `powered_off` |
 | `igloo.recover` | igloo | An igloo on a failed node is taken over by another node, by an admin or by a node's recovery (no actor). | `owner`, `from`, `node`, `to`, `backup` and `taken` when restored from a backup, `reason` |
 | `cluster.node.change` | node | Someone with `cluster.manage` sets a node's labels and GPU count in Admin → Cluster. | `labels`, `gpus` |
+| `storage.check` | cluster | Someone with `settings.manage` asks every node whether its storage is encrypted (spec §18). | `unanswered` (the nodes that did not answer) |
+| `storage.checked` | host | The result of a check of a host's storage is stored: from its iglu-hostd when it says something new, or from `iglu-admin storage import-check` every time. No actor for a node's. | `source` (`node` or `import`), `checked` (how many storages and folders), `unencrypted` (their names) |
 | `igloo.restore_backup` | igloo | Someone who may start an igloo replaces its disk with one of its backups, having confirmed the save points that go. The igloo then starts and enrols again. | `owner`, `from`, `backup`, `taken`, `discarded` |
 | `backup.drill.start` | restore_drill | A restore drill is due (no actor), or someone with `backups.manage` asks for one (spec §15.3). | `scheduled` |
 | `backup.drill.finish` | restore_drill | A restore drill ends: `failure` when a backup did not come back, or there was none. No actor. | `passed` (igloo names), `failed` (each igloo with what was wrong), `detail` |

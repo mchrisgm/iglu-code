@@ -18,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/alerts"
+	"github.com/mchrisgm/iglu-code/internal/atrest"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/capacity"
@@ -209,6 +210,8 @@ type Config struct {
 	// ForensicDir is IGLU_FORENSIC_EXPORT_PATH, where forensic bundles are
 	// written (spec §15.2); empty refuses them.
 	ForensicDir string
+	// Encryption knows whether what Iglu keeps is encrypted at rest (spec §18).
+	Encryption *atrest.Service
 	// Entitlements works out what a person may do (spec §5.3).
 	Entitlements *entitlements.Service
 	// Audit records what people and Iglu do (spec §21). Nil records nothing.
@@ -344,6 +347,7 @@ type Server struct {
 	export         *configio.Exporter
 	configGit      *configio.GitSync
 	forensics      *forensics.Exporter
+	encryption     *atrest.Service
 	entitlements   *entitlements.Service
 	audit          *audit.Log
 	notify         *notify.Service
@@ -452,6 +456,7 @@ func New(cfg Config) *Server {
 		reviews:        cfg.AccessReviews,
 		export:         cfg.Export,
 		configGit:      cfg.ConfigGit,
+		encryption:     cfg.Encryption,
 		entitlements:   cfg.Entitlements,
 		audit:          cfg.Audit,
 		notify:         cfg.Notify,

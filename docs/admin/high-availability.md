@@ -64,18 +64,19 @@ right with NTP.
 ### Folders they share
 
 Mount these at the same path on every server, from storage that survives the loss of one, such
-as NFS on the firm's filer. Encrypt it like the server's own disk.
+as NFS on the firm's filer. Encrypt it like the server's own disk, and [check it on the file
+server](storage-encryption.md#the-check).
 
 | Variable or setting | Why |
 |---|---|
-| `IGLU_DOWNLOAD_STAGING_PATH` | A file asked for through one server is downloaded through any |
+| `storage.staging_path` | A file asked for through one server is downloaded through any |
 | `runtimes.store_dir` | Igloos fetch language versions from the server that answers |
 | `IGLU_FORENSIC_EXPORT_PATH` | Bundles are written by the server that answers |
 | `AUDIT_ARCHIVE_DIR` | One server at a time archives; the archive should be in one place |
 | `configio.backup_path`, `status.static_export_path` | Written by the server that leads, whichever that is |
 
-Every minute the servers compare the first four, by a small file `.iglu-servers` that the first
-one puts there. When one server uses another folder, the worker `shared-folders` fails in Admin →
+Every minute the servers compare the first four, by the small file `.iglu-volume` that Iglu keeps in
+each. When one server uses another folder, the worker `shared-folders` fails in Admin →
 System status and names the folder.
 
 `AUDIT_LOG_FILE` is each server's own copy of the same events. Collect one of them.

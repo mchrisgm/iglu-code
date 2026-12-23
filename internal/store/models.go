@@ -1771,6 +1771,20 @@ type StatusOverride struct {
 	SetAt     pgtype.Timestamptz
 }
 
+type StorageCheck struct {
+	Node       string
+	Kind       string
+	Name       string
+	Type       string
+	Marker     string
+	Encrypted  bool
+	Cipher     string
+	KeysLoaded bool
+	Detail     string
+	Source     string
+	CheckedAt  pgtype.Timestamptz
+}
+
 type Template struct {
 	ID                  string
 	Version             string

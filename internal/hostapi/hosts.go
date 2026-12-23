@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -36,6 +37,7 @@ type Host interface {
 	SetServices(ctx context.Context, s Services) (ServicesSet, error)
 	AdoptGuest(ctx context.Context, a Adopt) error
 	ViewFiles(ctx context.Context, v View) (Viewed, error)
+	CheckEncryption(ctx context.Context, c EncryptionCheck) (EncryptionReport, error)
 }
 
 // ErrNoHelper says a node has no iglu-hostd configured.
@@ -142,6 +144,8 @@ type Fake struct {
 	OnAdopt func(node string, a Adopt) error
 	// Snapshots, if set, answers SavePointSizes.
 	Snapshots func(node string) []SavePoints
+	// Unencrypted names storages and folders the encryption check finds open.
+	Unencrypted []string
 }
 
 // NewFake returns an empty Fake.
@@ -319,6 +323,41 @@ func (f *Fake) savePoints(node string) []SavePoints {
 		return nil
 	}
 	return f.Snapshots(node)
+}
+
+func (n fakeOn) CheckEncryption(_ context.Context, c EncryptionCheck) (EncryptionReport, error) {
+	return n.checkEncryption(n.node, c)
+}
+
+// CheckEncryption on the Fake itself, outside Hosts, answers for FakeNode.
+func (f *Fake) CheckEncryption(_ context.Context, c EncryptionCheck) (EncryptionReport, error) {
+	return f.checkEncryption(FakeNode, c)
+}
+
+// checkEncryption finds ZFS with native encryption everywhere, but for what
+// Unencrypted names.
+func (f *Fake) checkEncryption(node string, c EncryptionCheck) (EncryptionReport, error) {
+	if err := c.Check(); err != nil {
+		return EncryptionReport{}, &Error{Status: 400, Message: err.Error()}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	found := func(name, dataset string) Encryption {
+		if slices.Contains(f.Unencrypted, name) {
+			return Encryption{Detail: "ZFS dataset " + dataset + " is not encrypted"}
+		}
+		return Encryption{Encrypted: true, Cipher: "aes-256-gcm", KeysLoaded: true, Detail: "ZFS dataset " + dataset}
+	}
+	r := EncryptionReport{Version: 1, Node: node, CheckedAt: time.Now().UTC().Truncate(time.Second),
+		Paths: []EncryptedPath{{Path: DrivesRoot, Encryption: found(DrivesRoot, "rpool/iglu/drives")}}}
+	for _, id := range c.Storages {
+		s := EncryptedStorage{ID: id, Type: "zfspool", Encryption: found(id, "rpool/iglu/"+id)}
+		if strings.HasPrefix(id, "pbs") {
+			s.Type, s.Detail = "pbs", "client-side encryption"
+		}
+		r.Storages = append(r.Storages, s)
+	}
+	return r, nil
 }
 
 // ViewFiles shows a made-up home, as mock mode's agent does.

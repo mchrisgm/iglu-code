@@ -13,7 +13,8 @@ disk or the node.
    Datacenter → Storage, open the PBS storage and, under **Encryption**, create or upload
    a key. Keep a copy of the key outside the cluster ([Encryption
    keys](encryption-keys.md#the-backup-encryption-key)): without it the backups cannot be
-   read. Iglu does not check whether the storage is Proxmox Backup Server or encrypted.
+   read. **Admin → Encryption status** says whether it is on ([Encryption at
+   rest](storage-encryption.md)).
 3. Admin → Settings → **Cluster, backup & DR** → Igloo backups:
 
    | Setting | Default | What it does |

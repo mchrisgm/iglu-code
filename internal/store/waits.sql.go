@@ -39,18 +39,22 @@ SELECT count(*)::int FROM igloos i LEFT JOIN me ON true
 WHERE i.wait_action IS NOT NULL AND i.wait_group_id IS NULL AND i.id IS DISTINCT FROM $1::uuid
   AND CASE WHEN me.id IS NULL THEN i.wait_priority >= $2::smallint
            ELSE (-i.wait_priority, i.wait_since, i.id) < (-me.wait_priority, me.wait_since, me.id) END
+  AND NOT ($3::boolean AND i.wait_action = 'create')
 `
 
 type CountHostWaitsAheadParams struct {
-	ID       pgtype.UUID
-	Priority int16
+	ID          pgtype.UUID
+	Priority    int16
+	PastCreates bool
 }
 
 // Requests waiting for the cluster's capacity (no group) ahead of @id in
 // the queue's order, or, when @id is not waiting, those a new request of
-// @priority would queue behind (spec §12.9).
+// @priority would queue behind (spec §12.9). @past_creates leaves new igloos
+// out: they wait for encrypted storage, and @id has its disk on another
+// (spec §18).
 func (q *Queries) CountHostWaitsAhead(ctx context.Context, arg CountHostWaitsAheadParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countHostWaitsAhead, arg.ID, arg.Priority)
+	row := q.db.QueryRow(ctx, countHostWaitsAhead, arg.ID, arg.Priority, arg.PastCreates)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
