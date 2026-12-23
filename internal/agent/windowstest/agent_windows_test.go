@@ -42,7 +42,7 @@ import (
 )
 
 const (
-	programs   = agentapi.WindowsPrograms
+	programs = agentapi.WindowsPrograms
 	// handover is where the workflow finds the user's password, to sign in.
 	handover     = `C:\iglu-test`
 	userPassword = "Not-A-Real-Pass-1!"
