@@ -60,9 +60,11 @@ func (q *Queries) AgentControls(ctx context.Context) ([]AgentControlsRow, error)
 }
 
 const agentRolledBack = `-- name: AgentRolledBack :exec
+WITH unheard AS (DELETE FROM agent_rollout_igloos d WHERE d.igloo_id = $1 AND d.ok IS NULL)
 UPDATE igloos SET agent_rolled_back = true WHERE id = $1
 `
 
+// An update of its agent that has not been heard of yet goes with the disk.
 func (q *Queries) AgentRolledBack(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, agentRolledBack, id)
 	return err

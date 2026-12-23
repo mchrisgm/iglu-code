@@ -35,17 +35,18 @@ WHERE ri.version = @version AND ri.ok IS NULL ORDER BY ri.at;
 -- name: AgentsToUpdate :many
 -- The running igloos a rollout has not reached whose agent can update
 -- itself, in an order of the rollout's own, so that not the same people are first
--- each time.
+-- each time. One that had the new agent and went back to an earlier disk is
+-- due again.
 SELECT i.id, i.agent_version, i.workspace_kind FROM igloos i
 WHERE i.status = 'running' AND i.agent_protocol >= @protocol AND i.agent_version <> '' AND i.agent_version <> @version::text
-  AND NOT EXISTS (SELECT 1 FROM agent_rollout_igloos ri WHERE ri.version = @version::text AND ri.igloo_id = i.id)
+  AND NOT EXISTS (SELECT 1 FROM agent_rollout_igloos ri WHERE ri.version = @version::text AND ri.igloo_id = i.id AND ri.ok IS NOT TRUE)
 ORDER BY md5(i.id::text || @version::text);
 
 -- name: ReachIgloo :exec
 -- Before the igloo is told, so that it is looked after should this server
 -- stop; and again once it has the new agent, which starts then.
 INSERT INTO agent_rollout_igloos (version, igloo_id, from_version) VALUES (@version, @igloo_id, @from_version)
-ON CONFLICT (version, igloo_id) DO UPDATE SET at = now();
+ON CONFLICT (version, igloo_id) DO UPDATE SET at = now(), ok = NULL;
 
 -- name: UnreachIgloo :exec
 -- The igloo was busy, or it stopped before its new agent answered: it is due again.

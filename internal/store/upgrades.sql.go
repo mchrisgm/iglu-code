@@ -160,7 +160,7 @@ func (q *Queries) AgentRollouts(ctx context.Context) ([]AgentRolloutsRow, error)
 const agentsToUpdate = `-- name: AgentsToUpdate :many
 SELECT i.id, i.agent_version, i.workspace_kind FROM igloos i
 WHERE i.status = 'running' AND i.agent_protocol >= $1 AND i.agent_version <> '' AND i.agent_version <> $2::text
-  AND NOT EXISTS (SELECT 1 FROM agent_rollout_igloos ri WHERE ri.version = $2::text AND ri.igloo_id = i.id)
+  AND NOT EXISTS (SELECT 1 FROM agent_rollout_igloos ri WHERE ri.version = $2::text AND ri.igloo_id = i.id AND ri.ok IS NOT TRUE)
 ORDER BY md5(i.id::text || $2::text)
 `
 
@@ -177,7 +177,8 @@ type AgentsToUpdateRow struct {
 
 // The running igloos a rollout has not reached whose agent can update
 // itself, in an order of the rollout's own, so that not the same people are first
-// each time.
+// each time. One that had the new agent and went back to an earlier disk is
+// due again.
 func (q *Queries) AgentsToUpdate(ctx context.Context, arg AgentsToUpdateParams) ([]AgentsToUpdateRow, error) {
 	rows, err := q.db.Query(ctx, agentsToUpdate, arg.Protocol, arg.Version)
 	if err != nil {
@@ -356,7 +357,7 @@ func (q *Queries) PauseAgentRollout(ctx context.Context, arg PauseAgentRolloutPa
 
 const reachIgloo = `-- name: ReachIgloo :exec
 INSERT INTO agent_rollout_igloos (version, igloo_id, from_version) VALUES ($1, $2, $3)
-ON CONFLICT (version, igloo_id) DO UPDATE SET at = now()
+ON CONFLICT (version, igloo_id) DO UPDATE SET at = now(), ok = NULL
 `
 
 type ReachIglooParams struct {

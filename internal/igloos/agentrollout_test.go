@@ -170,11 +170,18 @@ func TestAnAgentRolloutReachesAFewThenAQuarterThenEverybody(t *testing.T) {
 			t.Errorf("%s was updated %d times", at, n)
 		}
 	}
+	// One that went back to a save point from before has the old agent again.
+	at := netip.AddrFrom4([4]byte{10, 77, 1, 0})
+	fl.version[at] = "v1.4.0"
+	f.exec(t, `UPDATE igloos SET agent_version = 'v1.4.0' WHERE id = $1`, ids[0])
+	if ro := f.roll(t, 2); ro.Updated != 29 || ro.Waiting != 0 || fl.updates[at] != 2 || fl.version[at] != "v1.5.0" {
+		t.Errorf("the igloo that went back: %+v, updated %d times", ro, fl.updates[at])
+	}
 	st, _ := f.AgentStatus(ctx)
 	if len(st.Agents) != 2 || st.Agents[1].AgentVersion != "v1.5.0" || st.Agents[1].Igloos != 29 || st.Agents[1].AgentProtocol != agentapi.Protocol {
 		t.Errorf("versions %+v", st.Agents)
 	}
-	if f.audits(t, "igloo.agent.update", "success") != 29 || f.audits(t, "agent.rollout.advance", "success") != 2 {
+	if f.audits(t, "igloo.agent.update", "success") != 30 || f.audits(t, "agent.rollout.advance", "success") != 2 {
 		t.Error("the audit log does not have every step")
 	}
 	// The same agent again, or an older one, has nothing to roll out.
