@@ -51,10 +51,12 @@ SELECT name FROM igloos WHERE owner_id = @owner_id;
 -- have, unless its settings changed since those were worked out, or it was put
 -- on hold or cut off from the network on its way. What was its
 -- owner's alone goes: the project unless they are in it, a finish that waits
--- for jobs, its running programs, and what Iglu knows it delivered, so that the
+-- for jobs, its running programs, what they were told of its archive, so that the
+-- new owner is warned as well, and what Iglu knows it delivered, so that the
 -- next start delivers theirs. A pull request igloo becomes a normal one, which nothing cleans up.
 UPDATE igloos i SET owner_id = @to_user_id, name = @name, settings_json = @settings_json, billing_group_id = sqlc.narg(billing_group_id),
     kind = 'normal', moved_from = NULL, finish_after_jobs = NULL, programs_point = NULL, delivered_secrets = '{}', data_files_hash = '',
+    archive_notice = '', archive_notice_at = NULL,
     project_id = CASE WHEN EXISTS (SELECT 1 FROM projects p WHERE p.id = i.project_id AND (p.owner_id = @to_user_id
         OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = @to_user_id))) THEN i.project_id END
 WHERE i.id = @id AND i.owner_id = @from_user_id AND i.settings_json = @was AND NOT i.legal_hold AND i.network_cut_at IS NULL

@@ -470,3 +470,27 @@ func TestTheNewOwnersEditorSettingsReplaceTheOldOnes(t *testing.T) {
 		t.Errorf("with none of their own: %+v, %v", p, err)
 	}
 }
+
+// The warnings of the archive went to the owner before, so the new one gets
+// their own, and three days with it (spec §12.8, §25.2).
+func TestTheNewOwnerIsWarnedBeforeAnArchiveIsDeleted(t *testing.T) {
+	f := newFixture(t, 20000, 20099)
+	id := f.archived(t, &dialled{})
+	f.exec(t, "UPDATE igloos SET archived_at = date_trunc('second', now()) - interval '91 days', status_at = now() - interval '2 days' WHERE id = $1", id)
+	f.tend(t)
+	f.warnedAgo(t, id, 73*time.Hour) // the retention and the three days are over
+	o, to := f.offered(t, id)
+	f.accepted(t, o, to)
+	f.tend(t)
+	told := func() int {
+		return f.count(t, `SELECT count(*) FROM notifications WHERE user_id = $1 AND kind = 'igloo.archive'`, to.ID)
+	}
+	if !f.exists(t, id) || told() != 1 {
+		t.Fatalf("after the transfer: there %t, %d warnings to the new owner", f.exists(t, id), told())
+	}
+	f.warnedAgo(t, id, 73*time.Hour)
+	f.tend(t)
+	if f.exists(t, id) {
+		t.Error("it stays after the new owner's three days")
+	}
+}
