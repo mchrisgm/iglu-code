@@ -20161,6 +20161,11 @@ export interface components {
                 cwd: string;
                 exit_code: number;
                 command: string;
+                /**
+                 * Format: uuid
+                 * @description Who typed it, in a terminal of a guest's or of support staff's own. Absent for the igloo's own terminals.
+                 */
+                session_user?: string;
             }[];
             /** @description How many commands the agent could not keep while Iglu did not answer. Audited as `igloo.commands_lost`. */
             lost?: number;
@@ -20228,8 +20233,12 @@ export interface components {
             /** @description The igloo's name at the time. */
             igloo_name: string;
             /** Format: uuid */
-            user_id: string;
+            owner_id: string;
             /** @description The igloo's owner at the time. */
+            owner_name: string;
+            /** Format: uuid */
+            user_id: string;
+            /** @description Who typed it: the owner, or a guest or support staff in a terminal of their own. */
             user_name: string;
             /** @description The terminal. */
             tty: string;
@@ -26936,7 +26945,7 @@ export interface operations {
     listCommandEvents: {
         parameters: {
             query: {
-                /** @description The user ID of the igloo's owner at the time. Needed without `igloo`. */
+                /** @description The user ID of who typed them. Needed without `igloo`. */
                 user?: string;
                 /** @description An igloo's ID, also one that is deleted. Needed without `user`. */
                 igloo?: string;

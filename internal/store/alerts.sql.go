@@ -2044,7 +2044,7 @@ func (q *Queries) SiteTraffic(ctx context.Context, arg SiteTrafficParams) ([]Sit
 
 const suspiciousCommands = `-- name: SuspiciousCommands :many
 WITH c AS (
-    SELECT e.id, e.igloo_id, e.user_id, e.received_at, regexp_replace(regexp_replace(lower(e.command), '\s+', ' ', 'g'), ' ?\| ?', '|', 'g') AS command
+    SELECT e.id, e.igloo_id, coalesce(e.session_user_id, e.user_id)::uuid AS user_id, e.received_at, regexp_replace(regexp_replace(lower(e.command), '\s+', ' ', 'g'), ' ?\| ?', '|', 'g') AS command
     FROM command_events e WHERE e.received_at > $3
 )
 SELECT c.igloo_id, c.user_id, count(DISTINCT c.id)::float8 AS value, max(c.received_at)::timestamptz AS last, array_agg(DISTINCT k)::text[] AS keywords

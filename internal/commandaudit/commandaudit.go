@@ -94,6 +94,9 @@ func (s *Service) Take(ctx context.Context, igloo string, b agentapi.CommandEven
 		if err != nil || e.At.IsZero() || e.ExitCode < 0 || e.ExitCode > 255 || e.Command == "" || !storable(e.TTY) || !storable(e.Dir) || !storable(e.Command) {
 			return Invalid("A command has an id, a time, an exit code from 0 to 255 and up to 4,096 characters of text.")
 		}
+		var by pgtype.UUID // null, or no id: the owner
+		_ = by.Scan(e.SessionUser)
+		p.TypedBy = append(p.TypedBy, by)
 		p.Ids = append(p.Ids, pgtype.UUID{Bytes: id, Valid: true})
 		p.Ats = append(p.Ats, pgtype.Timestamptz{Time: e.At, Valid: true})
 		p.Ttys, p.Cwds, p.Commands = append(p.Ttys, e.TTY), append(p.Cwds, redact.Redact(e.Dir)), append(p.Commands, redact.Redact(e.Command))

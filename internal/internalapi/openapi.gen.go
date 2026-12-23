@@ -220,8 +220,11 @@ type CommandReport struct {
 		ExitCode int    `json:"exit_code"`
 
 		// Id The agent's own.
-		Id  openapi_types.UUID `json:"id"`
-		Tty string             `json:"tty"`
+		Id openapi_types.UUID `json:"id"`
+
+		// SessionUser Who typed it, in a terminal of a guest's or of support staff's own. Absent for the igloo's own terminals.
+		SessionUser *openapi_types.UUID `json:"session_user,omitempty"`
+		Tty         string              `json:"tty"`
 	} `json:"events"`
 
 	// Lost How many commands the agent could not keep while Iglu did not answer. Audited as `igloo.commands_lost`.

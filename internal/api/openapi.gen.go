@@ -10108,13 +10108,17 @@ type CommandEvent struct {
 	IglooId  openapi_types.UUID `json:"igloo_id"`
 
 	// IglooName The igloo's name at the time.
-	IglooName string `json:"igloo_name"`
+	IglooName string             `json:"igloo_name"`
+	OwnerId   openapi_types.UUID `json:"owner_id"`
+
+	// OwnerName The igloo's owner at the time.
+	OwnerName string `json:"owner_name"`
 
 	// Tty The terminal.
 	Tty    string             `json:"tty"`
 	UserId openapi_types.UUID `json:"user_id"`
 
-	// UserName The igloo's owner at the time.
+	// UserName Who typed it: the owner, or a guest or support staff in a terminal of their own.
 	UserName string `json:"user_name"`
 }
 
@@ -10152,8 +10156,11 @@ type CommandReport struct {
 		ExitCode int    `json:"exit_code"`
 
 		// Id The agent's own.
-		Id  openapi_types.UUID `json:"id"`
-		Tty string             `json:"tty"`
+		Id openapi_types.UUID `json:"id"`
+
+		// SessionUser Who typed it, in a terminal of a guest's or of support staff's own. Absent for the igloo's own terminals.
+		SessionUser *openapi_types.UUID `json:"session_user,omitempty"`
+		Tty         string              `json:"tty"`
 	} `json:"events"`
 
 	// Lost How many commands the agent could not keep while Iglu did not answer. Audited as `igloo.commands_lost`.
@@ -18772,7 +18779,7 @@ type ExportCodeQualityProfileParamsFormat string
 
 // ListCommandEventsParams defines parameters for ListCommandEvents.
 type ListCommandEventsParams struct {
-	// User The user ID of the igloo's owner at the time. Needed without `igloo`.
+	// User The user ID of who typed them. Needed without `igloo`.
 	User *openapi_types.UUID `form:"user,omitempty" json:"user,omitempty"`
 
 	// Igloo An igloo's ID, also one that is deleted. Needed without `user`.

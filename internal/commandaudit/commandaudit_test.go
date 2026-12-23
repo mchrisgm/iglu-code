@@ -366,3 +366,60 @@ func TestTheIglooListNamesEachIglooOnce(t *testing.T) {
 }
 
 func second[T any](_ T, err error) error { return err }
+
+// Someone else's terminal in the igloo has their commands (spec §12.19), if
+// the audit log knows that they were in: the igloo's owner may have made the
+// report up.
+func TestAGuestsCommandsAreTheirs(t *testing.T) {
+	s, pool, ig := setup(t)
+	ctx, now := t.Context(), time.Now()
+	person := func(name string) (id string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, "INSERT INTO users (display_name) VALUES ($1) RETURNING id::text", name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	anna, sam, eve := person("Anna Ito"), person("Sam Support"), person("Eve Elsewhere")
+	for who, action := range map[string]string{anna: "collab.join", sam: "support_access.start"} {
+		if err := s.log.Write(ctx, audit.Event{Actor: audit.Actor{UserID: who}, Action: action, TargetType: "igloo", TargetID: ig.ID.String(), Outcome: audit.Success}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.log.Write(ctx, audit.Event{Actor: audit.Actor{UserID: eve}, Action: "collab.join", TargetType: "igloo", TargetID: uuid.NewString(), Outcome: audit.Success}); err != nil {
+		t.Fatal(err)
+	}
+	b := agentapi.CommandEvents{}
+	for i, e := range []struct{ by, command string }{{"", "owner"}, {anna, "anna"}, {sam, "sam"}, {eve, "eve"}, {"nobody", "nobody"}} {
+		c := typed(now.Add(time.Duration(i-10)*time.Second), e.command)
+		c.SessionUser = e.by
+		b.Events = append(b.Events, c)
+	}
+	if err := s.Take(ctx, ig.ID.String(), b); err != nil {
+		t.Fatal(err)
+	}
+	read := func(user, igloo string) string {
+		t.Helper()
+		rows, err := s.Read(ctx, Query{User: user, Igloo: igloo, From: now.Add(-time.Hour), To: now.Add(time.Minute), Limit: 10, Reason: "Case 42: unusual traffic"}, reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, r := range rows {
+			out = append(out, r.Command+" by "+r.UserName+" of "+r.OwnerName)
+		}
+		return strings.Join(out, ", ")
+	}
+	if got := read("", ig.ID.String()); got != "nobody by Alice Adams of Alice Adams, eve by Alice Adams of Alice Adams, sam by Sam Support of Alice Adams, anna by Anna Ito of Alice Adams, owner by Alice Adams of Alice Adams" {
+		t.Errorf("the igloo's: %s", got)
+	}
+	if got := read(anna, ""); got != "anna by Anna Ito of Alice Adams" {
+		t.Errorf("Anna's: %s", got)
+	}
+	if got := read(ig.OwnerID.String(), ""); strings.Contains(got, "anna") || !strings.Contains(got, "owner") {
+		t.Errorf("the owner's: %s", got)
+	}
+	if list, err := s.IglooList(ctx, sam, ""); err != nil || len(list) != 1 {
+		t.Errorf("igloos where Sam typed: %v %v", list, err)
+	}
+}

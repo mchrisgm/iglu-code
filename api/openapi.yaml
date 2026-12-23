@@ -7099,7 +7099,7 @@ paths:
             maxLength: 4500
         - name: user
           in: query
-          description: The user ID of the igloo's owner at the time. Needed without `igloo`.
+          description: The user ID of who typed them. Needed without `igloo`.
           schema:
             type: string
             format: uuid
@@ -33227,6 +33227,7 @@ components:
               cwd: {type: string, maxLength: 4096, description: The folder it was typed in.}
               exit_code: {type: integer, minimum: 0, maximum: 255}
               command: {type: string, minLength: 1, maxLength: 4096}
+              session_user: {type: string, format: uuid, description: "Who typed it, in a terminal of a guest's or of support staff's own. Absent for the igloo's own terminals."}
         lost:
           type: integer
           minimum: 0
@@ -33267,14 +33268,16 @@ components:
         bytes: {type: integer, format: int64, description: The size of the recording once it ended.}
     CommandEvent:
       type: object
-      required: [id, at, igloo_id, igloo_name, user_id, user_name, tty, cwd, exit_code, command]
+      required: [id, at, igloo_id, igloo_name, owner_id, owner_name, user_id, user_name, tty, cwd, exit_code, command]
       properties:
         id: {type: string, format: uuid}
         at: {type: string, format: date-time}
         igloo_id: {type: string, format: uuid}
         igloo_name: {type: string, description: The igloo's name at the time.}
+        owner_id: {type: string, format: uuid}
+        owner_name: {type: string, description: The igloo's owner at the time.}
         user_id: {type: string, format: uuid}
-        user_name: {type: string, description: The igloo's owner at the time.}
+        user_name: {type: string, description: "Who typed it: the owner, or a guest or support staff in a terminal of their own."}
         tty: {type: string, description: The terminal.}
         cwd: {type: string, description: The folder it was typed in.}
         exit_code: {type: integer}

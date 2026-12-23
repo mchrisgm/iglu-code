@@ -50,7 +50,11 @@ func (s *Server) ListCommandEvents(ctx context.Context, request ListCommandEvent
 	}
 	out := ListCommandEvents200JSONResponse{Events: make([]CommandEvent, len(rows))}
 	for i, r := range rows {
-		out.Events[i] = CommandEvent{Id: r.ID.Bytes, At: r.At.Time, IglooId: r.IglooID.Bytes, IglooName: r.IglooName, UserId: r.UserID.Bytes, UserName: r.UserName,
+		typed := r.SessionUserID
+		if !typed.Valid {
+			typed = r.UserID
+		}
+		out.Events[i] = CommandEvent{Id: r.ID.Bytes, At: r.At.Time, IglooId: r.IglooID.Bytes, IglooName: r.IglooName, UserId: typed.Bytes, UserName: r.UserName, OwnerId: r.UserID.Bytes, OwnerName: r.OwnerName,
 			Tty: r.Tty, Cwd: r.Cwd, ExitCode: int(r.ExitCode), Command: r.Command}
 	}
 	if len(rows) == q.Limit {
