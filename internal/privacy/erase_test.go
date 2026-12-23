@@ -88,7 +88,7 @@ func TestAnErasureListsEveryBlocker(t *testing.T) {
 		}
 		codes = append(codes, b.Code+":"+b.Name)
 	}
-	if strings.Join(codes, ",") != "group_owner:Quants,igloo_export:old,investigation:probe,legal_hold:held,open_alert:Odd hours,project_owner:Alpha" {
+	if strings.Join(codes, ",") != "group_owner:Quants,igloo_export:never,igloo_export:old,investigation:probe,legal_hold:held,open_alert:Odd hours,project_owner:Alpha" {
 		t.Errorf("blockers = %v", codes)
 	}
 }

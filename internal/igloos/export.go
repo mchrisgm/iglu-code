@@ -36,10 +36,11 @@ type Export struct {
 	Record            store.IglooExport
 	OwnerName, ByName string
 	// Status is making, ready or failed; gone when its file is not there any
-	// more, unreachable when no node could look; or found for a file that
-	// Iglu has no record of.
+	// more or its node left the cluster, unreachable when no node could look; or
+	// found for a file that Iglu has no record of.
 	Status string
-	// File is its volume id, and Node one that can read it.
+	// File is its volume id, and Node one that can read it. A failed export may
+	// have one too, when Proxmox finished it after its server was gone.
 	File, Node string
 	Bytes      int64
 	Taken      time.Time
@@ -222,8 +223,9 @@ func (s *Service) Exports(ctx context.Context) (all []Export, unreachable []stri
 	}
 	// An export stays where it was made when the setting changes.
 	storages := map[string]bool{}
-	if now, err := s.ExportStorage(); err == nil {
-		storages[now] = true
+	current, err := s.ExportStorage()
+	if err == nil {
+		storages[current] = true
 	} else if _, off := errors.AsType[*Refusal](err); !off {
 		return nil, nil, err
 	}
@@ -271,34 +273,33 @@ func (s *Service) Exports(ctx context.Context) (all []Export, unreachable []stri
 	for _, r := range records {
 		e := Export{Record: r.IglooExport, OwnerName: r.OwnerName, ByName: r.ByName, Status: r.IglooExport.Status,
 			File: r.IglooExport.File, Node: r.IglooExport.Node, Bytes: r.IglooExport.Bytes, Taken: r.IglooExport.CreatedAt.Time}
-		if e.Status == "ready" {
-			at := place{e.Record.Storage, e.Record.Node}
-			there, read := files[at]
-			if !read {
-				at.node = ""
-				there, read = files[at]
-			}
-			i := slices.IndexFunc(there, func(f Export) bool { return f.File == e.File })
-			switch {
-			case !read:
-				e.Status = "unreachable"
-			case i < 0:
-				e.Status = "gone"
-			default:
-				e.Node, e.Note = there[i].Node, there[i].Note
-				files[at] = slices.Delete(there, i, i+1)
-			}
+		at := place{e.Record.Storage, e.Record.Node}
+		there, read := files[at]
+		if !read {
+			at.node = ""
+			there, read = files[at]
+		}
+		i := slices.IndexFunc(there, func(f Export) bool {
+			return f.File == e.File || e.Status != "ready" && strings.Contains(f.Note, e.Record.ID.String())
+		})
+		if i >= 0 {
+			e.File, e.Node, e.Bytes, e.Note = there[i].File, there[i].Node, there[i].Bytes, there[i].Note
+			files[at] = slices.Delete(there, i, i+1)
+		}
+		switch {
+		case i >= 0 || e.Status == "making" || e.Status == "failed" && read:
+		case !read && slices.ContainsFunc(nodes, func(n store.CapacityNode) bool {
+			return n.Node == e.Record.Node || slices.Contains(n.SharedStorageIds, e.Record.Storage)
+		}):
+			e.Status = "unreachable"
+		default:
+			e.Status = "gone"
 		}
 		all = append(all, e)
 	}
-	for _, others := range files {
-		for _, f := range others {
-			// The file of an export being made has a record already.
-			if !slices.ContainsFunc(records, func(r store.IglooExportsRow) bool {
-				return r.IglooExport.Status == "making" && strings.Contains(f.Note, r.IglooExport.ID.String())
-			}) {
-				all = append(all, f)
-			}
+	for at, others := range files {
+		if at.storage == current { // an earlier one may hold anything by now, backups too
+			all = append(all, others...)
 		}
 	}
 	slices.SortFunc(all, func(a, b Export) int { return cmp.Or(b.Taken.Compare(a.Taken), strings.Compare(a.File, b.File)) })
@@ -315,7 +316,10 @@ func (s *Service) DeleteExport(ctx context.Context, e Export, by audit.Event) er
 		return &Refusal{"making", "This export is still being made."}
 	case "unreachable":
 		return &Refusal{"unreachable", "No node could look at this export's file, so it was not deleted. Try again once its node is back."}
-	case "ready":
+	case "ready", "failed":
+		if e.File == "" {
+			break
+		}
 		if n, err := store.New(s.pool).IgloosAwaitingBackups(ctx, []string{e.File}); err != nil {
 			return err
 		} else if n > 0 {

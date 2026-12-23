@@ -85,7 +85,7 @@ SELECT 'investigation', i.name FROM igloos i WHERE i.owner_id = $1 AND i.quarant
 UNION ALL
 SELECT 'open_alert', a.rule_name FROM alerts a WHERE a.user_id = $1 AND a.status IN ('open', 'acknowledged')
 UNION ALL
-SELECT 'igloo_export', e.igloo_name FROM igloo_exports e WHERE e.owner_id = $1 AND e.status <> 'failed'
+SELECT 'igloo_export', e.igloo_name FROM igloo_exports e WHERE e.owner_id = $1
 UNION ALL
 SELECT 'active_igloo', i.name FROM igloos i WHERE i.owner_id = $1 AND i.status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting')
   AND NOT i.legal_hold AND i.quarantine_json = '{}'::jsonb
@@ -104,7 +104,7 @@ type ErasureBlockersRow struct {
 }
 
 // What stops a person's erasure (spec §21.1): an igloo on legal hold, one
-// under investigation (quarantined), an alert about them nobody closed, a full export of an igloo of theirs, an igloo in use (running, queued or
+// under investigation (quarantined), an alert about them nobody closed, a full export of an igloo of theirs (Proxmox may have finished the file of a failed one), an igloo in use (running, queued or
 // busy: its owner saves, transfers or stops it first), a break-glass account, groups or projects they own.
 func (q *Queries) ErasureBlockers(ctx context.Context, userID pgtype.UUID) ([]ErasureBlockersRow, error) {
 	rows, err := q.db.Query(ctx, erasureBlockers, userID)

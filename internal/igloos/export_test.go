@@ -243,6 +243,46 @@ func TestAnExportThatNoServerMakesAnyMoreHasFailed(t *testing.T) {
 	}
 }
 
+// Proxmox may finish a backup after the server that asked for it is gone.
+func TestTheFileOfALostExportStaysItsOwners(t *testing.T) {
+	ctx := t.Context()
+	f := newFixture(t, 20000, 20099)
+	id := f.built(t, &dialled{})
+	admin := f.exporting(t)
+	e := f.exported(t, id, admin)
+	f.exec(t, `UPDATE igloo_exports SET status = 'failed', problem = 'Iglu stopped while it was made.', file = ''`)
+	lost := f.export(t)
+	if lost.Status != "failed" || lost.File != e.File || lost.OwnerName != "Olga Owner" {
+		t.Fatalf("it is listed as %+v", lost)
+	}
+	if _, err := f.ImportOf(lost); refusedAs(err) != "no_export" {
+		t.Errorf("it can be imported: %v", err)
+	}
+	f.exec(t, `UPDATE capacity_nodes SET online = false`)
+	if all, _, err := f.Exports(ctx); err != nil || len(all) != 1 || refusedAs(f.DeleteExport(ctx, all[0], as(admin))) != "unreachable" {
+		t.Errorf("with its node down: %+v, %v", all, err)
+	}
+	f.exec(t, `UPDATE capacity_nodes SET online = true`)
+	if err := f.DeleteExport(ctx, lost, as(admin)); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := f.fake.Backups(ctx, proxmox.FakeNode, exportStorage, 0); len(left) != 0 {
+		t.Errorf("its file stays: %+v", left)
+	}
+}
+
+// Iglu's own backups are not exports, whatever the storage was used for before.
+func TestAnOldExportStorageShowsOnlyItsExports(t *testing.T) {
+	f := newFixture(t, 20000, 20099)
+	id := f.built(t, &dialled{})
+	e := f.exported(t, id, f.exporting(t))
+	f.fake.BackUp(f.vmidOf(t, id), exportStorage, time.Now())
+	f.Settings = settingsMap{"igloos.export_storage": "other", "backup.storage": exportStorage}
+	if got := f.export(t); got.File != e.File || got.Status != "ready" {
+		t.Errorf("it lists %+v", got)
+	}
+}
+
 func TestTheListTellsFilesFromRecords(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture(t, 20000, 20099)
@@ -272,7 +312,16 @@ func TestTheListTellsFilesFromRecords(t *testing.T) {
 	if err := f.DeleteExport(ctx, all[0], as(admin)); refusedAs(err) != "unreachable" {
 		t.Errorf("its record goes while the file stays: %v", err)
 	}
-	f.exec(t, `UPDATE capacity_nodes SET online = true`)
+	// One that left the cluster will not come back with it.
+	f.exec(t, `UPDATE capacity_nodes SET node = 'pve9'`)
+	if all, _, err := f.Exports(ctx); err != nil || len(all) != 1 || all[0].Status != "gone" {
+		t.Errorf("with its node gone: %+v, %v", all, err)
+	}
+	f.exec(t, `UPDATE capacity_nodes SET shared_storage_ids = '{exports}'`)
+	if all, _, err := f.Exports(ctx); err != nil || len(all) != 1 || all[0].Status != "unreachable" {
+		t.Errorf("with its node gone and its shared storage out of reach: %+v, %v", all, err)
+	}
+	f.exec(t, `UPDATE capacity_nodes SET node = 'pve-mock', shared_storage_ids = '{}', online = true`)
 
 	// A file that someone removed.
 	if _, err := f.fake.DeleteBackup(ctx, proxmox.FakeNode, exportStorage, e.File); err != nil {
