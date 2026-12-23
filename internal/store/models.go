@@ -1908,6 +1908,24 @@ type TutorialProgress struct {
 	CompletedAt   pgtype.Timestamptz
 }
 
+type Upgrade struct {
+	ID            int64
+	Host          string
+	FromVersion   string
+	Version       string
+	State         string
+	Detail        string
+	BundleAskedAt pgtype.Timestamptz
+	StartedAt     pgtype.Timestamptz
+	EndedAt       pgtype.Timestamptz
+}
+
+type UpgradeCheck struct {
+	Version    string
+	ReportJson []byte
+	CheckedAt  pgtype.Timestamptz
+}
+
 type UsageCost struct {
 	IglooID              pgtype.UUID
 	Hour                 pgtype.Timestamptz

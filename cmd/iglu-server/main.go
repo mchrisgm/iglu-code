@@ -689,6 +689,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// While others run, their consoles and this one's show everybody's lines
 	// and what the leader samples of the cluster.
 	many := func() bool { return len(server.Known()) > 1 }
+	ctx, leaving := leave(ctx, func() bool { return !cfg.mock && many() }, leaveIn)
 	relay := live.NewRelay(store.New(pool), func() bool { term, _ := server.Term(); return term != nil })
 	go monitor.Every(ctx, "settings", settingsReload, nil, config.Load)
 	platformLogs := platformlog.NewArchive(ring, pool)
@@ -1515,6 +1516,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		StatusStore: statusStore,
 		Ops:         controls,
 		Checks:      checks,
+		Leaving:     leaving,
 		Workers:     monitor,
 		Servers:     server,
 		ServerCount: func() int {
@@ -1658,6 +1660,26 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		sshStopped()
 	}
 	return err
+}
+
+// leaveIn is how long a server still serves once it was asked to stop: a load
+// balancer that looks every 5 seconds has refused it three times by then
+// (docs/admin/high-availability.md).
+const leaveIn = 20 * time.Second
+
+// leave returns a context that ends when asked does, or, while other servers
+// can take over, d later (spec §15.4 "the load balancer drains it"). leaving
+// says that it is about to.
+func leave(asked context.Context, others func() bool, d time.Duration) (ctx context.Context, leaving func() bool) {
+	ctx, end := context.WithCancel(context.WithoutCancel(asked))
+	context.AfterFunc(asked, func() {
+		defer end()
+		if others() {
+			slog.Info("this server stops once the load balancer has seen it leave", "event", "server.leaving", "seconds", d.Seconds())
+			time.Sleep(d)
+		}
+	})
+	return ctx, func() bool { return asked.Err() != nil }
 }
 
 // runServer joins the Iglu servers that share the database. The function it

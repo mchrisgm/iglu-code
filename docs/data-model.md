@@ -4374,6 +4374,36 @@ Tutorial progress and training records.
 - `PRIMARY KEY (user_id, tutorial_id)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 
+### Table `upgrade_checks`
+
+What the next release of Iglu would change here.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `version` | `text` | no |  |
+| `report_json` | `jsonb` | no |  |
+| `checked_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (version)`
+
+### Table `upgrades`
+
+Each server's upgrades, and the release it ran before.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `bigint` | no |  |
+| `host` | `text` | no |  |
+| `from_version` | `text` | no |  |
+| `version` | `text` | no |  |
+| `state` | `text` | no | `'running'::text` |
+| `detail` | `text` | no | `''::text` |
+| `bundle_asked_at` | `timestamp with time zone` | yes |  |
+| `started_at` | `timestamp with time zone` | no | `now()` |
+| `ended_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+
 ### Table `usage_hourly`
 
 Metering, chargeback and budgets.

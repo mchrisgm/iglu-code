@@ -39,7 +39,9 @@ paths:
       description: |
         A load balancer in front of several Iglu servers asks for
         `?check=database`: a dependency that is down for all of them, such as
-        Proxmox, would otherwise take every server out of service.
+        Proxmox, would otherwise take every server out of service. A server
+        that is about to stop while others run answers 503 to every request,
+        with the one check `leaving`.
       tags: [health]
       security: []
       parameters:

@@ -197,6 +197,47 @@ func (q *Queries) AgentsToUpdate(ctx context.Context, arg AgentsToUpdateParams) 
 	return items, nil
 }
 
+const askForBundle = `-- name: AskForBundle :one
+UPDATE upgrades SET bundle_asked_at = now() WHERE id = $1 RETURNING bundle_asked_at
+`
+
+// Asks the server that leads for a configuration bundle before an upgrade.
+func (q *Queries) AskForBundle(ctx context.Context, id int64) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, askForBundle, id)
+	var bundle_asked_at pgtype.Timestamptz
+	err := row.Scan(&bundle_asked_at)
+	return bundle_asked_at, err
+}
+
+const beginUpgrade = `-- name: BeginUpgrade :one
+INSERT INTO upgrades (host, from_version, version) VALUES ($1, $2, $3) RETURNING id
+`
+
+type BeginUpgradeParams struct {
+	Host        string
+	FromVersion string
+	Version     string
+}
+
+func (q *Queries) BeginUpgrade(ctx context.Context, arg BeginUpgradeParams) (int64, error) {
+	row := q.db.QueryRow(ctx, beginUpgrade, arg.Host, arg.FromVersion, arg.Version)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const bundleAsked = `-- name: BundleAsked :one
+SELECT coalesce(max(bundle_asked_at), '-infinity')::timestamptz AS at FROM upgrades
+`
+
+// When an upgrade last asked for a configuration bundle.
+func (q *Queries) BundleAsked(ctx context.Context) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, bundleAsked)
+	var at pgtype.Timestamptz
+	err := row.Scan(&at)
+	return at, err
+}
+
 const endAgentRollout = `-- name: EndAgentRollout :exec
 UPDATE agent_rollouts SET completed_at = now() WHERE completed_at IS NULL
 `
@@ -204,6 +245,21 @@ UPDATE agent_rollouts SET completed_at = now() WHERE completed_at IS NULL
 // A newer agent takes over from the rollout under way (spec §15.4).
 func (q *Queries) EndAgentRollout(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, endAgentRollout)
+	return err
+}
+
+const endUpgrade = `-- name: EndUpgrade :exec
+UPDATE upgrades SET state = $1, detail = $2, ended_at = now() WHERE id = $3
+`
+
+type EndUpgradeParams struct {
+	State  string
+	Detail string
+	ID     int64
+}
+
+func (q *Queries) EndUpgrade(ctx context.Context, arg EndUpgradeParams) error {
+	_, err := q.db.Exec(ctx, endUpgrade, arg.State, arg.Detail, arg.ID)
 	return err
 }
 
@@ -243,6 +299,38 @@ func (q *Queries) FeatureFlags(ctx context.Context) ([]FeatureFlagsRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const lastUpgrade = `-- name: LastUpgrade :one
+SELECT id, host, from_version, version, state, detail, bundle_asked_at, started_at, ended_at FROM upgrades WHERE host = $1 ORDER BY id DESC LIMIT 1
+`
+
+func (q *Queries) LastUpgrade(ctx context.Context, host string) (Upgrade, error) {
+	row := q.db.QueryRow(ctx, lastUpgrade, host)
+	var i Upgrade
+	err := row.Scan(
+		&i.ID,
+		&i.Host,
+		&i.FromVersion,
+		&i.Version,
+		&i.State,
+		&i.Detail,
+		&i.BundleAskedAt,
+		&i.StartedAt,
+		&i.EndedAt,
+	)
+	return i, err
+}
+
+const latestUpgradeCheck = `-- name: LatestUpgradeCheck :one
+SELECT report_json FROM upgrade_checks ORDER BY checked_at DESC LIMIT 1
+`
+
+func (q *Queries) LatestUpgradeCheck(ctx context.Context) ([]byte, error) {
+	row := q.db.QueryRow(ctx, latestUpgradeCheck)
+	var report_json []byte
+	err := row.Scan(&report_json)
+	return report_json, err
 }
 
 const pauseAgentRollout = `-- name: PauseAgentRollout :execrows
@@ -319,6 +407,22 @@ func (q *Queries) ResumeAgentRollout(ctx context.Context, version string) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const saveUpgradeCheck = `-- name: SaveUpgradeCheck :exec
+INSERT INTO upgrade_checks (version, report_json) VALUES ($1, $2)
+ON CONFLICT (version) DO UPDATE SET report_json = excluded.report_json, checked_at = now()
+`
+
+type SaveUpgradeCheckParams struct {
+	Version    string
+	ReportJson []byte
+}
+
+// What `iglu-admin upgrade check` of a release found.
+func (q *Queries) SaveUpgradeCheck(ctx context.Context, arg SaveUpgradeCheckParams) error {
+	_, err := q.db.Exec(ctx, saveUpgradeCheck, arg.Version, arg.ReportJson)
+	return err
 }
 
 const setAgentRolloutStage = `-- name: SetAgentRolloutStage :exec
@@ -420,4 +524,107 @@ type UnreachIglooParams struct {
 func (q *Queries) UnreachIgloo(ctx context.Context, arg UnreachIglooParams) error {
 	_, err := q.db.Exec(ctx, unreachIgloo, arg.Version, arg.IglooID)
 	return err
+}
+
+const upgradeNodes = `-- name: UpgradeNodes :many
+SELECT node, hostd_version FROM capacity_nodes WHERE hostd_version <> '' ORDER BY node
+`
+
+type UpgradeNodesRow struct {
+	Node         string
+	HostdVersion string
+}
+
+func (q *Queries) UpgradeNodes(ctx context.Context) ([]UpgradeNodesRow, error) {
+	rows, err := q.db.Query(ctx, upgradeNodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UpgradeNodesRow
+	for rows.Next() {
+		var i UpgradeNodesRow
+		if err := rows.Scan(&i.Node, &i.HostdVersion); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const upgradeTemplates = `-- name: UpgradeTemplates :many
+SELECT t.id, t.version, t.agent_version,
+       coalesce((SELECT min(i.agent_protocol) FROM igloos i WHERE i.agent_version = t.agent_version AND i.agent_version <> ''), -1)::int AS protocol
+FROM templates t WHERE t.status <> 'blocked' ORDER BY t.id, t.version
+`
+
+type UpgradeTemplatesRow struct {
+	ID           string
+	Version      string
+	AgentVersion string
+	Protocol     int32
+}
+
+// The templates new igloos can be made from, with the agent each was built
+// with and the oldest protocol igloos with that agent speak; -1 when none say.
+func (q *Queries) UpgradeTemplates(ctx context.Context) ([]UpgradeTemplatesRow, error) {
+	rows, err := q.db.Query(ctx, upgradeTemplates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UpgradeTemplatesRow
+	for rows.Next() {
+		var i UpgradeTemplatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Version,
+			&i.AgentVersion,
+			&i.Protocol,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const upgrades = `-- name: Upgrades :many
+SELECT id, host, from_version, version, state, detail, bundle_asked_at, started_at, ended_at FROM upgrades ORDER BY id DESC LIMIT 20
+`
+
+func (q *Queries) Upgrades(ctx context.Context) ([]Upgrade, error) {
+	rows, err := q.db.Query(ctx, upgrades)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Upgrade
+	for rows.Next() {
+		var i Upgrade
+		if err := rows.Scan(
+			&i.ID,
+			&i.Host,
+			&i.FromVersion,
+			&i.Version,
+			&i.State,
+			&i.Detail,
+			&i.BundleAskedAt,
+			&i.StartedAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

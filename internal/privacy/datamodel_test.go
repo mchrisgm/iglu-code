@@ -58,6 +58,8 @@ var purposes = map[string]string{
 	"setup_progress":             "Which setup steps are done",
 	"site_health_checks":         "The last health checks of hosted sites",
 	"status_days":                "How long each component was up on each day",
+	"upgrade_checks":             "What the next release of Iglu would change here",
+	"upgrades":                   "Each server's upgrades, and the release it ran before",
 	"storage_checks":             "Which storages and folders were found encrypted at rest",
 	"templates":                  "The images igloos are made from",
 	"tutorial_images":            "Pictures in custom tutorials",

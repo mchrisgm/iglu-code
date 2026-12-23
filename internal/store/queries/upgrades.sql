@@ -88,3 +88,41 @@ FROM feature_flags f LEFT JOIN users u ON u.id = f.updated_by;
 -- name: SetFeatureFlag :exec
 INSERT INTO feature_flags (key, channel_states_json, updated_by) VALUES (@key, @channel_states_json, @updated_by)
 ON CONFLICT (key) DO UPDATE SET channel_states_json = excluded.channel_states_json, updated_by = excluded.updated_by, updated_at = now();
+
+-- name: SaveUpgradeCheck :exec
+-- What `iglu-admin upgrade check` of a release found.
+INSERT INTO upgrade_checks (version, report_json) VALUES (@version, @report_json)
+ON CONFLICT (version) DO UPDATE SET report_json = excluded.report_json, checked_at = now();
+
+-- name: LatestUpgradeCheck :one
+SELECT report_json FROM upgrade_checks ORDER BY checked_at DESC LIMIT 1;
+
+-- name: UpgradeTemplates :many
+-- The templates new igloos can be made from, with the agent each was built
+-- with and the oldest protocol igloos with that agent speak; -1 when none say.
+SELECT t.id, t.version, t.agent_version,
+       coalesce((SELECT min(i.agent_protocol) FROM igloos i WHERE i.agent_version = t.agent_version AND i.agent_version <> ''), -1)::int AS protocol
+FROM templates t WHERE t.status <> 'blocked' ORDER BY t.id, t.version;
+
+-- name: UpgradeNodes :many
+SELECT node, hostd_version FROM capacity_nodes WHERE hostd_version <> '' ORDER BY node;
+
+-- name: BeginUpgrade :one
+INSERT INTO upgrades (host, from_version, version) VALUES (@host, @from_version, @version) RETURNING id;
+
+-- name: EndUpgrade :exec
+UPDATE upgrades SET state = @state, detail = @detail, ended_at = now() WHERE id = @id;
+
+-- name: AskForBundle :one
+-- Asks the server that leads for a configuration bundle before an upgrade.
+UPDATE upgrades SET bundle_asked_at = now() WHERE id = @id RETURNING bundle_asked_at;
+
+-- name: BundleAsked :one
+-- When an upgrade last asked for a configuration bundle.
+SELECT coalesce(max(bundle_asked_at), '-infinity')::timestamptz AS at FROM upgrades;
+
+-- name: Upgrades :many
+SELECT * FROM upgrades ORDER BY id DESC LIMIT 20;
+
+-- name: LastUpgrade :one
+SELECT * FROM upgrades WHERE host = @host ORDER BY id DESC LIMIT 1;

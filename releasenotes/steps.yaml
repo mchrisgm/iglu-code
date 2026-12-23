@@ -1,0 +1,6 @@
+# What an admin has to do by hand when upgrading to a release (spec §15.4),
+# for `iglu-admin upgrade check`. Newest release first:
+#
+# - version: 1.3.0
+#   step: Give the Proxmox token the privilege Datastore.Audit first (docs/admin/proxmox.md).
+[]
