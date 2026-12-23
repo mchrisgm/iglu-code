@@ -84,32 +84,38 @@ func DefaultRuntimes(iglu, state string, hc *http.Client) Runtimes {
 		Root: "/opt/iglu/runtimes", MiseConfig: "/etc/mise/config.toml", Profile: "/etc/profile.d/iglu-runtimes.sh",
 		Kernels: "/usr/local/share/jupyter/kernels", ProxyEnv: "/etc/iglu/proxy.env", Pins: "/etc/iglu/pins", WorkDir: "/home/dev/work",
 		RAddin: "/opt/iglu/clients/igluaddin.tar.gz",
-		Fetch: func(ctx context.Context, sum string) (io.ReadCloser, error) {
-			token, err := os.ReadFile(filepath.Join(state, "token")) //nolint:gosec // the agent's own state folder
-			if err != nil {
-				return nil, err
-			}
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, iglu+"/internal/runtimes/"+sum, nil)
-			if err != nil {
-				return nil, err
-			}
-			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
-			resp, err := hc.Do(req)
-			if err != nil {
-				return nil, fmt.Errorf("the runtime store cannot be reached: %w", err)
-			}
-			if resp.StatusCode != http.StatusOK {
-				_ = resp.Body.Close()
-				return nil, fmt.Errorf("the runtime store answered %s", resp.Status)
-			}
-			return resp.Body, nil
-		},
+		Fetch:  Fetch(iglu+"/internal/runtimes/", state, hc),
 		Run: func(ctx context.Context, dir string, argv []string, env ...string) ([]byte, error) {
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv is one of the fixed commands in this file
 			cmd.Dir = dir
 			cmd.Env = append(append([]string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C", "HOME=/root"}, miseEnv...), env...)
 			return cmd.CombinedOutput()
 		},
+	}
+}
+
+// Fetch downloads what Iglu's internal listener has under url by its SHA-256,
+// with the agent's token.
+func Fetch(url, state string, hc *http.Client) func(ctx context.Context, sum string) (io.ReadCloser, error) {
+	return func(ctx context.Context, sum string) (io.ReadCloser, error) {
+		token, err := os.ReadFile(filepath.Join(state, "token")) //nolint:gosec // the agent's own state folder
+		if err != nil {
+			return nil, err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+sum, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+		resp, err := hc.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("Iglu cannot be reached: %w", err) //nolint:staticcheck // a name
+		}
+		if resp.StatusCode != http.StatusOK {
+			_ = resp.Body.Close()
+			return nil, fmt.Errorf("Iglu answered %s to a download", resp.Status) //nolint:staticcheck // a name
+		}
+		return resp.Body, nil
 	}
 }
 

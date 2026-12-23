@@ -84,6 +84,8 @@ type Server struct {
 	Jobs *Jobs
 	// Commands records the commands typed in terminals (spec §12.13).
 	Commands *Commands
+	// Update replaces the agent with a newer one (spec §15.4).
+	Update Updater
 	// CodeQuality is where the firm's code-quality checks are written
 	// (agentapi.CodeQualityDir outside tests).
 	CodeQuality string
@@ -96,6 +98,10 @@ type Server struct {
 	// StatsEvery and PsWindow override agentapi.StatsEvery and the second
 	// GET /ps measures over (tests).
 	StatsEvery, PsWindow time.Duration
+
+	// changing is held for reading by the calls that a restart would cut
+	// short, and for writing while the agent replaces itself.
+	changing sync.RWMutex
 
 	locks  lockState
 	editor editorState
@@ -185,6 +191,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /jobs/{id}/cancel", s.cancelJob)
 	mux.HandleFunc("POST /jobs/freeze", s.freezeJobs)
 	mux.HandleFunc("GET /jobs/{id}/log", s.jobLog)
+	mux.HandleFunc("POST /agent/update", s.update)
 	if s.Dir != "" {
 		if raw, err := os.ReadFile(filepath.Join(s.Dir, prevControlFile)); err == nil && len(raw) == 32 {
 			s.prevHash = raw
@@ -196,12 +203,16 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, "refused", http.StatusUnauthorized)
 			return
 		}
+		if cutShort(r) {
+			s.changing.RLock()
+			defer s.changing.RUnlock()
+		}
 		mux.ServeHTTP(w, r)
 	})
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
-	st := agentapi.Status{Version: s.Version, UptimeSeconds: int64(s.Now().Sub(s.Started).Seconds()), Repos: []agentapi.RepoStatus{}, PackageDrift: s.takeDrift()}
+	st := agentapi.Status{Version: s.Version, Protocol: agentapi.Protocol, UptimeSeconds: int64(s.Now().Sub(s.Started).Seconds()), Repos: []agentapi.RepoStatus{}, PackageDrift: s.takeDrift()}
 	if s.Git.Run != nil {
 		st.Repos, st.ReposUnread = s.Git.status(r.Context())
 	}

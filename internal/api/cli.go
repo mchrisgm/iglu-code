@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"runtime/debug"
 	"slices"
 	"strings"
 
@@ -142,15 +141,15 @@ func (s *Server) GetDeviceToken(ctx context.Context, request GetDeviceTokenReque
 	}
 	return GetDeviceToken200JSONResponse{
 		AccessToken: tokens.Access, TokenType: "Bearer", ExpiresIn: int(tokens.ExpiresIn.Seconds()), RefreshToken: tokens.Refresh,
-		Scope: strings.Join(tokens.Scopes, " "), ServerVersion: release(), MinimumVersion: cliapi.MinVersion, DownloadUrl: cliapi.DownloadURL,
+		Scope: strings.Join(tokens.Scopes, " "), ServerVersion: releaseVersion(), MinimumVersion: cliapi.MinVersion, DownloadUrl: cliapi.DownloadURL,
 	}, nil
 }
 
-// release is the server's version when it is a release's, for the iglu
+// releaseVersion is the server's version when it is a release's, for the iglu
 // command to compare its own with, and "" for a development build.
-func release() string {
-	if info, ok := debug.ReadBuildInfo(); ok && strings.HasPrefix(info.Main.Version, "v") {
-		return info.Main.Version
+func releaseVersion() string {
+	if v := Version(); strings.HasPrefix(v, "v") {
+		return v
 	}
 	return ""
 }
