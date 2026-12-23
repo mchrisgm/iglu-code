@@ -54,6 +54,9 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		WHERE i.name IN ('thesis', 'plan') AND i.owner_id <> u OR i.owner_id = $1 AND i.name = 'notes' AND u = $2 OR i.name = 'log' AND u = $2`, kept, gone)
 	exec(t, f.pool, `INSERT INTO support_sessions (igloo_id, user_id, level, reason, security_investigation, created_at, expires_at)
 		SELECT id, $1, 'view', 'Help', false, now(), now() + interval '1 hour' FROM igloos WHERE name = 'plan'`, gone)
+	// An offer between the two is gone; one to the admin comes along.
+	exec(t, f.pool, "INSERT INTO transfer_offers (igloo_id, from_user_id, to_user_id, offered_by, expires_at) SELECT id, $2, $1, $2, now() + interval '7 days' FROM igloos WHERE owner_id = $2 AND name = 'notes'", kept, gone)
+	exec(t, f.pool, "INSERT INTO transfer_offers (igloo_id, from_user_id, to_user_id, offered_by, expires_at) SELECT id, $1, $2, $1, now() + interval '7 days' FROM igloos WHERE name = 'thesis'", gone, admin)
 
 	// Only the merged user has editor settings, and both have dotfiles.
 	exec(t, f.pool, `INSERT INTO user_settings_sync (id, user_id, files_enc, extensions_json, hash, updated_at) VALUES (gen_random_uuid(), $1, '\x01', '[]', '', now())`, gone)
@@ -92,6 +95,8 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		"SELECT count(*) FROM shares s JOIN igloos i ON i.id = s.igloo_id WHERE i.owner_id = $1":                   0,
 		"SELECT count(*) FROM user_settings_sync WHERE user_id = $1":                                               1,
 		"SELECT count(*) FROM user_dotfiles WHERE user_id = $1 AND repo = 'maya/mine'":                             1,
+		"SELECT count(*) FROM transfer_offers WHERE from_user_id = $1 AND offered_by = $1":                         1,
+		"SELECT count(*) FROM transfer_offers WHERE $1 IN (from_user_id, to_user_id)":                              1,
 		"SELECT count(*) FROM jobs j JOIN job_runs r ON r.job_id = j.id WHERE j.owner_id = $1 AND r.owner_id = $1": 1,
 	} {
 		if got := f.count(t, sql, kept); got != want {

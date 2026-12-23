@@ -16,6 +16,7 @@ everything on it.
 | The storage igloos go on (`cluster.pve_storage`), on every node that has it | ZFS: the dataset has native encryption, and so has every dataset under it. LVM: every disk of the volume group is an open LUKS device |
 | The backup storage (`backup.storage`) | Proxmox Backup Server: client-side encryption is on. A folder: its file system is encrypted |
 | The [archive](archive.md) storage (`saving.archive_storage`) | The same as for the backup storage. An earlier one that still holds archives is not listed |
+| The [export](exports.md) storage (`igloos.export_storage`) | The same as for the backup storage. An earlier one that still holds exports is not listed |
 | Network drives on the nodes (`/srv/iglu/drives`) | The file system it is on is encrypted. The drives' files are on their own servers |
 | Iglu's own folders: download staging, forensic bundles, configuration backups, the runtime store and the audit archive | Its file system is encrypted, on the host Iglu runs on |
 | The connection to Postgres | It stays on the same machine, or uses `sslmode=verify-full` |

@@ -279,9 +279,16 @@ func (s *Server) DecideDownloadRequest(ctx context.Context, request DecideDownlo
 	if err != nil {
 		return nil, err
 	}
-	action := "download.reject"
+	actions := [2]string{"download.reject", "download.approve"}
+	switch req.Kind {
+	case downloads.Duplicate:
+		actions = [2]string{"duplicate.reject", "duplicate.approve"}
+	case downloads.Work:
+		actions = [2]string{"export.reject", "export.approve"}
+	}
+	action := actions[0]
 	if b.Approve {
-		action = "download.approve"
+		action = actions[1]
 	}
 	e := downloadEvent(action, req)
 	e.Details["comment"] = deref(b.Comment)
@@ -380,7 +387,11 @@ func (s *Server) GetDownloadFile(ctx context.Context, request GetDownloadFileReq
 		return nil, err
 	}
 	return downloadFile{taken: taken, done: func(sent error) {
-		e := downloadEvent("download.file", taken.Request)
+		action := "download.file"
+		if taken.Kind == downloads.Work {
+			action = "export.file"
+		}
+		e := downloadEvent(action, taken.Request)
 		e.Details["uses_left"], e.Details["sent"] = deref(taken.UsesLeft), sent == nil
 		if sent != nil {
 			e.Outcome = audit.Failure
@@ -539,19 +550,31 @@ func downloadEvent(action string, r downloads.Request) audit.Event {
 		files[i] = map[string]any{"path": f.Path, "size": f.Size, "sha256": f.SHA256, "mime": f.MIME}
 	}
 	e := audit.Event{Action: action, TargetType: "download", TargetID: r.ID, Outcome: audit.Success,
-		Details: map[string]any{"igloo": r.IglooID, "igloo_name": r.IglooName, "requester": r.RequesterID, "files": files,
-			"total_bytes": r.TotalBytes, "findings": len(r.Checks.Findings), "status": r.Status}}
+		Details: map[string]any{"igloo": r.IglooID, "igloo_name": r.IglooName, "requester": r.RequesterID, "status": r.Status}}
+	if r.Kind != downloads.Files {
+		e.Details["justification"] = r.Justification
+	}
+	if r.Kind == downloads.Duplicate {
+		return e
+	}
+	e.Details["files"], e.Details["total_bytes"], e.Details["findings"] = files, r.TotalBytes, len(r.Checks.Findings)
 	if r.SiteID != "" {
 		list, _ := json.Marshal(r.Files) // plain strings and numbers
 		sum := sha256.Sum256(list)
 		e.Details["site"], e.Details["site_name"] = r.SiteID, r.SiteName
 		e.Details["file_count"], e.Details["files_sha256"] = r.FileCount, hex.EncodeToString(sum[:])
 	}
+	if w := r.Checks.Work; w != nil {
+		e.Details["file_count"], e.Details["unpacked_bytes"], e.Details["left_out"], e.Details["without"] = w.Files, w.Bytes, w.LeftOut, w.Without
+		if w.Problem != "" {
+			e.Details["problem"] = w.Problem
+		}
+	}
 	return e
 }
 
 func downloadRow(r downloads.Request) DownloadRequest {
-	out := DownloadRequest{Id: mustUUID(r.ID), IglooId: mustUUID(r.IglooID), IglooName: r.IglooName, RequesterId: mustUUID(r.RequesterID),
+	out := DownloadRequest{Id: mustUUID(r.ID), Kind: DownloadRequestKind(r.Kind), IglooId: mustUUID(r.IglooID), IglooName: r.IglooName, RequesterId: mustUUID(r.RequesterID),
 		RequesterName: r.RequesterName, Justification: r.Justification, Status: DownloadRequestStatus(r.Status), Files: make([]DownloadFile, len(r.Files)),
 		FileCount: r.FileCount, TotalBytes: r.TotalBytes, Findings: make([]DownloadFinding, len(r.Checks.Findings)), ApprovalsNeeded: r.ApprovalsNeeded,
 		AutoApproved: r.AutoApproved, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, DecidedAt: r.DecidedAt, LinkExpiresAt: r.LinkExpiresAt, UsesLeft: r.UsesLeft}
@@ -561,6 +584,15 @@ func downloadRow(r downloads.Request) DownloadRequest {
 			Name    string             `json:"name"`
 			Summary *string            `json:"summary,omitempty"`
 		}{Id: mustUUID(r.SiteID), Name: r.SiteName}
+	}
+	if w := r.Checks.Work; w != nil {
+		out.Export = &DownloadExport{Files: w.Files, Bytes: w.Bytes, Without: w.Without, LeftOut: w.LeftOut, LeftOutFirst: make([]ManifestFile, len(w.LeftOutFirst))}
+		for i, f := range w.LeftOutFirst {
+			out.Export.LeftOutFirst[i] = ManifestFile{Path: f.File, LeftOut: &f.Reason}
+		}
+		if w.Problem != "" {
+			out.Export.Problem = &w.Problem
+		}
 	}
 	for i, f := range r.Files {
 		out.Files[i] = DownloadFile{Path: f.Path, Size: f.Size, Sha256: f.SHA256, Mime: f.MIME}

@@ -52,6 +52,7 @@ type FakeContainer struct {
 	Disks     map[string]string
 	Snapshots []string
 	notes     map[string]Snapshot
+	configs   map[string]url.Values // each snapshot's configuration
 	// RolledBack lists the snapshots rolled back to, in order.
 	RolledBack []string
 	// Firewall holds the firewall options and Rules its rules, in order.
@@ -296,15 +297,27 @@ func (f *Fake) Clone(_ context.Context, req CloneRequest) (string, error) {
 	if _, taken := f.containers[req.NewID]; taken {
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("CT %d already exists on node '%s'", req.NewID, f.node)}
 	}
-	cfg := url.Values{}
-	for k, v := range tpl.Config {
-		cfg[k] = append([]string(nil), v...)
+	from := tpl.Config
+	switch {
+	case req.Snapshot != "" && !slices.Contains(tpl.Snapshots, req.Snapshot):
+		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("snapshot '%s' does not exist", req.Snapshot)}
+	case tpl.configs[req.Snapshot] != nil: // else one a test put there
+		from = tpl.configs[req.Snapshot]
+	case req.Snapshot == "" && tpl.Status == "running":
+		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "Full clone of a running container is only possible from a snapshot"}
 	}
+	for k := range from {
+		if strings.HasPrefix(k, "mp") && strings.HasPrefix(from.Get(k), "/") {
+			return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "unable to clone mount point '" + k + "' (type bind)"}
+		}
+	}
+	cfg := copyValues(from)
 	cfg.Set("hostname", req.Hostname)
 	cfg.Set("description", req.Description)
 	disks := map[string]string{}
 	for k, v := range tpl.Disks {
 		disks[k] = v
+		cfg.Del(k) // a snapshot's configuration names its disks
 	}
 	f.containers[req.NewID] = &FakeContainer{VMID: req.NewID, Node: tpl.Node, Name: req.Hostname, Pool: req.Pool, Status: "stopped", Config: cfg, Disks: disks}
 	return f.startTask("vzclone", req.Template, ""), nil
@@ -352,10 +365,41 @@ func (f *Fake) Config(_ context.Context, node string, vmid int) (map[string]stri
 	for k := range c.Config {
 		out[k] = c.Config.Get(k)
 	}
-	for disk, size := range c.Disks { // as pct.conf lists a disk: volume,size=…
-		out[disk] = "local:vm-" + strconv.Itoa(vmid) + "-" + disk + ",size=" + size
+	for disk, size := range c.Disks {
+		out[disk] = diskEntry(vmid, disk, size)
 	}
 	return out, nil
+}
+
+// diskEntry is a disk as pct.conf lists it: volume,size=….
+func diskEntry(vmid int, disk, size string) string {
+	return "local:vm-" + strconv.Itoa(vmid) + "-" + disk + ",size=" + size
+}
+
+// SnapshotConfig implements API.
+func (f *Fake) SnapshotConfig(_ context.Context, node string, vmid int, snapshot string) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("GET config", node, vmid)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(c.Snapshots, snapshot) {
+		return nil, &Error{Kind: Failed, Op: "GET config", Status: http.StatusInternalServerError, Message: fmt.Sprintf("snapshot '%s' does not exist", snapshot)}
+	}
+	out := map[string]string{}
+	for k, v := range c.configs[snapshot] {
+		out[k] = v[0]
+	}
+	return out, nil
+}
+
+func copyValues(from url.Values) url.Values {
+	to := make(url.Values, len(from))
+	for k, v := range from {
+		to[k] = slices.Clone(v)
+	}
+	return to
 }
 
 // Resize implements API.
@@ -423,6 +467,13 @@ func (f *Fake) Snapshot(_ context.Context, node string, vmid int, name, descript
 		c.notes = map[string]Snapshot{}
 	}
 	c.notes[name] = Snapshot{Name: name, Description: description, Time: time.Now().UTC().Truncate(time.Second)}
+	if c.configs == nil {
+		c.configs = map[string]url.Values{}
+	}
+	c.configs[name] = copyValues(c.Config)
+	for disk, size := range c.Disks {
+		c.configs[name].Set(disk, diskEntry(vmid, disk, size))
+	}
 	return f.startTask("vzsnapshot", vmid, ""), nil
 }
 

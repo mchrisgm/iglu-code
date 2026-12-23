@@ -51,6 +51,9 @@ first of them to list, restore or delete a backup whose container is gone, and i
 the storage, so keep that one for archives. It does not let the token change the storage's
 configuration.
 
+For [full exports](exports.md#set-up-the-storage) of igloos, pass their storage as a sixth argument. It gets the
+same role, for the same reason, and must be a storage that holds nothing else.
+
 For [data sources](data-sources.md) that igloos reach directly, such as databases and
 network drives, run it with `IGLU_DATA=1` in front. A third role, `IgluDataSources`, gives
 `Sys.Audit` and `Sys.Modify` on `/` without propagation: Proxmox checks those to read and

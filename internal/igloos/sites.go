@@ -147,3 +147,17 @@ func (s *Service) StageFiles(ctx context.Context, ig Igloo, paths []string, maxB
 	}
 	return agent.StageFiles(ctx, agentapi.StageRequest{Paths: paths, MaxBytes: maxBytes})
 }
+
+// WorkArchive streams a running igloo's whole work folder as a tar, without
+// the folders of these names, for an export (spec §25.3). size is that of
+// its files. The caller closes the stream.
+func (s *Service) WorkArchive(ctx context.Context, ig Igloo, without ...string) (stream io.ReadCloser, size int64, err error) {
+	if ig.Status != "running" {
+		return nil, 0, ErrNotRunning
+	}
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return nil, 0, err
+	}
+	return agent.WorkArchive(ctx, without...)
+}

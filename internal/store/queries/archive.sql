@@ -11,13 +11,14 @@ ORDER BY saved_at, id;
 
 -- name: Archiving :one
 -- How many igloos are being moved to the archive now: the only saving that
--- starts from saved.
-SELECT count(*) FROM igloos WHERE status = 'saving' AND saved_at IS NOT NULL;
+-- starts from saved, besides a copy and a transfer, whose details start with one of @others.
+SELECT count(*) FROM igloos WHERE status = 'saving' AND saved_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM unnest(@others::text[]) o WHERE starts_with(status_detail, o));
 
 -- name: RecordArchive :execrows
 -- From here on the backup is the igloo, and its container may go: unless the
 -- igloo was put on legal hold meanwhile, which keeps its save points.
-UPDATE igloos SET archive_ref = @archive_ref, restore_from = @archive_ref, archived_at = now(),
+UPDATE igloos SET archive_ref = @archive_ref, restore_from = @archive_ref, import_node = NULL, archived_at = now(),
     archive_vmid = vmid, archive_node = node, archive_ip = ip, archive_bytes = @archive_bytes
 WHERE id = @id AND status = 'saving' AND NOT legal_hold;
 

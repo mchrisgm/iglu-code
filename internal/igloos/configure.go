@@ -46,7 +46,7 @@ type Agent interface {
 	Patch(ctx context.Context) (agentapi.Patched, error)
 	// WorkArchive and RestoreWork carry the work folder for "Move to new
 	// template" (spec §12.7).
-	WorkArchive(ctx context.Context) (io.ReadCloser, int64, error)
+	WorkArchive(ctx context.Context, without ...string) (io.ReadCloser, int64, error)
 	RestoreWork(ctx context.Context, tar io.Reader) (agentapi.Restored, error)
 	// ApplyRuntimes installs language versions from the runtime store
 	// (spec §12.22).
@@ -184,8 +184,9 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 		return fmt.Errorf("the igloo's repositories cannot be read: %w", err)
 	}
 	switch {
-	case row.RestoreFrom.Valid:
-		// A restored backup already holds the work folder and its repositories.
+	case row.RestoreFrom.Valid || row.DuplicateFrom != nil:
+		// A restored backup or a copied disk already holds the work folder and
+		// its repositories.
 	case row.MovedFrom.Valid:
 		// The repositories come with the work folder, so none is cloned.
 		err = b.do(ctx, "move", "Copying your work folder", func() error {

@@ -215,6 +215,8 @@ const actionText: Record<string, (e: LiveEvent) => string> = {
   'data_request.decide': (e) => `A request for a data source was ${decided(e.detail)}`,
   'download.approve': (e) => `A download from ${e.name} was ${decided(e.detail)}`,
   'download.reject': (e) => `A download from ${e.name} was refused`,
+  'duplicate.approve': (e) => `Duplicating ${e.name} was ${decided(e.detail)}`,
+  'duplicate.reject': (e) => `Duplicating ${e.name} was refused`,
   'change_request.propose': (e) => `Change proposed: ${change(e)}`,
   'change_request.approve': (e) => `Change approved: ${change(e)}`,
   'change_request.reject': (e) => `Change refused: ${change(e)}`,

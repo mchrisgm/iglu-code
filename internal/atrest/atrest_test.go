@@ -222,30 +222,32 @@ func TestStatusOfTheDatabaseConnection(t *testing.T) {
 	}
 }
 
-// An archive is an igloo's only copy, written by whichever node it was on, so
-// its storage counts as the backups' does (spec §12.8, §18).
-func TestTheArchiveStorageMustBeEncryptedOnEveryNode(t *testing.T) {
-	config := values{"cluster.pve_storage": "igloos", "saving.archive_storage": "cold", "storage.require_encrypted": true}
-	s, pool := service(t, config)
-	s.Hosts = hostapi.NewFake().Hosts()
-	node(t, pool, "pve1", "igloos", "cold")
-	node(t, pool, "pve2", "igloos", "cold")
-	if failed, err := s.Check(t.Context()); err != nil || len(failed) != 0 {
-		t.Fatal(failed, err)
-	}
-	if got := states(status(t, s)); !slices.Contains(got, "archive_storage cold@pve1: encrypted") || !slices.Contains(got, "archive_storage cold@pve2: encrypted") {
-		t.Fatalf("the nodes were not asked about it: %q", got)
-	}
-	imported(t, s, report("pve2", now.Add(-time.Minute), "igloos", "open:cold"))
-	if st := status(t, s); len(st.Problems) != 1 || !strings.Contains(st.Problems[0], "the archive storage cold was not found encrypted on pve2") {
-		t.Errorf("problems %q", st.Problems)
-	}
-	config["saving.archive_storage"] = ""
-	if st := status(t, s); len(st.Problems) != 0 {
-		t.Errorf("nothing is archived, yet %q", st.Problems)
-	}
-	if stops, err := s.Stops(t.Context(), map[string]json.RawMessage{"saving.archive_storage": json.RawMessage(`"cold"`)}); err != nil || len(stops) != 1 {
-		t.Errorf("naming an open storage: %q %v", stops, err)
+// Archives and exports are written by whichever node the igloo was on, so
+// their storages count as the backups' does (spec §12.8, §18, §25.3).
+func TestTheArchiveAndExportStoragesMustBeEncryptedOnEveryNode(t *testing.T) {
+	for key, kind := range map[string]string{"saving.archive_storage": "archive", "igloos.export_storage": "export"} {
+		config := values{"cluster.pve_storage": "igloos", key: "cold", "storage.require_encrypted": true}
+		s, pool := service(t, config)
+		s.Hosts = hostapi.NewFake().Hosts()
+		node(t, pool, "pve1", "igloos", "cold")
+		node(t, pool, "pve2", "igloos", "cold")
+		if failed, err := s.Check(t.Context()); err != nil || len(failed) != 0 {
+			t.Fatal(failed, err)
+		}
+		if got := states(status(t, s)); !slices.Contains(got, kind+"_storage cold@pve1: encrypted") || !slices.Contains(got, kind+"_storage cold@pve2: encrypted") {
+			t.Fatalf("the nodes were not asked about it: %q", got)
+		}
+		imported(t, s, report("pve2", now.Add(-time.Minute), "igloos", "open:cold"))
+		if st := status(t, s); len(st.Problems) != 1 || !strings.Contains(st.Problems[0], "the "+kind+" storage cold was not found encrypted on pve2") {
+			t.Errorf("problems %q", st.Problems)
+		}
+		config[key] = ""
+		if st := status(t, s); len(st.Problems) != 0 {
+			t.Errorf("%s is empty, yet %q", key, st.Problems)
+		}
+		if stops, err := s.Stops(t.Context(), map[string]json.RawMessage{key: json.RawMessage(`"cold"`)}); err != nil || len(stops) != 1 {
+			t.Errorf("naming an open storage: %q %v", stops, err)
+		}
 	}
 }
 

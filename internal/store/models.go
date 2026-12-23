@@ -673,6 +673,7 @@ type DownloadRequest struct {
 	SiteID          pgtype.UUID
 	SiteName        string
 	FileCount       int32
+	Kind            string
 }
 
 type DownloadRequestsBrief struct {
@@ -698,6 +699,7 @@ type DownloadRequestsBrief struct {
 	SiteID          pgtype.UUID
 	SiteName        string
 	FileCount       int32
+	Kind            string
 }
 
 type EgressDecision struct {
@@ -943,6 +945,8 @@ type Igloo struct {
 	FinishAfterJobs      []byte
 	BackupsBytes         int64
 	BackupGapSince       pgtype.Timestamptz
+	DuplicateFrom        []byte
+	ImportNode           pgtype.Text
 	ArchivedAt           pgtype.Timestamptz
 	ArchiveVmid          pgtype.Int4
 	ArchiveNode          pgtype.Text
@@ -975,6 +979,24 @@ type IglooEvent struct {
 	Ts       pgtype.Timestamptz
 	Kind     string
 	DataJson []byte
+}
+
+type IglooExport struct {
+	ID         pgtype.UUID
+	IglooID    pgtype.UUID
+	IglooName  string
+	OwnerID    pgtype.UUID
+	ExportedBy pgtype.UUID
+	Reason     string
+	MadeOf     []byte
+	Status     string
+	Storage    string
+	Node       string
+	File       string
+	Bytes      int64
+	Problem    string
+	CreatedAt  pgtype.Timestamptz
+	EndedAt    pgtype.Timestamptz
 }
 
 type IglooOrphan struct {
@@ -1866,6 +1888,20 @@ type TrainingDue struct {
 	TutorialID string
 	DueAt      pgtype.Timestamptz
 	CreatedAt  pgtype.Timestamptz
+}
+
+type TransferOffer struct {
+	ID         pgtype.UUID
+	IglooID    pgtype.UUID
+	FromUserID pgtype.UUID
+	ToUserID   pgtype.UUID
+	OfferedBy  pgtype.UUID
+	Message    string
+	Status     string
+	Problem    string
+	CreatedAt  pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	DecidedAt  pgtype.Timestamptz
 }
 
 type Tunnel struct {

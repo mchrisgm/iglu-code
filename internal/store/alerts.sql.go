@@ -174,7 +174,7 @@ WITH p AS (
     UNION ALL SELECT x.issued_at, 1 FROM p JOIN git_credential_issues x ON p.signal = 'git_credentials' AND x.igloo_id = p.igloo_id AND x.issued_at > p.since
     UNION ALL SELECT x.hour, x.requests::float8 FROM p JOIN site_request_hours x ON p.signal = 'site_traffic' AND x.site_id = p.thing_id AND x.hour > p.since
     UNION ALL SELECT x.created_at, 1 FROM p JOIN barrier_events x ON p.signal = 'barrier_attempts' AND x.actor_id = p.user_id AND x.created_at > p.since
-    UNION ALL SELECT x.created_at, 1 FROM p JOIN download_requests x ON p.signal = 'downloads' AND x.requester_id = p.user_id AND x.created_at > p.since
+    UNION ALL SELECT x.created_at, 1 FROM p JOIN download_requests x ON p.signal = 'downloads' AND x.requester_id = p.user_id AND x.kind <> 'duplicate' AND x.created_at > p.since
     UNION ALL SELECT min(x.seen_at), 1 FROM p JOIN secret_scan_events x ON p.signal = 'secret_scan' AND x.igloo_id = p.igloo_id AND x.blocked AND x.seen_at > p.since GROUP BY regexp_replace(x.event_id, '-[0-9]+$', '')
 )
 SELECT date_bin(p.step, e.at, p.since)::timestamptz AS at, (CASE WHEN p.signal IN ('cpu', 'memory', 'gpu_idle') THEN avg(e.value) ELSE sum(e.value) END)::float8 AS value
@@ -808,7 +808,7 @@ SELECT r.requester_id AS user_id, ((array_agg(r.igloo_id ORDER BY r.created_at D
 FROM download_requests r CROSS JOIN LATERAL (
     SELECT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE jsonb_typeof(r.checks->'findings') WHEN 'array' THEN r.checks->'findings' ELSE '[]' END) AS f
                    WHERE f->>'rule' = ANY($1::text[])) AS hit) h
-WHERE r.created_at > $2 GROUP BY 1 HAVING count(*) > $3::float8 OR bool_or(h.hit)
+WHERE r.created_at > $2 AND r.kind <> 'duplicate' GROUP BY 1 HAVING count(*) > $3::float8 OR bool_or(h.hit)
 `
 
 type DownloadPressureParams struct {

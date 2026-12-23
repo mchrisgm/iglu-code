@@ -8,7 +8,7 @@ import (
 
 func TestScannerWarnsAboutSecretsUnderTheOwnersRules(t *testing.T) {
 	rules := Rules{DLPScan: "secrets"}
-	s := &Service{Policy: func(context.Context, string) (Rules, []string, error) { return rules, nil, nil }}
+	s := &Service{Policy: func(context.Context, string, string) (Rules, []string, error) { return rules, nil, nil }}
 	scan, err := s.Scanner(t.Context(), "owner")
 	if err != nil {
 		t.Fatal(err)

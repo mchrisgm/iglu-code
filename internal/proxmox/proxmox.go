@@ -33,13 +33,17 @@ import (
 type API interface {
 	// Resources lists cluster resources of one kind: vm, storage or node.
 	Resources(ctx context.Context, kind string) ([]Resource, error)
-	// Clone full-clones a template container into a new one.
+	// Clone full-clones a container into a new one: a template, or an igloo
+	// that is stopped or has a snapshot to copy. Proxmox refuses one that
+	// binds a folder of its node.
 	Clone(ctx context.Context, req CloneRequest) (string, error)
 	// Configure changes a container's configuration. Proxmox applies it at
 	// once and starts no task.
 	Configure(ctx context.Context, node string, vmid int, values url.Values) error
 	// Config reads a container's current configuration, each value as text.
 	Config(ctx context.Context, node string, vmid int) (map[string]string, error)
+	// SnapshotConfig reads the configuration a container had at a snapshot.
+	SnapshotConfig(ctx context.Context, node string, vmid int, snapshot string) (map[string]string, error)
 	// Resize grows a container disk (rootfs or mpN) to size, such as "20G".
 	Resize(ctx context.Context, node string, vmid int, disk, size string) (string, error)
 	Start(ctx context.Context, node string, vmid int) (string, error)
@@ -217,6 +221,8 @@ func (b *Flag) UnmarshalJSON(raw []byte) error {
 type CloneRequest struct {
 	Node     string
 	Template int
+	// Snapshot is the snapshot of Template to copy; empty is its disk now.
+	Snapshot string
 	NewID    int
 	Hostname string
 	Pool     string
@@ -361,7 +367,7 @@ func (c *Client) Resources(ctx context.Context, kind string) ([]Resource, error)
 // Clone implements API.
 func (c *Client) Clone(ctx context.Context, req CloneRequest) (string, error) {
 	form := url.Values{"newid": {strconv.Itoa(req.NewID)}, "full": {"1"}, "hostname": {req.Hostname}}
-	for k, v := range map[string]string{"pool": req.Pool, "storage": req.Storage, "description": req.Description} {
+	for k, v := range map[string]string{"pool": req.Pool, "storage": req.Storage, "description": req.Description, "snapname": req.Snapshot} {
 		if v != "" {
 			form.Set(k, v)
 		}
@@ -381,8 +387,17 @@ func (c *Client) Configure(ctx context.Context, node string, vmid int, values ur
 
 // Config implements API.
 func (c *Client) Config(ctx context.Context, node string, vmid int) (map[string]string, error) {
+	return c.config(ctx, lxc(node, vmid)+"/config")
+}
+
+// SnapshotConfig implements API.
+func (c *Client) SnapshotConfig(ctx context.Context, node string, vmid int, snapshot string) (map[string]string, error) {
+	return c.config(ctx, lxc(node, vmid)+"/config?snapshot="+url.QueryEscape(snapshot))
+}
+
+func (c *Client) config(ctx context.Context, path string) (map[string]string, error) {
 	var raw map[string]any
-	if err := c.call(ctx, http.MethodGet, lxc(node, vmid)+"/config", nil, &raw); err != nil {
+	if err := c.call(ctx, http.MethodGet, path, nil, &raw); err != nil {
 		return nil, err
 	}
 	out := make(map[string]string, len(raw))

@@ -50,7 +50,7 @@ func downloadIgloo(t *testing.T, s *Server, pool *pgxpool.Pool, level, rules str
 	if err := json.Unmarshal([]byte(rules), &r); err != nil {
 		t.Fatal(err)
 	}
-	s.downloads.Policy = func(context.Context, string) (downloads.Rules, []string, error) { return r, nil, nil }
+	s.downloads.Policy = func(context.Context, string, string) (downloads.Rules, []string, error) { return r, nil, nil }
 	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status, ip, settings_json)
 		SELECT id, 'bobs-' || $1, 'running', '10.77.0.9', jsonb_build_object('features.file_download', $1::text)
 		FROM users WHERE display_name = 'Bob Brown' RETURNING id::text`, level).Scan(&id); err != nil {

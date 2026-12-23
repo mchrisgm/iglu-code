@@ -111,7 +111,7 @@ func TestTheRulesFollowTheIglooAndThePolicies(t *testing.T) {
 	}
 
 	// Deleting the igloo revokes the rest, with their names on cooldown.
-	if err := f.svc.EndIgloo(ctx, f.igloo); err != nil {
+	if err := f.svc.EndIgloo(ctx, f.igloo, "Its igloo was deleted."); err != nil {
 		t.Fatal(err)
 	}
 	if s, err := store.New(f.pool).SiteByID(ctx, a.ID); err != nil || s.State != "revoked" || !s.EndedAt.Valid {
@@ -252,7 +252,7 @@ func TestADeletedIglooKeepsItsSitesNamesHeld(t *testing.T) {
 	if err := f.svc.Revoke(ctx, alice, b.ID.String(), "done"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.svc.EndIgloo(ctx, f.igloo); err != nil {
+	if err := f.svc.EndIgloo(ctx, f.igloo, "Its igloo was deleted."); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.pool.Exec(ctx, `DELETE FROM igloos WHERE id = $1`, f.igloo); err != nil {

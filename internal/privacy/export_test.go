@@ -34,6 +34,8 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 	barrier := row(t, pool, `INSERT INTO barriers (name, mode, owner_id) VALUES ('Research wall', 'block', $1) RETURNING id::text`, bob)
 	row(t, pool, `INSERT INTO barrier_crossings (barrier_id, user_id, counterpart_json, reason, days, approved_by) VALUES ($1, $2, '{}', 'Joint work', 5, $3) RETURNING id::text`, barrier, bob, ana)
 	igloo := row(t, pool, `INSERT INTO igloos (owner_id, name, status) VALUES ($1, 'quant', 'saved') RETURNING id::text`, ana)
+	row(t, pool, `INSERT INTO transfer_offers (igloo_id, from_user_id, to_user_id, offered_by, message, expires_at) VALUES ($1, $2, $3, $2, 'Yours from Monday', now()) RETURNING id::text`, igloo, ana, bob)
+	row(t, pool, `INSERT INTO igloo_exports (igloo_name, owner_id, exported_by, reason, made_of, storage, node) VALUES ('quant', $1, $2, 'She leaves in May', '{}', 'exports', 'n1') RETURNING id::text`, ana, bob)
 	job := row(t, pool, `INSERT INTO jobs (igloo_id, owner_id, name, type, argv_json, workdir, timeout_minutes) VALUES ($1, $2, 'Nightly', 'run_now', '["make","nav"]', '/home/dev/work', 5) RETURNING id::text`, igloo, ana)
 	row(t, pool, `INSERT INTO job_runs (job_id, igloo_id, owner_id, trigger, status, ended_at, igloo_was) VALUES ($1, $2, $3, 'manual', 'failed', now(), 'saved') RETURNING id::text`, job, igloo, ana)
 	if err := log.Write(ctx,
@@ -68,7 +70,7 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 	if !strings.Contains(string(x.Sections["projects"]), `"owner": false`) {
 		t.Errorf("projects = %s, want Bob's project with Ana as a collaborator", x.Sections["projects"])
 	}
-	for section, want := range map[string]string{"invitation": "ana@firm.example", "personal_secrets": "API_KEY", "editor_settings": "vscodevim.vim", "dotfiles": "ana/dotfiles", "jobs": `["make", "nav"]`, "job_runs": `"job": "Nightly"`, "barrier_crossings": `"decided_by_them": true`} {
+	for section, want := range map[string]string{"invitation": "ana@firm.example", "personal_secrets": "API_KEY", "editor_settings": "vscodevim.vim", "dotfiles": "ana/dotfiles", "jobs": `["make", "nav"]`, "job_runs": `"job": "Nightly"`, "transfer_offers": "Yours from Monday", "igloo_exports": "She leaves in May", "barrier_crossings": `"decided_by_them": true`} {
 		if !strings.Contains(string(x.Sections[section]), want) {
 			t.Errorf("%s = %s, want %s", section, x.Sections[section], want)
 		}

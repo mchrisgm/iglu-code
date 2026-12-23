@@ -20,6 +20,25 @@ func (q *Queries) ClearFinishAfterJobs(ctx context.Context, id pgtype.UUID) erro
 	return err
 }
 
+const copyJobs = `-- name: CopyJobs :exec
+INSERT INTO jobs (igloo_id, owner_id, name, type, argv_json, notebook_path, params_json, workdir, env_json, schedule_cron, tz, starts_on, ends_on,
+    timeout_minutes, concurrency, after_run, notify_on, output_files, enabled)
+SELECT $1::uuid, j.owner_id, j.name, j.type, j.argv_json, j.notebook_path, j.params_json, j.workdir, j.env_json, j.schedule_cron, j.tz, j.starts_on, j.ends_on,
+    j.timeout_minutes, j.concurrency, j.after_run, j.notify_on, j.output_files, false
+FROM jobs j WHERE j.igloo_id = $2
+`
+
+type CopyJobsParams struct {
+	ToIgloo   pgtype.UUID
+	FromIgloo pgtype.UUID
+}
+
+// A duplicate gets its source's jobs, turned off (spec §25.1).
+func (q *Queries) CopyJobs(ctx context.Context, arg CopyJobsParams) error {
+	_, err := q.db.Exec(ctx, copyJobs, arg.ToIgloo, arg.FromIgloo)
+	return err
+}
+
 const countSchedulesOf = `-- name: CountSchedulesOf :one
 SELECT count(*) FROM jobs WHERE owner_id = $1 AND schedule_cron <> '' AND enabled AND id <> $2
 `
@@ -156,7 +175,7 @@ func (q *Queries) IglooHasRuns(ctx context.Context, iglooID pgtype.UUID) (bool, 
 }
 
 const igloosToFinish = `-- name: IgloosToFinish :many
-SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at, agent_protocol FROM igloos WHERE finish_after_jobs IS NOT NULL
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, import_node, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at, agent_protocol FROM igloos WHERE finish_after_jobs IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM job_runs r WHERE r.igloo_id = igloos.id AND r.ended_at IS NULL)
 `
 
@@ -228,6 +247,8 @@ func (q *Queries) IgloosToFinish(ctx context.Context) ([]Igloo, error) {
 			&i.FinishAfterJobs,
 			&i.BackupsBytes,
 			&i.BackupGapSince,
+			&i.DuplicateFrom,
+			&i.ImportNode,
 			&i.ArchivedAt,
 			&i.ArchiveVmid,
 			&i.ArchiveNode,
@@ -654,7 +675,7 @@ func (q *Queries) JobsOfOwner(ctx context.Context, ownerID pgtype.UUID) ([]JobsO
 }
 
 const openJobRuns = `-- name: OpenJobRuns :many
-SELECT job_runs.id, job_runs.job_id, job_runs.igloo_id, job_runs.owner_id, job_runs.status, job_runs.reason, job_runs.trigger, job_runs.due_at, job_runs.queued_at, job_runs.started_at, job_runs.ended_at, job_runs.exit_code, job_runs.log_ref, job_runs.output_files_json, job_runs.heartbeat_at, job_runs.igloo_was, job_runs.start_asked_at, job_runs.sent_at, job_runs.settled_at, jobs.id, jobs.igloo_id, jobs.owner_id, jobs.name, jobs.type, jobs.argv_json, jobs.notebook_path, jobs.params_json, jobs.workdir, jobs.env_json, jobs.schedule_cron, jobs.tz, jobs.starts_on, jobs.ends_on, jobs.timeout_minutes, jobs.concurrency, jobs.after_run, jobs.notify_on, jobs.output_files, jobs.enabled, jobs.next_run_at, jobs.created_at, jobs.updated_at, igloos.id, igloos.owner_id, igloos.name, igloos.description, igloos.kind, igloos.workspace_kind, igloos.node, igloos.apps_json, igloos.gpu_json, igloos.pr_ref_json, igloos.template_id, igloos.template_version, igloos.vmid, igloos.ip, igloos.mac, igloos.status, igloos.status_at, igloos.status_detail, igloos.error, igloos.settings_json, igloos.settings_hash, igloos.billing_group_id, igloos.agent_token_hash, igloos.agent_cert_fingerprint, igloos.agent_version, igloos.repo_refs_json, igloos.legal_hold, igloos.quarantine_json, igloos.saved_at, igloos.archive_ref, igloos.created_at, igloos.last_active_at, igloos.expires_at, igloos.agent_control_sealed, igloos.short_id, igloos.delivered_secrets, igloos.project_id, igloos.data_files_hash, igloos.policy_versions_json, igloos.wait_action, igloos.wait_save_point, igloos.wait_group_id, igloos.wait_reason, igloos.wait_since, igloos.wait_until, igloos.wait_priority, igloos.restore_from, igloos.practice, igloos.practice_tutorial, igloos.network_cut_at, igloos.moved_from, igloos.runtimes_json, igloos.scm_providers, igloos.save_points_bytes, igloos.finish_after_jobs, igloos.backups_bytes, igloos.backup_gap_since, igloos.archived_at, igloos.archive_vmid, igloos.archive_node, igloos.archive_ip, igloos.archive_bytes, igloos.archive_notice, igloos.archive_notice_at, igloos.archive_is_backup, igloos.vmid_at, igloos.agent_protocol, users.status AS owner_status,
+SELECT job_runs.id, job_runs.job_id, job_runs.igloo_id, job_runs.owner_id, job_runs.status, job_runs.reason, job_runs.trigger, job_runs.due_at, job_runs.queued_at, job_runs.started_at, job_runs.ended_at, job_runs.exit_code, job_runs.log_ref, job_runs.output_files_json, job_runs.heartbeat_at, job_runs.igloo_was, job_runs.start_asked_at, job_runs.sent_at, job_runs.settled_at, jobs.id, jobs.igloo_id, jobs.owner_id, jobs.name, jobs.type, jobs.argv_json, jobs.notebook_path, jobs.params_json, jobs.workdir, jobs.env_json, jobs.schedule_cron, jobs.tz, jobs.starts_on, jobs.ends_on, jobs.timeout_minutes, jobs.concurrency, jobs.after_run, jobs.notify_on, jobs.output_files, jobs.enabled, jobs.next_run_at, jobs.created_at, jobs.updated_at, igloos.id, igloos.owner_id, igloos.name, igloos.description, igloos.kind, igloos.workspace_kind, igloos.node, igloos.apps_json, igloos.gpu_json, igloos.pr_ref_json, igloos.template_id, igloos.template_version, igloos.vmid, igloos.ip, igloos.mac, igloos.status, igloos.status_at, igloos.status_detail, igloos.error, igloos.settings_json, igloos.settings_hash, igloos.billing_group_id, igloos.agent_token_hash, igloos.agent_cert_fingerprint, igloos.agent_version, igloos.repo_refs_json, igloos.legal_hold, igloos.quarantine_json, igloos.saved_at, igloos.archive_ref, igloos.created_at, igloos.last_active_at, igloos.expires_at, igloos.agent_control_sealed, igloos.short_id, igloos.delivered_secrets, igloos.project_id, igloos.data_files_hash, igloos.policy_versions_json, igloos.wait_action, igloos.wait_save_point, igloos.wait_group_id, igloos.wait_reason, igloos.wait_since, igloos.wait_until, igloos.wait_priority, igloos.restore_from, igloos.practice, igloos.practice_tutorial, igloos.network_cut_at, igloos.moved_from, igloos.runtimes_json, igloos.scm_providers, igloos.save_points_bytes, igloos.finish_after_jobs, igloos.backups_bytes, igloos.backup_gap_since, igloos.duplicate_from, igloos.import_node, igloos.archived_at, igloos.archive_vmid, igloos.archive_node, igloos.archive_ip, igloos.archive_bytes, igloos.archive_notice, igloos.archive_notice_at, igloos.archive_is_backup, igloos.vmid_at, igloos.agent_protocol, users.status AS owner_status,
     EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND h.owner_id = job_runs.owner_id) AS on_hold
 FROM job_runs JOIN jobs ON jobs.id = job_runs.job_id JOIN igloos ON igloos.id = job_runs.igloo_id JOIN users ON users.id = job_runs.owner_id
 WHERE job_runs.ended_at IS NULL ORDER BY job_runs.queued_at, job_runs.id
@@ -779,6 +800,8 @@ func (q *Queries) OpenJobRuns(ctx context.Context) ([]OpenJobRunsRow, error) {
 			&i.Igloo.FinishAfterJobs,
 			&i.Igloo.BackupsBytes,
 			&i.Igloo.BackupGapSince,
+			&i.Igloo.DuplicateFrom,
+			&i.Igloo.ImportNode,
 			&i.Igloo.ArchivedAt,
 			&i.Igloo.ArchiveVmid,
 			&i.Igloo.ArchiveNode,

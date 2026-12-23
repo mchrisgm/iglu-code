@@ -33,7 +33,8 @@ the link, when the link expires, when the request expires
 refused.
 
 Staged files live on the server instance that staged them, so with several instances the
-staging folder must be on storage they all share.
+staging folder must be on storage they all share. [Exports](exports.md#the-approval) of whole work
+folders wait there too, so give it room for them.
 
 ## How a request goes
 
@@ -57,6 +58,9 @@ staging folder must be on storage they all share.
 
 Every step is in the audit log: `download.request`, `download.blocked`,
 `download.approve`, `download.reject`, `download.cancel`, `download.file`.
+
+The same people decide when someone asks to [duplicate an igloo](copies.md) or to [export its
+work folder](exports.md#the-work-folder).
 
 ## DLP pattern library
 

@@ -61,3 +61,8 @@ DELETE FROM support_sessions WHERE id = @id AND user_id = @user_id RETURNING *;
 
 -- name: DeleteEndedSupportSessions :many
 DELETE FROM support_sessions WHERE expires_at <= @now RETURNING *;
+
+-- name: EndIglooSharing :exec
+-- Its new owner shares an igloo anew, and support staff ask again (spec §25.2).
+WITH support AS (DELETE FROM support_sessions WHERE support_sessions.igloo_id = @igloo_id)
+DELETE FROM shares WHERE shares.igloo_id = @igloo_id;

@@ -18,6 +18,41 @@ import (
 // is in its audit log.
 var ErrRefused = errors.New("the enrolment was refused by Iglu")
 
+// Claim makes the state in dir belong to the igloo with this MAC address. The
+// disk of a duplicate is a clone of another igloo's (spec §25.1): what that
+// one's agent kept, such as its tokens, SSH host keys and job records, goes, and
+// the copy enrols as itself.
+func Claim(dir, mac string) error {
+	name := filepath.Join(dir, "mac")
+	was, err := os.ReadFile(name) //nolint:gosec // dir is the agent's own state directory
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if string(was) == mac {
+		return nil
+	}
+	if err == nil {
+		// dir itself stays: the unit file may have made it. The mac file goes
+		// last, so a start that is cut short does this again.
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if e.Name() == "mac" {
+				continue
+			}
+			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+				return fmt.Errorf("the state of the igloo this one was copied from cannot be removed: %w", err)
+			}
+		}
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return writeFile(name, []byte(mac))
+}
+
 // Enrolled returns the stored hash of Iglu's control token, or ok false if
 // this igloo has not enrolled yet.
 func Enrolled(dir string) (controlHash []byte, ok bool, err error) {

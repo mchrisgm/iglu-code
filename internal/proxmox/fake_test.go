@@ -74,6 +74,48 @@ func TestTheFakeRefusesWhatProxmoxRefuses(t *testing.T) {
 	if err := CheckStorage(ctx, f, "local-zfs"); err != nil {
 		t.Error(err)
 	}
+
+	// Copying an igloo: a running container only from a snapshot, and never
+	// one that binds a folder of its node, at the time of the snapshot too.
+	clone := func(newID int, snapshot string) error {
+		_, err := f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 20001, NewID: newID, Snapshot: snapshot})
+		return err
+	}
+	set := func(values url.Values) {
+		if err := f.Configure(ctx, FakeNode, 20001, values); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, do := range []func() (string, error){
+		func() (string, error) {
+			return f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 9000, NewID: 20001})
+		},
+		func() (string, error) { return f.Snapshot(ctx, FakeNode, 20001, "plain", "") },
+		func() (string, error) { return f.Start(ctx, FakeNode, 20001) },
+	} {
+		if _, err := do(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := clone(20002, ""); err == nil || !strings.Contains(err.Error(), "only possible from a snapshot") {
+		t.Errorf("a running container was cloned without a snapshot: %v", err)
+	}
+	if err := clone(20002, "none"); err == nil {
+		t.Error("cloned from a snapshot that is not there")
+	}
+	set(url.Values{"mp0": {"/srv/iglu/drives/x,mp=/mnt/drives/x"}, "cores": {"8"}})
+	if _, err := f.Snapshot(ctx, FakeNode, 20001, "drives", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := clone(20002, "drives"); err == nil || !strings.Contains(err.Error(), "type bind") {
+		t.Errorf("a container with a bind mount was cloned: %v", err)
+	}
+	if err := clone(20002, "plain"); err != nil {
+		t.Errorf("a snapshot from before the bind mount: %v", err)
+	}
+	if c, _ := f.Container(20002); c.Config.Has("mp0") || c.Config.Get("cores") == "8" || len(c.Snapshots) != 0 {
+		t.Errorf("the clone has the container's configuration, not the snapshot's: %+v", c)
+	}
 	if err := CheckStorage(ctx, f, "local"); err == nil {
 		t.Error("directory storage accepted")
 	}

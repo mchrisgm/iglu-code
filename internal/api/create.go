@@ -354,6 +354,15 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 			return answer{}, err
 		}
 	}
+	typed := func(string) bool { return !moved }
+	if n.Copy != nil || n.Import != nil { // what was not sent is the source's, cut back likewise
+		sent := asked
+		typed = func(field string) bool { _, ok := sent[field]; return ok }
+		if asked, err = withinRights(ents, stored(n.Settings)); err != nil {
+			return answer{}, err
+		}
+		maps.Copy(asked, sent)
+	}
 	allowed := entitled[[]string](ents, "igloos.allowed_templates")
 	var wrong []entitlements.Violation
 	if !slices.Contains(allowed, n.Template) {
@@ -377,7 +386,7 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	} else if err != nil {
 		return answer{}, err
 	}
-	normalised, refusal, err := s.checkSettings(ctx, n.Owner, ents, asked, func(string) bool { return !moved }, wrong...)
+	normalised, refusal, err := s.checkSettings(ctx, n.Owner, ents, asked, typed, wrong...)
 	if refusal != nil || err != nil {
 		return *refusal, err
 	}
@@ -412,6 +421,10 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	}
 	n.BillingGroup = group
 	ig, err := s.igloos.Create(ctx, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}, n)
+	var busy *igloos.Busy
+	if errors.As(err, &busy) { // the igloo that a copy is made from
+		return refusedAnswer(copyBusy(busy))
+	}
 	var no *igloos.Refusal
 	if errors.As(err, &no) {
 		status := map[string]int{"bad_name": http.StatusBadRequest, "bad_description": http.StatusBadRequest, "bad_clone": http.StatusBadRequest,
@@ -555,6 +568,15 @@ func (s *Server) checkSettings(ctx context.Context, owner string, ents map[strin
 		body:    Error{Error: "settings_not_allowed", Message: "Some settings are beyond what you may choose."},
 		details: map[string]any{"violations": violationsOut(violations)}})
 	return nil, &a, err
+}
+
+// stored is an igloo's settings as withinRights takes them.
+func stored(raw map[string]json.RawMessage) map[string]any {
+	out := make(map[string]any, len(raw))
+	for k, v := range raw {
+		out[k] = v
+	}
+	return out
 }
 
 // withinRights cuts settings Iglu stored back to what the owner may have

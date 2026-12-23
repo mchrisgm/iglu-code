@@ -70,6 +70,14 @@ func TestPlacementFiltersThenPrefersTheEmptiestNode(t *testing.T) {
 		t.Errorf("shared disk = %+v", p)
 	}
 
+	// A copy's disk is made next to its source, so on local storage it stays there, wherever the template is.
+	if p, _ := place(local, need{cores: 1, spot: spot{near: "a", template: 9000}}, "tank", 3, 1, now); p.node != "a" {
+		t.Errorf("copy on local storage = %+v", p)
+	}
+	if p, _ := place(nodes[:2], need{cores: 1, spot: spot{near: "a"}}, "tank", 3, 1, now); p.node != "b" {
+		t.Errorf("copy on shared storage = %+v", p)
+	}
+
 	// Drives need a node with iglu-hostd.
 	helped := []nodeLoad{node("a", 16, 0, nil), node("b", 16, 10, func(n *nodeLoad) { n.hostd = true })}
 	if p, _ := place(helped, need{cores: 1, spot: spot{drives: true}}, "tank", 3, 1, now); p.node != "b" || !strings.Contains(p.why, "a (no iglu-hostd to mount its drives)") {
@@ -84,6 +92,9 @@ func TestPlacementFiltersThenPrefersTheEmptiestNode(t *testing.T) {
 	}
 	if p, _ := place(open, need{cores: 1, spot: spot{current: "a"}}, "tank", 3, 1, now); p.node != "a" {
 		t.Errorf("an igloo that is there already = %+v", p)
+	}
+	if p, _ := place(open, need{cores: 1, spot: spot{near: "a"}}, "tank", 3, 1, now); p.node != "b" {
+		t.Errorf("a copy of an igloo that is there = %+v", p)
 	}
 	if p, wait := place(open[:1], need{cores: 1, spot: spot{current: "b"}}, "tank", 3, 1, now); p.node != "" || wait != "Waiting for a node that can take it: a (storage not found encrypted in the last 7 days)." {
 		t.Errorf("a move there = %+v %q", p, wait)

@@ -55,12 +55,15 @@ const actions: Record<string, string> = {
   restore: 'Restore',
   reset: 'Reset',
   clone: 'Clone',
+  copy: 'Duplicate',
+  export: 'Full export',
   pr_update: 'Update from the pull request',
   delete: 'Delete',
   archive: 'Archive',
   archive_tidy: 'Cleaning up after a failed resume',
   'runtime.upgrade': 'Language upgrade',
   move_off: 'Move to another server',
+  transfer: 'Transfer',
 }
 const actionText = (name = '') => actions[name] ?? name
 
@@ -111,6 +114,16 @@ export function eventText(e: TimelineEvent): string {
       return `Finished the setup ${e.repo ?? 'a repository'} asks for`
     case 'setup.extensions':
       return extensionsText(e)
+    case 'transfer.offered':
+      return `Offered to someone else${by}`
+    case 'transfer.accepted':
+      return `Handed over${e.by ? ` to ${e.by}` : ''}`
+    case 'transfer.declined':
+      return `The offer was declined${by}`
+    case 'transfer.withdrawn':
+      return `The offer was withdrawn${by}`
+    case 'transfer.expired':
+      return 'The offer to someone else ran out'
     case 'moved':
       return `Moved from ${e.what ?? 'one node to another'}`
     default:

@@ -5,6 +5,14 @@ VALUES (@igloo_id, @owner_id, @name, @type, @argv_json, @notebook_path, @params_
     @timeout_minutes, @concurrency, @after_run, @notify_on, @output_files, @enabled, @next_run_at)
 RETURNING *;
 
+-- name: CopyJobs :exec
+-- A duplicate gets its source's jobs, turned off (spec §25.1).
+INSERT INTO jobs (igloo_id, owner_id, name, type, argv_json, notebook_path, params_json, workdir, env_json, schedule_cron, tz, starts_on, ends_on,
+    timeout_minutes, concurrency, after_run, notify_on, output_files, enabled)
+SELECT @to_igloo::uuid, j.owner_id, j.name, j.type, j.argv_json, j.notebook_path, j.params_json, j.workdir, j.env_json, j.schedule_cron, j.tz, j.starts_on, j.ends_on,
+    j.timeout_minutes, j.concurrency, j.after_run, j.notify_on, j.output_files, false
+FROM jobs j WHERE j.igloo_id = @from_igloo;
+
 -- name: UpdateJob :one
 UPDATE jobs SET name = @name, type = @type, argv_json = @argv_json, notebook_path = @notebook_path, params_json = @params_json, workdir = @workdir,
     env_json = @env_json, schedule_cron = @schedule_cron, tz = @tz, starts_on = @starts_on, ends_on = @ends_on, timeout_minutes = @timeout_minutes,

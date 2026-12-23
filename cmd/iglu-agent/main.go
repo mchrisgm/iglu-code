@@ -95,6 +95,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return errors.New("-iglu must name Iglu by its IP address, whose servers alone may call the agent")
 	}
 
+	nic, err := net.InterfaceByName(*iface)
+	if err != nil {
+		return err
+	}
+	if err := agent.Claim(*state, nic.HardwareAddr.String()); err != nil {
+		return err
+	}
 	cert, err := agent.Certificate(*state)
 	if err != nil {
 		return err
@@ -104,7 +111,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if !enrolled {
-		if control, err = enrol(ctx, *iglu, *buildID, *keyFile, *iface, *state, agentapi.Fingerprint(cert.Certificate[0])); err != nil {
+		if control, err = enrol(ctx, *iglu, *buildID, *keyFile, nic.HardwareAddr.String(), *state, agentapi.Fingerprint(cert.Certificate[0])); err != nil {
 			return err
 		}
 	}
@@ -218,17 +225,13 @@ func serveSocket(srv *agent.Server) *http.Server {
 // enrol keeps trying until Iglu answers: the network may come up after the
 // agent does. An igloo may enrol only in its first ten minutes, so a refusal
 // that lasts that long is final.
-func enrol(ctx context.Context, iglu, buildID, keyFile, iface, state, pin string) ([]byte, error) {
+func enrol(ctx context.Context, iglu, buildID, keyFile, mac, state, pin string) ([]byte, error) {
 	key, err := os.ReadFile(keyFile) //nolint:gosec // a path the template's unit file names
 	if err != nil {
 		return nil, fmt.Errorf("the enrolment key cannot be read: %w", err)
 	}
-	nic, err := net.InterfaceByName(iface)
-	if err != nil {
-		return nil, err
-	}
 	req := agentapi.EnrolRequest{
-		MAC: nic.HardwareAddr.String(), EnrolKey: strings.TrimSpace(string(key)),
+		MAC: mac, EnrolKey: strings.TrimSpace(string(key)),
 		TemplateBuildID: buildID, CertSHA256: pin,
 	}
 	// The internal CA is in the template's system trust store (spec §12.3).

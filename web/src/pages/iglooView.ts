@@ -162,7 +162,7 @@ const kinds: Record<SavePoint['kind'], string> = {
 export const savePointKind = (k: SavePoint['kind']) => kinds[k]
 
 /** Save points newest first, as a person looks for the latest. */
-export const savePointRows = (points: SavePoint[]) => [...points].reverse()
+export const savePointRows = <P extends SavePoint>(points: P[]) => [...points].reverse()
 
 /** "Backup 17 Dec 02:14", as the Save points list names a backup (spec §15.3). */
 export const backupTitle = (at: Date) =>
