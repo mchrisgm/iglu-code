@@ -50,7 +50,7 @@ Install-Msi (Get-Pinned mariadb-odbc.msi 'https://dlm.mariadb.com/Connectors/odb
 
 if ($build.languages -contains 'python') {
     Invoke-Program (Get-Pinned python.exe 'https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe' `
-            3CC72B5A42E613A1927F9FCF8C595760164FB488EC86DB37BDA4D6C6F0E75D6E) '/quiet', 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0'
+            6151191BC5710E215E92EDD214056313415330105E563C8028B78054539DABAE) '/quiet', 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0'
 }
 if ($build.languages -contains 'r') {
     Invoke-Program (Get-Pinned r.exe 'https://cloud.r-project.org/bin/windows/base/old/4.6.2/R-4.6.2-win.exe' `
