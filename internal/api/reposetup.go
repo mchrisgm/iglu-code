@@ -239,15 +239,14 @@ func (a repoAsk) template(ctx context.Context, want string) error {
 	if want == "" || a.s.igloos == nil {
 		return nil
 	}
-	all, err := a.s.igloos.Templates(ctx)
+	mine, err := a.s.igloos.TemplatesFor(ctx, a.user, entitled[[]string](a.ents, "igloos.allowed_templates"))
 	if err != nil {
 		return err
 	}
-	allowed := entitled[[]string](a.ents, "igloos.allowed_templates")
-	mine := slices.DeleteFunc(all, func(t igloos.LatestTemplate) bool { return t.Status == "blocked" || !slices.Contains(allowed, t.ID) })
+	mine = slices.DeleteFunc(mine, func(t igloos.LatestTemplate) bool { return t.Status == "blocked" })
 	i := slices.IndexFunc(mine, func(t igloos.LatestTemplate) bool { return t.ID == want })
-	if i < 0 {
-		i = slices.IndexFunc(mine, func(t igloos.LatestTemplate) bool { return t.Flavour == want })
+	if i < 0 { // a flavour is an official template's
+		i = slices.IndexFunc(mine, func(t igloos.LatestTemplate) bool { return t.Flavour == want && t.Scope != "team" })
 	}
 	if i < 0 {
 		a.refuse("igloos.allowed_templates", want, "You may not use this template.")

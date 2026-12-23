@@ -43,10 +43,10 @@ type Provisioner struct {
 	// heartbeat (spec §19.1).
 	Beat func(error)
 	wake chan struct{}
-	// drills is this server's restore drill, and drillWait how long a restored
-	// igloo may take to enrol.
-	drills    drills
-	drillWait time.Duration
+	// drills is this server's restore drill and publishes its work on team
+	// templates. drillWait is how long a copy of an igloo may take to enrol.
+	drills, publishes beside
+	drillWait         time.Duration
 }
 
 // NewProvisioner returns a Provisioner with four workers.
@@ -160,6 +160,36 @@ func (b *build) do(ctx context.Context, step, detail string, f func() error) err
 	metrics.ProvisionDuration.WithLabelValues(step).Observe(took.Seconds())
 	slog.Info("step "+step+" done", "event", "provision.step_done", "igloo_id", b.id.String(), "status", b.status, "step", step, "ms", took.Milliseconds())
 	return b.event(ctx, "provision.step", map[string]any{"step": step, "ms": took.Milliseconds()})
+}
+
+// copyingTemplate is an igloo's detail while its template is copied.
+const copyingTemplate = "Copying the template"
+
+// cloneTemplate begins a clone of a template. Proxmox locks a template while
+// iglu-hostd has its disk mounted for a scan, so that is waited for.
+func (b *build) cloneTemplate(ctx context.Context, req proxmox.CloneRequest) (string, error) {
+	svc := b.p.svc
+	say := func(detail string) error {
+		return store.New(svc.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: detail})
+	}
+	until := time.Now().Add(hostapi.ScanTimeout)
+	for waited := false; ; waited = true {
+		upid, err := svc.pve.Clone(ctx, req)
+		if err == nil && waited {
+			err = say(copyingTemplate)
+		}
+		if err == nil || !strings.Contains(err.Error(), "is locked") || time.Now().After(until) {
+			return upid, err
+		}
+		if err := say("Waiting for the template, which is being scanned or backed up"); err != nil {
+			return "", err
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(copyRetry):
+		}
+	}
 }
 
 func (b *build) event(ctx context.Context, kind string, data map[string]any) error {
@@ -326,7 +356,7 @@ func (b *build) run(ctx context.Context) error {
 		Node: node, Template: from, NewID: vmid, Hostname: "iglu-" + plan.Name,
 		Pool: b.p.pool, Storage: b.p.storage, Description: description(b.id, plan.Upn),
 	}
-	step, detail, create := "clone", "Copying the template", func() (string, error) { return pve.Clone(ctx, clone) }
+	step, detail, create := "clone", copyingTemplate, func() (string, error) { return b.cloneTemplate(ctx, clone) }
 	if dup != nil {
 		detail = "Copying " + dup.Name
 	}
@@ -347,9 +377,15 @@ func (b *build) run(ctx context.Context) error {
 	}
 	err = b.do(ctx, step, detail, func() error {
 		if dup != nil {
-			node, err = svc.copyDisk(ctx, b.id, plan.OwnerID, *dup, size.DiskGB, clone, func() error {
-				return q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: detail})
-			})
+			node, err = svc.copyDisk(ctx, copyTo{
+				owner: plan.OwnerID, diskGB: size.DiskGB, details: map[string]any{"duplicate": b.id.String()},
+				made: func(node string) error {
+					return q.SetIglooNode(ctx, store.SetIglooNodeParams{ID: b.id, Node: node})
+				},
+				waiting: func() error {
+					return q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: detail})
+				},
+			}, *dup, clone)
 			return err
 		}
 		upid, err := create()

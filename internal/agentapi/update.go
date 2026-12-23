@@ -14,7 +14,8 @@ import (
 //
 //	0  agents from before protocols were numbered
 //	1  POST /agent/update, with the editor extensions; a copy of the igloo's
-//	   disk enrols as an igloo of its own; GET /work-archive?without=
+//	   disk enrols as an igloo of its own; GET /work-archive?without=;
+//	   POST /sanitise
 const Protocol = 1
 
 // ProtocolUpdate is the first protocol whose agents can update themselves.

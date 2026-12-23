@@ -16,12 +16,14 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/pki"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -65,7 +67,12 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 	fake := proxmox.NewFake(mockTemplate, demoPythonTemplate, demoBlockedTemplate)
 	log, ents := audit.New(pool, keys), entitlements.NewService(pool, config)
 	svc := igloos.New(pool, fake, log, keys, 20000, 20099)
-	svc.Entitlements, svc.Settings, svc.Dial = ents, config, mockDial
+	svc.Entitlements, svc.Settings, svc.Dial, svc.Groups = ents, config, (&mockEditors{dir: t.TempDir()}).dial, groups.New(pool)
+	svc.TemplateKey = func() string { return mockEnrolKey }
+	hosts := hostapi.NewFake()
+	hosts.Scan = mockTemplateScan
+	_, err = pki.Load(ctx, pool, keys)
+	must(err)
 	d := demo{pool: pool, igloos: svc, access: roles.New(pool), jobs: newJobs(pool, config, svc, ents, log, notify.New(pool)),
 		sites: newSites(pool, keys, config, ents, log, notify.New(pool), &datasources.Checker{Catalog: datasources.NewCatalog(pool, nil), Access: datasources.NewAccess(pool), Fields: ents, Decode: config.Decode})}
 
@@ -83,12 +90,24 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 		Internal: netip.MustParseAddr("10.77.0.2"), DNS: netip.MustParseAddr("10.77.0.1"),
 	}
 	p := igloos.NewProvisioner(svc, subnet, "", "")
-	for range 12 { // old-python and the four, each in two halves
+	for range 14 { // old-python and the five, each in two halves
 		_, err := p.Next(ctx)
 		must(err)
 		must(bootMockAgents(ctx, pool, svc))
 	}
+	svc.Drives = &datasources.Drives{Hosts: hosts.Hosts()} // only now: drives need a broker, scans do not
+	go runMockAgents(ctx, pool, svc)
+	go func() {
+		for ; ctx.Err() == nil; time.Sleep(100 * time.Millisecond) {
+			if err := p.TendPublishes(ctx); err != nil && ctx.Err() == nil {
+				t.Error(err)
+			}
+		}
+	}()
 	must(finish(ctx))
+	for count := 0; count == 0; time.Sleep(100 * time.Millisecond) { // the second version waits for its answer
+		must(pool.QueryRow(ctx, `SELECT count(*) FROM template_publishes WHERE status = 'waiting'`).Scan(&count))
+	}
 
 	count := func(query string) (n int) {
 		t.Helper()
@@ -98,6 +117,8 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 	for query, want := range map[string]int{
 		`SELECT count(*) FROM igloos WHERE status = 'running'`:                            4,
 		`SELECT count(*) FROM igloos WHERE status = 'archived' AND archive_ref <> ''`:     1,
+		`SELECT count(*) FROM igloos WHERE status = 'saved'`:                              1,
+		`SELECT count(*) FROM templates WHERE scope = 'team' AND status = 'current'`:      1,
 		`SELECT count(*) FROM sites WHERE ended_at IS NULL`:                               3,
 		`SELECT count(*) FROM sites WHERE name = 'ops-docs' AND state = 'live'`:           1,
 		`SELECT count(*) FROM site_names WHERE name = 'old-report' AND kind = 'cooldown'`: 1,
@@ -153,7 +174,7 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 	must(packages.NewProfiles(pool).Delete(ctx, "firm-web"))
 	again, err := seedDemo(ctx, d)
 	must(err)
-	if again != nil || count(`SELECT count(*) FROM package_profiles`) != 1 || count(`SELECT count(*) FROM igloos`) != 5 {
+	if again != nil || count(`SELECT count(*) FROM package_profiles`) != 1 || count(`SELECT count(*) FROM igloos`) != 6 {
 		t.Error("a second start seeded again")
 	}
 

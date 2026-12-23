@@ -146,8 +146,11 @@ func (s *Server) checkTransfer(ctx context.Context, session identity.Session, ig
 	}
 	r.Checks = map[string]any{"name": c.Name, "settings": c.Settings, "repos": c.Repos, "jobs": c.Jobs, "sites": c.Sites, "data": data}
 	was, now := settingInt(own, "igloos.disk_gb"), settingInt(r.Settings, "igloos.disk_gb")
+	allowed, err := s.mayUseTemplate(ctx, to, ents, ig.TemplateID)
 	switch {
-	case !slices.Contains(entitled[[]string](ents, "igloos.allowed_templates"), ig.TemplateID):
+	case err != nil:
+		return r, c, err
+	case !allowed:
 		return no("template_not_allowed", "They may not use the igloo's template.")
 	case now < was:
 		return no("disk_too_large", fmt.Sprintf("Its disk has %d GB and they may have %d. A disk can't be made smaller.", was, now))

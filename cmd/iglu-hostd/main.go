@@ -79,7 +79,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	ctx, leave := context.WithCancelCause(ctx)
 	defer leave(nil)
-	srv := &hostd.Server{Creds: *creds, MountInfo: "/proc/self/mountinfo", Run: hostd.Exec, Output: hostd.Output, Probe: hostd.Statfs,
+	srv := &hostd.Server{Creds: *creds, MountInfo: "/proc/self/mountinfo", Run: hostd.Exec, Output: hostd.Output, Look: hostd.Look, Probe: hostd.Statfs,
 		Addr: addr.String(), Leave: func() { leave(errUpdated) },
 		Update: release.Program{Name: release.Hostd, Version: version, Path: program, Key: release.Key, Units: release.SystemdUnits, Run: release.Exec}}
 	hs := &http.Server{

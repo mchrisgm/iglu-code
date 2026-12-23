@@ -124,6 +124,10 @@ export function eventText(e: TimelineEvent): string {
       return `The offer was withdrawn${by}`
     case 'transfer.expired':
       return 'The offer to someone else ran out'
+    case 'template.requested':
+      return `Saving as the team template ${e.what ?? ''} asked for${by}`
+    case 'template.published':
+      return `The team template ${e.what ?? 'made of it'} was published`
     case 'moved':
       return `Moved from ${e.what ?? 'one node to another'}`
     default:

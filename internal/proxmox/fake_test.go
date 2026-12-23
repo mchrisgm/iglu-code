@@ -119,6 +119,23 @@ func TestTheFakeRefusesWhatProxmoxRefuses(t *testing.T) {
 	if err := CheckStorage(ctx, f, "local"); err == nil {
 		t.Error("directory storage accepted")
 	}
+
+	// Only a stopped container without snapshots becomes a template, once.
+	if _, err := f.MakeTemplate(ctx, FakeNode, 20001); err == nil {
+		t.Error("a running container became a template")
+	}
+	if _, err := f.MakeTemplate(ctx, FakeNode, 20002); err != nil {
+		t.Errorf("a stopped container: %v", err)
+	}
+	if c, _ := f.Container(20002); !c.Template {
+		t.Error("the container is no template")
+	}
+	if _, err := f.MakeTemplate(ctx, FakeNode, 20002); err == nil {
+		t.Error("a template became a template again")
+	}
+	if _, err := f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 20002, NewID: 20003}); err != nil {
+		t.Errorf("cloning the new template: %v", err)
+	}
 }
 
 func TestFakeRollsBackOnlyToTheMostRecentSnapshot(t *testing.T) {

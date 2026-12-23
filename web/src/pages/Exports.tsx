@@ -219,7 +219,7 @@ function Template({ value, onChange }: { value: string; onChange: (v: string) =>
       <option value="">{loaded.status === 'loading' ? 'Loading templates' : 'Choose a template'}</option>
       {loaded.status === 'ready' &&
         loaded.data.templates
-          .filter((t) => t.status !== 'blocked')
+          .filter((t) => t.status !== 'blocked' && !t.team)
           .map((t) => (
             <option key={`${t.id} ${t.version}`} value={`${t.id} ${t.version}`}>
               {t.name} {t.version}

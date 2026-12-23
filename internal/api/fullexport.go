@@ -234,7 +234,9 @@ func (s *Server) importIgloo(ctx context.Context, session identity.Session, b Im
 	if err != nil {
 		return answer{}, err
 	}
-	if !slices.Contains(entitled[[]string](ents, "igloos.allowed_templates"), n.Template) {
+	if ok, err := s.mayUseTemplate(ctx, to, ents, n.Template); err != nil {
+		return answer{}, err
+	} else if !ok {
 		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "template_not_allowed", Message: "They may not use the igloo's template."}})
 	}
 	if n.Settings, err = s.settingsFor(ctx, to, ents, n.Settings); err != nil {

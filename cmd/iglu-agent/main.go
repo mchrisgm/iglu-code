@@ -132,6 +132,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Sites:       agent.DefaultSites(callers),
 		SSH:         agent.DefaultSSH(*state),
 		Dev:         agent.AsDev,
+		StopDev:     agent.StopDev,
 		Jobs:        agent.DefaultJobs(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		Commands:    agent.DefaultCommands(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		// The internal CA is in the template's system trust store (spec §12.3).
@@ -230,6 +231,9 @@ func enrol(ctx context.Context, iglu, buildID, keyFile, mac, state, pin string) 
 	if err != nil {
 		return nil, fmt.Errorf("the enrolment key cannot be read: %w", err)
 	}
+	if buildID, err = ownBuildID(buildID, filepath.Dir(keyFile)); err != nil {
+		return nil, err
+	}
 	req := agentapi.EnrolRequest{
 		MAC: mac, EnrolKey: strings.TrimSpace(string(key)),
 		TemplateBuildID: buildID, CertSHA256: pin,
@@ -253,6 +257,19 @@ func enrol(ctx context.Context, iglu, buildID, keyFile, mac, state, pin string) 
 		case <-time.After(10 * time.Second):
 		}
 	}
+}
+
+// ownBuildID is the id a team template has in the key's folder (spec §12.16),
+// or that of the unit file, which stays the one it was made from.
+func ownBuildID(unit, dir string) (string, error) {
+	own, err := os.ReadFile(filepath.Join(dir, filepath.Base(agentapi.BuildIDFile))) //nolint:gosec // beside the enrolment key
+	if errors.Is(err, os.ErrNotExist) {
+		return unit, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("the template's build id cannot be read: %w", err)
+	}
+	return strings.TrimSpace(string(own)), nil
 }
 
 // listenGitSocket makes the socket git-credential-iglu asks on, readable and

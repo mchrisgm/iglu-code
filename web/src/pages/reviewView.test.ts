@@ -38,6 +38,7 @@ describe('reviewView', () => {
     expect(howWords(item({ subject_type: 'role_assignment', user_id: undefined }))).toBe('An admin role given to Quants')
     expect(howWords(item({ subject_type: 'data_grant', data_detail: 'Trades (read)' }))).toBe('Data access to Trades (read)')
     expect(howWords(item({ subject_type: 'site', site_detail: 'pnl' }))).toBe('Site pnl shared with the whole firm')
+    expect(howWords(item({ subject_type: 'team_template', template_detail: 'quant-base' }))).toBe('Published quant-base as a template of Quants')
     expect(howWords(item({ subject_type: 'barrier_crossing', crossing_detail: 'Pete Park, across Research and Trading' }))).toBe(
       'A wall crossing to work with Pete Park, across Research and Trading',
     )

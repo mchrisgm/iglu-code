@@ -46,6 +46,9 @@ delivery are not part of Iglu.
 | `igloo.update_available` | The igloo's owner | A [current template version](templates.md#what-owners-see) built after the igloo's exists; once per version, from the reconcile loop (info) |
 | `igloo.patched` | The igloo's owner | "Patch now" finished: the packages that changed (info), or why the upgrade failed (warning) |
 | `igloo.moved` | The igloo's owner | "Move to new template" copied the work folder into the new igloo (info, with how much), or the copy failed and the work is still in the old igloo (warning) |
+| `team_template.approval` | The owners of the groups a [team template](team-templates.md) is to be shared with, apart from its author; for a group nobody else owns, everyone whose role gives `catalog.templates.manage` | It is made and scanned, and waits for them |
+| `team_template.decided` | The template's author | It is published, denied with a reason, failed, or was not answered within 30 days (warning, but for a published one) |
+| `team_template.deprecated` | The owners of its group and its author | The official version it came from was blocked, or a nightly scan found something with a fix (warning) |
 | `alert.template_vulnerable` | Everyone whose role gives `catalog.templates.manage` for the whole organisation | A [vulnerability scan](templates.md#vulnerability-scans) deprecates a template version (warning) |
 
 Roles count only while they are in effect: an eligible role reaches its holder only

@@ -345,9 +345,10 @@ func (q *Queries) StalledStops(ctx context.Context, arg StalledStopsParams) ([]S
 }
 
 const stopCandidates = `-- name: StopCandidates :many
-SELECT id, name, owner_id, template_id, vmid, status FROM igloos
-WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'creating', 'deleting', 'archived')
-ORDER BY id
+SELECT i.id, i.name, i.owner_id, i.template_id, coalesce(t.based_on_template_id, '')::text AS based_on, i.vmid, i.status
+FROM igloos i LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE i.vmid IS NOT NULL AND i.status NOT IN ('queued', 'creating', 'deleting', 'archived')
+ORDER BY i.id
 `
 
 type StopCandidatesRow struct {
@@ -355,11 +356,13 @@ type StopCandidatesRow struct {
 	Name       string
 	OwnerID    pgtype.UUID
 	TemplateID string
+	BasedOn    string
 	Vmid       pgtype.Int4
 	Status     string
 }
 
 // Igloos with a container that an emergency stop could reach (spec §15.1).
+// An igloo of a team template also counts to the official one below it.
 func (q *Queries) StopCandidates(ctx context.Context) ([]StopCandidatesRow, error) {
 	rows, err := q.db.Query(ctx, stopCandidates)
 	if err != nil {
@@ -374,6 +377,7 @@ func (q *Queries) StopCandidates(ctx context.Context) ([]StopCandidatesRow, erro
 			&i.Name,
 			&i.OwnerID,
 			&i.TemplateID,
+			&i.BasedOn,
 			&i.Vmid,
 			&i.Status,
 		); err != nil {

@@ -90,6 +90,9 @@ UNION ALL
 SELECT 'active_igloo', i.name FROM igloos i WHERE i.owner_id = $1 AND i.status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting')
   AND NOT i.legal_hold AND i.quarantine_json = '{}'::jsonb
 UNION ALL
+SELECT 'template_publish', p.name FROM template_publishes p WHERE p.requested_by = $1
+  AND (p.ended_at IS NULL OR p.copy_vmid IS NOT NULL OR p.status <> 'published' AND p.template_vmid IS NOT NULL)
+UNION ALL
 SELECT 'break_glass', '' FROM break_glass b WHERE b.user_id = $1
 UNION ALL
 SELECT 'group_owner', g.name FROM group_owners o JOIN groups g ON g.id = o.group_id WHERE o.user_id = $1
@@ -104,7 +107,7 @@ type ErasureBlockersRow struct {
 }
 
 // What stops a person's erasure (spec §21.1): an igloo on legal hold, one
-// under investigation (quarantined), an alert about them nobody closed, a full export of an igloo of theirs (Proxmox may have finished the file of a failed one), an igloo in use (running, queued or
+// under investigation (quarantined), an alert about them nobody closed, a full export of an igloo of theirs (Proxmox may have finished the file of a failed one), a team template being made from an igloo of theirs, an igloo in use (running, queued or
 // busy: its owner saves, transfers or stops it first), a break-glass account, groups or projects they own.
 func (q *Queries) ErasureBlockers(ctx context.Context, userID pgtype.UUID) ([]ErasureBlockersRow, error) {
 	rows, err := q.db.Query(ctx, erasureBlockers, userID)
@@ -491,6 +494,12 @@ SELECT (json_build_object(
       FROM igloos i WHERE i.owner_id = $1),
   'transfer_offers', (SELECT coalesce(json_agg(json_build_object('igloo', i.name, 'message', o.message, 'status', o.status, 'created_at', o.created_at, 'decided_at', o.decided_at, 'offered_by_them', o.offered_by = $1, 'offered_to_them', o.to_user_id = $1) ORDER BY o.created_at), '[]')
       FROM transfer_offers o JOIN igloos i ON i.id = o.igloo_id WHERE $1 IN (o.from_user_id, o.to_user_id, o.offered_by)),
+  'team_templates', (SELECT coalesce(json_agg(json_build_object('name', t.name, 'version', t.version, 'description', t.description, 'note', t.version_note, 'group', g.name, 'published_at', t.built_at, 'deleted_at', t.deleted_at) ORDER BY t.built_at), '[]')
+      FROM templates t LEFT JOIN groups g ON g.id = t.owner_group_id WHERE t.author_id = $1),
+  'template_requests', (SELECT coalesce(json_agg(json_build_object('name', p.name, 'igloo', p.igloo_name, 'note', p.version_note, 'status', p.status, 'created_at', p.created_at) ORDER BY p.created_at), '[]')
+      FROM template_publishes p WHERE p.requested_by = $1),
+  'template_decisions', (SELECT coalesce(json_agg(json_build_object('name', p.name, 'group', g.name, 'decision', d.decision, 'reason', d.reason, 'decided_at', d.decided_at) ORDER BY d.decided_at), '[]')
+      FROM template_publish_groups d JOIN template_publishes p ON p.id = d.publish_id JOIN groups g ON g.id = d.group_id WHERE d.decided_by = $1),
   'igloo_exports', (SELECT coalesce(json_agg(json_build_object('igloo', e.igloo_name, 'reason', e.reason, 'status', e.status, 'bytes', e.bytes, 'created_at', e.created_at, 'exported_by_them', e.exported_by IS NOT DISTINCT FROM $1) ORDER BY e.created_at), '[]')
       FROM igloo_exports e WHERE $1 IN (e.owner_id, e.exported_by)),
   'jobs', (SELECT coalesce(json_agg(json_build_object('igloo', i.name, 'name', j.name, 'type', j.type, 'command', j.argv_json, 'notebook', j.notebook_path, 'parameters', j.params_json, 'variables', j.env_json, 'schedule', nullif(j.schedule_cron, ''), 'created_at', j.created_at) ORDER BY j.created_at), '[]')

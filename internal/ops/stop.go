@@ -178,7 +178,7 @@ func (s *Service) inScope(ctx context.Context, d StopDraft) ([]store.StopCandida
 		case ScopeAll:
 			in = true
 		case ScopeTemplates:
-			in = slices.Contains(d.Targets, ig.TemplateID)
+			in = slices.Contains(d.Targets, ig.TemplateID) || slices.Contains(d.Targets, ig.BasedOn)
 		case ScopeUsers:
 			in = slices.Contains(d.Targets, ig.OwnerID.String())
 		case ScopeTag:

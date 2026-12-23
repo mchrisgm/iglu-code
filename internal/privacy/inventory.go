@@ -140,6 +140,9 @@ var Tables = map[string]Table{
 	"training_due":             {"user id, tutorials due and when", "Required training", "Policies", withAccount},
 	"tunnels":                  {"user id, igloo id, port, bytes", "Connections into igloos from the person's computer: the iglu command's tunnels and SSH", "The iglu command and the person's SSH client", "privacy.retention_usage_months"},
 	"igloo_exports":            {"user ids of the owner and the admin, the admin's reason, the igloo's name and settings", "Full exports of igloos on the export storage", "Admins", "Until an admin deletes the export; it stops the owner's erasure"},
+	"templates":                {"for a team template: who published it, the groups they were in, their note", "What igloos are made from", "Admins, the person", "The row stays for the igloos made from it; erasing the person empties their name"},
+	"template_publishes":       {"user id, the igloo's name, their note, counts of what was cleaned", "Team templates being made from an igloo", "The person", "90 days if it was not published; else " + withAccount},
+	"template_publish_groups":  {"user id of who answered, their reason", "The group owners' answers", "Group owners", "With the request"},
 	"transfer_offers":          {"user ids of the owner, the recipient and who offered it, message", "Offers to hand an igloo to someone else", "The person, admins", "30 days after the answer"},
 	"tutorial_progress":        {"user id, tutorial steps, quiz answers and scores", "Tutorial progress and training records", "The person", withAccount},
 	"status_incident_updates":  {actorOnly, "Status page updates", "Admins", withObject},
@@ -164,7 +167,7 @@ var Impersonal = []string{
 	"code_quality_profiles", "config_signing_keys", "custom_tutorials", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
 	"group_parents", "group_policies", "group_quota_samples", "group_spend", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
 	"package_registries", "privacy_purge_runs", "branch_protection_profiles", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "server_keys",
-	"setup_progress", "site_health_checks", "status_days", "storage_checks", "templates", "tutorial_images", "upgrade_checks", "upgrades",
+	"setup_progress", "site_health_checks", "status_days", "storage_checks", "team_template_groups", "tutorial_images", "upgrade_checks", "upgrades",
 }
 
 // Log is a log outside the database that holds personal data.

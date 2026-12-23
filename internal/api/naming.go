@@ -12,6 +12,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -377,6 +378,17 @@ func namingEvent(action string, r naming.Stored) audit.Event {
 	return audit.Event{Action: action, TargetType: "naming_rule", TargetID: r.ID, Outcome: audit.Success,
 		Details: map[string]any{"name": r.Name, "version": r.Version, "applies_to": r.AppliesTo, "template": r.Template,
 			"allowed_pattern": r.AllowedPattern, "user_editable": r.UserEditable}}
+}
+
+// ruleOf is the rule that names a person's new object of a kind: the first of
+// that kind that their policies list in field.
+func (s *Server) ruleOf(ctx context.Context, ents map[string]entitlements.Field, field, kind string) *NamingRule {
+	for _, id := range entitled[[]string](ents, field) {
+		if r, err := s.namingRules.Get(ctx, id); err == nil && r.AppliesTo == kind {
+			return new(namingRuleRow(r))
+		}
+	}
+	return nil
 }
 
 func namingRuleRow(r naming.Stored) NamingRule {

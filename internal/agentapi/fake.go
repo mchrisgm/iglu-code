@@ -111,6 +111,24 @@ func (f Fake) ApplyDotfiles(_ context.Context, req DotfilesRequest) (DotfilesRes
 // ApplyConfig implements the agent's POST /apply-config.
 func (f Fake) ApplyConfig(context.Context, Config) (Applied, error) { return Applied{}, nil }
 
+// Sanitise implements the agent's POST /sanitise with a made-up report.
+func (f Fake) Sanitise(_ context.Context, req SanitiseRequest) (SanitiseReport, error) {
+	if err := req.Check(); err != nil {
+		return SanitiseReport{}, &Refused{Status: http.StatusBadRequest, Message: err.Error()}
+	}
+	out := SanitiseReport{KeptWork: req.KeepWork, Items: []SanitiseItem{
+		{What: CleanHistory, Files: 3, Bytes: 18_432}, {What: CleanSSH, Files: 2, Bytes: 581}, {What: CleanGit, Files: 1, Bytes: 142},
+		{What: CleanSignIns, Files: 4, Bytes: 6_210}, {What: CleanDotfiles, Files: 23, Bytes: 48_900}, {What: CleanEditor, Files: 212, Bytes: 9_400_000},
+		{What: CleanSecrets, Files: 1, Bytes: 40}, {What: CleanAgent, Files: 6, Bytes: 2_730}, {What: CleanTemp, Files: 1_804, Bytes: 312_000_000},
+		{What: CleanWork}, {What: CleanGitRemotes, Files: 3, Bytes: 1_120},
+	}}
+	if !req.KeepWork { // the clones went with the folder
+		out.Items[9].Files, out.Items[9].Bytes = 640, 88_000_000
+		out.Items[10] = SanitiseItem{What: CleanGitRemotes}
+	}
+	return out, nil
+}
+
 // ApplyData implements the agent's POST /apply-data.
 func (f Fake) ApplyData(context.Context, Data) error { return nil }
 

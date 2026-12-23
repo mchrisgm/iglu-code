@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -69,6 +70,11 @@ func (s *Service) Enrol(ctx context.Context, e Enrolment) (agentapi.Credentials,
 			var err error
 			if creds, refused, err = s.enrolDrill(ctx, tx, e); err != nil || refused == "" {
 				return err
+			}
+			if refused == noneStarting {
+				if creds, refused, err = s.enrolPublish(ctx, tx, e); err != nil || refused == "" {
+					return err
+				}
 			}
 		}
 		if id.Valid {
@@ -172,35 +178,63 @@ func enrolAudit(e Enrolment, iglooID, outcome, reason string) audit.Event {
 const noneStarting = "no igloo is starting at this address with this MAC"
 
 // enrolDrill enrols an igloo that a restore drill restored (spec §15.3), if one
-// is starting there: refused says why not. It is given a token like any other,
-// but Iglu does not keep it, so nothing but its agent's file listing works.
-func (s *Service) enrolDrill(ctx context.Context, tx pgx.Tx, e Enrolment) (creds agentapi.Credentials, refused string, err error) {
+// is starting there: refused says why not.
+func (s *Service) enrolDrill(ctx context.Context, tx pgx.Tx, e Enrolment) (agentapi.Credentials, string, error) {
 	mac, err := net.ParseMAC(e.MAC)
 	if err != nil {
-		return creds, "", err // check read it before
+		return agentapi.Credentials{}, "", err // check read it before
 	}
 	q, src := store.New(tx), e.Source.Unmap()
 	row, err := q.DrillEnrolCandidate(ctx, store.DrillEnrolCandidateParams{Ip: &src, Mac: mac, BuildID: e.BuildID, KeyHash: keyHash(e.Key)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return agentapi.Credentials{}, noneStarting, nil
+	} else if err != nil {
+		return agentapi.Credentials{}, "", err
+	}
+	return s.enrolApart(ctx, tx, e, "restore_drill", row.ID, row.BootedAt.Time, row.KeyOk, drillContext(row.ID), func(sealed []byte) error {
+		return q.EnrolDrill(ctx, store.EnrolDrillParams{ID: row.ID, CertFingerprint: e.CertSHA256, ControlSealed: sealed})
+	})
+}
+
+// enrolPublish enrols the copy of an igloo that a team template is made of
+// (spec §12.16), if one is starting there.
+func (s *Service) enrolPublish(ctx context.Context, tx pgx.Tx, e Enrolment) (agentapi.Credentials, string, error) {
+	mac, err := net.ParseMAC(e.MAC)
+	if err != nil {
+		return agentapi.Credentials{}, "", err
+	}
+	q, src := store.New(tx), e.Source.Unmap()
+	row, err := q.PublishEnrolCandidate(ctx, store.PublishEnrolCandidateParams{Ip: &src, Mac: mac, BuildID: e.BuildID, KeyHash: keyHash(e.Key)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return agentapi.Credentials{}, noneStarting, nil
+	} else if err != nil {
+		return agentapi.Credentials{}, "", err
+	}
+	return s.enrolApart(ctx, tx, e, "team_template_publish", row.ID, row.BootedAt.Time, row.KeyOk, publishContext(row.ID), func(sealed []byte) error {
+		return q.EnrolPublish(ctx, store.EnrolPublishParams{ID: row.ID, CertFingerprint: e.CertSHA256, ControlSealed: sealed})
+	})
+}
+
+// enrolApart enrols a copy of an igloo that is shut in. It is given a token
+// like any other, but Iglu does not keep it, so all it can do is what Iglu asks
+// of its agent.
+func (s *Service) enrolApart(ctx context.Context, tx pgx.Tx, e Enrolment, kind string, id pgtype.UUID, booted time.Time, keyOK bool, sealedFor []byte, keep func(sealed []byte) error) (creds agentapi.Credentials, refused string, err error) {
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return creds, noneStarting, nil
-	case err != nil:
-		return creds, "", err
-	case s.Now().Sub(row.BootedAt.Time) > EnrolWindow:
-		return creds, "the restored igloo started more than 10 minutes ago", nil
-	case !row.KeyOk:
+	case s.Now().Sub(booted) > EnrolWindow:
+		return creds, "the copy of the igloo started more than 10 minutes ago", nil
+	case !keyOK:
 		return creds, "no template has this build and enrolment key", nil
 	}
 	creds = agentapi.Credentials{Token: randomToken(), Control: randomToken()}
-	sealed, err := s.keys.Seal([]byte(creds.Control), drillContext(row.ID))
+	sealed, err := s.keys.Seal([]byte(creds.Control), sealedFor)
 	if err != nil {
 		return creds, "", err
 	}
-	if err := q.EnrolDrill(ctx, store.EnrolDrillParams{ID: row.ID, CertFingerprint: e.CertSHA256, ControlSealed: sealed}); err != nil {
+	if err := keep(sealed); err != nil {
 		return creds, "", err
 	}
-	ev := enrolAudit(e, row.ID.String(), audit.Success, "")
-	ev.TargetType = "restore_drill"
+	ev := enrolAudit(e, id.String(), audit.Success, "")
+	ev.TargetType = kind
 	return creds, "", s.audit.Record(ctx, tx, ev)
 }
 
@@ -259,6 +293,9 @@ type Template struct {
 func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrolKey string) error {
 	if len(enrolKey) < 32 {
 		return errors.New("the enrolment key is shorter than 32 characters; use the key build-template.sh printed")
+	}
+	if strings.HasPrefix(t.ID, teamPrefix) {
+		return errors.New("a template's id can't start with " + teamPrefix + ": those are for the templates that teams publish")
 	}
 	manifest := []byte("{}")
 	var sbomRef string

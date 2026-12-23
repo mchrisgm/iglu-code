@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -95,4 +96,31 @@ func TestAHalfBuiltOrQuarantinedIglooIsNotBroughtBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused("half built")
+}
+
+// scannedMeanwhile is a Proxmox that has the template locked for its first two
+// clones, as while iglu-hostd scans it.
+type scannedMeanwhile struct {
+	proxmox.API
+	asked int
+}
+
+func (s *scannedMeanwhile) Clone(ctx context.Context, req proxmox.CloneRequest) (string, error) {
+	if s.asked++; s.asked <= 2 {
+		return "", errors.New("CT is locked (mounted)")
+	}
+	return s.API.Clone(ctx, req)
+}
+
+func TestAnIglooWaitsForATemplateThatIsBeingScanned(t *testing.T) {
+	every := copyRetry
+	copyRetry = 10 * time.Millisecond
+	t.Cleanup(func() { copyRetry = every })
+	f := newFixture(t, 20000, 20099)
+	pve := &scannedMeanwhile{API: f.fake}
+	f.pve = pve
+	if id := f.built(t, &dialled{}); pve.asked != 3 {
+		status, reason := f.statusOf(t, id)
+		t.Errorf("asked %d times: %s (%s)", pve.asked, status, reason)
+	}
 }
