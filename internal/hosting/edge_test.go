@@ -667,8 +667,8 @@ func TestTouchEndsWhatIsOpenAtOnce(t *testing.T) {
 	front := httptest.NewServer(e)
 	defer front.Close()
 	conn, rd := ask(t, front.URL, f.bob(t, e), "")
-	defer func() { _ = conn.Close() }() // before front.Close, which waits for the request
-	if _, err := http.ReadResponse(rd, nil); err != nil {
+	defer func() { _ = conn.Close() }()                   // before front.Close, which waits for the request
+	if _, err := http.ReadResponse(rd, nil); err != nil { //nolint:bodyclose // the connection under it is read to its end and closed
 		t.Fatal(err)
 	}
 	if _, err := f.pool.Exec(t.Context(), `UPDATE igloos SET status = 'quarantined'`); err != nil {
