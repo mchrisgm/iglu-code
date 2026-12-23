@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -58,10 +59,10 @@ func TestInstallTakesOnlyWhatWasSigned(t *testing.T) {
 				t.Fatal(err)
 			}
 			var planned []string
-			p := Program{Name: Agent, Version: "v1.2.0", Path: path, Key: base64.StdEncoding.EncodeToString(pub),
+			p := Program{Name: Agent, Version: "v1.2.0", Path: path, Key: base64.StdEncoding.EncodeToString(pub), Units: t.TempDir(),
 				Run: func(_ context.Context, name string, args ...string) ([]byte, error) {
-					if name == "systemd-run" {
-						planned = args
+					if name == "systemctl" {
+						planned = append(planned, strings.Join(args, " "))
 						return nil, nil
 					}
 					if c.runs != "" {
@@ -91,8 +92,14 @@ func TestInstallTakesOnlyWhatWasSigned(t *testing.T) {
 			if err != nil || string(now) != "new program" || string(old) != "old program" {
 				t.Fatalf("Install = %v, with %q in place and %q kept", err, now, old)
 			}
-			if got := strings.Join(planned, " "); !strings.Contains(got, "--on-active=90 "+p.Previous()+" restore iglu-agent 127.0.0.1:8081") {
-				t.Errorf("the check after the update is %q", got)
+			service, _ := os.ReadFile(p.Units + "/iglu-agent-check.service") //nolint:gosec // the test's own file
+			timer, _ := os.ReadFile(p.Units + "/iglu-agent-check.timer")     //nolint:gosec // the test's own file
+			if !strings.Contains(string(service), "ExecStart="+p.Previous()+" restore iglu-agent 127.0.0.1:8081\n") || !strings.Contains(string(timer), "OnActiveSec=90\n") {
+				t.Errorf("the check after the update is %s\nat %s", service, timer)
+			}
+			// Enabled too, for an igloo that stops before.
+			if want := []string{"daemon-reload", "enable iglu-agent-check.timer", "restart iglu-agent-check.timer"}; !slices.Equal(planned, want) {
+				t.Errorf("planned %q", planned)
 			}
 		})
 	}
@@ -116,14 +123,16 @@ func TestTheReplacedProgramPutsItselfBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	addr := l.Addr().String()
-	if err := p.Restore(t.Context(), addr, time.Millisecond); err != nil || ran != nil {
+	decided := "systemctl disable --now iglu-agent-check.timer"
+	if err := p.Restore(t.Context(), addr, time.Millisecond); err != nil || strings.Join(ran, ",") != decided {
 		t.Fatalf("with the new one up: %v, ran %q", err, ran)
 	}
+	ran = nil
 	_ = l.Close()
 	if err := p.Restore(t.Context(), addr, time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
-	if now, _ := os.ReadFile(path); string(now) != "old" || strings.Join(ran, ",") != "systemctl restart iglu-agent" { //nolint:gosec // the test's own file
+	if now, _ := os.ReadFile(path); string(now) != "old" || strings.Join(ran, ",") != "systemctl restart iglu-agent,"+decided { //nolint:gosec // the test's own file
 		t.Fatalf("with the new one down %q is in place, and it ran %q", now, ran)
 	}
 }

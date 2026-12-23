@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -230,6 +231,22 @@ func TestAnAgentRolloutPausesWhenNewAgentsDoNotWork(t *testing.T) {
 	}
 }
 
+func TestANewAgentCountsOnceItsCheckIsOver(t *testing.T) {
+	f := newFixture(t, 20500, 20599)
+	fl, _ := f.fleet(t, 1)
+	f.Updates.Settled = UpdateSettled
+	if _, err := f.StartAgentRollout(context.Background(), pgtype.UUID{}); err != nil {
+		t.Fatal(err)
+	}
+	if ro := f.roll(t, 3); ro.Waiting != 1 || fl.on("v1.5.0") != 1 {
+		t.Fatalf("one that answers may still end again and again: %+v", ro)
+	}
+	f.Now = func() time.Time { return time.Now().Add(UpdateSettled + time.Second) }
+	if ro := f.roll(t, 1); ro.Waiting != 0 || ro.Updated != 1 {
+		t.Errorf("after the check: %+v", ro)
+	}
+}
+
 func TestAnAgentRolloutWaitsForWhatARestartWouldSpoil(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20500, 20599)
@@ -300,6 +317,7 @@ type hosts struct {
 	hostapi.Host
 	version string
 	refuse  error
+	broken  bool // it takes the update, and the one before comes back
 	got     string
 }
 
@@ -308,7 +326,7 @@ func (h *hosts) Version(context.Context) (string, error) { return h.version, nil
 func (h *hosts) Update(_ context.Context, f release.File, program io.Reader) error {
 	raw, _ := io.ReadAll(program)
 	h.got = string(raw)
-	if h.refuse == nil {
+	if h.refuse == nil && !h.broken {
 		h.version = f.Version
 	}
 	return h.refuse
@@ -347,17 +365,29 @@ func TestHostdIsUpdatedWhileItsNodeIsInMaintenance(t *testing.T) {
 	if read(); h.got != "" {
 		t.Error("it is tried again and again")
 	}
-	f.exec(t, `UPDATE capacity_nodes SET state = 'active'`)
-	h.refuse = nil
-	if _, problem := read(); problem != "" {
-		t.Errorf("the problem stays: %q", problem)
+	again := func() {
+		t.Helper()
+		f.exec(t, `UPDATE capacity_nodes SET state = 'active'`)
+		if _, problem := read(); problem != "" {
+			t.Errorf("the problem stays: %q", problem)
+		}
 	}
+	again()
+	h.refuse, h.broken = nil, true
+	f.exec(t, `UPDATE capacity_nodes SET state = 'maintenance'`)
+	read()
+	h.got = ""
+	if v, problem := read(); v != "v1.4.0" || !strings.Contains(problem, "the one before is back") || h.got != "" {
+		t.Errorf("one that did not start: %s, %q, sent again %q", v, problem, h.got)
+	}
+	again()
+	h.broken = false
 	f.exec(t, `UPDATE capacity_nodes SET state = 'maintenance'`)
 	read()
 	if v, problem := read(); v != "v1.5.0" || problem != "" || h.got != "new hostd" {
 		t.Errorf("%s, %q, sent %q", v, problem, h.got)
 	}
-	if f.audits(t, "cluster.node.hostd_update", "success") != 1 || f.audits(t, "cluster.node.hostd_update", "failure") != 1 {
+	if f.audits(t, "cluster.node.hostd_update", "success") != 2 || f.audits(t, "cluster.node.hostd_update", "failure") != 1 {
 		t.Error("the audit log does not have both")
 	}
 }

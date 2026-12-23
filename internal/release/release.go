@@ -217,6 +217,7 @@ type Program struct {
 	Version string
 	Path    string // where it is installed
 	Key     string
+	Units   string // the folder of systemd's units, SystemdUnits outside tests
 	// Run starts a program and gives what it prints (exec outside tests).
 	Run func(ctx context.Context, name string, args ...string) ([]byte, error)
 }
@@ -261,16 +262,48 @@ func (p Program) Install(ctx context.Context, f File, body io.Reader, addr strin
 	if err := os.Link(p.Path, p.Previous()); err != nil {
 		return err
 	}
-	if out, err := p.Run(ctx, "systemd-run", "--quiet", "--collect", "--on-active="+strconv.Itoa(int(LookAfter.Seconds())),
-		p.Previous(), "restore", p.Name, addr); err != nil {
-		return fmt.Errorf("the check after the update cannot be planned: %w: %s", err, out)
+	if err := p.planRestore(ctx, addr); err != nil {
+		return fmt.Errorf("the check after the update cannot be planned: %w", err)
 	}
 	return os.Rename(next, p.Path)
 }
 
+// SystemdUnits is where systemd looks for the units of this machine.
+const SystemdUnits = "/etc/systemd/system"
+
 // LookAfter is how long a new program has to start before the one it
 // replaced looks for it.
 const LookAfter = 90 * time.Second
+
+// check is the name of the units that start Restore.
+func (p Program) check() string { return p.Name + "-check" }
+
+// planRestore has systemd start Restore after LookAfter. The timer stays
+// enabled until then, so that an igloo or node that stops before gets its check
+// once it runs again: nobody could reach it otherwise.
+// Source: https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html
+func (p Program) planRestore(ctx context.Context, addr string) error {
+	units := map[string]string{
+		".service": "[Unit]\nDescription=Puts the " + p.Name + " from before an update back when the new one does not answer\n\n" +
+			"[Service]\nType=oneshot\nExecStart=" + strings.Join([]string{p.Previous(), "restore", p.Name, addr}, " ") + "\n",
+		".timer": "[Unit]\nDescription=Looks after an update of " + p.Name + "\n\n" +
+			"[Timer]\nOnActiveSec=" + strconv.Itoa(int(LookAfter.Seconds())) + "\nAccuracySec=1\n\n[Install]\nWantedBy=timers.target\n",
+	}
+	for kind, unit := range units {
+		if err := os.WriteFile(filepath.Join(p.Units, p.check()+kind), []byte(unit), 0o644); err != nil { //nolint:gosec // G306: a unit without secrets, as systemd wants it
+			return err
+		}
+	}
+	timer := p.check() + ".timer"
+	return errors.Join(p.systemctl(ctx, "daemon-reload"), p.systemctl(ctx, "enable", timer), p.systemctl(ctx, "restart", timer))
+}
+
+func (p Program) systemctl(ctx context.Context, args ...string) error {
+	if out, err := p.Run(ctx, "systemctl", args...); err != nil {
+		return fmt.Errorf("systemctl %s: %w: %s", strings.Join(args, " "), err, out)
+	}
+	return nil
+}
 
 // Restore is what the replaced program does then: when nothing takes
 // connections at addr, it puts itself back and has systemd start it. Without
@@ -286,14 +319,15 @@ func (p Program) Restore(ctx context.Context, addr string, every time.Duration) 
 			up++
 		}
 	}
-	if up == 3 {
-		return nil
+	if up < 3 {
+		if err := os.Rename(p.Previous(), p.Path); err != nil {
+			return err
+		}
+		if err := p.systemctl(ctx, "restart", p.Name); err != nil {
+			return err
+		}
 	}
-	if err := os.Rename(p.Previous(), p.Path); err != nil {
-		return err
-	}
-	_, err := p.Run(ctx, "systemctl", "restart", p.Name)
-	return err
+	return p.systemctl(ctx, "disable", "--now", p.check()+".timer") // decided
 }
 
 // RestoreIfAsked is Restore, for a program that Install had started with

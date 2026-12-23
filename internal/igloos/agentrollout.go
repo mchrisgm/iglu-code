@@ -31,9 +31,11 @@ const (
 	// updatesAtOnce is how many igloos may be between two agents. A release
 	// that breaks igloos breaks no more than these before it is noticed.
 	updatesAtOnce = 10
-	// updateWait is how long a new agent has to answer. The old one looks for it
-	// after release.LookAfter and then puts itself back.
-	updateWait = 4 * time.Minute
+	// UpdateSettled is how long a new agent has to run before it counts: after
+	// release.LookAfter the old one looks for it, and puts itself back if need be.
+	UpdateSettled = release.LookAfter + 30*time.Second
+	// updateWait is how long a new agent has to answer at all.
+	updateWait = 2 * UpdateSettled
 )
 
 // Updates are what came with this Iglu for igloos and nodes.
@@ -41,6 +43,8 @@ type Updates struct {
 	Programs release.Programs
 	// Hold, if set, says why nothing may be updated now, or "".
 	Hold func() string
+	// Settled is UpdateSettled, but for the mock's agents, which never fail.
+	Settled time.Duration
 }
 
 func (u Updates) agent() release.File {
@@ -342,6 +346,9 @@ func (s *Service) hearAgent(ctx context.Context, version string, r store.AgentRo
 	}
 	_, st, err := s.agentStatus(ctx, r.IglooID)
 	if err == nil && st.Version == version {
+		if s.Now().Before(r.At.Time.Add(s.Updates.Settled)) {
+			return nil
+		}
 		if err := q.SetIglooAgentVersion(ctx, agentVersion(r.IglooID, st)); err != nil {
 			return err
 		}
@@ -400,10 +407,10 @@ func (s *Service) tendHostd(ctx context.Context) error {
 			slog.WarnContext(ctx, "a node's iglu-hostd does not say its version", "event", "hostd.unreachable", "node", n.Node, "error", err.Error())
 			continue
 		}
-		if n.State == "maintenance" {
+		if n.State == "maintenance" && s.Updates.HostdAfter(now.Version) != "" {
 			// One try in each maintenance: what stopped it is for a person.
 			now.Error = n.HostdError
-			if now.Version != "" && now.Error == "" && s.Updates.held() == "" && s.Updates.HostdAfter(now.Version) != "" {
+			if now.Version != "" && now.Error == "" && s.Updates.held() == "" {
 				now.Error, err = s.updateHostd(ctx, n.Node, host, path, f, now.Version)
 				errs = append(errs, err)
 			}
@@ -422,6 +429,7 @@ func (s *Service) updateHostd(ctx context.Context, node string, host hostapi.Hos
 	}
 	defer func() { _ = program.Close() }()
 	outcome, details := audit.Success, map[string]any{"from_version": from, "to_version": f.Version}
+	problem = "it was sent and does not run yet. If this stays, it did not start, and the one before is back." // until the node says the new version
 	if err := host.Update(ctx, f, program); err != nil {
 		problem = strings.TrimSpace(err.Error())
 		outcome, details["error"] = audit.Failure, problem

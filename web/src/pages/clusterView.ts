@@ -29,7 +29,7 @@ export function parseLabels(text: string): { labels: string[] } | { error: strin
 export function hostdText(n: Pick<ClusterNode, 'hostd_version' | 'hostd_update' | 'hostd_error'>): string {
   if (!n.hostd_version && !n.hostd_update) return ''
   const has = `iglu-hostd: ${n.hostd_version || 'an old version'}`
-  if (n.hostd_error) return `${has}. The update${n.hostd_update && ` to ${n.hostd_update}`} failed: ${n.hostd_error}`
+  if (n.hostd_error) return `${has}. Not updated${n.hostd_update && ` to ${n.hostd_update}`}: ${n.hostd_error}`
   return n.hostd_update ? `${has}, gets ${n.hostd_update} when the node is in maintenance` : has
 }
 

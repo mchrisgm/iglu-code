@@ -17,7 +17,7 @@ describe('clusterView', () => {
     expect(hostdText(none)).toBe('')
     expect(hostdText({ ...none, hostd_version: 'v1.5.0' })).toBe('iglu-hostd: v1.5.0')
     expect(hostdText({ ...none, hostd_version: 'v1.4.0', hostd_update: 'v1.5.0' })).toBe('iglu-hostd: v1.4.0, gets v1.5.0 when the node is in maintenance')
-    expect(hostdText({ hostd_version: 'v1.4.0', hostd_update: 'v1.5.0', hostd_error: 'no answer' })).toBe('iglu-hostd: v1.4.0. The update to v1.5.0 failed: no answer')
+    expect(hostdText({ hostd_version: 'v1.4.0', hostd_update: 'v1.5.0', hostd_error: 'no answer' })).toBe('iglu-hostd: v1.4.0. Not updated to v1.5.0: no answer')
   })
   it('says when a node was last seen', () => {
     const now = new Date('2026-12-21T10:00:00Z')

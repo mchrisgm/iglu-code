@@ -133,7 +133,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Starter:   agent.DefaultStarter(*iglu, *state, &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		Runtimes:  agent.DefaultRuntimes(*iglu, *state, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		Update: agent.Updater{
-			Program: release.Program{Name: release.Agent, Version: version, Path: program, Key: release.Key, Run: release.Exec},
+			Program: release.Program{Name: release.Agent, Version: version, Path: program, Key: release.Key, Units: release.SystemdUnits, Run: release.Exec},
 			Fetch:   agent.Fetch(*iglu+"/internal/releases/", *state, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 			Leave:   leave,
 		},

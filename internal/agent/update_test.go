@@ -68,7 +68,7 @@ func TestTheAgentReplacesItself(t *testing.T) {
 				return nil, nil
 			}},
 		Update: Updater{
-			Program: release.Program{Name: release.Agent, Version: "v1.2.0", Path: path, Key: key,
+			Program: release.Program{Name: release.Agent, Version: "v1.2.0", Path: path, Key: key, Units: t.TempDir(),
 				Run: func(context.Context, string, ...string) ([]byte, error) { return []byte("v1.3.0\n"), nil }},
 			Fetch: func(_ context.Context, sum string) (io.ReadCloser, error) {
 				return os.Open(files.Path(sum)) //nolint:gosec // the test's own file

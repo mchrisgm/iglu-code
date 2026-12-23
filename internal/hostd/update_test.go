@@ -22,7 +22,7 @@ func TestUpdateTakesOnlyASignedHostd(t *testing.T) {
 	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Addr: "10.0.10.11:8790", Leave: func() { left++ }, Update: release.Program{Name: release.Hostd, Version: "v1.2.0", Path: path, Key: key,
+	s := &Server{Addr: "10.0.10.11:8790", Leave: func() { left++ }, Update: release.Program{Name: release.Hostd, Version: "v1.2.0", Path: path, Key: key, Units: t.TempDir(),
 		Run: func(context.Context, string, ...string) ([]byte, error) { return []byte("v1.3.0"), nil }}}
 	send := func(f release.File, body string) *httptest.ResponseRecorder {
 		about, _ := json.Marshal(f)

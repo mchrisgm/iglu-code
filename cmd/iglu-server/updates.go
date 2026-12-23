@@ -51,7 +51,7 @@ func updates(mock bool, server *servers.Server) igloos.Updates {
 			delete(all, path)
 		}
 	}
-	out.Programs = all
+	out.Programs, out.Settled = all, igloos.UpdateSettled
 	return out
 }
 
