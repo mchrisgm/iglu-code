@@ -82,6 +82,8 @@ func TestATicketDecidesForEveryKindOfRequest(t *testing.T) {
 	s.igloos = kept // the one with groups
 	run(t, pool, `INSERT INTO igloos (owner_id, name, status, template_id, template_version, settings_json) SELECT id, 'beta', 'archived', 'base', '1', '{}' FROM users WHERE display_name = 'Alice Adams'`)
 	run(t, pool, `INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode) SELECT i.id, d.id, 'read', 'service' FROM igloos i, data_sources d WHERE i.name = 'beta'`)
+	run(t, pool, `WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Transfers', 'grant', '{"features.transfer": "approval"}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`)
 	ids := map[string]string{
 		"access_request":      one(t, pool, `SELECT id::text FROM access_requests`),
 		"data_access_request": one(t, pool, `SELECT id::text FROM data_access_requests`),

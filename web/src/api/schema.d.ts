@@ -1819,7 +1819,8 @@ export interface paths {
         /**
          * Accept an igloo.
          * @description For the recipient of an open offer. Iglu checks everything again (409
-         *     with the codes of `TransferCheck`), ends the igloo's jobs, saves and
+         *     with the codes of `TransferCheck`, and `transfer_off` when the owner who
+         *     offered it may no longer transfer igloos), ends the igloo's jobs, saves and
          *     stops it, and then gives it to the caller: with their billing group,
          *     its settings cut back to what they may have, and without its secrets,
          *     data sources, jobs, shares and sites (spec §25.2). The previous owner

@@ -611,6 +611,14 @@ func (s *Server) AcceptTransfer(ctx context.Context, request AcceptTransferReque
 
 // handOver gives an offered igloo to whom it is offered.
 func (s *Server) handOver(ctx context.Context, session identity.Session, o igloos.Offer, ig igloos.Igloo) (*refused, error) {
+	// An owner may have lost the right to give it away since. An admin's offer stands.
+	if o.TransferOffer.OfferedBy == ig.OwnerID {
+		if t, err := s.transferRights(ctx, identity.Session{UserID: ig.OwnerID.String()}, ig); err != nil {
+			return nil, err
+		} else if t.no != nil {
+			return &refused{status: http.StatusConflict, body: Error{Error: "transfer_off", Message: o.FromName + "'s policies no longer let them transfer an igloo. An admin can transfer it to you."}}, nil
+		}
+	}
 	r, c, err := s.checkTransfer(ctx, session, ig, o.TransferOffer.ToUserID.String())
 	if err != nil {
 		return nil, err
