@@ -28,10 +28,11 @@ import (
 )
 
 // The templates the mock Proxmox starts with, beside mockGPUTemplate: a
-// container and a virtual machine.
+// container, and a Linux and a Windows virtual machine.
 const (
-	mockTemplate   = 9000
-	mockVMTemplate = 9100
+	mockTemplate        = 9000
+	mockVMTemplate      = 9100
+	mockWindowsTemplate = 9300
 )
 
 // The mock template's build and enrolment key, which the mock agent enrols
@@ -81,6 +82,18 @@ func registerMockTemplate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if err := q.SetTemplateEnrolKey(ctx, store.SetTemplateEnrolKeyParams{
 		ID: "linux-vm", Version: "2026.12.1", BuildID: "linux-vm-2026.12.1-mock", EnrolKeyHash: agentapi.Hash(mockEnrolKey),
+	}); err != nil {
+		return err
+	}
+	if err := q.UpsertTemplate(ctx, store.UpsertTemplateParams{
+		ID: "windows-11", Version: "2026.12.1", Name: "Windows 11", Description: "Windows 11 Enterprise with VS Code, Git, Python, R and database drivers, on its desktop in the browser.",
+		Flavour: "windows", Kind: pgtype.Text{String: igloos.KindWindowsVM, Valid: true}, Status: "current", Vmid: mockWindowsTemplate,
+		Apps: []string{"desktop"}, NodeLabels: []string{"windows"},
+	}); err != nil {
+		return err
+	}
+	if err := q.SetTemplateEnrolKey(ctx, store.SetTemplateEnrolKeyParams{
+		ID: "windows-11", Version: "2026.12.1", BuildID: "windows-11-2026.12.1-mock", EnrolKeyHash: agentapi.Hash(mockEnrolKey),
 	}); err != nil {
 		return err
 	}
@@ -282,6 +295,7 @@ func connectProxmox(ctx context.Context, mock bool, secret string, read func(key
 	if mock {
 		fake := proxmox.NewFake(mockTemplate)
 		fake.AddVMTemplate(mockVMTemplate)
+		fake.AddVMTemplate(mockWindowsTemplate)
 		fake.AddTemplate(mockGPUTemplate)
 		fake.Delay = 300 * time.Millisecond
 		fake.ShareStorage()                // as Ceph would be, so placement can use either node

@@ -43,6 +43,7 @@ var mockGroups = []mockGroup{
 	{name: "Machine Learning", owner: "carol", parent: "Technology", costCentre: "CC-300", policies: []string{"GPU-Workspaces"}},
 	{name: "Research", owner: "fiona", parent: "All Staff", costCentre: "CC-100"},
 	{name: "Analysts", owner: "jane", parent: "Research", costCentre: "CC-100", policies: []string{"Analyst-Notebook"}},
+	{name: "Excel Modelling", owner: "jane", parent: "Research", costCentre: "CC-100", policies: []string{"Windows-Workspaces"}},
 	{name: "Trading", owner: "carol", parent: "All Staff", costCentre: "CC-110"},
 	{name: "Contractors", owner: "carol", costCentre: "CC-900", policies: []string{"Contractor-Basic", "No-Download-No-AI"}},
 }
@@ -95,6 +96,10 @@ var mockPolicies = []struct {
 		"gpu.mode": "dedicated", "gpu.models": []string{"*"}, "gpu.max_per_igloo": 1, "gpu.max_running_hours": 12,
 		"workspace.kinds": []string{"lxc", "vm_linux"}, "workspace.apps": []string{"jupyterlab"},
 		"igloos.allowed_templates": []string{"gpu", "linux-vm"}}},
+	{"Windows-Workspaces", "A Windows desktop, with every session recorded.", policies.Grant, map[string]any{
+		"igloos.max_igloos": 4, "igloos.max_running_igloos": 2, "workspace.kinds": []string{"lxc", "vm_windows"}, "workspace.windows_templates": []string{"windows-11"},
+		"workspace.vm_sizes":   map[string]int{"cores": 4, "memory_mb": 16384, "disk_gb": 120},
+		"features.file_upload": "on", "features.file_download": "on", "audit.session_recording": "on"}},
 	{"Analyst-Notebook", "Notebooks for analysts.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 2, "igloos.max_running_igloos": 1, "igloos.cores": 4, "igloos.memory_mb": 8192, "igloos.disk_gb": 50,
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
@@ -430,13 +435,14 @@ func mockPerson(ctx context.Context, pool *pgxpool.Pool, code string) (string, e
 }
 
 // seedMockBackups points igloo backups, archives and exports at the Fake's
-// backup storages and labels its second node (spec §15.3, §12.8, §25.3, §30), once: after that both are the admin's.
+// backup storages and labels its nodes (spec §15.3, §12.8, §25.3, §30), once: after that both are the admin's.
 func seedMockBackups(ctx context.Context, pool *pgxpool.Pool) error {
-	// The fake's second node carries labels (spec §15.3); the capacity
-	// sampler fills in the rest a minute later.
+	// Windows igloos run on the fake's first node, and its second has the
+	// graphics cards (spec §15.3); the capacity sampler fills in the rest a
+	// minute later.
 	_, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('backup.storage', '"pbs-mock"'), ('saving.archive_storage', '"pbs-archive"'), ('igloos.export_storage', '"exports-mock"') ON CONFLICT (key) DO NOTHING;
 		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, labels)
-		VALUES ('pve-mock-2', true, 16, 65536, 2048, 100, now(), '{gpu,fast-disk}') ON CONFLICT (node) DO NOTHING`)
+		VALUES ('pve-mock', true, 32, 131072, 2048, 100, now(), '{windows}'), ('pve-mock-2', true, 16, 65536, 2048, 100, now(), '{gpu,fast-disk}') ON CONFLICT (node) DO NOTHING`)
 	return err
 }
 

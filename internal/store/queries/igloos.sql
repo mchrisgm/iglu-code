@@ -134,9 +134,9 @@ WHERE id = @id AND status = @expected_status;
 UPDATE igloos SET programs_point = @name::text WHERE id = @id;
 
 -- name: UpsertTemplate :exec
-INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at, apps, kind, gpu_driver)
+INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at, apps, kind, gpu_driver, node_labels)
 VALUES (@id, @version, @name, @description, @flavour, @status, @vmid, coalesce(sqlc.narg(built_at)::timestamptz, now()),
-    coalesce(sqlc.narg(apps)::text[], '{vscode}'), coalesce(sqlc.narg(kind)::text, 'lxc'), @gpu_driver)
+    coalesce(sqlc.narg(apps)::text[], '{vscode}'), coalesce(sqlc.narg(kind)::text, 'lxc'), @gpu_driver, coalesce(sqlc.narg(node_labels)::text[], '{}'))
 ON CONFLICT (id, version) DO NOTHING;
 
 -- name: EnrolCandidate :one
