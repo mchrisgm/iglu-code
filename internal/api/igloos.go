@@ -780,16 +780,23 @@ func (s *Server) iglooFor(ctx context.Context, session identity.Session, id, per
 	if ig.OwnerID.String() == session.UserID {
 		return ig, true, true, nil
 	}
+	see, may, err = s.asAdmin(ctx, session, ig, permission)
+	return ig, see, may, err
+}
+
+// asAdmin is iglooFor for what an admin role gives alone, which leaves out
+// what someone may do as the igloo's owner.
+func (s *Server) asAdmin(ctx context.Context, session identity.Session, ig igloos.Igloo, permission string) (see, may bool, err error) {
 	if s.roles == nil || !session.Admin() {
-		return ig, false, false, nil
+		return false, false, nil
 	}
 	held, err := s.roles.Effective(ctx, session.UserID, true)
 	if err != nil {
-		return ig, false, false, err
+		return false, false, err
 	}
 	on, err := s.roles.ResourceOf(ctx, ig.OwnerID.String())
 	if err != nil {
-		return ig, false, false, err
+		return false, false, err
 	}
 	may = held.Authorize(roles.Permission(permission), on).Allowed
 	see = may || held.Authorize("igloos.control", on).Allowed || held.Authorize("igloos.read_all", on).Allowed
@@ -798,13 +805,13 @@ func (s *Server) iglooFor(ctx context.Context, session identity.Session, id, per
 		// (spec §5.9); the igloo is then not there for them.
 		stop, err := s.barrierStop(ctx, session, ig.OwnerID.String(), barriers.Inspect, barriers.Resource{Kind: barriers.Igloo, ID: ig.ID.String()})
 		if err != nil {
-			return ig, false, false, err
+			return false, false, err
 		}
 		if stop != nil {
-			return ig, false, false, nil
+			return false, false, nil
 		}
 	}
-	return ig, see, may, nil
+	return see, may, nil
 }
 
 func igloo(ig igloos.Igloo) Igloo {

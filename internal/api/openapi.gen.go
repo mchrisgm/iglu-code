@@ -545,12 +545,13 @@ func (e AnomalySignalUnit) Valid() bool {
 
 // Defines values for ApprovalKind.
 const (
-	ApprovalKindAccess   ApprovalKind = "access"
-	ApprovalKindChange   ApprovalKind = "change"
-	ApprovalKindCrossing ApprovalKind = "crossing"
-	ApprovalKindData     ApprovalKind = "data"
-	ApprovalKindDownload ApprovalKind = "download"
-	ApprovalKindPublish  ApprovalKind = "publish"
+	ApprovalKindAccess    ApprovalKind = "access"
+	ApprovalKindChange    ApprovalKind = "change"
+	ApprovalKindCrossing  ApprovalKind = "crossing"
+	ApprovalKindData      ApprovalKind = "data"
+	ApprovalKindDownload  ApprovalKind = "download"
+	ApprovalKindDuplicate ApprovalKind = "duplicate"
+	ApprovalKindPublish   ApprovalKind = "publish"
 )
 
 // Valid indicates whether the value is a known member of the ApprovalKind enum.
@@ -565,6 +566,8 @@ func (e ApprovalKind) Valid() bool {
 	case ApprovalKindData:
 		return true
 	case ApprovalKindDownload:
+		return true
+	case ApprovalKindDuplicate:
 		return true
 	case ApprovalKindPublish:
 		return true
@@ -1032,6 +1035,33 @@ func (e ConfigGitDriftChange) Valid() bool {
 	case Edited:
 		return true
 	case Removed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CopyPointKind.
+const (
+	CopyPointKindAuto     CopyPointKind = "auto"
+	CopyPointKindBase     CopyPointKind = "base"
+	CopyPointKindForensic CopyPointKind = "forensic"
+	CopyPointKindOther    CopyPointKind = "other"
+	CopyPointKindSave     CopyPointKind = "save"
+)
+
+// Valid indicates whether the value is a known member of the CopyPointKind enum.
+func (e CopyPointKind) Valid() bool {
+	switch e {
+	case CopyPointKindAuto:
+		return true
+	case CopyPointKindBase:
+		return true
+	case CopyPointKindForensic:
+		return true
+	case CopyPointKindOther:
+		return true
+	case CopyPointKindSave:
 		return true
 	default:
 		return false
@@ -1539,6 +1569,24 @@ func (e DownloadPreviewKind) Valid() bool {
 	}
 }
 
+// Defines values for DownloadRequestKind.
+const (
+	DownloadRequestKindDuplicate DownloadRequestKind = "duplicate"
+	DownloadRequestKindFiles     DownloadRequestKind = "files"
+)
+
+// Valid indicates whether the value is a known member of the DownloadRequestKind enum.
+func (e DownloadRequestKind) Valid() bool {
+	switch e {
+	case DownloadRequestKindDuplicate:
+		return true
+	case DownloadRequestKindFiles:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DownloadRequestStatus.
 const (
 	DownloadRequestStatusApproved DownloadRequestStatus = "approved"
@@ -1557,6 +1605,66 @@ func (e DownloadRequestStatus) Valid() bool {
 	case DownloadRequestStatusPending:
 		return true
 	case DownloadRequestStatusRejected:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DuplicateChoicesCode.
+const (
+	DuplicateChoicesCodeApprovalNeeded     DuplicateChoicesCode = "approval_needed"
+	DuplicateChoicesCodeApprovalWaiting    DuplicateChoicesCode = "approval_waiting"
+	DuplicateChoicesCodeArchived           DuplicateChoicesCode = "archived"
+	DuplicateChoicesCodeBusy               DuplicateChoicesCode = "busy"
+	DuplicateChoicesCodeDuplicateAdminOnly DuplicateChoicesCode = "duplicate_admin_only"
+	DuplicateChoicesCodeDuplicateOff       DuplicateChoicesCode = "duplicate_off"
+	DuplicateChoicesCodeKept               DuplicateChoicesCode = "kept"
+	DuplicateChoicesCodePractice           DuplicateChoicesCode = "practice"
+	DuplicateChoicesCodeTemplateNotAllowed DuplicateChoicesCode = "template_not_allowed"
+)
+
+// Valid indicates whether the value is a known member of the DuplicateChoicesCode enum.
+func (e DuplicateChoicesCode) Valid() bool {
+	switch e {
+	case DuplicateChoicesCodeApprovalNeeded:
+		return true
+	case DuplicateChoicesCodeApprovalWaiting:
+		return true
+	case DuplicateChoicesCodeArchived:
+		return true
+	case DuplicateChoicesCodeBusy:
+		return true
+	case DuplicateChoicesCodeDuplicateAdminOnly:
+		return true
+	case DuplicateChoicesCodeDuplicateOff:
+		return true
+	case DuplicateChoicesCodeKept:
+		return true
+	case DuplicateChoicesCodePractice:
+		return true
+	case DuplicateChoicesCodeTemplateNotAllowed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DuplicateChoicesLevel.
+const (
+	DuplicateChoicesLevelAdminOnly DuplicateChoicesLevel = "admin_only"
+	DuplicateChoicesLevelApproval  DuplicateChoicesLevel = "approval"
+	DuplicateChoicesLevelOff       DuplicateChoicesLevel = "off"
+)
+
+// Valid indicates whether the value is a known member of the DuplicateChoicesLevel enum.
+func (e DuplicateChoicesLevel) Valid() bool {
+	switch e {
+	case DuplicateChoicesLevelAdminOnly:
+		return true
+	case DuplicateChoicesLevelApproval:
+		return true
+	case DuplicateChoicesLevelOff:
 		return true
 	default:
 		return false
@@ -7541,7 +7649,8 @@ type Approval struct {
 	Requester string `json:"requester"`
 
 	// Subject What it is about: the setting's label, the data source, how many
-	// files from which igloo, the site to publish, the change's
+	// files from which igloo, the site to publish, the igloo to
+	// duplicate, the change's
 	// operation, or the barrier.
 	Subject string `json:"subject"`
 }
@@ -8538,6 +8647,23 @@ type ConfigGit struct {
 // ConfigGitDriftChange defines model for ConfigGit.Drift.Change.
 type ConfigGitDriftChange string
 
+// CopyPoint A save point that an igloo can be duplicated from.
+type CopyPoint struct {
+	DiskGb int           `json:"disk_gb"`
+	Kind   CopyPointKind `json:"kind"`
+	Name   string        `json:"name"`
+	Note   string        `json:"note"`
+
+	// TakenAt Absent when Proxmox does not say.
+	TakenAt *time.Time `json:"taken_at,omitempty"`
+
+	// Usable False for one taken with network drives connected.
+	Usable bool `json:"usable"`
+}
+
+// CopyPointKind defines model for CopyPoint.Kind.
+type CopyPointKind string
+
 // CostEstimate defines model for CostEstimate.
 type CostEstimate struct {
 	Currency string `json:"currency"`
@@ -9185,6 +9311,10 @@ type DownloadRequest struct {
 	IglooName     string             `json:"igloo_name"`
 	Justification string             `json:"justification"`
 
+	// Kind `files` takes files out of the igloo. `duplicate` asks for leave to
+	// duplicate it once (spec §25.1): it names no files and gives no link.
+	Kind DownloadRequestKind `json:"kind"`
+
 	// LinkExpiresAt Once approved, until when the download link works.
 	LinkExpiresAt *time.Time         `json:"link_expires_at,omitempty"`
 	RequesterId   openapi_types.UUID `json:"requester_id"`
@@ -9206,8 +9336,89 @@ type DownloadRequest struct {
 	UsesLeft *int `json:"uses_left,omitempty"`
 }
 
+// DownloadRequestKind `files` takes files out of the igloo. `duplicate` asks for leave to
+// duplicate it once (spec §25.1): it names no files and gives no link.
+type DownloadRequestKind string
+
 // DownloadRequestStatus defines model for DownloadRequest.Status.
 type DownloadRequestStatus string
+
+// DuplicateChoices defines model for DuplicateChoices.
+type DuplicateChoices struct {
+	// Adjusted The keys of `settings` that differ from the igloo's own.
+	Adjusted []string `json:"adjusted"`
+
+	// ApprovedUntil Until when an approval the caller has can be used.
+	ApprovedUntil *time.Time `json:"approved_until,omitempty"`
+
+	// AsAdmin The caller acts as an admin, with a reason and a fresh sign-in, and the owner is told.
+	AsAdmin bool `json:"as_admin"`
+
+	// Code Why not, when `may` is false.
+	Code *DuplicateChoicesCode `json:"code,omitempty"`
+
+	// Data The ids of the data sources attached to the igloo. The copy gets them only when they are chosen again.
+	Data []string `json:"data"`
+
+	// DiskGb The smallest disk the copy can have.
+	DiskGb int `json:"disk_gb"`
+
+	// Jobs How many jobs the igloo has.
+	Jobs int `json:"jobs"`
+
+	// Level What the owner's policies say about duplicating.
+	Level DuplicateChoicesLevel `json:"level"`
+
+	// May Whether the caller can duplicate the igloo now.
+	May bool `json:"may"`
+
+	// NeedsStop It runs with network drives connected, so its disk can only be copied while it is stopped.
+	NeedsStop bool `json:"needs_stop"`
+
+	// Runtimes Language to version, those of the igloo that are still offered to its owner.
+	Runtimes   map[string]string `json:"runtimes"`
+	SavePoints []CopyPoint       `json:"save_points"`
+
+	// Settings The igloo's settings, cut back to what its owner may have now.
+	Settings map[string]any `json:"settings"`
+
+	// Why The same in words.
+	Why *string `json:"why,omitempty"`
+}
+
+// DuplicateChoicesCode Why not, when `may` is false.
+type DuplicateChoicesCode string
+
+// DuplicateChoicesLevel What the owner's policies say about duplicating.
+type DuplicateChoicesLevel string
+
+// DuplicateIgloo defines model for DuplicateIgloo.
+type DuplicateIgloo struct {
+	BillingGroup *openapi_types.UUID `json:"billing_group,omitempty"`
+
+	// CopyJobs Copy the igloo's jobs, turned off.
+	CopyJobs    *bool              `json:"copy_jobs,omitempty"`
+	Data        *[]IglooDataChoice `json:"data,omitempty"`
+	Description *string            `json:"description,omitempty"`
+
+	// Name As for a new igloo.
+	Name string `json:"name"`
+
+	// Reason Why, when it is done as an admin.
+	Reason *string `json:"reason,omitempty"`
+
+	// Runtimes Language to version. Leave out for the igloo's own that are still offered.
+	Runtimes *map[string]string `json:"runtimes,omitempty"`
+
+	// SavePoint The save point to copy. Leave out to copy the disk as it is now.
+	SavePoint *string `json:"save_point,omitempty"`
+
+	// Settings Settings to change, by key. Those left out are the igloo's own.
+	Settings *map[string]any `json:"settings,omitempty"`
+
+	// Stop Stop a running igloo while its disk is copied, and start it again after.
+	Stop *bool `json:"stop,omitempty"`
+}
 
 // EditorSettingsFile defines model for EditorSettingsFile.
 type EditorSettingsFile struct {
@@ -17865,6 +18076,19 @@ type ListDownloadFilesParams struct {
 	Path *string `form:"path,omitempty" json:"path,omitempty"`
 }
 
+// DuplicateIglooParams defines parameters for DuplicateIgloo.
+type DuplicateIglooParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// RequestDuplicateJSONBody defines body for RequestDuplicate for application/json ContentType.
+type RequestDuplicateJSONBody struct {
+	Reason string `json:"reason"`
+}
+
 // ExportIglooSettingsParams defines parameters for ExportIglooSettings.
 type ExportIglooSettingsParams struct {
 	Format *ExportIglooSettingsParamsFormat `form:"format,omitempty" json:"format,omitempty"`
@@ -18821,6 +19045,12 @@ type AttachIglooDataJSONRequestBody = IglooDataChoice
 
 // CreateDownloadRequestJSONRequestBody defines body for CreateDownloadRequest for application/json ContentType.
 type CreateDownloadRequestJSONRequestBody CreateDownloadRequestJSONBody
+
+// DuplicateIglooJSONRequestBody defines body for DuplicateIgloo for application/json ContentType.
+type DuplicateIglooJSONRequestBody = DuplicateIgloo
+
+// RequestDuplicateJSONRequestBody defines body for RequestDuplicate for application/json ContentType.
+type RequestDuplicateJSONRequestBody RequestDuplicateJSONBody
 
 // FinishIglooJSONRequestBody defines body for FinishIgloo for application/json ContentType.
 type FinishIglooJSONRequestBody FinishIglooJSONBody
@@ -20054,6 +20284,15 @@ type ServerInterface interface {
 	// ListDownloadFiles A folder of the igloo's work folder, for the Downloads panel.
 	// (GET /api/igloos/{id}/downloads/files)
 	ListDownloadFiles(w http.ResponseWriter, r *http.Request, id IglooId, params ListDownloadFilesParams)
+	// GetDuplicateChoices What the signed-in person can duplicate an igloo from.
+	// (GET /api/igloos/{id}/duplicate)
+	GetDuplicateChoices(w http.ResponseWriter, r *http.Request, id IglooId)
+	// DuplicateIgloo Make a new igloo that is a copy of this one.
+	// (POST /api/igloos/{id}/duplicate)
+	DuplicateIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params DuplicateIglooParams)
+	// RequestDuplicate Ask for approval to duplicate an igloo once.
+	// (POST /api/igloos/{id}/duplicate-request)
+	RequestDuplicate(w http.ResponseWriter, r *http.Request, id IglooId)
 	// ExportIglooSettings Export an igloo's configuration as YAML.
 	// (GET /api/igloos/{id}/export-settings)
 	ExportIglooSettings(w http.ResponseWriter, r *http.Request, id IglooId, params ExportIglooSettingsParams)
@@ -34125,6 +34364,108 @@ func (siw *ServerInterfaceWrapper) ListDownloadFiles(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetDuplicateChoices operation middleware
+func (siw *ServerInterfaceWrapper) GetDuplicateChoices(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDuplicateChoices(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DuplicateIgloo operation middleware
+func (siw *ServerInterfaceWrapper) DuplicateIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DuplicateIglooParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DuplicateIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RequestDuplicate operation middleware
+func (siw *ServerInterfaceWrapper) RequestDuplicate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestDuplicate(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ExportIglooSettings operation middleware
 func (siw *ServerInterfaceWrapper) ExportIglooSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -39064,6 +39405,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/backups", wrapper.ListIglooBackups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/backups/restore", wrapper.RestoreIglooBackup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/backups/restore-as-new", wrapper.RestoreIglooBackupAsNew)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/duplicate", wrapper.GetDuplicateChoices)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/duplicate", wrapper.DuplicateIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/duplicate-request", wrapper.RequestDuplicate)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/reset", wrapper.ResetIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/start", wrapper.StartIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/cancel-wait", wrapper.CancelIglooWait)
@@ -67832,6 +68176,243 @@ func (response ListDownloadFiles502JSONResponse) VisitListDownloadFilesResponse(
 	return err
 }
 
+type GetDuplicateChoicesRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type GetDuplicateChoicesResponseObject interface {
+	VisitGetDuplicateChoicesResponse(w http.ResponseWriter) error
+}
+
+type GetDuplicateChoices200JSONResponse DuplicateChoices
+
+func (response GetDuplicateChoices200JSONResponse) VisitGetDuplicateChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDuplicateChoices401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDuplicateChoices401JSONResponse) VisitGetDuplicateChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDuplicateChoices404JSONResponse Error
+
+func (response GetDuplicateChoices404JSONResponse) VisitGetDuplicateChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DuplicateIglooRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params DuplicateIglooParams
+	Body   *DuplicateIglooJSONRequestBody
+}
+
+type DuplicateIglooResponseObject interface {
+	VisitDuplicateIglooResponse(w http.ResponseWriter) error
+}
+
+type DuplicateIgloo202JSONResponse Igloo
+
+func (response DuplicateIgloo202JSONResponse) VisitDuplicateIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DuplicateIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response DuplicateIgloo400JSONResponse) VisitDuplicateIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DuplicateIgloo401JSONResponse Error
+
+func (response DuplicateIgloo401JSONResponse) VisitDuplicateIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DuplicateIgloo403JSONResponse Error
+
+func (response DuplicateIgloo403JSONResponse) VisitDuplicateIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DuplicateIgloo404JSONResponse Error
+
+func (response DuplicateIgloo404JSONResponse) VisitDuplicateIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DuplicateIgloo409JSONResponse Error
+
+func (response DuplicateIgloo409JSONResponse) VisitDuplicateIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DuplicateIgloo422JSONResponse Error
+
+func (response DuplicateIgloo422JSONResponse) VisitDuplicateIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestDuplicateRequestObject struct {
+	Id   IglooId `json:"id"`
+	Body *RequestDuplicateJSONRequestBody
+}
+
+type RequestDuplicateResponseObject interface {
+	VisitRequestDuplicateResponse(w http.ResponseWriter) error
+}
+
+type RequestDuplicate201JSONResponse DownloadRequest
+
+func (response RequestDuplicate201JSONResponse) VisitRequestDuplicateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestDuplicate401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RequestDuplicate401JSONResponse) VisitRequestDuplicateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestDuplicate404JSONResponse Error
+
+func (response RequestDuplicate404JSONResponse) VisitRequestDuplicateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestDuplicate409JSONResponse Error
+
+func (response RequestDuplicate409JSONResponse) VisitRequestDuplicateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestDuplicate422JSONResponse Error
+
+func (response RequestDuplicate422JSONResponse) VisitRequestDuplicateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportIglooSettingsRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params ExportIglooSettingsParams
@@ -79630,6 +80211,15 @@ type StrictServerInterface interface {
 	// ListDownloadFiles A folder of the igloo's work folder, for the Downloads panel.
 	// (GET /api/igloos/{id}/downloads/files)
 	ListDownloadFiles(ctx context.Context, request ListDownloadFilesRequestObject) (ListDownloadFilesResponseObject, error)
+	// GetDuplicateChoices What the signed-in person can duplicate an igloo from.
+	// (GET /api/igloos/{id}/duplicate)
+	GetDuplicateChoices(ctx context.Context, request GetDuplicateChoicesRequestObject) (GetDuplicateChoicesResponseObject, error)
+	// DuplicateIgloo Make a new igloo that is a copy of this one.
+	// (POST /api/igloos/{id}/duplicate)
+	DuplicateIgloo(ctx context.Context, request DuplicateIglooRequestObject) (DuplicateIglooResponseObject, error)
+	// RequestDuplicate Ask for approval to duplicate an igloo once.
+	// (POST /api/igloos/{id}/duplicate-request)
+	RequestDuplicate(ctx context.Context, request RequestDuplicateRequestObject) (RequestDuplicateResponseObject, error)
 	// ExportIglooSettings Export an igloo's configuration as YAML.
 	// (GET /api/igloos/{id}/export-settings)
 	ExportIglooSettings(ctx context.Context, request ExportIglooSettingsRequestObject) (ExportIglooSettingsResponseObject, error)
@@ -90466,6 +91056,99 @@ func (sh *strictHandler) ListDownloadFiles(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListDownloadFilesResponseObject); ok {
 		if err := validResponse.VisitListDownloadFilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDuplicateChoices operation middleware
+func (sh *strictHandler) GetDuplicateChoices(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request GetDuplicateChoicesRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDuplicateChoices(ctx, request.(GetDuplicateChoicesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDuplicateChoices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDuplicateChoicesResponseObject); ok {
+		if err := validResponse.VisitGetDuplicateChoicesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DuplicateIgloo operation middleware
+func (sh *strictHandler) DuplicateIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params DuplicateIglooParams) {
+	var request DuplicateIglooRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body DuplicateIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DuplicateIgloo(ctx, request.(DuplicateIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DuplicateIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DuplicateIglooResponseObject); ok {
+		if err := validResponse.VisitDuplicateIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RequestDuplicate operation middleware
+func (sh *strictHandler) RequestDuplicate(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request RequestDuplicateRequestObject
+
+	request.Id = id
+
+	var body RequestDuplicateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RequestDuplicate(ctx, request.(RequestDuplicateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RequestDuplicate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RequestDuplicateResponseObject); ok {
+		if err := validResponse.VisitRequestDuplicateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

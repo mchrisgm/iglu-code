@@ -2538,6 +2538,124 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/duplicate:
+    get:
+      operationId: getDuplicateChoices
+      summary: What the signed-in person can duplicate an igloo from.
+      description: |
+        What the Duplicate dialog starts from (spec §25.1): whether the person
+        may, the igloo's settings cut back to what its owner may have now, its
+        language versions that are still offered, and what its disk can be
+        copied from. For the igloo's owner, and for people with
+        `igloos.control` over them. The policy field `features.duplicate` of
+        the owner decides: `off` for nobody, `admin_only` for people with
+        `igloos.control`, `approval` for the owner too, once an approver of
+        their downloads says yes (`requestDuplicate`).
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The choices.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DuplicateChoices"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: duplicateIgloo
+      summary: Make a new igloo that is a copy of this one.
+      description: |
+        The new igloo is its owner's and gets a full copy of the disk, as it
+        is now or as a save point has it (spec §25.1), a new address, new
+        secrets and its own enrolment. It gets no shares, sites or data
+        sources but those in `data`, and jobs only with `copy_jobs`, turned
+        off. Settings left out are the igloo's own, cut back to what the owner
+        may have now; those sent are checked as a create checks them (422, 409
+        `name_taken`, `igloo_limit`, `running_limit`, `waiting`). A running
+        igloo is copied from a snapshot of its disk unless `stop` is set.
+
+        403 `duplicate_off`, `duplicate_admin_only` or `approval_needed` when
+        the person may not; 409 `drives_connected` for a running igloo with
+        network drives and no `stop`, `save_point_drives`, `no_save_point`,
+        `disk_too_small`, `busy`, `archived`, `practice`, `kept` and
+        `template_blocked`. For someone else's igloo, and wherever the policy
+        says `admin_only`, it needs a sign-in in the last few minutes (403
+        `step_up_required`) and a `reason`, and the owner is told. 202 and the
+        new igloo, queued. `Idempotency-Key` as for create.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DuplicateIgloo"
+      responses:
+        "202":
+          description: The new igloo, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/duplicate-request:
+    post:
+      operationId: requestDuplicate
+      summary: Ask for approval to duplicate an igloo once.
+      description: |
+        For the igloo's owner, when their policies put duplicating under
+        approval (spec §25.1). It goes to the approvers of their downloads and
+        is decided like a download request, under `/api/downloads`. One yes is
+        good for one duplicate within 7 days. 409 `already_asked` while one is
+        open, `not_under_approval` when the policies say something else.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+      responses:
+        "201":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/reset:
     post:
       operationId: resetIgloo
@@ -20161,6 +20279,116 @@ components:
             read again: 409 `repo_config_changed` when it is no longer the one
             with this digest.
           $ref: "#/components/schemas/RepoConfigChoice"
+    DuplicateChoices:
+      type: object
+      additionalProperties: false
+      required: [level, may, as_admin, settings, adjusted, runtimes, data, jobs, needs_stop, disk_gb, save_points]
+      properties:
+        level:
+          type: string
+          enum: ["off", admin_only, approval]
+          description: What the owner's policies say about duplicating.
+        may:
+          type: boolean
+          description: Whether the caller can duplicate the igloo now.
+        code:
+          type: string
+          enum: [duplicate_off, duplicate_admin_only, approval_needed, approval_waiting, template_not_allowed, practice, kept, archived, busy]
+          description: Why not, when `may` is false.
+        why:
+          type: string
+          description: The same in words.
+        as_admin:
+          type: boolean
+          description: The caller acts as an admin, with a reason and a fresh sign-in, and the owner is told.
+        approved_until:
+          type: string
+          format: date-time
+          description: Until when an approval the caller has can be used.
+        settings:
+          type: object
+          additionalProperties: true
+          description: The igloo's settings, cut back to what its owner may have now.
+        adjusted:
+          type: array
+          items: {type: string}
+          description: The keys of `settings` that differ from the igloo's own.
+        runtimes:
+          type: object
+          additionalProperties: {type: string}
+          description: Language to version, those of the igloo that are still offered to its owner.
+        data:
+          type: array
+          items: {type: string}
+          description: The ids of the data sources attached to the igloo. The copy gets them only when they are chosen again.
+        jobs:
+          type: integer
+          description: How many jobs the igloo has.
+        needs_stop:
+          type: boolean
+          description: It runs with network drives connected, so its disk can only be copied while it is stopped.
+        disk_gb:
+          type: integer
+          description: The smallest disk the copy can have.
+        save_points:
+          type: array
+          items: {$ref: "#/components/schemas/CopyPoint"}
+    CopyPoint:
+      description: A save point that an igloo can be duplicated from.
+      allOf:
+        - $ref: "#/components/schemas/SavePoint"
+        - type: object
+          required: [disk_gb, usable]
+          properties:
+            disk_gb: {type: integer}
+            usable:
+              type: boolean
+              description: False for one taken with network drives connected.
+    DuplicateIgloo:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 64
+          description: As for a new igloo.
+        description:
+          type: string
+          maxLength: 500
+        save_point:
+          type: string
+          maxLength: 64
+          description: The save point to copy. Leave out to copy the disk as it is now.
+        stop:
+          type: boolean
+          description: Stop a running igloo while its disk is copied, and start it again after.
+        copy_jobs:
+          type: boolean
+          description: Copy the igloo's jobs, turned off.
+        settings:
+          type: object
+          maxProperties: 200
+          additionalProperties: true
+          description: Settings to change, by key. Those left out are the igloo's own.
+        billing_group:
+          type: string
+          format: uuid
+        data:
+          type: array
+          maxItems: 50
+          items: {$ref: "#/components/schemas/IglooDataChoice"}
+        runtimes:
+          type: object
+          maxProperties: 20
+          additionalProperties:
+            type: string
+            maxLength: 40
+          description: Language to version. Leave out for the igloo's own that are still offered.
+        reason:
+          type: string
+          maxLength: 2000
+          description: Why, when it is done as an admin.
     RepoConfigChoice:
       type: object
       additionalProperties: false
@@ -22242,7 +22470,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [access, data, download, publish, change, crossing]
+          enum: [access, data, download, publish, duplicate, change, crossing]
         id:
           type: string
           format: uuid
@@ -22253,7 +22481,8 @@ components:
           type: string
           description: |
             What it is about: the setting's label, the data source, how many
-            files from which igloo, the site to publish, the change's
+            files from which igloo, the site to publish, the igloo to
+            duplicate, the change's
             operation, or the barrier.
         reason:
           type: string
@@ -25495,9 +25724,15 @@ components:
           description: The matched text with all but its first and last characters hidden.
     DownloadRequest:
       type: object
-      required: [id, igloo_id, igloo_name, requester_id, requester_name, justification, status, files, file_count, total_bytes, findings, approvals_needed,
+      required: [id, kind, igloo_id, igloo_name, requester_id, requester_name, justification, status, files, file_count, total_bytes, findings, approvals_needed,
         auto_approved, created_at, expires_at]
       properties:
+        kind:
+          type: string
+          enum: [files, duplicate]
+          description: |
+            `files` takes files out of the igloo. `duplicate` asks for leave to
+            duplicate it once (spec §25.1): it names no files and gives no link.
         id:
           type: string
           format: uuid

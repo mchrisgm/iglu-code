@@ -279,11 +279,14 @@ func (s *Server) DecideDownloadRequest(ctx context.Context, request DecideDownlo
 	if err != nil {
 		return nil, err
 	}
-	action := "download.reject"
-	if b.Approve {
-		action = "download.approve"
+	about, decision := "download", ".reject"
+	if req.Kind == downloads.Duplicate {
+		about = "duplicate"
 	}
-	e := downloadEvent(action, req)
+	if b.Approve {
+		decision = ".approve"
+	}
+	e := downloadEvent(about+decision, req)
 	e.Details["comment"] = deref(b.Comment)
 	s.record(ctx, e)
 	row, err := s.withDecisions(ctx, req)
@@ -539,8 +542,12 @@ func downloadEvent(action string, r downloads.Request) audit.Event {
 		files[i] = map[string]any{"path": f.Path, "size": f.Size, "sha256": f.SHA256, "mime": f.MIME}
 	}
 	e := audit.Event{Action: action, TargetType: "download", TargetID: r.ID, Outcome: audit.Success,
-		Details: map[string]any{"igloo": r.IglooID, "igloo_name": r.IglooName, "requester": r.RequesterID, "files": files,
-			"total_bytes": r.TotalBytes, "findings": len(r.Checks.Findings), "status": r.Status}}
+		Details: map[string]any{"igloo": r.IglooID, "igloo_name": r.IglooName, "requester": r.RequesterID, "status": r.Status}}
+	if r.Kind == downloads.Duplicate {
+		e.Details["justification"] = r.Justification
+		return e
+	}
+	e.Details["files"], e.Details["total_bytes"], e.Details["findings"] = files, r.TotalBytes, len(r.Checks.Findings)
 	if r.SiteID != "" {
 		list, _ := json.Marshal(r.Files) // plain strings and numbers
 		sum := sha256.Sum256(list)
@@ -551,7 +558,7 @@ func downloadEvent(action string, r downloads.Request) audit.Event {
 }
 
 func downloadRow(r downloads.Request) DownloadRequest {
-	out := DownloadRequest{Id: mustUUID(r.ID), IglooId: mustUUID(r.IglooID), IglooName: r.IglooName, RequesterId: mustUUID(r.RequesterID),
+	out := DownloadRequest{Id: mustUUID(r.ID), Kind: DownloadRequestKind(r.Kind), IglooId: mustUUID(r.IglooID), IglooName: r.IglooName, RequesterId: mustUUID(r.RequesterID),
 		RequesterName: r.RequesterName, Justification: r.Justification, Status: DownloadRequestStatus(r.Status), Files: make([]DownloadFile, len(r.Files)),
 		FileCount: r.FileCount, TotalBytes: r.TotalBytes, Findings: make([]DownloadFinding, len(r.Checks.Findings)), ApprovalsNeeded: r.ApprovalsNeeded,
 		AutoApproved: r.AutoApproved, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, DecidedAt: r.DecidedAt, LinkExpiresAt: r.LinkExpiresAt, UsesLeft: r.UsesLeft}

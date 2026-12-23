@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -70,7 +71,10 @@ func (s *Server) approvals(ctx context.Context, session identity.Session) ([]App
 		for _, a := range all {
 			if a.Status == "pending" && !a.DecidedByMe && a.ExpiresAt.After(time.Now()) {
 				kind, subject := ApprovalKindDownload, fmt.Sprintf("%d from %s", a.FileCount, a.IglooName)
-				if a.SiteID != "" {
+				switch {
+				case a.Kind == downloads.Duplicate:
+					kind, subject = ApprovalKindDuplicate, a.IglooName
+				case a.SiteID != "":
 					kind, subject = ApprovalKindPublish, a.SiteName
 				}
 				out = append(out, Approval{Kind: kind, Id: uuidOf(a.ID), Requester: a.RequesterName, Subject: subject,

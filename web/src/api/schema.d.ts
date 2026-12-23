@@ -1659,6 +1659,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the signed-in person can duplicate an igloo from.
+         * @description What the Duplicate dialog starts from (spec §25.1): whether the person
+         *     may, the igloo's settings cut back to what its owner may have now, its
+         *     language versions that are still offered, and what its disk can be
+         *     copied from. For the igloo's owner, and for people with
+         *     `igloos.control` over them. The policy field `features.duplicate` of
+         *     the owner decides: `off` for nobody, `admin_only` for people with
+         *     `igloos.control`, `approval` for the owner too, once an approver of
+         *     their downloads says yes (`requestDuplicate`).
+         */
+        get: operations["getDuplicateChoices"];
+        put?: never;
+        /**
+         * Make a new igloo that is a copy of this one.
+         * @description The new igloo is its owner's and gets a full copy of the disk, as it
+         *     is now or as a save point has it (spec §25.1), a new address, new
+         *     secrets and its own enrolment. It gets no shares, sites or data
+         *     sources but those in `data`, and jobs only with `copy_jobs`, turned
+         *     off. Settings left out are the igloo's own, cut back to what the owner
+         *     may have now; those sent are checked as a create checks them (422, 409
+         *     `name_taken`, `igloo_limit`, `running_limit`, `waiting`). A running
+         *     igloo is copied from a snapshot of its disk unless `stop` is set.
+         *
+         *     403 `duplicate_off`, `duplicate_admin_only` or `approval_needed` when
+         *     the person may not; 409 `drives_connected` for a running igloo with
+         *     network drives and no `stop`, `save_point_drives`, `no_save_point`,
+         *     `disk_too_small`, `busy`, `archived`, `practice`, `kept` and
+         *     `template_blocked`. For someone else's igloo, and wherever the policy
+         *     says `admin_only`, it needs a sign-in in the last few minutes (403
+         *     `step_up_required`) and a `reason`, and the owner is told. 202 and the
+         *     new igloo, queued. `Idempotency-Key` as for create.
+         */
+        post: operations["duplicateIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/duplicate-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for approval to duplicate an igloo once.
+         * @description For the igloo's owner, when their policies put duplicating under
+         *     approval (spec §25.1). It goes to the approvers of their downloads and
+         *     is decided like a download request, under `/api/downloads`. One yes is
+         *     good for one duplicate within 7 days. 409 `already_asked` while one is
+         *     open, `not_under_approval` when the policies say something else.
+         */
+        post: operations["requestDuplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/reset": {
         parameters: {
             query?: never;
@@ -11795,6 +11866,78 @@ export interface components {
              */
             repo_config?: components["schemas"]["RepoConfigChoice"];
         };
+        DuplicateChoices: {
+            /**
+             * @description What the owner's policies say about duplicating.
+             * @enum {string}
+             */
+            level: "off" | "admin_only" | "approval";
+            /** @description Whether the caller can duplicate the igloo now. */
+            may: boolean;
+            /**
+             * @description Why not, when `may` is false.
+             * @enum {string}
+             */
+            code?: "duplicate_off" | "duplicate_admin_only" | "approval_needed" | "approval_waiting" | "template_not_allowed" | "practice" | "kept" | "archived" | "busy";
+            /** @description The same in words. */
+            why?: string;
+            /** @description The caller acts as an admin, with a reason and a fresh sign-in, and the owner is told. */
+            as_admin: boolean;
+            /**
+             * Format: date-time
+             * @description Until when an approval the caller has can be used.
+             */
+            approved_until?: string;
+            /** @description The igloo's settings, cut back to what its owner may have now. */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** @description The keys of `settings` that differ from the igloo's own. */
+            adjusted: string[];
+            /** @description Language to version, those of the igloo that are still offered to its owner. */
+            runtimes: {
+                [key: string]: string;
+            };
+            /** @description The ids of the data sources attached to the igloo. The copy gets them only when they are chosen again. */
+            data: string[];
+            /** @description How many jobs the igloo has. */
+            jobs: number;
+            /** @description It runs with network drives connected, so its disk can only be copied while it is stopped. */
+            needs_stop: boolean;
+            /** @description The smallest disk the copy can have. */
+            disk_gb: number;
+            save_points: components["schemas"]["CopyPoint"][];
+        };
+        /** @description A save point that an igloo can be duplicated from. */
+        CopyPoint: components["schemas"]["SavePoint"] & {
+            disk_gb: number;
+            /** @description False for one taken with network drives connected. */
+            usable: boolean;
+        };
+        DuplicateIgloo: {
+            /** @description As for a new igloo. */
+            name: string;
+            description?: string;
+            /** @description The save point to copy. Leave out to copy the disk as it is now. */
+            save_point?: string;
+            /** @description Stop a running igloo while its disk is copied, and start it again after. */
+            stop?: boolean;
+            /** @description Copy the igloo's jobs, turned off. */
+            copy_jobs?: boolean;
+            /** @description Settings to change, by key. Those left out are the igloo's own. */
+            settings?: {
+                [key: string]: unknown;
+            };
+            /** Format: uuid */
+            billing_group?: string;
+            data?: components["schemas"]["IglooDataChoice"][];
+            /** @description Language to version. Leave out for the igloo's own that are still offered. */
+            runtimes?: {
+                [key: string]: string;
+            };
+            /** @description Why, when it is done as an admin. */
+            reason?: string;
+        };
         /** @description The settings file the person agreed to, as `getRepoConfig` gave it. */
         RepoConfigChoice: {
             sha256: string;
@@ -13202,14 +13345,15 @@ export interface components {
         };
         Approval: {
             /** @enum {string} */
-            kind: "access" | "data" | "download" | "publish" | "change" | "crossing";
+            kind: "access" | "data" | "download" | "publish" | "duplicate" | "change" | "crossing";
             /** Format: uuid */
             id: string;
             /** @description Who asks. */
             requester: string;
             /**
              * @description What it is about: the setting's label, the data source, how many
-             *     files from which igloo, the site to publish, the change's
+             *     files from which igloo, the site to publish, the igloo to
+             *     duplicate, the change's
              *     operation, or the barrier.
              */
             subject: string;
@@ -15410,6 +15554,12 @@ export interface components {
             masked: string;
         };
         DownloadRequest: {
+            /**
+             * @description `files` takes files out of the igloo. `duplicate` asks for leave to
+             *     duplicate it once (spec §25.1): it names no files and gives no link.
+             * @enum {string}
+             */
+            kind: "files" | "duplicate";
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -19433,6 +19583,101 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getDuplicateChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateChoices"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    duplicateIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateIgloo"];
+            };
+        };
+        responses: {
+            /** @description The new igloo, queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    requestDuplicate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
