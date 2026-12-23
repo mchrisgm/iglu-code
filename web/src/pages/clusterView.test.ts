@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drainText, recoverText, nodeLoadText, nodeState, parseLabels, seenText, type ClusterNode } from './clusterView'
+import { drainText, hostdText, recoverText, nodeLoadText, nodeState, parseLabels, seenText, type ClusterNode } from './clusterView'
 
 describe('clusterView', () => {
   it('badges each state', () => {
@@ -11,6 +11,13 @@ describe('clusterView', () => {
     expect(parseLabels('')).toEqual({ labels: [] })
     expect(parseLabels('fast_disk')).toEqual({ error: '“fast_disk” is not a label: use letters, digits and dashes, up to 32 characters.' })
     expect(parseLabels(Array.from({ length: 21 }, (_, i) => `l${i}`).join(' '))).toEqual({ error: 'A node has at most 20 labels.' })
+  })
+  it('says which iglu-hostd a node runs, and what became of its update', () => {
+    const none = { hostd_version: '', hostd_update: '', hostd_error: '' }
+    expect(hostdText(none)).toBe('')
+    expect(hostdText({ ...none, hostd_version: 'v1.5.0' })).toBe('iglu-hostd: v1.5.0')
+    expect(hostdText({ ...none, hostd_version: 'v1.4.0', hostd_update: 'v1.5.0' })).toBe('iglu-hostd: v1.4.0, gets v1.5.0 when the node is in maintenance')
+    expect(hostdText({ hostd_version: 'v1.4.0', hostd_update: 'v1.5.0', hostd_error: 'no answer' })).toBe('iglu-hostd: v1.4.0. The update to v1.5.0 failed: no answer')
   })
   it('says when a node was last seen', () => {
     const now = new Date('2026-12-21T10:00:00Z')
