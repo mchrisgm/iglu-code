@@ -37,7 +37,8 @@ template and say which of their groups it belongs to and which others may use it
    answers for a template of their own. When nobody else owns a group, someone with
    `catalog.templates.manage` answers for it.
 
-An unanswered one is withdrawn after 30 days. The author can withdraw it before. If an Iglu server
+An unanswered one is withdrawn after 30 days. The author can withdraw it before. A
+[quarantine](operations.md) of the igloo ends it at once. If an Iglu server
 stops in the middle, the work begins again, three times at most. If it stops during the first copy, the igloo
 shows an error after about 20 minutes: its owner chooses **Retry** on its card and publishes again.
 

@@ -607,6 +607,29 @@ func TestAnUnansweredPublishingEndsAfterThirtyDays(t *testing.T) {
 	}
 }
 
+func TestAnIglooUnderReviewBecomesNoTeamTemplate(t *testing.T) {
+	x := publishingFrom(t)
+	x.agents(t, testKey)
+	id := x.ask(t, x.draft("quant-base", x.quants)).ID
+	x.work(t)
+	if _, err := x.Quarantine(t.Context(), x.igloo.ID.String(), "mining", false, by(x.gil)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.DecidePublishing(t.Context(), id.String(), true, "", false, by(x.gil)); refusedAs(err) != "decided" {
+		t.Errorf("approved afterwards: %v", err)
+	}
+	x.work(t)
+	if got := x.reload(t, id); got.Status != "failed" || !strings.Contains(got.Detail, "under review") || len(x.containers(t)) != 0 || len(x.versions(t)) != 0 {
+		t.Errorf("it is %s (%s), with %d containers and %d versions", got.Status, got.Detail, len(x.containers(t)), len(x.versions(t)))
+	}
+	if n := x.audits(t, "team_template.fail", audit.Failure); n != 1 {
+		t.Errorf("%d team_template.fail records", n)
+	}
+	if told := x.told(t, x.owner); len(told) != 1 || told[0] != "quant-base could not be published" {
+		t.Errorf("the author was told %q", told)
+	}
+}
+
 func TestAFreezeHoldsPublishingUp(t *testing.T) {
 	x := publishingFrom(t)
 	x.agents(t, testKey)

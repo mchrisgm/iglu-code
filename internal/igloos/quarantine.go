@@ -137,6 +137,7 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 	if err != nil {
 		return Igloo{}, err
 	}
+	var publishes []store.TemplatePublish
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		qs := store.New(tx)
 		done, err := qs.QuarantineIgloo(ctx, store.QuarantineIglooParams{ID: ig.ID, QuarantineJson: raw, ExpectedStatus: ig.Status})
@@ -147,6 +148,15 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 			return err
 		}
 		ig = done
+		// Nobody else is to work with what is in it.
+		if publishes, err = qs.OpenPublishesOf(ctx, ig.ID); err != nil {
+			return err
+		}
+		for _, x := range publishes {
+			if err := s.endPublishIn(ctx, tx, x, "failed", "The igloo it is made from is under review.", audit.Event{}); err != nil {
+				return err
+			}
+		}
 		if err := event(ctx, qs, ig.ID, "action.quarantine", map[string]any{"by": by.Actor.UserID}); err != nil {
 			return err
 		}
@@ -158,6 +168,14 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 	})
 	if err != nil {
 		return Igloo{}, err
+	}
+	for _, p := range publishes {
+		s.wakePublishes() // its copies go from the cluster
+		if x, err := s.Publishing(ctx, p.ID.String()); err != nil {
+			slog.WarnContext(ctx, "an author was not told that their team template ended", "event", "team_template.notice_failed", "publish_id", p.ID.String(), "error", err.Error())
+		} else {
+			s.tellOutcome(ctx, x)
+		}
 	}
 	return ig, nil
 }
