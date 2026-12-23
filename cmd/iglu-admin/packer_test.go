@@ -95,7 +95,7 @@ func newBuilds(t *testing.T, flavour string, files ...string) builds {
 // read gives a file that the fake Packer kept.
 func (b builds) read(t *testing.T, name string) string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(b.seen, name))
+	raw, err := os.ReadFile(filepath.Join(b.seen, name)) //nolint:gosec // the test made the folder
 	if err != nil {
 		t.Fatal(err)
 	}
