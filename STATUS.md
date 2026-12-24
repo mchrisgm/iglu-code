@@ -271,6 +271,8 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 - [#425](https://github.com/mchrisgm/iglu-code/pull/425) P3 row 1: the company sign-in is a setting (§35.1).
 - [#426](https://github.com/mchrisgm/iglu-code/pull/426) P3 row 2: sign-in with any OpenID Connect provider (§34).
 - [#428](https://github.com/mchrisgm/iglu-code/pull/428) P3 row 3: roles and groups from that provider, the guarded switch of the company sign-in, and a new installation without Entra (§35.2 to §35.5).
+- [#427](https://github.com/mchrisgm/iglu-code/pull/427) A desktop recording plays again from its end.
+- [#429](https://github.com/mchrisgm/iglu-code/pull/429) An igloo is locked before what hangs on it, so that deleting one cannot block the end of its transfer offer.
 
 ## P0 order of work
 
