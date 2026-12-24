@@ -221,11 +221,11 @@ test('the provider pushes its people and groups with a token an admin made', asy
   await expect(page.getByRole('list', { name: 'Group chosen' })).toContainText('Research analysts')
   await sound(page)
 
-  // Ending the token shuts the provider out at once.
+  // Revoking the token shuts the provider out at once.
   await page.goto(settings)
-  await tokens.getByRole('button', { name: 'End Firm ID' }).click()
-  await dialog.getByRole('button', { name: 'End token' }).click()
-  await expect(panel.getByText('Firm ID has ended.')).toBeVisible()
+  await tokens.getByRole('button', { name: 'Revoke Firm ID' }).click()
+  await dialog.getByRole('button', { name: 'Revoke token' }).click()
+  await expect(panel.getByText('Firm ID is revoked.')).toBeVisible()
   await page.goto('/mock/scim')
   await page.getByLabel('SCIM token').fill(token)
   await page.getByRole('button', { name: 'Somebody joins' }).click()

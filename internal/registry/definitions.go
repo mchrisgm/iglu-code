@@ -298,7 +298,7 @@ var globalSettings = []Definition{
 		Key:   "identity.scim_match",
 		Label: "Match people by",
 		Help: "How Iglu knows whose account a SCIM record is. external_id: the record's externalId is the sub of the OpenID Connect sign-in, as Okta and authentik send it. " +
-			"user_name: the record's userName is the sign-in name, for providers that send no such ID; the person is then matched when they next sign in. The first match holds for good.",
+			"user_name: the record's userName is the sign-in name, for providers that send no such ID. People must not be able to edit that name themselves, or they could take somebody else's groups. The person is then matched when they next sign in. The first match holds for good.",
 		Type: TypeEnum, Allowed: []string{"external_id", "user_name"}, Default: "external_id", FourEyes: &yes, // it decides who gets whose groups
 		Category: "identity_sessions", Subcategory: "SCIM directory", Scopes: []Scope{ScopeGlobal},
 		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",

@@ -294,7 +294,7 @@ ids of their own that are not listed.
 | Save As Template | `save-template-as`, `save-template-begun`, `save-template-form`, `save-template-group`, `save-template-name`, `save-template-refused`, `save-template-save`, `save-template-secrets`, `save-template-work` |
 | Save Points | `backup-confirm`, `backup-list`, `backup-new-confirm`, `backup-restore-new`, `backup-restore`, `igloo-unsaved-work`, `save-point-confirm`, `save-point-list` |
 | Saved Definitions | `saved-definitions` |
-| Scim Directory | `scim-directory`, `scim-errors`, `scim-health`, `scim-silent`, `scim-token-copied`, `scim-token-end`, `scim-token-label`, `scim-token-make`, `scim-token-new`, `scim-tokens` |
+| Scim Directory | `scim-directory`, `scim-errors`, `scim-health`, `scim-silent`, `scim-token-copied`, `scim-token-label`, `scim-token-make`, `scim-token-new`, `scim-token-revoke`, `scim-tokens` |
 | Search Page | `search-page-input`, `search-page-type` |
 | Secrets | `secret-edit`, `secret-facts`, `secret-form`, `secret-save`, `secrets-list`, `secrets-new` |
 | Session Page | `session-apps`, `session-join`, `session-leave`, `session-page`, `session-people` |

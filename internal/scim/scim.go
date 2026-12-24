@@ -124,7 +124,10 @@ func invalid(format string, args ...any) error {
 	return &Refusal{Status: http.StatusBadRequest, Type: "invalidValue", Detail: fmt.Sprintf(format, args...)}
 }
 
-var errNoRecord = &Refusal{Status: http.StatusNotFound, Detail: "No such record."}
+var (
+	errNoRecord = &Refusal{Status: http.StatusNotFound, Detail: "No such record."}
+	errOff      = &Refusal{Status: http.StatusNotFound, Detail: "SCIM is off."}
+)
 
 type (
 	request struct {
@@ -205,7 +208,7 @@ func (s *Service) answer(ctx context.Context, r *http.Request, h handler) (reply
 		return reply{}, err
 	}
 	if !on {
-		return reply{}, &Refusal{Status: http.StatusNotFound, Detail: "SCIM is off."}
+		return reply{}, errOff
 	}
 	in := &request{Request: r}
 	if in.token, err = s.authenticate(ctx, r); err != nil {
@@ -242,8 +245,9 @@ func read(r *http.Request) (map[string]any, error) {
 
 // note keeps a refusal for the page where admins look for trouble. Asking for
 // a record that is not there is how a provider looks for one, and no trouble.
+// While SCIM is off no token was looked at, so anybody may have sent this.
 func (s *Service) note(ctx context.Context, r *http.Request, what string, no *Refusal) {
-	if r.Method == http.MethodGet && no.Status == http.StatusNotFound || what == "" {
+	if r.Method == http.MethodGet && no.Status == http.StatusNotFound || what == "" || no == errOff {
 		return
 	}
 	now := s.Now()

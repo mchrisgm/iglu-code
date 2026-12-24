@@ -20,7 +20,7 @@ const at = '/api/admin/scim'
 export function ScimDirectoryPanel({ canEdit }: { canEdit: boolean }) {
   const loaded = useLoad(() => Promise.all([getJSON<ScimDirectory>(at), getJSON<AuthProviders>('/auth/providers')]))
   const [adding, setAdding] = useState(false)
-  const [ending, setEnding] = useState<ScimToken>()
+  const [revoking, setRevoking] = useState<ScimToken>()
   const [askSignIn, setAskSignIn] = useState(false)
   const [notice, setNotice] = useState('')
   const [now, demo] = loaded.status === 'ready' ? [loaded.data[0], loaded.data[1].mock] : []
@@ -121,8 +121,8 @@ export function ScimDirectoryPanel({ canEdit }: { canEdit: boolean }) {
                     </div>
                     {canEdit && (
                       <div className="settings__actions">
-                        <Button onClick={() => setEnding(t)} aria-label={`End ${t.label}`}>
-                          End
+                        <Button onClick={() => setRevoking(t)} aria-label={`Revoke ${t.label}`}>
+                          Revoke
                         </Button>
                       </div>
                     )}
@@ -143,7 +143,7 @@ export function ScimDirectoryPanel({ canEdit }: { canEdit: boolean }) {
               >
                 Make a token
               </Button>
-              {now.issuer && !roomForToken(now, today) && <span className="settings__help">End one first: {now.tokens_max} can be good at the same time, so that a new one can take the place of the old.</span>}
+              {now.issuer && !roomForToken(now, today) && <span className="settings__help">Revoke one first: {now.tokens_max} can be good at the same time, so that a new one can take the place of the old.</span>}
             </div>
           )}
         </>
@@ -160,17 +160,17 @@ export function ScimDirectoryPanel({ canEdit }: { canEdit: boolean }) {
           }}
         />
       )}
-      {ending && (
-        <EndToken
-          token={ending}
-          onClose={() => setEnding(undefined)}
-          onEnded={() => {
-            setNotice(`${ending.label} has ended.`)
-            setEnding(undefined)
+      {revoking && (
+        <RevokeToken
+          token={revoking}
+          onClose={() => setRevoking(undefined)}
+          onRevoked={() => {
+            setNotice(`${revoking.label} is revoked.`)
+            setRevoking(undefined)
             loaded.refresh()
           }}
           onSignIn={() => {
-            setEnding(undefined)
+            setRevoking(undefined)
             setAskSignIn(true)
           }}
         />
@@ -286,28 +286,28 @@ function NewToken({ onClose, onSignIn }: { onClose: () => void; onSignIn: () => 
   )
 }
 
-function EndToken({ token, onClose, onEnded, onSignIn }: { token: ScimToken; onClose: () => void; onEnded: () => void; onSignIn: () => void }) {
+function RevokeToken({ token, onClose, onRevoked, onSignIn }: { token: ScimToken; onClose: () => void; onRevoked: () => void; onSignIn: () => void }) {
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
-  const end = () => {
+  const revoke = () => {
     setWorking(true)
     setError('')
-    sendJSON('DELETE', `${at}/tokens/${token.id}`).then(onEnded, (e: unknown) => {
+    sendJSON('DELETE', `${at}/tokens/${token.id}`).then(onRevoked, (e: unknown) => {
       if (e instanceof ApiError && e.code === 'step_up_required') return onSignIn()
       setWorking(false)
-      setError((e instanceof ApiError && e.detail) || 'Unable to end the token. Check your connection and try again.')
+      setError((e instanceof ApiError && e.detail) || 'Unable to revoke the token. Check your connection and try again.')
     })
   }
   return (
     <Dialog
       open
       onClose={onClose}
-      title={`End ${token.label}?`}
+      title={`Revoke ${token.label}?`}
       footer={
         <>
           <Button onClick={onClose}>Keep it</Button>
-          <Button variant="danger" onClick={end} loading={working} data-tour="scim-token-end">
-            End token
+          <Button variant="danger" onClick={revoke} loading={working} data-tour="scim-token-revoke">
+            Revoke token
           </Button>
         </>
       }

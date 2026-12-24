@@ -574,7 +574,7 @@ Take people and groups by SCIM. Opens /scim/v2, where the firm's identity provid
 
 ### `identity.scim_match`
 
-Match people by. How Iglu knows whose account a SCIM record is. external_id: the record's externalId is the sub of the OpenID Connect sign-in, as Okta and authentik send it. user_name: the record's userName is the sign-in name, for providers that send no such ID; the person is then matched when they next sign in. The first match holds for good.
+Match people by. How Iglu knows whose account a SCIM record is. external_id: the record's externalId is the sub of the OpenID Connect sign-in, as Okta and authentik send it. user_name: the record's userName is the sign-in name, for providers that send no such ID. People must not be able to edit that name themselves, or they could take somebody else's groups. The person is then matched when they next sign in. The first match holds for good.
 
 | | |
 |---|---|

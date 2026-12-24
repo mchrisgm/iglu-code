@@ -77,10 +77,10 @@ func TestAdminsLetAProviderPushItsDirectory(t *testing.T) {
 			t.Errorf("without a role = %d, want 403", rec.Code)
 		}
 	}
-	if rec := push(s, http.MethodGet, "/scim/v2/Users", ""); rec.Code != http.StatusNotFound {
+	if rec := push(s, http.MethodPost, "/scim/v2/Users", `{}`); rec.Code != http.StatusNotFound {
 		t.Errorf("a push while SCIM is off = %d, want 404", rec.Code)
 	}
-	if got := decode[ScimDirectory](t, call(s, http.MethodGet, scimDirectory, carol)); got.On || got.Address != origin+"/scim/v2" || len(got.Tokens) != 0 || got.LastRequestAt != nil {
+	if got := decode[ScimDirectory](t, call(s, http.MethodGet, scimDirectory, carol)); got.On || got.Address != origin+"/scim/v2" || len(got.Tokens) != 0 || got.LastRequestAt != nil || len(got.Errors) != 0 {
 		t.Errorf("at first = %+v", got)
 	}
 	token := letIn(t, s, carol)
