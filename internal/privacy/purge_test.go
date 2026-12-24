@@ -184,6 +184,40 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	}
 }
 
+func TestThePurgeKeepsWhoeverAnErasureWouldRefuse(t *testing.T) {
+	pool, log := privacyDB(t)
+	ctx := context.Background()
+	leaver := func(name string) string {
+		return row(t, pool, `INSERT INTO users (display_name, status, suspended_reason, suspended_at, created_at, last_login_at)
+			VALUES ($1, 'suspended', 'manual', now() - interval '100 days', now() - interval '400 days', now() - interval '100 days') RETURNING id::text`, name)
+	}
+	gone, ana, eve := leaver("Gone"), leaver("Ana"), leaver("Eve")
+	// An admin keeps a full export of what was Ana's igloo.
+	row(t, pool, `INSERT INTO igloo_exports (igloo_name, owner_id, reason, made_of, status, storage, node) VALUES
+		('kept', $1, 'x', '{}', 'ready', 'exports', 'n1') RETURNING id::text`, ana)
+	// Eve was recorded in an igloo of Ben's, which is on legal hold.
+	ben := row(t, pool, `INSERT INTO users (display_name) VALUES ('Ben') RETURNING id::text`)
+	desk := row(t, pool, `INSERT INTO igloos (owner_id, name, status, legal_hold) VALUES ($1, 'desk', 'stopped', true) RETURNING id::text`, ben)
+	row(t, pool, `INSERT INTO desktop_sessions (id, igloo_id, igloo_name, owner_id, user_id, started_at, file) VALUES
+		(gen_random_uuid(), $1, 'desk', $2, $3, now(), '/r/1') RETURNING id::text`, desk, ben, eve)
+
+	r, err := New(pool, log, defaults{}).Run(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Counts[SuspendedUsers] != 1 {
+		t.Errorf("%d suspended people deleted, want the one nothing holds", r.Counts[SuspendedUsers])
+	}
+	for id, kept := range map[string]bool{gone: false, ana: true, eve: true} {
+		if got := count(t, pool, `SELECT count(*) FROM users WHERE id = $1`, id) == 1; got != kept {
+			t.Errorf("user %s kept = %v, want %v", id, got, kept)
+		}
+	}
+	if n := count(t, pool, `SELECT (SELECT count(*) FROM igloo_exports) + (SELECT count(*) FROM desktop_sessions)`); n != 2 {
+		t.Errorf("%d of the export and the held recording are left, want both", n)
+	}
+}
+
 func TestNightlyRunsOncePerDayFromThePurgeHour(t *testing.T) {
 	pool, log := privacyDB(t)
 	ctx := context.Background()

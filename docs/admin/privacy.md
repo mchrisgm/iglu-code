@@ -36,8 +36,9 @@ everything about a person who owns one.
 
 Deleting a person's account deletes their identities, sessions, memberships,
 notifications and their data key. Their audit entries stay, and the chain still
-verifies, but they show `Former user #<short id>`. Break-glass accounts and group
-owners are never deleted by the job.
+verifies, but they show `Former user #<short id>`. The job never deletes somebody whom
+an [erasure](#erasure-requests) would refuse, such as the owner of a group or of a kept
+full export, or a person recorded in an igloo on legal hold. They go once that is settled.
 
 The job writes its report, the count per kind and the reason for any kind it left
 alone, to the audit log as `privacy.purge`. The files of deleted desktop recordings go

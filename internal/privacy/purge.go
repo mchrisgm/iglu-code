@@ -308,7 +308,8 @@ func batches(ctx context.Context, q *store.Queries, t table, before pgtype.Times
 
 // people deletes viewer accounts unused for privacy.retention_inactive_viewers_days
 // and suspended people past identity.suspended_delete_days plus
-// privacy.pseudonymise_delay_days, destroying their data keys.
+// privacy.pseudonymise_delay_days, destroying their data keys. Whoever an
+// erasure would refuse stays, for the same reasons, until those are settled.
 func (s *Service) people(ctx context.Context, now time.Time, r *Report) error {
 	inactive, err := s.setting("privacy.retention_inactive_viewers_days")
 	if err != nil {
@@ -335,6 +336,14 @@ func (s *Service) people(ctx context.Context, now time.Time, r *Report) error {
 		}
 		erased := 0
 		for _, person := range due {
+			held, err := s.Blockers(ctx, person.ID.String())
+			if err != nil {
+				return err
+			}
+			if len(held) > 0 {
+				slog.InfoContext(ctx, "an expired account is kept", "event", "privacy.person_kept", "user_id", person.ID.String(), "reason", held[0].Code)
+				continue
+			}
 			if err := s.unstage(ctx, person.ID); err != nil {
 				return err
 			}
