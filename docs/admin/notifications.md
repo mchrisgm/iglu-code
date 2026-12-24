@@ -47,6 +47,7 @@ delivery are not part of Iglu.
 | `alert.break_glass` | Everyone whose role gives `roles.manage` | The [break-glass account](break-glass.md) is switched on, or someone signs in with it |
 | `alert.company_sign_in` | Everyone whose role gives `roles.manage`, before or after it | Another provider becomes the [company sign-in](sign-in-oidc.md#make-it-the-company-sign-in), in Settings or with `iglu-admin company-provider` |
 | `alert.scim_directory` | Everyone whose role gives `settings.manage` | The identity provider has sent nothing by [SCIM](scim.md) for longer than **Warn when SCIM is silent for**, once per silence, or a SCIM token expires within 30 days, once per token (warning) |
+| `alert.scim_leavers` | Everyone whose role gives `settings.manage` | The identity provider says by [SCIM](scim.md#when-somebody-leaves) that more people left within 10 minutes than **Warn when more people leave than** allows, or that an admin left and fewer than `admins.min_admins` are left (critical, so it cannot be muted) |
 | `igloo.update_available` | The igloo's owner | A [current template version](templates.md#what-owners-see) built after the igloo's exists; once per version, from the reconcile loop (info) |
 | `igloo.patched` | The igloo's owner | "Patch now" finished: the packages that changed (info), or why the upgrade failed (warning) |
 | `igloo.moved` | The igloo's owner | "Move to new template" copied the work folder into the new igloo (info, with how much), or the copy failed and the work is still in the old igloo (warning) |

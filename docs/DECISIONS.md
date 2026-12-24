@@ -12641,3 +12641,36 @@ The nice-to-have findings of the audit (D-948 and D-949 have the others). These 
 - **The simulated provider needs a real token**, made by an admin and pasted on its page. The demo then shows the same steps as a firm's own provider, and the endpoint has no way in for demo mode.
 - **The list of refusals holds the last ten kinds**, counted, in words that never repeat what was sent. Requests without a good token count as one kind and are noted once a minute, because anybody can send them.
 - **Silence warns and does nothing else.** A provider with no changes over a long weekend looks the same as one that is broken.
+
+## D-961: Leavers by SCIM (§36.4)
+
+- **`suspended_reason` tells the three apart**: a person, a sign-in provider, or the directory. Each lifts only its own. An admin who reinstates somebody whom the directory has as gone takes their own
+  suspension away, and Iglu says who still keeps the person out.
+- **The request that says so does all of it**: it suspends, ends the sessions and wakes the workers that stop jobs and igloos, in one transaction. A crash leaves either everything or nothing done.
+- **A leaver of a provider that is not the company sign-in loses that account only**, as D-951 has it for the 15-minute check. They are suspended if no other account of theirs has a button.
+- **Signing in with another account does not get around it.** Every sign-in asks the directory about the person, not only about the account.
+- **With SCIM off, only a sign-in with that provider lifts a suspension by the directory.** The provider then vouches for the person itself. A GitHub sign-in proves nothing about it.
+- **Records of people who are suspended by the directory are kept past `identity.scim_deleted_record_days`**, because the record is what keeps them out.
+- **"SCIM reports a person as active" stops the deletion of igloos and personal secrets only.** The erasure of a person that a privacy officer orders goes ahead as before.
+- **`identity.scim_mass_alert` tells and never holds back**, as the specification says. It counts what the directory suspended in the last ten minutes, and one notice covers one such wave.
+
+## D-962: Only people of the directory (§36.6)
+
+- **`identity.scim_required` ends the sessions of everybody else within a minute**, `iglu` command sign-ins included, and does not suspend them: they are not leavers, only unknown. The break-glass
+  account is outside it.
+- **It cannot shut out whoever turns it on**: Iglu refuses it unless the directory has an active record of that admin, and refuses to turn SCIM off or set another issuer while it is on.
+
+## D-963: Invitations without Entra (§36.6)
+
+- **The strongest thing known decides.** An invitation tied to a record is claimed by the account of that record and nothing else. Without one, the addresses of the record of whoever signs in count, and
+  only then an address that the token marks as verified. Never the sign-in name, which some providers let people edit.
+- **Only addresses in `identity.allowed_email_domains` count**, as for Microsoft and GitHub. An empty list means that nobody is matched by address.
+- **A lookup at a provider that is not the company sign-in any more counts as none**, so those invitations are looked up again and can be claimed at the new one.
+
+## D-964: In place of a refresh token, and rules that name only the manager (§34.3, §36.7)
+
+- **SCIM counts when it is on, has a token, has heard from the provider within `identity.scim_silent_hours`, and has the admin who makes the switch as active.** A directory that was never sent would make Iglu
+  believe that it hears of leavers.
+- **Afterwards SCIM cannot be turned off unless the last Test sign-in shows a refresh token that works.** The two conditions are one rule, seen from both sides.
+- **The manager warning lists what would have nobody to act**: download approval whose only approver is `line_manager`, data access that needs the owner and the manager, and scheduled reviews by
+  managers. It is a warning and stops nothing, because managers who are known already stay known.

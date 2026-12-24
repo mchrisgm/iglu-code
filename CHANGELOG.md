@@ -21,6 +21,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - People and groups by SCIM (§36 of the extension): the firm's identity provider can push both to Iglu, so that group changes count at once and a renamed group keeps its roles.
   **SCIM directory** in the settings shows the address, makes the tokens, and says what arrived and what was refused. It is off until an admin turns it on. Read
   [People and groups by SCIM](docs/admin/scim.md).
+- Leavers and invitations by SCIM (§36 of the extension): whoever the provider says has left is signed out and suspended within seconds, and comes back when it has them as active again. Admins
+  hear of it when many leave at once. **Let in only people of the SCIM directory** keeps everybody else out. Invitations find their person in the directory, and managers come from it, so that
+  they can approve downloads and data access and review access.
 - Sign-in providers to link only (`identity.link_only_providers`): people link such an account on their profile, for example Microsoft for Azure DevOps, but it has no button on the sign-in page.
 - Network drives in Linux virtual machine igloos (§8.5, §12.18): they mount SMB drives themselves, while they run. One with a service account is
   not offered to people with administrator rights in the machine, or who once had them; every virtual machine made before this release counts as one. NFS stays with
