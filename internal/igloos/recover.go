@@ -22,6 +22,10 @@ import (
 // quarantined.
 var recoverable = []string{"running", "stopped", "saved", "error", "quarantined"}
 
+// recoverAgain is how long an igloo whose recovery failed waits for the next
+// try: each writes to the audit log.
+const recoverAgain = 10 * time.Minute
+
 // ErrNodeOnline refuses recovery from a node that still answers.
 var ErrNodeOnline = &Refusal{"node_online", "Its node is online. Drain the node to move the igloo instead."}
 
@@ -210,11 +214,15 @@ func (s *Service) RecoverNodes(ctx context.Context) error {
 			continue
 		}
 		left, note := 0, ""
-		for _, ig := range igs {
+		for _, ig := range igs { // those that may have failed before come last
 			if !slices.Contains(recoverable, ig.Status) {
 				continue
 			}
 			left++
+			if ig.Error != "" && s.Now().Sub(ig.StatusAt.Time) < recoverAgain {
+				note = ig.Name + ": " + ig.Error
+				continue
+			}
 			_, err := s.RecoverIgloo(ctx, ig.ID.String(), audit.Event{Details: map[string]any{"recovering": nd.Node}})
 			if err == nil {
 				note = ""

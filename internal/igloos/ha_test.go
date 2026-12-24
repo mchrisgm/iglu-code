@@ -155,3 +155,36 @@ func TestAnIglooProxmoxMovedIsSettledOnItsNewNode(t *testing.T) {
 		t.Errorf("a node that cannot take it: %d restarts, alerts %q", starts, alerts)
 	}
 }
+
+// A move that outlasted Iglu's wait leaves an igloo in error whose container
+// is on the new node, where neither a retry nor a deletion would look.
+func TestAnIglooInErrorIsFollowedToItsNode(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20600, 20699)
+	id := f.built(t, &dialled{})
+	f.fake.AddNode("pve2", 32, 128)
+	f.fake.ShareStorage()
+	f.Settings = settingsMap{"cluster.pve_storage": "local-zfs", "ha.auto_recover": true}
+	f.exec(t, `INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen, storage_ids, shared_storage_ids)
+		VALUES ('pve2', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}')`)
+	f.exec(t, `UPDATE igloos SET status = 'error', error = 'still running after the wait' WHERE id = $1`, id)
+	if err := f.fake.Adopt(f.vmidOf(t, id), "pve2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SyncHA(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ig := f.get(t, id); ig.Node != "pve2" || ig.Status != "error" {
+		t.Errorf("%s on %s", ig.Status, ig.Node)
+	}
+	if have, err := f.fake.HAResources(ctx); err != nil || len(have) != 0 {
+		t.Errorf("HA has %+v, %v", have, err)
+	}
+	if _, err := f.Stop(ctx, id.String(), audit.Event{}); err != nil { // Retry
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if ig := f.get(t, id); ig.Status != "stopped" {
+		t.Errorf("after the retry: %s (%s)", ig.Status, ig.Error)
+	}
+}

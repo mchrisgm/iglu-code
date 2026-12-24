@@ -8,7 +8,9 @@ import (
 	"net/netip"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -64,6 +66,47 @@ func TestAFailedNodesIglooIsAdoptedByAnotherAndStartsThere(t *testing.T) {
 	var left bool
 	if err := f.pool.QueryRow(ctx, `SELECT recover_at IS NOT NULL FROM capacity_nodes WHERE node = 'pve-mock'`).Scan(&left); err != nil || left {
 		t.Errorf("recovery still on = %v (%v)", left, err)
+	}
+}
+
+func TestAnIglooThatCannotBeRecoveredKeepsNobodyDown(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20300, 20399)
+	id := f.built(t, &dialled{})
+	f.fake.ShareStorage()
+	f.fake.AddNode("pve2", 32, 128)
+	f.Settings = settingsMap{"cluster.pve_storage": "local-zfs"}
+	helper := hostapi.NewFake()
+	helper.OnAdopt = func(node string, a hostapi.Adopt) error {
+		if a.VMID == 20399 {
+			return errors.New("CT 20399 does not exist")
+		}
+		return f.fake.Adopt(a.VMID, node)
+	}
+	broker := &datasources.Broker{Vault: secrets.Fake{},
+		Checker: &datasources.Checker{Catalog: datasources.NewCatalog(f.pool, func() []netip.Prefix { return nil }), Access: datasources.NewAccess(f.pool), Fields: driveRules{}, Decode: func(string, any) error { return nil }}}
+	f.Drives = &datasources.Drives{Hosts: helper.Hosts(), Broker: broker}
+	f.exec(t, `INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen, storage_ids, shared_storage_ids, recover_at)
+		VALUES ('pve-mock', true, 32, 131072, 1000, 0, now(), now() - interval '5 minutes', '{local-zfs}', '{local-zfs}', now()),
+		       ('pve2', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}', NULL)`)
+	broken := f.igloo(t, "broken", "error", 20399, 24*time.Hour)
+	f.exec(t, `UPDATE igloos SET node = 'pve-mock', settings_json = '{"igloos.cores": 1, "igloos.memory_mb": 1024, "igloos.disk_gb": 10}' WHERE id = $1`, broken)
+	for range 4 {
+		if err := f.RecoverNodes(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f.actions.Wait()
+	}
+	if ig := f.get(t, id); ig.Node != "pve2" || ig.Status != "running" {
+		t.Errorf("the good igloo is %s on %s (%s)", ig.Status, ig.Node, ig.Error)
+	}
+	var note string
+	if err := f.pool.QueryRow(ctx, `SELECT drain_note FROM capacity_nodes WHERE node = 'pve-mock'`).Scan(&note); err != nil || !strings.HasPrefix(note, "broken: ") || !strings.Contains(note, "CT 20399 does not exist") {
+		t.Errorf("note %q, %v", note, err)
+	}
+	// It is not tried, and written down, every few seconds.
+	if n := f.audits(t, "igloo.recover", "success"); n != 2 {
+		t.Errorf("%d tries, want one each", n)
 	}
 }
 
