@@ -11052,6 +11052,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mock/scim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mock mode only. Have the simulated identity provider push a change over SCIM.
+         * @description Sends requests to `/scim/v2` with the token, as the provider would
+         *     that was given it. Answers 409 with Iglu's reason when they are
+         *     refused, and 404 unless the server runs with `IGLU_MOCK=1` (extension
+         *     spec §41.1).
+         */
+        post: operations["changeMockDirectory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mock/tickets": {
         parameters: {
             query?: never;
@@ -39200,6 +39223,43 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    changeMockDirectory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description `load`: everybody but the joiner, and the groups. `joiner`: Sam Singh joins the analysts. `mover`: Dave Diaz moves to research. `rename`: the group Analysts gets another name.
+                     * @enum {string}
+                     */
+                    do: "load" | "joiner" | "mover" | "rename";
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description How many requests it took. */
+                        requests: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listMockTickets: {

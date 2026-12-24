@@ -8215,6 +8215,30 @@ func (e ChangeMockPullJSONBodyDo) Valid() bool {
 	}
 }
 
+// Defines values for ChangeMockDirectoryJSONBodyDo.
+const (
+	Joiner ChangeMockDirectoryJSONBodyDo = "joiner"
+	Load   ChangeMockDirectoryJSONBodyDo = "load"
+	Mover  ChangeMockDirectoryJSONBodyDo = "mover"
+	Rename ChangeMockDirectoryJSONBodyDo = "rename"
+)
+
+// Valid indicates whether the value is a known member of the ChangeMockDirectoryJSONBodyDo enum.
+func (e ChangeMockDirectoryJSONBodyDo) Valid() bool {
+	switch e {
+	case Joiner:
+		return true
+	case Load:
+		return true
+	case Mover:
+		return true
+	case Rename:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChangeMockTicketJSONBodyDo.
 const (
 	ChangeMockTicketJSONBodyDoApprove ChangeMockTicketJSONBodyDo = "approve"
@@ -22964,6 +22988,16 @@ type ChangeMockPullJSONBody struct {
 // ChangeMockPullJSONBodyDo defines model for ChangeMockPullJSONBody.Do.
 type ChangeMockPullJSONBodyDo string
 
+// ChangeMockDirectoryJSONBody defines body for ChangeMockDirectory for application/json ContentType.
+type ChangeMockDirectoryJSONBody struct {
+	// Do `load`: everybody but the joiner, and the groups. `joiner`: Sam Singh joins the analysts. `mover`: Dave Diaz moves to research. `rename`: the group Analysts gets another name.
+	Do    ChangeMockDirectoryJSONBodyDo `json:"do"`
+	Token string                        `json:"token"`
+}
+
+// ChangeMockDirectoryJSONBodyDo defines model for ChangeMockDirectoryJSONBody.Do.
+type ChangeMockDirectoryJSONBodyDo string
+
 // ChangeMockTicketJSONBody defines body for ChangeMockTicket for application/json ContentType.
 type ChangeMockTicketJSONBody struct {
 	// By The code of the demo person who does it. Without one it is someone whom Iglu does not know.
@@ -23804,6 +23838,9 @@ type AgeMockIglooJSONRequestBody AgeMockIglooJSONBody
 
 // ChangeMockPullJSONRequestBody defines body for ChangeMockPull for application/json ContentType.
 type ChangeMockPullJSONRequestBody ChangeMockPullJSONBody
+
+// ChangeMockDirectoryJSONRequestBody defines body for ChangeMockDirectory for application/json ContentType.
+type ChangeMockDirectoryJSONRequestBody ChangeMockDirectoryJSONBody
 
 // ChangeMockTicketJSONRequestBody defines body for ChangeMockTicket for application/json ContentType.
 type ChangeMockTicketJSONRequestBody ChangeMockTicketJSONBody
@@ -25882,6 +25919,9 @@ type ServerInterface interface {
 	// ChangeMockPull Mock mode only. Close, merge or push to a demo pull request.
 	// (POST /api/mock/pull-request)
 	ChangeMockPull(w http.ResponseWriter, r *http.Request)
+	// ChangeMockDirectory Mock mode only. Have the simulated identity provider push a change over SCIM.
+	// (POST /api/mock/scim)
+	ChangeMockDirectory(w http.ResponseWriter, r *http.Request)
 	// ListMockTickets Mock mode only. The tickets in the simulated ServiceNow and Jira.
 	// (GET /api/mock/tickets)
 	ListMockTickets(w http.ResponseWriter, r *http.Request)
@@ -46501,6 +46541,20 @@ func (siw *ServerInterfaceWrapper) ChangeMockPull(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ChangeMockDirectory operation middleware
+func (siw *ServerInterfaceWrapper) ChangeMockDirectory(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeMockDirectory(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMockTickets operation middleware
 func (siw *ServerInterfaceWrapper) ListMockTickets(w http.ResponseWriter, r *http.Request) {
 
@@ -49756,6 +49810,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/system", wrapper.GetSystemSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/pull-request", wrapper.ChangeMockPull)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/scim", wrapper.ChangeMockDirectory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/tickets", wrapper.ListMockTickets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/tickets/{number}", wrapper.ChangeMockTicket)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/igloo-age", wrapper.AgeMockIgloo)
@@ -90830,6 +90885,73 @@ func (response ChangeMockPull404JSONResponse) VisitChangeMockPullResponse(w http
 	return err
 }
 
+type ChangeMockDirectoryRequestObject struct {
+	Body *ChangeMockDirectoryJSONRequestBody
+}
+
+type ChangeMockDirectoryResponseObject interface {
+	VisitChangeMockDirectoryResponse(w http.ResponseWriter) error
+}
+
+type ChangeMockDirectory200JSONResponse struct {
+	// Requests How many requests it took.
+	Requests int `json:"requests"`
+}
+
+func (response ChangeMockDirectory200JSONResponse) VisitChangeMockDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMockDirectory401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeMockDirectory401JSONResponse) VisitChangeMockDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMockDirectory404JSONResponse Error
+
+func (response ChangeMockDirectory404JSONResponse) VisitChangeMockDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMockDirectory409JSONResponse Error
+
+func (response ChangeMockDirectory409JSONResponse) VisitChangeMockDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMockTicketsRequestObject struct {
 }
 
@@ -97829,6 +97951,9 @@ type StrictServerInterface interface {
 	// ChangeMockPull Mock mode only. Close, merge or push to a demo pull request.
 	// (POST /api/mock/pull-request)
 	ChangeMockPull(ctx context.Context, request ChangeMockPullRequestObject) (ChangeMockPullResponseObject, error)
+	// ChangeMockDirectory Mock mode only. Have the simulated identity provider push a change over SCIM.
+	// (POST /api/mock/scim)
+	ChangeMockDirectory(ctx context.Context, request ChangeMockDirectoryRequestObject) (ChangeMockDirectoryResponseObject, error)
 	// ListMockTickets Mock mode only. The tickets in the simulated ServiceNow and Jira.
 	// (GET /api/mock/tickets)
 	ListMockTickets(ctx context.Context, request ListMockTicketsRequestObject) (ListMockTicketsResponseObject, error)
@@ -113474,6 +113599,37 @@ func (sh *strictHandler) ChangeMockPull(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeMockPullResponseObject); ok {
 		if err := validResponse.VisitChangeMockPullResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeMockDirectory operation middleware
+func (sh *strictHandler) ChangeMockDirectory(w http.ResponseWriter, r *http.Request) {
+	var request ChangeMockDirectoryRequestObject
+
+	var body ChangeMockDirectoryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeMockDirectory(ctx, request.(ChangeMockDirectoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeMockDirectory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeMockDirectoryResponseObject); ok {
+		if err := validResponse.VisitChangeMockDirectoryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
