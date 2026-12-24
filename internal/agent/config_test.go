@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -78,6 +79,64 @@ func TestApplyConfigWritesCodeServerFlagsAndRestartsOnlyOnChange(t *testing.T) {
 	}
 	if _, err := os.Stat(f.Sudoers); !os.IsNotExist(err) {
 		t.Error("turning sudo off left the sudoers entry")
+	}
+}
+
+func TestNothingDevDoesToGradleKeepsASettingFromTakingEffect(t *testing.T) {
+	open := agentapi.Config{FileDownloads: true, Sudo: true, Packages: []agentapi.PackageFile{{Path: agentapi.GradleInit, Content: "// iglu\n"}}}
+	for name, plant := range map[string]func(t *testing.T, gradle string){
+		"a plain file": func(t *testing.T, gradle string) { write(t, filepath.Dir(gradle), map[string]string{".gradle": ""}) },
+		"an absolute link": func(t *testing.T, gradle string) {
+			cache := filepath.Join(filepath.Dir(gradle), "work", "gradle-cache")
+			if err := errors.Join(os.MkdirAll(cache, 0o750), os.Symlink(cache, gradle)); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		f, restarted := testFiles(t)
+		if err := os.MkdirAll(filepath.Dir(f.Sudoers), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.apply(open); err != nil {
+			t.Fatal(err)
+		}
+		gradle := filepath.Join(f.Root, devHome, ".gradle")
+		if err := os.RemoveAll(gradle); err != nil {
+			t.Fatal(err)
+		}
+		plant(t, gradle)
+		before := len(*restarted)
+		// With the init script sent, and with none.
+		for _, cfg := range []agentapi.Config{{Packages: open.Packages}, {}} {
+			if _, err := f.apply(cfg); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+		raw, _ := os.ReadFile(f.CodeServerConfig)
+		if _, err := os.Stat(f.Sudoers); !os.IsNotExist(err) || !strings.Contains(string(raw), "disable-file-downloads: true\n") || len(*restarted) != before+1 {
+			t.Errorf("%s: sudo %v, restarts %d, code-server:\n%s", name, err, len(*restarted)-before, raw)
+		}
+	}
+}
+
+func TestAStepThatFailsDoesNotLoseTheRestart(t *testing.T) {
+	f, restarted := testFiles(t)
+	update := f.UpdateCAs
+	f.UpdateCAs = func() error { return errors.New("no space left") }
+	cfg := agentapi.Config{Proxy: "http://10.77.0.2:3128", NoProxy: "localhost", Packages: []agentapi.PackageFile{{Path: agentapi.CADir + "firm-1.crt", Content: certPEM(t)}}}
+	if _, err := f.apply(cfg); err == nil {
+		t.Fatal("the failure was swallowed")
+	}
+	if !slices.Contains(*restarted, "code-server.service") {
+		t.Error("code-server still runs with the old proxy")
+	}
+	*restarted = nil
+	f.UpdateCAs = update
+	if _, err := f.apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"update-ca-certificates", "code-server.service"}; !slices.Equal(*restarted, want) {
+		t.Errorf("the next pass ran %v, want %v", *restarted, want)
 	}
 }
 
