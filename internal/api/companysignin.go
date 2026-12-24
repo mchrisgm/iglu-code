@@ -14,7 +14,10 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/settings"
 )
 
-const companyKey = "identity.company_provider"
+const (
+	companyKey = "identity.company_provider"
+	sourceKey  = "identity.oidc_groups_source"
+)
 
 func (r refused) VisitGetCompanySignInResponse(w http.ResponseWriter) error { return r.write(w) }
 
@@ -175,6 +178,9 @@ func (s *Server) companyRefused(ctx context.Context, me identity.Session, change
 	if _, ok := changed["admins.admin_upn_pattern"]; ok {
 		return "Change the admin account rule and the company sign-in one after the other, so that each can be checked.", nil
 	}
+	if _, ok := changed[sourceKey]; ok {
+		return "Change where groups come from and the company sign-in one after the other, so that each can be checked.", nil
+	}
 	_, conditions, err := s.tryCompany(ctx, me, to, changes)
 	if _, invalid := errors.AsType[*settings.Invalid](err); invalid {
 		return "", nil // applying them says what is wrong
@@ -186,6 +192,53 @@ func (s *Server) companyRefused(ctx context.Context, me identity.Session, change
 		if !c.Met {
 			return c.Text, nil
 		}
+	}
+	return "", nil
+}
+
+// groupsRefused explains why changes may not move where the groups of the
+// OpenID Connect provider come from (extension spec §36.5). The groups another
+// source gives have other IDs, so the roles given to groups may stop. What the
+// next tokens will say is not known, so by claim nobody is in a group yet.
+func (s *Server) groupsRefused(ctx context.Context, me identity.Session, changes []settings.Change) (string, error) {
+	changed := valuesAfter(changes)
+	if changed[sourceKey] == nil && changed["identity.scim_enabled"] == nil {
+		return "", nil
+	}
+	after := s.decodeAfter(changed)
+	var now, next string
+	var on bool
+	if err := errors.Join(s.settings.Decode(sourceKey, &now), after(sourceKey, &next), after("identity.scim_enabled", &on)); err != nil {
+		return "", err
+	}
+	if next == "scim" && !on {
+		return "Groups come from SCIM only while SCIM is on. Turn it on, or choose another source of groups.", nil
+	}
+	company, err := s.identity.Company(ctx)
+	if err != nil || now == next || company != identity.OIDC || s.scim == nil {
+		return "", err
+	}
+	var mine roles.Permissions
+	does, err := s.roles.TryCompanySwitch(ctx, func(in context.Context) (err error) {
+		if err = s.settings.Apply(in, me.UserID, changes); err == nil {
+			err = s.scim.Regroup(in, next)
+		}
+		if err == nil {
+			mine, err = s.roles.Effective(in, me.UserID, me.AuthProvider != identity.BreakGlass)
+		}
+		return err
+	})
+	if _, invalid := errors.AsType[*settings.Invalid](err); invalid {
+		return "", nil // applying them says what is wrong
+	}
+	const first = " Give it to people, or to groups of the new source, first."
+	switch {
+	case err != nil:
+		return "", err
+	case does.Admins < does.Needed:
+		return fmt.Sprintf("Only %d %s hold the admin role with groups from there, and at least %d must (MIN_ADMINS).", does.Admins, plural(does.Admins, "person would", "people would"), does.Needed) + first, nil
+	case !mine.Authorize("settings.manage", roles.Resource{}).Allowed:
+		return "With groups from there you could no longer change the settings, because your role comes from a group." + first, nil
 	}
 	return "", nil
 }

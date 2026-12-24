@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -138,7 +139,9 @@ func (s *Server) finishSignInTest(ctx context.Context, request FinishLoginReques
 			found.Problem = new(oidcProblem(err, "The sign-in did not work."))
 			break
 		}
-		found = s.findings(ctx, profile)
+		if found, err = s.findings(ctx, profile); err != nil {
+			return nil, err
+		}
 	}
 	passed := found.Problem == nil
 	report, err := json.Marshal(found)
@@ -159,7 +162,7 @@ func (s *Server) finishSignInTest(ctx context.Context, request FinishLoginReques
 }
 
 // findings is what a test shows of a sign-in that worked.
-func (s *Server) findings(ctx context.Context, p identity.Profile) SignInFindings {
+func (s *Server) findings(ctx context.Context, p identity.Profile) (SignInFindings, error) {
 	const shown = 50 // the limit in api/openapi.yaml
 	_, sub := identity.SplitOIDCSubject(p.Subject)
 	found := SignInFindings{Subject: &sub, Login: &p.Login, Email: optional(p.Email), RefreshToken: p.RefreshToken != "",
@@ -190,7 +193,24 @@ func (s *Server) findings(ctx context.Context, p identity.Profile) SignInFinding
 			found.Refreshed = true
 		}
 	}
-	return found
+	if s.scim == nil {
+		return found, nil
+	}
+	if on, err := s.scim.Enabled(); err != nil || !on {
+		return found, err
+	}
+	record, err := s.scim.RecordOf(ctx, p)
+	if err != nil {
+		return found, err
+	}
+	found.Record = &DirectoryRecord{Found: record != nil, Groups: []string{}}
+	if record != nil {
+		found.Record.UserName, found.Record.Active, found.Record.GroupsTotal = &record.UserName, &record.Active, len(record.Groups)
+		for _, g := range record.Groups[:min(len(record.Groups), shown)] {
+			found.Record.Groups = append(found.Record.Groups, g.Name)
+		}
+	}
+	return found, nil
 }
 
 // valuesAfter gives the settings as they would be once changes are made. A value
@@ -267,29 +287,47 @@ type confirmed struct {
 	leftOut       bool // people may lose their only way in
 }
 
+// otherProvider asks whether a new issuer is another provider, and says what
+// goes if it is.
+func otherProvider(accounts, records int64, directory bool) string {
+	var has, goes []string
+	if accounts > 0 {
+		has = append(has, fmt.Sprintf("%d %s an account at the OpenID Connect provider set now.", accounts, plural(int(accounts), "person has", "people have")))
+		goes = append(goes, "those accounts are then disabled, and each person links their account or is invited again")
+	}
+	if directory {
+		has = append(has, fmt.Sprintf("Its SCIM directory has %d %s.", records, plural(int(records), "person or group", "people and groups")))
+		goes = append(goes, "the SCIM directory is emptied and its tokens end")
+	}
+	return strings.Join(has, " ") + " If the new issuer is another provider, confirm it: " + strings.Join(goes, "; ") + "."
+}
+
 // applySettings stores changes, and in the same transaction does what follows
 // for people. The accounts at the OpenID Connect provider before a new issuer
-// are disabled (extension spec §34.6), whoever cannot sign in with the
+// are disabled and its SCIM directory goes (extension spec §34.6), whoever cannot sign in with the
 // providers left on the sign-in page is suspended, and another company sign-in
 // ends every admin session (§35.4). Unless sure says so already, it changes
 // nothing and returns what the sender has to confirm.
 func (s *Server) applySettings(ctx context.Context, by string, changes []settings.Change, sure confirmed) (*refused, error) {
 	changed := valuesAfter(changes)
 	var issuer string
-	var accounts int64
+	var accounts, records int64
+	var directory bool // another provider's
 	if raw, ok := changed["identity.oidc_issuer"]; ok {
 		err := json.Unmarshal(raw, &issuer)
 		if err == nil && issuer != "" {
 			accounts, err = s.identity.OIDCAccountsElsewhere(ctx, issuer)
+			if err == nil && s.scim != nil {
+				directory, records, err = s.scim.Elsewhere(ctx, issuer)
+			}
 		}
 		if err != nil {
 			return nil, err
 		}
 	}
-	if accounts > 0 && !sure.otherProvider {
-		return &refused{status: http.StatusConflict, body: Error{Error: "other_provider", Message: fmt.Sprintf("%d %s an account at the OpenID Connect provider set now. "+
-			"If the new issuer is another provider, confirm it: those accounts are then disabled, and each person links their account or is invited again.", accounts, plural(int(accounts), "person has", "people have"))},
-			details: map[string]any{"accounts": accounts}}, nil
+	if (accounts > 0 || directory) && !sure.otherProvider {
+		return &refused{status: http.StatusConflict, body: Error{Error: "other_provider", Message: otherProvider(accounts, records, directory)},
+			details: map[string]any{"accounts": accounts, "records": records}}, nil
 	}
 	var out, names []string
 	if raw, ok := changed["identity.login_providers"]; ok {
@@ -319,7 +357,7 @@ func (s *Server) applySettings(ctx context.Context, by string, changes []setting
 		}
 	}
 	apply := func(ctx context.Context) error { return s.settings.Apply(ctx, by, changes) }
-	if accounts == 0 && len(out) == 0 && next == company {
+	if accounts == 0 && !directory && len(out) == 0 && next == company {
 		return nil, apply(ctx)
 	}
 	var switched roles.CompanySwitch
@@ -332,6 +370,9 @@ func (s *Server) applySettings(ctx context.Context, by string, changes []setting
 		}
 		if err == nil && accounts > 0 {
 			accounts, err = s.identity.DisableOIDCAccountsElsewhere(in, issuer)
+		}
+		if err == nil && directory {
+			err = s.scim.Forget(in)
 		}
 		if err == nil && len(out) > 0 {
 			err = s.identity.SuspendLeftOut(in, out)
@@ -358,6 +399,10 @@ func (s *Server) applySettings(ctx context.Context, by string, changes []setting
 	if accounts > 0 {
 		s.record(ctx, audit.Event{Action: "identity.oidc_accounts_disable", TargetType: "sign_in_provider", TargetID: string(identity.OIDC), Outcome: audit.Success,
 			Details: map[string]any{"issuer": issuer, "accounts": accounts}})
+	}
+	if directory {
+		s.record(ctx, audit.Event{Action: "scim.directory.delete", TargetType: "sign_in_provider", TargetID: string(identity.OIDC), Outcome: audit.Success,
+			Details: map[string]any{"issuer": issuer, "records": records}})
 	}
 	for _, id := range out {
 		s.record(ctx, audit.Event{Action: "user.suspend", TargetType: "user", TargetID: id, Outcome: audit.Success,

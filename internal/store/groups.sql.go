@@ -318,7 +318,11 @@ func (q *Queries) ListDirectMembers(ctx context.Context, groups []pgtype.UUID) (
 }
 
 const listGroupLinks = `-- name: ListGroupLinks :many
-SELECT provider, group_ref, display_name FROM group_external_links WHERE group_id = $1 ORDER BY provider, group_ref
+SELECT l.provider, l.group_ref, coalesce(s.display_name, l.display_name) AS display_name
+FROM group_external_links l
+LEFT JOIN scim_groups s ON l.provider = 'oidc' AND s.id::text = l.group_ref
+WHERE l.group_id = $1
+ORDER BY l.provider, l.group_ref
 `
 
 type ListGroupLinksRow struct {
@@ -327,6 +331,7 @@ type ListGroupLinksRow struct {
 	DisplayName string
 }
 
+// A group of the SCIM directory goes by the name it has there now.
 func (q *Queries) ListGroupLinks(ctx context.Context, groupID pgtype.UUID) ([]ListGroupLinksRow, error) {
 	rows, err := q.db.Query(ctx, listGroupLinks, groupID)
 	if err != nil {
@@ -451,8 +456,9 @@ func (q *Queries) ListGroups(ctx context.Context) ([]ListGroupsRow, error) {
 }
 
 const listLinkedMembers = `-- name: ListLinkedMembers :many
-SELECT l.group_id, l.provider, l.group_ref, l.display_name AS link_name, u.id AS user_id, u.display_name
+SELECT l.group_id, l.provider, l.group_ref, coalesce(s.display_name, l.display_name) AS link_name, u.id AS user_id, u.display_name
 FROM group_external_links l
+LEFT JOIN scim_groups s ON l.provider = 'oidc' AND s.id::text = l.group_ref
 JOIN external_groups e ON e.provider = l.provider AND e.group_id = l.group_ref
 JOIN identities i ON i.provider = e.provider AND i.subject = e.subject AND i.status = 'active'
 JOIN users u ON u.id = i.user_id

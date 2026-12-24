@@ -122,8 +122,9 @@ func (q *Queries) AssignmentsForUser(ctx context.Context, arg AssignmentsForUser
 }
 
 const companyGroupLinks = `-- name: CompanyGroupLinks :many
-SELECT g.name AS group_name, l.provider, l.group_ref, l.display_name
+SELECT g.name AS group_name, l.provider, l.group_ref, coalesce(s.display_name, l.display_name) AS display_name
 FROM group_external_links l JOIN groups g ON g.id = l.group_id
+LEFT JOIN scim_groups s ON l.provider = 'oidc' AND s.id::text = l.group_ref
 WHERE l.provider = (SELECT company_provider())
 ORDER BY g.name, l.group_ref
 `
@@ -585,12 +586,14 @@ func (q *Queries) IgluGroupForRoles(ctx context.Context, arg IgluGroupForRolesPa
 const listAssignments = `-- name: ListAssignments :many
 SELECT a.id, a.role_id, r.name AS role_name, a.principal_type, a.principal_id, a.scope_json,
        a.eligible, a.max_activation_hours, a.expires_at, a.reason, a.created_by, a.created_at,
-       coalesce(u.display_name, g.name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login,
-       (a.principal_type IN ('entra_group', 'oidc_group') AND a.principal_type <> (SELECT company_group_type()))::bool AS not_in_use
+       coalesce(u.display_name, g.name, s.display_name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login,
+       (a.principal_type IN ('entra_group', 'oidc_group') AND a.principal_type <> (SELECT company_group_type())
+           OR a.principal_type = 'oidc_group' AND CASE (SELECT oidc_groups_source()) WHEN 'none' THEN true WHEN 'scim' THEN s.id IS NULL ELSE s.id IS NOT NULL END)::bool AS not_in_use
 FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
 LEFT JOIN users u ON a.principal_type = 'user' AND u.id::text = a.principal_id
 LEFT JOIN groups g ON a.principal_type = 'iglu_group' AND g.id::text = a.principal_id
+LEFT JOIN scim_groups s ON a.principal_type = 'oidc_group' AND s.id::text = a.principal_id
 LEFT JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
 ORDER BY a.created_at, a.id
 `
@@ -614,8 +617,9 @@ type ListAssignmentsRow struct {
 }
 
 // Every assignment, oldest first. For a person, their name and the sign-in
-// name of their active company account come along; for an Iglu group, its name.
-// A group of a provider that is not the company sign-in gives nothing.
+// name of their active company account come along; for an Iglu group or one of
+// the SCIM directory, its name. A group gives nothing while it is of a provider
+// that is not the company sign-in, or not from where groups come from now.
 func (q *Queries) ListAssignments(ctx context.Context) ([]ListAssignmentsRow, error) {
 	rows, err := q.db.Query(ctx, listAssignments)
 	if err != nil {
@@ -949,6 +953,7 @@ func (q *Queries) PersonForAccess(ctx context.Context, id pgtype.UUID) (PersonFo
 const principalGroupName = `-- name: PrincipalGroupName :one
 SELECT coalesce(
     (SELECT g.name FROM groups g WHERE $1::text = 'iglu_group' AND g.id::text = $2::text),
+    (SELECT s.display_name FROM scim_groups s WHERE $1::text = 'oidc_group' AND s.id::text = $2::text),
     (SELECT e.name FROM external_groups e WHERE e.provider = CASE $1::text WHEN 'entra_group' THEN 'microsoft' WHEN 'oidc_group' THEN 'oidc' END
         AND e.group_id = $2::text AND e.name <> '' ORDER BY e.name LIMIT 1),
     '')::text
@@ -960,7 +965,7 @@ type PrincipalGroupNameParams struct {
 }
 
 // The name of the group a role was given to: an Iglu group's, or what the
-// provider called its own at someone's sign-in.
+// provider calls its own over SCIM or did at someone's sign-in.
 func (q *Queries) PrincipalGroupName(ctx context.Context, arg PrincipalGroupNameParams) (string, error) {
 	row := q.db.QueryRow(ctx, principalGroupName, arg.Kind, arg.ID)
 	var column_1 string

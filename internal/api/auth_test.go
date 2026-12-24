@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/metrics/metricstest"
+	"github.com/mchrisgm/iglu-code/internal/scim"
 	"github.com/mchrisgm/iglu-code/internal/search"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -113,8 +115,16 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	watch.Handlers = func(ctx context.Context, person, group string) ([]string, error) {
 		return access.HoldersAbout(ctx, "alerts.manage", person, group)
 	}
+	issuer := func() string {
+		now, _ := openid.Read(config.Decode)
+		return now.Issuer
+	}
+	directory := scim.New(pool, log, config)
+	directory.Issuer = func() string { return cmp.Or(issuer(), mock.MockIssuer) }
+	directory.Base, directory.ClientIP, sessions.SignedIn = origin, ClientIP, directory.SignedIn
 	return New(Config{
 		Alerts:            watch,
+		SCIM:              directory,
 		Identity:          sessions,
 		CLITokens:         clitoken.New(pool),
 		SSHKeys:           sshgate.NewKeys(pool),
@@ -169,10 +179,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Providers: map[identity.Provider]identity.Authenticator{
 			identity.Microsoft: mock.IdP(identity.Microsoft),
 			identity.GitHub:    mock.IdP(identity.GitHub),
-			identity.OIDC: mock.OIDC{Issuer: func() string {
-				now, _ := openid.Read(config.Decode)
-				return now.Issuer
-			}},
+			identity.OIDC:      mock.OIDC{Issuer: issuer},
 		},
 		Mock: true,
 	}), pool
