@@ -227,7 +227,7 @@ ids of their own that are not listed.
 | Feature Flags | `upgrades-flags` |
 | File Viewer | `ops-file-viewer` |
 | First Day | `first-day-preview` |
-| Give Role | `assignment-eligible`, `assignment-group`, `assignment-kind`, `assignment-not-in-use`, `assignment-oidc-group`, `assignment-person`, `assignment-role`, `assignment-save`, `assignment-scope-groups`, `assignment-scope-warning`, `assignment-scope` |
+| Give Role | `assignment-eligible`, `assignment-group`, `assignment-kind`, `assignment-not-in-use`, `assignment-person`, `assignment-role`, `assignment-save`, `assignment-scope-groups`, `assignment-scope-warning`, `assignment-scope` |
 | Group Edit | `group-barrier-reason`, `group-link-save`, `group-name`, `group-parent`, `group-save` |
 | Group Members | `group-add-people`, `group-barrier-reason`, `group-import-preview`, `group-invite-send` |
 | Group Onboarding | `group-onboarding-edit`, `group-onboarding-save`, `group-onboarding` |
@@ -251,6 +251,7 @@ ids of their own that are not listed.
 | Live Drawer Parts | `live-close-tunnel`, `live-drawer-data`, `live-drawer-sessions`, `live-drawer-sites`, `live-revoke-site` |
 | Live Logs | `live-logs-controls`, `live-logs` |
 | Merge User | `merge-user-people`, `merge-user-search`, `merge-user-submit` |
+| Mock Directory | `mock-scim-token` |
 | Mock Sign In | `mock-people`, `mock-switches` |
 | Mock Tickets | `mock-ticket` |
 | Month So Far | `dashboard-budget`, `dashboard-usage` |
@@ -260,6 +261,7 @@ ids of their own that are not listed.
 | New Igloo | `duplicate-disk`, `edit-igloo-restart`, `edit-igloo-save`, `new-igloo-ai`, `new-igloo-billing`, `new-igloo-budget`, `new-igloo-capacity`, `new-igloo-cost`, `new-igloo-create`, `new-igloo-data`, `new-igloo-discard`, `new-igloo-gpu`, `new-igloo-kind`, `new-igloo-languages`, `new-igloo-name`, `new-igloo-pr`, `new-igloo-preset-save`, `new-igloo-presets`, `new-igloo-progress`, `new-igloo-recorded`, `new-igloo-reset`, `new-igloo-save-preset`, `new-igloo-start`, `new-igloo-summary`, `new-igloo-team-templates`, `new-igloo-team`, `new-igloo-template-scan`, `new-igloo-templates` |
 | Notifications | `mark-all-read-button`, `notification-kinds`, `notifications-list` |
 | Nudge | `profile-learning`, `profile-nudges` |
+| Oidc Group | `oidc-group-chosen`, `oidc-group` |
 | Onboarding | `getting-started-dismiss`, `getting-started-finish-work`, `getting-started-new-igloo`, `getting-started-open-igloo`, `getting-started`, `help-button`, `help-learn`, `help-panel`, `help-report`, `help-section`, `help-support`, `help-welcome`, `recommended`, `required-training`, `welcome-persona`, `welcome-skip`, `welcome-tour`, `welcome`, `whats-new-dismiss`, `whats-new` |
 | Operations | `ops-freezes`, `ops-live-stop`, `ops-new-freeze`, `ops-new-stop`, `ops-stop-confirm`, `ops-stops` |
 | Overrides | `override-edit`, `override-form`, `override-save`, `overrides-list`, `overrides-new` |
@@ -292,6 +294,7 @@ ids of their own that are not listed.
 | Save As Template | `save-template-as`, `save-template-begun`, `save-template-form`, `save-template-group`, `save-template-name`, `save-template-refused`, `save-template-save`, `save-template-secrets`, `save-template-work` |
 | Save Points | `backup-confirm`, `backup-list`, `backup-new-confirm`, `backup-restore-new`, `backup-restore`, `igloo-unsaved-work`, `save-point-confirm`, `save-point-list` |
 | Saved Definitions | `saved-definitions` |
+| Scim Directory | `scim-directory`, `scim-errors`, `scim-health`, `scim-silent`, `scim-token-copied`, `scim-token-label`, `scim-token-make`, `scim-token-new`, `scim-token-revoke`, `scim-tokens` |
 | Search Page | `search-page-input`, `search-page-type` |
 | Secrets | `secret-edit`, `secret-facts`, `secret-form`, `secret-save`, `secrets-list`, `secrets-new` |
 | Session Page | `session-apps`, `session-join`, `session-leave`, `session-page`, `session-people` |

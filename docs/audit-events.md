@@ -56,6 +56,12 @@ changes nothing and records nothing, except a refused sign-in.
 | `identity.test_sign_in` | sign_in_provider | An admin tests sign-in with the firm's [OpenID Connect provider](admin/sign-in-oidc.md) (`success`), or the test fails (`failure`). | `issuer`, `login` the provider sent, `problem`, `refreshed`, `signed_in_again` |
 | `identity.oidc_accounts_disable` | sign_in_provider | An admin sets another issuer and confirms that it is another provider: the accounts at the last one are disabled. | `issuer`, the new one, and `accounts`, how many |
 | `identity.company_change` | sign_in_provider | Another provider becomes the [company sign-in](admin/sign-in-oidc.md#make-it-the-company-sign-in): an admin changes it in Settings, or somebody runs `iglu-admin company-provider` (no actor). | `from`, `sessions_ended`, `assignments_stopped`, `people_lost_roles`, and `host` for the command |
+| `scim.token.create` | scim_token | An admin makes a [SCIM](admin/scim.md) token for the firm's identity provider. | `label`, `addresses`, `expires_at` |
+| `scim.token.revoke` | scim_token | An admin ends one. | `label` |
+| `scim.person.create`, `scim.person.change`, `scim.person.delete` | scim_person | The provider adds, changes or deletes a person's record. Nobody is the actor. A request that changes nothing is not recorded. | `token` (ID), `token_label`, `from` (address); `active` and `restored` when it was made; `fields` that changed, without their values |
+| `scim.person.bind` | scim_person | A record turned out to be that of a person in Iglu, whose groups and department come from it afterwards. | `user_id`, and the token when a request brought it about |
+| `scim.group.create`, `scim.group.change`, `scim.group.delete` | scim_group | The provider adds, changes or deletes a group, or changes who is in it. | The token's three as above, `name`; `added`, `removed` and `name_before`, and `added_people` and `removed_people`, the records' IDs |
+| `scim.directory.delete` | sign_in_provider | An admin sets another issuer: the records and tokens of the last provider are deleted. | `issuer`, the new one, and `records`, how many |
 | `identity.ado_push_link` | user | Someone lets Iglu push to Azure DevOps for them (`success`), or the account they chose is refused (`denied`). | `reason` when refused |
 | `identity.ado_push_unlink` | user | Someone takes that back. | |
 | `user.suspend` | user | An admin suspends a person by hand, or takes off the sign-in page the last provider the person can sign in with. | `reason` in the second case |

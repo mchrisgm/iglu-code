@@ -3938,6 +3938,354 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /scim/v2/ServiceProviderConfig:
+    get:
+      operationId: getScimProviderConfig
+      summary: What Iglu's SCIM service can do.
+      description: |
+        Extension spec §36. The firm's identity provider pushes people and groups
+        here, with a token that an admin makes under Settings. `/scim/v2` answers in
+        the shapes of RFC 7643 and RFC 7644, errors included: 401 for a token that
+        is not good, without saying why, and 404 while `identity.scim_enabled` is
+        off. It ignores cookies and has its own limit of 1,200 requests a minute
+        per address.
+      tags: [scim]
+      security: [{scim: []}]
+      responses:
+        "200":
+          description: The configuration.
+          content:
+            application/scim+json:
+              schema: {$ref: "#/components/schemas/ScimResource"}
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
+  /scim/v2/ResourceTypes:
+    get:
+      operationId: listScimResourceTypes
+      summary: The kinds of record, User and Group.
+      tags: [scim]
+      security: [{scim: []}]
+      responses:
+        "200":
+          description: The list.
+          content:
+            application/scim+json:
+              schema: {$ref: "#/components/schemas/ScimList"}
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
+  /scim/v2/Schemas:
+    get:
+      operationId: listScimSchemas
+      summary: The attributes Iglu keeps.
+      description: |
+        Any other attribute, a password among them, is dropped without an error.
+      tags: [scim]
+      security: [{scim: []}]
+      responses:
+        "200":
+          description: The list.
+          content:
+            application/scim+json:
+              schema: {$ref: "#/components/schemas/ScimList"}
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
+  /scim/v2/Users:
+    get:
+      operationId: listScimUsers
+      summary: The people the provider pushed, a page at a time.
+      description: |
+        One filter, with `eq`, on `userName`, `externalId` or `emails.value`.
+      tags: [scim]
+      security: [{scim: []}]
+      parameters:
+        - {$ref: "#/components/parameters/ScimFilter"}
+        - {$ref: "#/components/parameters/ScimStart"}
+        - {$ref: "#/components/parameters/ScimCount"}
+      responses:
+        "200":
+          description: The page.
+          content:
+            application/scim+json:
+              schema: {$ref: "#/components/schemas/ScimList"}
+        "400":
+          $ref: "#/components/responses/ScimError"
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
+    post:
+      operationId: createScimUser
+      summary: Add a person.
+      description: |
+        A person becomes an Iglu user at their first sign-in, not here. Somebody the
+        provider deleted and sends again with the same `externalId` gets their record
+        back.
+      tags: [scim]
+      security: [{scim: []}]
+      requestBody:
+        required: true
+        content:
+          application/scim+json:
+            schema: {$ref: "#/components/schemas/ScimUser"}
+      responses:
+        "201":
+          description: The record.
+          content:
+            application/scim+json:
+              schema: {$ref: "#/components/schemas/ScimUser"}
+        "400":
+          $ref: "#/components/responses/ScimError"
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
+        "409":
+          $ref: "#/components/responses/ScimError"
+        "413":
+          $ref: "#/components/responses/ScimError"
+  /scim/v2/Users/{id}:
+    get:
+      operationId: getScimUser
+      summary: Read a record.
+      tags: [scim]
+      security: [{scim: []}]
+      parameters:
+        - {$ref: "#/components/parameters/ScimID"}
+      responses:
+        "200":
+          description: The record.
+          content:
+            application/scim+json:
+              schema: {$ref: "#/components/schemas/ScimUser"}
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
+    put:
+      operationId: replaceScimUser
+      summary: Replace a record.
+      description: |
+        What is left out is cleared, but for `active` and `externalId`, which stay as
+        they were.
+      tags: [scim]
+      security: [{scim: []}]
+      parameters:
+        - {$ref: "#/components/parameters/ScimID"}
+      requestBody:
+        required: true
+        content:
+          application/scim+json:
+            schema: {$ref: "#/components/schemas/ScimUser"}
+      responses:
+        "200":
+          description: The record.
+          content:
+            application/scim+json:
+              schema: {$ref: "#/components/schemas/ScimUser"}
+        "400":
+          $ref: "#/components/responses/ScimError"
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
+        "409":
+          $ref: "#/components/responses/ScimError"
+        "413":
+          $ref: "#/components/responses/ScimError"
+    patch:
+      operationId: changeScimUser
+      summary: Change parts of a record.
+      description: |
+        Up to 1,000 operations; all of them happen or none does.
+      tags: [scim]
+      security: [{scim: []}]
+      parameters:
+        - {$ref: "#/components/parameters/ScimID"}
+      requestBody:
+        required: true
+        content:
+          application/scim+json:
+            schema: {$ref: "#/components/schemas/ScimPatch"}
+      responses:
+        "200":
+          description: The record.
+          content:
+            application/scim+json:
+              schema: {$ref: "#/components/schemas/ScimUser"}
+        "400":
+          $ref: "#/components/responses/ScimError"
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
+        "409":
+          $ref: "#/components/responses/ScimError"
+        "413":
+          $ref: "#/components/responses/ScimError"
+    delete:
+      operationId: deleteScimUser
+      summary: Delete a record.
+      description: |
+        Iglu keeps the record for `identity.scim_deleted_record_days`, without its
+        groups.
+      tags: [scim]
+      security: [{scim: []}]
+      parameters:
+        - {$ref: "#/components/parameters/ScimID"}
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
+  /scim/v2/Groups:
+    get:
+      operationId: listScimGroups
+      summary: The groups the provider pushed, a page at a time.
+      description: |
+        One filter, with `eq`, on `displayName` or `externalId`.
+      tags: [scim]
+      security: [{scim: []}]
+      parameters:
+        - {$ref: "#/components/parameters/ScimFilter"}
+        - {$ref: "#/components/parameters/ScimStart"}
+        - {$ref: "#/components/parameters/ScimCount"}
+      responses:
+        "200":
+          description: The page.
+          content:
+            application/scim+json:
+              schema: {$ref: "#/components/schemas/ScimList"}
+        "400":
+          $ref: "#/components/responses/ScimError"
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
+    post:
+      operationId: createScimGroup
+      summary: Add a group.
+      description: |
+        A group does nothing until an admin gives it a role or links it. A group
+        inside a group is refused with 400.
+      tags: [scim]
+      security: [{scim: []}]
+      requestBody:
+        required: true
+        content:
+          application/scim+json:
+            schema: {$ref: "#/components/schemas/ScimGroup"}
+      responses:
+        "201":
+          description: The record.
+          content:
+            application/scim+json:
+              schema: {$ref: "#/components/schemas/ScimGroup"}
+        "400":
+          $ref: "#/components/responses/ScimError"
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
+        "413":
+          $ref: "#/components/responses/ScimError"
+  /scim/v2/Groups/{id}:
+    get:
+      operationId: getScimGroup
+      summary: Read a record.
+      tags: [scim]
+      security: [{scim: []}]
+      parameters:
+        - {$ref: "#/components/parameters/ScimID"}
+      responses:
+        "200":
+          description: The record.
+          content:
+            application/scim+json:
+              schema: {$ref: "#/components/schemas/ScimGroup"}
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
+    put:
+      operationId: replaceScimGroup
+      summary: Replace a record.
+      description: |
+        Members left out leave the group.
+      tags: [scim]
+      security: [{scim: []}]
+      parameters:
+        - {$ref: "#/components/parameters/ScimID"}
+      requestBody:
+        required: true
+        content:
+          application/scim+json:
+            schema: {$ref: "#/components/schemas/ScimGroup"}
+      responses:
+        "200":
+          description: The record.
+          content:
+            application/scim+json:
+              schema: {$ref: "#/components/schemas/ScimGroup"}
+        "400":
+          $ref: "#/components/responses/ScimError"
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
+        "413":
+          $ref: "#/components/responses/ScimError"
+    patch:
+      operationId: changeScimGroup
+      summary: Change parts of a record.
+      description: |
+        Up to 1,000 operations; all of them happen or none does.
+      tags: [scim]
+      security: [{scim: []}]
+      parameters:
+        - {$ref: "#/components/parameters/ScimID"}
+      requestBody:
+        required: true
+        content:
+          application/scim+json:
+            schema: {$ref: "#/components/schemas/ScimPatch"}
+      responses:
+        "200":
+          description: The record.
+          content:
+            application/scim+json:
+              schema: {$ref: "#/components/schemas/ScimGroup"}
+        "400":
+          $ref: "#/components/responses/ScimError"
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
+        "413":
+          $ref: "#/components/responses/ScimError"
+    delete:
+      operationId: deleteScimGroup
+      summary: Delete a record.
+      description: |
+        Its role assignments and links stay, and give nothing.
+      tags: [scim]
+      security: [{scim: []}]
+      parameters:
+        - {$ref: "#/components/parameters/ScimID"}
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/ScimError"
+        "404":
+          $ref: "#/components/responses/ScimError"
   /webhooks/github:
     post:
       operationId: gitHubWebhook
@@ -7800,6 +8148,115 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/admin/scim:
+    get:
+      operationId: getScimDirectory
+      summary: The SCIM directory, its health and its tokens.
+      description: Extension spec §36.8. Needs `system.read`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The directory.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ScimDirectory"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/scim/groups:
+    get:
+      operationId: searchScimGroups
+      summary: The groups the identity provider pushed, for the pickers.
+      description: |
+        Up to 50 whose name has `q` in it, in order. Needs `groups.manage` or
+        `roles.assign`.
+      tags: [admin]
+      parameters:
+        - name: q
+          in: query
+          schema: {type: string, maxLength: 255}
+      responses:
+        "200":
+          description: The groups.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups, used]
+                properties:
+                  groups:
+                    type: array
+                    items: {$ref: "#/components/schemas/DirectoryGroup"}
+                  used:
+                    type: boolean
+                    description: Whether people are in these groups in Iglu, by `identity.oidc_groups_source`.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/scim/tokens:
+    post:
+      operationId: createScimToken
+      summary: Let the identity provider in with a token.
+      description: |
+        The browser makes the token and shows it to the admin once. It sends
+        only its SHA-256 here, so neither Iglu nor whoever approves the change
+        ever holds it. Two tokens can be good at the same time. Goes through
+        change approval. Needs `settings.manage`. Audited as
+        `scim.token.create`.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [label, sha256, days, addresses]
+              properties:
+                label: {type: string, minLength: 1, maxLength: 100}
+                sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+                days: {type: integer, minimum: 1, maximum: 365}
+                addresses:
+                  type: array
+                  description: Addresses or networks it may come from, such as `203.0.113.0/24`; empty means any.
+                  maxItems: 50
+                  items: {type: string, maxLength: 60}
+      responses:
+        "201":
+          description: The token is good.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ScimToken"}
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/scim/tokens/{token}:
+    delete:
+      operationId: revokeScimToken
+      summary: End a token at once.
+      description: Needs `settings.manage`. Audited as `scim.token.revoke`.
+      tags: [admin]
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "204":
+          description: Revoked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/setup:
     get:
       operationId: getSetup
@@ -10082,9 +10539,10 @@ paths:
         Needs `groups.manage` for the group and a sign-in from the last few
         minutes. Whoever holds the linked group is a member while they hold
         it. `ref` is the provider's permanent id: the Entra group's object
-        ID, the GitHub team's numeric ID, or what the OpenID Connect
-        provider's tokens call the group, letter for letter. Linking the same
-        one again only replaces its name.
+        ID, the GitHub team's numeric ID, or for the OpenID Connect provider
+        the ID of a group of its SCIM directory, or else what its tokens call
+        the group, letter for letter. Linking the same one again only
+        replaces its name.
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
@@ -18260,6 +18718,50 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/mock/scim:
+    post:
+      operationId: changeMockDirectory
+      summary: Mock mode only. Have the simulated identity provider push a change over SCIM.
+      description: |
+        Sends requests to `/scim/v2` with the token, as the provider would
+        that was given it. Answers 409 with Iglu's reason when they are
+        refused, and 404 unless the server runs with `IGLU_MOCK=1` (extension
+        spec §41.1).
+      tags: [mock]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [do, token]
+              properties:
+                do:
+                  type: string
+                  enum: [load, joiner, mover, rename]
+                  description: >-
+                    `load`: everybody but the joiner, and the groups. `joiner`: Sam Singh joins the analysts.
+                    `mover`: Dave Diaz moves to research. `rename`: the group Analysts gets another name.
+                token: {type: string, minLength: 1, maxLength: 200}
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requests]
+                properties:
+                  requests:
+                    type: integer
+                    description: How many requests it took.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/mock/tickets:
     get:
       operationId: listMockTickets
@@ -21637,7 +22139,34 @@ components:
         Bearer iglu_at_…`. It opens only the operations that list it here:
         `igloos:read` lists igloos; `tunnel` starts an igloo and opens
         tunnels. It never holds a role, so no admin operation takes it.
+    scim:
+      type: http
+      scheme: bearer
+      description: |
+        A token an admin made for the identity provider (extension spec §36.2).
+        It opens `/scim/v2` and nothing else.
   parameters:
+    ScimID:
+      name: id
+      in: path
+      required: true
+      description: The `id` Iglu gave the record.
+      schema: {type: string}
+    ScimFilter:
+      name: filter
+      in: query
+      description: One comparison such as `userName eq "anna@firm.example"`.
+      schema: {type: string}
+    ScimStart:
+      name: startIndex
+      in: query
+      description: The first record of the page, counted from 1.
+      schema: {type: integer, default: 1}
+    ScimCount:
+      name: count
+      in: query
+      description: How many records to send at most.
+      schema: {type: integer, default: 100, maximum: 200}
     UserCode:
       name: user_code
       in: path
@@ -22041,6 +22570,20 @@ components:
         type: string
         maxLength: 128
   responses:
+    ScimError:
+      description: The refusal in SCIM's own shape (RFC 7644 §3.12).
+      content:
+        application/scim+json:
+          schema:
+            type: object
+            required: [schemas, status]
+            properties:
+              schemas:
+                type: array
+                items: {type: string}
+              status: {type: string}
+              scimType: {type: string}
+              detail: {type: string}
     OAuthError:
       description: The refusal in OAuth's own shape (RFC 6749 §5.2), which its client libraries read.
       content:
@@ -22089,6 +22632,158 @@ components:
               change_request:
                 $ref: "#/components/schemas/ChangeRequest"
   schemas:
+    ScimResource:
+      type: object
+      description: A SCIM resource, as RFC 7643 describes it.
+      required: [schemas]
+      properties:
+        schemas:
+          type: array
+          items: {type: string}
+      additionalProperties: true
+    ScimList:
+      type: object
+      required: [schemas, totalResults, startIndex, itemsPerPage, Resources]
+      properties:
+        schemas:
+          type: array
+          items: {type: string}
+        totalResults: {type: integer, format: int64}
+        startIndex: {type: integer}
+        itemsPerPage: {type: integer}
+        Resources:
+          type: array
+          items: {$ref: "#/components/schemas/ScimResource"}
+    ScimUser:
+      type: object
+      description: |
+        The attributes of a person that Iglu keeps, with `department`,
+        `costCenter` and `manager` of the enterprise extension. Texts hold at
+        most 255 characters.
+      required: [userName]
+      properties:
+        id: {type: string, readOnly: true}
+        userName: {type: string, maxLength: 255}
+        externalId: {type: string, maxLength: 255}
+        displayName: {type: string, maxLength: 255}
+        name:
+          type: object
+          properties:
+            givenName: {type: string, maxLength: 255}
+            familyName: {type: string, maxLength: 255}
+        emails:
+          type: array
+          description: Iglu keeps the one for work, or else the primary one, or else the first.
+          items:
+            type: object
+            properties:
+              value: {type: string, maxLength: 255}
+              type: {type: string}
+              primary: {type: boolean}
+        title: {type: string, maxLength: 255}
+        userType: {type: string, maxLength: 255}
+        active: {type: boolean, default: true}
+      additionalProperties: true
+    ScimGroup:
+      type: object
+      required: [displayName]
+      properties:
+        id: {type: string, readOnly: true}
+        displayName: {type: string, maxLength: 255}
+        externalId: {type: string, maxLength: 255}
+        members:
+          type: array
+          description: People only, by the `id` of their records.
+          items:
+            type: object
+            required: [value]
+            properties:
+              value: {type: string}
+      additionalProperties: true
+    ScimPatch:
+      type: object
+      required: [Operations]
+      properties:
+        schemas:
+          type: array
+          items: {type: string}
+        Operations:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            type: object
+            required: [op]
+            properties:
+              op: {type: string, description: "`add`, `replace` or `remove`, in any case."}
+              path: {type: string}
+              value: {}
+    ScimToken:
+      type: object
+      description: A token as admins see it. Iglu never has the token itself.
+      required: [id, label, addresses, created_at, created_by, expires_at]
+      properties:
+        id: {type: string, format: uuid}
+        label: {type: string}
+        addresses:
+          type: array
+          description: The networks it may come from; empty means any.
+          items: {type: string}
+        created_at: {type: string, format: date-time}
+        created_by: {type: string, description: The admin's name; empty when they are gone.}
+        expires_at: {type: string, format: date-time}
+        last_used_at: {type: string, format: date-time}
+    ScimTrouble:
+      type: object
+      required: [what, times, last_at]
+      properties:
+        what: {type: string, description: In Iglu's words; never what was sent.}
+        times: {type: integer, format: int64}
+        last_at: {type: string, format: date-time}
+    DirectoryGroup:
+      type: object
+      required: [id, name, members]
+      properties:
+        id: {type: string, description: What a link or a role assignment names it by.}
+        name: {type: string}
+        members: {type: integer, format: int64}
+    ScimDirectory:
+      type: object
+      description: How the directory of the identity provider does (extension spec §36.8).
+      required: [address, on, issuer, silent, people, inactive, bound, groups, errors, tokens, tokens_max]
+      properties:
+        address: {type: string, description: What to enter at the provider.}
+        on: {type: boolean, description: "Whether Iglu takes requests: `identity.scim_enabled`, with an issuer set."}
+        issuer: {type: string, description: "The OpenID Connect provider whose directory this is; empty while none is set."}
+        last_request_at: {type: string, format: date-time}
+        silent: {type: boolean, description: "Whether that is longer ago than `identity.scim_silent_hours`."}
+        people: {type: integer, format: int64, description: Active people.}
+        inactive: {type: integer, format: int64, description: People the provider says are not active.}
+        bound: {type: integer, format: int64, description: How many of both have an account in Iglu.}
+        groups: {type: integer, format: int64}
+        errors:
+          type: array
+          description: What the provider was refused lately, newest first.
+          maxItems: 10
+          items: {$ref: "#/components/schemas/ScimTrouble"}
+        tokens:
+          type: array
+          description: The tokens that were not revoked, newest first.
+          items: {$ref: "#/components/schemas/ScimToken"}
+        tokens_max: {type: integer, description: How many can be good at one time.}
+    DirectoryRecord:
+      type: object
+      description: The SCIM record of the person who tested, found by `identity.scim_match`.
+      required: [found, groups, groups_total]
+      properties:
+        found: {type: boolean}
+        user_name: {type: string}
+        active: {type: boolean}
+        groups:
+          type: array
+          description: The first 50 groups, by name.
+          items: {type: string}
+        groups_total: {type: integer}
     RequestTicket:
       type: object
       description: |
@@ -26934,6 +27629,7 @@ components:
           items: {type: string}
         groups_total: {type: integer}
         groups_cut: {type: boolean, description: Whether the provider seems to have left groups out.}
+        record: {$ref: "#/components/schemas/DirectoryRecord"}
     CompanyCondition:
       type: object
       required: [id, met, text]
@@ -28159,7 +28855,7 @@ components:
           type: string
         principal_name:
           type: string
-          description: The person's name; empty for a group.
+          description: The name of the person or group; empty for a group whose name Iglu does not know.
         scope:
           $ref: "#/components/schemas/AssignmentScope"
         eligible:
@@ -28184,7 +28880,7 @@ components:
           enum: [active, expired, inactive, not_in_use]
           description: >-
             `inactive`: the account does not match the admin account rule.
-            `not_in_use`: the group is of a provider that is not the company sign-in, so the role does not count.
+            `not_in_use`: the group is of a provider that is not the company sign-in, or not from where groups come from now, so the role does not count.
     Notification:
       type: object
       required: [id, kind, title, body, link, severity, created_at]

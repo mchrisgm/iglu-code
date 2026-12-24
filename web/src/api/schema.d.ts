@@ -2572,6 +2572,179 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scim/v2/ServiceProviderConfig": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What Iglu's SCIM service can do.
+         * @description Extension spec §36. The firm's identity provider pushes people and groups
+         *     here, with a token that an admin makes under Settings. `/scim/v2` answers in
+         *     the shapes of RFC 7643 and RFC 7644, errors included: 401 for a token that
+         *     is not good, without saying why, and 404 while `identity.scim_enabled` is
+         *     off. It ignores cookies and has its own limit of 1,200 requests a minute
+         *     per address.
+         */
+        get: operations["getScimProviderConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim/v2/ResourceTypes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The kinds of record, User and Group. */
+        get: operations["listScimResourceTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim/v2/Schemas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The attributes Iglu keeps.
+         * @description Any other attribute, a password among them, is dropped without an error.
+         */
+        get: operations["listScimSchemas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim/v2/Users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people the provider pushed, a page at a time.
+         * @description One filter, with `eq`, on `userName`, `externalId` or `emails.value`.
+         */
+        get: operations["listScimUsers"];
+        put?: never;
+        /**
+         * Add a person.
+         * @description A person becomes an Iglu user at their first sign-in, not here. Somebody the
+         *     provider deleted and sends again with the same `externalId` gets their record
+         *     back.
+         */
+        post: operations["createScimUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim/v2/Users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a record. */
+        get: operations["getScimUser"];
+        /**
+         * Replace a record.
+         * @description What is left out is cleared, but for `active` and `externalId`, which stay as
+         *     they were.
+         */
+        put: operations["replaceScimUser"];
+        post?: never;
+        /**
+         * Delete a record.
+         * @description Iglu keeps the record for `identity.scim_deleted_record_days`, without its
+         *     groups.
+         */
+        delete: operations["deleteScimUser"];
+        options?: never;
+        head?: never;
+        /**
+         * Change parts of a record.
+         * @description Up to 1,000 operations; all of them happen or none does.
+         */
+        patch: operations["changeScimUser"];
+        trace?: never;
+    };
+    "/scim/v2/Groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The groups the provider pushed, a page at a time.
+         * @description One filter, with `eq`, on `displayName` or `externalId`.
+         */
+        get: operations["listScimGroups"];
+        put?: never;
+        /**
+         * Add a group.
+         * @description A group does nothing until an admin gives it a role or links it. A group
+         *     inside a group is refused with 400.
+         */
+        post: operations["createScimGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim/v2/Groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a record. */
+        get: operations["getScimGroup"];
+        /**
+         * Replace a record.
+         * @description Members left out leave the group.
+         */
+        put: operations["replaceScimGroup"];
+        post?: never;
+        /**
+         * Delete a record.
+         * @description Its role assignments and links stay, and give nothing.
+         */
+        delete: operations["deleteScimGroup"];
+        options?: never;
+        head?: never;
+        /**
+         * Change parts of a record.
+         * @description Up to 1,000 operations; all of them happen or none does.
+         */
+        patch: operations["changeScimGroup"];
+        trace?: never;
+    };
     "/webhooks/github": {
         parameters: {
             query?: never;
@@ -5065,6 +5238,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/scim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The SCIM directory, its health and its tokens.
+         * @description Extension spec §36.8. Needs `system.read`.
+         */
+        get: operations["getScimDirectory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/scim/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The groups the identity provider pushed, for the pickers.
+         * @description Up to 50 whose name has `q` in it, in order. Needs `groups.manage` or
+         *     `roles.assign`.
+         */
+        get: operations["searchScimGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/scim/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let the identity provider in with a token.
+         * @description The browser makes the token and shows it to the admin once. It sends
+         *     only its SHA-256 here, so neither Iglu nor whoever approves the change
+         *     ever holds it. Two tokens can be good at the same time. Goes through
+         *     change approval. Needs `settings.manage`. Audited as
+         *     `scim.token.create`.
+         */
+        post: operations["createScimToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/scim/tokens/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End a token at once.
+         * @description Needs `settings.manage`. Audited as `scim.token.revoke`.
+         */
+        delete: operations["revokeScimToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/setup": {
         parameters: {
             query?: never;
@@ -6643,9 +6901,10 @@ export interface paths {
          * @description Needs `groups.manage` for the group and a sign-in from the last few
          *     minutes. Whoever holds the linked group is a member while they hold
          *     it. `ref` is the provider's permanent id: the Entra group's object
-         *     ID, the GitHub team's numeric ID, or what the OpenID Connect
-         *     provider's tokens call the group, letter for letter. Linking the same
-         *     one again only replaces its name.
+         *     ID, the GitHub team's numeric ID, or for the OpenID Connect provider
+         *     the ID of a group of its SCIM directory, or else what its tokens call
+         *     the group, letter for letter. Linking the same one again only
+         *     replaces its name.
          */
         post: operations["addGroupLink"];
         delete?: never;
@@ -10793,6 +11052,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mock/scim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mock mode only. Have the simulated identity provider push a change over SCIM.
+         * @description Sends requests to `/scim/v2` with the token, as the provider would
+         *     that was given it. Answers 409 with Iglu's reason when they are
+         *     refused, and 404 unless the server runs with `IGLU_MOCK=1` (extension
+         *     spec §41.1).
+         */
+        post: operations["changeMockDirectory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mock/tickets": {
         parameters: {
             query?: never;
@@ -12883,6 +13165,143 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description A SCIM resource, as RFC 7643 describes it. */
+        ScimResource: {
+            schemas: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        ScimList: {
+            schemas: string[];
+            /** Format: int64 */
+            totalResults: number;
+            startIndex: number;
+            itemsPerPage: number;
+            Resources: components["schemas"]["ScimResource"][];
+        };
+        /**
+         * @description The attributes of a person that Iglu keeps, with `department`,
+         *     `costCenter` and `manager` of the enterprise extension. Texts hold at
+         *     most 255 characters.
+         */
+        ScimUser: {
+            readonly id?: string;
+            userName: string;
+            externalId?: string;
+            displayName?: string;
+            name?: {
+                givenName?: string;
+                familyName?: string;
+            };
+            /** @description Iglu keeps the one for work, or else the primary one, or else the first. */
+            emails?: {
+                value?: string;
+                type?: string;
+                primary?: boolean;
+            }[];
+            title?: string;
+            userType?: string;
+            /** @default true */
+            active: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        ScimGroup: {
+            readonly id?: string;
+            displayName: string;
+            externalId?: string;
+            /** @description People only, by the `id` of their records. */
+            members?: {
+                value: string;
+            }[];
+        } & {
+            [key: string]: unknown;
+        };
+        ScimPatch: {
+            schemas?: string[];
+            Operations: {
+                /** @description `add`, `replace` or `remove`, in any case. */
+                op: string;
+                path?: string;
+                value?: unknown;
+            }[];
+        };
+        /** @description A token as admins see it. Iglu never has the token itself. */
+        ScimToken: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            /** @description The networks it may come from; empty means any. */
+            addresses: string[];
+            /** Format: date-time */
+            created_at: string;
+            /** @description The admin's name; empty when they are gone. */
+            created_by: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            last_used_at?: string;
+        };
+        ScimTrouble: {
+            /** @description In Iglu's words; never what was sent. */
+            what: string;
+            /** Format: int64 */
+            times: number;
+            /** Format: date-time */
+            last_at: string;
+        };
+        DirectoryGroup: {
+            /** @description What a link or a role assignment names it by. */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            members: number;
+        };
+        /** @description How the directory of the identity provider does (extension spec §36.8). */
+        ScimDirectory: {
+            /** @description What to enter at the provider. */
+            address: string;
+            /** @description Whether Iglu takes requests: `identity.scim_enabled`, with an issuer set. */
+            on: boolean;
+            /** @description The OpenID Connect provider whose directory this is; empty while none is set. */
+            issuer: string;
+            /** Format: date-time */
+            last_request_at?: string;
+            /** @description Whether that is longer ago than `identity.scim_silent_hours`. */
+            silent: boolean;
+            /**
+             * Format: int64
+             * @description Active people.
+             */
+            people: number;
+            /**
+             * Format: int64
+             * @description People the provider says are not active.
+             */
+            inactive: number;
+            /**
+             * Format: int64
+             * @description How many of both have an account in Iglu.
+             */
+            bound: number;
+            /** Format: int64 */
+            groups: number;
+            /** @description What the provider was refused lately, newest first. */
+            errors: components["schemas"]["ScimTrouble"][];
+            /** @description The tokens that were not revoked, newest first. */
+            tokens: components["schemas"]["ScimToken"][];
+            /** @description How many can be good at one time. */
+            tokens_max: number;
+        };
+        /** @description The SCIM record of the person who tested, found by `identity.scim_match`. */
+        DirectoryRecord: {
+            found: boolean;
+            user_name?: string;
+            active?: boolean;
+            /** @description The first 50 groups, by name. */
+            groups: string[];
+            groups_total: number;
+        };
         /**
          * @description The ticket of a request in the firm's ticketing tool (spec §13.5).
          *     Missing when requests of its kind make no tickets.
@@ -16125,6 +16544,7 @@ export interface components {
             groups_total: number;
             /** @description Whether the provider seems to have left groups out. */
             groups_cut: boolean;
+            record?: components["schemas"]["DirectoryRecord"];
         };
         CompanyCondition: {
             /** @enum {string} */
@@ -16862,7 +17282,7 @@ export interface components {
             role: components["schemas"]["RoleRef"];
             principal_type: string;
             principal_id: string;
-            /** @description The person's name; empty for a group. */
+            /** @description The name of the person or group; empty for a group whose name Iglu does not know. */
             principal_name: string;
             scope: components["schemas"]["AssignmentScope"];
             eligible: boolean;
@@ -16879,7 +17299,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             /**
-             * @description `inactive`: the account does not match the admin account rule. `not_in_use`: the group is of a provider that is not the company sign-in, so the role does not count.
+             * @description `inactive`: the account does not match the admin account rule. `not_in_use`: the group is of a provider that is not the company sign-in, or not from where groups come from now, so the role does not count.
              * @enum {string}
              */
             status: "active" | "expired" | "inactive" | "not_in_use";
@@ -20738,6 +21158,20 @@ export interface components {
         };
     };
     responses: {
+        /** @description The refusal in SCIM's own shape (RFC 7644 §3.12). */
+        ScimError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/scim+json": {
+                    schemas: string[];
+                    status: string;
+                    scimType?: string;
+                    detail?: string;
+                };
+            };
+        };
         /** @description The refusal in OAuth's own shape (RFC 6749 §5.2), which its client libraries read. */
         OAuthError: {
             headers: {
@@ -20790,6 +21224,14 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The `id` Iglu gave the record. */
+        ScimID: string;
+        /** @description One comparison such as `userName eq "anna@firm.example"`. */
+        ScimFilter: string;
+        /** @description The first record of the page, counted from 1. */
+        ScimStart: number;
+        /** @description How many records to send at most. */
+        ScimCount: number;
         /** @description The code the iglu command shows, with or without its dash. */
         UserCode: string;
         /** @description A line number from `next_before`, for the page before it. */
@@ -24271,6 +24713,411 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    getScimProviderConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The configuration. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/scim+json": components["schemas"]["ScimResource"];
+                };
+            };
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+        };
+    };
+    listScimResourceTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/scim+json": components["schemas"]["ScimList"];
+                };
+            };
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+        };
+    };
+    listScimSchemas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/scim+json": components["schemas"]["ScimList"];
+                };
+            };
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+        };
+    };
+    listScimUsers: {
+        parameters: {
+            query?: {
+                /** @description One comparison such as `userName eq "anna@firm.example"`. */
+                filter?: components["parameters"]["ScimFilter"];
+                /** @description The first record of the page, counted from 1. */
+                startIndex?: components["parameters"]["ScimStart"];
+                /** @description How many records to send at most. */
+                count?: components["parameters"]["ScimCount"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/scim+json": components["schemas"]["ScimList"];
+                };
+            };
+            400: components["responses"]["ScimError"];
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+        };
+    };
+    createScimUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/scim+json": components["schemas"]["ScimUser"];
+            };
+        };
+        responses: {
+            /** @description The record. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/scim+json": components["schemas"]["ScimUser"];
+                };
+            };
+            400: components["responses"]["ScimError"];
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+            409: components["responses"]["ScimError"];
+            413: components["responses"]["ScimError"];
+        };
+    };
+    getScimUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` Iglu gave the record. */
+                id: components["parameters"]["ScimID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/scim+json": components["schemas"]["ScimUser"];
+                };
+            };
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+        };
+    };
+    replaceScimUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` Iglu gave the record. */
+                id: components["parameters"]["ScimID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/scim+json": components["schemas"]["ScimUser"];
+            };
+        };
+        responses: {
+            /** @description The record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/scim+json": components["schemas"]["ScimUser"];
+                };
+            };
+            400: components["responses"]["ScimError"];
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+            409: components["responses"]["ScimError"];
+            413: components["responses"]["ScimError"];
+        };
+    };
+    deleteScimUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` Iglu gave the record. */
+                id: components["parameters"]["ScimID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+        };
+    };
+    changeScimUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` Iglu gave the record. */
+                id: components["parameters"]["ScimID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/scim+json": components["schemas"]["ScimPatch"];
+            };
+        };
+        responses: {
+            /** @description The record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/scim+json": components["schemas"]["ScimUser"];
+                };
+            };
+            400: components["responses"]["ScimError"];
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+            409: components["responses"]["ScimError"];
+            413: components["responses"]["ScimError"];
+        };
+    };
+    listScimGroups: {
+        parameters: {
+            query?: {
+                /** @description One comparison such as `userName eq "anna@firm.example"`. */
+                filter?: components["parameters"]["ScimFilter"];
+                /** @description The first record of the page, counted from 1. */
+                startIndex?: components["parameters"]["ScimStart"];
+                /** @description How many records to send at most. */
+                count?: components["parameters"]["ScimCount"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/scim+json": components["schemas"]["ScimList"];
+                };
+            };
+            400: components["responses"]["ScimError"];
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+        };
+    };
+    createScimGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/scim+json": components["schemas"]["ScimGroup"];
+            };
+        };
+        responses: {
+            /** @description The record. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/scim+json": components["schemas"]["ScimGroup"];
+                };
+            };
+            400: components["responses"]["ScimError"];
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+            413: components["responses"]["ScimError"];
+        };
+    };
+    getScimGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` Iglu gave the record. */
+                id: components["parameters"]["ScimID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/scim+json": components["schemas"]["ScimGroup"];
+                };
+            };
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+        };
+    };
+    replaceScimGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` Iglu gave the record. */
+                id: components["parameters"]["ScimID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/scim+json": components["schemas"]["ScimGroup"];
+            };
+        };
+        responses: {
+            /** @description The record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/scim+json": components["schemas"]["ScimGroup"];
+                };
+            };
+            400: components["responses"]["ScimError"];
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+            413: components["responses"]["ScimError"];
+        };
+    };
+    deleteScimGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` Iglu gave the record. */
+                id: components["parameters"]["ScimID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+        };
+    };
+    changeScimGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` Iglu gave the record. */
+                id: components["parameters"]["ScimID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/scim+json": components["schemas"]["ScimPatch"];
+            };
+        };
+        responses: {
+            /** @description The record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/scim+json": components["schemas"]["ScimGroup"];
+                };
+            };
+            400: components["responses"]["ScimError"];
+            401: components["responses"]["ScimError"];
+            404: components["responses"]["ScimError"];
+            413: components["responses"]["ScimError"];
+        };
+    };
     gitHubWebhook: {
         parameters: {
             query?: never;
@@ -27693,6 +28540,113 @@ export interface operations {
             409: components["responses"]["Error"];
             429: components["responses"]["Error"];
             502: components["responses"]["Error"];
+        };
+    };
+    getScimDirectory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The directory. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScimDirectory"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    searchScimGroups: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The groups. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        groups: components["schemas"]["DirectoryGroup"][];
+                        /** @description Whether people are in these groups in Iglu, by `identity.oidc_groups_source`. */
+                        used: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createScimToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    label: string;
+                    sha256: string;
+                    days: number;
+                    /** @description Addresses or networks it may come from, such as `203.0.113.0/24`; empty means any. */
+                    addresses: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The token is good. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScimToken"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    revokeScimToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getSetup: {
@@ -38271,6 +39225,43 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    changeMockDirectory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description `load`: everybody but the joiner, and the groups. `joiner`: Sam Singh joins the analysts. `mover`: Dave Diaz moves to research. `rename`: the group Analysts gets another name.
+                     * @enum {string}
+                     */
+                    do: "load" | "joiner" | "mover" | "rename";
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description How many requests it took. */
+                        requests: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listMockTickets: {

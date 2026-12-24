@@ -35,6 +35,7 @@ const (
 	AuditChainBroken      = "alert.audit_chain"
 	BreakGlassUsed        = "alert.break_glass"
 	CompanySignInChanged  = "alert.company_sign_in"
+	DirectoryTrouble      = "alert.scim_directory"
 	TemplateVulnerable    = "alert.template_vulnerable"
 	ChangeApprovalAlert   = "alert.change_approval"
 	DriveUnavailable      = "alert.drive_unavailable"
@@ -198,6 +199,7 @@ var Kinds = []Kind{
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},
 	{CompanySignInChanged, "Another provider made the company sign-in", true},
+	{DirectoryTrouble, "The identity provider sending nothing by SCIM, or its token about to expire", false},
 	{ChangeApprovalAlert, "Unreviewed emergency changes, or too few approvers", true},
 	{DriveUnavailable, "A network drive you own that stopped answering for 10 minutes", true},
 	{AddressPoolFull, "No free addresses left for new igloos", false},

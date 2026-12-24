@@ -74,7 +74,12 @@ export function Assignments() {
                     {!(a.status === 'active' && ends.warn) && <span>{ends.text}</span>}
                     {a.eligible && <span>Only when activated{a.max_activation_hours ? `, for up to ${hours(a.max_activation_hours)} at a time` : ''}</span>}
                     {a.status === 'inactive' && <span>The account does not match the admin account rule</span>}
-                    {a.status === 'not_in_use' && <span>Roles come only from the groups of the company sign-in, which is {providerName[me.company_provider]}</span>}
+                    {a.status === 'not_in_use' &&
+                      (a.principal_type === (me.company_provider === 'oidc' ? 'oidc_group' : 'entra_group') ? (
+                        <span>Groups come from another place now, so nobody is in this one</span>
+                      ) : (
+                        <span>Roles come only from the groups of the company sign-in, which is {providerName[me.company_provider]}</span>
+                      ))}
                     {me.permissions.includes('policies.read') && <Link to={historyPath('role_assignment', a.id)}>History</Link>}
                   </div>
                   {a.reason && <p className="rows__source">{a.reason}</p>}

@@ -517,6 +517,8 @@ func (q *Queries) InsertSigningKey(ctx context.Context, arg InsertSigningKeyPara
 const knownExternalGroups = `-- name: KnownExternalGroups :many
 SELECT provider, group_id AS ref FROM external_groups
 UNION
+SELECT 'oidc', id::text FROM scim_groups
+UNION
 SELECT provider, group_ref FROM group_external_links
 UNION
 SELECT CASE principal_type WHEN 'entra_group' THEN 'microsoft' ELSE 'oidc' END, principal_id FROM role_assignments WHERE principal_type IN ('entra_group', 'oidc_group')
@@ -528,7 +530,7 @@ type KnownExternalGroupsRow struct {
 }
 
 // Groups of the sign-in providers that Iglu has seen: held by someone who signed
-// in, already linked to a group, or already given a role.
+// in, sent over SCIM, already linked to a group, or already given a role.
 func (q *Queries) KnownExternalGroups(ctx context.Context) ([]KnownExternalGroupsRow, error) {
 	rows, err := q.db.Query(ctx, knownExternalGroups)
 	if err != nil {

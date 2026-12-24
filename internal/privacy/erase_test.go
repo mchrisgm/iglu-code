@@ -19,6 +19,8 @@ func TestAnErasureWaitsForBlockersDeletesIgloosAndWritesACertificate(t *testing.
 	if err := log.Write(ctx, audit.Event{Actor: audit.Actor{UserID: before, Display: "Ana B"}, Action: "igloo.stop", Outcome: audit.Success}); err != nil {
 		t.Fatal(err)
 	}
+	record(t, pool, ana, "ana", true)
+	record(t, pool, officer, "olga", true)
 	igloo := row(t, pool, `INSERT INTO igloos (owner_id, name, status) VALUES ($1, 'work', 'running') RETURNING id::text`, ana)
 	row(t, pool, `INSERT INTO pending_users (email_normalised, display_name, status, claimed_user_id, claimed_at) VALUES ('ana@firm.example', 'Ana', 'claimed', $1, now()) RETURNING id::text`, ana)
 	if err := log.Write(ctx, audit.Event{Actor: audit.Actor{UserID: ana, Display: "Ana"}, Action: "igloo.create", Outcome: audit.Success}); err != nil {
@@ -51,6 +53,9 @@ func TestAnErasureWaitsForBlockersDeletesIgloosAndWritesACertificate(t *testing.
 	}
 	if n := count(t, pool, `SELECT count(*) FROM pending_users`); n != 0 {
 		t.Error("the invitation that names the person is still there")
+	}
+	if got := row(t, pool, `SELECT string_agg(user_name, ' ') FROM scim_people`); got != "olga" {
+		t.Errorf("directory records left = %q", got)
 	}
 	done, err := svc.Erase(ctx, officer, ana)
 	if err != nil || done.FinishedAt == nil || !strings.Contains(string(done.Certificate), `"destroyed"`) {

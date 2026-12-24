@@ -208,6 +208,8 @@ var governedOperations = map[string]governedOp{
 	"ChangeCABundle":        {kind: "ca_bundle", target: 4, view: own},
 	"DeleteCABundle":        {kind: "ca_bundle", target: 4, view: own},
 	"CreateCatalogSecret":   {kind: "secret"},
+	// Whoever holds the token can put people into groups that carry a role.
+	"CreateScimToken": {kind: "scim_token"},
 	// Data sources are named by their slug, in paths and in history.
 	"CreateDataSource":    {kind: "data_source", key: "slug"},
 	"ChangeDataSource":    {kind: "data_source", target: 4, view: own},
@@ -253,7 +255,7 @@ var governedOperations = map[string]governedOp{
 
 // ungoverned names the admin operations that change something without a
 // change request, and why the spec leaves each out of four-eyes approval.
-var ungoverned = map[string]string{
+var ungoverned = map[string]string{ //nolint:gosec // G101: the reasons mention tokens and hold none
 	"RevokeAdminSessions":          "ends sessions; it gives nobody anything",
 	"SignOutUser":                  "ends sessions; it gives nobody anything",
 	"CloseProblemReport":           "answers a person; it changes no setting or access",
@@ -310,6 +312,7 @@ var ungoverned = map[string]string{
 	"ValidateStarterSet":           "a dry run of the starter set's import; applying it is the governed import",
 	"SetSetupStep":                 "it records a setup checklist entry and changes no configuration",
 	"CheckStorageEncryption":       "asks the nodes about their storage and keeps what they answer; it changes no setting (§18)",
+	"RevokeScimToken":              "only takes access away; waiting for a second admin would leave it open longer",
 	"StartSignInTest":              "sends the admin through a sign-in and keeps the report; it changes no setting or access",
 	"TestWebZone":                  "it tests DNS and TLS and records the result on the setup checklist",
 	"UploadRepoTemplateArchive":    "it stores a starter's files and changes no template; naming them in a template is governed",

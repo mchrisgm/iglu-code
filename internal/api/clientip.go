@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/scim"
 )
 
 // globalRatePerMinute is the per-client limit on the main origin (spec §31).
@@ -79,10 +81,14 @@ func (s *Server) withClientIP(next http.Handler) http.Handler {
 }
 
 // withRateLimit refuses a client that exceeds the global limit with 429 and a
-// Retry-After header.
+// Retry-After header. What a provider pushes over SCIM has a limit of its own.
 func (s *Server) withRateLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ok, retry := s.limiter.allow(ClientIP(r.Context()))
+		limiter := s.limiter
+		if s.scim != nil && strings.HasPrefix(r.URL.Path, scim.Prefix+"/") {
+			limiter = s.scimLimiter
+		}
+		ok, retry := limiter.allow(ClientIP(r.Context()))
 		if !ok {
 			retryAfter(w, retry)
 			WriteError(w, http.StatusTooManyRequests, "rate_limited", "Too many requests. Wait a moment and try again.", nil)

@@ -24,7 +24,7 @@ see [A new installation without Entra](#a-new-installation-without-entra).
 |---|---|
 | Kind of application | A web application with a client secret (a confidential client) |
 | Flow | Authorization code, with PKCE (S256) if there is a choice |
-| Redirect address | `https://<your Iglu address>/auth/callback/oidc`. **Admin → Settings → Identity and sessions** shows it ready to copy |
+| Redirect address | `https://<your Iglu address>/auth/callback/oidc`. **Admin → Settings → Identity & sessions** shows it ready to copy |
 | Scopes | `openid`, `profile`, `email` and, where the provider has it, `offline_access` |
 | Refresh tokens | On, lasting **90 days or more** |
 | ID token signature | RS256, ES256, PS256 or EdDSA. Iglu refuses `none` and signatures made with the client secret (HS256) |
@@ -57,7 +57,7 @@ holiday suspends people who are only away.
 
 1. Put the client secret in Iglu's environment as `IGLU_OIDC_CLIENT_SECRET` and restart. It
    is never stored in the database or shown.
-2. In **Admin → Settings → Identity and sessions**, under **OpenID Connect**, save the
+2. In **Admin → Settings → Identity & sessions**, under **OpenID Connect**, save the
    issuer, the client ID, the name people know the sign-in by, and the claims. The issuer
    is the `issuer` value of the discovery document at
    `<issuer>/.well-known/openid-configuration`, letter for letter, with or without the
@@ -89,6 +89,8 @@ they can sign in again. The company sign-in always stays on the page.
   the provider sends it; capital letters count.
 - **Send group IDs if the provider can.** With names, somebody could make a new group with
   the name of one that was deleted, and its members would get what the old one had.
+- Or let the provider [push its groups by SCIM](scim.md#take-groups-from-scim). They then
+  change at once, and a renamed group keeps what it had.
 - Such a role counts only while this provider is the company sign-in. Until then it is
   marked **Not in use**, so you can prepare everything first. In the same way, roles of
   Entra groups are kept but not in use afterwards.
@@ -110,7 +112,7 @@ Prepare in this order, signed in as an admin with Microsoft:
    same.
 4. Run **Test sign-in** with that account.
 
-**Admin → Settings → Identity and sessions → Company sign-in** then shows what is done and
+**Admin → Settings → Identity & sessions → Company sign-in** then shows what is done and
 what is missing:
 
 - people can sign in with the provider;

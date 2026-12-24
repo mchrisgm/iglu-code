@@ -8,6 +8,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -8214,6 +8215,30 @@ func (e ChangeMockPullJSONBodyDo) Valid() bool {
 	}
 }
 
+// Defines values for ChangeMockDirectoryJSONBodyDo.
+const (
+	Joiner ChangeMockDirectoryJSONBodyDo = "joiner"
+	Load   ChangeMockDirectoryJSONBodyDo = "load"
+	Mover  ChangeMockDirectoryJSONBodyDo = "mover"
+	Rename ChangeMockDirectoryJSONBodyDo = "rename"
+)
+
+// Valid indicates whether the value is a known member of the ChangeMockDirectoryJSONBodyDo enum.
+func (e ChangeMockDirectoryJSONBodyDo) Valid() bool {
+	switch e {
+	case Joiner:
+		return true
+	case Load:
+		return true
+	case Mover:
+		return true
+	case Rename:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChangeMockTicketJSONBodyDo.
 const (
 	ChangeMockTicketJSONBodyDoApprove ChangeMockTicketJSONBodyDo = "approve"
@@ -10992,6 +11017,25 @@ type DeviceRequest struct {
 	Scopes   []string `json:"scopes"`
 	UserCode string   `json:"user_code"`
 	Version  string   `json:"version"`
+}
+
+// DirectoryGroup defines model for DirectoryGroup.
+type DirectoryGroup struct {
+	// Id What a link or a role assignment names it by.
+	Id      string `json:"id"`
+	Members int64  `json:"members"`
+	Name    string `json:"name"`
+}
+
+// DirectoryRecord The SCIM record of the person who tested, found by `identity.scim_match`.
+type DirectoryRecord struct {
+	Active *bool `json:"active,omitempty"`
+	Found  bool  `json:"found"`
+
+	// Groups The first 50 groups, by name.
+	Groups      []string `json:"groups"`
+	GroupsTotal int      `json:"groups_total"`
+	UserName    *string  `json:"user_name,omitempty"`
 }
 
 // DiskUsage defines model for DiskUsage.
@@ -15739,7 +15783,7 @@ type RoleAssignment struct {
 	MaxActivationHours *int   `json:"max_activation_hours,omitempty"`
 	PrincipalId        string `json:"principal_id"`
 
-	// PrincipalName The person's name; empty for a group.
+	// PrincipalName The name of the person or group; empty for a group whose name Iglu does not know.
 	PrincipalName string  `json:"principal_name"`
 	PrincipalType string  `json:"principal_type"`
 	Reason        string  `json:"reason"`
@@ -15748,11 +15792,11 @@ type RoleAssignment struct {
 	// Scope The part of the organisation an assignment covers.
 	Scope AssignmentScope `json:"scope"`
 
-	// Status `inactive`: the account does not match the admin account rule. `not_in_use`: the group is of a provider that is not the company sign-in, so the role does not count.
+	// Status `inactive`: the account does not match the admin account rule. `not_in_use`: the group is of a provider that is not the company sign-in, or not from where groups come from now, so the role does not count.
 	Status RoleAssignmentStatus `json:"status"`
 }
 
-// RoleAssignmentStatus `inactive`: the account does not match the admin account rule. `not_in_use`: the group is of a provider that is not the company sign-in, so the role does not count.
+// RoleAssignmentStatus `inactive`: the account does not match the admin account rule. `not_in_use`: the group is of a provider that is not the company sign-in, or not from where groups come from now, so the role does not count.
 type RoleAssignmentStatus string
 
 // RoleChange defines model for RoleChange.
@@ -15927,6 +15971,128 @@ type SavePoint struct {
 
 // SavePointKind defines model for SavePoint.Kind.
 type SavePointKind string
+
+// ScimDirectory How the directory of the identity provider does (extension spec §36.8).
+type ScimDirectory struct {
+	// Address What to enter at the provider.
+	Address string `json:"address"`
+
+	// Bound How many of both have an account in Iglu.
+	Bound int64 `json:"bound"`
+
+	// Errors What the provider was refused lately, newest first.
+	Errors []ScimTrouble `json:"errors"`
+	Groups int64         `json:"groups"`
+
+	// Inactive People the provider says are not active.
+	Inactive int64 `json:"inactive"`
+
+	// Issuer The OpenID Connect provider whose directory this is; empty while none is set.
+	Issuer        string     `json:"issuer"`
+	LastRequestAt *time.Time `json:"last_request_at,omitempty"`
+
+	// On Whether Iglu takes requests: `identity.scim_enabled`, with an issuer set.
+	On bool `json:"on"`
+
+	// People Active people.
+	People int64 `json:"people"`
+
+	// Silent Whether that is longer ago than `identity.scim_silent_hours`.
+	Silent bool `json:"silent"`
+
+	// Tokens The tokens that were not revoked, newest first.
+	Tokens []ScimToken `json:"tokens"`
+
+	// TokensMax How many can be good at one time.
+	TokensMax int `json:"tokens_max"`
+}
+
+// ScimGroup defines model for ScimGroup.
+type ScimGroup struct {
+	DisplayName string  `json:"displayName"`
+	ExternalId  *string `json:"externalId,omitempty"`
+	Id          *string `json:"id,omitempty"`
+
+	// Members People only, by the `id` of their records.
+	Members *[]struct {
+		Value string `json:"value"`
+	} `json:"members,omitempty"`
+	AdditionalProperties map[string]any `json:"-"`
+}
+
+// ScimList defines model for ScimList.
+type ScimList struct {
+	Resources    []ScimResource `json:"Resources"`
+	ItemsPerPage int            `json:"itemsPerPage"`
+	Schemas      []string       `json:"schemas"`
+	StartIndex   int            `json:"startIndex"`
+	TotalResults int64          `json:"totalResults"`
+}
+
+// ScimPatch defines model for ScimPatch.
+type ScimPatch struct {
+	Operations []struct {
+		// Op `add`, `replace` or `remove`, in any case.
+		Op    string  `json:"op"`
+		Path  *string `json:"path,omitempty"`
+		Value any     `json:"value,omitempty"`
+	} `json:"Operations"`
+	Schemas *[]string `json:"schemas,omitempty"`
+}
+
+// ScimResource A SCIM resource, as RFC 7643 describes it.
+type ScimResource struct {
+	Schemas              []string       `json:"schemas"`
+	AdditionalProperties map[string]any `json:"-"`
+}
+
+// ScimToken A token as admins see it. Iglu never has the token itself.
+type ScimToken struct {
+	// Addresses The networks it may come from; empty means any.
+	Addresses []string  `json:"addresses"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy The admin's name; empty when they are gone.
+	CreatedBy  string             `json:"created_by"`
+	ExpiresAt  time.Time          `json:"expires_at"`
+	Id         openapi_types.UUID `json:"id"`
+	Label      string             `json:"label"`
+	LastUsedAt *time.Time         `json:"last_used_at,omitempty"`
+}
+
+// ScimTrouble defines model for ScimTrouble.
+type ScimTrouble struct {
+	LastAt time.Time `json:"last_at"`
+	Times  int64     `json:"times"`
+
+	// What In Iglu's words; never what was sent.
+	What string `json:"what"`
+}
+
+// ScimUser The attributes of a person that Iglu keeps, with `department`,
+// `costCenter` and `manager` of the enterprise extension. Texts hold at
+// most 255 characters.
+type ScimUser struct {
+	Active      *bool   `json:"active,omitempty"`
+	DisplayName *string `json:"displayName,omitempty"`
+
+	// Emails Iglu keeps the one for work, or else the primary one, or else the first.
+	Emails *[]struct {
+		Primary *bool   `json:"primary,omitempty"`
+		Type    *string `json:"type,omitempty"`
+		Value   *string `json:"value,omitempty"`
+	} `json:"emails,omitempty"`
+	ExternalId *string `json:"externalId,omitempty"`
+	Id         *string `json:"id,omitempty"`
+	Name       *struct {
+		FamilyName *string `json:"familyName,omitempty"`
+		GivenName  *string `json:"givenName,omitempty"`
+	} `json:"name,omitempty"`
+	Title                *string        `json:"title,omitempty"`
+	UserName             string         `json:"userName"`
+	UserType             *string        `json:"userType,omitempty"`
+	AdditionalProperties map[string]any `json:"-"`
+}
 
 // SearchGroup defines model for SearchGroup.
 type SearchGroup struct {
@@ -16375,6 +16541,9 @@ type SignInFindings struct {
 
 	// Problem Why the sign-in did not work, in Iglu's words.
 	Problem *string `json:"problem,omitempty"`
+
+	// Record The SCIM record of the person who tested, found by `identity.scim_match`.
+	Record *DirectoryRecord `json:"record,omitempty"`
 
 	// RefreshLastsSeconds How long the refresh token lasts
 	RefreshLastsSeconds *int64  `json:"refresh_lasts_seconds,omitempty"`
@@ -18121,6 +18290,18 @@ type RunId = openapi_types.UUID
 // SavePointName defines model for SavePointName.
 type SavePointName = string
 
+// ScimCount defines model for ScimCount.
+type ScimCount = int
+
+// ScimFilter defines model for ScimFilter.
+type ScimFilter = string
+
+// ScimID defines model for ScimID.
+type ScimID = string
+
+// ScimStart defines model for ScimStart.
+type ScimStart = int
+
 // SettingKey defines model for SettingKey.
 type SettingKey = string
 
@@ -18204,6 +18385,14 @@ type ExportedObject = openapi_types.File
 type OAuthError struct {
 	Error            string `json:"error"`
 	ErrorDescription string `json:"error_description"`
+}
+
+// ScimError defines model for ScimError.
+type ScimError struct {
+	Detail   *string  `json:"detail,omitempty"`
+	Schemas  []string `json:"schemas"`
+	ScimType *string  `json:"scimType,omitempty"`
+	Status   string   `json:"status"`
 }
 
 // DecideAccessRequestJSONBody defines body for DecideAccessRequest for application/json ContentType.
@@ -21575,6 +21764,20 @@ type SetRuntimeStatusParams struct {
 	IgluChangeTicket *ChangeTicket `json:"Iglu-Change-Ticket,omitempty"`
 }
 
+// SearchScimGroupsParams defines parameters for SearchScimGroups.
+type SearchScimGroupsParams struct {
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// CreateScimTokenJSONBody defines body for CreateScimToken for application/json ContentType.
+type CreateScimTokenJSONBody struct {
+	// Addresses Addresses or networks it may come from, such as `203.0.113.0/24`; empty means any.
+	Addresses []string `json:"addresses"`
+	Days      int      `json:"days"`
+	Label     string   `json:"label"`
+	Sha256    string   `json:"sha256"`
+}
+
 // CreateCatalogSecretJSONBody defines body for CreateCatalogSecret for application/json ContentType.
 type CreateCatalogSecretJSONBody struct {
 	Classification *SecretClassification `json:"classification,omitempty"`
@@ -22785,6 +22988,16 @@ type ChangeMockPullJSONBody struct {
 // ChangeMockPullJSONBodyDo defines model for ChangeMockPullJSONBody.Do.
 type ChangeMockPullJSONBodyDo string
 
+// ChangeMockDirectoryJSONBody defines body for ChangeMockDirectory for application/json ContentType.
+type ChangeMockDirectoryJSONBody struct {
+	// Do `load`: everybody but the joiner, and the groups. `joiner`: Sam Singh joins the analysts. `mover`: Dave Diaz moves to research. `rename`: the group Analysts gets another name.
+	Do    ChangeMockDirectoryJSONBodyDo `json:"do"`
+	Token string                        `json:"token"`
+}
+
+// ChangeMockDirectoryJSONBodyDo defines model for ChangeMockDirectoryJSONBody.Do.
+type ChangeMockDirectoryJSONBodyDo string
+
 // ChangeMockTicketJSONBody defines body for ChangeMockTicket for application/json ContentType.
 type ChangeMockTicketJSONBody struct {
 	// By The code of the demo person who does it. Without one it is someone whom Iglu does not know.
@@ -23401,6 +23614,9 @@ type PauseRuntimeRolloutJSONRequestBody PauseRuntimeRolloutJSONBody
 // SetRuntimeStatusJSONRequestBody defines body for SetRuntimeStatus for application/json ContentType.
 type SetRuntimeStatusJSONRequestBody SetRuntimeStatusJSONBody
 
+// CreateScimTokenJSONRequestBody defines body for CreateScimToken for application/json ContentType.
+type CreateScimTokenJSONRequestBody CreateScimTokenJSONBody
+
 // CreateCatalogSecretJSONRequestBody defines body for CreateCatalogSecret for application/json ContentType.
 type CreateCatalogSecretJSONRequestBody CreateCatalogSecretJSONBody
 
@@ -23623,6 +23839,9 @@ type AgeMockIglooJSONRequestBody AgeMockIglooJSONBody
 // ChangeMockPullJSONRequestBody defines body for ChangeMockPull for application/json ContentType.
 type ChangeMockPullJSONRequestBody ChangeMockPullJSONBody
 
+// ChangeMockDirectoryJSONRequestBody defines body for ChangeMockDirectory for application/json ContentType.
+type ChangeMockDirectoryJSONRequestBody ChangeMockDirectoryJSONBody
+
 // ChangeMockTicketJSONRequestBody defines body for ChangeMockTicket for application/json ContentType.
 type ChangeMockTicketJSONRequestBody ChangeMockTicketJSONBody
 
@@ -23688,6 +23907,371 @@ type SaveTutorialProgressJSONRequestBody = TutorialProgressUpdate
 
 // SignInBreakGlassJSONRequestBody defines body for SignInBreakGlass for application/json ContentType.
 type SignInBreakGlassJSONRequestBody = BreakGlassSignIn
+
+// Getter for additional properties for ScimGroup. Returns the specified
+// element and whether it was found
+func (a ScimGroup) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for ScimGroup
+func (a *ScimGroup) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for ScimGroup to handle AdditionalProperties
+func (a *ScimGroup) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["displayName"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.DisplayName)
+		if err != nil {
+			return fmt.Errorf("error reading 'displayName': %w", err)
+		}
+		delete(object, "displayName")
+	}
+
+	if raw, found := object["externalId"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ExternalId)
+		if err != nil {
+			return fmt.Errorf("error reading 'externalId': %w", err)
+		}
+		delete(object, "externalId")
+	}
+
+	if raw, found := object["id"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Id)
+		if err != nil {
+			return fmt.Errorf("error reading 'id': %w", err)
+		}
+		delete(object, "id")
+	}
+
+	if raw, found := object["members"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Members)
+		if err != nil {
+			return fmt.Errorf("error reading 'members': %w", err)
+		}
+		delete(object, "members")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for ScimGroup to handle AdditionalProperties
+func (a ScimGroup) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	object["displayName"], err = runtime.JSONMarshal(a.DisplayName)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'displayName': %w", err)
+	}
+
+	if a.ExternalId != nil {
+		object["externalId"], err = runtime.JSONMarshal(a.ExternalId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'externalId': %w", err)
+		}
+	}
+
+	if a.Id != nil {
+		object["id"], err = runtime.JSONMarshal(a.Id)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'id': %w", err)
+		}
+	}
+
+	if a.Members != nil {
+		object["members"], err = runtime.JSONMarshal(a.Members)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'members': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
+
+// Getter for additional properties for ScimResource. Returns the specified
+// element and whether it was found
+func (a ScimResource) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for ScimResource
+func (a *ScimResource) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for ScimResource to handle AdditionalProperties
+func (a *ScimResource) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["schemas"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Schemas)
+		if err != nil {
+			return fmt.Errorf("error reading 'schemas': %w", err)
+		}
+		delete(object, "schemas")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for ScimResource to handle AdditionalProperties
+func (a ScimResource) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.Schemas != nil {
+		object["schemas"], err = runtime.JSONMarshal(a.Schemas)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'schemas': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
+
+// Getter for additional properties for ScimUser. Returns the specified
+// element and whether it was found
+func (a ScimUser) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for ScimUser
+func (a *ScimUser) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for ScimUser to handle AdditionalProperties
+func (a *ScimUser) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["active"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Active)
+		if err != nil {
+			return fmt.Errorf("error reading 'active': %w", err)
+		}
+		delete(object, "active")
+	}
+
+	if raw, found := object["displayName"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.DisplayName)
+		if err != nil {
+			return fmt.Errorf("error reading 'displayName': %w", err)
+		}
+		delete(object, "displayName")
+	}
+
+	if raw, found := object["emails"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Emails)
+		if err != nil {
+			return fmt.Errorf("error reading 'emails': %w", err)
+		}
+		delete(object, "emails")
+	}
+
+	if raw, found := object["externalId"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ExternalId)
+		if err != nil {
+			return fmt.Errorf("error reading 'externalId': %w", err)
+		}
+		delete(object, "externalId")
+	}
+
+	if raw, found := object["id"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Id)
+		if err != nil {
+			return fmt.Errorf("error reading 'id': %w", err)
+		}
+		delete(object, "id")
+	}
+
+	if raw, found := object["name"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Name)
+		if err != nil {
+			return fmt.Errorf("error reading 'name': %w", err)
+		}
+		delete(object, "name")
+	}
+
+	if raw, found := object["title"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Title)
+		if err != nil {
+			return fmt.Errorf("error reading 'title': %w", err)
+		}
+		delete(object, "title")
+	}
+
+	if raw, found := object["userName"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.UserName)
+		if err != nil {
+			return fmt.Errorf("error reading 'userName': %w", err)
+		}
+		delete(object, "userName")
+	}
+
+	if raw, found := object["userType"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.UserType)
+		if err != nil {
+			return fmt.Errorf("error reading 'userType': %w", err)
+		}
+		delete(object, "userType")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for ScimUser to handle AdditionalProperties
+func (a ScimUser) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.Active != nil {
+		object["active"], err = runtime.JSONMarshal(a.Active)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'active': %w", err)
+		}
+	}
+
+	if a.DisplayName != nil {
+		object["displayName"], err = runtime.JSONMarshal(a.DisplayName)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'displayName': %w", err)
+		}
+	}
+
+	if a.Emails != nil {
+		object["emails"], err = runtime.JSONMarshal(a.Emails)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'emails': %w", err)
+		}
+	}
+
+	if a.ExternalId != nil {
+		object["externalId"], err = runtime.JSONMarshal(a.ExternalId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'externalId': %w", err)
+		}
+	}
+
+	if a.Id != nil {
+		object["id"], err = runtime.JSONMarshal(a.Id)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'id': %w", err)
+		}
+	}
+
+	if a.Name != nil {
+		object["name"], err = runtime.JSONMarshal(a.Name)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'name': %w", err)
+		}
+	}
+
+	if a.Title != nil {
+		object["title"], err = runtime.JSONMarshal(a.Title)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'title': %w", err)
+		}
+	}
+
+	object["userName"], err = runtime.JSONMarshal(a.UserName)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'userName': %w", err)
+	}
+
+	if a.UserType != nil {
+		object["userType"], err = runtime.JSONMarshal(a.UserType)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'userType': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -24561,6 +25145,18 @@ type ServerInterface interface {
 	// SetRuntimeStatus Publish, deprecate or block a runtime version.
 	// (PUT /api/admin/runtimes/{lang}/{version}/status)
 	SetRuntimeStatus(w http.ResponseWriter, r *http.Request, lang string, version string, params SetRuntimeStatusParams)
+	// GetScimDirectory The SCIM directory, its health and its tokens.
+	// (GET /api/admin/scim)
+	GetScimDirectory(w http.ResponseWriter, r *http.Request)
+	// SearchScimGroups The groups the identity provider pushed, for the pickers.
+	// (GET /api/admin/scim/groups)
+	SearchScimGroups(w http.ResponseWriter, r *http.Request, params SearchScimGroupsParams)
+	// CreateScimToken Let the identity provider in with a token.
+	// (POST /api/admin/scim/tokens)
+	CreateScimToken(w http.ResponseWriter, r *http.Request)
+	// RevokeScimToken End a token at once.
+	// (DELETE /api/admin/scim/tokens/{token})
+	RevokeScimToken(w http.ResponseWriter, r *http.Request, token openapi_types.UUID)
 	// ListCatalogSecrets List the secrets catalogue.
 	// (GET /api/admin/secrets)
 	ListCatalogSecrets(w http.ResponseWriter, r *http.Request)
@@ -25323,6 +25919,9 @@ type ServerInterface interface {
 	// ChangeMockPull Mock mode only. Close, merge or push to a demo pull request.
 	// (POST /api/mock/pull-request)
 	ChangeMockPull(w http.ResponseWriter, r *http.Request)
+	// ChangeMockDirectory Mock mode only. Have the simulated identity provider push a change over SCIM.
+	// (POST /api/mock/scim)
+	ChangeMockDirectory(w http.ResponseWriter, r *http.Request)
 	// ListMockTickets Mock mode only. The tickets in the simulated ServiceNow and Jira.
 	// (GET /api/mock/tickets)
 	ListMockTickets(w http.ResponseWriter, r *http.Request)
@@ -38087,6 +38686,93 @@ func (siw *ServerInterfaceWrapper) SetRuntimeStatus(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetScimDirectory operation middleware
+func (siw *ServerInterfaceWrapper) GetScimDirectory(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetScimDirectory(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchScimGroups operation middleware
+func (siw *ServerInterfaceWrapper) SearchScimGroups(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchScimGroupsParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchScimGroups(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateScimToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateScimToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateScimToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeScimToken operation middleware
+func (siw *ServerInterfaceWrapper) RevokeScimToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeScimToken(w, r, token)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListCatalogSecrets operation middleware
 func (siw *ServerInterfaceWrapper) ListCatalogSecrets(w http.ResponseWriter, r *http.Request) {
 
@@ -45855,6 +46541,20 @@ func (siw *ServerInterfaceWrapper) ChangeMockPull(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ChangeMockDirectory operation middleware
+func (siw *ServerInterfaceWrapper) ChangeMockDirectory(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeMockDirectory(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMockTickets operation middleware
 func (siw *ServerInterfaceWrapper) ListMockTickets(w http.ResponseWriter, r *http.Request) {
 
@@ -48797,6 +49497,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/company-sign-in", wrapper.GetCompanySignIn)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/sign-in-test", wrapper.GetSignInTest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/sign-in-test", wrapper.StartSignInTest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/scim", wrapper.GetScimDirectory)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/scim/groups", wrapper.SearchScimGroups)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/scim/tokens", wrapper.CreateScimToken)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/scim/tokens/{token}", wrapper.RevokeScimToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/setup", wrapper.GetSetup)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/setup/steps/{step}", wrapper.SetSetupStep)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/setup/web-zone-test", wrapper.TestWebZone)
@@ -49106,6 +49810,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/system", wrapper.GetSystemSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/pull-request", wrapper.ChangeMockPull)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/scim", wrapper.ChangeMockDirectory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/tickets", wrapper.ListMockTickets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/tickets/{number}", wrapper.ChangeMockTicket)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mock/igloo-age", wrapper.AgeMockIgloo)
@@ -49239,6 +49944,13 @@ type ExportedObjectApplicationyamlResponse struct {
 type OAuthErrorJSONResponse struct {
 	Error            string `json:"error"`
 	ErrorDescription string `json:"error_description"`
+}
+
+type ScimErrorApplicationScimPlusJSONResponse struct {
+	Detail   *string  `json:"detail,omitempty"`
+	Schemas  []string `json:"schemas"`
+	ScimType *string  `json:"scimType,omitempty"`
+	Status   string   `json:"status"`
 }
 
 type ListAccessRequestsToDecideRequestObject struct {
@@ -72357,6 +73069,246 @@ func (response SetRuntimeStatus422JSONResponse) VisitSetRuntimeStatusResponse(w 
 	return err
 }
 
+type GetScimDirectoryRequestObject struct {
+}
+
+type GetScimDirectoryResponseObject interface {
+	VisitGetScimDirectoryResponse(w http.ResponseWriter) error
+}
+
+type GetScimDirectory200JSONResponse ScimDirectory
+
+func (response GetScimDirectory200JSONResponse) VisitGetScimDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetScimDirectory401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetScimDirectory401JSONResponse) VisitGetScimDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetScimDirectory403JSONResponse Error
+
+func (response GetScimDirectory403JSONResponse) VisitGetScimDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchScimGroupsRequestObject struct {
+	Params SearchScimGroupsParams
+}
+
+type SearchScimGroupsResponseObject interface {
+	VisitSearchScimGroupsResponse(w http.ResponseWriter) error
+}
+
+type SearchScimGroups200JSONResponse struct {
+	Groups []DirectoryGroup `json:"groups"`
+
+	// Used Whether people are in these groups in Iglu, by `identity.oidc_groups_source`.
+	Used bool `json:"used"`
+}
+
+func (response SearchScimGroups200JSONResponse) VisitSearchScimGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchScimGroups401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SearchScimGroups401JSONResponse) VisitSearchScimGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchScimGroups403JSONResponse Error
+
+func (response SearchScimGroups403JSONResponse) VisitSearchScimGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateScimTokenRequestObject struct {
+	Body *CreateScimTokenJSONRequestBody
+}
+
+type CreateScimTokenResponseObject interface {
+	VisitCreateScimTokenResponse(w http.ResponseWriter) error
+}
+
+type CreateScimToken201JSONResponse ScimToken
+
+func (response CreateScimToken201JSONResponse) VisitCreateScimTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateScimToken400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateScimToken400JSONResponse) VisitCreateScimTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateScimToken401JSONResponse Error
+
+func (response CreateScimToken401JSONResponse) VisitCreateScimTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateScimToken403JSONResponse Error
+
+func (response CreateScimToken403JSONResponse) VisitCreateScimTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateScimToken409JSONResponse Error
+
+func (response CreateScimToken409JSONResponse) VisitCreateScimTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeScimTokenRequestObject struct {
+	Token openapi_types.UUID `json:"token"`
+}
+
+type RevokeScimTokenResponseObject interface {
+	VisitRevokeScimTokenResponse(w http.ResponseWriter) error
+}
+
+type RevokeScimToken204Response struct {
+}
+
+func (response RevokeScimToken204Response) VisitRevokeScimTokenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeScimToken401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RevokeScimToken401JSONResponse) VisitRevokeScimTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeScimToken403JSONResponse Error
+
+func (response RevokeScimToken403JSONResponse) VisitRevokeScimTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeScimToken404JSONResponse Error
+
+func (response RevokeScimToken404JSONResponse) VisitRevokeScimTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListCatalogSecretsRequestObject struct {
 }
 
@@ -89936,6 +90888,73 @@ func (response ChangeMockPull404JSONResponse) VisitChangeMockPullResponse(w http
 	return err
 }
 
+type ChangeMockDirectoryRequestObject struct {
+	Body *ChangeMockDirectoryJSONRequestBody
+}
+
+type ChangeMockDirectoryResponseObject interface {
+	VisitChangeMockDirectoryResponse(w http.ResponseWriter) error
+}
+
+type ChangeMockDirectory200JSONResponse struct {
+	// Requests How many requests it took.
+	Requests int `json:"requests"`
+}
+
+func (response ChangeMockDirectory200JSONResponse) VisitChangeMockDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMockDirectory401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeMockDirectory401JSONResponse) VisitChangeMockDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMockDirectory404JSONResponse Error
+
+func (response ChangeMockDirectory404JSONResponse) VisitChangeMockDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMockDirectory409JSONResponse Error
+
+func (response ChangeMockDirectory409JSONResponse) VisitChangeMockDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMockTicketsRequestObject struct {
 }
 
@@ -96161,6 +97180,18 @@ type StrictServerInterface interface {
 	// SetRuntimeStatus Publish, deprecate or block a runtime version.
 	// (PUT /api/admin/runtimes/{lang}/{version}/status)
 	SetRuntimeStatus(ctx context.Context, request SetRuntimeStatusRequestObject) (SetRuntimeStatusResponseObject, error)
+	// GetScimDirectory The SCIM directory, its health and its tokens.
+	// (GET /api/admin/scim)
+	GetScimDirectory(ctx context.Context, request GetScimDirectoryRequestObject) (GetScimDirectoryResponseObject, error)
+	// SearchScimGroups The groups the identity provider pushed, for the pickers.
+	// (GET /api/admin/scim/groups)
+	SearchScimGroups(ctx context.Context, request SearchScimGroupsRequestObject) (SearchScimGroupsResponseObject, error)
+	// CreateScimToken Let the identity provider in with a token.
+	// (POST /api/admin/scim/tokens)
+	CreateScimToken(ctx context.Context, request CreateScimTokenRequestObject) (CreateScimTokenResponseObject, error)
+	// RevokeScimToken End a token at once.
+	// (DELETE /api/admin/scim/tokens/{token})
+	RevokeScimToken(ctx context.Context, request RevokeScimTokenRequestObject) (RevokeScimTokenResponseObject, error)
 	// ListCatalogSecrets List the secrets catalogue.
 	// (GET /api/admin/secrets)
 	ListCatalogSecrets(ctx context.Context, request ListCatalogSecretsRequestObject) (ListCatalogSecretsResponseObject, error)
@@ -96923,6 +97954,9 @@ type StrictServerInterface interface {
 	// ChangeMockPull Mock mode only. Close, merge or push to a demo pull request.
 	// (POST /api/mock/pull-request)
 	ChangeMockPull(ctx context.Context, request ChangeMockPullRequestObject) (ChangeMockPullResponseObject, error)
+	// ChangeMockDirectory Mock mode only. Have the simulated identity provider push a change over SCIM.
+	// (POST /api/mock/scim)
+	ChangeMockDirectory(ctx context.Context, request ChangeMockDirectoryRequestObject) (ChangeMockDirectoryResponseObject, error)
 	// ListMockTickets Mock mode only. The tickets in the simulated ServiceNow and Jira.
 	// (GET /api/mock/tickets)
 	ListMockTickets(ctx context.Context, request ListMockTicketsRequestObject) (ListMockTicketsResponseObject, error)
@@ -105421,6 +106455,113 @@ func (sh *strictHandler) SetRuntimeStatus(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// GetScimDirectory operation middleware
+func (sh *strictHandler) GetScimDirectory(w http.ResponseWriter, r *http.Request) {
+	var request GetScimDirectoryRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetScimDirectory(ctx, request.(GetScimDirectoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetScimDirectory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetScimDirectoryResponseObject); ok {
+		if err := validResponse.VisitGetScimDirectoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchScimGroups operation middleware
+func (sh *strictHandler) SearchScimGroups(w http.ResponseWriter, r *http.Request, params SearchScimGroupsParams) {
+	var request SearchScimGroupsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchScimGroups(ctx, request.(SearchScimGroupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchScimGroups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchScimGroupsResponseObject); ok {
+		if err := validResponse.VisitSearchScimGroupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateScimToken operation middleware
+func (sh *strictHandler) CreateScimToken(w http.ResponseWriter, r *http.Request) {
+	var request CreateScimTokenRequestObject
+
+	var body CreateScimTokenJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateScimToken(ctx, request.(CreateScimTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateScimToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateScimTokenResponseObject); ok {
+		if err := validResponse.VisitCreateScimTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeScimToken operation middleware
+func (sh *strictHandler) RevokeScimToken(w http.ResponseWriter, r *http.Request, token openapi_types.UUID) {
+	var request RevokeScimTokenRequestObject
+
+	request.Token = token
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeScimToken(ctx, request.(RevokeScimTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeScimToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeScimTokenResponseObject); ok {
+		if err := validResponse.VisitRevokeScimTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListCatalogSecrets operation middleware
 func (sh *strictHandler) ListCatalogSecrets(w http.ResponseWriter, r *http.Request) {
 	var request ListCatalogSecretsRequestObject
@@ -112461,6 +113602,37 @@ func (sh *strictHandler) ChangeMockPull(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeMockPullResponseObject); ok {
 		if err := validResponse.VisitChangeMockPullResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeMockDirectory operation middleware
+func (sh *strictHandler) ChangeMockDirectory(w http.ResponseWriter, r *http.Request) {
+	var request ChangeMockDirectoryRequestObject
+
+	var body ChangeMockDirectoryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeMockDirectory(ctx, request.(ChangeMockDirectoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeMockDirectory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeMockDirectoryResponseObject); ok {
+		if err := validResponse.VisitChangeMockDirectoryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

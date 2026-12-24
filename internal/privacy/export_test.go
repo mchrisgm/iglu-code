@@ -13,8 +13,20 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/mchrisgm/iglu-code/internal/audit"
 )
+
+// record gives a person an OpenID Connect account, and the record of it that
+// the provider sent over SCIM, in a group.
+func record(t *testing.T, pool *pgxpool.Pool, user, name string, active bool) {
+	t.Helper()
+	row(t, pool, `INSERT INTO identities (provider, subject, user_id, login) VALUES ('oidc', 'https://login.example ' || $2, $1, $2) RETURNING login`, user, name)
+	id := row(t, pool, `INSERT INTO scim_people (subject, user_name, external_id, active, created_at, changed_at) VALUES ('https://login.example ' || $1, $1, 'ext-' || $1, $2, now(), now()) RETURNING id::text`, name, active)
+	group := row(t, pool, `INSERT INTO scim_groups (display_name, created_at, changed_at) VALUES ('Everyone', now(), now()) RETURNING id::text`)
+	row(t, pool, `INSERT INTO scim_group_members (group_id, person_id) VALUES ($1, $2) RETURNING group_id::text`, group, id)
+}
 
 func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 	pool, log := privacyDB(t)
@@ -22,6 +34,8 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 	ctx := context.Background()
 	ana := row(t, pool, `INSERT INTO users (display_name, email) VALUES ('Ana <b>Ames</b>', 'ana@firm.example') RETURNING id::text`)
 	bob := row(t, pool, `INSERT INTO users (display_name) VALUES ('Bob') RETURNING id::text`)
+	record(t, pool, ana, "ana", true)
+	record(t, pool, bob, "bob", true)
 	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
 	row(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, group, ana)
 	p := row(t, pool, `INSERT INTO projects (name, slug, owner_id) VALUES ('Bob''s project', 'bobs', $1) RETURNING id::text`, bob)
@@ -80,6 +94,9 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 		if !strings.Contains(string(x.Sections[section]), want) {
 			t.Errorf("%s = %s, want %s", section, x.Sections[section], want)
 		}
+	}
+	if got := string(x.Sections["directory_records"]); !strings.Contains(got, `"ext-ana"`) || !strings.Contains(got, `"Everyone"`) || strings.Contains(got, "bob") {
+		t.Errorf("directory records = %s", got)
 	}
 	for section, raw := range x.Sections {
 		if !slices.Contains(sectionOrder, section) {

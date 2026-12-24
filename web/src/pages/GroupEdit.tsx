@@ -3,6 +3,7 @@ import { ApiError, sendJSON, type Group, type GroupDetail, type GroupLink, type 
 import { Button, Dialog, Select, TextField } from '../components'
 import { FindPerson } from './GiveRole'
 import { linkName, reasonOK } from './groupView'
+import { OidcGroupField } from './OidcGroup'
 import { StepUp } from './StepUp'
 
 /** Sending one change to a group: busy, why it was refused, and whether a barrier or a sign-in stands in the way. */
@@ -175,6 +176,7 @@ export function LinkGroup({ group, canOverride, onClose, onLinked }: { group: Gr
   const [provider, setProvider] = useState<GroupLink['provider']>('microsoft')
   const [ref, setRef] = useState('')
   const [name, setName] = useState('')
+  const [chosen, setChosen] = useState(false) // from the SCIM directory, which knows its name
   const [reason, setReason] = useState('')
   const { busy, failed, blocked, askSignIn, send } = useSend()
   if (askSignIn) return <StepUp open onClose={onClose} />
@@ -202,22 +204,39 @@ export function LinkGroup({ group, canOverride, onClose, onLinked }: { group: Gr
       }
     >
       <p>Whoever is in the linked group is a member here for as long as they are in it. Iglu looks again at each sign-in and every 15 minutes.</p>
-      <Select label="Link to" value={provider} onChange={(e) => setProvider(e.target.value as GroupLink['provider'])}>
+      <Select label="Link to" value={provider} onChange={(e) => {
+          setProvider(e.target.value as GroupLink['provider'])
+          setRef('')
+          setName('')
+          setChosen(false)
+        }}>
         <option value="microsoft">An Entra group</option>
         <option value="github">A GitHub team</option>
         <option value="oidc">An OpenID Connect group</option>
       </Select>
-      <TextField
-        label={field.label}
-        value={ref}
-        maxLength={field.max}
-        required
-        autoComplete="off"
-        spellCheck={false}
-        help={field.help}
-        onChange={(e) => setRef(e.target.value)}
-      />
-      <TextField label="Name to show" value={name} maxLength={200} help="Optional. Iglu shows it in place of the ID." onChange={(e) => setName(e.target.value)} />
+      {provider === 'oidc' ? (
+        <OidcGroupField
+          help={field.help}
+          value={{ ref, name: chosen ? name : undefined }}
+          onChange={(g) => {
+            setRef(g.ref)
+            setName(g.name ?? (chosen ? '' : name))
+            setChosen(!!g.name)
+          }}
+        />
+      ) : (
+        <TextField
+          label={field.label}
+          value={ref}
+          maxLength={field.max}
+          required
+          autoComplete="off"
+          spellCheck={false}
+          help={field.help}
+          onChange={(e) => setRef(e.target.value)}
+        />
+      )}
+      {!chosen && <TextField label="Name to show" value={name} maxLength={200} help="Optional. Iglu shows it in place of the ID." onChange={(e) => setName(e.target.value)} />}
       <Refused>{failed}</Refused>
       {overriding && <BarrierReason value={reason} onChange={setReason} />}
     </Dialog>

@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"sync"
 	"time"
@@ -221,6 +222,12 @@ type Service struct {
 	// or not at all (spec §4.2).
 	Claim func(ctx context.Context, tx pgx.Tx, userID string, p Profile) error
 
+	// SignedIn, when set, hears of every OIDC account its provider has just
+	// verified, at a sign-in or a link, once that is stored: the SCIM directory
+	// finds the person's record by it (extension spec §36.3). Its failure stops
+	// nobody, since the directory looks again every minute.
+	SignedIn func(ctx context.Context, p Profile) error
+
 	// KeepAdmins, when set, runs the unlinking of an account, and refuses it
 	// when it leaves too few admins (spec §4.1).
 	KeepAdmins func(ctx context.Context, tx pgx.Tx, change func() error) error
@@ -332,7 +339,17 @@ func (s *Service) SignInFrom(ctx context.Context, p Profile, c Client, from []by
 	if err != nil {
 		return "", fmt.Errorf("identity: sign in: %w", err)
 	}
+	s.signedIn(ctx, p)
 	return token, nil
+}
+
+func (s *Service) signedIn(ctx context.Context, p Profile) {
+	if p.Provider != OIDC || s.SignedIn == nil {
+		return
+	}
+	if err := s.SignedIn(ctx, p); err != nil {
+		slog.ErrorContext(ctx, "the SCIM directory could not be asked about an account that has just signed in", "event", "identity.directory_failed", "error", err.Error())
+	}
 }
 
 // Session returns the live session a cookie token names, or ErrNoSession, and
@@ -534,7 +551,7 @@ func (s *Service) Link(ctx context.Context, userID string, p Profile) error {
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, "link", func(q *store.Queries) error {
+	err = s.inTx(ctx, "link", func(q *store.Queries) error {
 		if _, err := q.LockUser(ctx, id); err != nil {
 			return err
 		}
@@ -578,6 +595,10 @@ func (s *Service) Link(ctx context.Context, userID string, p Profile) error {
 		}
 		return s.remember(ctx, q, p)
 	})
+	if err == nil {
+		s.signedIn(ctx, p)
+	}
+	return err
 }
 
 // Unlink removes a user's account of one provider and ends the sessions that

@@ -140,6 +140,13 @@ ORDER BY u.id LIMIT @max_rows;
 -- name: DeletePersonRoleAssignments :exec
 DELETE FROM role_assignments WHERE principal_type = 'user' AND principal_id = @user_id::text;
 
+-- name: DeletePersonDirectoryRecord :exec
+-- What the provider sent about a person over SCIM. @in_use also deletes a
+-- record of somebody the provider still has, which it would then send again.
+DELETE FROM scim_people p USING identities i JOIN users u ON u.id = i.user_id
+WHERE (u.id = @user_id OR u.merged_into = @user_id) AND i.provider = 'oidc' AND i.subject = p.subject
+  AND (@in_use::bool OR NOT p.active OR p.deleted_at IS NOT NULL);
+
 -- name: DeletePersonInvitations :exec
 -- The invitation a person signed in with names them, and deleting them would
 -- only empty its claimed_user_id.
@@ -162,6 +169,10 @@ SELECT (json_build_object(
       FROM users u LEFT JOIN users m ON m.id = u.manager_user_id WHERE u.id = @user_id),
   'identities', (SELECT coalesce(json_agg(json_build_object('provider', i.provider, 'login', i.login, 'status', i.status, 'linked_at', i.linked_at) ORDER BY i.linked_at), '[]')
       FROM identities i WHERE i.user_id = @user_id),
+  'directory_records', (SELECT coalesce(json_agg(json_build_object('external_id', p.external_id, 'user_name', p.user_name, 'display_name', p.display_name, 'given_name', p.given_name, 'family_name', p.family_name,
+      'email', p.email, 'job_title', p.job_title, 'user_type', p.user_type, 'department', p.department, 'cost_centre', p.cost_centre, 'manager', p.manager, 'active', p.active, 'created_at', p.created_at, 'changed_at', p.changed_at,
+      'deleted_at', p.deleted_at, 'groups', (SELECT json_agg(g.display_name ORDER BY g.display_name) FROM scim_group_members m JOIN scim_groups g ON g.id = m.group_id WHERE m.person_id = p.id)) ORDER BY p.created_at), '[]')
+      FROM scim_people p JOIN identities i ON i.provider = 'oidc' AND i.subject = p.subject WHERE i.user_id = @user_id),
   'groups', (SELECT coalesce(json_agg(json_build_object('group', g.name, 'added_at', gm.added_at, 'expires_at', gm.expires_at) ORDER BY g.name), '[]')
       FROM group_members gm JOIN groups g ON g.id = gm.group_id WHERE gm.user_id = @user_id),
   'groups_owned', (SELECT coalesce(json_agg(g.name ORDER BY g.name), '[]')

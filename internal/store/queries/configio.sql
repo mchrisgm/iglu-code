@@ -64,8 +64,10 @@ SELECT EXISTS (SELECT 1 FROM config_signing_keys WHERE id = $1);
 
 -- name: KnownExternalGroups :many
 -- Groups of the sign-in providers that Iglu has seen: held by someone who signed
--- in, already linked to a group, or already given a role.
+-- in, sent over SCIM, already linked to a group, or already given a role.
 SELECT provider, group_id AS ref FROM external_groups
+UNION
+SELECT 'oidc', id::text FROM scim_groups
 UNION
 SELECT provider, group_ref FROM group_external_links
 UNION

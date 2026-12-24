@@ -127,6 +127,7 @@ func events() []prometheus.Collector {
 const (
 	Entra       = "entra"
 	OIDC        = "oidc" // the firm's OpenID Connect provider
+	SCIM        = "scim" // the same provider, sending its directory
 	Graph       = "graph"
 	GitHub      = "github"
 	AzureDevOps = "ado"
@@ -174,6 +175,15 @@ func (t Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 		externalErrors.WithLabelValues(system).Inc()
 	}
 	return resp, err
+}
+
+// Answered counts a request that an external system sent to Iglu, with the
+// status Iglu answered.
+func Answered(system, method string, status int, took time.Duration) {
+	externalDuration.WithLabelValues(system, strings.ToLower(method)).Observe(took.Seconds())
+	if status >= 500 {
+		externalErrors.WithLabelValues(system).Inc()
+	}
 }
 
 // CloseIdleConnections passes on http.Client's call of the same name.

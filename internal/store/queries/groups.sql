@@ -73,8 +73,9 @@ WHERE m.group_id = ANY(@groups::uuid[]) AND (m.expires_at IS NULL OR m.expires_a
 -- name: ListLinkedMembers :many
 -- The people who hold a provider group that any of the groups is linked to,
 -- by an account that is switched on.
-SELECT l.group_id, l.provider, l.group_ref, l.display_name AS link_name, u.id AS user_id, u.display_name
+SELECT l.group_id, l.provider, l.group_ref, coalesce(s.display_name, l.display_name) AS link_name, u.id AS user_id, u.display_name
 FROM group_external_links l
+LEFT JOIN scim_groups s ON l.provider = 'oidc' AND s.id::text = l.group_ref
 JOIN external_groups e ON e.provider = l.provider AND e.group_id = l.group_ref
 JOIN identities i ON i.provider = e.provider AND i.subject = e.subject AND i.status = 'active'
 JOIN users u ON u.id = i.user_id
@@ -100,7 +101,12 @@ ON CONFLICT (group_id, provider, group_ref) DO UPDATE SET display_name = EXCLUDE
 DELETE FROM group_external_links WHERE group_id = $1 AND provider = $2 AND group_ref = $3;
 
 -- name: ListGroupLinks :many
-SELECT provider, group_ref, display_name FROM group_external_links WHERE group_id = $1 ORDER BY provider, group_ref;
+-- A group of the SCIM directory goes by the name it has there now.
+SELECT l.provider, l.group_ref, coalesce(s.display_name, l.display_name) AS display_name
+FROM group_external_links l
+LEFT JOIN scim_groups s ON l.provider = 'oidc' AND s.id::text = l.group_ref
+WHERE l.group_id = $1
+ORDER BY l.provider, l.group_ref;
 
 -- name: ListUserNames :many
 SELECT id, display_name FROM users;

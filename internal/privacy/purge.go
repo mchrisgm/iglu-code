@@ -395,6 +395,9 @@ func ErasePerson(ctx context.Context, q *store.Queries, id pgtype.UUID) error {
 	if err := q.DeletePersonInvitations(ctx, id); err != nil {
 		return err
 	}
+	if err := q.DeletePersonDirectoryRecord(ctx, store.DeletePersonDirectoryRecordParams{UserID: id}); err != nil {
+		return err
+	}
 	n, err := q.DeletePerson(ctx, id)
 	if err == nil && n == 0 {
 		err = pgx.ErrNoRows

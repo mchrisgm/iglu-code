@@ -124,6 +124,9 @@ var Tables = map[string]Table{
 	"setting_ceilings":         {actorOnly, "Setting ceilings", "Admins", withObject},
 	"settings":                 {actorOnly + "; values listed below can name people", "Settings", "Admins", withObject},
 	"sign_in_events":           {"user id of who signed in (none for a failure), provider, address range (/16 or /32), country", "Telling failed sign-ins and new places", "Sign-ins", "90 days"},
+	"scim_group_members":       {"which SCIM records are in which groups", "Group memberships as the provider sends them", "The firm's identity provider, over SCIM", "With the record"},
+	"scim_people":              {"provider ids, sign-in name, names, e-mail, job title, department, cost centre, kind of worker, manager, whether they are active", "The directory of the people who may use Iglu", "The firm's identity provider, over SCIM", "While the provider keeps the person; identity.scim_deleted_record_days after it deletes them"},
+	"scim_tokens":              {actorOnly, "Tokens the identity provider pushes its directory with, as hashes", "Admins", "Until another provider is set; a revoked one stays as a record"},
 	"sign_in_tests":            {"user id of the admin who tested, with the subject, sign-in name, e-mail and groups that the provider sent", "The last test of the OpenID Connect sign-in", "The provider", "Until the next test"},
 	"site_blobs":               {"linked to a site, so its owner", "Published snapshot files", "The site's owner", "Until the site is deleted"},
 	"site_names":               {actorOnly, "Web names", "Owners, admins", "hosting.name_cooldown_days after release"},
@@ -175,7 +178,7 @@ var Impersonal = []string{
 	"ai_providers", "anomaly_rules", "barrier_sides", "budget_events", "ca_bundles", "capacity_nodes", "capacity_samples", "change_approval_state",
 	"code_quality_profiles", "config_signing_keys", "custom_tutorials", "desktop_files_gone", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
 	"gpus", "group_parents", "group_policies", "group_quota_samples", "group_spend", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
-	"package_registries", "privacy_purge_runs", "branch_protection_profiles", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "server_keys",
+	"package_registries", "privacy_purge_runs", "branch_protection_profiles", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "scim_errors", "scim_groups", "server_keys",
 	"setup_progress", "site_health_checks", "status_days", "storage_checks", "team_template_groups", "ticket_integrations", "ticket_mappings", "tutorial_images", "upgrade_checks", "upgrades",
 }
 

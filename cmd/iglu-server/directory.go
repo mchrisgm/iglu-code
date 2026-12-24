@@ -1,11 +1,19 @@
 package main
 
 import (
+	"cmp"
 	"context"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/pending"
+	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/scim"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 )
 
@@ -51,4 +59,20 @@ func inviteDirectory(mockMode bool, microsoft *entra.Provider, tokens entraToken
 		return graphDirectory{microsoft: microsoft, tokens: tokens, settings: config}
 	}
 	return nil
+}
+
+// newDirectory is the directory that the OpenID Connect provider pushes over
+// SCIM (extension spec §36).
+func newDirectory(cfg config, pool *pgxpool.Pool, set *settings.Service, log *audit.Log, notices *notify.Service, access *roles.Service) *scim.Service {
+	d := scim.New(pool, log, set)
+	d.Issuer = func() string {
+		issuer := oidcSettings(set).Issuer
+		if cfg.mock {
+			return cmp.Or(issuer, mock.MockIssuer)
+		}
+		return issuer
+	}
+	d.Base, d.ClientIP, d.Notices = cfg.baseURL, api.ClientIP, notices
+	d.Admins = func(ctx context.Context) ([]string, error) { return access.Holders(ctx, "settings.manage") }
+	return d
 }

@@ -12598,3 +12598,46 @@ The nice-to-have findings of the audit (D-948 and D-949 have the others). These 
 - **Setup asks for a refresh token as well as a passed test** when OIDC is the company sign-in: without one Iglu learns of nobody who left. Its first admin gets in without a test, because there is nobody yet who
   could run one.
 - **"Company account" is what people read** where a rule is about the company sign-in, and the provider's own name where they have to act there. The texts of invitations change with §36.4, which gives them their claims.
+
+## D-957: The SCIM endpoint and its tokens (§36.1, §36.2)
+
+- **A handler of Iglu's own, no library**: the part of RFC 7643 and 7644 that providers use is two resources and one PATCH grammar, and what differs between providers is exactly what a library hides.
+  It answers in the standard's own form, so its routes are in `api/openapi.yaml` for the route check but not generated from it.
+- **Every address needs the token**, `ServiceProviderConfig`, `ResourceTypes` and `Schemas` too. A refused token gets 401 without a reason, and the reason is in the server's log. With SCIM off, or no issuer set,
+  everything answers 404. Cookies count for nothing there.
+- **What Iglu does not keep is dropped without a word**, passwords included. Refusing an unknown attribute would stop a provider at its first person. The content type is not checked, because Okta and
+  others send `application/json`.
+- **The browser makes the token and sends its SHA-256.** So a token waits for a second approver like any other change, and neither that approver, nor the stored change, nor the server's log ever holds it.
+- **A token belongs to an issuer.** At most two are good at a time, for at most 365 days. A revoked one stays as a record, so that the audit log can be read.
+- **1,200 requests a minute per address**, where the rest of Iglu allows 300: a provider pushes a whole firm one person at a time. A body is at most 1 MB, as everywhere, which is about 10,000 members.
+- **A push that says what Iglu knows already writes nothing and is not audited.** Some providers send everybody every night.
+- **`PUT` without `externalId` or `active` keeps both.** The standard lets a server do either, and a provider that leaves `active` out would otherwise bring somebody back who was switched off.
+
+## D-958: Whose record it is (§36.3)
+
+- **The first match binds for good.** `external_id` is the `sub` of an account at this issuer and binds as soon as both are there. `user_name` binds only while the person signs in or links, because
+  then the provider vouches for the name at that moment; matching stored names could give somebody a name's last owner.
+- **An account whose record was deleted takes a new one** at the next sign-in. Someone deleted and sent again with the same `externalId` gets the old record back, with its account.
+- **Test sign-in shows the record it would find, and binds nothing.** That is how an admin sees that **Match people by** is wrong before anybody depends on it.
+- **A record's department, title, cost centre and kind of worker win over the claims** where the record has them. The manager is kept, and used from row 5 on with the leavers and invitations.
+- **`scim_people` and `scim_groups` are the directory and nothing more.** Nobody gets an account, a notice or a role by being in it, so a firm can send too many people without harm.
+- **The erasure of a person deletes their record.** The provider sends it again if it still has them, which the guide says.
+
+## D-959: Groups from the directory (§36.5)
+
+- **A group is its record's ID in Iglu**, stored as an `oidc_group` like any other. So a rename keeps roles and links, and a new group of the old name has none. It can only be chosen from the
+  list, never typed, while groups come from SCIM.
+- **`identity.oidc_groups_source` is changed as the company sign-in is** (D-955): tried first in a transaction that is rolled back, refused with too few admins afterwards or when the admin would lose
+  their own right to change settings. It is changed alone. A role for a directory group can be given before, so that a firm prepares the change.
+- **Going back to `claim` leaves everybody without groups of the provider until their next check**, within 15 minutes, because what the tokens will say is not known. The trial counts them as none.
+- **Off means off**: with SCIM switched off, nothing it sent before gives a group or a department.
+- **A job runs every minute** and puts right what no request does: accounts that came later, a changed setting, records past `identity.scim_deleted_record_days`, and the two warnings.
+- **One lock for everything that writes the directory.** Two requests that change the same group would otherwise overwrite each other's members. Providers send one request at a time to one application in practice.
+- **Another issuer empties the directory** and ends its tokens in the same transaction, after the confirmation that D-953 asks for, because the IDs of two providers have nothing to do with each other.
+
+## D-960: What was checked, and the simulated provider (§36.8, §41.1)
+
+- **Okta's published requests are test cases**, word for word, and so are the steps that JumpCloud describes. JumpCloud publishes no request bodies, so those follow the RFC. Neither was tried with a real tenant.
+- **The simulated provider needs a real token**, made by an admin and pasted on its page. The demo then shows the same steps as a firm's own provider, and the endpoint has no way in for demo mode.
+- **The list of refusals holds the last ten kinds**, counted, in words that never repeat what was sent. Requests without a good token count as one kind and are noted once a minute, because anybody can send them.
+- **Silence warns and does nothing else.** A provider with no changes over a long weekend looks the same as one that is broken.

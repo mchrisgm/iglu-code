@@ -89,7 +89,7 @@ type ReviewProps = {
 export type Confirmed = { disable_oidc_accounts?: true; suspend_left_out?: true }
 
 const confirmations: Record<string, { flag: Confirmed; button: string }> = {
-  other_provider: { flag: { disable_oidc_accounts: true }, button: 'Disable those accounts and save' },
+  other_provider: { flag: { disable_oidc_accounts: true }, button: 'Confirm the new provider and save' },
   only_way_in: { flag: { suspend_left_out: true }, button: 'Suspend them and save' },
 }
 
