@@ -9807,7 +9807,7 @@ type CapacityReportForecastsResource string
 // CapacityReportRange defines model for CapacityReport.Range.
 type CapacityReportRange string
 
-// CatalogSecret A Key Vault secret Iglu may hand to igloos, by name only (spec §12.10).
+// CatalogSecret A secret in the secrets store Iglu may hand to igloos, by name only (spec §12.10).
 type CatalogSecret struct {
 	Classification SecretClassification `json:"classification"`
 	Description    string               `json:"description"`
@@ -9833,7 +9833,7 @@ type CatalogSecretDraft struct {
 	// EnvVar 2 to 64 capital letters, digits and underscores; not one the igloo sets itself.
 	EnvVar string `json:"env_var"`
 
-	// KeyvaultSecretName 1 to 127 letters, digits and dashes, as Key Vault names secrets.
+	// KeyvaultSecretName 1 to 127 letters, digits and dashes, as Key Vault names secrets, whatever the store.
 	KeyvaultSecretName string `json:"keyvault_secret_name"`
 
 	// Name 1 to 100 characters, unique whatever the case.
@@ -10815,7 +10815,7 @@ type DataSource struct {
 	People    *map[string]string `json:"people,omitempty"`
 	ReviewDue *time.Time         `json:"review_due,omitempty"`
 
-	// Secrets Key Vault secret names of the service account (spec §8.2), never the secrets.
+	// Secrets Names in the secrets store of the service account's secrets (spec §8.2), never the secrets.
 	Secrets   DataSourceSecrets   `json:"secrets"`
 	Slug      string              `json:"slug"`
 	Steward   *openapi_types.UUID `json:"steward,omitempty"`
@@ -10937,7 +10937,7 @@ type DataSourceDraft struct {
 	Owners    []openapi_types.UUID `json:"owners"`
 	ReviewDue *time.Time           `json:"review_due,omitempty"`
 
-	// Secrets Key Vault secret names of the service account (spec §8.2), never the secrets.
+	// Secrets Names in the secrets store of the service account's secrets (spec §8.2), never the secrets.
 	Secrets *DataSourceSecrets `json:"secrets,omitempty"`
 
 	// Steward A group's id.
@@ -10967,7 +10967,7 @@ type DataSourceProbe struct {
 	Target string `json:"target"`
 }
 
-// DataSourceSecrets Key Vault secret names of the service account (spec §8.2), never the secrets.
+// DataSourceSecrets Names in the secrets store of the service account's secrets (spec §8.2), never the secrets.
 type DataSourceSecrets struct {
 	Read      *string `json:"read,omitempty"`
 	ReadWrite *string `json:"read_write,omitempty"`
@@ -13235,7 +13235,7 @@ type ImportValidation struct {
 	Manifest BundleManifest `json:"manifest"`
 
 	// Mappings People (`user`), Entra groups (`microsoft`), GitHub teams (`github`) and groups of the OpenID Connect
-	// provider (`oidc`) this Iglu cannot find, which need a choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
+	// provider (`oidc`) this Iglu cannot find, which need a choice; and the names of secrets in the secrets store (`key_vault`) and Proxmox storages (`storage`) nothing here uses
 	// yet, which are kept as written unless replaced.
 	Mappings []struct {
 		Ref    string                       `json:"ref"`
@@ -14548,7 +14548,7 @@ type PackageRegistry struct {
 	Notes          string `json:"notes"`
 	PublicUpstream bool   `json:"public_upstream"`
 
-	// SecretName The Key Vault secret holding the credentials; empty with auth `none`.
+	// SecretName The secret in the secrets store holding the credentials; empty with auth `none`.
 	SecretName  string    `json:"secret_name"`
 	TrustedHost bool      `json:"trusted_host"`
 	UpdatedAt   time.Time `json:"updated_at"`
@@ -17339,7 +17339,7 @@ type TicketConnection struct {
 	Name     string         `json:"name"`
 	Provider TicketProvider `json:"provider"`
 
-	// SecretRef The Key Vault name of the client secret, password or token.
+	// SecretRef The name in the secrets store of the client secret, password or token.
 	SecretRef string    `json:"secret_ref"`
 	UpdatedAt time.Time `json:"updated_at"`
 
@@ -17350,7 +17350,7 @@ type TicketConnection struct {
 	// WebhookIps Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing.
 	WebhookIps []string `json:"webhook_ips"`
 
-	// WebhookSecretRef The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks.
+	// WebhookSecretRef The name in the secrets store of the secret its webhooks carry or are signed with; empty takes no webhooks.
 	WebhookSecretRef string `json:"webhook_secret_ref"`
 }
 
@@ -17376,7 +17376,7 @@ type TicketConnectionDraft struct {
 	// Name 1 to 100 characters, unique whatever the case.
 	Name string `json:"name"`
 
-	// SecretRef The Key Vault name of the client secret, password or token.
+	// SecretRef The name in the secrets store of the client secret, password or token.
 	SecretRef string `json:"secret_ref"`
 
 	// Username The client id with `oauth`, the account with `basic`; empty with `token`.
@@ -17385,7 +17385,7 @@ type TicketConnectionDraft struct {
 	// WebhookIps Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing.
 	WebhookIps *[]string `json:"webhook_ips,omitempty"`
 
-	// WebhookSecretRef The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks.
+	// WebhookSecretRef The name in the secrets store of the secret its webhooks carry or are signed with; empty takes no webhooks.
 	WebhookSecretRef *string `json:"webhook_secret_ref,omitempty"`
 }
 
@@ -19410,7 +19410,7 @@ type CreateDataSourceJSONBody struct {
 	Owners    []openapi_types.UUID `json:"owners"`
 	ReviewDue *time.Time           `json:"review_due,omitempty"`
 
-	// Secrets Key Vault secret names of the service account (spec §8.2), never the secrets.
+	// Secrets Names in the secrets store of the service account's secrets (spec §8.2), never the secrets.
 	Secrets *DataSourceSecrets `json:"secrets,omitempty"`
 
 	// Slug 2 to 48 lower-case letters, digits and dashes; rules and igloos name the source by it.
@@ -19512,7 +19512,7 @@ type ChangeDataSourceJSONBody struct {
 	Owners    []openapi_types.UUID `json:"owners"`
 	ReviewDue *time.Time           `json:"review_due,omitempty"`
 
-	// Secrets Key Vault secret names of the service account (spec §8.2), never the secrets.
+	// Secrets Names in the secrets store of the service account's secrets (spec §8.2), never the secrets.
 	Secrets *DataSourceSecrets `json:"secrets,omitempty"`
 
 	// Steward A group's id.
@@ -20302,7 +20302,7 @@ type CreateTicketConnectionJSONBody struct {
 	Name     string         `json:"name"`
 	Provider TicketProvider `json:"provider"`
 
-	// SecretRef The Key Vault name of the client secret, password or token.
+	// SecretRef The name in the secrets store of the client secret, password or token.
 	SecretRef string `json:"secret_ref"`
 
 	// Username The client id with `oauth`, the account with `basic`; empty with `token`.
@@ -20311,7 +20311,7 @@ type CreateTicketConnectionJSONBody struct {
 	// WebhookIps Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing.
 	WebhookIps *[]string `json:"webhook_ips,omitempty"`
 
-	// WebhookSecretRef The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks.
+	// WebhookSecretRef The name in the secrets store of the secret its webhooks carry or are signed with; empty takes no webhooks.
 	WebhookSecretRef *string `json:"webhook_secret_ref,omitempty"`
 }
 
@@ -20457,7 +20457,7 @@ type ChangeTicketConnectionJSONBody struct {
 	// Name 1 to 100 characters, unique whatever the case.
 	Name string `json:"name"`
 
-	// SecretRef The Key Vault name of the client secret, password or token.
+	// SecretRef The name in the secrets store of the client secret, password or token.
 	SecretRef string `json:"secret_ref"`
 
 	// Username The client id with `oauth`, the account with `basic`; empty with `token`.
@@ -20469,7 +20469,7 @@ type ChangeTicketConnectionJSONBody struct {
 	// WebhookIps Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing.
 	WebhookIps *[]string `json:"webhook_ips,omitempty"`
 
-	// WebhookSecretRef The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks.
+	// WebhookSecretRef The name in the secrets store of the secret its webhooks carry or are signed with; empty takes no webhooks.
 	WebhookSecretRef *string `json:"webhook_secret_ref,omitempty"`
 }
 
@@ -21806,7 +21806,7 @@ type CreateCatalogSecretJSONBody struct {
 	// Id 2 to 64 lower-case letters, digits and dashes.
 	Id string `json:"id"`
 
-	// KeyvaultSecretName 1 to 127 letters, digits and dashes, as Key Vault names secrets.
+	// KeyvaultSecretName 1 to 127 letters, digits and dashes, as Key Vault names secrets, whatever the store.
 	KeyvaultSecretName string `json:"keyvault_secret_name"`
 
 	// Name 1 to 100 characters, unique whatever the case.
@@ -21878,7 +21878,7 @@ type ChangeCatalogSecretJSONBody struct {
 	// EnvVar 2 to 64 capital letters, digits and underscores; not one the igloo sets itself.
 	EnvVar string `json:"env_var"`
 
-	// KeyvaultSecretName 1 to 127 letters, digits and dashes, as Key Vault names secrets.
+	// KeyvaultSecretName 1 to 127 letters, digits and dashes, as Key Vault names secrets, whatever the store.
 	KeyvaultSecretName string `json:"keyvault_secret_name"`
 
 	// Name 1 to 100 characters, unique whatever the case.
@@ -25180,7 +25180,7 @@ type ServerInterface interface {
 	// CreateCatalogSecret Add a secret to the catalogue.
 	// (POST /api/admin/secrets)
 	CreateCatalogSecret(w http.ResponseWriter, r *http.Request, params CreateCatalogSecretParams)
-	// ExportCatalogSecret Export a secrets catalogue entry (its Key Vault name, never a value) as YAML.
+	// ExportCatalogSecret Export a secrets catalogue entry (its name in the secrets store, never a value) as YAML.
 	// (GET /api/admin/secrets-catalog/{slug}/export)
 	ExportCatalogSecret(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportCatalogSecretParams)
 	// DeleteCatalogSecret Remove a catalogue entry.
@@ -97215,7 +97215,7 @@ type StrictServerInterface interface {
 	// CreateCatalogSecret Add a secret to the catalogue.
 	// (POST /api/admin/secrets)
 	CreateCatalogSecret(ctx context.Context, request CreateCatalogSecretRequestObject) (CreateCatalogSecretResponseObject, error)
-	// ExportCatalogSecret Export a secrets catalogue entry (its Key Vault name, never a value) as YAML.
+	// ExportCatalogSecret Export a secrets catalogue entry (its name in the secrets store, never a value) as YAML.
 	// (GET /api/admin/secrets-catalog/{slug}/export)
 	ExportCatalogSecret(ctx context.Context, request ExportCatalogSecretRequestObject) (ExportCatalogSecretResponseObject, error)
 	// DeleteCatalogSecret Remove a catalogue entry.

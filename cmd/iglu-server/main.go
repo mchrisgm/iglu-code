@@ -219,7 +219,7 @@ type config struct {
 	// OpenID Connect provider.
 	oidcClientSecret string
 	// githubAppKeyFile holds the GitHub App's private key, unless
-	// source.github_app_key_ref names one in Key Vault.
+	// source.github_app_key_ref names one in the secrets store.
 	githubAppKeyFile string
 	// pveTokenSecret is the Proxmox API token's secret (spec §12.1).
 	pveTokenSecret string
@@ -259,9 +259,9 @@ type config struct {
 	shortNameAddr string
 	// sshPort is the SSH gateway's (spec §26.3), 0 for none.
 	sshPort int
-	// keyVaultURL is the Key Vault Iglu reads secrets from (spec §12.10);
-	// empty when none is configured.
-	keyVaultURL string
+	// vault is the secrets store (spec §12.10, §37): igloos' secrets, the
+	// config-signing key and others Iglu reads by name. Nil without one.
+	vault secrets.Vault
 }
 
 // hostdConfig reads where each node's iglu-hostd listens and the certificates
@@ -409,13 +409,11 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		}
 		cfg.country = country
 	}
-	if raw := getenv("AZURE_KEYVAULT_URL"); raw != "" {
-		u, err := secrets.VaultURL(raw)
-		if err != nil {
-			problems = append(problems, "AZURE_KEYVAULT_URL: "+err.Error())
-		}
-		cfg.keyVaultURL = u
+	vault, wrong := secrets.FromEnv(getenv)
+	if cfg.vault = vault; cfg.mock {
+		cfg.vault = mockVault
 	}
+	problems = append(problems, wrong...)
 	problems = append(problems, hostdConfig(&cfg, getenv)...)
 	cfg.metrics.Token = getenv("METRICS_TOKEN")
 	if t := cfg.metrics.Token; t != "" && len(t) < 32 {
@@ -962,20 +960,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
 	startIgloos := func() {}
-	// Key Vault (spec §12.10): igloos' secrets and the config-signing key.
-	var vault secrets.Vault
-	switch {
-	case cfg.mock:
-		vault = mockVault
-	case cfg.keyVaultURL != "":
-		cred, err := secrets.Credential(os.Getenv)
-		if err != nil {
-			return fmt.Errorf("the Key Vault identity: %w", err)
-		}
-		if vault, err = secrets.NewKeyVault(cfg.keyVaultURL, cred, secrets.Timed(nil)); err != nil {
-			return err
-		}
-	}
+	vault := cfg.vault
 	// ServiceNow and Jira (spec §13.5).
 	var ticketTools http.RoundTripper
 	var mockTickets *ticketing.Fake
@@ -1989,7 +1974,7 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	return nil
 }
 
-// signingKeys signs configuration bundles with the Key Vault key that
+// signingKeys signs configuration bundles with the secrets store's key that
 // `configio.signing_key_ref` names, or a key Iglu keeps itself.
 func signingKeys(pool *pgxpool.Pool, ring *keyring.Keyring, config *settings.Service, vault secrets.Vault) *configio.Keys {
 	keys := configio.NewKeys(pool, ring)

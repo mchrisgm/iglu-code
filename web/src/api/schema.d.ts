@@ -2440,7 +2440,7 @@ export interface paths {
         /**
          * Fetch a running igloo's secrets again.
          * @description The "Refresh secrets" of spec §12.10: reads the igloo's catalogue
-         *     secrets from Key Vault again and hands them to its agent, so a
+         *     secrets from the secrets store again and hands them to its agent, so a
          *     rotated value takes effect without a restart. Each fetch is audited
          *     by name. Answers 202 with the igloo once they are delivered. Only a
          *     running igloo; any other status is 409, as is one whose network is cut
@@ -5017,7 +5017,7 @@ export interface paths {
          *     Ed25519 signature. Objects refer to each other by slug, people by
          *     UPN; Entra and GitHub references are kept as they are. Sensitive
          *     settings are `<redacted>`; secrets are never exported (the secrets
-         *     catalogue carries Key Vault names only), and templates carry their
+         *     catalogue carries names only), and templates carry their
          *     metadata, never disks, keys or scans. 422 `invalid`
          *     for an unknown category or type, or nothing chosen. Each export is
          *     kept in `config_exports` and audited.
@@ -5932,7 +5932,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Export a secrets catalogue entry (its Key Vault name, never a value) as YAML.
+         * Export a secrets catalogue entry (its name in the secrets store, never a value) as YAML.
          * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
          *     the file a bundle would hold, by itself and unsigned. Who may, and
          *     what is redacted, is on the `slug` parameter.
@@ -7704,7 +7704,7 @@ export interface paths {
         /**
          * List the connections to ticketing tools.
          * @description Needs `integrations.manage` (spec §13.5). By name. Secrets are named by
-         *     their Key Vault names, never shown.
+         *     their names in the secrets store, never shown.
          */
         get: operations["listTicketConnections"];
         put?: never;
@@ -7953,7 +7953,7 @@ export interface paths {
         /**
          * List the secrets catalogue.
          * @description Needs `policies.read` for any part of the organisation. Each entry
-         *     names a Key Vault secret and the variable igloos get it under; Iglu
+         *     names a secret in the secrets store and the variable igloos get it under; Iglu
          *     never stores or returns a value (spec §12.10). By name.
          */
         get: operations["listCatalogSecrets"];
@@ -8015,7 +8015,7 @@ export interface paths {
          * List package registries.
          * @description Needs `policies.read` for any part of the organisation, so policy
          *     editors can see what registry profiles use; a registry holds an address
-         *     and a Key Vault secret's name, never a secret. By name.
+         *     and the name of a secret in the secrets store, never a secret. By name.
          */
         get: operations["listPackageRegistries"];
         put?: never;
@@ -8513,7 +8513,7 @@ export interface paths {
          * List data sources.
          * @description Needs `policies.read` for any part of the organisation, so policy
          *     editors can name sources in data access rules (spec §8.3); a source
-         *     holds addresses and Key Vault secret names, never a secret. By name.
+         *     holds addresses and the names of secrets, never a secret. By name.
          */
         get: operations["listDataSources"];
         put?: never;
@@ -13373,9 +13373,9 @@ export interface components {
             username: string;
             /** @description Jira Cloud's id of the site, needed with `oauth`; empty otherwise. */
             cloud_id: string;
-            /** @description The Key Vault name of the client secret, password or token. */
+            /** @description The name in the secrets store of the client secret, password or token. */
             secret_ref: string;
-            /** @description The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks. */
+            /** @description The name in the secrets store of the secret its webhooks carry or are signed with; empty takes no webhooks. */
             webhook_secret_ref: string;
             /** @description Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing. */
             webhook_ips: string[];
@@ -13400,9 +13400,9 @@ export interface components {
             username?: string;
             /** @description Jira Cloud's id of the site, needed with `oauth`; empty otherwise. */
             cloud_id?: string;
-            /** @description The Key Vault name of the client secret, password or token. */
+            /** @description The name in the secrets store of the client secret, password or token. */
             secret_ref: string;
-            /** @description The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks. */
+            /** @description The name in the secrets store of the secret its webhooks carry or are signed with; empty takes no webhooks. */
             webhook_secret_ref?: string;
             /** @description Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing. */
             webhook_ips?: string[];
@@ -16771,7 +16771,7 @@ export interface components {
             }[];
             /**
              * @description People (`user`), Entra groups (`microsoft`), GitHub teams (`github`) and groups of the OpenID Connect
-             *     provider (`oidc`) this Iglu cannot find, which need a choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
+             *     provider (`oidc`) this Iglu cannot find, which need a choice; and the names of secrets in the secrets store (`key_vault`) and Proxmox storages (`storage`) nothing here uses
              *     yet, which are kept as written unless replaced.
              */
             mappings: {
@@ -18831,7 +18831,7 @@ export interface components {
             /** @description HTTPS through the egress proxy rather than a firewall rule. */
             proxied: boolean;
         };
-        /** @description Key Vault secret names of the service account (spec §8.2), never the secrets. */
+        /** @description Names in the secrets store of the service account's secrets (spec §8.2), never the secrets. */
         DataSourceSecrets: {
             read?: string;
             read_write?: string;
@@ -19646,7 +19646,7 @@ export interface components {
             pem: string;
             notes?: string;
         };
-        /** @description A Key Vault secret Iglu may hand to igloos, by name only (spec §12.10). */
+        /** @description A secret in the secrets store Iglu may hand to igloos, by name only (spec §12.10). */
         CatalogSecret: {
             id: string;
             name: string;
@@ -19668,7 +19668,7 @@ export interface components {
             /** @description 1 to 100 characters, unique whatever the case. */
             name: string;
             description?: string;
-            /** @description 1 to 127 letters, digits and dashes, as Key Vault names secrets. */
+            /** @description 1 to 127 letters, digits and dashes, as Key Vault names secrets, whatever the store. */
             keyvault_secret_name: string;
             /** @description 2 to 64 capital letters, digits and underscores; not one the igloo sets itself. */
             env_var: string;
@@ -19711,7 +19711,7 @@ export interface components {
             /** @description The address's host, which igloos using the registry may reach. */
             host: string;
             auth: components["schemas"]["PackageRegistryAuth"];
-            /** @description The Key Vault secret holding the credentials; empty with auth `none`. */
+            /** @description The secret in the secrets store holding the credentials; empty with auth `none`. */
             secret_name: string;
             /** @description The id of the CA bundle igloos trust for this registry; empty for none. */
             ca_bundle: string;

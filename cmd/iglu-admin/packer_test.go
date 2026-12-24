@@ -115,6 +115,11 @@ func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
 		t.Fatalf("without a token: exit %d, %s", code, errs)
 	}
 	set("templates.build_token_id", `"iglu-build@pve!packer"`)
+	set("templates.build_token_ref", `"proxmox-build"`)
+	if code, _, errs := build(); code != 1 || !strings.Contains(errs, "no secrets store is set up") {
+		t.Fatalf("a secret named without a store: exit %d, %s", code, errs)
+	}
+	set("templates.build_token_ref", `""`)
 
 	code, out, errs := build()
 	if code != 0 || !strings.Contains(out, "a template was created: 9100") || !strings.Contains(out, "Registered template linux-vm "+time.Now().UTC().Format("2006.1.")+"1 (number 9100") || !strings.Contains(out, "no findings") {
