@@ -1,14 +1,13 @@
 import { useState } from 'react'
-import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { useNavigate, useOutletContext, useParams } from 'react-router'
 import { getJSON, sendJSON, type Me } from '../api/client'
 import { Button, Checkbox, ErrorState, Select, Skeleton, TextArea, TextField } from '../components'
 import { idFrom } from './egressSetView'
 import { ObjectTabs } from './History'
 import { back, noAccess } from './Integrations'
 import { authName, connectionBody, connectionDraft, keptConnection, needsCloudID, signIns, ticketing, tools, type ConnectionDraft, type TicketConnection } from './integrationsView'
-import { stepUp } from './roleDraft'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { refusal, useChange } from './useChange'
 import { useLoad } from './useLoad'
 
@@ -42,8 +41,7 @@ function ConnectionView({ id }: { id: string }) {
 
 function ConnectionEditor({ connection, onSaved }: { connection?: TicketConnection; onSaved: () => void }) {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
-  const [kept] = useState(() => keptConnection(stepUp.take(sessionStorage, pathname)))
+  const [kept, version] = useKept(keptConnection, connection?.version)
   const [draft, setDraft] = useState<ConnectionDraft | undefined>(() => kept ?? (connection ? undefined : connectionDraft(undefined)))
   const [idTouched, setIdTouched] = useState(false)
   const change = useChange(
@@ -61,7 +59,7 @@ function ConnectionEditor({ connection, onSaved }: { connection?: TicketConnecti
     draft &&
     change.run(() =>
       connection
-        ? sendJSON('PATCH', `${ticketing}/${encodeURIComponent(connection.id)}`, { ...connectionBody(draft), version: connection.version })
+        ? sendJSON('PATCH', `${ticketing}/${encodeURIComponent(connection.id)}`, { ...connectionBody(draft), version })
         : sendJSON('POST', ticketing, { ...connectionBody(draft), id: draft.id, provider: draft.provider }),
     )
   return (
@@ -221,7 +219,7 @@ function ConnectionEditor({ connection, onSaved }: { connection?: TicketConnecti
           </Button>
         </div>
       )}
-      <StepUp open={change.askSignIn} onClose={change.closeSignIn} draft={draft} />
+      <StepUp open={change.askSignIn} onClose={change.closeSignIn} draft={draft} version={version} />
     </main>
   )
 }

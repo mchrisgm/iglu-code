@@ -1,12 +1,12 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me, type PermissionCategory, type Role, type RoleImpact } from '../api/client'
 import { Button, Checkbox, ErrorState, Skeleton, TextField } from '../components'
-import { cannotInherit, changedDraft, graph, impactSentence, inherited, stepUp, type Graph } from './roleDraft'
+import { cannotInherit, changedDraft, graph, impactSentence, inherited, type Graph } from './roleDraft'
 import { useLeaveGuard } from './useLeaveGuard'
 import { summary } from './roleView'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { useLoad } from './useLoad'
 
 type Draft = { name: string; description: string; parents: string[]; permissions: string[] }
@@ -76,13 +76,9 @@ function Loader({ id }: { id?: string }) {
 
 function Editor({ roles, categories, role, back }: { roles: Role[]; categories: PermissionCategory[]; role?: Role; back: React.ReactNode }) {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const held = new Set(useOutletContext<Me>().permissions)
   // Work kept across a sign-in for step-up comes back once.
-  const [restored] = useState(() => {
-    const kept = stepUp.take(sessionStorage, pathname)
-    return isDraft(kept) ? kept : undefined
-  })
+  const [restored, version] = useKept((kept) => (isDraft(kept) ? kept : undefined), role?.version)
   const saved = { name: role?.name ?? '', description: role?.description ?? '', parents: role?.parents.map((p) => p.id) ?? [], permissions: role?.permissions ?? [] }
   const [draft, setDraft] = useState<Draft>(() => restored ?? saved)
   const guard = useLeaveGuard(changedDraft(saved, draft))
@@ -102,7 +98,7 @@ function Editor({ roles, categories, role, back }: { roles: Role[]; categories: 
     setSaving(true)
     setNameError(undefined)
     setFailed(undefined)
-    const sent = role ? sendJSON<Role>('PATCH', `/api/admin/roles/${role.id}`, { version: role.version, ...draft }) : sendJSON<Role>('POST', '/api/admin/roles', draft)
+    const sent = role ? sendJSON<Role>('PATCH', `/api/admin/roles/${role.id}`, { version, ...draft }) : sendJSON<Role>('POST', '/api/admin/roles', draft)
     sent.then(
       (made) => {
         guard.release()
@@ -227,7 +223,7 @@ function Editor({ roles, categories, role, back }: { roles: Role[]; categories: 
           </div>
         </section>
       </form>
-      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} version={version} />
       {guard.dialog}
     </main>
   )

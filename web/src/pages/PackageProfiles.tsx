@@ -1,13 +1,12 @@
 import { Fragment, useId, useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me, type PackageEcosystem, type PackageFile, type PackageProfile, type PackageRegistry } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { idFrom } from './egressSetView'
 import { bodyOf, draftOf, keptProfile, moved, optionDefs, shown, type OptionDef, type ProfileDraft } from './profileView'
 import { ecosystems } from './registryView'
-import { stepUp } from './roleDraft'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { useLoad } from './useLoad'
 import { ObjectTabs } from './History'
 
@@ -111,8 +110,7 @@ function ProfileView({ id }: { id: string }) {
 function ProfileEditor({ profile, registries, onSaved }: { profile?: PackageProfile; registries: PackageRegistry[]; onSaved: () => void }) {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
-  const [kept] = useState(() => keptProfile(stepUp.take(sessionStorage, pathname)))
+  const [kept, version] = useKept(keptProfile, profile?.version)
   const canEdit = me.permissions.includes(manage)
   const [draft, setDraft] = useState<ProfileDraft | undefined>(() => kept ?? (profile ? undefined : draftOf(undefined)))
   const [idTouched, setIdTouched] = useState(false)
@@ -130,7 +128,7 @@ function ProfileEditor({ profile, registries, onSaved }: { profile?: PackageProf
     setSaving(true)
     setError(undefined)
     const request = profile
-      ? sendJSON<PackageProfile>('PUT', `/api/admin/package-profiles/${profile.id}`, { ...bodyOf(draft), version: profile.version })
+      ? sendJSON<PackageProfile>('PUT', `/api/admin/package-profiles/${profile.id}`, { ...bodyOf(draft), version })
       : sendJSON<PackageProfile>('POST', '/api/admin/package-profiles', { ...bodyOf(draft), id: draft.id })
     request.then(
       (saved) => {
@@ -303,7 +301,7 @@ function ProfileEditor({ profile, registries, onSaved }: { profile?: PackageProf
           <p>Iglu refuses while a policy or an igloo still names it. This cannot be undone.</p>
         </Dialog>
       )}
-      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} version={version} />
     </main>
   )
 }

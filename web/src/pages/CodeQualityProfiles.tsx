@@ -1,13 +1,12 @@
 import { useId, useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type CodeQualityHook, type CodeQualityProfile, type Me } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Skeleton, TextField } from '../components'
 import { bodyOf, draftOf, keptDraft, sizeText, toggled, type CodeQualityDraft } from './codeQualityView'
 import { idFrom } from './egressSetView'
 import { ObjectTabs } from './History'
-import { stepUp } from './roleDraft'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { useLoad } from './useLoad'
 
 const manage = 'settings.manage'
@@ -108,10 +107,9 @@ function ProfileView({ id }: { id: string }) {
 function ProfileEditor({ hooks, profile, onSaved }: { hooks: CodeQualityHook[]; profile?: CodeQualityProfile; onSaved: () => void }) {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const ruffId = useId()
   const prettierId = useId()
-  const [kept] = useState(() => keptDraft(stepUp.take(sessionStorage, pathname)))
+  const [kept, version] = useKept(keptDraft, profile?.version)
   const canEdit = me.permissions.includes(manage)
   const [draft, setDraft] = useState<CodeQualityDraft | undefined>(() => kept ?? (profile ? undefined : draftOf(undefined)))
   const [idTouched, setIdTouched] = useState(false)
@@ -124,7 +122,7 @@ function ProfileEditor({ hooks, profile, onSaved }: { hooks: CodeQualityHook[]; 
     setSaving(true)
     setError(undefined)
     const request = profile
-      ? sendJSON<CodeQualityProfile>('PATCH', `${path}/${encodeURIComponent(profile.id)}`, { ...bodyOf(draft), version: profile.version })
+      ? sendJSON<CodeQualityProfile>('PATCH', `${path}/${encodeURIComponent(profile.id)}`, { ...bodyOf(draft), version })
       : sendJSON<CodeQualityProfile>('POST', path, { ...bodyOf(draft), id: draft.id })
     request.then(
       (saved) => {
@@ -277,7 +275,7 @@ function ProfileEditor({ hooks, profile, onSaved }: { hooks: CodeQualityHook[]; 
           </Button>
         </div>
       )}
-      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} version={version} />
     </main>
   )
 }

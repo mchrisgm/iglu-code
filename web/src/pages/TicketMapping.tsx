@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, TextArea, TextField } from '../components'
 import { ObjectTabs } from './History'
@@ -22,9 +22,8 @@ import {
   type Preview,
   type TicketConnection,
 } from './integrationsView'
-import { stepUp } from './roleDraft'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { refusal, useChange } from './useChange'
 import { useLoad } from './useLoad'
 
@@ -78,15 +77,14 @@ function MappingView({ kind }: { kind: MappingKind }) {
 function MappingEditor({ mapping, connections, placeholders, onSaved }: { mapping: Mapping; connections: TicketConnection[]; placeholders: string[]; onSaved: () => void }) {
   const { kind } = mapping
   const navigate = useNavigate()
-  const { pathname } = useLocation()
-  const [kept] = useState(() => keptMapping(stepUp.take(sessionStorage, pathname)))
+  const [kept, version] = useKept(keptMapping, mapping.version)
   const [draft, setDraft] = useState<MappingDraft | undefined>(() => kept ?? (mapping.version ? undefined : takeConnection(mappingDraft(mapping), kind, connections[0], connections)))
   const leave = () => (mapping.version ? setDraft(undefined) : navigate('/admin/integrations'))
   const change = useChange(() => (setDraft(undefined), onSaved()), leave)
   const field = change.error?.details.field
   const failed = (name: string) => (field === name ? change.error?.detail : undefined)
   const edit = (patch: Partial<MappingDraft>) => draft && setDraft({ ...draft, ...patch })
-  const save = () => draft && change.run(() => sendJSON('PUT', `${ticketing}/mappings/${kind}`, { ...mappingBody(draft), version: mapping.version }))
+  const save = () => draft && change.run(() => sendJSON('PUT', `${ticketing}/mappings/${kind}`, { ...mappingBody(draft), version }))
   const doubled = draft && (twice(draft.fields) ?? twice(draft.closeFields))
   const connection = connections.find((c) => c.id === (draft?.connection ?? mapping.connection))
   const serviceNow = connection?.provider === 'servicenow'
@@ -225,7 +223,7 @@ function MappingEditor({ mapping, connections, placeholders, onSaved }: { mappin
           </Button>
         </div>
       )}
-      <StepUp open={change.askSignIn} onClose={change.closeSignIn} draft={draft} />
+      <StepUp open={change.askSignIn} onClose={change.closeSignIn} draft={draft} version={version} />
     </main>
   )
 }

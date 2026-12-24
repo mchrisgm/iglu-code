@@ -91,7 +91,7 @@ export function impactSentence({ people, gained, lost }: RoleImpact): string {
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 const key = 'iglu.step-up'
 
-type Kept = { path: string; draft: unknown; at: number; returned?: boolean }
+type Kept = { path: string; draft: unknown; version?: number; at: number; returned?: boolean }
 /** How long the way back stays open: about the time a sign-in takes, with room. */
 const open = 10 * 60_000
 
@@ -112,14 +112,20 @@ function kept(storage: Store, now: number): Kept | undefined {
  * person is brought back to it with their work.
  */
 export const stepUp = {
-  remember: (storage: Store, path: string, draft: unknown, now = Date.now()) => storage.setItem(key, JSON.stringify({ path, draft, at: now })),
+  /** `version` is of what the draft was made from, for useKept. */
+  remember: (storage: Store, path: string, draft: unknown, now = Date.now(), version?: number) => storage.setItem(key, JSON.stringify({ path, draft, version, at: now })),
   /** The work kept for the page at `path`, once. */
-  take: (storage: Store, path: string, now = Date.now()): unknown => {
+  take: (storage: Store, path: string, now = Date.now()): unknown => stepUp.takeWork(storage, path, now).draft,
+  takeWork: (storage: Store, path: string, now = Date.now()): Partial<Pick<Kept, 'draft' | 'version'>> => {
     const value = kept(storage, now)
     storage.removeItem(key)
-    return value?.path === path ? value.draft : undefined
+    return value?.path === path ? value : {}
   },
 }
+
+/** The version to save against: of the work kept, until the page shows a newer one than it did when that came back. */
+export const savedAgainst = (work: { kept?: unknown; from?: number; shown?: number }, version?: number) =>
+  work.kept !== undefined && version === work.shown ? (work.from ?? version) : version
 
 /** Where to go back to after signing in again, once. */
 export function returnPath(storage: Store, now = Date.now()): string | undefined {

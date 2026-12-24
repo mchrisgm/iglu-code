@@ -1,12 +1,11 @@
 import { useId, useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me } from '../api/client'
 import { Button, EmptyState, ErrorState, Skeleton, TextField } from '../components'
 import { idFrom } from './egressSetView'
 import { durationText, keptPattern, patternDraft, rateText, tryPattern, type DLPPattern, type DownloadGroupStats, type PatternDraft } from './downloadsView'
 import { ObjectTabs } from './History'
-import { stepUp } from './roleDraft'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { useLoad } from './useLoad'
 import './downloads.css'
 import './shell.css'
@@ -175,9 +174,8 @@ function PatternView({ id }: { id: string }) {
 function PatternEditor({ pattern, onSaved }: { pattern?: DLPPattern; onSaved: () => void }) {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const sampleId = useId()
-  const [kept] = useState(() => keptPattern(stepUp.take(sessionStorage, pathname)))
+  const [kept, version] = useKept(keptPattern, pattern?.version)
   const [draft, setDraft] = useState<PatternDraft | undefined>(() => kept ?? (pattern ? undefined : patternDraft()))
   const [idTouched, setIdTouched] = useState(false)
   const [sample, setSample] = useState('')
@@ -191,7 +189,7 @@ function PatternEditor({ pattern, onSaved }: { pattern?: DLPPattern; onSaved: ()
     setError(undefined)
     const body = { name: draft.name, description: draft.description, regex: draft.regex }
     const request = pattern
-      ? sendJSON<DLPPattern>('PATCH', `${path}/${encodeURIComponent(pattern.id)}`, { ...body, version: pattern.version })
+      ? sendJSON<DLPPattern>('PATCH', `${path}/${encodeURIComponent(pattern.id)}`, { ...body, version })
       : sendJSON<DLPPattern>('POST', path, { ...body, id: draft.id })
     request.then(
       (saved) => {
@@ -313,7 +311,7 @@ function PatternEditor({ pattern, onSaved }: { pattern?: DLPPattern; onSaved: ()
           </Button>
         </div>
       )}
-      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} version={version} />
     </main>
   )
 }

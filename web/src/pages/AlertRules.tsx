@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { getJSON, sendJSON, type Me } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { AlertTabs } from './Alerts'
@@ -7,9 +7,8 @@ import { actionNames, bodyOf, conditionText, draftOfRule, keptRule, minutesText,
 import { idFrom } from './egressSetView'
 import { ScopeGroups } from './GiveRole'
 import { ObjectTabs } from './History'
-import { stepUp } from './roleDraft'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { refusal, useChange } from './useChange'
 import { useGroups } from './useGroups'
 import { useLoad } from './useLoad'
@@ -140,12 +139,11 @@ function RuleView({ id }: { id: string }) {
 function RuleEditor({ rule, signals, onSaved }: { rule?: AnomalyRule; signals: AnomalySignal[]; onSaved: () => void }) {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const [params, setParams] = useSearchParams()
   const canEdit = me.permissions.includes(manage)
   const suggested = canEdit && rule ? params.get('exempt') : null
   const signalOf = (id: string) => signals.find((s) => s.id === id) ?? signals[0]
-  const [kept] = useState(() => keptRule(stepUp.take(sessionStorage, pathname)))
+  const [kept, version] = useKept(keptRule, rule?.version)
   const [draft, setDraft] = useState<RuleDraft | undefined>(() => {
     if (kept || !rule) return kept ?? draftOfRule(undefined, signals[0])
     const now = draftOfRule(rule, signalOf(rule.signal))
@@ -176,7 +174,7 @@ function RuleEditor({ rule, signals, onSaved }: { rule?: AnomalyRule; signals: A
     setMissing(left)
     if (left) return
     const body = bodyOf(draft, signal)
-    change.run(() => (rule ? sendJSON('PUT', `/api/admin/anomaly-rules/${rule.id}`, { ...body, version: rule.version }) : sendJSON('POST', '/api/admin/anomaly-rules', { ...body, id: draft.id, signal: draft.signal })))
+    change.run(() => (rule ? sendJSON('PUT', `/api/admin/anomaly-rules/${rule.id}`, { ...body, version }) : sendJSON('POST', '/api/admin/anomaly-rules', { ...body, id: draft.id, signal: draft.signal })))
   }
   const field = typeof change.error?.details.field === 'string' ? change.error.details.field : ''
   const failed = (name: string) => (missing === name ? 'Enter a number.' : field === name ? change.error?.detail : undefined)
@@ -238,7 +236,7 @@ function RuleEditor({ rule, signals, onSaved }: { rule?: AnomalyRule; signals: A
           <p>It stops raising alerts. The alerts it raised stay. You can bring it back from its history.</p>
         </Dialog>
       )}
-      <StepUp open={change.askSignIn} onClose={change.closeSignIn} draft={draft} />
+      <StepUp open={change.askSignIn} onClose={change.closeSignIn} draft={draft} version={version} />
     </main>
   )
 }

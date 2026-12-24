@@ -1,12 +1,11 @@
 import { useId, useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type CABundle, type CACertificate, type Me } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Icon, Skeleton, StatusBadge, TextField } from '../components'
 import { bodyOf, draftOf, expiry, keptBundle, type BundleDraft } from './bundleView'
 import { idFrom } from './egressSetView'
-import { stepUp } from './roleDraft'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { useLoad } from './useLoad'
 import { ObjectTabs } from './History'
 import { dateFormat } from '../time'
@@ -133,9 +132,8 @@ function Certificates({ certs }: { certs: CACertificate[] }) {
 function BundleEditor({ bundle, onSaved }: { bundle?: CABundle; onSaved: () => void }) {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const pemId = useId()
-  const [kept] = useState(() => keptBundle(stepUp.take(sessionStorage, pathname)))
+  const [kept, version] = useKept(keptBundle, bundle?.version)
   const canEdit = me.permissions.includes(manage)
   const [draft, setDraft] = useState<BundleDraft | undefined>(() => kept ?? (bundle ? undefined : draftOf(undefined)))
   const [idTouched, setIdTouched] = useState(false)
@@ -153,7 +151,7 @@ function BundleEditor({ bundle, onSaved }: { bundle?: CABundle; onSaved: () => v
     setSaving(true)
     setError(undefined)
     const request = bundle
-      ? sendJSON<CABundle>('PUT', `/api/admin/ca-bundles/${bundle.id}`, { ...bodyOf(draft), version: bundle.version })
+      ? sendJSON<CABundle>('PUT', `/api/admin/ca-bundles/${bundle.id}`, { ...bodyOf(draft), version })
       : sendJSON<CABundle>('POST', '/api/admin/ca-bundles', { ...bodyOf(draft), id: draft.id })
     request.then(
       (saved) => {
@@ -304,7 +302,7 @@ function BundleEditor({ bundle, onSaved }: { bundle?: CABundle; onSaved: () => v
           <p>Iglu refuses while a registry points at it. This cannot be undone.</p>
         </Dialog>
       )}
-      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} version={version} />
     </main>
   )
 }

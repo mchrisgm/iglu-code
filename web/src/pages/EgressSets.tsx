@@ -1,12 +1,11 @@
 import { useId, useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type EgressSet, type Me } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import { domainsFrom, draftOf, idFrom, keptSet, reviewState, type EgressSetDraft } from './egressSetView'
 import { FindPerson } from './GiveRole'
-import { stepUp } from './roleDraft'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { useLoad } from './useLoad'
 import { ObjectTabs } from './History'
 import { dayText } from '../time'
@@ -109,9 +108,8 @@ function EgressSetView({ id }: { id: string }) {
 function EgressSetEditor({ set, onSaved }: { set?: EgressSet; onSaved: () => void }) {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const domainsId = useId()
-  const [kept] = useState(() => keptSet(stepUp.take(sessionStorage, pathname)))
+  const [kept, version] = useKept(keptSet, set?.version)
   const canEdit = me.permissions.includes(manage)
   const [draft, setDraft] = useState<EgressSetDraft | undefined>(() => kept ?? (set ? undefined : draftOf(undefined, { id: me.id, name: me.display_name })))
   const [idTouched, setIdTouched] = useState(false)
@@ -131,7 +129,7 @@ function EgressSetEditor({ set, onSaved }: { set?: EgressSet; onSaved: () => voi
     setError(undefined)
     const body = { name: draft.name, description: draft.description, domains: domainsFrom(draft.domains), owner: draft.owner?.id ?? '', review_due: draft.review_due }
     const request = set
-      ? sendJSON<EgressSet>('PUT', `/api/admin/egress-sets/${set.id}`, { ...body, version: set.version })
+      ? sendJSON<EgressSet>('PUT', `/api/admin/egress-sets/${set.id}`, { ...body, version })
       : sendJSON<EgressSet>('POST', '/api/admin/egress-sets', { ...body, id: draft.id })
     request.then(
       (saved) => {
@@ -307,7 +305,7 @@ function EgressSetEditor({ set, onSaved }: { set?: EgressSet; onSaved: () => voi
           <p>Iglu refuses while a policy or an igloo still names it. This cannot be undone.</p>
         </Dialog>
       )}
-      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} version={version} />
     </main>
   )
 }

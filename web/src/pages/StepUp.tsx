@@ -1,14 +1,29 @@
+import { useState } from 'react'
 import { useLocation } from 'react-router'
 import { Button, ButtonLink, Dialog } from '../components'
-import { stepUp } from './roleDraft'
+import { savedAgainst, stepUp } from './roleDraft'
 import { leavingToSignIn } from './useLeaveGuard'
+
+/**
+ * The work this page kept across a sign-in, once, and the version to save it
+ * against: the one it was made from, so that the server refuses it when
+ * somebody else saved meanwhile. `version` is of what the page shows now.
+ */
+export function useKept<T>(read: (draft: unknown) => T | undefined, version?: number): [T | undefined, number | undefined] {
+  const { pathname } = useLocation()
+  const [work] = useState(() => {
+    const { draft, version: from } = stepUp.takeWork(sessionStorage, pathname)
+    return { kept: read(draft), from, shown: version }
+  })
+  return [work.kept, savedAgainst(work, version)]
+}
 
 /**
  * Shown when the server wants a sign-in from the last few minutes before a
  * change (spec §4.1). Signing in again leaves the page, so the work in hand
  * is kept and the Shell brings the person back here.
  */
-export function StepUp({ open, onClose, draft }: { open: boolean; onClose: () => void; draft?: unknown }) {
+export function StepUp({ open, onClose, draft, version }: { open: boolean; onClose: () => void; draft?: unknown; version?: number }) {
   const { pathname } = useLocation()
   return (
     <Dialog
@@ -23,7 +38,7 @@ export function StepUp({ open, onClose, draft }: { open: boolean; onClose: () =>
             href="/auth/login/microsoft?fresh=true"
             data-tour="step-up-sign-in"
             onClick={() => {
-              stepUp.remember(sessionStorage, pathname, draft)
+              stepUp.remember(sessionStorage, pathname, draft, undefined, version)
               leavingToSignIn()
             }}
           >

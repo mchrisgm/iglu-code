@@ -1,13 +1,12 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me, type SettingsRegistry, type UserOverride } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { FieldList } from './FieldList'
 import { PersonPicker } from './PersonPicker'
 import { keptOverride, overrideBody, type OverrideDraft } from './overrideView'
-import { stepUp } from './roleDraft'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { useLoad } from './useLoad'
 import { ObjectTabs } from './History'
 import { dateFormat, dayOf } from '../time'
@@ -117,8 +116,7 @@ const own = ['user', 'reason', 'expires_at', 'fields']
 function OverrideEditor({ registry, override, onSaved }: Loaded & { onSaved: () => void }) {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
-  const [kept] = useState(() => keptOverride(stepUp.take(sessionStorage, pathname), registry.settings))
+  const [kept, version = 0] = useKept((draft) => keptOverride(draft, registry.settings), override?.version ?? 0)
   const canEdit = me.permissions.includes('policies.propose')
   const [draft, setDraft] = useState<OverrideDraft | undefined>(() => kept ?? (override ? undefined : { user: '', reason: '', ends: '', fields: {} }))
   const [saving, setSaving] = useState(false)
@@ -136,7 +134,7 @@ function OverrideEditor({ registry, override, onSaved }: Loaded & { onSaved: () 
     if (!draft.user) return setError(new ApiError(422, 'Choose the person the override is for.', 'invalid', { field: 'user' }))
     setSaving(true)
     setError(undefined)
-    sendJSON<UserOverride>('PUT', `/api/admin/overrides/${draft.user}`, overrideBody(draft, override?.version ?? 0)).then(
+    sendJSON<UserOverride>('PUT', `/api/admin/overrides/${draft.user}`, overrideBody(draft, version)).then(
       () => {
         setSaving(false)
         if (!override) return navigate(`/admin/overrides/${draft.user}`, { replace: true })
@@ -255,7 +253,7 @@ function OverrideEditor({ registry, override, onSaved }: Loaded & { onSaved: () 
           <p>{override.user} goes back to what their groups’ policies give, at once.</p>
         </Dialog>
       )}
-      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} version={version} />
     </main>
   )
 }

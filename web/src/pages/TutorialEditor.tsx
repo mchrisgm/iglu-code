@@ -3,9 +3,8 @@ import { Link, useLocation, useNavigate, useOutletContext, useParams, useSearchP
 import { ApiError, getJSON, sendFile, sendJSON, type Me } from '../api/client'
 import { Button, Checkbox, Dialog, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { ExportLinks } from './History'
-import { stepUp } from './roleDraft'
 import { PersonPicker } from './PersonPicker'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { Markdown } from './TutorialPlayer'
 import { audienceWords, blankDocument, blankStep, cleaned, copyOf, forPersona, imageURL, moveStep, previewPersonas, problems, type AdminTutorial, type AdminTutorialSummary, type DocumentStep, type TutorialDocument } from './tutorialEditView'
 import { startPick, takePick } from './tutorialPick'
@@ -99,7 +98,7 @@ function Editor({ existing, start, library, onSaved }: { existing?: AdminTutoria
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
-  const [kept] = useState(() => keptDraft(stepUp.take(sessionStorage, pathname)))
+  const [kept, revision] = useKept(keptDraft, existing?.revision)
   const [picked] = useState(() => takePick(sessionStorage, pathname + search))
   const [doc, setDoc] = useState<TutorialDocument>(() => picked ?? kept ?? structuredClone(start))
   const [shown, setShown] = useState(false) // problems show once saving was tried
@@ -127,7 +126,7 @@ function Editor({ existing, start, library, onSaved }: { existing?: AdminTutoria
     setError(undefined)
     const body = cleaned(doc)
     const request = existing
-      ? sendJSON<AdminTutorial>('PUT', `${path}/${encodeURIComponent(existing.id)}`, { document: body, revision: existing.revision })
+      ? sendJSON<AdminTutorial>('PUT', `${path}/${encodeURIComponent(existing.id)}`, { document: body, revision })
       : sendJSON<AdminTutorial>('POST', path, { document: body })
     request.then((saved) => {
       setSaving(false)
@@ -306,7 +305,7 @@ function Editor({ existing, start, library, onSaved }: { existing?: AdminTutoria
       >
         <p>People stop seeing it on Learn. What they did in it is kept, so publishing it again under the same id finds them where they were.</p>
       </Dialog>
-      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={doc} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={doc} version={revision} />
     </main>
   )
 }
