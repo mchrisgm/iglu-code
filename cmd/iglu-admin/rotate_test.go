@@ -143,7 +143,7 @@ func archive(t *testing.T) []byte {
 func TestEveryBinaryColumnIsRotatedOrIsNotSealed(t *testing.T) {
 	const own, hash, person, plain = "its package's Reseal", "a hash", "sealed with the person's own key, which is rotated", "not secret"
 	known := map[string]string{
-		"identities.refresh_token": own, "ado_push_links.refresh_token": own, "break_glass.totp_secret_enc": own,
+		"identities.refresh_token": own, "identities.access_token": own, "ado_push_links.refresh_token": own, "break_glass.totp_secret_enc": own,
 		"internal_ca.key_sealed": own, "igloos.agent_control_sealed": own,
 		"audit_events.actor_display_enc": person, "audit_events.ip_enc": person, "audit_events.user_agent_enc": person,
 		"audit_events.actor_upn_hmac": hash, "site_blobs.sha256": hash,
