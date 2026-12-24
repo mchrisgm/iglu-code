@@ -9,7 +9,7 @@ trying.
 
 ## Connecting a tool
 
-Choose **New connection**. The secret goes into Key Vault first; the form takes its name.
+Choose **New connection**. The secret goes into the secrets store first; the form takes its name.
 
 | Tool | How Iglu signs in | What the form needs |
 |---|---|---|
@@ -17,7 +17,7 @@ Choose **New connection**. The secret goes into Key Vault first; the form takes 
 | Jira Cloud | OAuth client credentials of a service account, or an account and API token | Client ID and the site's cloud ID, or the account's email address and its token |
 | Jira Data Center | Personal access token, or an account and password | The token, or the account and its password |
 
-**Test connection** signs in and says as whom. A changed secret in Key Vault is used within a minute. Connections and
+**Test connection** signs in and says as whom. A changed secret is used within a minute. Connections and
 mappings go through [change approval](change-approval.md), and are part of a
 [configuration export](config-export.md#ticketing) with the names of their secrets only.
 
@@ -108,7 +108,7 @@ be repaired.
 ## Webhooks
 
 Without a webhook Iglu looks at each ticket that can decide every 2 minutes. With one, it looks at once. Iglu believes nothing
-that a webhook says: it only reads the ticket sooner. Every webhook needs a secret in Key Vault, named in the
+that a webhook says: it only reads the ticket sooner. Every webhook needs a secret in the secrets store, named in the
 connection.
 
 - **Jira** sends to `https://<Iglu>/webhooks/jira`. Add a webhook for updated issues and give it the secret. Jira signs
@@ -152,7 +152,7 @@ request and nothing of what it asks for, since not every admin may read that. Th
 
 | What you see | What to do |
 |---|---|
-| "The tool refused Iglu's sign-in" | Check the secret in Key Vault, and that the account or client is still active |
+| "The tool refused Iglu's sign-in" | Check the secret in the secrets store, and that the account or client is still active |
 | "Iglu's account in the tool may not do this" | Give the account the right that the tool names |
 | "The tool sent Iglu on to another address" | Put the address it ends at in the connection |
 | "Jira offers no step to …" | The workflow has no move to that status from where the issue is. Choose a status that every step can reach, or leave the closed status empty |

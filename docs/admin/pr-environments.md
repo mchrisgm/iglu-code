@@ -64,8 +64,8 @@ An event only makes Iglu look that pull request up. Nothing else it says is used
 repeated one cannot stop or delete an igloo by itself. Each webhook is off until it has a secret, and
 answers `404` till then.
 
-First make a long random secret and store it in [Key Vault](secrets.md). Iglu reads a changed secret within
-a minute.
+First make a long random secret and store it in the [secrets store](secrets.md). Iglu reads a
+changed secret within a minute.
 
 **GitHub.** Enter the secret's name in **Admin → Settings** as **GitHub webhook secret**
 (`source.github_webhook_secret_ref`). Then, on the organisation, the repository or the GitHub App,
@@ -90,7 +90,7 @@ for each of **Pull request updated** and **Pull request merge attempted**:
 | Basic authentication password | The secret itself |
 
 Iglu answers `202` to an event it took, `401` when the secret is wrong, and `503` when it cannot read the
-secret from Key Vault.
+secret from the secrets store.
 
 ## In the audit log
 

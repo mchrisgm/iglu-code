@@ -142,7 +142,7 @@ each and where. The [key register](../../README.md#key-register) has every other
 | Key | What is lost without it | Keep |
 |---|---|---|
 | `IGLU_ENC_KEYS` ([Encryption keys](encryption-keys.md)) | Every sealed secret: sign-ins, the internal CA key, agent tokens | The firm's vault, with every key still listed |
-| Configuration and forensic signing key ([Configuration export](config-export.md#the-signing-key)) | New bundles are signed by a new key | In Key Vault if `configio.signing_key_ref` is set; otherwise sealed in the database, so covered by both rows above |
+| Configuration and forensic signing key ([Configuration export](config-export.md#the-signing-key)) | New bundles are signed by a new key | In the secrets store if `configio.signing_key_ref` is set; otherwise sealed in the database, so covered by both rows above |
 | Backup encryption key ([Encryption keys](encryption-keys.md#the-backup-encryption-key)) | Every igloo backup | The firm's vault and an offline copy |
 | Disk keys of ZFS and LUKS ([Encryption at rest](storage-encryption.md#where-the-key-is)) | Everything on those disks | The firm's vault |
 | `iglu-hostd` CA (`ca.key`, from `scripts/install-hostd.sh`) | Certificates for new nodes; make a new CA and reinstall | Offline |

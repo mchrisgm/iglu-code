@@ -127,7 +127,7 @@ and stores its scan, so nothing has to be copied between machines.
    TEMPLATE_BUILDER=1 ISO_STORAGE=local BUILD_BRIDGE=vmbr0 scripts/create-proxmox-role.sh iglu local-zfs   # pool, igloo storage
    ```
 
-   Keep the secret it prints in Key Vault and name it in `templates.build_token_ref`, or set it as
+   Keep the secret it prints in the secrets store and name it in `templates.build_token_ref`, or set it as
    `IGLU_PVE_BUILD_TOKEN_SECRET` when you run a build.
 3. **Set where builds run**, in Admin → Settings:
 
@@ -138,7 +138,7 @@ and stores its scan, so nothing has to be copied between machines.
    | `templates.iso_storage` | The storage that keeps Debian's installer, `local` by default. |
    | `templates.iso_mirror` | Where the installer comes from. Its checksum is pinned, whichever mirror you choose. |
    | `templates.build_token_id` | `iglu-build@pve!packer`, if you used the script. |
-   | `templates.build_token_ref` | The Key Vault secret with the token's secret. |
+   | `templates.build_token_ref` | The secret in the secrets store with the token's secret. |
 
 4. **Open ports 8000 to 9000** on the Iglu host for the build bridge. The installer fetches its
    answers from Packer there. They hold no secret, and the installer checks their digest.

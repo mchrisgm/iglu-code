@@ -84,7 +84,7 @@ so Iglu needs one of its private keys. Skip this if no repository location names
 2. On the app's page, under **Private keys**, generate a key. GitHub downloads a `.pem`
    file and keeps no copy.
 3. Give Iglu the key in one of two ways:
-   - **Key Vault**: store the file's contents as a secret, and enter the secret's name in
+   - **The secrets store**: store the file's contents as a secret, and enter the secret's name in
      **Admin → Settings → Source control → GitHub App private key**. To change the key,
      store a new version of the secret. No restart is needed.
    - **A file** on the Iglu host that only Iglu's account can read, named in

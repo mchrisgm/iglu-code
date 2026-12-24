@@ -19,7 +19,7 @@ needs a recent sign-in and is audited as `package_registry.create`, `.change` or
 | `ecosystem` | The package manager it serves: `pip` (also uv, poetry, pipenv), `npm` (also yarn, pnpm), `apt`, `conda`, `maven`, `gradle`, `nuget`, `go`, `cargo`, `cran` or `openvsx` (editor extensions). |
 | `url` | Its full address. It must be `https://`, unless the host is marked trusted, and it carries no user name, password, query or fragment. |
 | `auth` | `none`, `basic`, `bearer` or `netrc`. |
-| `secret_name` | With any `auth` but `none`: the name of the Key Vault secret holding the credentials. Iglu never stores the credentials. |
+| `secret_name` | With any `auth` but `none`: the name of the secret in the secrets store holding the credentials. Iglu never stores the credentials. |
 | `ca_bundle` | The id of a [CA bundle](#ca-bundles), for a registry whose certificate a private CA signed. Empty for none. |
 | `trusted_host` | Allows plain `http://` and tells tools to trust the host. |
 | `public_upstream` | Marks a public registry, such as pypi.org itself. |
@@ -133,7 +133,7 @@ primary registry. Credentials go in their own files; see below.
 
 ### Registry credentials
 
-A registry with `auth` gets its Key Vault secret at every start, Refresh secrets and
+A registry with `auth` gets its secret at every start, Refresh secrets and
 reconcile change, never stored in Iglu. The agent writes the credential files to
 `/run/iglu/creds/` (tmpfs, a folder only `dev` can open, each file 0600), so they are
 in no snapshot, backup or template, and `packages.env` points the tools at them:
@@ -149,7 +149,7 @@ in no snapshot, backup or template, and `packages.env` points the tools at them:
 | `/run/iglu/creds/cargo` | cargo, through `credential-provider = "cargo:token-from-stdout cat /run/iglu/creds/cargo"` | none | `bearer` is the token as it is; `basic` becomes `Basic` and `user:password` in base64. The registry's `config.json` must say `"auth-required": true` |
 
 A registry's secret reaches an igloo only when the owner is entitled to it: some
-[secrets catalogue](secrets.md) entry must hold that Key Vault secret and match the
+[secrets catalogue](secrets.md) entry must hold that secret and match the
 owner's `secrets.secret_names`. Without that, the registry works without credentials
 and the igloo's audit shows a failed `secret.fetch` naming the registry and the
 secret. A value that does not fit its form (a basic secret with no colon or with
