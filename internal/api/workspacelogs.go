@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 )
@@ -85,13 +87,64 @@ func (s *Server) StreamWorkspaceLogs(ctx context.Context, request StreamWorkspac
 		details["since"] = since.UTC().Format(time.RFC3339)
 	}
 	s.record(ctx, audit.Event{Action: "workspace_logs.open", TargetType: "igloo", TargetID: ig.ID.String(), Outcome: audit.Success, Details: details})
-	s.streamUnit(ctx, ig, unit, since)
+	s.streamUnit(ctx, ig, unit, since, s.mayStill(id, "ops.logs.read_workspace"))
 	return nil, nil
 }
 
+// mayStill asks iglooFor again, for a stream that goes on.
+func (s *Server) mayStill(id, permission string) func(context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		session, _ := currentSession(ctx)
+		_, _, may, err := s.iglooFor(ctx, session, id, permission)
+		return may, err
+	}
+}
+
+// watched is the ctx of a stream from an igloo. It lasts an hour at most, and
+// ends when the reader's session does or when may, asked with that session as
+// it is then, says no: every minute and as soon as somebody's access changes,
+// as for the live console.
+func (s *Server) watched(ctx context.Context, may func(context.Context) (bool, error)) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(ctx, workspaceLogsFor)
+	session, _ := currentSession(ctx)
+	allowed := func() bool {
+		fresh, err := s.identity.SessionByKey(ctx, session.Key)
+		ok := false
+		if err == nil {
+			ok, err = may(context.WithValue(ctx, sessionKey{}, fresh))
+		}
+		if err != nil && !errors.Is(err, identity.ErrNoSession) && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "a stream's reader could not be checked again, so it ends", "event", "stream.recheck_failed", "error", err.Error())
+		}
+		return ok && err == nil
+	}
+	go func() {
+		defer cancel()
+		tick := time.NewTicker(cmp.Or(s.liveRecheck, time.Minute))
+		defer tick.Stop()
+		for {
+			var changed <-chan struct{}
+			if s.accessChanged != nil {
+				changed = s.accessChanged() // before the check, so a change meanwhile is not missed
+			}
+			if !allowed() {
+				return
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-changed:
+			case <-tick.C:
+			}
+		}
+	}()
+	return ctx, cancel
+}
+
 // streamUnit writes one unit's journal from inside ig as JSON lines until
-// the agent's stream ends, the reader leaves or an hour passes.
-func (s *Server) streamUnit(ctx context.Context, ig igloos.Igloo, unit string, since time.Time) {
+// the agent's stream ends, the reader leaves or loses the right to it (may),
+// or an hour passes.
+func (s *Server) streamUnit(ctx context.Context, ig igloos.Igloo, unit string, since time.Time, may func(context.Context) (bool, error)) {
 	x := ctx.Value(exchangeKey{}).(exchange)
 	rc := http.NewResponseController(x.w)
 	x.w.Header().Set("Content-Type", "application/x-ndjson")
@@ -107,7 +160,7 @@ func (s *Server) streamUnit(ctx context.Context, ig igloos.Igloo, unit string, s
 		}
 		return rc.Flush()
 	}
-	streamCtx, cancel := context.WithTimeout(ctx, workspaceLogsFor)
+	streamCtx, cancel := s.watched(ctx, may)
 	defer cancel()
 	err := s.igloos.WorkspaceLogs(streamCtx, ig, unit, since, write)
 	if err != nil && streamCtx.Err() == nil {
