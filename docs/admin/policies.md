@@ -119,6 +119,11 @@ Where a part of a setting reads 0 as no limit (the days of `hosting.max_days`), 
 left out is no limit too, so a restriction or ceiling that names it sets it even when no
 grant did.
 
+Where an empty list means everything (repositories, allowed file types), a restriction
+keeps the narrower of two patterns: `acme/*` under `acme/public-*` leaves
+`acme/public-*`. When the two lists share nothing, nothing is allowed, and the result
+shows as `/`, a pattern that matches no repository and no file.
+
 Anyone signed in can see their own result at `GET /api/entitlements`: each field's
 value and the steps that led to it, naming the policy, its version and the group it
 came through.

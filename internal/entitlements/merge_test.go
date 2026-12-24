@@ -155,6 +155,34 @@ func TestAnEmptyListMeansEverythingWhenTheFieldSaysSo(t *testing.T) {
 	want(t, got, "source.repo_allow_patterns", `["firm/*","oss/*"]`)
 }
 
+func TestARestrictionNeverOpensAListWhereEmptyMeansEverything(t *testing.T) {
+	for _, c := range []struct{ grant, restrict, want string }{
+		{`"acme/*"`, `"acme/public-*"`, `["acme/public-*"]`}, // the narrower of the two stays
+		{`"acme/public-*"`, `"acme/*"`, `["acme/public-*"]`},
+		{`"acme/*","oss/tools"`, `"acme/risk","oss/*"`, `["oss/tools","acme/risk"]`},
+		{`"acme/*"`, `"Acme/Risk"`, `["Acme/Risk"]`},
+		{`"acme/a?"`, `"acme/a*"`, `["acme/a?"]`}, // the second is wider, though its text fits the first
+		{`"acme/*"`, `"acme/a[^b]c"`, `["/"]`},    // [^b] also stands for a slash
+		{`"acme/*"`, `"other/*"`, `["/"]`},        // nothing is left, and an empty list would allow everything
+	} {
+		got := compute(t, Input{
+			Grants:    []Source{src("A", "A", 0, `{"source.repo_allow_patterns":[`+c.grant+`]}`)},
+			Restricts: []Source{src("R", "R", 1, `{"source.repo_allow_patterns":[`+c.restrict+`]}`)},
+		})
+		want(t, got, "source.repo_allow_patterns", c.want)
+	}
+	got, err := Compute(registry.All(), Input{Restricts: []Source{src("R", "R", 1, `{"features.download_approval":{"allowed_extensions":[".zip"]}}`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rules struct {
+		Allowed []string `json:"allowed_extensions"`
+	}
+	if err := json.Unmarshal(got["features.download_approval"].Value, &rules); err != nil || !slices.Equal(rules.Allowed, []string{"/"}) {
+		t.Errorf("allowed file types = %v, %v, want one that matches no file", rules.Allowed, err)
+	}
+}
+
 func TestTheNearestGroupsPreferenceWins(t *testing.T) {
 	got := compute(t, Input{Grants: []Source{
 		src("Firm", "All Staff", 2, `{"workspace.default_app":"vscode"}`),
