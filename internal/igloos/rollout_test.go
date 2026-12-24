@@ -3,6 +3,7 @@ package igloos
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"strings"
@@ -213,19 +214,21 @@ func TestARolloutAdvancesAfterEachStageAndPausesAboveTwoPercentFailures(t *testi
 	maps.Copy(e, generous)
 	id, d, r := f.running(t, e)
 	d.runtimesErr = errors.New("disk full")
+	// soaked goes on to 25% in this pass, and does not reach this igloo there
+	// either, or its install would fail as well.
+	soaked := "3.12.8"
+	for n := 9; inStage(id, "python", soaked, 25); n++ {
+		soaked = fmt.Sprintf("3.12.%d", n)
+	}
 	sum := strings.Repeat("c", 64)
 	f.exec(t, `INSERT INTO runtimes (lang, version, status, artifact_ref, sha256, signature_ok, published_at) VALUES
 		('python', '3.12.7', 'supported', '`+sum+`', '`+sum+`', false, now()),
-		('python', '3.12.8', 'current', '`+sum+`', '`+sum+`', false, now()),
-		('python', '3.12.9', 'current', '`+sum+`', '`+sum+`', false, now())`)
+		('python', $1, 'current', '`+sum+`', '`+sum+`', false, now()),
+		('python', '3.12.99', 'current', '`+sum+`', '`+sum+`', false, now())`, soaked)
 	f.exec(t, `UPDATE igloos SET settings_json = settings_json || jsonb_build_object('runtimes.allowed', '`+allowed+`'::jsonb),
 		runtimes_json = '{"python": {"version": "3.12.7", "source": "policy"}}' WHERE id = $1`, id)
 	f.exec(t, `INSERT INTO igloo_runtimes (igloo_id, lang, version, source) VALUES ($1, 'python', '3.12.7', 'policy')`, id)
-	// 3.12.8 has soaked a day at 5% and reaches no igloo of this test's bucket yet; 3.12.9 reaches all.
-	f.exec(t, `INSERT INTO runtime_rollouts (lang, version, stage, stage_at) VALUES ('python', '3.12.8', 5, now() - interval '25 hours'), ('python', '3.12.9', 100, now())`)
-	if inStage(id, "python", "3.12.8", 5) {
-		f.exec(t, `DELETE FROM runtime_rollouts WHERE version = '3.12.8'`) // this igloo would take it; the advance is shown by 3.12.9's pause alone
-	}
+	f.exec(t, `INSERT INTO runtime_rollouts (lang, version, stage, stage_at) VALUES ('python', $1, 5, now() - interval '25 hours'), ('python', '3.12.99', 100, now())`, soaked)
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -235,13 +238,11 @@ func TestARolloutAdvancesAfterEachStageAndPausesAboveTwoPercentFailures(t *testi
 	}
 	var stage int
 	var reason string
-	if err := f.pool.QueryRow(ctx, "SELECT stage, paused_reason FROM runtime_rollouts WHERE version = '3.12.9'").Scan(&stage, &reason); err != nil || reason != "1 of the 1 igloos it reached failed." {
-		t.Errorf("3.12.9: stage %d, paused %q, %v", stage, reason, err)
+	if err := f.pool.QueryRow(ctx, "SELECT stage, paused_reason FROM runtime_rollouts WHERE version = '3.12.99'").Scan(&stage, &reason); err != nil || reason != "1 of the 1 igloos it reached failed." {
+		t.Errorf("3.12.99: stage %d, paused %q, %v", stage, reason, err)
 	}
-	if !inStage(id, "python", "3.12.8", 5) {
-		if err := f.pool.QueryRow(ctx, "SELECT stage FROM runtime_rollouts WHERE version = '3.12.8'").Scan(&stage); err != nil || stage != 25 {
-			t.Errorf("3.12.8 at stage %d, %v; want 25", stage, err)
-		}
+	if err := f.pool.QueryRow(ctx, "SELECT stage FROM runtime_rollouts WHERE version = $1", soaked).Scan(&stage); err != nil || stage != 25 {
+		t.Errorf("%s at stage %d, %v; want 25", soaked, stage, err)
 	}
 	if f.audits(t, "runtime.rollout.pause", "success") != 1 || f.audits(t, "igloo.runtime.patch", "failure") != 1 {
 		t.Error("the failure and the pause were not audited")
