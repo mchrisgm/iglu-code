@@ -22,6 +22,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
+	"github.com/mchrisgm/iglu-code/internal/ownpage"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -157,7 +158,7 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	v, key, ok := e.visitor(r, site, t.gen)
 	if !ok {
-		if isUpgrade(r) || r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if ownpage.Upgrades(r) || r.Method != http.MethodGet && r.Method != http.MethodHead {
 			render(w, http.StatusNotFound, pageNotFound, e.data(""))
 			return
 		}
@@ -266,6 +267,10 @@ func (e *Edge) serve(w http.ResponseWriter, r *http.Request, site store.Site, v 
 // proxy passes the request on with the edge's header rules and counts it.
 func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v *seen, key string, next http.Handler) {
 	ctx := r.Context()
+	if !ownpage.Asks(r, e.Sites.origin(site.Name, e.Sites.zone())) {
+		render(w, http.StatusForbidden, pageNotFound, e.data(""))
+		return
+	}
 	start := e.now()
 	h := w.Header()
 	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -279,11 +284,7 @@ func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v 
 	}
 	rec := &recorder{ResponseWriter: w, status: http.StatusOK, site: site, base: e.BaseURL, own: h.Clone()}
 	var out http.ResponseWriter = rec
-	if isUpgrade(r) {
-		if r.Header.Get("Origin") != e.Sites.origin(site.Name, e.Sites.zone()) {
-			render(w, http.StatusForbidden, pageNotFound, e.data(""))
-			return
-		}
+	if ownpage.Upgrades(r) {
 		out = &hijacker{recorder: rec, edge: e, key: key, site: site.ID}
 	} else {
 		// An answer can stream for hours, so it is re-checked like a socket.
@@ -556,20 +557,6 @@ func (e *Edge) sweep(now time.Time) {
 
 func (e *Edge) data(name string) map[string]string {
 	return map[string]string{"Name": name, "Iglu": e.BaseURL}
-}
-
-func isUpgrade(r *http.Request) bool {
-	if r.Header.Get("Upgrade") == "" {
-		return false
-	}
-	for _, v := range r.Header.Values("Connection") {
-		for _, part := range strings.Split(v, ",") {
-			if strings.EqualFold(strings.TrimSpace(part), "upgrade") {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func truncate(s string, n int) string {

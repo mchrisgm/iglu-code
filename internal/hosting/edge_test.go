@@ -163,6 +163,24 @@ func TestTheEdgeLetsInOnlyTheAudience(t *testing.T) {
 	if w := do(http.MethodGet, "https://myapp.apps.firm.internal/", bob); w.Code != http.StatusOK || app.got.Header.Get("X-Iglu-Viewer") != "upn=; name=Bob" {
 		t.Errorf("pass identity: %d %q", w.Code, app.got.Header.Get("X-Iglu-Viewer"))
 	}
+	// Another site's page is the same site to the browser, which sends Bob's
+	// cookie along: it may load this one, not change anything as Bob.
+	for name, c := range map[string]struct {
+		method  string
+		headers []string
+		want    int
+	}{
+		"a sibling's page reads":   {http.MethodGet, []string{"Sec-Fetch-Site", "same-site"}, http.StatusOK},
+		"a sibling's page changes": {http.MethodPost, []string{"Origin", "https://evil.apps.firm.internal", "Sec-Fetch-Site", "same-site"}, http.StatusForbidden},
+		"says nothing of itself":   {http.MethodDelete, nil, http.StatusForbidden},
+		"its own page":             {http.MethodPost, []string{"Origin", "https://myapp.apps.firm.internal"}, http.StatusOK},
+		"its own page, no Origin":  {http.MethodPost, []string{"Origin", "null", "Sec-Fetch-Site", "same-origin"}, http.StatusOK},
+	} {
+		app.got = nil
+		if w := do(c.method, "https://myapp.apps.firm.internal/transfer", bob, c.headers...); w.Code != c.want || (app.got != nil) != (c.want == http.StatusOK) {
+			t.Errorf("%s: %d, reached the site: %v", name, w.Code, app.got != nil)
+		}
+	}
 	// A WebSocket from another origin is refused.
 	if w := do(http.MethodGet, "https://myapp.apps.firm.internal/ws", bob, "Connection", "Upgrade", "Upgrade", "websocket", "Origin", "https://evil.example"); w.Code != http.StatusForbidden {
 		t.Errorf("cross-origin WebSocket: %d", w.Code)

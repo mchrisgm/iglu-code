@@ -21,6 +21,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/ownpage"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -76,7 +77,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.page(w, http.StatusNotFound, notFound, nil)
 		return
 	}
-	if !ownPage(r, s.origin(site(short, app))) {
+	if !ownpage.Asks(r, s.origin(site(short, app))) {
 		http.Error(w, "This request must come from the workspace's own page.", http.StatusForbidden)
 		return
 	}
@@ -90,7 +91,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
-	case isUpgrade(r):
+	case ownpage.Upgrades(r):
 		// A WebSocket counts once someone sends more than heartbeats on it.
 		ctx := context.WithoutCancel(r.Context())
 		w = hijackWatch{ResponseWriter: w, active: func() { s.touch(ctx, ig) }, still: func() bool {
@@ -101,7 +102,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case !polls(rest):
 		s.touch(r.Context(), ig)
 	}
-	if !isUpgrade(r) {
+	if !ownpage.Upgrades(r) {
 		// An answer can stream for hours, so it is re-checked like a socket.
 		ctx, cancel := context.WithCancel(r.Context())
 		defer cancel()
@@ -368,32 +369,6 @@ func (s *Service) stillOpen(ctx context.Context, key []byte, was Visitor) bool {
 	}
 	ig, err := store.New(s.pool).IglooByID(ctx, v.iglooID)
 	return err == nil && v.Role == was.Role && v.Runs == was.Runs && (!v.guest() || slices.Contains(v.as.Apps, was.App)) && ig.Status != "quarantined" && !ig.NetworkCutAt.Valid
-}
-
-func isUpgrade(r *http.Request) bool {
-	return r.Header.Get("Upgrade") != "" && lists(r.Header.Values("Connection"), "upgrade")
-}
-
-// lists says whether a comma-separated header lists token.
-func lists(values []string, token string) bool {
-	for _, v := range values {
-		for _, part := range bytes.Split([]byte(v), []byte(",")) {
-			if bytes.EqualFold(bytes.TrimSpace(part), []byte(token)) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// ownPage says whether the workspace's own page asks: a sibling's page is the
-// same site to the browser, so it sends the cookie along. Reading an answer
-// takes the same origin anyway.
-func ownPage(r *http.Request, origin string) bool {
-	if !isUpgrade(r) && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
-		return true
-	}
-	return r.Header.Get("Origin") == origin || !isUpgrade(r) && r.Header.Get("Sec-Fetch-Site") == "same-origin"
 }
 
 // proxy proxies to the igloo's app on its port, HTTP and WebSocket, without

@@ -101,7 +101,9 @@ a rule keep their names.
   address, with **Allow embedding**), `X-Content-Type-Options: nosniff`, a referrer
   policy and HSTS. Static sites get a strict content security policy that allows only
   the site itself and the sources in `hosting.static_csp_sources` the owner picked.
-- WebSocket upgrades from another origin are refused.
+- A WebSocket, and any request but `GET` and `HEAD`, is refused unless the site's own
+  page makes it. Another site's page can still load an address of this one as whoever is
+  looking, so an app must never change anything on a `GET`.
 - A site that is paused, suspended, ended, asleep, waking or not answering shows Iglu's
   own page saying so. With **Wake on request**, opening a sleeping site starts its igloo.
 
