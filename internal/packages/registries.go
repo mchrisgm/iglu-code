@@ -174,7 +174,7 @@ func checkRegistry(d RegistryDraft) (store.InsertPackageRegistryParams, error) {
 	if p.AuthType == "none" {
 		p.AuthSecretName = ""
 	} else if !secretName.MatchString(p.AuthSecretName) {
-		return p, invalid("secret_name", "Give the name of the Key Vault secret that holds the credentials: letters, digits and dashes.")
+		return p, invalid("secret_name", "Give the name of the secret in the secrets store that holds the credentials: letters, digits and dashes.")
 	}
 	if len(p.Notes) > 2000 {
 		return p, invalid("notes", "Keep the notes to 2,000 characters.")
@@ -189,7 +189,7 @@ func checkURL(raw string, trusted bool) string {
 	case err != nil || u.Host == "" || u.Hostname() == "" || len(raw) > 2000:
 		return "Give the registry's full address, such as https://nexus.firm.example/repository/pypi/simple/."
 	case u.User != nil:
-		return "Leave credentials out of the address: name the Key Vault secret that holds them instead."
+		return "Leave credentials out of the address: name the secret in the secrets store that holds them instead."
 	case u.Scheme == "http" && !trusted:
 		return "Use https, or mark the host as trusted to allow plain http."
 	case u.Scheme != "https" && u.Scheme != "http":

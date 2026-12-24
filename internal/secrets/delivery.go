@@ -17,12 +17,12 @@ type Fetched struct {
 // Delivery reads the catalogue secrets an igloo should have (spec §12.10).
 type Delivery struct {
 	Catalog *Catalog
-	// Vault is nil when no Key Vault is configured; any secret then fails.
+	// Vault is nil when no secrets store is configured; any secret then fails.
 	Vault Vault
 }
 
-// ErrNoVault means a secret was asked for and no vault is configured.
-var ErrNoVault = errors.New("secrets: no Key Vault is configured (AZURE_KEYVAULT_URL)")
+// ErrNoVault means a secret was asked for and no store is configured.
+var ErrNoVault = errors.New("secrets: no secrets store is configured (AZURE_KEYVAULT_URL or IGLU_VAULT_ADDR)")
 
 // Allowed returns every catalogue entry whose id matches one of chosen (the
 // igloo's secrets.secret_names) and one of entitled (the owner's), so a

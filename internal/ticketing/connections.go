@@ -46,7 +46,7 @@ type Connection struct {
 	Username string
 	// CloudID is Jira Cloud's id of the site, needed with OAuth.
 	CloudID string
-	// SecretRef and WebhookSecretRef are names in Key Vault.
+	// SecretRef and WebhookSecretRef are names in the secrets store.
 	SecretRef, WebhookSecretRef string
 	// WebhookIPs are the addresses webhooks may come from.
 	WebhookIPs []netip.Prefix
@@ -177,10 +177,10 @@ func checkConnection(provider string, d ConnectionDraft) (ConnectionDraft, []net
 		return d, nil, invalid("cloud_id", "Give the site's cloud id, which https://<your site>.atlassian.net/_edge/tenant_info shows.")
 	}
 	if !vaultName.MatchString(d.SecretRef) {
-		return d, nil, invalid("secret_ref", "Name the secret in Key Vault: letters, digits and dashes.")
+		return d, nil, invalid("secret_ref", "Name the secret in the secrets store: letters, digits and dashes.")
 	}
 	if d.WebhookSecretRef != "" && !vaultName.MatchString(d.WebhookSecretRef) {
-		return d, nil, invalid("webhook_secret_ref", "Name the secret in Key Vault: letters, digits and dashes.")
+		return d, nil, invalid("webhook_secret_ref", "Name the secret in the secrets store: letters, digits and dashes.")
 	}
 	ips := []netip.Prefix{}
 	for _, raw := range d.WebhookIPs {

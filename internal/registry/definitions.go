@@ -442,7 +442,7 @@ var globalSettings = []Definition{
 	{
 		Key:         "source.github_webhook_secret_ref",
 		Label:       "GitHub webhook secret",
-		Help:        "The name of the Key Vault secret that GitHub signs its webhooks to /webhooks/github with. Iglu then hears at once that a pull request was merged or closed. Leave empty to turn the webhook off: Iglu still looks every 10 minutes.",
+		Help:        "The name of the secret in the secrets store that GitHub signs its webhooks to /webhooks/github with. Iglu then hears at once that a pull request was merged or closed. Leave empty to turn the webhook off: Iglu still looks every 10 minutes.",
 		Type:        TypeString,
 		Pattern:     `^$|^[0-9A-Za-z-]{1,127}$`,
 		Default:     "",
@@ -456,7 +456,7 @@ var globalSettings = []Definition{
 	{
 		Key:         "source.ado_webhook_secret_ref",
 		Label:       "Azure DevOps webhook password",
-		Help:        "The name of the Key Vault secret holding the password that Azure DevOps service hooks send to /webhooks/ado, with the user name iglu. Leave empty to turn the webhook off: Iglu still looks every 10 minutes.",
+		Help:        "The name of the secret in the secrets store holding the password that Azure DevOps service hooks send to /webhooks/ado, with the user name iglu. Leave empty to turn the webhook off: Iglu still looks every 10 minutes.",
 		Type:        TypeString,
 		Pattern:     `^$|^[0-9A-Za-z-]{1,127}$`,
 		Default:     "",
@@ -484,7 +484,7 @@ var globalSettings = []Definition{
 	{
 		Key:         "source.ado_identity_secret_ref",
 		Label:       "Azure DevOps service identity's secret",
-		Help:        "The name of the Key Vault secret holding the service identity's client secret.",
+		Help:        "The name of the secret in the secrets store holding the service identity's client secret.",
 		Type:        TypeString,
 		Pattern:     `^$|^[0-9A-Za-z-]{1,127}$`,
 		Default:     "",
@@ -498,7 +498,7 @@ var globalSettings = []Definition{
 	{
 		Key:         "source.github_app_key_ref",
 		Label:       "GitHub App private key",
-		Help:        "The name of the Key Vault secret holding a private key of the firm's GitHub App, in the PEM form GitHub downloads. Iglu protects the branches of new repositories with it, so the app needs the Administration (write) permission. Leave empty to use the file in IGLU_GITHUB_APP_KEY_FILE; with neither, new branches stay unprotected, with a warning on the project.",
+		Help:        "The name of the secret in the secrets store holding a private key of the firm's GitHub App, in the PEM form GitHub downloads. Iglu protects the branches of new repositories with it, so the app needs the Administration (write) permission. Leave empty to use the file in IGLU_GITHUB_APP_KEY_FILE; with neither, new branches stay unprotected, with a warning on the project.",
 		Type:        TypeString,
 		Pattern:     `^$|^[0-9A-Za-z-]{1,127}$`,
 		Default:     "",
@@ -1110,7 +1110,7 @@ var globalSettings = []Definition{
 	{
 		Key:         "templates.build_token_ref",
 		Label:       "Secret of the template build token",
-		Help:        "The name of the Key Vault secret holding the secret of the API token above. Leave empty to give it to iglu-admin in the environment as IGLU_PVE_BUILD_TOKEN_SECRET.",
+		Help:        "The name of the secret in the secrets store holding the secret of the API token above. Leave empty to give it to iglu-admin in the environment as IGLU_PVE_BUILD_TOKEN_SECRET.",
 		Type:        TypeString,
 		Pattern:     `^$|^[0-9A-Za-z-]{1,127}$`,
 		Default:     "",
@@ -1346,7 +1346,7 @@ var globalSettings = []Definition{
 	{
 		Key:         "configio.signing_key_ref",
 		Label:       "Configuration signing key",
-		Help:        "The name of the Key Vault secret holding Iglu's Ed25519 key for signing configuration bundles: the 32-byte seed in base64. Leave empty to let Iglu make a key and keep it sealed in its database, for a deployment without Key Vault.",
+		Help:        "The name of the secret in the secrets store holding Iglu's Ed25519 key for signing configuration bundles: the 32-byte seed in base64. Leave empty to let Iglu make a key and keep it sealed in its database, for a deployment without a secrets store.",
 		Type:        TypeString,
 		Pattern:     `^$|^[0-9A-Za-z-]{1,127}$`,
 		Default:     "",
@@ -1418,7 +1418,7 @@ var globalSettings = []Definition{
 	{
 		Key:         "configio.git_token_ref",
 		Label:       "Configuration repository token",
-		Help:        "The name of the Key Vault secret holding an access token that may read and write the repository's contents, and nothing else.",
+		Help:        "The name of the secret in the secrets store holding an access token that may read and write the repository's contents, and nothing else.",
 		Type:        TypeString,
 		Pattern:     `^$|^[0-9A-Za-z-]{1,127}$`,
 		Default:     "",

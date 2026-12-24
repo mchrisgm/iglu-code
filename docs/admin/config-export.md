@@ -49,10 +49,10 @@ role-assignments/desk-lead.yaml
 - Egress sets, package registries and profiles, CA bundles, code-quality
   profiles (with their `ruff.toml` and prettier config) and the secrets
   catalogue are named by their ids, which are already slugs. A registry and a
-  catalogue secret carry the Key Vault secret's name, never its value.
+  catalogue secret carry the secret's name in the store, never its value.
 - A data source (`data-sources/<slug>.yaml`) names its owners by UPN, its
   steward by group slug and its CA bundle by id, and carries its type's
-  config and the Key Vault names of its service account
+  config and the names of its service account's secrets
   (`keyvault_secret_names`), never the secrets.
 - A template file has the template's name, flavour and each version with its
   status and minimum role; never its disk, enrolment key or scans.
@@ -77,7 +77,7 @@ role-assignments/desk-lead.yaml
 ## The signing key
 
 Set **Configuration signing key** (`configio.signing_key_ref`) to the name of a
-Key Vault secret holding a 32-byte Ed25519 seed in base64, for example one made
+secret in the secrets store holding a 32-byte Ed25519 seed in base64, for example one made
 with `openssl rand -base64 32`. Give every environment that should trust the
 others' bundles the same key. Left empty, Iglu makes its own key on the first
 export and keeps it in its database, sealed with `IGLU_ENC_KEYS`.
@@ -181,7 +181,7 @@ bundle made before quotas travelled leaves them as they are.
 ## Ticketing
 
 `ticket-integrations/<id>.yaml` is a connection to ServiceNow or Jira, its
-secrets by their Key Vault names, and `ticket-mappings/<kind>.yaml` what one
+secrets by their names in the secrets store, and `ticket-mappings/<kind>.yaml` what one
 kind of request becomes there. A kind nobody has mapped has no file. A bundle
 whose connection is for another tool than Iglu's connection of the same id is
 refused. Mirror mode deletes neither: turn a connection off instead.
@@ -245,7 +245,7 @@ which only a global admin holds. It reports:
 - **Mappings**: people (by sign-in name) and providers' groups this Iglu cannot
   find, with the files that name them. The import asks for a replacement for
   each. A provider's group counts as found once someone holding it
-  has signed in, or a group already links it. Key Vault secret names (in the
+  has signed in, or a group already links it. Names in the secrets store (in the
   secrets catalogue, registries, data sources and settings) and Proxmox
   storage names that nothing here uses yet are listed too.
 - **Objects**: each file against this Iglu's configuration now, as `create`,
@@ -276,7 +276,7 @@ proposed again until then. Each dry run is audited as `config.import_validate`.
 - **A replacement for every mapping**: a person who has signed in, by UPN; a
   group's id; or empty to leave the reference out. A group left with no
   owner is owned by the person importing.
-- **A replacement for a Key Vault or storage name**, where this Iglu's vault
+- **A replacement for a secret's or storage name**, where this Iglu's store
   or cluster names it differently. These need no choice: a name with no
   replacement is kept as the bundle has it.
 - **Values for redacted settings**; one left out keeps its value here.
@@ -390,7 +390,7 @@ review a change in a pull request and still approve it in Iglu.
    GitHub that is a fine-grained personal access token with **Contents: Read and write**, or on
    Azure DevOps a token with **Code: Read & write**. Use a service account rather than a person's:
    a person's token stops when they leave.
-3. Put the token in Key Vault.
+3. Put the token in the secrets store.
 4. In Admin → Settings → Configuration export & import, set **Configuration repository** to the
    repository's https address, **Configuration branch**, and **Configuration repository token** to
    the secret's name.

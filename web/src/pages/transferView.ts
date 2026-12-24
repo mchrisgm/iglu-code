@@ -63,7 +63,7 @@ type Mapping = ImportValidation['mappings'][number]
 /** A mapping's key in the choices. */
 export const mappingKey = (m: Pick<Mapping, 'type' | 'ref'>) => `${m.type}\u0000${m.ref}`
 
-/** Whether a mapping is a name kept as written unless replaced: a Key Vault secret's or a Proxmox storage's. */
+/** Whether a mapping is a name kept as written unless replaced: a secret's in the secrets store or a Proxmox storage's. */
 export const nameOnly = (m: Pick<Mapping, 'type'>) => m.type === 'key_vault' || m.type === 'storage'
 
 /** What the person chose on a validated bundle. A mapping not chosen yet is absent; '' leaves the reference out. */

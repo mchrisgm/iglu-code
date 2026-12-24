@@ -236,7 +236,7 @@ var policyFields = []Definition{
 		Type: TypeBool, Default: false, Category: "ai_assistants", Subcategory: "Laptop AI tools", Merge: MergeOr, Control: ControlHard}),
 
 	// Secrets.
-	policy(Definition{Key: "secrets.secret_names", Label: "Secrets", Help: "The secrets from the firm's vault that an igloo may receive, by name or glob.",
+	policy(Definition{Key: "secrets.secret_names", Label: "Secrets", Help: "The secrets from the firm's secrets store that an igloo may receive, by name or glob.",
 		Type: TypeList, Elem: TypeString, Default: []string{}, PickFromGlobs: true, Category: "security_monitoring", Subcategory: "Secrets", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
 	policy(Definition{Key: "secrets.personal", Label: "Personal secrets", Help: "Whether a person may keep secrets of their own for their igloos.",
 		Type: TypeBool, Default: false, Category: "security_monitoring", Subcategory: "Secrets", Merge: MergeOr, Control: ControlHard}),

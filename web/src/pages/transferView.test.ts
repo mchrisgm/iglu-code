@@ -53,7 +53,7 @@ describe('an import', () => {
     expect(blockers({ ...v, problems: [] }, chosen)).toEqual([])
     expect(blockers(validation(), { ...firstImport, skipped: { 'groups/trading': true, 'policies/dev': true } })).toEqual(['Nothing is chosen to import.'])
   })
-  it('keeps a Key Vault or storage name as written unless it is replaced', () => {
+  it('keeps a secret’s or storage name as written unless it is replaced', () => {
     const v = validation({ mappings: [{ type: 'key_vault', ref: 'test-db', used_by: ['secrets/db'] }] })
     expect(blockers(v, firstImport)).not.toContain('Choose a replacement for one reference this Iglu cannot find.')
     expect(importRequest(v, firstImport).mappings).toEqual([{ type: 'key_vault', ref: 'test-db', replacement: '' }])

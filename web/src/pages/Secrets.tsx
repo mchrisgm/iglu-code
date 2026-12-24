@@ -23,7 +23,7 @@ function Classification({ value }: { value: CatalogSecret['classification'] }) {
   return <StatusBadge tone={c.tone}>{c.label}</StatusBadge>
 }
 
-/** Admin → Secrets: the Key Vault secrets igloos may get, by name only (spec §12.10). */
+/** Admin → Secrets: the secrets igloos may get, by name only (spec §12.10). */
 export function Secrets() {
   const me = useOutletContext<Me>()
   const loaded = useLoad(() => getJSON<{ secrets: CatalogSecret[] }>('/api/admin/secrets'))
@@ -37,7 +37,7 @@ export function Secrets() {
           </Link>
         )}
       </div>
-      <p className="page__hint">Each entry names a Key Vault secret and the variable igloos get it under. Policies grant entries by name or pattern. Iglu never stores or shows a value: it reads the vault when an igloo starts.</p>
+      <p className="page__hint">Each entry names a secret in the secrets store and the variable igloos get it under. Policies grant entries by name or pattern. Iglu never stores or shows a value: it reads the store when an igloo starts.</p>
       {loaded.status === 'loading' && <Skeleton label="Loading secrets" lines={6} />}
       {loaded.status === 'error' &&
         (loaded.error.status === 403 ? (
@@ -49,7 +49,7 @@ export function Secrets() {
         ))}
       {loaded.status === 'ready' &&
         (loaded.data.secrets.length === 0 ? (
-          <EmptyState title="No secrets yet">Add the Key Vault secrets igloos may use, then grant them in a policy’s secret names.</EmptyState>
+          <EmptyState title="No secrets yet">Add the secrets igloos may use from the secrets store, then grant them in a policy’s secret names.</EmptyState>
         ) : (
           <ul className="rows" aria-label="Secrets" data-tour="secrets-list">
             {loaded.data.secrets.map((s) => (
@@ -229,12 +229,12 @@ function SecretEditor({ secret, onSaved }: { secret?: CatalogSecret; onSaved: ()
             )}
           </div>
           <TextField
-            label="Key Vault secret"
+            label="Name in the secrets store"
             value={draft.keyvault_secret_name}
             maxLength={127}
             spellCheck={false}
             placeholder="market-data-key"
-            help="The secret’s name in the vault: letters, digits and dashes."
+            help="The secret’s name in the store: letters, digits and dashes."
             onChange={(e) => edit({ keyvault_secret_name: e.target.value })}
             error={failed('keyvault_secret_name')}
             required
@@ -271,7 +271,7 @@ function SecretEditor({ secret, onSaved }: { secret?: CatalogSecret; onSaved: ()
               <Classification value={secret.classification} />
             </p>
             <dl className="facts" data-tour="secret-facts">
-              <dt>Key Vault secret</dt>
+              <dt>Name in the secrets store</dt>
               <dd>
                 <code className="rows__wrap">{secret.keyvault_secret_name}</code>
               </dd>
@@ -319,7 +319,7 @@ function SecretEditor({ secret, onSaved }: { secret?: CatalogSecret; onSaved: ()
             </>
           }
         >
-          <p>Igloos stop getting {secret.env_var} the next time their secrets are delivered. A policy that names this secret then matches nothing. The Key Vault secret itself stays. This cannot be undone.</p>
+          <p>Igloos stop getting {secret.env_var} the next time their secrets are delivered. A policy that names this secret then matches nothing. The secret itself stays in the secrets store. This cannot be undone.</p>
         </Dialog>
       )}
       <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} version={version} />

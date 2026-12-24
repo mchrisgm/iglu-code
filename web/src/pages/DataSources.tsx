@@ -373,7 +373,7 @@ export function DataSourceForm({ draft, isNew, edit, failed, slugTouched, touchS
       {draft.auth_modes.includes('service') && (
         <>
           <TextField
-            label="Key Vault secret, read"
+            label="Name in the secrets store, read"
             value={draft.secret_read}
             maxLength={127}
             spellCheck={false}
@@ -382,7 +382,7 @@ export function DataSourceForm({ draft, isNew, edit, failed, slugTouched, touchS
             onChange={(e) => set({ secret_read: e.target.value })}
           />
           <TextField
-            label="Key Vault secret, read and write"
+            label="Name in the secrets store, read and write"
             value={draft.secret_read_write}
             maxLength={127}
             spellCheck={false}
@@ -593,7 +593,7 @@ function DataSourceDetails({ source: s, canEdit }: { source: DataSource; canEdit
         <dd>{s.auth_modes.map((m) => authModeNames[m]).join(', ')}</dd>
         {secrets.length > 0 && (
           <>
-            <dt>Key Vault secrets</dt>
+            <dt>Names in the secrets store</dt>
             <dd>{secrets.join(', ')}</dd>
           </>
         )}

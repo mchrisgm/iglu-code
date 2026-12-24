@@ -119,7 +119,7 @@ export function PackageRegistries() {
           </Link>
         )}
       </div>
-      <p className="page__hint">Registry profiles point each package manager in an igloo at these sources. Credentials stay in Key Vault: a registry names the secret, never holds it.</p>
+      <p className="page__hint">Registry profiles point each package manager in an igloo at these sources. Credentials stay in the secrets store: a registry names the secret, never holds it.</p>
       <Nudge feature="package-registries" tutorial="package-registries" />
       {loaded.status === 'loading' && <Skeleton label="Loading package registries" lines={6} />}
       {loaded.status === 'error' &&
@@ -311,7 +311,7 @@ function RegistryEditor({ registry, bundles, onSaved }: { registry?: PackageRegi
           </Select>
           {draft.auth !== 'none' && (
             <TextField
-              label="Key Vault secret"
+              label="Name in the secrets store"
               value={draft.secret_name}
               maxLength={127}
               spellCheck={false}
@@ -358,7 +358,7 @@ function RegistryEditor({ registry, bundles, onSaved }: { registry?: PackageRegi
                 <code className="rows__wrap">{registry.url}</code>
               </dd>
               <dt>Credentials</dt>
-              <dd>{registry.auth === 'none' ? 'None' : `${authLabel(registry.auth)}, from the Key Vault secret ${registry.secret_name}`}</dd>
+              <dd>{registry.auth === 'none' ? 'None' : `${authLabel(registry.auth)}, from ${registry.secret_name} in the secrets store`}</dd>
               <dt>CA bundle</dt>
               <dd>{registry.ca_bundle ? <Link to={`/admin/ca-bundles/${registry.ca_bundle}`}>{bundles.find((b) => b.id === registry.ca_bundle)?.name ?? registry.ca_bundle}</Link> : 'None'}</dd>
               {registry.notes && (

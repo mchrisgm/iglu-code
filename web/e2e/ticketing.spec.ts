@@ -37,10 +37,10 @@ test('an admin connects a ticketing tool, tests it and maps a kind of request', 
 
   await page.getByRole('link', { name: 'New connection' }).click()
   await page.getByRole('combobox', { name: 'Tool' }).selectOption('jira_dc')
-  await page.getByRole('textbox', { name: 'Name' }).fill(`Service desk ${id}`)
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`Service desk ${id}`)
   await page.getByRole('textbox', { name: 'ID', exact: true }).fill(id)
   await page.getByRole('textbox', { name: 'Address' }).fill('http://jira.firm.example')
-  await page.getByRole('textbox', { name: 'Key Vault secret', exact: true }).fill('ticketing-secret')
+  await page.getByRole('textbox', { name: 'Name in the secrets store', exact: true }).fill('ticketing-secret')
   await page.getByRole('button', { name: 'Create connection' }).click()
   // The server names the bad field; the form keeps everything.
   await expect(page.getByRole('textbox', { name: 'Address' })).toHaveAttribute('aria-invalid', 'true')

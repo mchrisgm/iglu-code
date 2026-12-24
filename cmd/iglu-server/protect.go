@@ -18,12 +18,12 @@ import (
 
 // branchProtectors are the firm's own identities at the providers, which
 // protect new repositories' branches (spec §10.1): the GitHub App's private
-// key, from Key Vault or keyFile, and a service principal at Azure DevOps.
+// key, from the secrets store or keyFile, and a service principal at Azure DevOps.
 // Settings are read at each use, so a change works at once.
 func branchProtectors(config *settings.Service, vault secrets.Vault, keyFile string) map[string]source.Protector {
 	secret := func(ctx context.Context, name string) (string, error) {
 		if vault == nil {
-			return "", errors.New("a Key Vault secret is named, and Iglu has no Key Vault")
+			return "", secrets.ErrNoVault
 		}
 		return vault.Secret(ctx, name)
 	}

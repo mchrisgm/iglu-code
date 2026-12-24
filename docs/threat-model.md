@@ -8,7 +8,7 @@ What Iglu protects, from whom, how, and what is left over. To report a weakness,
 |---|---|---|
 | Source code and work files | Igloo disks and backups; git hosts | The firm's intellectual property |
 | Firm data reached from igloos | Databases, APIs and network drives; copies people make in igloos | Client, trading and personal data |
-| Credentials | Key Vault, Iglu's memory, igloo tmpfs; sealed tokens in Postgres | Each opens another system |
+| Credentials | The secrets store, Iglu's memory, igloo tmpfs; sealed tokens in Postgres | Each opens another system |
 | The policy itself: groups, policies, roles, grants | Postgres | Whoever changes it decides what everyone may reach |
 | The audit log | Postgres, and archives on disk | It is the evidence when something went wrong |
 | Personal data about users | Postgres | Privacy law, and people's trust |
@@ -32,7 +32,7 @@ flowchart LR
         pve["Proxmox API and iglu-hostd"]
     end
     subgraph E["Systems Iglu uses: trusted for their own data"]
-        idp["Entra ID, the firm's OpenID Connect provider, GitHub, Azure DevOps, Key Vault, databases"]
+        idp["Entra ID, the firm's OpenID Connect provider, GitHub, Azure DevOps, the secrets store, databases"]
     end
     internet["The internet: hostile"]
     browser -->|"1"| proxy --> iglu
@@ -50,7 +50,8 @@ flowchart LR
 3. **Iglu to the cluster.** Iglu holds a token limited to its own pool, and a client
    certificate for `iglu-hostd`, which does a fixed list of things.
 4. **Iglu to the firm's systems.** Iglu trusts Entra, the firm's OpenID Connect provider and
-   GitHub about who someone is and which groups they are in, and Key Vault for secrets.
+   GitHub about who someone is and which groups they are in, and the secrets store (Azure Key
+   Vault, HashiCorp Vault or OpenBao) for secrets.
 5. **Igloo to everything else.** Closed, apart from what policy opens.
 
 ## Who might attack
@@ -181,15 +182,17 @@ tenant. Each of those can do everything Iglu can.
 
 ### Stealing credentials
 
-- Secret values stay in Key Vault. Iglu passes them on and never writes them to its database or
-  its logs; live logs mask the values an igloo was given.
+- Secret values stay in the secrets store. Iglu passes them on and never writes them to its
+  database or its logs; live logs mask the values an igloo was given.
+- Iglu's own account at the store only reads, and in HashiCorp Vault or OpenBao only below one
+  path. Its token goes to the store's address alone, over https; a redirect is not followed.
 - Tokens from Microsoft and GitHub, and the keys Iglu made itself, are sealed with AES-256-GCM.
   The key is not in the database, so a copy of the database is not enough.
 - In an igloo, credentials live in memory (`/run`), are short-lived where the system allows it,
   and go when access ends. Git gets a token for one repository at a time, through a helper.
 - Iglu's own identities at GitHub and Azure DevOps only protect the branches of new repositories.
-  Their keys stay in Key Vault, or in a file on the Iglu host, and never reach an igloo. On GitHub each use
-  takes a one-hour token for a single repository.
+  Their keys stay in the secrets store, or in a file on the Iglu host, and never reach an
+  igloo. On GitHub each use takes a one-hour token for a single repository.
 
 ### Code the firm did not write
 
@@ -241,7 +244,7 @@ A test checks that the tests named here exist.
 
 | Point | Where | Test |
 |---|---|---|
-| Secrets come from the environment or Key Vault; stored tokens are sealed and their key can be changed | `internal/keyring`, `internal/secrets` | `TestSignInStoresTheRefreshTokenSealed`, `TestRotateKeysSealsEverythingTheOldKeySealed`, `TestEveryBinaryColumnIsRotatedOrIsNotSealed` |
+| Secrets come from the environment or the secrets store; stored tokens are sealed and their key can be changed | `internal/keyring`, `internal/secrets` | `TestAKVStoresTokenGoesToNoOtherAddress`, `TestSignInStoresTheRefreshTokenSealed`, `TestRotateKeysSealsEverythingTheOldKeySealed`, `TestEveryBinaryColumnIsRotatedOrIsNotSealed` |
 | Security headers on every answer, and a limit on request bodies | `internal/api/middleware.go` | `TestEveryResponseCarriesTheSecurityHeaders`, `TestBodyLimitRejectsMoreThanOneMegabyte` |
 | An ID token counts only with the right signature, issuer, client and nonce, and never signed with the client secret or not at all; a test sign-in signs nobody in | `internal/openid`, `internal/api/signintest.go` | `TestExchangeRefusesATokenThatDoesNotCheckOut`, `TestDiscoveryIsCheckedBeforeItIsUsed`, `TestATestSignInCannotBecomeASignIn`, `TestAFreshOIDCSignInNeedsAuthTime` |
 | Admin rights come only from the company sign-in; changing it is guarded, ends every admin session and can be undone from the host | `internal/roles/switch.go`, `internal/api/companysignin.go`, `cmd/iglu-admin/company.go` | `TestRolesFollowTheCompanySignIn`, `TestSwitchingTheCompanySignInIsGuarded`, `TestCompanyProviderIsTheWayBack` |
@@ -337,10 +340,10 @@ These risks are known and accepted, or need the firm to do something:
 | **A guest who works along can put code into a file that the owner then runs**, as any colleague who commits to a repository can | Invite people to pair whom you would let push; let others watch |
 | **Hidden files are hidden by name** from guests too | As for shares, above |
 | **Cells that a guest runs in JupyterLab run as the owner**, and no log says who ran them | The audit log says who had JupyterLab open, and as what |
-| **Admins of the systems around Iglu** (Proxmox, the host, Entra, Key Vault) can bypass it | Keep them few, separate and audited there |
+| **Admins of the systems around Iglu** (Proxmox, the host, Entra, the secrets store) can bypass it | Keep them few, separate and audited there |
 | **The audit chain shows tampering but cannot undo it.** Someone who controls the database could cut off its end and rebuild | Archive it to storage that cannot be rewritten ([audit](admin/audit.md)) |
 | **An event can be lost** if Iglu stops between a change and its record | [Issue 113](https://github.com/mchrisgm/iglu-code/issues/113) |
-| **The GitHub App's private key can administer every repository the app is installed on**, and the Azure DevOps identity can change policies where it is allowed to | Install the app only where Iglu makes repositories; allow the identity *Edit policies* and *Read* only; keep both in Key Vault |
+| **The GitHub App's private key can administer every repository the app is installed on**, and the Azure DevOps identity can change policies where it is allowed to | Install the app only where Iglu makes repositories; allow the identity *Edit policies* and *Read* only; keep both in the secrets store |
 | **Whoever can change a trusted repository can run commands in its users' igloos**, with those people's access inside them | Trust few repositories, with a protected main branch ([repository setup](admin/repo-setup.md)) |
 | **A pull request igloo runs code that nobody has reviewed yet**, with its owner's access inside the igloo; with forks allowed, that of people outside the firm | Leave `source.allow_fork_prs` off, or allow it where pull request igloos reach little. Iglu never runs a fork's setup steps ([pull request igloos](admin/pr-environments.md)) |
 | **Repository administrators can remove branch protection** at the provider, and Iglu does not put it back | Let few people administer repositories; use an organisation ruleset for what must always hold |

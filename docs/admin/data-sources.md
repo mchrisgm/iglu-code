@@ -34,7 +34,7 @@ read answers carry `people`, the names of the owners and steward by id.
 | `steward` | Optionally, a group. |
 | `config` | The type's own settings, below. Fields of other types are dropped. |
 | `auth_modes` | How connections authenticate: `service`, `user_password`, `entra_token` or `anonymous`, as the type allows. |
-| `secrets` | With `service`: the Key Vault secret names for read and, optionally, read-write. Iglu never stores the credentials. |
+| `secrets` | With `service`: the names of the secrets in the store for read and, optionally, read-write. Iglu never stores the credentials. |
 | `discoverable` | Whether everyone sees it listed. Defaults to no for restricted sources and yes for the rest. A listed source that no rule gives a person can still be asked for: an owner decides (and the manager, if a restrict entry says so), under every restrict entry and firm guardrail. |
 | `barrier_side` | Optionally, a group: the source is on that group's side of the [information barriers](barriers.md#data-sources), and people on the other side are never given access. |
 | `tags`, `docs_url`, `review_due` | For search, documentation and review reminders. |
@@ -77,7 +77,7 @@ Data sources are part of configuration export and import (§13.4): each is
 `data-sources/<slug>.yaml` in a bundle, and **Export as YAML**
 (`GET /api/admin/data-sources/{slug}/export`, `config.export`) gives one
 source's file. Owners appear by UPN, the steward by group slug, the service
-account by Key Vault secret name only. An igloo's configuration file lists
+account by its secret's name only. An igloo's configuration file lists
 the sources attached to it under `data`. See
 [Configuration export and import](config-export.md).
 
@@ -203,7 +203,7 @@ the source, mode, auth mode and purpose, never the value.
 
 | Auth mode | What the igloo gets |
 |---|---|
-| `service` | The Key Vault secret: a JSON object with `username` and `password` (or `token`, or `access_key_id` and `secret_access_key`), or a plain value, which is the password (the token for `http_api`). |
+| `service` | The secret in the store: a JSON object with `username` and `password` (or `token`, or `access_key_id` and `secret_access_key`), or a plain value, which is the password (the token for `http_api`). |
 | `service` on `s3` with `role_arn` | Temporary credentials from STS `AssumeRole`, one hour, with the session named after the owner's sign-in name. Iglu calls STS with the source's service account if it names one, else with `IGLU_DATA_AWS_ACCESS_KEY_ID` and `IGLU_DATA_AWS_SECRET_ACCESS_KEY`. The role's trust policy must allow that key. In read mode Iglu adds a session policy that only lists the bucket and reads objects under `prefix`, so the store must honour session policies (AWS and MinIO do). Make the read service account read-only too. |
 | `user_password` | The person's own sign-in from Profile → Data credentials. |
 | `entra_token` | A Microsoft access token for the source's resource that acts as the person, valid up to an hour. Azure SQL, Azure storage and Databricks use their standard scopes; Snowflake and APIs use `token_scope`. Iglu's app registration needs delegated permission (and consent) for each resource. |

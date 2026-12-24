@@ -33,7 +33,7 @@ import (
 )
 
 // buildSecretEnv holds the secret of the API token Packer builds with, when
-// templates.build_token_ref names none in Key Vault (spec §12.7).
+// templates.build_token_ref names none in the secrets store (spec §12.7).
 const buildSecretEnv = "IGLU_PVE_BUILD_TOKEN_SECRET" //nolint:gosec // G101: the name of an environment variable
 
 // packerFlavours are the flavours Packer builds, the folder of deploy/packer
@@ -257,7 +257,7 @@ func (b *packerBuild) number(versions []store.TemplateVersionsRow, kind, name st
 }
 
 // read takes the build's variables from the settings, and the API token's
-// secret from Key Vault or the environment (spec §12.7).
+// secret from the secrets store or the environment (spec §12.7).
 func (b *packerBuild) read(ctx context.Context, decode func(string, any) error, getenv func(string) string, node string) error {
 	var storage, pool, buildNode, bridge, isoStorage, isoMirror, ref string
 	for key, into := range map[string]any{
@@ -285,21 +285,21 @@ func (b *packerBuild) read(ctx context.Context, decode func(string, any) error, 
 	if ref == "" {
 		b.secret = getenv(buildSecretEnv)
 	} else {
-		cred, err := secrets.Credential(getenv)
-		if err != nil {
-			return fmt.Errorf("the Key Vault identity: %w", err)
+		vault, problems := secrets.FromEnv(getenv)
+		if len(problems) > 0 {
+			return errors.New(strings.Join(problems, "\n"))
 		}
-		vault, err := secrets.NewKeyVault(getenv("AZURE_KEYVAULT_URL"), cred, secrets.Timed(nil))
-		if err != nil {
-			return err
+		if vault == nil {
+			return fmt.Errorf("the setting templates.build_token_ref names %s, and no secrets store is set up: set AZURE_KEYVAULT_URL or IGLU_VAULT_ADDR as on the Iglu server", ref)
 		}
+		var err error
 		if b.secret, err = vault.Secret(ctx, ref); err != nil {
-			return fmt.Errorf("the build token's secret %s in Key Vault: %w", ref, err)
+			return fmt.Errorf("the build token's secret %s: %w", ref, err)
 		}
 		b.secret = strings.TrimSpace(b.secret)
 	}
 	if b.secret == "" {
-		return fmt.Errorf("%s is not set, and templates.build_token_ref names no Key Vault secret (the secret of the API token %s)", buildSecretEnv, b.tokenID)
+		return fmt.Errorf("%s is not set, and templates.build_token_ref names no secret in the secrets store (the secret of the API token %s)", buildSecretEnv, b.tokenID)
 	}
 	b.vars = map[string]any{
 		"proxmox_url": strings.TrimSuffix(b.api, "/") + "/api2/json", "skip_tls_verify": !b.verifyTLS,

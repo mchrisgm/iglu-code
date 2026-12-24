@@ -23,13 +23,13 @@ test('a policy admin adds, changes and deletes a package registry', async ({ pag
 
   await page.getByRole('link', { name: 'New registry' }).click()
   await expect(page.getByRole('heading', { name: 'New registry' })).toBeVisible()
-  await page.getByRole('textbox', { name: 'Name' }).fill(name)
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
   await expect(page.getByRole('textbox', { name: 'ID' })).toHaveValue(`nexus-pypi-${project}`)
   await expect(page.getByRole('combobox', { name: 'Package manager' })).toHaveValue('pip')
   // Credentials in the address are refused beside the field.
   await page.getByRole('textbox', { name: 'Address' }).fill('https://me:pw@nexus.firm.example/repository/pypi/simple/')
   await page.getByRole('combobox', { name: 'Credentials' }).selectOption({ label: 'User name and password' })
-  await page.getByRole('textbox', { name: 'Key Vault secret' }).fill('nexus-pypi-creds')
+  await page.getByRole('textbox', { name: 'Name in the secrets store' }).fill('nexus-pypi-creds')
   await page.getByRole('button', { name: 'Create registry' }).click()
   await expect(page.getByRole('textbox', { name: 'Address' })).toHaveAttribute('aria-invalid', 'true')
   await page.getByRole('textbox', { name: 'Address' }).fill('https://nexus.firm.example/repository/pypi/simple/')
@@ -43,7 +43,7 @@ test('a policy admin adds, changes and deletes a package registry', async ({ pag
 
   // Saved: the page shows it, read-only until Edit.
   await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
-  await expect(page.getByText('User name and password, from the Key Vault secret nexus-pypi-creds')).toBeVisible()
+  await expect(page.getByText('User name and password, from nexus-pypi-creds in the secrets store')).toBeVisible()
   await expect(page.getByText('Version 1')).toBeVisible()
 
   // Turned off: the badge says so.
@@ -74,7 +74,7 @@ test('a policy admin tests a registry’s connection', async ({ page }, testInfo
   const name = `Local index ${project}`
   await signInAs(page, 'Microsoft', 'Frank Foster')
   await page.goto('/admin/package-registries/new')
-  await page.getByRole('textbox', { name: 'Name' }).fill(name)
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
   // Iglu itself stands in for a registry: it answers over plain http.
   await page.getByRole('textbox', { name: 'Address' }).fill(new URL('/simple/', page.url()).href)
   await page.getByRole('checkbox', { name: 'Trusted host' }).check()

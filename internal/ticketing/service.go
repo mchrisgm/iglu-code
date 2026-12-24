@@ -20,7 +20,7 @@ type Service struct {
 	// Client reaches the tools. It follows no redirect, which could take
 	// Iglu's sign-in elsewhere.
 	Client *http.Client
-	// Secrets reads a secret by its name in Key Vault; nil without a vault.
+	// Secrets reads a secret by its name in the secrets store; nil without a vault.
 	Secrets func(ctx context.Context, name string) (string, error)
 	// BaseURL is Iglu's own address, for links.
 	BaseURL string

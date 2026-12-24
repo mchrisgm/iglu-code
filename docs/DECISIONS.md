@@ -12674,3 +12674,17 @@ The nice-to-have findings of the audit (D-948 and D-949 have the others). These 
 - **Afterwards SCIM cannot be turned off unless the last Test sign-in shows a refresh token that works.** The two conditions are one rule, seen from both sides.
 - **The manager warning lists what would have nobody to act**: download approval whose only approver is `line_manager`, data access that needs the owner and the manager, and scheduled reviews by
   managers. It is a warning and stops nothing, because managers who are known already stay known.
+
+## D-965: HashiCorp Vault and OpenBao as the secrets store (§37)
+
+- **One adapter of our own, without a client library.** Iglu makes three calls: sign in, renew, read. They are the same in both products, and were tried against OpenBao 2.7.4 and Vault 2.2.3 on
+  24 December 2026. The test in the repository answers with what OpenBao said.
+- **A token is renewed when a secret is read in the last third of its life.** One that nobody uses lapses, and the next read signs in again. So an idle Iglu holds no live token, and no
+  worker is needed. Near its longest life, when a renewal gives less than half of what a sign-in does, Iglu signs in anew.
+- **A refused secret ID is tried again after 5 minutes, or as soon as its file changes**, because both products lock a role for 15 minutes after five refusals. A store that does not answer is
+  asked again after 5 seconds, so that many igloos starting at once do not each wait for it.
+- **A read the store refuses leads to one new sign-in**, in case the token was taken back, but not when the token is less than a minute old: then the policy refuses, and a new token changes nothing.
+- **A redirect is not followed**, because the token would go to the other address.
+- **An entry without text in the field `value` counts as missing**, and the log says why. Guessing another field could hand an igloo the wrong value.
+- **The name in the API and in bundles stays `keyvault_secret_name`**, and the mapping kind stays `key_vault`, so that scripts and old bundles keep working. Only the words on the screens change.
+- **Its requests are counted as the external system `vault`**, beside `keyvault`, and either one failing shows as **Data access** on the status page.

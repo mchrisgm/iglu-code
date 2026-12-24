@@ -24,6 +24,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Leavers and invitations by SCIM (§36 of the extension): whoever the provider says has left is signed out and suspended within seconds, and comes back when it has them as active again. Admins
   hear of it when many leave at once. **Let in only people of the SCIM directory** keeps everybody else out. Invitations find their person in the directory, and managers come from it, so that
   they can approve downloads and data access and review access.
+- Secrets from HashiCorp Vault or OpenBao (§37 of the extension), in place of Azure Key Vault: set `IGLU_VAULT_ADDR` and the AppRole Iglu signs in with. Names stay the same, so nothing else changes
+  when a firm moves its secrets. The screens now say "secrets store" where they said "Key Vault". Read [Secrets](docs/admin/secrets.md#hashicorp-vault-or-openbao).
 - Sign-in providers to link only (`identity.link_only_providers`): people link such an account on their profile, for example Microsoft for Azure DevOps, but it has no button on the sign-in page.
 - Network drives in Linux virtual machine igloos (§8.5, §12.18): they mount SMB drives themselves, while they run. One with a service account is
   not offered to people with administrator rights in the machine, or who once had them; every virtual machine made before this release counts as one. NFS stays with

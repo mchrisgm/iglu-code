@@ -87,7 +87,7 @@ Igloos should install Python packages from the firm's Nexus, not from PyPI.
    bundles**.
 2. **Admin → Package registries → New registry.** Choose the package manager **pip**, give the
    index address (`https://nexus.firm.example/repository/pypi/simple`), and pick the CA
-   bundle. If it needs a sign-in, name the Key Vault secret that holds it. Create it, then
+   bundle. If it needs a sign-in, name the secret in the secrets store that holds it. Create it, then
    **Test connection**.
 3. **Admin → Registry profiles → New profile.** Call it `Firm Python`, and choose the registry
    under pip. **Files this profile writes** shows the exact `pip.conf` igloos will get.
@@ -103,7 +103,7 @@ New igloos have it from their first start, and running ones within a few minutes
 The rates desk may read the UAT trades database without asking, and the production one only
 with its owner's approval, for 30 days at a time.
 
-1. Put each database's read-only account in Key Vault, as [Data
+1. Put each database's read-only account in the secrets store, as [Data
    sources](admin/data-sources.md#credentials-for-igloos) describes. Use one account per
    source: the database only ever sees that account, so sharing one makes its own logs
    useless.
@@ -111,7 +111,7 @@ with its owner's approval, for 30 days at a time.
    in**. With nothing listed there, no database can be used.
 3. **Admin → Data sources → New data source**, twice: `trades-uat` (environment **uat**) and
    `trades-prod` (environment **prod**). Give each at least one owner, who will decide the
-   requests, and the name of the Key Vault secret. **Test connection** on each.
+   requests, and the name of its secret. **Test connection** on each.
 4. In the policy on the group, add **Data access rules** and press **Add rule** twice. A part
    you leave at *Not set* adds no limit.
 
@@ -182,7 +182,7 @@ who hold an admin permission, signed in with their company account, can open it.
 | [Editor integrations](admin/editor-integrations.md) | What Iglu adds inside the editors |
 | [Settings sync and dotfiles](admin/settings-sync.md) | A person's own editor and shell setup in each new igloo |
 | [Package registries](admin/packages.md) | Mirrors, CA bundles, registry profiles |
-| [Secrets](admin/secrets.md) | Key Vault secrets and people's own secrets |
+| [Secrets](admin/secrets.md) | The secrets store (Azure Key Vault, HashiCorp Vault or OpenBao), and people's own secrets |
 | [Data sources](admin/data-sources.md) | The catalogue, access, credentials, network drives |
 | [Repository setup](admin/repo-setup.md) | Trusted repositories, `.iglu.yml`, setup steps |
 | [Pull request igloos](admin/pr-environments.md) | Reviewing in an igloo, forks, cleaning up, webhooks |

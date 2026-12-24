@@ -27,7 +27,7 @@ type wanted struct {
 	catalog  []secrets.Secret
 	personal []secrets.PersonalSecret
 	// The profiles' registries whose credentials go (creds) and those whose
-	// Key Vault secret the owner is not entitled to (refused), spec §12.10.
+	// secret the owner is not entitled to (refused), spec §12.10.
 	profiles       []packages.Profile
 	registries     []packages.Registry
 	creds, refused []packages.Registry
@@ -83,7 +83,7 @@ func (s *Service) wantedSecrets(ctx context.Context, id, owner pgtype.UUID, sett
 }
 
 // wantedCreds sorts the registries whose credentials the profiles need: a
-// registry's Key Vault secret goes only when a catalogue entry holding it is
+// registry's secret goes only when a catalogue entry holding it is
 // one the owner is entitled to, so a profile cannot hand out a secret its
 // user could not choose (spec §12.10).
 func (s *Service) wantedCreds(ctx context.Context, w *wanted, ids, entitled []string) error {

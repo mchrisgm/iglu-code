@@ -74,9 +74,9 @@ var (
 	CredentialsIssued = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "iglu_credential_issued_total", Help: "Git credentials Iglu gave igloos, by provider and mode (read, write).",
 	}, []string{"provider", "mode"})
-	// SecretsFetched counts the values read from Key Vault.
+	// SecretsFetched counts the values read from the secrets store.
 	SecretsFetched = prometheus.NewCounter(prometheus.CounterOpts{
-		Name: "iglu_secrets_fetched_total", Help: "Secret values read from the vault for igloos and data sources.",
+		Name: "iglu_secrets_fetched_total", Help: "Secret values read from the secrets store for igloos and data sources.",
 	})
 	// Downloads counts how download requests ended.
 	Downloads = prometheus.NewCounterVec(prometheus.CounterOpts{
@@ -133,6 +133,7 @@ const (
 	AzureDevOps = "ado"
 	Proxmox     = "proxmox"
 	KeyVault    = "keyvault"
+	Vault       = "vault" // HashiCorp Vault or OpenBao, in Key Vault's place
 
 	Agent    = "agent"     // igloos' agents
 	Hostd    = "hostd"     // the nodes' iglu-hostd
@@ -226,7 +227,7 @@ series:
 // error rates out from it (spec §19.6).
 func External() (errors, requests map[string]float64) {
 	errors, requests = map[string]float64{}, map[string]float64{}
-	for _, system := range []string{Entra, OIDC, Graph, GitHub, AzureDevOps, Proxmox, KeyVault} {
+	for _, system := range []string{Entra, OIDC, Graph, GitHub, AzureDevOps, Proxmox, KeyVault, Vault} {
 		errors[system] = Sum(externalErrors, "system", system)
 		requests[system] = Sum(externalDuration, "system", system)
 	}

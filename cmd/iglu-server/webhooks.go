@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -12,13 +12,13 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/source"
 )
 
-// secretFor is how long a secret of Iglu's own, or that Key Vault did not give
-// it, is remembered: anyone may send a webhook, and must not make Iglu ask Key
-// Vault each time. A changed secret works as soon.
+// secretFor is how long a secret of Iglu's own, or that the store did not give
+// it, is remembered: anyone may send a webhook, and must not make Iglu ask the
+// store each time. A changed secret works as soon.
 const secretFor = time.Minute
 
 // webhookSecrets gives the secret of a provider's webhooks (spec §11.2), from
-// Key Vault under the name its setting holds; "" without one.
+// the secrets store under the name its setting holds; "" without one.
 func webhookSecrets(config *settings.Service, vault secrets.Vault) func(context.Context, string) (string, error) {
 	keys := map[string]string{source.GitHub: "source.github_webhook_secret_ref", source.AzureDevOps: "source.ado_webhook_secret_ref"}
 	secret := keptSecrets(vault)
@@ -31,7 +31,7 @@ func webhookSecrets(config *settings.Service, vault secrets.Vault) func(context.
 	}
 }
 
-// keptSecrets reads secrets from Key Vault by name, and remembers each for a
+// keptSecrets reads secrets from the store by name, and remembers each for a
 // little.
 func keptSecrets(vault secrets.Vault) func(ctx context.Context, name string) (string, error) {
 	type kept struct {
@@ -43,7 +43,7 @@ func keptSecrets(vault secrets.Vault) func(ctx context.Context, name string) (st
 	known := map[string]kept{} // by name; there are as many as names set since the start
 	return func(ctx context.Context, name string) (string, error) {
 		if vault == nil {
-			return "", errors.New("a Key Vault secret is named, and Iglu has no Key Vault")
+			return "", secrets.ErrNoVault
 		}
 		mu.Lock()
 		defer mu.Unlock()
@@ -54,7 +54,7 @@ func keptSecrets(vault secrets.Vault) func(ctx context.Context, name string) (st
 			defer cancel()
 			k.value, k.err = vault.Secret(ctx, name)
 			if k.value = strings.TrimSpace(k.value); k.value == "" && k.err == nil {
-				k.err = errors.New("the secret is empty")
+				k.err = fmt.Errorf("%w: %s is empty", secrets.ErrNoSecret, name)
 			}
 			k.until = time.Now().Add(secretFor)
 			known[name] = k

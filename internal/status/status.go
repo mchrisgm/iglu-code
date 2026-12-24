@@ -123,7 +123,7 @@ var components = []rule{
 	{id: "workspaces", name: "Workspaces", outage: []string{"proxmox"}, degraded: []string{"provisioner", "reconciler"}, systems: []string{"proxmox"}, nodes: true},
 	{id: "hosting", name: "Hosting", outage: []string{"proxmox"}, degraded: []string{"reconciler", "site-lifecycle", "site-health"}, systems: []string{"proxmox"}, nodes: true},
 	// The reconciler checks and delivers each igloo's data sources.
-	{id: "data-access", name: "Data access", degraded: []string{"reconciler"}, systems: []string{"keyvault"}},
+	{id: "data-access", name: "Data access", degraded: []string{"reconciler"}, systems: []string{"keyvault", "vault"}},
 	{id: "git-access", name: "Git access", degraded: []string{"token-refresh"}, systems: []string{"github", "ado"}},
 	{id: "packages", name: "Package downloads", degraded: []string{"egress-recheck"}},
 	{id: "egress", name: "Egress", degraded: []string{"egress-recheck", "egress-usage"}},

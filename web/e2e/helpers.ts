@@ -156,12 +156,14 @@ export const freshIgloo = async (page: Page, name: string, settings: Record<stri
       })
       if (res.status !== 202) return { problem: `${res.status} ${await res.text()}` }
       const { id } = (await res.json()) as { id: string }
+      let last
       for (let tries = 0; tries < 60; tries++) {
-        const { igloos } = (await (await fetch('/api/igloos')).json()) as { igloos: { id: string; status: string }[] }
-        if (igloos.some((i) => i.id === id && i.status === 'running')) return { id }
+        const { igloos } = (await (await fetch('/api/igloos')).json()) as { igloos: { id: string; status: string; error?: string; waiting?: { reason: string } }[] }
+        last = igloos.find((i) => i.id === id)
+        if (last?.status === 'running') return { id }
         await new Promise((r) => setTimeout(r, 500))
       }
-      return { problem: 'the igloo did not start in 30 seconds' }
+      return { problem: `the igloo did not start in 30 seconds: ${last?.status} ${last?.waiting?.reason ?? last?.error ?? ''}` }
     },
     [name, settings] as const,
   )

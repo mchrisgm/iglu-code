@@ -108,13 +108,13 @@ Branch protection**, and records `project.protection_skip`. After you set one up
 - **GitHub**: the private key of the firm's GitHub App
   ([how to set it up](sign-in-github.md#protect-branches-of-new-repositories)).
 - **Azure DevOps**: a Microsoft Entra app registration that acts as a service identity.
-  1. Register an app in Entra and give it a client secret. Store the secret in Key Vault.
+  1. Register an app in Entra and give it a client secret. Store the secret in the secrets store.
   2. In Azure DevOps, under **Organization settings → Users**, add its service principal
      with **Basic** access, and add it to the project.
   3. In **Project settings → Repositories → Security**, allow it **Edit policies**
      and **Read**.
   4. In **Admin → Settings → Source control → Azure DevOps**, enter its client ID and the
-     name of the Key Vault secret. No restart is needed.
+     name of that secret. No restart is needed.
 
 Changing a profile changes only repositories made from then on. A profile that a location
 names cannot be deleted. People who administer a repository can still change or remove

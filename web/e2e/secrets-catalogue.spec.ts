@@ -5,7 +5,7 @@ const shot = async (page: Page, name: string, project: string) => {
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage: true })
 }
 
-test('a policy admin adds a Key Vault secret to the catalogue, gives it an owner, and removes it', async ({ page }, testInfo) => {
+test('a policy admin adds a secret to the catalogue, gives it an owner, and removes it', async ({ page }, testInfo) => {
   const project = testInfo.project.name
   const name = `Trades API ${project}`
   const id = `trades-api-${project}`
@@ -32,13 +32,13 @@ test('a policy admin adds a Key Vault secret to the catalogue, gives it an owner
   await shot(page, 'secrets', project)
 
   await page.getByRole('link', { name: 'New secret' }).click()
-  await page.getByRole('textbox', { name: 'Name' }).fill(name)
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
   await expect(page.getByRole('textbox', { name: 'ID' })).toHaveValue(id)
   await expect(page.getByRole('textbox', { name: 'Variable' })).toHaveValue(envVar)
   // A variable the igloo sets itself is refused beside the field.
   const variable = page.getByRole('textbox', { name: 'Variable' })
   await variable.fill('PATH')
-  await page.getByRole('textbox', { name: 'Key Vault secret' }).fill('trades-api-key')
+  await page.getByRole('textbox', { name: 'Name in the secrets store' }).fill('trades-api-key')
   await page.getByRole('textbox', { name: 'Description' }).fill('The trade capture API, for the desk’s notebooks.')
   await page.getByRole('searchbox', { name: 'Find a person' }).fill('Carol')
   await page.getByRole('combobox', { name: 'Owner' }).selectOption({ label: 'Carol Clark' })

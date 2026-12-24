@@ -22,7 +22,7 @@ func (v *countingVault) Secret(ctx context.Context, name string) (string, error)
 	return v.Fake.Secret(ctx, name)
 }
 
-func TestAWebhookSecretIsReadFromKeyVaultOnceAMinute(t *testing.T) {
+func TestAWebhookSecretIsReadFromTheStoreOnceAMinute(t *testing.T) {
 	pool, err := store.Open(t.Context(), storetest.NewDatabase(t))
 	if err != nil {
 		t.Fatal(err)
@@ -52,13 +52,13 @@ func TestAWebhookSecretIsReadFromKeyVaultOnceAMinute(t *testing.T) {
 			t.Errorf("GitHub's = %q %v", got, err)
 		}
 		if got, err := secret(t.Context(), source.AzureDevOps); got != "" || err == nil {
-			t.Errorf("one Key Vault does not hold = %q %v", got, err)
+			t.Errorf("one the store does not hold = %q %v", got, err)
 		}
 	}
 	if vault.asked != 2 {
-		t.Errorf("Key Vault was asked %d times, want once for each name", vault.asked)
+		t.Errorf("the store was asked %d times, want once for each name", vault.asked)
 	}
 	if _, err := webhookSecrets(config, nil)(t.Context(), source.GitHub); err == nil {
-		t.Error("a name without a Key Vault gives no error")
+		t.Error("a name without a store gives no error")
 	}
 }

@@ -164,7 +164,7 @@ function ConnectionEditor({ connection, onSaved }: { connection?: TicketConnecti
             />
           )}
           <TextField
-            label="Key Vault secret"
+            label="Name in the secrets store"
             value={draft.secretRef}
             maxLength={127}
             spellCheck={false}
@@ -177,7 +177,7 @@ function ConnectionEditor({ connection, onSaved }: { connection?: TicketConnecti
           <h2>Webhooks</h2>
           <p className="settings__help">Optional. Without them Iglu looks at each open ticket every 2 minutes. With them it looks as soon as the tool says that a ticket changed.</p>
           <TextField
-            label="Key Vault secret for webhooks"
+            label="Webhook secret’s name in the secrets store"
             value={draft.webhookSecretRef}
             maxLength={127}
             spellCheck={false}
@@ -242,7 +242,7 @@ function Details({ connection: c }: { connection: TicketConnection }) {
           {authName(c.provider, c.auth)}
           {c.username && `, as ${c.username}`}
         </dd>
-        <dt>Key Vault secret</dt>
+        <dt>Name in the secrets store</dt>
         <dd>{c.secret_ref}</dd>
         <dt>State</dt>
         <dd>{c.enabled ? 'On' : 'Off. Requests are decided in Iglu.'}</dd>
@@ -260,7 +260,7 @@ function Details({ connection: c }: { connection: TicketConnection }) {
             <dl className="facts">
               <dt>Address</dt>
               <dd>{`${location.origin}/webhooks/${jira ? 'jira' : 'servicenow'}`}</dd>
-              <dt>Key Vault secret</dt>
+              <dt>Name in the secrets store</dt>
               <dd>{c.webhook_secret_ref}</dd>
               <dt>May come from</dt>
               <dd>{c.webhook_ips.join(', ') || 'Anywhere'}</dd>

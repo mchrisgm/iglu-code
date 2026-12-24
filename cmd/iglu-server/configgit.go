@@ -26,12 +26,12 @@ func configRepo(config *settings.Service, vault secrets.Vault) func(context.Cont
 			return repo, err
 		}
 		if ref == "" || vault == nil {
-			return repo, &configio.Problem{Message: "Iglu needs a token for the repository. Keep one in Key Vault and name it in the setting “Configuration repository token”."}
+			return repo, &configio.Problem{Message: "Iglu needs a token for the repository. Keep one in the secrets store and name it in the setting “Configuration repository token”."}
 		}
 		token, err := vault.Secret(ctx, ref)
 		if err != nil {
 			slog.WarnContext(ctx, "the configuration repository's token was not read", "event", "config.git_token_failed", "error", err.Error())
-			return repo, &configio.Problem{Message: fmt.Sprintf("Iglu could not read %s from Key Vault.", ref)}
+			return repo, &configio.Problem{Message: secrets.Explain(ref, err)}
 		}
 		repo.Token = strings.TrimSpace(token)
 		return repo, nil

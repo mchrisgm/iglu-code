@@ -60,7 +60,7 @@ func TestRegistriesAreKeptAndChecked(t *testing.T) {
 		_, err := r.Create(ctx, "xx", d)
 		problem(t, err, "invalid", field)
 	}
-	// Credentials live in Key Vault, never in the address.
+	// Credentials live in the secrets store, never in the address.
 	_, err = r.Create(ctx, "xx", RegistryDraft{Name: "X", Ecosystem: "npm", URL: "https://me:pw@x.example/"}) //nolint:gosec // G101: a fake credential, which the test checks is refused
 	problem(t, err, "invalid", "url")
 	// Plain http only for a host the admin marked trusted.

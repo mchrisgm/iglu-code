@@ -212,7 +212,7 @@ func add(w *zip.Writer, name string, body []byte) error {
 	return err
 }
 
-func TestTheSigningKeyComesFromKeyVaultWhenNamed(t *testing.T) {
+func TestTheSigningKeyComesFromTheSecretsStoreWhenNamed(t *testing.T) {
 	e, _ := newExporter(t)
 	ctx := t.Context()
 	seed := bytes.Repeat([]byte{9}, 32)

@@ -72,19 +72,24 @@ func TestAStreamFromAnIglooEndsWithTheRightToIt(t *testing.T) {
 	if _, err := pool.Exec(ctx, "UPDATE igloos SET agent_control_sealed = $2 WHERE id = $1", id, sealed); err != nil {
 		t.Fatal(err)
 	}
-	for name, c := range map[string]struct{ person, method, path, body, lose string }{
-		"signed out, statistics": {"jane", http.MethodGet, "/stats", "",
+	for _, c := range []struct{ name, person, method, path, body, lose string }{
+		{"signed out, statistics", "jane", http.MethodGet, "/stats", "",
 			"DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE display_name LIKE 'Jane %')"},
-		"lost the role, logs": {"harry", http.MethodPost, "/workspace-logs", `{"unit":"code-server","reason":"Owner reports the editor crashing"}`,
+		// Last, as nobody has a role after it.
+		{"lost the role, logs", "harry", http.MethodPost, "/workspace-logs", `{"unit":"code-server","reason":"Owner reports the editor crashing"}`,
 			"DELETE FROM role_assignments"},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(c.name, func(t *testing.T) {
 			bell := make(chan struct{}, 1)
 			s.accessChanged = func() <-chan struct{} { return bell }
 			who := signIn(t, s, "microsoft", c.person)
 			done := make(chan int, 1)
 			go func() { done <- send(s, c.method, "/api/admin/igloos/"+id+c.path, c.body, who).Code }()
-			<-agent.open
+			select {
+			case <-agent.open:
+			case code := <-done:
+				t.Fatalf("the stream did not open: %d", code)
+			}
 			if _, err := pool.Exec(ctx, c.lose); err != nil {
 				t.Fatal(err)
 			}
