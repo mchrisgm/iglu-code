@@ -64,17 +64,6 @@ func (q *Queries) DeleteStatusDaysBefore(ctx context.Context, before pgtype.Date
 	return result.RowsAffected(), nil
 }
 
-const firstStatusDay = `-- name: FirstStatusDay :one
-SELECT coalesce(min(day), current_date)::date FROM status_days
-`
-
-func (q *Queries) FirstStatusDay(ctx context.Context) (pgtype.Date, error) {
-	row := q.db.QueryRow(ctx, firstStatusDay)
-	var column_1 pgtype.Date
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const insertStatusIncident = `-- name: InsertStatusIncident :one
 INSERT INTO status_incidents (kind, title, body, components, impact, starts_at, ends_at, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)

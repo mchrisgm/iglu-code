@@ -5,7 +5,7 @@ export type DocumentStep = components['schemas']['TutorialDocumentStep']
 export type AdminTutorial = components['schemas']['AdminTutorial']
 export type AdminTutorialSummary = components['schemas']['AdminTutorialSummary']
 
-export const idPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/
+const idPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
 /** Audiences in words, for the checkboxes and the preview. */
 export const audienceWords: Record<string, string> = {

@@ -176,25 +176,8 @@ func (a *Access) Attachments(ctx context.Context, iglooID string) ([]Attachment,
 	if err != nil {
 		return nil, fmt.Errorf("datasources: attachments: %w", err)
 	}
-	srcs, err := a.slugs(ctx, func(yield func(pgtype.UUID) bool) {
-		for _, r := range rows {
-			if !yield(r.SourceID) {
-				return
-			}
-		}
-	})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Attachment, 0, len(rows))
-	for _, r := range rows {
-		at, err := attachmentOf(r, srcs[r.SourceID].Slug)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, at)
-	}
-	return out, nil
+	return withSources(ctx, a, rows, func(r store.DataAttachment) pgtype.UUID { return r.SourceID },
+		func(r store.DataAttachment, src Source) (Attachment, error) { return attachmentOf(r, src.Slug) })
 }
 
 // AttachedElsewhere counts the owner's other igloos that have src attached,

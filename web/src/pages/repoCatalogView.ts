@@ -23,7 +23,7 @@ export const splitList = (text: string): string[] => [
 ]
 
 /** A list typed one per line, for names that may hold commas. */
-export const splitLines = (text: string): string[] => [...new Set(text.split('\n').map((w) => w.trim()).filter(Boolean))]
+const splitLines = (text: string): string[] => [...new Set(text.split('\n').map((w) => w.trim()).filter(Boolean))]
 
 /** A number typed as text, or nothing when the box is empty so the server's default applies. */
 const count = (text: string): number | undefined => (text.trim() === '' ? undefined : Number(text))

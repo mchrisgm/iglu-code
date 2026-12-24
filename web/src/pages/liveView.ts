@@ -331,7 +331,7 @@ export type View = { name: string; filters: Filters; sort: { key: SortKey; desce
 
 const sortKeys = new Set<string>(columns.map((c) => c.key))
 export const viewsKey = 'iglu.live.views'
-export const maxViews = 20
+const maxViews = 20
 
 /** Reads saved views, dropping anything malformed (the value is the browser's, and may be old or edited). */
 export function parseViews(raw: string | null): View[] {

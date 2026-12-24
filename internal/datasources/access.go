@@ -453,65 +453,37 @@ func (a *Access) Grants(ctx context.Context, userID string) ([]Grant, error) {
 	if err != nil {
 		return nil, fmt.Errorf("datasources: grants: %w", err)
 	}
-	slugs, err := a.slugs(ctx, func(yield func(pgtype.UUID) bool) {
-		for _, r := range rows {
-			if !yield(r.SourceID) {
-				return
-			}
-		}
-	})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Grant, 0, len(rows))
-	for _, r := range rows {
-		g, err := grantOf(r, slugs[r.SourceID].Slug)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, g)
-	}
-	return out, nil
+	return withSources(ctx, a, rows, func(r store.DataAccessGrant) pgtype.UUID { return r.SourceID },
+		func(r store.DataAccessGrant, src Source) (Grant, error) { return grantOf(r, src.Slug) })
 }
 
-// slugs reads the sources ids name.
-func (a *Access) slugs(ctx context.Context, ids func(func(pgtype.UUID) bool)) (map[pgtype.UUID]Source, error) {
-	list := slices.Collect(ids)
-	rows, err := store.New(a.pool).DataSourcesByID(ctx, list)
+// withSources makes what of says of each row and the source id names for it.
+func withSources[R, T any](ctx context.Context, a *Access, rows []R, id func(R) pgtype.UUID, of func(R, Source) (T, error)) ([]T, error) {
+	ids := make([]pgtype.UUID, len(rows))
+	for i, r := range rows {
+		ids[i] = id(r)
+	}
+	found, err := store.New(a.pool).DataSourcesByID(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("datasources: sources: %w", err)
 	}
-	out := make(map[pgtype.UUID]Source, len(rows))
-	for _, r := range rows {
-		s, err := sourceOf(r)
-		if err != nil {
+	srcs := make(map[pgtype.UUID]Source, len(found))
+	for _, r := range found {
+		if srcs[r.ID], err = sourceOf(r); err != nil {
 			return nil, err
 		}
-		out[r.ID] = s
+	}
+	out := make([]T, len(rows))
+	for i, r := range rows {
+		if out[i], err = of(r, srcs[id(r)]); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
 
 func (a *Access) requests(ctx context.Context, rows []store.DataAccessRequest) ([]Request, error) {
-	srcs, err := a.slugs(ctx, func(yield func(pgtype.UUID) bool) {
-		for _, r := range rows {
-			if !yield(r.SourceID) {
-				return
-			}
-		}
-	})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Request, 0, len(rows))
-	for _, r := range rows {
-		req, err := requestOf(r, srcs[r.SourceID])
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, req)
-	}
-	return out, nil
+	return withSources(ctx, a, rows, func(r store.DataAccessRequest) pgtype.UUID { return r.SourceID }, requestOf)
 }
 
 func uuidText(u pgtype.UUID) string {

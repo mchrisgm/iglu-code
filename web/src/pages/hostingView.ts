@@ -14,7 +14,7 @@ export type Candidate = components['schemas']['AudienceCandidate']
 type Tone = 'running' | 'neutral' | 'info' | 'danger'
 
 /** A site's state as people say it (spec §24.6), with the badge tone that goes with it. */
-export const states: Record<string, { label: string; tone: Tone }> = {
+const states: Record<string, { label: string; tone: Tone }> = {
   live: { label: 'Live', tone: 'running' },
   starting: { label: 'Starting', tone: 'info' },
   down: { label: 'Down', tone: 'danger' },
