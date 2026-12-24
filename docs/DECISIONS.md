@@ -12521,3 +12521,14 @@ The nice-to-have findings of the audit (D-948 and D-949 have the others). These 
   for as long as the page is open, once they have worked.
 - **Two similar pieces stay apart**: the change of a file pattern (downloads) and of a CA bundle (packages). They are lists of different packages, and
   sharing the code would take more lines than it saves.
+
+## D-951: How Iglu knows the company sign-in (§35.1)
+
+- **The database answers it**: the SQL function `company_provider()` (migration 00922) reads `identity.company_provider`, and every rule that named Microsoft asks it,
+  in SQL or through `identity.Service.Company`. A copy in the server's memory could give another answer than the queries for a moment after a change.
+- **A session carries the answer** it was read with (`identity.Session.Company`), so no handler compares providers itself. `Session.Admin()` is that or the break-glass account.
+- **The setting offers only `microsoft` for now.** OIDC becomes a choice with the guarded switch (§35.4), because a plain change would take every admin's
+  rights away. The tests of this part store `oidc` in the database themselves.
+- **A role given to a group counts only for the kind of group the company sign-in has**: `entra_group` with Microsoft, `oidc_group` with OIDC. The others stay stored.
+- **What another provider's directory says is ignored** (§35.1): department, cost centre and manager have one source.
+- **A test counts the queries that name Microsoft**, so that a new one asks for the company sign-in unless it is about Entra groups.
