@@ -342,8 +342,8 @@ func (f Files) certificates(cfg agentapi.Config) (bool, error) {
 	}
 	if changed {
 		if err := f.UpdateCAs(); err != nil {
-			// Removed again, so the next apply finds a change and tries again.
-			return false, errors.Join(err, os.RemoveAll(dir))
+			// A file nobody sent, so the next apply finds a change and tries again.
+			return false, errors.Join(err, os.WriteFile(filepath.Join(dir, "retry"), nil, 0o600))
 		}
 	}
 	return changed, nil

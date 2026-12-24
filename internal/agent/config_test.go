@@ -310,6 +310,28 @@ func TestApplyConfigInstallsCACertificatesAndRemovesTheRest(t *testing.T) {
 	}
 }
 
+func TestARemovedCACertificateIsTriedAgainUntilNothingTrustsIt(t *testing.T) {
+	f, ran := testFiles(t)
+	cfg := agentapi.Config{Packages: []agentapi.PackageFile{{Path: agentapi.CADir + "firm-root-1.crt", Content: certPEM(t)}}}
+	if _, err := f.apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+	rebuild := f.UpdateCAs
+	f.UpdateCAs = func() error { return errors.New("the disk is full") }
+	if _, err := f.apply(agentapi.Config{}); err == nil {
+		t.Fatal("a failed rebuild was not reported")
+	}
+	f.UpdateCAs, *ran = rebuild, nil
+	for range 2 {
+		if _, err := f.apply(agentapi.Config{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(*ran, []string{"update-ca-certificates", "code-server.service"}) {
+		t.Errorf("ran %v, want one more rebuild", *ran)
+	}
+}
+
 func TestApplyConfigWritesAptKeysAndLeavesOtherKeys(t *testing.T) {
 	f, ran := testFiles(t)
 	at := func(p string) string { return filepath.Join(f.Root, p) }
