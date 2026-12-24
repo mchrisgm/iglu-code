@@ -10,6 +10,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 func (f *fixture) exec(t *testing.T, sql string, args ...any) {
@@ -138,23 +139,28 @@ func TestOnlyTheThreeNewestAutosavesAreKept(t *testing.T) {
 	}
 }
 
-func TestAnIglooOnLegalHoldKeepsEveryAutosave(t *testing.T) {
+func TestAnIglooKeptAsEvidenceKeepsEveryAutosave(t *testing.T) {
 	ctx := context.Background()
-	f := newFixture(t, 20000, 20099)
-	id, _, _ := f.running(t, generous)
-	for _, name := range []string{"auto-a", "auto-b", "auto-c"} {
-		if _, err := f.fake.Snapshot(ctx, "pve-mock", f.vmidOf(t, id), name, ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f.exec(t, `UPDATE igloos SET legal_hold = true WHERE id = $1`, id)
-	if _, err := f.Park(ctx, id.String(), "idle"); err != nil {
-		t.Fatal(err)
-	}
-	f.actions.Wait()
-	ig, _ := f.Get(ctx, id.String())
-	if autos := f.autosaves(t, ig); len(autos) != 4 || f.audits(t, "igloo.save_point.prune", "success") != 0 {
-		t.Errorf("autosaves %v, want all four", autos)
+	for name, mark := range map[string]string{"on legal hold": "legal_hold = true", "cut off": "network_cut_at = now()"} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, 20000, 20099)
+			id, _, _ := f.running(t, generous)
+			for _, name := range []string{"auto-a", "auto-b", "auto-c"} {
+				if _, err := f.fake.Snapshot(ctx, "pve-mock", f.vmidOf(t, id), name, ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// It happens once the autosave has begun.
+			f.pve = snapping{API: f.pve, during: func() { f.exec(t, `UPDATE igloos SET `+mark+` WHERE id = $1`, id) }}
+			if _, err := f.Park(ctx, id.String(), "idle"); err != nil {
+				t.Fatal(err)
+			}
+			f.actions.Wait()
+			ig, _ := f.Get(ctx, id.String())
+			if autos := f.autosaves(t, ig); len(autos) != 4 || f.audits(t, "igloo.save_point.prune", "success") != 0 {
+				t.Errorf("autosaves %v, want all four", autos)
+			}
+		})
 	}
 }
 
@@ -347,6 +353,26 @@ func TestAnIdleIglooIsWarnedThenSavedAndStopped(t *testing.T) {
 	// Idle is not a rule against starting it again.
 	if _, err := f.Start(ctx, id.String(), audit.Event{Actor: audit.Actor{UserID: f.owner}}); err != nil {
 		t.Errorf("starting it again: %v", err)
+	}
+}
+
+func TestAnIglooOpenedAgainDuringAPassIsNotStoppedForBeingIdle(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"igloos.idle_stop_minutes": 30}',
+		last_active_at = now() - interval '31 minutes', status_at = now() - interval '2 hours' WHERE id = $1`, id)
+	listed, err := store.New(f.pool).ReconcileTargets(ctx, id)
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("%d targets, %v", len(listed), err)
+	}
+	f.exec(t, `UPDATE igloos SET last_active_at = now() WHERE id = $1`, id)
+	if err := r.one(ctx, listed[0]); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if status, reason := f.statusOf(t, id); status != "running" {
+		t.Errorf("an igloo somebody just opened is %s (%s)", status, reason)
 	}
 }
 

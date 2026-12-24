@@ -413,14 +413,18 @@ func (s *Service) BackupLosses(ctx context.Context, ig Igloo, volid string) ([]s
 
 // RestoreBackup replaces a running, stopped or saved igloo's container with
 // one of its backups, then starts it; the restored disk has no agent
-// credentials, so the igloo enrols again (spec §15.3: Restore in place).
+// credentials, so the igloo enrols again (spec §15.3: Restore in place). One
+// in error may be restored too, as an earlier restore may have failed.
 func (s *Service) RestoreBackup(ctx context.Context, id, volid string, by audit.Event) (Igloo, error) {
 	var b Backup
 	a := &action{
-		name: "restore_backup", from: []string{"running", "stopped", "saved"}, to: "restoring", done: "starting",
-		detail: "Restoring a backup", details: map[string]any{"backup": volid},
+		name: "restore_backup", from: []string{"running", "stopped", "saved", "error"}, to: "restoring", done: "starting",
+		detail: "Restoring a backup", details: map[string]any{"backup": volid}, limit: longTask + time.Hour, still: kept,
 	}
 	a.check = func(ctx context.Context, ig Igloo) error {
+		if string(ig.QuarantineJson) != "{}" {
+			return &Refusal{"kept", "This igloo is under review by IT."}
+		}
 		if err := s.startable(ctx, ig); err != nil {
 			return err
 		}
@@ -433,7 +437,7 @@ func (s *Service) RestoreBackup(ctx context.Context, id, volid string, by audit.
 			return err
 		}
 		for _, l := range lost {
-			if kindOf(l) == "forensic" || kindOf(l) == "other" || ig.LegalHold {
+			if kindOf(l) == "forensic" || kindOf(l) == "other" {
 				return &Refusal{"kept", "Restoring this backup would delete " + l + ", which Iglu keeps."}
 			}
 		}
@@ -442,10 +446,15 @@ func (s *Service) RestoreBackup(ctx context.Context, id, volid string, by audit.
 		return nil
 	}
 	a.work = func(ctx context.Context, ig Igloo, was string) error {
-		if was == "running" {
-			if err := s.stopWork(ctx, ig); err != nil {
-				return err
-			}
+		var err error
+		switch was {
+		case "running":
+			err = s.stopWork(ctx, ig)
+		case "error":
+			err = s.stopIfRunning(ctx, ig)
+		}
+		if err != nil {
+			return err
 		}
 		return s.restoreHere(ctx, ig, b)
 	}

@@ -3,6 +3,7 @@ package hosting
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -39,11 +40,7 @@ func folder(files map[string]string) Fetch {
 func TestAPublishedSnapshotIsServedFromSiteStorage(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	keys, err := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.svc.Keys = keys
+	f.svc.Keys = testKeys(t)
 	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "ops-docs", Type: "static_snapshot", Folder: "docs/site"})
 	if err != nil {
 		t.Fatal(err)
@@ -278,11 +275,7 @@ func TestAPublishedFileBeingSentIsCutWithItsAccess(t *testing.T) {
 func TestASnapshotFollowsTheSitesIndexAndFallback(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	keys, err := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.svc.Keys = keys
+	f.svc.Keys = testKeys(t)
 	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"features.file_download": "on"}'`); err != nil {
 		t.Fatal(err)
 	}
@@ -306,4 +299,106 @@ func TestASnapshotFollowsTheSitesIndexAndFallback(t *testing.T) {
 			t.Errorf("%s: %d %q", path, w.Code, w.Body.String())
 		}
 	}
+}
+
+// An owner is root in their igloo, so its agent may take as long as they like.
+func TestASlowPublishHoldsUpNobody(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	f.svc.Keys = testKeys(t)
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"features.file_download": "on"}'`); err != nil {
+		t.Fatal(err)
+	}
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "ops-docs", Type: "static_snapshot", Folder: "docs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := site.ID.String()
+	started, stream := make(chan struct{}), make(chan io.ReadCloser, 1)
+	slow := func(context.Context, string, int64, int) (io.ReadCloser, error) {
+		close(started)
+		return <-stream, nil
+	}
+	done := make(chan error)
+	go func() {
+		_, _, err := f.svc.Publish(ctx, alice, id, "", slow)
+		done <- err
+	}()
+	<-started
+	quick, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := f.svc.Suspend(quick, audit.Actor{Display: "Iris"}, id, "it is under review", true); err != nil {
+		t.Fatalf("suspend beside a slow publish: %v", err)
+	}
+	files, _ := folder(map[string]string{"index.html": "late"})(ctx, "", 0, 0)
+	stream <- files
+	// The site was suspended while its files came, so they do not go live, and none stay.
+	if err := <-done; code(err) != "suspended" {
+		t.Errorf("publish of a site suspended meanwhile = %v", err)
+	}
+	if n := f.row(t, `SELECT count(*)::text FROM site_blobs`); n != "0" {
+		t.Errorf("%s files left", n)
+	}
+	if err := f.svc.Suspend(ctx, audit.Actor{Display: "Iris"}, id, "", false); err != nil {
+		t.Fatal(err)
+	}
+
+	// Nor do files that come from an igloo IT cuts off meanwhile.
+	for _, cut := range []string{`UPDATE igloos SET network_cut_at = now()`, `UPDATE igloos SET status = 'quarantined'`} {
+		cutting := func(ctx context.Context, dir string, maxBytes int64, maxFiles int) (io.ReadCloser, error) {
+			if _, err := f.pool.Exec(ctx, cut); err != nil {
+				t.Error(err)
+			}
+			return folder(map[string]string{"index.html": "cut"})(ctx, dir, maxBytes, maxFiles)
+		}
+		if _, _, err := f.svc.Publish(ctx, alice, id, "", cutting); code(err) != "network_cut" {
+			t.Errorf("publish while %s = %v", cut, err)
+		}
+		if _, err := f.pool.Exec(ctx, `UPDATE igloos SET network_cut_at = NULL, status = 'running'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Two publishes at once: files the first one dropped do not go missing in the second.
+	first := folder(map[string]string{"index.html": "first"})
+	second := func(ctx context.Context, dir string, maxBytes int64, maxFiles int) (io.ReadCloser, error) {
+		body, _ := folder(map[string]string{"index.html": "second"})(ctx, dir, maxBytes, maxFiles)
+		file, end := make([]byte, 1024), readFunc(func() error { // a header and a block, before the tar's end
+			_, _, err := f.svc.Publish(ctx, alice, id, "", first)
+			return err
+		})
+		_, err := io.ReadFull(body, file)
+		return io.NopCloser(io.MultiReader(bytes.NewReader(file), end, body)), err
+	}
+	if _, _, err := f.svc.Publish(ctx, alice, id, "", second); code(err) != "version" {
+		t.Errorf("a publish overtaken by another = %v", err)
+	}
+	got, _, err := f.svc.Get(ctx, id)
+	if err != nil || got.LiveVersion.Int32 != 1 {
+		t.Errorf("live version %d, %v", got.LiveVersion.Int32, err)
+	}
+
+	// A stream that never ends is given up.
+	defer func(d time.Duration) { publishTime = d }(publishTime)
+	publishTime = 50 * time.Millisecond
+	endless := func(ctx context.Context, _ string, _ int64, _ int) (io.ReadCloser, error) {
+		return io.NopCloser(readFunc(func() error { <-ctx.Done(); return ctx.Err() })), nil
+	}
+	if _, _, err := f.svc.Publish(ctx, alice, id, "", endless); code(err) != "igloo_unavailable" {
+		t.Errorf("a stream that never ends = %v", err)
+	}
+}
+
+// readFunc runs once and then reports its error, or the end.
+type readFunc func() error
+
+func (r readFunc) Read([]byte) (int, error) { return 0, cmp.Or(r(), io.EOF) }
+
+func testKeys(t *testing.T) *keyring.Keyring {
+	t.Helper()
+	keys, err := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keys
 }

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -307,7 +308,7 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nServer = tcp:%s,%d\nDatabase = %s\nEncrypt = %s\nTrustServerCertificate = %s\nApplicationIntent = %s\n\n",
 				"IGLU_"+name, s.Name, odbcDrivers["mssql"], s.Host, s.Port, s.Database, encrypt, yesNo(set["trust_server_certificate"]), intent)
 		case "postgres":
-			sslmode := cmpOr(set["sslmode"], "verify-full")
+			sslmode := cmp.Or(set["sslmode"], "verify-full")
 			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nServername = %s\nPort = %d\nDatabase = %s\nSSLmode = %s\n%s\n",
 				"IGLU_"+name, s.Name, odbcDrivers["postgres"], s.Host, s.Port, s.Database, sslmode, pqRoot(sslmode))
 			fmt.Fprintf(&pg, "[%s]\nhost=%s\nport=%d\ndbname=%s\nsslmode=%s\n", s.Slug, s.Host, s.Port, s.Database, sslmode)

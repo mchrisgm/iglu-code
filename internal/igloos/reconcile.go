@@ -288,7 +288,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		if err := r.svc.EndLostExports(ctx); err != nil {
 			slog.ErrorContext(ctx, "lost exports could not be ended", "event", "reconcile.exports_failed", "error", err.Error())
 		}
-		targets, err := store.New(r.svc.pool).ReconcileTargets(ctx)
+		targets, err := store.New(r.svc.pool).ReconcileTargets(ctx, pgtype.UUID{})
 		if err != nil {
 			return err
 		}
@@ -399,6 +399,16 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 			r.services.failed()
 		}
 	}()
+	// As it is now: the list is minutes old when there are many.
+	now, err := store.New(r.svc.pool).ReconcileTargets(ctx, t.ID)
+	if err != nil {
+		return err
+	}
+	if len(now) == 0 { // it no longer runs
+		gathered = true
+		return nil
+	}
+	t = now[0]
 	if parked, err := r.rules(ctx, t); err != nil || parked {
 		return err
 	}
@@ -598,6 +608,15 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 	}
 	done, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), want)
 	r.flush(ctx, t, done.Dropped)
+	if !t.NetworkCut {
+		// A cut is marked before it is made, so one that these rules undid is
+		// marked by now, and one marked later is still to be made.
+		if ig, getErr := r.svc.Get(ctx, t.ID.String()); getErr != nil {
+			return nil, errors.Join(err, getErr)
+		} else if ig.NetworkCutAt.Valid {
+			return nil, errors.Join(err, r.svc.sever(ctx, ig))
+		}
+	}
 	if !t.NetworkCut {
 		if err := r.dataMoved(ctx, t, done, restated); err != nil {
 			return nil, err
@@ -951,9 +970,9 @@ func (r *Reconciler) agentConfig(ctx context.Context, t store.ReconcileTargetsRo
 // longer what it was given: a policy or catalogue change took one away or
 // let one in, or a personal secret was added, rotated or deleted (spec
 // §12.10). Vault values are not compared, so a rotation in Key Vault waits
-// for the next start or Refresh secrets.
+// for the next start or Refresh secrets. A cut igloo is given none.
 func (r *Reconciler) secrets(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) error {
-	if r.svc.Secrets == nil {
+	if r.svc.Secrets == nil || t.NetworkCut {
 		return nil
 	}
 	w, err := r.svc.wantedSecrets(ctx, t.ID, t.OwnerID, settings)

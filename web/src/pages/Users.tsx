@@ -8,13 +8,14 @@ import './shell.css'
 import { StepUp } from './StepUp'
 import { UserDefinitions } from './UserDefinitions'
 import { MergeUser } from './MergeUser'
+import { UnlinkAccount } from './UnlinkAccount'
 import { about, standing, usersPath } from './userView'
 import { dateFormat } from '../time'
 
 const dateTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' })
 
 type Found = { users: AdminUser[]; more: boolean }
-type Doing = { what: 'suspend' | 'sign-out' | 'merge' | 'saved' | 'step-up'; user: AdminUser }
+type Doing = { what: 'suspend' | 'sign-out' | 'merge' | 'unlink' | 'saved' | 'step-up'; user: AdminUser }
 
 /** Admin → Users: find a person, see their accounts and standing, suspend, reinstate or sign them out (spec §4). */
 export function Users() {
@@ -188,6 +189,11 @@ export function Users() {
                         </Button>
                       </>
                     )}
+                    {u.can_merge && u.accounts.length > 1 && (
+                      <Button aria-label={`Unlink an account of ${u.name}`} onClick={() => setDoing({ what: 'unlink', user: u })} data-tour="users-unlink">
+                        Unlink…
+                      </Button>
+                    )}
                     {u.can_merge && (
                       <Button aria-label={`Merge ${u.name} into someone else`} onClick={() => setDoing({ what: 'merge', user: u })} data-tour="users-merge">
                         Merge…
@@ -213,6 +219,7 @@ export function Users() {
         <SignOut key={doing.user.id} person={doing.user} onClose={() => setDoing(undefined)} onDone={() => done(`${doing.user.name} is signed out everywhere.`)} />
       )}
       {doing?.what === 'merge' && <MergeUser key={doing.user.id} user={doing.user} onClose={() => setDoing(undefined)} onDone={done} />}
+      {doing?.what === 'unlink' && <UnlinkAccount key={doing.user.id} user={doing.user} onClose={() => setDoing(undefined)} onDone={done} />}
       {doing?.what === 'saved' && <UserDefinitions key={doing.user.id} user={doing.user} onClose={() => setDoing(undefined)} onDone={done} />}
       {doing?.what === 'step-up' && <StepUp open onClose={() => setDoing(undefined)} />}
     </main>

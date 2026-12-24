@@ -146,17 +146,44 @@ func (f Files) apply(cfg agentapi.Config) (agentapi.Applied, error) {
 	if err := f.repoEnv(cfg.Env); err != nil {
 		return applied, err
 	}
+	var err error
+	if cfg.Sudo {
+		_, err = replace(f.Sudoers, []byte(sudoersEntry), 0o440)
+	} else if err = os.Remove(f.Sudoers); errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+	if err != nil {
+		return applied, err
+	}
+	// Restarted also when a later step failed: the next apply finds what was
+	// written unchanged, and would leave code-server running with the old.
+	changed, err := f.codeServer(cfg)
+	if changed {
+		if failed := f.Restart(f.CodeServerUnit); failed != nil {
+			return applied, errors.Join(err, fmt.Errorf("%s did not restart: %w", f.CodeServerUnit, failed))
+		}
+		applied.Restarted = append(applied.Restarted, f.CodeServerUnit)
+	}
+	return applied, err
+}
+
+// codeServer writes what code-server and its terminals run with, and reports
+// whether anything changed that code-server reads when it starts, also beside
+// an error.
+func (f Files) codeServer(cfg agentapi.Config) (bool, error) {
 	changed, err := replace(f.CodeServerConfig, codeServerConfig(cfg), 0o644)
 	if err != nil {
-		return applied, err
+		return changed, err
 	}
 	envChanged, err := f.proxy(cfg)
+	changed = changed || envChanged
 	if err != nil {
-		return applied, err
+		return changed, err
 	}
-	pkgEnvChanged, err := f.packages(cfg)
+	envChanged, err = f.packages(cfg)
+	changed = changed || envChanged
 	if err != nil {
-		return applied, err
+		return changed, err
 	}
 	// code-server watches the file, so nothing restarts for it. The file is
 	// in dev's own folders and the allowlist is advisory (spec §5.2), so what
@@ -164,18 +191,7 @@ func (f Files) apply(cfg agentapi.Config) (agentapi.Applied, error) {
 	if err := f.machine(cfg); err != nil {
 		slog.Warn("the editor's machine settings were not written", "error", err.Error())
 	}
-	if changed || envChanged || pkgEnvChanged {
-		if err := f.Restart(f.CodeServerUnit); err != nil {
-			return applied, fmt.Errorf("%s did not restart: %w", f.CodeServerUnit, err)
-		}
-		applied.Restarted = append(applied.Restarted, f.CodeServerUnit)
-	}
-	if cfg.Sudo {
-		_, err = replace(f.Sudoers, []byte(sudoersEntry), 0o440)
-	} else if err = os.Remove(f.Sudoers); errors.Is(err, os.ErrNotExist) {
-		err = nil
-	}
-	return applied, err
+	return changed, nil
 }
 
 // repoProfile gives dev's new shells, and so their jobs, the variables of the
@@ -233,17 +249,22 @@ func (f Files) gradleInit(content string, sent bool) (bool, error) {
 
 // packages writes the package files sent, removes those not sent, and
 // turns Debian's apt sources off or back on (spec §9.3). It reports
-// whether the variables code-server reads changed.
+// whether the variables code-server reads changed, also beside an error.
 func (f Files) packages(cfg agentapi.Config) (bool, error) {
 	envChanged := false
 	for _, path := range agentapi.PackagePaths {
 		i := slices.IndexFunc(cfg.Packages, func(p agentapi.PackageFile) bool { return p.Path == path })
 		var changed bool
 		var err error
-		if path == agentapi.GradleInit && i < 0 {
-			changed, err = f.gradleInit("", false)
-		} else if path == agentapi.GradleInit {
-			changed, err = f.gradleInit(cfg.Packages[i].Content, true)
+		if path == agentapi.GradleInit {
+			content := ""
+			if i >= 0 {
+				content = cfg.Packages[i].Content
+			}
+			// In dev's own folders, as the editor's machine settings are.
+			if _, err := f.gradleInit(content, i >= 0); err != nil {
+				slog.Warn("Gradle's init script was not written", "error", err.Error())
+			}
 		} else if i < 0 {
 			changed, err = remove(filepath.Join(f.Root, path))
 		} else if cfg.Packages[i].Link != "" {
@@ -257,18 +278,18 @@ func (f Files) packages(cfg agentapi.Config) (bool, error) {
 			}
 		}
 		if err != nil {
-			return false, err
+			return envChanged, err
 		}
 		envChanged = envChanged || (changed && path == packageEnv)
 	}
 	caChanged, err := f.certificates(cfg)
 	if err != nil {
-		return false, err
-	}
-	if err := f.aptKeys(cfg); err != nil {
-		return false, err
+		return envChanged, err
 	}
 	envChanged = envChanged || caChanged
+	if err := f.aptKeys(cfg); err != nil {
+		return envChanged, err
+	}
 	for _, path := range aptDefaults {
 		on, off := filepath.Join(f.Root, path), filepath.Join(f.Root, aptDefaultsOff, filepath.Base(path))
 		from, to := off, on
@@ -279,10 +300,10 @@ func (f Files) packages(cfg agentapi.Config) (bool, error) {
 			continue // already where it should be, or never there
 		}
 		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil { //nolint:gosec // like /etc
-			return false, err
+			return envChanged, err
 		}
 		if err := os.Rename(from, to); err != nil {
-			return false, err
+			return envChanged, err
 		}
 	}
 	return envChanged, nil
@@ -321,7 +342,8 @@ func (f Files) certificates(cfg agentapi.Config) (bool, error) {
 	}
 	if changed {
 		if err := f.UpdateCAs(); err != nil {
-			return false, err
+			// A file nobody sent, so the next apply finds a change and tries again.
+			return false, errors.Join(err, os.WriteFile(filepath.Join(dir, "retry"), nil, 0o600))
 		}
 	}
 	return changed, nil

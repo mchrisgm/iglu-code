@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -215,6 +216,11 @@ func TestUnlinkRemovesAnAccountButNeverTheLast(t *testing.T) {
 
 	link(t, s, "github", "alice", session)
 	viaGitHub := signIn(t, s, "github", "alice")
+	// Microsoft says who works at the firm and in which groups, so nobody
+	// takes that account off themselves.
+	if rec, _ := unlink(s, "microsoft", viaGitHub); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "needs_admin") {
+		t.Errorf("one's own Microsoft account: %d %s, want 409 needs_admin", rec.Code, rec.Body)
+	}
 	rec, signedOut := unlink(s, "github", session)
 	if rec.Code != http.StatusOK || signedOut || cookie(rec, sessionCookie) != nil {
 		t.Fatalf("unlink = %d %s", rec.Code, rec.Body)
@@ -245,5 +251,59 @@ func TestUnlinkingTheAccountThisSessionUsedSignsItOut(t *testing.T) {
 	}
 	if call(s, http.MethodGet, "/api/me", viaMicrosoft).Code != http.StatusOK {
 		t.Error("the other session was ended")
+	}
+}
+
+func TestAnAccountThatGivesABarrierSideIsUnlinkedByAnAdminOnly(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	link(t, s, "github", "alice", alice)
+	id := userID(t, pool, "Alice Adams")
+	if _, err := pool.Exec(t.Context(), `WITH b AS (INSERT INTO barriers (name, mode, enabled) VALUES ('Wall', 'block', true) RETURNING id),
+		g AS (INSERT INTO groups (name) VALUES ('Research') RETURNING id),
+		l AS (INSERT INTO group_external_links (group_id, provider, group_ref) SELECT id, 'github', '4242' FROM g),
+		e AS (INSERT INTO external_groups (provider, subject, group_id, name) SELECT provider, subject, '4242', 'research' FROM identities WHERE user_id = $1 AND provider = 'github')
+		INSERT INTO barrier_sides (barrier_id, side, group_id) SELECT b.id, 'a', g.id FROM b, g`, id); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := unlink(s, "github", alice); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "needs_admin") {
+		t.Fatalf("the account that puts her on a side: %d %s, want 409 needs_admin", rec.Code, rec.Body)
+	}
+
+	remove := func(who *http.Cookie, user, provider string) *httptest.ResponseRecorder {
+		return send(s, http.MethodDelete, "/api/admin/users/"+user+"/identities/"+provider, "", who)
+	}
+	carol := signIn(t, s, "microsoft", "carol") // admin
+	jane := signIn(t, s, "microsoft", "jane")   // helpdesk
+	if rec := remove(jane, id, "github"); rec.Code != http.StatusForbidden {
+		t.Errorf("helpdesk: %d, want 403", rec.Code)
+	}
+	if rec := remove(carol, id, "github"); rec.Code != http.StatusNoContent {
+		t.Fatalf("an admin: %d %s, want 204", rec.Code, rec.Body)
+	}
+	if got := me(t, s, alice); len(got.Identities) != 1 || got.Identities[0].Provider != "microsoft" {
+		t.Errorf("identities left = %+v", got.Identities)
+	}
+	for who, want := range map[string]struct {
+		user, provider, code string
+		status               int
+	}{
+		"not linked":   {id, "github", "not_found", http.StatusNotFound},
+		"the last one": {id, "microsoft", "last_identity", http.StatusConflict},
+		"nobody":       {"7b0c7a52-93f4-4d53-8b0c-4e2f6d1a9c11", "github", "not_found", http.StatusNotFound},
+		"yourself":     {userID(t, pool, "Carol Clark"), "microsoft", "conflict", http.StatusConflict},
+	} {
+		if rec := remove(carol, want.user, want.provider); rec.Code != want.status || !strings.Contains(rec.Body.String(), `"`+want.code+`"`) {
+			t.Errorf("%s: %d %s, want %d %s", who, rec.Code, rec.Body, want.status, want.code)
+		}
+	}
+
+	// Admin roles count only through a Microsoft account.
+	signIn(t, s, "microsoft", "lucy")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO identities (provider, subject, user_id, login) VALUES ('github', '77', $1, 'lucy')`, userID(t, pool, "Lucy Lopez")); err != nil {
+		t.Fatal(err)
+	}
+	if rec := remove(carol, userID(t, pool, "Lucy Lopez"), "microsoft"); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "min_admins") {
+		t.Errorf("one of the last two admins: %d %s, want 409 min_admins", rec.Code, rec.Body)
 	}
 }

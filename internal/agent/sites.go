@@ -2,6 +2,7 @@ package agent
 
 import (
 	"archive/tar"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,7 +19,6 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -111,8 +111,6 @@ const sitesState = "etc/iglu/sites.json"
 
 const unitDir = "etc/systemd/system"
 
-var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
-
 const workDir = "/home/dev/work"
 
 func underWork(p string) bool { return inDir(p, workDir) }
@@ -139,18 +137,8 @@ func checkSites(req agentapi.SitesRequest) error {
 			return fmt.Errorf("site %s: type %q is not served by the agent", s.ID, s.Type)
 		}
 		if p := s.Process; p != nil {
-			if len(p.Argv) == 0 || p.Workdir != "" && !underWork(p.Workdir) {
-				return fmt.Errorf("site %s: a managed process needs a command and a folder under %s", s.ID, workDir)
-			}
-			for _, a := range p.Argv {
-				if a == "" || strings.ContainsAny(a, "\x00\r\n") {
-					return fmt.Errorf("site %s: a command argument is empty or holds a line break", s.ID)
-				}
-			}
-			for k, v := range p.Env {
-				if !envName.MatchString(k) || strings.ContainsAny(v, "\x00\r\n") {
-					return fmt.Errorf("site %s: environment variable %q is not allowed", s.ID, k)
-				}
+			if err := agentapi.CheckJobCommand(p.Argv, cmp.Or(p.Workdir, workDir), p.Env); err != nil {
+				return fmt.Errorf("site %s: %w", s.ID, err)
 			}
 		}
 		seen[s.ID], ports[s.Relay+s.Static] = true, true
@@ -158,36 +146,31 @@ func checkSites(req agentapi.SitesRequest) error {
 	return nil
 }
 
-// quote is one systemd command-line or Environment= word.
+// quote is one word of a systemd command line.
 func quote(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `$$`, `%`, `%%`)
+	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `$$`, `%`, `%%`, "\n", `\n`, "\r", `\r`)
 	return `"` + r.Replace(s) + `"`
 }
 
 // siteUnit is a managed process's unit: as dev, restarted with backoff, logs
-// in the journal.
+// in the journal. env starts the program, so that nothing in its name means
+// anything to systemd, where a leading + runs it as root, and so that the
+// folder and the variables are quoted as arguments are. Debian 12's systemd
+// knows no RestartSteps and tries again every two seconds.
 func siteUnit(s agentapi.SiteSpec) []byte {
 	p := s.Process
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Written by iglu-agent (spec §24.2); changes here are replaced.\n[Unit]\nDescription=Hosted site %s\nAfter=network-online.target\n"+
-		"StartLimitIntervalSec=0\n\n[Service]\nUser=dev\nGroup=dev\nWorkingDirectory=%s\nEnvironmentFile=-/etc/iglu/proxy.env\nEnvironment=HOME=/home/dev USER=dev\n",
-		s.ID, quote(cmpOr(p.Workdir, workDir)))
+		"StartLimitIntervalSec=0\n\n[Service]\nUser=dev\nGroup=dev\nEnvironmentFile=-/etc/iglu/proxy.env\nEnvironment=HOME=/home/dev USER=dev\n", s.ID)
+	words := []string{"/usr/bin/env", "-C", quote(cmp.Or(p.Workdir, workDir)), "--"}
 	for _, k := range slices.Sorted(maps.Keys(p.Env)) {
-		fmt.Fprintf(&b, "Environment=%s\n", quote(k+"="+p.Env[k]))
+		words = append(words, quote(k+"="+p.Env[k]))
 	}
-	words := make([]string, len(p.Argv))
-	for i, a := range p.Argv {
-		words[i] = quote(a)
+	for _, a := range p.Argv {
+		words = append(words, quote(a))
 	}
 	fmt.Fprintf(&b, "ExecStart=%s\nRestart=on-failure\nRestartSec=2\nRestartSteps=6\nRestartMaxDelaySec=120\n\n[Install]\nWantedBy=multi-user.target\n", strings.Join(words, " "))
 	return []byte(b.String())
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 func (s *Server) listeningPorts(w http.ResponseWriter, _ *http.Request) {
@@ -268,7 +251,7 @@ func (st *Sites) apply(ctx context.Context, req agentapi.SitesRequest) (agentapi
 		sv := &served{spec: s, ln: ln}
 		st.running[s.ID] = sv
 		if s.Type == "static_live" {
-			sv.srv = &http.Server{Handler: staticFolder(st.Root, s.Folder, cmpOr(s.Index, "index.html"), !s.NoFallback), ReadHeaderTimeout: 10 * time.Second}
+			sv.srv = &http.Server{Handler: staticFolder(st.Root, s.Folder, cmp.Or(s.Index, "index.html"), !s.NoFallback), ReadHeaderTimeout: 10 * time.Second}
 			go func() { _ = sv.srv.Serve(ln) }()
 		} else {
 			go st.relay(sv, s.Port)
@@ -436,7 +419,7 @@ func staticFolder(igloo, folder, index string, fallback bool) http.Handler {
 			return
 		}
 		defer func() { _ = root.Close() }()
-		f, fi, err := openFile(root, cmpOr(name, "."), index)
+		f, fi, err := openFile(root, cmp.Or(name, "."), index)
 		if fallback && errors.Is(err, fs.ErrNotExist) && path.Ext(name) == "" {
 			f, fi, err = openFile(root, index, index)
 		}

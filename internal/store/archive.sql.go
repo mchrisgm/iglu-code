@@ -304,7 +304,7 @@ func (q *Queries) NoteArchiveNotice(ctx context.Context, arg NoteArchiveNoticePa
 const recordArchive = `-- name: RecordArchive :execrows
 UPDATE igloos SET archive_ref = $1, restore_from = $1, import_node = NULL, archived_at = now(),
     archive_vmid = vmid, archive_node = node, archive_ip = ip, archive_bytes = $2
-WHERE id = $3 AND status = 'saving' AND NOT legal_hold
+WHERE id = $3 AND status = 'saving' AND NOT legal_hold AND network_cut_at IS NULL
 `
 
 type RecordArchiveParams struct {
@@ -314,7 +314,8 @@ type RecordArchiveParams struct {
 }
 
 // From here on the backup is the igloo, and its container may go: unless the
-// igloo was put on legal hold meanwhile, which keeps its save points.
+// igloo was put on legal hold or cut off from the network meanwhile, which
+// keeps its save points.
 func (q *Queries) RecordArchive(ctx context.Context, arg RecordArchiveParams) (int64, error) {
 	result, err := q.db.Exec(ctx, recordArchive, arg.ArchiveRef, arg.ArchiveBytes, arg.ID)
 	if err != nil {

@@ -82,13 +82,26 @@ func (s *Server) finishLink(ctx context.Context, request FinishLoginRequestObjec
 }
 
 // UnlinkIdentity removes one of the person's accounts (spec §4: allowed only
-// if another valid identity remains).
+// if another valid identity remains). The Microsoft account says who works at
+// the firm and in which groups, and a GitHub team can put a person on a side
+// of an information barrier, so those are an admin's to remove (D-948).
 func (s *Server) UnlinkIdentity(ctx context.Context, request UnlinkIdentityRequestObject) (UnlinkIdentityResponseObject, error) {
 	session, ok := currentSession(ctx)
 	if !ok {
 		return UnlinkIdentity401JSONResponse{unauthenticated}, nil
 	}
 	provider := identity.Provider(request.Id)
+	const needsAdmin = "needs_admin"
+	if provider == identity.Microsoft {
+		return UnlinkIdentity409JSONResponse{Error: needsAdmin, Message: "Your Microsoft account shows that you work here, so only an admin can unlink it."}, nil
+	}
+	if s.barriers != nil {
+		if on, err := s.barriers.HasSideFrom(ctx, session.UserID, string(provider)); err != nil {
+			return nil, err
+		} else if on {
+			return UnlinkIdentity409JSONResponse{Error: needsAdmin, Message: "An information barrier counts on the teams of this account, so only an admin can unlink it."}, nil
+		}
+	}
 	switch err := s.identity.Unlink(ctx, session.UserID, provider); {
 	case errors.Is(err, identity.ErrNotLinked):
 		return UnlinkIdentity404JSONResponse{Error: "not_found", Message: "No account of that provider is linked."}, nil
@@ -106,6 +119,32 @@ func (s *Server) UnlinkIdentity(ctx context.Context, request UnlinkIdentityReque
 		setCookie(ctx, sessionCookie, "", -1)
 	}
 	return UnlinkIdentity200JSONResponse{SignedOut: signedOut}, nil
+}
+
+// UnlinkUserIdentity removes an account of somebody else, such as before a
+// merge of two people who both have one. The person keeps at least one.
+func (s *Server) UnlinkUserIdentity(ctx context.Context, request UnlinkUserIdentityRequestObject) (UnlinkUserIdentityResponseObject, error) {
+	me, _ := currentSession(ctx)
+	user, provider := request.User.String(), identity.Provider(request.Provider)
+	if user == me.UserID {
+		r := refusals["conflict"]
+		r.body.Message = "You cannot unlink your own account here. Ask another admin."
+		return r, nil
+	}
+	switch err := s.identity.Unlink(ctx, user, provider); {
+	case errors.Is(err, identity.ErrNotLinked):
+		return UnlinkUserIdentity404JSONResponse{Error: "not_found", Message: "They have no account of that provider."}, nil
+	case errors.Is(err, identity.ErrLastIdentity):
+		return UnlinkUserIdentity409JSONResponse{Error: "last_identity", Message: "This is the only account they can sign in with."}, nil
+	case err != nil:
+		if r, ok := refusal(err); ok {
+			return r, nil
+		}
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "identity.unlink", TargetType: "user", TargetID: user, Outcome: audit.Success,
+		Details: map[string]any{"provider": string(provider)}})
+	return UnlinkUserIdentity204Response{}, nil
 }
 
 // RefreshMyGroups asks the provider now which groups the signed-in person

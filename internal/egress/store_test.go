@@ -1,16 +1,21 @@
 package egress
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
@@ -320,4 +325,52 @@ func TestAIProvidersAreOpenOnlyWhereChosenAndAllowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(aiEnts{"gw", "copilot"}, map[string]string{"ai.firm.example": "", "x.githubcopilot.com": DenyAIProvider})
+}
+
+// A program that keeps asking for what it may not have must not queue
+// everybody's audited actions behind its own.
+func TestARetryingIglooIsAuditedOnceAMinute(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := audit.New(pool, keys)
+	now := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	log.Now = func() time.Time { return now }
+	denied := AuditDenied(log)
+	rows := func() (n int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action = 'egress.deny'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	one, two := Igloo{ID: "ig1"}, Igloo{ID: "ig2"}
+	for range 50 {
+		denied(ctx, one, "blocked.example", 443, DenyNotAllowed)
+	}
+	if n := rows(); n != 1 {
+		t.Fatalf("%d events for one address, want 1", n)
+	}
+	for i := range 100 { // new names do not get round it
+		denied(ctx, one, fmt.Sprintf("h%d.example", i), 443, DenyNotAllowed)
+	}
+	if n := rows(); n != maxDenied {
+		t.Fatalf("%d events for one igloo, want %d", n, maxDenied)
+	}
+	denied(ctx, two, "blocked.example", 443, DenyNotAllowed)
+	now = now.Add(time.Minute)
+	denied(ctx, one, "blocked.example", 443, DenyNotAllowed)
+	if n := rows(); n != maxDenied+2 {
+		t.Fatalf("%d events, want one more for the other igloo and one for the next minute", n)
+	}
 }

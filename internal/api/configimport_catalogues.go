@@ -229,7 +229,7 @@ func (im *importer) catalogues(kind string) func([]configio.Object) error {
 			}
 			id, _ := body[key].(string)
 			switch action {
-			case ImportResultAppliedActionUpdate:
+			case ImportStepActionUpdate:
 				v, err := route.version(im, id)
 				if err != nil {
 					return err
@@ -244,7 +244,7 @@ func (im *importer) catalogues(kind string) func([]configio.Object) error {
 					return err
 				}
 			default:
-				if action == ImportResultAppliedActionKeepBoth {
+				if action == ImportStepActionKeepBoth {
 					if im.renamed[kind] == nil {
 						im.renamed[kind] = map[string]string{}
 					}
@@ -272,7 +272,7 @@ func (im *importer) templates(objects []configio.Object) error {
 			continue
 		}
 		if im.s.igloos == nil {
-			im.note(o.Path, ImportResultAppliedActionSkip)
+			im.note(o.Path, ImportStepActionSkip)
 			continue
 		}
 		if have == nil {
@@ -301,10 +301,10 @@ func (im *importer) templates(objects []configio.Object) error {
 			changed = true
 		}
 		if !changed {
-			im.note(o.Path, ImportResultAppliedActionSkip)
+			im.note(o.Path, ImportStepActionSkip)
 			continue
 		}
-		im.note(o.Path, ImportResultAppliedActionUpdate)
+		im.note(o.Path, ImportStepActionUpdate)
 	}
 	return nil
 }
@@ -318,7 +318,7 @@ func (im *importer) runtimes(objects []configio.Object) error {
 			continue
 		}
 		if im.s.runtimes == nil {
-			im.note(o.Path, ImportResultAppliedActionSkip)
+			im.note(o.Path, ImportStepActionSkip)
 			continue
 		}
 		f := o.Value.(*configio.RuntimesFile)
@@ -348,10 +348,10 @@ func (im *importer) runtimes(objects []configio.Object) error {
 			added = true
 		}
 		if !added {
-			im.note(o.Path, ImportResultAppliedActionSkip)
+			im.note(o.Path, ImportStepActionSkip)
 			continue
 		}
-		im.note(o.Path, ImportResultAppliedActionCreate)
+		im.note(o.Path, ImportStepActionCreate)
 	}
 	return nil
 }
@@ -365,20 +365,20 @@ func (im *importer) accessReviews(objects []configio.Object) error {
 		if action == "" {
 			continue
 		}
-		if action == ImportResultAppliedActionUpdate {
-			im.note(o.Path, ImportResultAppliedActionSkip)
+		if action == ImportStepActionUpdate {
+			im.note(o.Path, ImportStepActionSkip)
 			continue
 		}
 		f := o.Value.(*configio.AccessReviewFile)
 		// Its removals would leave under a week to answer, so it cannot be
 		// started again; the rest of the bundle still imports.
 		if f.AutoAction == "remove" && accessreviews.TooSoonToRemove(f.StartAt, f.DueAt, time.Now()) {
-			im.note(o.Path, ImportResultAppliedActionSkip)
+			im.note(o.Path, ImportStepActionSkip)
 			continue
 		}
 		draft := AccessReviewDraft{Name: f.Name, ReviewerRule: AccessReviewDraftReviewerRule(f.ReviewerRule), Cadence: AccessReviewDraftCadence(f.Cadence),
 			StartAt: f.StartAt, DueAt: f.DueAt, AutoActionOnNoResponse: AccessReviewDraftAutoActionOnNoResponse(f.AutoAction)}
-		if action == ImportResultAppliedActionKeepBoth {
+		if action == ImportStepActionKeepBoth {
 			draft.Name += " (imported)"
 		}
 		if len(f.Groups) > 0 {
@@ -426,7 +426,7 @@ func (im *importer) igloos(objects []configio.Object) error {
 		f := o.Value.(*configio.IglooFile)
 		owner, ok := im.person(f.Owner)
 		if !ok || im.s.igloos == nil {
-			im.note(o.Path, ImportResultAppliedActionSkip) // its owner was left out
+			im.note(o.Path, ImportStepActionSkip) // its owner was left out
 			continue
 		}
 		settings, err := f.SavedSettings()
@@ -435,7 +435,7 @@ func (im *importer) igloos(objects []configio.Object) error {
 		}
 		d := igloos.Definition{Owner: owner, Name: f.Name, Description: f.Description, Template: f.Template, Settings: settings,
 			Data: definitionData(f), Sites: definitionSites(f), Jobs: f.Jobs}
-		if action == ImportResultAppliedActionKeepBoth {
+		if action == ImportStepActionKeepBoth {
 			d.Name = strings.TrimRight(trimmed(f.Name, 64-len("-imported")), "-") + "-imported"
 		}
 		if _, err := im.s.igloos.SaveDefinition(im.ctx, im.rp.session.UserID, d); err != nil {
@@ -461,7 +461,7 @@ func (im *importer) presets(objects []configio.Object) error {
 		f := o.Value.(*configio.PresetFile)
 		owner, ok := im.person(f.Owner)
 		if !ok || im.s.igloos == nil {
-			im.note(o.Path, ImportResultAppliedActionSkip)
+			im.note(o.Path, ImportStepActionSkip)
 			continue
 		}
 		settings, err := f.SavedSettings()
@@ -469,7 +469,7 @@ func (im *importer) presets(objects []configio.Object) error {
 			return err
 		}
 		p := igloos.Preset{Name: f.Name, Template: f.Template, Settings: settings}
-		if action == ImportResultAppliedActionKeepBoth {
+		if action == ImportStepActionKeepBoth {
 			p.Name = trimmed(f.Name, 60-len(" (imported)")) + " (imported)"
 		}
 		if _, err := im.s.igloos.SavePreset(im.ctx, owner, p); err != nil {
@@ -548,13 +548,13 @@ func (im *importer) pendingUsers(objects []configio.Object) error {
 			if _, err := im.call(o.Path, "ChangePendingUser", http.MethodPatch, "/api/admin/pending-users/"+open.ID, body); err != nil {
 				return err
 			}
-			im.note(o.Path, ImportResultAppliedActionUpdate)
+			im.note(o.Path, ImportStepActionUpdate)
 			continue
 		}
 		if _, err := im.call(o.Path, "CreatePendingUser", http.MethodPost, "/api/admin/pending-users", d); err != nil {
 			return err
 		}
-		im.note(o.Path, ImportResultAppliedActionCreate)
+		im.note(o.Path, ImportStepActionCreate)
 	}
 	return nil
 }
@@ -570,7 +570,7 @@ func (im *importer) projects(objects []configio.Object) error {
 		f := o.Value.(*configio.ProjectFile)
 		owner, ok := im.person(f.Owner)
 		if !ok {
-			im.note(o.Path, ImportResultAppliedActionSkip)
+			im.note(o.Path, ImportStepActionSkip)
 			continue
 		}
 		r := projects.Record{Slug: f.Slug, OwnerID: owner, Draft: projects.Draft{Name: f.Name, Description: f.Description, GroupID: im.id("groups", f.Group)}}
@@ -593,7 +593,7 @@ func (im *importer) projects(objects []configio.Object) error {
 		for _, x := range f.Repos {
 			r.Repos = append(r.Repos, projects.Repo{Provider: x.Provider, FullName: x.FullName, WebURL: x.WebURL, CloneURL: x.CloneURL, Created: x.Created})
 		}
-		id, err := im.s.projects.Restore(im.ctx, r, action == ImportResultAppliedActionKeepBoth, im.rp.session.UserID)
+		id, err := im.s.projects.Restore(im.ctx, r, action == ImportStepActionKeepBoth, im.rp.session.UserID)
 		var p *projects.Problem
 		if errors.As(err, &p) {
 			return &stepRefused{o.Path, p.Message}
@@ -625,7 +625,7 @@ func (im *importer) ticketMappings(objects []configio.Object) error {
 			return err
 		}
 		if m.Version > 0 {
-			action = ImportResultAppliedActionUpdate
+			action = ImportStepActionUpdate
 		}
 		body := PutTicketMappingJSONRequestBody{CreateTicket: f.CreateTicket, Connection: im.catalogueID("ticket_integrations", f.Connection), Target: f.Target,
 			Category: &f.Category, Fields: f.Fields, ApprovalSource: PutTicketMappingJSONBodyApprovalSource(f.ApprovalSource), StateField: &f.StateField,
@@ -648,11 +648,11 @@ func (im *importer) statusOverrides(objects []configio.Object) error {
 		}
 		f := o.Value.(*configio.StatusFile)
 		if f.ExpiresAt != nil && !f.ExpiresAt.After(time.Now()) {
-			im.note(o.Path, ImportResultAppliedActionSkip)
+			im.note(o.Path, ImportStepActionSkip)
 			continue
 		}
-		if action == ImportResultAppliedActionKeepBoth {
-			action = ImportResultAppliedActionUpdate // a component has one state
+		if action == ImportStepActionKeepBoth {
+			action = ImportStepActionUpdate // a component has one state
 		}
 		body := SetStatusOverrideJSONRequestBody{State: StatusState(f.State), Message: &f.Message, ExpiresAt: f.ExpiresAt}
 		if _, err := im.call(o.Path, "SetStatusOverride", http.MethodPut, "/api/admin/status/components/"+url.PathEscape(f.Component)+"/override", body); err != nil {
@@ -757,7 +757,7 @@ func (im *importer) barriers(objects []configio.Object) error {
 			if _, err := im.call(o.Path, "ChangeBarrier", http.MethodPatch, "/api/admin/barriers/"+have[i].ID, body); err != nil {
 				return err
 			}
-			action = ImportResultAppliedActionUpdate // two barriers cannot share a name
+			action = ImportStepActionUpdate // two barriers cannot share a name
 		}
 		im.note(o.Path, action)
 	}
@@ -775,7 +775,7 @@ func (im *importer) overrides(objects []configio.Object) error {
 		f := o.Value.(*configio.OverrideFile)
 		user, ok := im.person(f.User)
 		if !ok || im.s.overrides == nil || (f.ExpiresAt != nil && !f.ExpiresAt.After(time.Now())) {
-			im.note(o.Path, ImportResultAppliedActionSkip)
+			im.note(o.Path, ImportStepActionSkip)
 			continue
 		}
 		version := 0
@@ -784,7 +784,7 @@ func (im *importer) overrides(objects []configio.Object) error {
 		switch {
 		case err == nil:
 			version = now.Version
-			action = ImportResultAppliedActionUpdate // a person has one
+			action = ImportStepActionUpdate // a person has one
 		case !errors.As(err, &p) || p.Code != "not_found":
 			return err
 		}

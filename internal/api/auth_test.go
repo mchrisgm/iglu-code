@@ -103,7 +103,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	exports.Staging = t.TempDir()
 	sessions.Claim = invites.ClaimHook(log)
 	access, memberships := roles.New(pool), groups.New(pool)
-	memberships.KeepAdmins = access.KeepAdmins
+	memberships.KeepAdmins, sessions.KeepAdmins = access.KeepAdmins, access.KeepAdmins
 	watch := alerts.New(pool, config)
 	watch.Audit, watch.Notices, watch.Holders = log, notify.New(pool), access.HoldersOver
 	watch.Compliance = func(ctx context.Context, person string) ([]string, error) {

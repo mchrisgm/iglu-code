@@ -596,8 +596,8 @@ and the two REST calls. A real sign-in needs a GitHub App.
   refusal (GitHub membership) is `denied`; anything else is `failed`. The callback
   goes to `/profile?link_error=<code>` or `/profile?linked=<provider>`, and the page
   shows fixed words chosen by code, then drops the code from the address.
-- **Unlinking** is refused with 409 unless another *active* account remains; a
-  disabled one does not count. It ends the sessions that signed in with the
+- **Unlinking** (*amended by D-948*: a Microsoft account is unlinked by an admin) is
+  refused with 409 unless another *active* account remains; a disabled one does not count. It ends the sessions that signed in with the
   unlinked account. If that includes the asking session, the answer says
   `signed_out` and clears the cookie, and the confirmation dialog warns first.
 - **Locking.** Link and unlink lock the user's row first, so two requests cannot
@@ -622,8 +622,8 @@ and the two REST calls. A real sign-in needs a GitHub App.
 
 - **What is stored.** `identities.refresh_token` holds the refresh token the provider
   issued at the last sign-in or link, sealed with the keyring. Access tokens are not
-  stored: they are short-lived, and whatever needs one will get it with the refresh
-  token. That is "refresh tokens and provider tokens are encrypted" with nothing kept
+  stored (*amended by D-948*: GitHub's is): they are short-lived, and whatever needs one
+  will get it with the refresh token. That is "refresh tokens and provider tokens are encrypted" with nothing kept
   that does not have to be.
 - **Bound to its row.** The keyring's context is
   `identities.refresh_token:<provider>:<subject>`, so a sealed token copied into
@@ -3896,7 +3896,8 @@ with §18 (P2), which is what it serves.
   server's own outbound proxy.
 - **Every refusal is logged and audited** as `egress.deny` with the igloo, the
   owner's user id, host, port and reason. One row per refusal is written before the
-  answer; aggregation in 2c bounds a client that retries in a loop.
+  answer; aggregation in 2c bounds a client that retries in a loop. *Amended by
+  D-948: one row a minute for the same destination and reason.*
 - **A decision is taken when a connection opens.** A tunnel that is already open
   keeps running after the igloo's settings change; 2c tracks connections per igloo
   and can end them then.
@@ -12433,3 +12434,38 @@ requests a minute that one address may make (§31, D-020). Now no page asks for 
   waited that long.
 - **A tutorial sends its saves one after the other**, each with every answer so far, because the server keeps the last one.
 - **The Go tests may take 30 minutes and a CI job 40** (20 and 25 before). On a slow CI machine `internal/api` needed 19 minutes and 56 seconds.
+
+## D-948: Findings of the full audit that changed a rule
+
+The whole repository was audited after the P2 close. These are the must-fix findings that changed what Iglu does. Each has a test that
+failed first.
+
+- **People do not unlink their own Microsoft account** (§4, §5.9, amends D-032). Whoever had linked GitHub as well could drop Microsoft and,
+  with it, their side of an information barrier and the check that ends a leaver's access. The same holds for a GitHub account whose teams
+  give a side. An admin with `users.merge` unlinks either for somebody else, on the person's page under Admin → Users, and never the
+  last way in of one of the last admins. The person still ends the Azure DevOps push link themselves; it
+  also goes with the Microsoft account it pushes as.
+- **GitHub's access token is on the account's row, sealed** (§4, amends D-034; migration 00916). GitHub ends the old token as soon as anybody
+  refreshes, so with two servers each kept a token that the other had ended. Microsoft's tokens stay in memory, since a refresh does not
+  end them. Every use asks whether the account is still linked. An unlink, a sign-in, a disabled account and `rotate-keys` empty it.
+  While servers of the release before still run beside new ones, theirs can end the token on the row. The next refresh, within 15 minutes, replaces it.
+- **Evidence stays whole** (§15.2). Nothing deletes, archives, rolls back or restores over an igloo that is cut off or on legal hold, also when the
+  hold comes while the action waits. A hold on an igloo that is already being deleted is refused, because it would keep nothing. A cut igloo loses no save
+  point to pruning or **Finish** either, gets no secrets, not even for a moment, and nothing goes live from it on a hosted site.
+- **A restore in place takes as long as the copy does** (§15.3), and an igloo whose restore failed offers its backups again.
+- **The nightly job keeps whom a manual erasure would refuse** (§21.1): both ask the same question.
+- **A restriction never opens a list where empty means all** (§5.3): `source.repo_allow_patterns` and the file types of `features.download_approval`. Two restrictions that share nothing
+  leave a pattern that matches nothing. Where one pattern lies within the other, the narrower stays.
+- **An import shows its approver every value** (§13.4), before and after, except sensitive ones. The name of a file must be the slug inside it. When the
+  import would do anything else at approval than the request shows, it goes stale. **Import requests that waited before the upgrade go stale too**, as they show no values.
+- **A repeated refusal of the egress proxy is audited once a minute** (§7.5, amends D-155). The connection log still counts each one.
+- **What an igloo prints is bounded** (§8.4, §19.4, §31), because its owner may be root in it: 64 KB for a line of measurements, 1 MB for a program that
+  `iglu-hostd` runs in a container, 256 MB for the node's own. The unit has `MemoryMax=4G`.
+- **Settings reach an igloo whatever dev made of `~/.gradle`** (§12.4). Gradle's script is only logged when it cannot be written, and sudo is settled first.
+- **A site's start command follows the rule for jobs** (§24.2), in Iglu and in the agent. `env` starts it, so nothing in it means anything to systemd, whose
+  prefix `+` would run it as root. An igloo starts although its agent refuses a site.
+- **A site is locked only while its change is written** (§24.2, §24.6). The igloo has 15 minutes to hand over a folder, before the lock, and the
+  site is checked again after it. Files of a publish that fails are dropped, or at the latest with the next version. All reads under the lock use its transaction, because
+  some 20 changes at once had used up the pool while each waited for one more connection.
+- **Audit details are kept as Postgres writes them** (§21): a NUL becomes the replacement character, and a number is hashed the way `jsonb` returns it. Before, the first lost the
+  event and the second made the chain read as broken.

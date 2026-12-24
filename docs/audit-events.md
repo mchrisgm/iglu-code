@@ -52,7 +52,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `break_glass.enable` | user | `iglu-admin breakglass enable` switches it on. No actor. | `host`, `until` |
 | `break_glass.disable` | user | `iglu-admin breakglass disable` switches it off. No actor. | `host` |
 | `identity.link` | user | Someone links another sign-in account. | `provider` |
-| `identity.unlink` | user | Someone unlinks one. | `provider` |
+| `identity.unlink` | user | Someone unlinks one, or an admin takes one off them. | `provider` |
 | `identity.ado_push_link` | user | Someone lets Iglu push to Azure DevOps for them (`success`), or the account they chose is refused (`denied`). | `reason` when refused |
 | `identity.ado_push_unlink` | user | Someone takes that back. | |
 | `user.suspend` | user | An admin suspends a person by hand. | |
@@ -168,7 +168,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `personal_secret.delete` | user | Someone deletes one, or *Iglu* does when they have been suspended too long. | `secret`, `reason` |
 | `personal_secret.inject` | igloo | Iglu puts a personal secret into its owner's igloo; `failure` when it could not. | `owner`, `secret`, `delivery` |
 | `secret_catalog.create`, `secret_catalog.change`, `secret_catalog.delete` | secret | An entry of the secrets catalogue is made, changed or deleted. | `name`, `keyvault_secret_name`, `env_var`, `classification`, `owner`, `version`; none on a deletion |
-| `egress.deny` | igloo, or network when no igloo has the address | The egress proxy refuses a connection. | `user_id`, `host`, `port`, `reason` |
+| `egress.deny` | igloo, or network when no igloo has the address | The egress proxy refuses a connection: the first a minute to the same host for the same reason, at most 20 an igloo a minute. | `user_id`, `host`, `port`, `reason` |
 | `egress_set.create`, `egress_set.change`, `egress_set.delete` | egress_set | An egress set is made, changed or deleted. | `name`, `version`, `domains`, `owner`, `review_due`; none on a deletion |
 | `package_registry.create`, `package_registry.change`, `package_registry.delete` | package_registry | A package registry is added, changed or deleted. | `name`, `version`, `ecosystem`, `url`, `auth`, `secret_name`, `ca_bundle`, `trusted_host`, `public_upstream`, `enabled`; none on a deletion |
 | `package_registry.test` | package_registry | An admin tests one; `failure` when it did not answer well. | `url`, `status`, `error` |

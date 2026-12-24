@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alertBadge, applyDelta, columns, csvField, durationText, eventLink, eventText, filterIgloos, flags, gpuCell, groups, haltText, historyLength, nodeBadge, noFilters, parseViews, sessionText, sortIgloos, sparkline, toCSV, windowed, withView, type LiveIgloo, type Snapshot } from './liveView'
+import { alertBadge, applyDelta, columns, csvField, durationText, eventLink, eventText, filterIgloos, flags, gpuCell, groups, haltText, historyLength, nodeBadge, noFilters, parseViews, sessionText, sortIgloos, sparkline, statusNow, toCSV, windowed, withView, type LiveIgloo, type Snapshot } from './liveView'
 
 const igloo = (over: Partial<LiveIgloo>): LiveIgloo => ({
   id: 'a', name: 'alpha', status: 'running', kind: 'lxc', owner: 'Alice Adams', ownerId: 'u1', groups: [], template: 'python', version: '1',
@@ -13,6 +13,17 @@ const snap = (igloos: LiveIgloo[]): Snapshot => ({
   header: { nodes: [], queue: 0, workers: [], egressDeniesPerMinute: 0, loginsLastHour: 0, running: 0, runningCap: 0, browserSessions: 0, tunnels: 0, sshSessions: 0, sitesUp: 0, sitesDown: 0, halts: [], alerts: null },
   igloos,
   history: Object.fromEntries(igloos.map((ig) => [ig.id, { cpu: [0.1], memory: [100] }])),
+})
+
+describe('statusNow', () => {
+  it('takes whichever is newer, the igloo as loaded or its live figures', () => {
+    const loaded = { status: 'running', status_at: '2026-12-20T10:00:02.345678Z' }
+    const live = (sampledAt: string, status: string) => ({ igloo: igloo({ status }), sampledAt })
+    expect(statusNow(loaded, {})).toBe('running')
+    expect(statusNow(loaded, live('2026-12-20T10:00:00.1Z', 'starting'))).toBe('running') // read before it ran
+    expect(statusNow(loaded, live('2026-12-20T10:00:05.123456789Z', 'stopping'))).toBe('stopping')
+    expect(statusNow(loaded, { sampledAt: '2026-12-20T10:00:05Z' })).toBe('running') // not among the live ones
+  })
 })
 
 describe('applyDelta', () => {

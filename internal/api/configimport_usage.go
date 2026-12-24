@@ -42,8 +42,8 @@ func (im *importer) usageRates(objects []configio.Object) error {
 		if f.From != nil && !f.From.After(im.s.metering.Now()) {
 			return &stepRefused{o.Path, "These rates were to begin at " + f.From.UTC().Format("15:04 on 2 January 2006") + " UTC, which has passed. Leave them out, and set them again if they still hold."}
 		}
-		if action != ImportResultAppliedActionCreate {
-			action = ImportResultAppliedActionUpdate // one set of rates holds at a time
+		if action != ImportStepActionCreate {
+			action = ImportStepActionUpdate // one set of rates holds at a time
 			if err := im.dropRates(o.Path, f.From); err != nil {
 				return err
 			}

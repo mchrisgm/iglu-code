@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, scan, settled, signInAs, test } from './helpers'
+import { expect, overflow, scan, settled, signInAs, test } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -152,4 +152,40 @@ test('cancelling the reason saves nothing', async ({ page }) => {
   await page.getByRole('dialog', { name: 'Why this change?' }).getByRole('button', { name: 'Cancel' }).click()
   // The editor shows the server's refusal and keeps the draft.
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Never saved')
+})
+
+test('an import shows its approver every value it sets', async ({ page }) => {
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/settings/config_export_import')
+  const git = page.getByRole('region', { name: 'Configuration as code' })
+  // The mock's colleague edited one group in the repository (spec §30).
+  await git.getByRole('button', { name: 'Propose from git' }).click()
+  await git.getByRole('checkbox', { name: 'I know where this bundle came from and trust it' }).check()
+  await git.getByRole('button', { name: 'Propose the import' }).click()
+  const ask = page.getByRole('dialog', { name: 'Why this change?' })
+  await ask.getByRole('textbox', { name: 'Reason' }).fill('As edited in the repository')
+  await ask.getByRole('button', { name: 'Send for approval' }).click()
+  await expect(page.getByRole('heading', { name: 'Import configuration', level: 1 })).toBeVisible()
+  const request = page.url()
+
+  await signInAs(page, 'Microsoft', 'Fiona Fox')
+  await page.goto(request)
+  const object = page.getByRole('list', { name: 'What changes' }).getByRole('listitem')
+  await expect(object).toHaveCount(1)
+  await expect(object).toContainText('Research')
+  await expect(object).toContainText('Change')
+  await expect(object).toContainText('groups/research')
+  await expect(object.getByRole('definition').first()).toBeVisible() // the value now, and the one it gets
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await page.setViewportSize({ width: 360, height: 740 })
+  expect(await overflow(page)).toBe(0)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await shot(page, 'change-import')
+
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto(request)
+  await page.getByRole('button', { name: 'Withdraw' }).click()
+  await page.getByRole('dialog', { name: 'Withdraw this change' }).getByRole('button', { name: 'Withdraw' }).click()
+  await expect(page.getByText('Withdrawn. Nothing changed.')).toBeVisible()
 })

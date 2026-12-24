@@ -2,12 +2,14 @@ package igloos
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -47,6 +49,22 @@ func TestReconcileServesSitesAndOpensTheirPortsToIgluOnly(t *testing.T) {
 	if len(ports) != 2 {
 		t.Errorf("site rules for %v, want 40000 and 40001 (not the paused site)", ports)
 	}
+}
+
+func TestASiteListTheAgentRefusesKeepsNothingElseFromWorking(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, d, r := f.running(t, generous)
+	f.site(t, id, "myriskapp", "starting", 40000, `{"argv": ["streamlit", "run", "app.py"]}`)
+	d.sitesErr = errors.New("400 the request cannot be read")
+	if err := r.Pass(ctx); err != nil {
+		t.Errorf("the pass: %v", err)
+	}
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	_, err := f.Stop(ctx, id.String(), by)
+	f.done(t, id, err, "stopped")
+	_, err = f.Start(ctx, id.String(), by)
+	f.done(t, id, err, "running")
 }
 
 // Only an igloo that takes connections from a local editor has a way in to its

@@ -86,7 +86,8 @@ undone; the audit log keeps both names.
 
 Iglu refuses a merge, with the reason, when:
 
-- both have an account with the same provider (unlink one first);
+- both have an account with the same provider (choose **Unlink…** beside one of them
+  first; it needs another account to stay, so nobody is locked out);
 - both have a user override (remove one first, so nothing is dropped unseen);
 - either one was already merged, or is the [break-glass account](break-glass.md);
 - you would merge yourself away, or someone into yourself;

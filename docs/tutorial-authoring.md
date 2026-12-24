@@ -193,7 +193,7 @@ ids of their own that are not listed.
 | CABundles | `bundle-certificates`, `bundle-edit`, `bundle-form`, `bundle-pem`, `bundle-save`, `bundles-list`, `bundles-new` |
 | Capacity | `capacity-cancel`, `capacity-forecast`, `capacity-gauges`, `capacity-history`, `capacity-idle`, `capacity-promote`, `capacity-queue`, `capacity-range`, `capacity-top` |
 | Change Reason Prompt | `change-emergency`, `change-number`, `change-reason-send`, `change-reason` |
-| Change Requests | `change-actions`, `change-approve`, `change-confirm`, `change-diff`, `change-facts`, `change-impact`, `change-review`, `changes-list`, `changes-tabs` |
+| Change Requests | `change-actions`, `change-approve`, `change-confirm`, `change-diff`, `change-facts`, `change-impact`, `change-review`, `change-stand-ins`, `changes-list`, `changes-tabs` |
 | Check Access | `check-access-answer`, `check-access-form` |
 | Clone Repo | `igloo-clone` |
 | Cluster | `cluster-drain-progress`, `cluster-drain`, `cluster-labels-save`, `cluster-labels`, `cluster-nodes`, `cluster-orphans`, `cluster-recover-all`, `cluster-recover-progress`, `cluster-recover`, `cluster-return` |
@@ -205,7 +205,7 @@ ids of their own that are not listed.
 | Command Request | `privacy-ask-commands-send`, `privacy-ask-commands`, `privacy-commands` |
 | Config Transfer | `config-backups`, `config-export-categories`, `config-export`, `config-git-drift`, `config-git-propose`, `config-git`, `config-import-mappings`, `config-import-objects`, `config-import-propose`, `config-import-review`, `config-import` |
 | Copy From | `duplicate-adjusted`, `duplicate-jobs`, `duplicate-source`, `duplicate-stop` |
-| Dashboard | `access-starts`, `dashboard-pending`, `dashboard-project`, `igloo-archive`, `igloo-cancel-wait`, `igloo-card-data`, `igloo-card-jobs`, `igloo-card-sites`, `igloo-card`, `igloo-cards`, `igloo-delete-confirm`, `igloo-delete-old`, `igloo-delete`, `igloo-details`, `igloo-downloads-link`, `igloo-duplicate`, `igloo-edit`, `igloo-export`, `igloo-finish-after-jobs`, `igloo-finish-confirm`, `igloo-finish-jobs`, `igloo-finish-replace`, `igloo-finish`, `igloo-host-unavailable`, `igloo-idle-stop`, `igloo-more`, `igloo-move-confirm`, `igloo-move`, `igloo-moved`, `igloo-open-apps`, `igloo-open`, `igloo-patch`, `igloo-policies`, `igloo-practice`, `igloo-refresh-secrets`, `igloo-reset`, `igloo-restart-needed`, `igloo-restart`, `igloo-retry`, `igloo-save-as-template`, `igloo-save-points`, `igloo-start`, `igloo-stop`, `igloo-template-blocked`, `igloo-transfer`, `igloo-under-review`, `igloo-vulnerabilities`, `igloo-waiting`, `new-igloo`, `quick-start-pr`, `quick-start` |
+| Dashboard | `access-starts`, `dashboard-pending`, `dashboard-project`, `igloo-archive`, `igloo-backups`, `igloo-cancel-wait`, `igloo-card-data`, `igloo-card-jobs`, `igloo-card-sites`, `igloo-card`, `igloo-cards`, `igloo-delete-confirm`, `igloo-delete-old`, `igloo-delete`, `igloo-details`, `igloo-downloads-link`, `igloo-duplicate`, `igloo-edit`, `igloo-export`, `igloo-finish-after-jobs`, `igloo-finish-confirm`, `igloo-finish-jobs`, `igloo-finish-replace`, `igloo-finish`, `igloo-host-unavailable`, `igloo-idle-stop`, `igloo-more`, `igloo-move-confirm`, `igloo-move`, `igloo-moved`, `igloo-open-apps`, `igloo-open`, `igloo-patch`, `igloo-policies`, `igloo-practice`, `igloo-refresh-secrets`, `igloo-reset`, `igloo-restart-needed`, `igloo-restart`, `igloo-retry`, `igloo-save-as-template`, `igloo-save-points`, `igloo-start`, `igloo-stop`, `igloo-template-blocked`, `igloo-transfer`, `igloo-under-review`, `igloo-vulnerabilities`, `igloo-waiting`, `new-igloo`, `quick-start-pr`, `quick-start` |
 | Data Access Report | `data-report-csv`, `data-report-filters`, `data-report-rows` |
 | Data Credentials | `data-credentials-confirm-delete`, `data-credentials-delete`, `data-credentials-list`, `data-credentials-password`, `data-credentials-remember`, `data-credentials-save`, `data-credentials-set`, `data-credentials-username`, `profile-data-credentials` |
 | Data Sources | `data-source-access`, `data-source-add-owner`, `data-source-auth-modes`, `data-source-edit`, `data-source-facts`, `data-source-form`, `data-source-grant-save`, `data-source-grant`, `data-source-save`, `data-source-test`, `data-source-type`, `data-sources-filters`, `data-sources-list`, `data-sources-new`, `data-sources-report` |
@@ -319,10 +319,11 @@ ids of their own that are not listed.
 | Tutorial Editor | `tutorial-add-step`, `tutorial-delete-confirm`, `tutorial-delete`, `tutorial-duplicate`, `tutorial-form`, `tutorial-history`, `tutorial-preview`, `tutorial-save` |
 | Tutorial Library | `tutorials-list`, `tutorials-new` |
 | Tutorial Player | `tutorial-answer`, `tutorial-back`, `tutorial-done`, `tutorial-exit`, `tutorial-next`, `tutorial-panel`, `tutorial-pause`, `tutorial-practice-status`, `tutorial-practice`, `tutorial-quiz`, `tutorial-result`, `tutorial-resume`, `tutorial-retry`, `tutorial-skip`, `tutorial-take-back` |
+| Unlink Account | `unlink-account-choice`, `unlink-account-submit` |
 | Upgrades | `upgrades-next`, `upgrades-now`, `upgrades-past` |
 | Usage | `usage-breakdown`, `usage-budget`, `usage-export`, `usage-filters`, `usage-igloos`, `usage-months`, `usage-rows`, `usage-tabs`, `usage-total` |
 | User Definitions | `users-build-saved` |
-| Users | `users-invitations`, `users-list`, `users-merge`, `users-saved-igloos`, `users-search` |
+| Users | `users-invitations`, `users-list`, `users-merge`, `users-saved-igloos`, `users-search`, `users-unlink` |
 | Workspace Logs | `live-workspace-logs` |
 | use Leave Guard | `leave-unsaved` |
 <!-- targets:end -->

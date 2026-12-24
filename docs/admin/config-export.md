@@ -237,7 +237,8 @@ which only a global admin holds. It reports:
 - **Problems**, which stop the import: a bundle that cannot be read or whose
   files do not match their checksums, a schema version this Iglu does not
   read, a file outside the known folders or with fields Iglu does not know, a
-  file of a kind the manifest does not list, a setting or permission this Iglu
+  file of a kind the manifest does not list, a file whose name is not the slug or
+  id inside it, a setting or permission this Iglu
   does not have, or an object naming another (a policy, group, role, egress
   set, profile, CA bundle, secret or template) that is neither in the bundle
   nor here.
@@ -284,8 +285,14 @@ after 30 days. Each dry run is audited as `config.import_validate`.
 The import is always one change request for a second person, even with
 `REQUIRE_FOUR_EYES=false`; only bootstrap mode applies it at once. Proposing
 tries it and undoes it, so a refusal comes back straight away and names the
-file. On approval Iglu checks the bundle again against its configuration as
-it is then and applies every object in one transaction, through the same
+file. The request shows its approver each object by name, every field it sets
+with the value now and the new one, and the stand-ins you chose. A sensitive
+setting shows only that it gets a new value, and a long value such as a picture
+shows its beginning, size and SHA-256. On approval Iglu checks the bundle again
+against its configuration as it is then. If the import would now do anything
+else than the request shows, because an object changed or one more would be
+deleted, nothing applies and the request goes stale: check the bundle again and
+propose it once more. Otherwise it applies every object in one transaction, through the same
 routes an admin uses, so each step is checked, audited and versioned as if
 made by hand. Built-in policies and roles are passed over; a built-in group
 only takes its policies. Each import is audited as `config.import`, with the

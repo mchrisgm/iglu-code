@@ -11,6 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const asStoredJSON = `-- name: AsStoredJSON :one
+SELECT $1::jsonb AS details
+`
+
+// JSON as jsonb gives it back, for the hash of an event to be written.
+func (q *Queries) AsStoredJSON(ctx context.Context, details []byte) ([]byte, error) {
+	row := q.db.QueryRow(ctx, asStoredJSON, details)
+	var details_2 []byte
+	err := row.Scan(&details_2)
+	return details_2, err
+}
+
 const auditChainPage = `-- name: AuditChainPage :many
 SELECT id, ts, actor_user_id, actor_display_enc, actor_upn_hmac, actor_roles, auth_provider, session_id, action, target_type, target_id, outcome, ip_enc, user_agent_enc, request_id, details_json, prev_hash, hash FROM audit_events WHERE id > $1 ORDER BY id LIMIT $2
 `

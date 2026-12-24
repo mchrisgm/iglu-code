@@ -263,6 +263,10 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 	}
 	err = s.inTx(ctx, func(q *store.Queries) error {
 		if ask.Site != nil {
+			// One at a time, so that two asked at once do not both wait.
+			if _, err := q.SiteByIDForUpdate(ctx, pgUUID(site.ID)); err != nil {
+				return err
+			}
 			if err := q.ReplaceSiteRequests(ctx, store.ReplaceSiteRequestsParams{SiteID: pgUUID(site.ID), Now: pgtype.Timestamptz{Time: s.Now(), Valid: true}}); err != nil {
 				return err
 			}

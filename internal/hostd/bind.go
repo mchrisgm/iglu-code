@@ -5,11 +5,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"net/http"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,15 +18,19 @@ import (
 // Output runs a command with its arguments, never through a shell, and
 // returns what it printed, or its error message when it fails.
 func Output(ctx context.Context, name string, args ...string) ([]byte, error) {
-	out, err := exec.CommandContext(ctx, name, args...).Output() //nolint:gosec // name is pct; args are built from validated fields
-	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			out = append(out, exit.Stderr...)
-		}
-		return nil, fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+	limit := 256 << 20 // a template scanner's report; as much as Iglu reads of one
+	if name == "pct" && len(args) > 0 && args[0] == "exec" {
+		limit = 1 << 20 // printed by a program the container's root chose
 	}
-	return out, nil
+	out, said := &capped{max: limit, refuse: true}, &capped{max: maxSaid}
+	err := run(ctx, out, said, name, args)
+	if out.refused {
+		return nil, fmt.Errorf("it printed more than %d MB", limit>>20)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out.kept[:min(len(out.kept), maxSaid)])+string(said.kept)))
+	}
+	return out.kept, nil
 }
 
 // maxMountPoints is how many mpN keys a container can have (mp0 to mp255).

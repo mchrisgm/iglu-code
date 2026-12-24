@@ -1131,7 +1131,8 @@ export interface paths {
          *     the record removed. If that breaks part way the igloo ends in `error`
          *     and deleting it again finishes the job. Its backups are removed
          *     before the container; one that cannot be removed fails the delete.
-         *     Refused with 409 `kept` on legal hold, and `in_use` while a new igloo
+         *     Refused with 409 `kept` on legal hold or while its network is cut (as
+         *     a quarantine begins), and `in_use` while a new igloo
          *     is still to be built from one of its backups. Open to the owner and to holders of `igloos.delete_any`
          *     (with a fresh sign-in) for the owner's part of the organisation.
          */
@@ -1192,7 +1193,8 @@ export interface paths {
          * Delete a named save point or an autosave.
          * @description Answers 202 with the igloo in `saving` while Proxmox deletes the
          *     snapshot. `base`, forensic snapshots, snapshots Iglu did not take and
-         *     every save point of an igloo on legal hold are kept (409 `kept`).
+         *     every save point of an igloo on legal hold, or cut off from the
+         *     network, are kept (409 `kept`).
          *     Who may, as for start.
          */
         delete: operations["deleteSavePoint"];
@@ -1577,8 +1579,9 @@ export interface paths {
          *     stopped. A `saved` igloo is resumed from the save point (spec §12.8):
          *     it ends `running`, refused as start is (409 `running_limit`,
          *     `owner_suspended`, `expired`, `template_blocked`). Refused with 409
-         *     `kept` if a later snapshot is one Iglu keeps (forensic, not Iglu's,
-         *     or legal hold). Reset behaves the same way. Who may, and
+         *     `kept` if a later snapshot is one Iglu keeps (forensic, or not
+         *     Iglu's), or the igloo is on legal hold or cut off from the network.
+         *     Reset behaves the same way. Who may, and
          *     `Idempotency-Key`, as for start.
          */
         post: operations["restoreIgloo"];
@@ -1629,9 +1632,11 @@ export interface paths {
          *     igloo in `restoring`; a running igloo is stopped first, and the
          *     restored igloo starts and enrols again (the backup holds no agent
          *     credentials), ending `running` through `starting` and `configuring`.
-         *     Refused as start is (409 `running_limit`, `owner_suspended`,
+         *     An igloo in `error` may be restored too, as after a restore that
+         *     failed. Refused as start is (409 `running_limit`, `owner_suspended`,
          *     `expired`, `template_blocked`), 409 `kept` if a save point is one Iglu
-         *     keeps, and 409 `no_backup` for a backup that is not this igloo's.
+         *     keeps or the igloo is on legal hold, cut off from the network or under
+         *     review, and 409 `no_backup` for a backup that is not this igloo's.
          *     Who may, and `Idempotency-Key`, as for start.
          */
         post: operations["restoreIglooBackup"];
@@ -2421,7 +2426,8 @@ export interface paths {
          *     secrets from Key Vault again and hands them to its agent, so a
          *     rotated value takes effect without a restart. Each fetch is audited
          *     by name. Answers 202 with the igloo once they are delivered. Only a
-         *     running igloo; any other status is 409. Who may, and
+         *     running igloo; any other status is 409, as is one whose network is cut
+         *     (`network_cut`). Who may, and
          *     `Idempotency-Key`, as for start.
          */
         post: operations["refreshIglooSecrets"];
@@ -2902,7 +2908,10 @@ export interface paths {
          * Unlink one of the signed-in person's accounts.
          * @description A person holds at most one account of each provider, so the provider
          *     names the account. Sessions signed in with it end. Refused with 409
-         *     when no other valid account would remain.
+         *     `last_identity` when no other valid account would remain, and with
+         *     409 `needs_admin` for a Microsoft account, and for a GitHub account
+         *     whose teams put the person on a side of an information barrier: an
+         *     admin unlinks those.
          */
         delete: operations["unlinkIdentity"];
         options?: never;
@@ -8930,6 +8939,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users/{user}/identities/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unlink one of a person's sign-in accounts.
+         * @description Needs `users.merge` for the person's part of the organisation, and a
+         *     recent sign-in. Sessions signed in with the account end. 409
+         *     `last_identity` when no other valid account would remain,
+         *     `min_admins` when too few admins would, and `conflict` for yourself.
+         */
+        delete: operations["unlinkUserIdentity"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{user}/signout": {
         parameters: {
             query?: never;
@@ -11347,8 +11379,9 @@ export interface paths {
         /**
          * Put an igloo on legal hold.
          * @description Needs `igloos.legal_hold` and a recent sign-in. It cannot be deleted,
-         *     and its save points are not pruned, until the hold is removed.
-         *     Audited as `igloo.legal_hold`.
+         *     and its save points are not pruned, until the hold is removed. 409
+         *     `busy` for an igloo that is already being deleted. Audited as
+         *     `igloo.legal_hold`.
          */
         put: operations["setLegalHold"];
         post?: never;
@@ -16082,11 +16115,25 @@ export interface components {
         ImportResult: {
             /** Format: uuid */
             id: string;
-            applied: {
-                path: string;
-                /** @enum {string} */
-                action: "create" | "update" | "delete" | "keep_both" | "skip";
-            }[];
+            applied: components["schemas"]["ImportStep"][];
+        };
+        /** @description One object an import applied or passed over. */
+        ImportStep: {
+            path: string;
+            /** @description The object's own name. */
+            name?: string;
+            /** @enum {string} */
+            action: "create" | "update" | "delete" | "keep_both" | "skip";
+            /** @description The fields it sets, for whoever approves the import. A long value is cut and a sensitive one is not shown. */
+            changes?: components["schemas"]["ImportFieldChange"][];
+        };
+        ImportFieldChange: {
+            /** @description The field's dotted path in the file. */
+            field: string;
+            /** @description The value now. Missing for a field that is not set. */
+            from?: unknown;
+            /** @description The value the import gives it. Missing when it takes the field away. */
+            to?: unknown;
         };
         /** @description What a dry run of a configuration import found (spec §13.4). */
         ImportValidation: {
@@ -35275,6 +35322,31 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    unlinkUserIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+                provider: components["schemas"]["ProviderID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     signOutUser: {
         parameters: {
             query?: never;
@@ -38797,6 +38869,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     removeLegalHold: {

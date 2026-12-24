@@ -51,6 +51,11 @@ export function applyDelta(snap: Snapshot, d: Delta): Snapshot {
   return { sampledAt: d.sampledAt, header: { ...snap.header, ...d.header }, igloos, history }
 }
 
+/** An igloo's status: the live one, unless the igloo as loaded has changed since those figures were read. */
+export function statusNow(igloo: { status: string; status_at: string }, live: { igloo?: LiveIgloo; sampledAt?: string }): string {
+  return live.igloo && live.sampledAt && Date.parse(live.sampledAt) >= Date.parse(igloo.status_at) ? live.igloo.status : igloo.status
+}
+
 export type SortKey = 'status' | 'name' | 'owner' | 'kind' | 'apps' | 'template' | 'node' | 'uptime' | 'idle' | 'cpu' | 'memory' | 'netIn' | 'netOut' | 'disk' | 'gpus' | 'sessions' | 'data' | 'sites' | 'jobs'
 
 export type Filters = {

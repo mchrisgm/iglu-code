@@ -686,6 +686,24 @@ func (q *Queries) LiveSites(ctx context.Context) ([]Site, error) {
 	return items, nil
 }
 
+const missingSiteBlobs = `-- name: MissingSiteBlobs :one
+SELECT EXISTS (SELECT 1 FROM unnest($1::text[]) h
+  WHERE NOT EXISTS (SELECT 1 FROM site_blobs b WHERE b.site_id = $2 AND b.sha256 = decode(h, 'hex')))
+`
+
+type MissingSiteBlobsParams struct {
+	Sha256 []string
+	SiteID pgtype.UUID
+}
+
+// Whether the site lacks any of these files (hex SHA-256).
+func (q *Queries) MissingSiteBlobs(ctx context.Context, arg MissingSiteBlobsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, missingSiteBlobs, arg.Sha256, arg.SiteID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const nextSiteVersion = `-- name: NextSiteVersion :one
 SELECT COALESCE(max(number), 0)::integer + 1 FROM site_versions WHERE site_id = $1
 `
@@ -698,12 +716,12 @@ func (q *Queries) NextSiteVersion(ctx context.Context, siteID pgtype.UUID) (int3
 }
 
 const pruneSiteBlobs = `-- name: PruneSiteBlobs :exec
-DELETE FROM site_blobs b WHERE b.site_id = $1 AND NOT EXISTS (
+DELETE FROM site_blobs b USING sites s WHERE s.id = b.site_id AND b.site_id = $1 AND (s.ended_at IS NOT NULL OR NOT EXISTS (
   SELECT 1 FROM site_versions v, jsonb_array_elements(v.manifest) m
-  WHERE v.site_id = b.site_id AND m->>'sha256' = encode(b.sha256, 'hex'))
+  WHERE v.site_id = b.site_id AND m->>'sha256' = encode(b.sha256, 'hex')))
 `
 
-// Drops the files no kept version names.
+// Drops the files no kept version names, and all those of an ended site.
 func (q *Queries) PruneSiteBlobs(ctx context.Context, siteID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, pruneSiteBlobs, siteID)
 	return err

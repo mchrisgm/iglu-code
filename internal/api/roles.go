@@ -110,6 +110,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"SuspendUser":         "users.suspend",
 	"ReinstateUser":       "users.suspend",
 	"MergeUser":           "users.merge",
+	"UnlinkUserIdentity":  "users.merge", // it is what a merge may need first
 	"CheckAccess":         "roles.read",
 
 	"GetSettingsRegistry": "system.read",
@@ -751,20 +752,21 @@ func (r refused) write(w http.ResponseWriter) error {
 	return nil
 }
 
-func (r refused) VisitCreateRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
-func (r refused) VisitCheckAccessResponse(w http.ResponseWriter) error    { return r.write(w) }
-func (r refused) VisitListUsersResponse(w http.ResponseWriter) error      { return r.write(w) }
-func (r refused) VisitListSettingsResponse(w http.ResponseWriter) error   { return r.write(w) }
-func (r refused) VisitChangeSettingsResponse(w http.ResponseWriter) error { return r.write(w) }
-func (r refused) VisitSetDrTargetsResponse(w http.ResponseWriter) error   { return r.write(w) }
-func (r refused) VisitSuspendUserResponse(w http.ResponseWriter) error    { return r.write(w) }
-func (r refused) VisitErasePersonResponse(w http.ResponseWriter) error    { return r.write(w) }
-func (r refused) VisitReinstateUserResponse(w http.ResponseWriter) error  { return r.write(w) }
-func (r refused) VisitMergeUserResponse(w http.ResponseWriter) error      { return r.write(w) }
-func (r refused) VisitActivateMyRoleResponse(w http.ResponseWriter) error { return r.write(w) }
-func (r refused) VisitChangeRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
-func (r refused) VisitDeleteRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
-func (r refused) VisitGetRoleImpactResponse(w http.ResponseWriter) error  { return r.write(w) }
+func (r refused) VisitCreateRoleResponse(w http.ResponseWriter) error         { return r.write(w) }
+func (r refused) VisitCheckAccessResponse(w http.ResponseWriter) error        { return r.write(w) }
+func (r refused) VisitListUsersResponse(w http.ResponseWriter) error          { return r.write(w) }
+func (r refused) VisitListSettingsResponse(w http.ResponseWriter) error       { return r.write(w) }
+func (r refused) VisitChangeSettingsResponse(w http.ResponseWriter) error     { return r.write(w) }
+func (r refused) VisitSetDrTargetsResponse(w http.ResponseWriter) error       { return r.write(w) }
+func (r refused) VisitSuspendUserResponse(w http.ResponseWriter) error        { return r.write(w) }
+func (r refused) VisitErasePersonResponse(w http.ResponseWriter) error        { return r.write(w) }
+func (r refused) VisitReinstateUserResponse(w http.ResponseWriter) error      { return r.write(w) }
+func (r refused) VisitMergeUserResponse(w http.ResponseWriter) error          { return r.write(w) }
+func (r refused) VisitUnlinkUserIdentityResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitActivateMyRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
+func (r refused) VisitChangeRoleResponse(w http.ResponseWriter) error         { return r.write(w) }
+func (r refused) VisitDeleteRoleResponse(w http.ResponseWriter) error         { return r.write(w) }
+func (r refused) VisitGetRoleImpactResponse(w http.ResponseWriter) error      { return r.write(w) }
 func (r refused) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }

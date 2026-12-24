@@ -29,8 +29,8 @@ type importer struct {
 	strategy string
 	mirror   bool
 	chosen   func(path string) bool
-	actions  map[string]string // path → the diff's action
-	values   map[string]any    // redacted settings' values, by key
+	diffs    map[string]configio.ObjectDiff // by path
+	values   map[string]any                 // redacted settings' values, by key
 
 	ids     map[string]map[string]string // kind → slug → id, as Iglu has them
 	renamed map[string]map[string]string // kind → a bundle slug kept beside Iglu's → its new slug
@@ -41,19 +41,28 @@ type importer struct {
 	applied []ImportStep
 }
 
-// ImportStep is one object an import applied or passed over.
-type ImportStep = struct {
-	Action ImportResultAppliedAction `json:"action"`
-	Path   string                    `json:"path"`
-}
-
 // stepRefused is a step Iglu refused; the whole import is undone.
 type stepRefused struct{ path, message string }
 
 func (e *stepRefused) Error() string { return e.path + ": " + e.message }
 
-func (im *importer) note(path string, action ImportResultAppliedAction) {
-	im.applied = append(im.applied, ImportStep{Action: action, Path: path})
+// note keeps what was done with an object, for the answer the second
+// approver decides on: its name, and the values it set. filled are fields
+// the importer gave a value for that the bundle could not carry.
+func (im *importer) note(path string, action ImportStepAction, filled ...string) {
+	d := im.diffs[path]
+	step := ImportStep{Action: action, Path: path, Name: optional(d.Name)}
+	if action != ImportStepActionSkip {
+		changes := []ImportFieldChange{}
+		for _, c := range d.Changes {
+			changes = append(changes, ImportFieldChange{Field: c.Field, From: c.From, To: c.To})
+		}
+		for _, field := range filled {
+			changes = append(changes, ImportFieldChange{Field: field, To: configio.Hidden})
+		}
+		step.Changes = &changes
+	}
+	im.applied = append(im.applied, step)
 }
 
 // call sends one request through the routes and keeps the version of what
@@ -97,21 +106,21 @@ func madeID(rec *recorded) string {
 
 // decide turns an object's diff into what to do with it: "" to pass over,
 // else create, update or keep_both.
-func (im *importer) decide(path string) ImportResultAppliedAction {
-	a := im.actions[path]
+func (im *importer) decide(path string) ImportStepAction {
+	a := im.diffs[path].Action
 	if !im.chosen(path) || a == "unchanged" || a == "delete" || a == "" {
 		return ""
 	}
 	if a == "create" {
-		return ImportResultAppliedActionCreate
+		return ImportStepActionCreate
 	}
 	switch im.strategy {
 	case "overwrite":
-		return ImportResultAppliedActionUpdate
+		return ImportStepActionUpdate
 	case "keep_both":
-		return ImportResultAppliedActionKeepBoth
+		return ImportStepActionKeepBoth
 	}
-	im.note(path, ImportResultAppliedActionSkip)
+	im.note(path, ImportStepActionSkip)
 	return ""
 }
 
@@ -188,18 +197,21 @@ func (im *importer) settings(objects []configio.Object) error {
 		if f.Ceilings != nil {
 			changes = append(changes, ceilingChanges(f, current)...)
 		}
+		var filled []string
 		for key, value := range f.Settings {
 			if value == configio.Redacted {
 				if value = im.values[key]; value == nil {
 					continue // left out: it keeps its value here
 				}
+				filled = append(filled, "settings."+key)
 			}
 			changes = append(changes, SettingChange{Key: key, Value: value})
 		}
-		if action == ImportResultAppliedActionKeepBoth {
-			action = ImportResultAppliedActionUpdate // a setting has one value
+		if action == ImportStepActionKeepBoth {
+			action = ImportStepActionUpdate // a setting has one value
 		}
-		im.note(o.Path, action)
+		slices.Sort(filled)
+		im.note(o.Path, action, filled...)
 		paths = append(paths, o.Path)
 	}
 	slices.SortStableFunc(changes, func(a, b SettingChange) int { return strings.Compare(a.Key, b.Key) })
@@ -258,7 +270,7 @@ func (im *importer) policies(objects []configio.Object) error {
 			continue
 		}
 		if f.Builtin {
-			im.note(o.Path, ImportResultAppliedActionSkip) // the same in every Iglu
+			im.note(o.Path, ImportStepActionSkip) // the same in every Iglu
 			continue
 		}
 		fields := map[string]any{}
@@ -267,7 +279,7 @@ func (im *importer) policies(objects []configio.Object) error {
 		}
 		draft := PolicyDraft{Name: f.Name, Description: &f.Description, Kind: PolicyKind(f.Kind), Fields: &fields}
 		switch action {
-		case ImportResultAppliedActionUpdate:
+		case ImportStepActionUpdate:
 			id := im.ids["policies"][f.Slug]
 			p, err := im.s.policies.Get(im.ctx, id)
 			if err != nil {
@@ -278,7 +290,7 @@ func (im *importer) policies(objects []configio.Object) error {
 				return err
 			}
 		default:
-			if action == ImportResultAppliedActionKeepBoth {
+			if action == ImportStepActionKeepBoth {
 				draft.Name = im.copyName("policies", f.Slug, f.Name, " (imported)")
 			}
 			rec, err := im.call(o.Path, "CreatePolicy", http.MethodPost, "/api/admin/policies", draft)
@@ -315,11 +327,11 @@ func (im *importer) roles(objects []configio.Object) error {
 			continue
 		}
 		if f.Builtin {
-			im.note(o.Path, ImportResultAppliedActionSkip) // built-in roles are the code's
+			im.note(o.Path, ImportStepActionSkip) // built-in roles are the code's
 			continue
 		}
 		switch action {
-		case ImportResultAppliedActionUpdate:
+		case ImportStepActionUpdate:
 			id := im.ids["roles"][f.Slug]
 			r, err := im.role(id)
 			if err != nil {
@@ -331,7 +343,7 @@ func (im *importer) roles(objects []configio.Object) error {
 			}
 		default:
 			name := f.Name
-			if action == ImportResultAppliedActionKeepBoth {
+			if action == ImportStepActionKeepBoth {
 				name = im.copyName("roles", f.Slug, f.Name, "_imported")
 			}
 			rec, err := im.call(o.Path, "CreateRole", http.MethodPost, "/api/admin/roles", RoleDraft{Name: name, Description: &f.Description, Permissions: &f.Permissions})
@@ -393,7 +405,7 @@ func (im *importer) owners(upns []string) []string {
 func (im *importer) groups(objects []configio.Object) error {
 	type pending struct {
 		o      configio.Object
-		action ImportResultAppliedAction
+		action ImportStepAction
 	}
 	var done []pending
 	for _, o := range objects {
@@ -404,12 +416,12 @@ func (im *importer) groups(objects []configio.Object) error {
 		}
 		owners := im.owners(f.Owners)
 		switch {
-		case f.Builtin && action == ImportResultAppliedActionUpdate:
+		case f.Builtin && action == ImportStepActionUpdate:
 			// A built-in group cannot change; its policies can.
 		case f.Builtin:
-			im.note(o.Path, ImportResultAppliedActionSkip)
+			im.note(o.Path, ImportStepActionSkip)
 			continue
-		case action == ImportResultAppliedActionUpdate:
+		case action == ImportStepActionUpdate:
 			id := im.ids["groups"][f.Slug]
 			g, err := im.s.groups.Get(im.ctx, id)
 			if err != nil {
@@ -422,7 +434,7 @@ func (im *importer) groups(objects []configio.Object) error {
 			}
 		default:
 			name := f.Name
-			if action == ImportResultAppliedActionKeepBoth {
+			if action == ImportStepActionKeepBoth {
 				name = im.copyName("groups", f.Slug, f.Name, " (imported)")
 			}
 			rec, err := im.call(o.Path, "CreateGroup", http.MethodPost, "/api/admin/groups", GroupDraft{Name: name, Description: &f.Description,
@@ -439,7 +451,7 @@ func (im *importer) groups(objects []configio.Object) error {
 	for _, p := range done {
 		f := p.o.Value.(*configio.GroupFile)
 		id := im.id("groups", f.Slug)
-		replace := p.action != ImportResultAppliedActionUpdate || im.strategy == "overwrite"
+		replace := p.action != ImportStepActionUpdate || im.strategy == "overwrite"
 		if !f.Builtin {
 			if err := im.groupParents(p.o.Path, id, f); err != nil {
 				return err
@@ -674,7 +686,7 @@ func (im *importer) assignments(objects []configio.Object) error {
 			want[assignmentKey(n.PrincipalType, n.PrincipalId, scope)] = n
 		}
 		have := map[string]bool{}
-		replace := action != ImportResultAppliedActionKeepBoth
+		replace := action != ImportStepActionKeepBoth
 		for _, a := range all {
 			if a.RoleID != role {
 				continue
@@ -704,8 +716,8 @@ func (im *importer) assignments(objects []configio.Object) error {
 // and registries name.
 func (im *importer) deletes() error {
 	var paths []string
-	for path, a := range im.actions {
-		if a == "delete" && im.chosen(path) {
+	for path, d := range im.diffs {
+		if d.Action == "delete" && im.chosen(path) {
 			paths = append(paths, path)
 		}
 	}
@@ -769,7 +781,7 @@ func (im *importer) deletes() error {
 		default:
 			return &stepRefused{path, "This Iglu cannot delete " + folder + " in an import."}
 		}
-		im.note(path, ImportResultAppliedActionDelete)
+		im.note(path, ImportStepActionDelete)
 	}
 	return nil
 }

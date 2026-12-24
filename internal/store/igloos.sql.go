@@ -1215,13 +1215,13 @@ func (q *Queries) IgloosOf(ctx context.Context, ownerID pgtype.UUID) ([]Igloo, e
 
 const igloosOfLongSuspended = `-- name: IgloosOfLongSuspended :many
 SELECT i.id FROM igloos i JOIN users u ON u.id = i.owner_id
-WHERE u.status = 'suspended' AND u.suspended_at < $1 AND NOT i.legal_hold
+WHERE u.status = 'suspended' AND u.suspended_at < $1 AND NOT i.legal_hold AND i.network_cut_at IS NULL
   AND i.status IN ('queued', 'running', 'stopped', 'saved', 'archived', 'error')
 ORDER BY i.id
 `
 
 // Igloos whose owners have been suspended since before @before, which may be
-// deleted (spec §4): not on legal hold, not busy.
+// deleted (spec §4): not on legal hold, not cut off from the network, not busy.
 func (q *Queries) IgloosOfLongSuspended(ctx context.Context, before pgtype.Timestamptz) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, igloosOfLongSuspended, before)
 	if err != nil {
@@ -2171,6 +2171,7 @@ SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
+  AND ($1::uuid IS NULL OR i.id = $1)
 ORDER BY i.id
 `
 
@@ -2202,9 +2203,9 @@ type ReconcileTargetsRow struct {
 	GpuSince             pgtype.Timestamptz
 }
 
-// Running igloos, for the reconcile loop (spec §12.5).
-func (q *Queries) ReconcileTargets(ctx context.Context) ([]ReconcileTargetsRow, error) {
-	rows, err := q.db.Query(ctx, reconcileTargets)
+// Running igloos, for the reconcile loop (spec §12.5): all, or one as it is now.
+func (q *Queries) ReconcileTargets(ctx context.Context, id pgtype.UUID) ([]ReconcileTargetsRow, error) {
+	rows, err := q.db.Query(ctx, reconcileTargets, id)
 	if err != nil {
 		return nil, err
 	}

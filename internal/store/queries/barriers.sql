@@ -20,6 +20,14 @@ FROM barriers b JOIN barrier_sides s ON s.barrier_id = b.id
 WHERE b.enabled
 ORDER BY b.mode <> 'block', b.id;
 
+-- name: GroupsLinkedThrough :many
+-- The Iglu groups a person is in through what their account of one provider
+-- holds: the linked half of member_groups_of.
+SELECT DISTINCT l.group_id FROM identities i
+JOIN external_groups e ON e.provider = i.provider AND e.subject = i.subject
+JOIN group_external_links l ON l.provider = e.provider AND l.group_ref = e.group_id
+WHERE i.user_id = @user_id AND i.provider = @provider AND i.status = 'active';
+
 -- name: InsertBarrier :one
 INSERT INTO barriers (name, description, mode, owner_id, enabled)
 VALUES (@name, @description, @mode, @owner_id, @enabled)

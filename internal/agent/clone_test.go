@@ -186,3 +186,23 @@ func TestCloneReportsGitsProgressAndChecksOutARef(t *testing.T) {
 		t.Error("a finished clone still reports progress")
 	}
 }
+
+// dev owns ~/work and can put a link in its place while git runs.
+func TestAFailedCloneRemovesOnlyWhatItMade(t *testing.T) {
+	c, g, work := serveGit(t)
+	system := t.TempDir()
+	putFile(t, filepath.Join(system, "iglu", "sites.json"), "the agent's own", 0o600)
+	g.real = func(_ context.Context, argv, _ []string, _ io.Writer) ([]byte, error) {
+		if argv[1] == "clone" {
+			return nil, errors.Join(os.MkdirAll(filepath.Join(work, "iglu", ".git"), 0o750), os.Rename(work, work+"-moved"), os.Symlink(system, work))
+		}
+		return []byte("error: pathspec did not match\n"), errors.New("exit status 1")
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(work + "-moved") })
+	if _, err := c.Clone(t.Context(), agentapi.CloneRequest{URL: "https://github.com/firm/iglu.git", Dir: "iglu", Ref: "nowhere"}); err == nil {
+		t.Fatal("the clone went through")
+	}
+	if _, err := os.Stat(filepath.Join(system, "iglu", "sites.json")); err != nil {
+		t.Errorf("the agent removed a system folder: %v", err)
+	}
+}

@@ -201,8 +201,12 @@ type Service struct {
 	// or not at all (spec §4.2).
 	Claim func(ctx context.Context, tx pgx.Tx, userID string, p Profile) error
 
-	// access holds the newest access token of each account, by user and
-	// provider, in memory only.
+	// KeepAdmins, when set, runs the unlinking of an account, and refuses it
+	// when it leaves too few admins (spec §4.1).
+	KeepAdmins func(ctx context.Context, tx pgx.Tx, change func() error) error
+
+	// access holds this server's Microsoft access tokens, in memory only.
+	// GitHub's are on the account's row, shared by every server.
 	accessMu sync.Mutex
 	access   map[string]Refreshed
 }
@@ -478,14 +482,17 @@ func (s *Service) Link(ctx context.Context, userID string, p Profile) error {
 
 // Unlink removes a user's account of one provider and ends the sessions that
 // signed in with it. It refuses when no other valid account would remain
-// (spec §4), so nobody can lock themselves out.
+// (spec §4), so nobody can lock themselves out, and asks KeepAdmins, since
+// admin roles count only through a Microsoft account.
 func (s *Service) Unlink(ctx context.Context, userID string, provider Provider) error {
 	id, err := userUUID(userID)
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, "unlink", func(q *store.Queries) error {
-		if _, err := q.LockUser(ctx, id); err != nil {
+	remove := func(q *store.Queries) error {
+		if _, err := q.LockUser(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotLinked // there is no such person
+		} else if err != nil {
 			return err
 		}
 		held, err := q.ListIdentities(ctx, id)
@@ -510,18 +517,34 @@ func (s *Service) Unlink(ctx context.Context, userID string, provider Provider) 
 		if err := q.DeleteIdentity(ctx, store.DeleteIdentityParams{UserID: id, Provider: string(provider)}); err != nil {
 			return err
 		}
+		if provider == Microsoft { // the push link acts as this account
+			if _, err := q.DeleteADOPushLink(ctx, id); err != nil {
+				return err
+			}
+		}
 		_, err = q.DeleteSessionsByProvider(ctx, store.DeleteSessionsByProviderParams{UserID: id, AuthProvider: string(provider)})
 		return err
+	}
+	return s.within(ctx, "unlink", func(tx pgx.Tx) error {
+		change := func() error { return remove(store.New(tx)) }
+		if s.KeepAdmins == nil {
+			return change()
+		}
+		return s.KeepAdmins(ctx, tx, change)
 	})
 }
 
 // inTx runs fn in one transaction. The refusals above pass through as they
 // are; anything else is wrapped with what was being done.
 func (s *Service) inTx(ctx context.Context, doing string, fn func(q *store.Queries) error) error {
+	return s.within(ctx, doing, func(tx pgx.Tx) error { return fn(store.New(tx)) })
+}
+
+func (s *Service) within(ctx context.Context, doing string, fn func(tx pgx.Tx) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err == nil {
 		defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
-		if err = fn(store.New(tx)); err == nil {
+		if err = fn(tx); err == nil {
 			err = tx.Commit(ctx)
 		}
 	}

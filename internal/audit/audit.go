@@ -132,6 +132,11 @@ func (l *Log) row(ctx context.Context, q *store.Queries, e Event) (store.InsertA
 	if err != nil {
 		return store.InsertAuditEventParams{}, fmt.Errorf("audit: details of %s: %w", e.Action, err)
 	}
+	// The hash covers what Postgres stores, which writes some numbers its own
+	// way (1e-07 as 0.0000001): a difference would read as tampering.
+	if raw, err = q.AsStoredJSON(ctx, store.Storable(raw)); err != nil {
+		return store.InsertAuditEventParams{}, fmt.Errorf("audit: details of %s: %w", e.Action, err)
+	}
 	row := store.InsertAuditEventParams{
 		Ts:           pgtype.Timestamptz{Time: l.Now().UTC().Truncate(time.Microsecond), Valid: true},
 		ActorRoles:   e.Actor.Roles,
@@ -143,6 +148,11 @@ func (l *Log) row(ctx context.Context, q *store.Queries, e Event) (store.InsertA
 		Outcome:      e.Outcome,
 		RequestID:    e.RequestID,
 		DetailsJson:  raw,
+	}
+	// Some of these come from an address or a header, and an event Postgres
+	// refuses would be lost.
+	for _, f := range []*string{&row.AuthProvider, &row.SessionID, &row.TargetType, &row.TargetID, &row.RequestID} {
+		*f = string(store.Storable([]byte(*f)))
 	}
 	if row.ActorRoles == nil {
 		row.ActorRoles = []string{}

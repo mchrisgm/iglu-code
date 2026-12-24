@@ -435,7 +435,8 @@ function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNot
     )
   }
 
-  const canUnlink = (identity: Identity) => me.identities.some((other) => other.provider !== identity.provider && other.active)
+  // The Microsoft account shows who works here, so an admin unlinks that one.
+  const canUnlink = (identity: Identity) => identity.provider !== 'microsoft' && me.identities.some((other) => other.provider !== identity.provider && other.active)
   const offered = providers.status === 'ready' ? providers.data.providers.filter((p) => !me.identities.some((i) => i.provider === p.id)) : []
   return (
     <section aria-labelledby="accounts-heading" data-tour="profile-accounts">
@@ -464,6 +465,7 @@ function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNot
                 <span>
                   Linked <Time at={identity.linked_at}>{dateOnly.format(new Date(identity.linked_at))}</Time>
                 </span>
+                {identity.provider === 'microsoft' && me.identities.length > 1 && <span>Only an admin can unlink it</span>}
               </div>
             </div>
             {canUnlink(identity) && (
@@ -500,13 +502,15 @@ function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNot
 }
 
 function UnlinkDialog({ identity, current, onClose }: { identity?: Identity; current: boolean; onClose: () => void }) {
-  const [state, setState] = useState<'idle' | 'working' | 'failed'>('idle')
+  const [state, setState] = useState<'idle' | 'working'>('idle')
+  const [failed, setFailed] = useState<string>()
   // Keep the last account while the dialog closes, so its text does not vanish first.
   const [shown, setShown] = useState(identity)
   useEffect(() => {
     if (identity) {
       setShown(identity)
       setState('idle')
+      setFailed(undefined)
     }
   }, [identity])
   if (!shown) return null
@@ -514,10 +518,14 @@ function UnlinkDialog({ identity, current, onClose }: { identity?: Identity; cur
 
   const unlink = () => {
     setState('working')
+    setFailed(undefined)
     deleteJSON<{ signed_out: boolean }>(`/api/me/identities/${shown.provider}`).then(
       // A full load either way: the top bar and this page both read who you are.
       ({ signed_out }) => window.location.assign(signed_out ? '/sign-in' : `/profile?unlinked=${shown.provider}`),
-      () => setState('failed'),
+      (error: unknown) => {
+        setState('idle')
+        setFailed((error instanceof ApiError && error.detail) || `Unable to unlink ${name}. Check your connection and try again.`)
+      },
     )
   }
 
@@ -539,9 +547,9 @@ function UnlinkDialog({ identity, current, onClose }: { identity?: Identity; cur
         You’ll no longer be able to sign in to Iglu with {shown.login}, and sessions signed in with {name} will end.
         {current && ' That includes this one, so you’ll be signed out.'}
       </p>
-      {state === 'failed' && (
+      {failed && (
         <p className="notice notice--error" role="alert">
-          Unable to unlink {name}. Check your connection and try again.
+          {failed}
         </p>
       )}
     </Dialog>

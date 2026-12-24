@@ -3,6 +3,7 @@ package hosting
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"path"
 	"slices"
@@ -34,6 +36,10 @@ const maxWarnings = 100
 // keepVersions is how many published versions a site keeps, besides the live one.
 const keepVersions = 10
 
+// publishTime is how long an igloo may take to hand over a site's folder; a
+// test shortens it.
+var publishTime = 15 * time.Minute
+
 // Fetch copies a folder out of the site's igloo as a tar, within the limits.
 type Fetch func(ctx context.Context, folder string, maxBytes int64, maxFiles int) (io.ReadCloser, error)
 
@@ -48,82 +54,150 @@ type Sealer interface {
 // the igloo, so it follows the igloo's file download level: under approval
 // the files wait as a download request, which it returns, with reason.
 func (s *Service) Publish(ctx context.Context, by audit.Actor, id, reason string, fetch Fetch) (Site, *downloads.Request, error) {
-	var out Site
-	var waiting *downloads.Request
-	err := s.locked(ctx, id, func(q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) error {
-		if err := s.publishable(old); err != nil {
-			return err
+	old, ig, l, err := s.toPublish(ctx, id)
+	if err != nil {
+		return Site{}, nil, err
+	}
+	if ig.Status != "running" {
+		return Site{}, nil, refuse("igloo_unavailable", "Start the igloo to publish from it.")
+	}
+	limitMB := 100
+	_ = s.Settings.Decode("hosting.snapshot_max_mb", &limitMB) // the default when unreadable
+	limit := int64(limitMB) << 20
+	// Its owner is root in the igloo, so its agent may send as slowly as they like.
+	copying, cancel := context.WithTimeout(ctx, publishTime)
+	defer cancel()
+	late := func(err error) error {
+		if err != nil && ctx.Err() == nil && copying.Err() != nil {
+			return refuse("igloo_unavailable", "The igloo took longer than %.0f minutes to hand over the folder, so nothing was published.", publishTime.Minutes())
 		}
-		level := downloads.LevelOf(ig.SettingsJson)
-		if level == "off" {
-			return errDownloadsOff
+		return err
+	}
+	if downloads.LevelOf(ig.SettingsJson) == "approval" {
+		if s.Ask == nil {
+			return Site{}, nil, refuse("igloo_unavailable", "Iglu has no download approval set up.")
 		}
-		if ig.Status != "running" {
-			return refuse("igloo_unavailable", "Start the igloo to publish from it.")
-		}
-		limitMB := 100
-		_ = s.Settings.Decode("hosting.snapshot_max_mb", &limitMB) // the default when unreadable
-		limit := int64(limitMB) << 20
-		if level == "approval" {
-			if s.Ask == nil {
-				return refuse("igloo_unavailable", "Iglu has no download approval set up.")
-			}
-			req, err := s.Ask(ctx, downloads.Ask{IglooID: ig.ID.String(), IglooName: ig.Name, RequesterID: ig.OwnerID.String(), Settings: ig.SettingsJson,
-				Justification: reason, Site: &downloads.Site{ID: old.ID.String(), Name: old.Name, MaxFiles: maxSnapshotFiles, MaxBytes: limit, Keep: publishes}},
-				func(ctx context.Context, _ []string, maxBytes int64) (io.ReadCloser, error) {
-					return fetch(ctx, old.Folder.String, maxBytes, maxSnapshotFiles)
-				})
-			waiting, out = &req, s.view(old, l.MaxExposure)
-			return err
-		}
-		var scan func(string, []byte) []downloads.Finding
-		if s.DLP != nil {
-			var err error
-			if scan, err = s.DLP(ctx, ig.OwnerID.String()); err != nil {
-				return err
-			}
-		}
-		stream, err := fetch(ctx, old.Folder.String, limit, maxSnapshotFiles)
+		req, err := s.Ask(copying, downloads.Ask{IglooID: ig.ID.String(), IglooName: ig.Name, RequesterID: ig.OwnerID.String(), Settings: ig.SettingsJson,
+			Justification: reason, Site: &downloads.Site{ID: old.ID.String(), Name: old.Name, MaxFiles: maxSnapshotFiles, MaxBytes: limit, Keep: publishes}},
+			func(ctx context.Context, _ []string, maxBytes int64) (io.ReadCloser, error) {
+				return fetch(ctx, old.Folder.String, maxBytes, maxSnapshotFiles)
+			})
 		if err != nil {
-			return err
+			return Site{}, nil, late(err)
 		}
-		defer func() { _ = stream.Close() }()
-		manifest, total, found, err := s.store(ctx, q, old.ID, stream, limit, scan)
-		if err != nil {
-			return err
+		return s.view(old, l.MaxExposure), &req, nil
+	}
+	var scan func(string, []byte) []downloads.Finding
+	if s.DLP != nil {
+		if scan, err = s.DLP(ctx, ig.OwnerID.String()); err != nil {
+			return Site{}, nil, err
 		}
+	}
+	stream, err := fetch(copying, old.Folder.String, limit, maxSnapshotFiles)
+	if err != nil {
+		return Site{}, nil, late(err)
+	}
+	defer func() { _ = stream.Close() }()
+	out, err := s.publish(ctx, by, old, stream, limit, scan, map[string]any{}, func(_ *store.Queries, ig store.Igloo, manifest []manifestEntry) error {
 		if len(manifest) == 0 {
 			return refuse("folder", "The folder %s has no files to publish.", old.Folder.String)
 		}
-		details := map[string]any{}
-		if len(found) > 0 {
-			details["dlp_matches"], details["dlp"] = len(found), found[:min(len(found), maxWarnings)]
+		if downloads.LevelOf(ig.SettingsJson) != "on" {
+			return refuse("download_off", "This igloo's downloads need approval now. Publish again to ask for it.")
 		}
-		row, err := s.release(ctx, q, tx, by, old, manifest, total, details)
-		out = s.view(row, l.MaxExposure)
-		out.Warnings = found
-		return err
+		return nil
 	})
-	if err != nil {
-		return out, nil, err
-	}
-	if waiting == nil {
-		s.Touch()
-	}
-	return out, waiting, nil
+	return out, nil, late(err)
 }
 
-var errDownloadsOff = refuse("download_off", "This igloo does not allow downloads, so its folders cannot be published.")
+// toPublish returns a site that a version may go on, with its igloo.
+func (s *Service) toPublish(ctx context.Context, id string) (site store.Site, ig store.Igloo, l Limits, err error) {
+	err = s.locked(ctx, id, func(_ context.Context, _ *store.Queries, _ pgx.Tx, old store.Site, its store.Igloo, limits Limits) error {
+		site, ig, l = old, its, limits
+		return s.publishable(old, its)
+	})
+	return site, ig, l, err
+}
 
-// publishable says why a version cannot go on site, or nil.
-func (s *Service) publishable(site store.Site) error {
+// publish stores a version's files and makes it live. The files are read and
+// sealed before the site is locked: reading them can take minutes, and an
+// admin must be able to suspend the site meanwhile. So the site is asked
+// again, with may, in the transaction that goes live.
+func (s *Service) publish(ctx context.Context, by audit.Actor, site store.Site, files io.Reader, limit int64, scan func(string, []byte) []downloads.Finding,
+	details map[string]any, may func(q *store.Queries, ig store.Igloo, manifest []manifestEntry) error) (Site, error) {
+	var out Site
+	manifest, total, found, err := s.store(ctx, store.New(s.pool), site.ID, files, limit, scan)
+	if err == nil {
+		err = s.locked(ctx, site.ID.String(), func(ctx context.Context, q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) error {
+			if err := s.publishable(old, ig); err != nil {
+				return err
+			}
+			if err := may(q, ig, manifest); err != nil {
+				return err
+			}
+			names := make([]string, len(manifest))
+			for i, m := range manifest {
+				names[i] = m.SHA256
+			}
+			if missing, err := q.MissingSiteBlobs(ctx, store.MissingSiteBlobsParams{SiteID: old.ID, Sha256: names}); err != nil {
+				return err
+			} else if missing {
+				return errOvertaken
+			}
+			if len(found) > 0 {
+				details["dlp_matches"], details["dlp"] = len(found), found[:min(len(found), maxWarnings)]
+			}
+			row, err := s.release(ctx, q, tx, by, old, manifest, total, details)
+			out = s.view(row, l.MaxExposure)
+			out.Warnings = found
+			return err
+		})
+	}
+	if err != nil {
+		s.dropUnused(context.WithoutCancel(ctx), site.ID)
+		return Site{}, err
+	}
+	s.Touch()
+	return out, nil
+}
+
+// dropUnused removes the files a failed publish stored. A server that stops
+// before this leaves them until the site's next version, or its end. It locks
+// the site, so that it cannot take the files of a version just going live.
+func (s *Service) dropUnused(ctx context.Context, site pgtype.UUID) {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		if _, err := q.SiteByIDForUpdate(ctx, site); err != nil {
+			return err
+		}
+		return q.PruneSiteBlobs(ctx, site)
+	})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		slog.WarnContext(ctx, "files of a failed publish are left", "event", "hosting.prune_failed", "site_id", site.String(), "error", err.Error())
+	}
+}
+
+var (
+	errDownloadsOff = refuse("download_off", "This igloo does not allow downloads, so its folders cannot be published.")
+	// errOvertaken: another publish of the site dropped files this one shares.
+	errOvertaken = refuse("version", "Another version of this site was published at the same moment. Publish again.")
+	// errPublished: another instance has just published the request.
+	errPublished = errors.New("hosting: the request is published already")
+)
+
+// publishable says why a version of ig's files cannot go on site, or nil.
+func (s *Service) publishable(site store.Site, ig store.Igloo) error {
 	switch {
 	case site.Type != "static_snapshot":
 		return refuse("type", "Only a published snapshot site is published.")
 	case site.State == "suspended":
 		return refuse("suspended", "This site is suspended. %s", site.StateReason)
+	case ig.NetworkCutAt.Valid || ig.Status == "quarantined":
+		return refuse("network_cut", "IT has cut this igloo off from the network, so nothing goes live from it.")
 	case s.Keys == nil:
 		return refuse("igloo_unavailable", "Iglu has no site storage set up.")
+	case downloads.LevelOf(ig.SettingsJson) == "off":
+		return errDownloadsOff
 	}
 	return nil
 }
@@ -132,39 +206,33 @@ func (s *Service) publishable(site store.Site) error {
 // the Publish of the downloads service. The igloo need not run; its downloads
 // must not have been switched off since.
 func (s *Service) PublishApproved(ctx context.Context, req downloads.Request, files io.Reader) (why string, err error) {
-	err = s.locked(ctx, req.SiteID, func(q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, _ Limits) error {
-		var id pgtype.UUID
-		_ = id.Scan(req.ID) // from the database
-		if n, err := q.TakeSiteRequest(ctx, store.TakeSiteRequestParams{ID: id, SiteID: old.ID}); err != nil || n == 0 {
-			return err // none: another instance has just published it
-		}
-		if err := s.publishable(old); err != nil {
-			return err
-		}
-		if downloads.LevelOf(ig.SettingsJson) == "off" {
-			return errDownloadsOff
-		}
-		manifest, total, _, err := s.store(ctx, q, old.ID, files, req.TotalBytes, nil)
-		if err != nil {
-			return err
-		}
-		if !slices.EqualFunc(manifest, req.Files, func(m manifestEntry, f downloads.File) bool { return m.Path == f.Path && m.SHA256 == f.SHA256 }) {
-			return fmt.Errorf("hosting: the staged files of request %s are not the ones approved", req.ID)
-		}
-		_, err = s.release(ctx, q, tx, audit.Actor{UserID: req.RequesterID, Display: req.RequesterName}, old, manifest, total, map[string]any{"request": req.ID})
-		return err
-	})
+	site, _, _, err := s.toPublish(ctx, req.SiteID)
+	if err == nil {
+		_, err = s.publish(ctx, audit.Actor{UserID: req.RequesterID, Display: req.RequesterName}, site, files, req.TotalBytes, nil, map[string]any{"request": req.ID},
+			func(q *store.Queries, _ store.Igloo, manifest []manifestEntry) error {
+				var id pgtype.UUID
+				_ = id.Scan(req.ID) // from the database
+				if n, err := q.TakeSiteRequest(ctx, store.TakeSiteRequestParams{ID: id, SiteID: site.ID}); err != nil || n == 0 {
+					return cmp.Or(err, errPublished)
+				}
+				if !slices.EqualFunc(manifest, req.Files, func(m manifestEntry, f downloads.File) bool { return m.Path == f.Path && m.SHA256 == f.SHA256 }) {
+					return fmt.Errorf("hosting: the staged files of request %s are not the ones approved", req.ID)
+				}
+				return nil
+			})
+	}
 	var no *Refusal
 	switch {
+	case errors.Is(err, errPublished):
+		return "", nil
+	case errors.Is(err, errOvertaken): // tried again
+		return "", err
 	case errors.As(err, &no):
 		return no.Message, nil
 	case errors.Is(err, ErrNotFound):
 		return "The site has ended.", nil
-	case err != nil:
-		return "", err
 	}
-	s.Touch()
-	return "", nil
+	return "", err
 }
 
 // release makes the stored files the site's next version, live, and audits it.
@@ -194,7 +262,7 @@ func (s *Service) release(ctx context.Context, q *store.Queries, tx pgx.Tx, by a
 // Rollback makes an earlier version live again.
 func (s *Service) Rollback(ctx context.Context, by audit.Actor, id string, number int) (Site, error) {
 	var out Site
-	err := s.locked(ctx, id, func(q *store.Queries, tx pgx.Tx, old store.Site, _ store.Igloo, l Limits) error {
+	err := s.locked(ctx, id, func(ctx context.Context, q *store.Queries, tx pgx.Tx, old store.Site, _ store.Igloo, l Limits) error {
 		v, err := q.SiteVersion(ctx, store.SiteVersionParams{SiteID: old.ID, Number: int32(number)}) //nolint:gosec // looked up, never stored
 		if errors.Is(err, pgx.ErrNoRows) {
 			return refuse("version", "This site has no version %d.", number)

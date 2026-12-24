@@ -256,7 +256,10 @@ In every mode:
   changed or it stopped, was quarantined or was deleted, is closed and audited as
   `egress.deny` with the reason.
 
-Every refusal is logged and written to the audit log as `egress.deny`, with the
+A refusal is logged and written to the audit log as `egress.deny`, once a minute
+for the same igloo, host, port and reason, and at most 20 different ones an igloo a
+minute, so a program that keeps retrying cannot fill the log. The connection log
+counts every one (the igloo's forensic bundle has it). The event names the
 igloo, its owner, the host, the port and the reason (`blocklisted`,
 `public_registry_blocked`, `not_allowed`, `ip_literal`, `internal_address`,
 `unresolved`, `bad_host`, `unknown_igloo`, `too_many_connections`). `/readyz` fails while the proxy is not

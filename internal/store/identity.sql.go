@@ -12,6 +12,34 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const accessTokenOfUser = `-- name: AccessTokenOfUser :one
+SELECT i.subject, i.access_token, i.access_expires_at
+FROM identities i
+JOIN users u ON u.id = i.user_id
+WHERE i.user_id = $1 AND i.provider = $2 AND i.status = 'active' AND u.status = 'active'
+FOR SHARE OF i
+`
+
+type AccessTokenOfUserParams struct {
+	UserID   pgtype.UUID
+	Provider string
+}
+
+type AccessTokenOfUserRow struct {
+	Subject         string
+	AccessToken     []byte
+	AccessExpiresAt pgtype.Timestamptz
+}
+
+// The access token held for one person's active account. It waits for a
+// server that is refreshing the account, since that ends the token here.
+func (q *Queries) AccessTokenOfUser(ctx context.Context, arg AccessTokenOfUserParams) (AccessTokenOfUserRow, error) {
+	row := q.db.QueryRow(ctx, accessTokenOfUser, arg.UserID, arg.Provider)
+	var i AccessTokenOfUserRow
+	err := row.Scan(&i.Subject, &i.AccessToken, &i.AccessExpiresAt)
+	return i, err
+}
+
 const addExternalGroups = `-- name: AddExternalGroups :exec
 INSERT INTO external_groups (provider, subject, group_id, name)
 SELECT $1, $2, unnest($3::text[]), unnest($4::text[])
@@ -248,7 +276,7 @@ func (q *Queries) DeleteUserSessions(ctx context.Context, userID pgtype.UUID) (i
 }
 
 const disableIdentity = `-- name: DisableIdentity :exec
-UPDATE identities SET status = 'disabled', refresh_token = NULL, token_checked_at = $3
+UPDATE identities SET status = 'disabled', refresh_token = NULL, access_token = NULL, access_expires_at = NULL, token_checked_at = $3
 WHERE provider = $1 AND subject = $2
 `
 
@@ -258,7 +286,7 @@ type DisableIdentityParams struct {
 	TokenCheckedAt pgtype.Timestamptz
 }
 
-// The provider no longer vouches for the account, so its token is useless.
+// The provider no longer vouches for the account, so its tokens are useless.
 func (q *Queries) DisableIdentity(ctx context.Context, arg DisableIdentityParams) error {
 	_, err := q.db.Exec(ctx, disableIdentity, arg.Provider, arg.Subject, arg.TokenCheckedAt)
 	return err
@@ -870,6 +898,27 @@ type SetADOPushTokenParams struct {
 
 func (q *Queries) SetADOPushToken(ctx context.Context, arg SetADOPushTokenParams) error {
 	_, err := q.db.Exec(ctx, setADOPushToken, arg.UserID, arg.RefreshToken)
+	return err
+}
+
+const setAccessToken = `-- name: SetAccessToken :exec
+UPDATE identities SET access_token = $3, access_expires_at = $4 WHERE provider = $1 AND subject = $2
+`
+
+type SetAccessTokenParams struct {
+	Provider        string
+	Subject         string
+	AccessToken     []byte
+	AccessExpiresAt pgtype.Timestamptz
+}
+
+func (q *Queries) SetAccessToken(ctx context.Context, arg SetAccessTokenParams) error {
+	_, err := q.db.Exec(ctx, setAccessToken,
+		arg.Provider,
+		arg.Subject,
+		arg.AccessToken,
+		arg.AccessExpiresAt,
+	)
 	return err
 }
 

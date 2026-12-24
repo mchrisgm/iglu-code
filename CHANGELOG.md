@@ -957,6 +957,14 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Changed
 
+- **Install `iglu-hostd` on your nodes again** (`scripts/install-hostd.sh`): it now limits what a container's programs can make it hold in memory, and gets a memory limit itself.
+- People can no longer unlink their Microsoft account themselves, nor a GitHub account that puts them on a side of an information barrier. An admin who may merge
+  people does it under **Admin → Users**.
+- An import of a configuration shows the second person every value it would set, before and after. A file whose name is not the slug inside it is refused.
+  **Imports that wait for approval during the upgrade have to be proposed again.**
+- Refusals of the egress proxy that repeat are audited once a minute. The connection log still counts each one.
+- A folder that an igloo has not handed over after 15 minutes is not published.
+
 - **`IGLU_DOWNLOAD_STAGING_PATH` is only read at the first start.** After that the folder is the
   setting **Download staging folder** (`storage.staging_path`), and changing it needs a second
   person. An install that has the variable keeps its folder.
@@ -1089,6 +1097,15 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- Repository lists, clones and pushes with GitHub work with several Iglu servers. Each kept a token of its own that the others had ended, and then asked people to sign in again.
+- A hosted site with a start command starts. Its unit was never accepted before.
+- One hosted site that the igloo's agent refuses no longer keeps the igloo from starting.
+- Many changes of one hosted site at once no longer hold up a whole Iglu server, and an admin can suspend a site while a version of it is being published.
+- Restoring an igloo in place no longer gives up on a large backup. After a restore that failed, the igloo offers its backups again.
+- An igloo that is opened again just before its idle stop keeps running.
+- A file or link named `~/.gradle` no longer keeps an igloo from starting or from getting its settings.
+- The audit log's chain no longer reads as broken after an event with a very large or very small number.
+
 - **Owners of hosted sites get their notices.** None had ever arrived: not that a site was suspended, narrowed, down or about to expire, nor that an
   administrator had opened it.
 - An Iglu server that reaches the igloos through the gateway can open connections to them. The gateway's firewall had dropped
@@ -1203,6 +1220,17 @@ Iglu has no release yet. Progress towards the first one is tracked in
   disk usage once it runs. They stayed empty until a reload.
 
 ### Security
+
+- Turning downloads or `sudo` off reaches an igloo also when another of its settings fails.
+- A quarantined or held igloo cannot be deleted, archived, restored or rolled back by an action that began before, and gets neither its network nor its secrets back. It
+  also keeps every save point, and publishes no new version of a hosted site.
+- Unlinking a Microsoft account also ends its link for pushing to Azure DevOps, and the tokens for data sources that Iglu still held for it.
+- An igloo whose trust store could not be rebuilt after a certificate was withdrawn tries again until it is.
+- The nightly deletion of leavers waits for the same legal holds and exports as an erasure by hand.
+- Two policies that limit repositories or file types and share no entry allow nothing now. They had allowed everything.
+- An action whose reason held a certain invisible character went ahead without an audit event.
+- A clone that failed could be led to remove a folder outside the developer's home.
+- Someone with root in an igloo can no longer fill the memory of an Iglu server or a node with endless output.
 
 - What someone deletes, or has erased, no longer takes what a legal hold protects with it: the runs of a job, recordings of a desktop and commands in somebody
   else's igloo.

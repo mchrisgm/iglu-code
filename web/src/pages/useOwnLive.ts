@@ -4,6 +4,8 @@ import { applyDelta, type Delta, type LiveEvent, type LiveIgloo, type Snapshot }
 export type OwnLive = {
   /** The igloo's live figures, once the server has sent them. */
   igloo?: LiveIgloo
+  /** When they were read, up to 5 seconds before they came. */
+  sampledAt?: string
   /** How many status changes arrived, so the page can read its events again. */
   changes: number
   /** Set when live figures cannot be had; the page keeps its per-minute charts. */
@@ -61,5 +63,5 @@ export function useOwnLive(id: string): OwnLive {
     }
   }, [id])
 
-  return { igloo: snap?.igloos.find((ig) => ig.id === id), changes, off }
+  return { igloo: snap?.igloos.find((ig) => ig.id === id), sampledAt: snap?.sampledAt, changes, off }
 }

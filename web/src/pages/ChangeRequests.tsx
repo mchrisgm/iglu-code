@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { Link, useLocation, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
-import { changeTitle, counted, diffOf, queueFrom, queuesFor, reach, shown, type ChangeImpact, type ChangeRequest, type Queue } from './changeView'
+import { changeTitle, counted, diffOf, importOf, queueFrom, queuesFor, reach, shown, stepWord, type ChangeImpact, type ChangeRequest, type DiffRow, type Queue } from './changeView'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { Ticket } from './Ticket'
@@ -218,7 +218,8 @@ function ChangeRequestView({ cr, done, onChanged }: { cr: ChangeRequest; done?: 
       },
     )
   }
-  const rows = diffOf(cr.before, cr.after)
+  const imported = importOf(cr)
+  const rows = imported ? [] : diffOf(cr.before, cr.after)
   const decides = cr.can_decide && !cr.ticket?.decides
   const action = acting && actions[acting]
   return (
@@ -306,25 +307,15 @@ function ChangeRequestView({ cr, done, onChanged }: { cr: ChangeRequest; done?: 
       </dl>
 
       <h2>What changes</h2>
-      {rows.length === 0 ? (
+      {imported ? (
+        <ImportSteps {...imported} />
+      ) : rows.length === 0 ? (
         <p className="page__hint">{cr.after === undefined && cr.before !== undefined ? 'It deletes the object.' : 'No field differs from what is there now.'}</p>
       ) : (
         <ul className="rows" aria-label="What changes" data-tour="change-diff">
           {rows.map((r) => (
             <li key={r.path}>
-              <div className="rows__title">
-                <code>{r.path}</code>
-              </div>
-              <dl className="settings__values">
-                <div>
-                  <dt>From</dt>
-                  <dd>{shown(r.from)}</dd>
-                </div>
-                <div>
-                  <dt>To</dt>
-                  <dd>{shown(r.to)}</dd>
-                </div>
-              </dl>
+              <FieldChange {...r} />
             </li>
           ))}
         </ul>
@@ -365,6 +356,65 @@ function ChangeRequestView({ cr, done, onChanged }: { cr: ChangeRequest; done?: 
       </Dialog>
       <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} />
     </main>
+  )
+}
+
+function FieldChange({ path, from, to }: DiffRow) {
+  return (
+    <>
+      <div className="rows__title">
+        <code>{path}</code>
+      </div>
+      <dl className="settings__values">
+        <div>
+          <dt>From</dt>
+          <dd>{shown(from)}</dd>
+        </div>
+        <div>
+          <dt>To</dt>
+          <dd>{shown(to)}</dd>
+        </div>
+      </dl>
+    </>
+  )
+}
+
+/** An import, object by object: what happens to it, and each value it sets. */
+function ImportSteps({ steps, standIns }: NonNullable<ReturnType<typeof importOf>>) {
+  if (steps.length === 0) return <p className="page__hint">It changes nothing.</p>
+  return (
+    <>
+      <ul className="rows" aria-label="What changes" data-tour="change-diff">
+        {steps.map((s) => (
+          <li key={s.path}>
+            <div className="rows__title">
+              <span>{s.name || s.path}</span>
+              <StatusBadge tone={s.action === 'delete' ? 'danger' : 'neutral'}>{stepWord(s)}</StatusBadge>
+            </div>
+            <div className="rows__meta">
+              <code>{s.path}</code>
+            </div>
+            {(s.changes ?? []).map((c) => (
+              <FieldChange key={c.field} path={c.field} from={c.from} to={c.to} />
+            ))}
+          </li>
+        ))}
+      </ul>
+      {standIns.length > 0 && (
+        <>
+          <h3>Stand-ins</h3>
+          <p className="page__hint">The author chose these for people, groups and names the bundle holds but this Iglu does not.</p>
+          <dl className="facts" data-tour="change-stand-ins">
+            {standIns.map((m) => (
+              <Fragment key={m.ref}>
+                <dt>{m.ref}</dt>
+                <dd>{m.replacement || 'Left out or kept as written'}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        </>
+      )}
+    </>
   )
 }
 

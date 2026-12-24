@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -124,6 +126,19 @@ func TestValidateFindsWhatAnImportCannotUse(t *testing.T) {
 		t.Fatalf("mappings = %+v", v.Mappings)
 	}
 
+	// A file that names another object than its own name says changes that one.
+	lie, err := write(Manifest{IgluVersion: "other", SchemaVersion: SchemaVersion, Format: "yaml", Selection: Selection{Kinds: []string{"policies", "role_assignments"}}}, []file{
+		{kind: "policies", path: "policies/harmless", object: &policyFile{Slug: "firm-limits", Name: "Firm limits", Kind: "grant"}},
+		{kind: "role_assignments", path: "role-assignments/viewer", object: &assignmentsFile{Role: "admin", Assignments: []assignment{}}},
+	}, foreign)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := e.Validate(ctx, lie, ""); err != nil || len(v.Problems) != 3 || !strings.Contains(v.Problems[0], `policies/harmless names itself "firm-limits"`) ||
+		!strings.Contains(v.Problems[1], `role-assignments/viewer names itself "admin"`) || !strings.Contains(v.Problems[2], "neither in the bundle nor in this Iglu") {
+		t.Errorf("files named after something else: %q, %v", v.Problems, err)
+	}
+
 	// An unknown field, a folder Iglu does not read, a newer schema and a
 	// broken signature each say so.
 	files[0].object = map[string]any{"slug": "traders", "name": "Traders", "colour": "red"}
@@ -171,5 +186,21 @@ func TestDryRunsNobodyImportedAreDropped(t *testing.T) {
 	var left string
 	if err := e.Pool.QueryRow(ctx, `SELECT string_agg(status, ' ' ORDER BY status) FROM config_imports`).Scan(&left); err != nil || left != "applied proposed validated" {
 		t.Fatalf("left %q, %v", left, err)
+	}
+}
+
+func TestFieldChangesReadForAnApprover(t *testing.T) {
+	was := map[string]any{"name": "A", "gone": 1, "list": []any{"a"}, "same": true, "settings": map[string]any{"alerts.webhook_url": "https://old.example"}}
+	is := map[string]any{"name": "B", "list": []any{"a", "b"}, "same": true, "blank": "", "image": strings.Repeat("x", 5000), "settings": map[string]any{"alerts.webhook_url": "https://hooks.example/token"}}
+	got, _ := json.Marshal(fieldChanges(was, is))
+	want := `[{"field":"gone","from":1},{"field":"image","to":"` + strings.Repeat("x", 200) + `… (5000 bytes, SHA-256 ` + fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Repeat("x", 5000)))) + `)"},` +
+		`{"field":"list","from":["a"],"to":["a","b"]},{"field":"name","from":"A","to":"B"},{"field":"settings.alerts.webhook_url","to":"a new value, not shown"}]`
+	if string(got) != want {
+		t.Errorf("changes = %s\nwant %s", got, want)
+	}
+	// The export leaves a sensitive value out, which changes nothing.
+	is = map[string]any{"settings": map[string]any{"alerts.webhook_url": Redacted}}
+	if got := fieldChanges(map[string]any{"settings": was["settings"]}, is); len(got) != 0 {
+		t.Errorf("a redacted setting reads as a change: %v", got)
 	}
 }

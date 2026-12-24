@@ -127,7 +127,7 @@ list of viewers cover them all.
 
 Publishing runs the data-loss scan of the owner's download rules (`dlp_scan`) over the
 files. Matches never block: the site page lists them, masked, and the `site.publish`
-audit event records them.
+audit event records them. The igloo has 15 minutes to hand its folder over.
 
 When the igloo's downloads need approval, the button says **Ask to publish…** and the files
 wait for the owner's download approvers. See

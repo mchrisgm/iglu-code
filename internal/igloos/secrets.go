@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -153,6 +154,18 @@ func (s *Service) applySecrets(ctx context.Context, id, owner pgtype.UUID, agent
 	if s.Secrets == nil {
 		return nil
 	}
+	none := func() error {
+		if err := agent.ApplySecrets(ctx, agentapi.Secrets{Secrets: []agentapi.Secret{}}); err != nil {
+			return fmt.Errorf("agent: %w", err)
+		}
+		return store.New(s.pool).SetDeliveredSecrets(ctx, store.SetDeliveredSecretsParams{ID: id, Ids: []string{}})
+	}
+	// Its owner is root in it, so a cut igloo gets none, not even for a moment.
+	if ig, err := s.Get(ctx, id.String()); err != nil {
+		return err
+	} else if ig.NetworkCutAt.Valid {
+		return none()
+	}
 	w, err := s.wantedSecrets(ctx, id, owner, settings)
 	if err != nil {
 		return err
@@ -219,6 +232,13 @@ func (s *Service) applySecrets(ctx context.Context, id, owner pgtype.UUID, agent
 	if err := agent.ApplySecrets(ctx, out); err != nil {
 		return fmt.Errorf("agent: %w", err)
 	}
+	// A quarantine marks the cut before it wipes the secrets, so what these
+	// brought back is taken away again. The reconciler sends them once the
+	// network is restored.
+	ig, err := s.Get(ctx, id.String())
+	if err != nil || ig.NetworkCutAt.Valid {
+		return errors.Join(err, none())
+	}
 	return store.New(s.pool).SetDeliveredSecrets(ctx, store.SetDeliveredSecretsParams{ID: id, Ids: w.ids})
 }
 
@@ -232,6 +252,9 @@ func (s *Service) RefreshSecrets(ctx context.Context, id string, by audit.Event)
 	}
 	if ig.Status != "running" {
 		return Igloo{}, &Busy{Status: ig.Status}
+	}
+	if ig.NetworkCutAt.Valid {
+		return Igloo{}, &Refusal{"network_cut", "IT has cut this igloo off from the network, so it gets no secrets."}
 	}
 	if s.Secrets == nil {
 		return ig, nil

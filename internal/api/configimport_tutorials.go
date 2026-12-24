@@ -26,8 +26,8 @@ func (im *importer) tutorialImages(objects []configio.Object) error {
 		}
 		im.s.record(im.ctx, audit.Event{Action: "tutorial.image_upload", TargetType: "tutorial_image", TargetID: img.ID, Outcome: audit.Success,
 			Details: map[string]any{"content_type": img.ContentType, "bytes": len(img.Data), "import": true}})
-		if action == ImportResultAppliedActionKeepBoth {
-			action = ImportResultAppliedActionUpdate // the same bytes: there is nothing to keep beside it
+		if action == ImportStepActionKeepBoth {
+			action = ImportStepActionUpdate // the same bytes: there is nothing to keep beside it
 		}
 		im.note(o.Path, action)
 	}
@@ -78,7 +78,7 @@ func (im *importer) tutorials(objects []configio.Object) error {
 			}
 		}
 		switch action {
-		case ImportResultAppliedActionUpdate:
+		case ImportStepActionUpdate:
 			c, err := im.s.learning.CustomOf(im.ctx, id)
 			if err != nil {
 				return err
@@ -88,7 +88,7 @@ func (im *importer) tutorials(objects []configio.Object) error {
 				return err
 			}
 		default:
-			if action == ImportResultAppliedActionKeepBoth {
+			if action == ImportStepActionKeepBoth {
 				if im.renamed["tutorials"] == nil {
 					im.renamed["tutorials"] = map[string]string{}
 				}

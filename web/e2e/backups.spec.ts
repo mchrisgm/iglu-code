@@ -75,5 +75,21 @@ test('an admin runs a restore drill and compares the recovery targets', async ({
   await page.unroute('**/api/admin/backups')
 
   await as('Ravi Rao')
+  // An igloo in error can be put back from a backup. It runs here, so its status is played back.
+  await page.route('**/api/igloos', async (route) => {
+    const real = await (await route.fetch()).json()
+    real.igloos = real.igloos.map((i: { name: string }) => (i.name === name ? { ...i, status: 'error', error: 'the backup could not be restored: the storage is not online' } : i))
+    await route.fulfill({ json: real })
+  })
+  await page.goto('/')
+  await page.getByRole('listitem').filter({ has: page.getByRole('heading', { name }) }).getByRole('button', { name: 'Backups' }).click()
+  const failed = page.getByRole('dialog', { name: `Backups of ${name}` })
+  await expect(failed.getByRole('list', { name: 'Save points' })).toBeHidden()
+  await failed.getByRole('button', { name: /^Restore Backup .* in place$/ }).first().click()
+  await expect(page.getByRole('dialog', { name: 'Restore this backup?' })).toContainText('Every change since the backup is lost.')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await page.unroute('**/api/igloos')
+  await page.goto('/')
   await removeIgloo(page, name)
 })

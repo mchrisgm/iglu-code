@@ -7,7 +7,7 @@ import { IglooData } from './IglooData'
 import { CloneRepo } from './CloneRepo'
 import { bytesText, canClone, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
 import { archiveText, badgeOf, busy, desktopRecordingText, editorPageAction, hostDown, kindName, lifetimeOver, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
-import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
+import { cpuText, diskText, durationText, memoryText, netText, statusNow, type LiveIgloo } from './liveView'
 import { PRBadge, PRNotice } from './PullRequest'
 import { ReportProblem } from './ReportProblem'
 import { useLoad } from './useLoad'
@@ -90,7 +90,7 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
   useEffect(() => (deep?.editor ? tagSource('editor') : undefined), [deep])
   const done = () => setDeep(undefined)
   const live = useOwnLive(igloo.id)
-  const status = (live.igloo?.status as Igloo['status'] | undefined) ?? igloo.status
+  const status = statusNow(igloo, live) as Igloo['status']
   // Stopping, or an update that ended, changes what Iglu knows of its pull request.
   useEffect(() => {
     if (igloo.pr && status !== igloo.status) onChanged()

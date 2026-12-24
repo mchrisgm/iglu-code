@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"path"
 	"slices"
 	"strings"
 
@@ -398,6 +399,7 @@ func intersect(def registry.Definition, a, b any) any {
 		if len(y) == 0 {
 			return slices.Clone(x)
 		}
+		return overlap(x, y)
 	}
 	out := []any{}
 	for _, e := range x {
@@ -406,6 +408,44 @@ func intersect(def registry.Definition, a, b any) any {
 		}
 	}
 	return out
+}
+
+// matchesNothing is what is left of two lists that share nothing when an empty
+// list would mean everything: no repository and no file type is called this.
+const matchesNothing = "/"
+
+// overlap is what two lists of names or globs both allow, never empty. Of two
+// entries where one lies within the other the narrower stays; two globs that
+// only partly overlap leave nothing, since no one glob says what they share.
+func overlap(x, y []any) []any {
+	out := []any{}
+	keep := func(from, within []any) {
+		for _, e := range from {
+			inside := func(o any) bool { return same(o, e) || covers(o, e) }
+			if slices.ContainsFunc(within, inside) && !slices.ContainsFunc(out, func(o any) bool { return same(o, e) }) {
+				out = append(out, e)
+			}
+		}
+	}
+	keep(x, y)
+	keep(y, x)
+	if len(out) == 0 {
+		return []any{matchesNothing}
+	}
+	return out
+}
+
+// covers says whether everything narrow matches is matched by wide too. When
+// both are globs it says so only where * is all that wide has and narrow has
+// no [ ], so reading narrow as a name proves it.
+func covers(wide, narrow any) bool {
+	w, _ := wide.(string)
+	n, _ := narrow.(string)
+	if strings.ContainsAny(n, `*?[\`) && (strings.ContainsAny(w, `?[\`) || strings.ContainsAny(n, `[\`)) {
+		return false
+	}
+	ok, err := path.Match(strings.ToLower(w), strings.ToLower(n))
+	return ok && err == nil
 }
 
 // parts merges two objects part by part. b's parts are applied to a's; a

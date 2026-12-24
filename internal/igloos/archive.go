@@ -171,7 +171,7 @@ func (s *Service) archiving(storage string) *action {
 			// record says whether the igloo is saved or archived.
 			return fmt.Errorf("the archive could not be recorded: %w", err)
 		}
-		if n == 0 { // on legal hold by now, which its owner is not told
+		if n == 0 { // on legal hold or cut off by now, which its owner is not told
 			return intact("saved", errors.Join(errors.New("the igloo changed while it was backed up, so it stays saved"), s.dropMarked(ctx, ig, storage, archiveNote(ig))))
 		}
 		return s.shed(ctx, ig.ID)
@@ -188,13 +188,15 @@ func (s *Service) unawaited(ctx context.Context, ig Igloo) error {
 	return &Refusal{"in_use", "Another igloo is waiting to be made from this one or from one of its backups."}
 }
 
-// keptByHold refuses, under the igloo's row lock, what a legal hold or a
-// resume waiting for capacity has overtaken.
+// keptByHold refuses, under the igloo's row lock, what a legal hold, a
+// network cut or a resume waiting for capacity has overtaken.
 func keptByHold(ctx context.Context, q *store.Queries, ig Igloo) error {
-	if ig, err := q.IglooByID(ctx, ig.ID); err != nil || !ig.LegalHold && !ig.WaitAction.Valid {
+	if ig, err := q.IglooByID(ctx, ig.ID); err != nil {
 		return err
+	} else if ig.WaitAction.Valid {
+		return &Refusal{"kept", "This igloo is about to resume."}
 	}
-	return &Refusal{"kept", "This igloo is on legal hold or about to resume."}
+	return kept(ctx, q, ig)
 }
 
 // shed removes the container of an igloo that is its archive: the one it was
@@ -241,7 +243,7 @@ func (s *Service) expendable(ctx context.Context, ig Igloo) error {
 	if err != nil {
 		return err
 	}
-	if ig.LegalHold || slices.ContainsFunc(points, SavePoint.evidence) {
+	if ig.LegalHold || ig.NetworkCutAt.Valid || slices.ContainsFunc(points, SavePoint.evidence) {
 		return errors.New("a container of this igloo has to be kept, so it cannot leave the archive; ask an administrator")
 	}
 	node, storage, err := s.archiveVia(ctx, ig)

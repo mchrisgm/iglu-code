@@ -79,6 +79,7 @@ ExecStart=/usr/local/sbin/iglu-hostd -listen $IP:8790
 RuntimeDirectory=iglu-hostd
 RuntimeDirectoryMode=0700
 NoNewPrivileges=yes
+MemoryMax=4G
 Restart=on-failure
 RestartSec=5
 

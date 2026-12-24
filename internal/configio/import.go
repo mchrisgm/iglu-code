@@ -3,6 +3,7 @@ package configio
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -62,6 +63,17 @@ type ObjectDiff struct {
 	Kind   string `json:"kind"`
 	Name   string `json:"name"`
 	Action string `json:"action"`
+	// Changes is what a create or an update sets, for whoever approves the
+	// import; the dry run's answer and its record leave it out.
+	Changes []FieldChange `json:"-"`
+}
+
+// FieldChange is one field of an object, by its dotted path, before and
+// after an import. A sensitive setting's value is masked.
+type FieldChange struct {
+	Field string `json:"field"`
+	From  any    `json:"from,omitempty"`
+	To    any    `json:"to,omitempty"`
 }
 
 // Mapping is an external reference Iglu cannot find: a person by UPN, an
@@ -637,6 +649,10 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 			have[o.kind] = map[string]bool{}
 		}
 		have[o.kind][slugOf(o.path)] = true
+		if own := ownName(o); own != "" && own != slugOf(o.path) {
+			// The import goes by the name inside, the diff by the file's.
+			v.Problems = append(v.Problems, fmt.Sprintf("%s names itself %q inside, so its file name does not say what it changes.", o.path, own))
+		}
 	}
 	r, err := e.refs(ctx)
 	if err != nil {
@@ -833,6 +849,9 @@ func (e *Exporter) diff(ctx context.Context, v *Validation, m Manifest, objects 
 				d.Action = "unchanged"
 			}
 		}
+		if d.Action != "unchanged" {
+			d.Changes = fieldChanges(plain(o.kind, here[o.path].generic), plain(o.kind, o.generic))
+		}
 		v.Objects = append(v.Objects, d)
 	}
 	if m.Selection.Scoped || m.Selection.Owner != "" {
@@ -865,6 +884,77 @@ func plain(kind string, v any) any {
 		}
 	}
 	return out
+}
+
+// ownName is the slug or id an object's file gives inside, the role's for
+// its assignments, or "" for a kind that has none.
+func ownName(o object) string {
+	m, _ := o.generic.(map[string]any)
+	key := "slug"
+	switch _, slug := m["slug"]; {
+	case o.kind == "role_assignments":
+		key = "role"
+	case !slug:
+		key = "id"
+	}
+	name, _ := m[key].(string)
+	return name
+}
+
+// Hidden stands for a new value of a sensitive setting.
+const Hidden = "a new value, not shown"
+
+// fieldChanges lists the fields that differ, by dotted path. Lists compare
+// whole, as in the change request's own view.
+func fieldChanges(was, is any) []FieldChange {
+	out := []FieldChange{}
+	var walk func(field string, a, b any)
+	walk = func(field string, a, b any) {
+		x, old := a.(map[string]any)
+		y, new := b.(map[string]any)
+		if (old || a == nil) && (new || b == nil) && (old || new) {
+			keys := map[string]bool{}
+			for k := range x {
+				keys[k] = true
+			}
+			for k := range y {
+				keys[k] = true
+			}
+			for _, k := range slices.Sorted(maps.Keys(keys)) {
+				name := strings.TrimPrefix(field+"."+k, ".")
+				if def, ok := registry.Lookup(k); !ok || !def.Sensitive {
+					walk(name, x[k], y[k])
+				} else if y[k] != nil && y[k] != Redacted { // else the bundle does not carry it
+					out = append(out, FieldChange{Field: name, To: Hidden})
+				}
+			}
+			return
+		}
+		if reflect.DeepEqual(a, b) || a == nil && b == "" {
+			return
+		}
+		out = append(out, FieldChange{Field: field, From: brief(a), To: brief(b)})
+	}
+	walk("", was, is)
+	return out
+}
+
+// brief shortens a long value, such as an image, for reading; its hash still
+// tells one from another.
+func brief(v any) any {
+	const longest = 4000
+	text, ok := v.(string)
+	if !ok {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return nil
+		}
+		text = string(b)
+	}
+	if len(text) <= longest {
+		return v
+	}
+	return fmt.Sprintf("%s… (%d bytes, SHA-256 %x)", strings.ToValidUTF8(text[:200], ""), len(text), sha256.Sum256([]byte(text)))
 }
 
 // normal turns YAML's map[any]any, if any, into JSON's map[string]any.

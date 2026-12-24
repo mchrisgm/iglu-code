@@ -46,7 +46,7 @@ func (s *Service) Tend(ctx context.Context) error {
 	changed := false
 	for _, r := range rows {
 		var notes []Notice
-		err := s.locked(ctx, r.ID.String(), func(q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) error {
+		err := s.locked(ctx, r.ID.String(), func(ctx context.Context, q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) error {
 			var err error
 			notes, err = s.tend(ctx, q, tx, old, ig, l)
 			return err
@@ -187,7 +187,7 @@ func (s *Service) EndIgloo(ctx context.Context, iglooID pgtype.UUID, why string)
 		return err
 	}
 	for _, r := range rows {
-		err := s.locked(ctx, r.ID.String(), func(q *store.Queries, tx pgx.Tx, old store.Site, _ store.Igloo, _ Limits) error {
+		err := s.locked(ctx, r.ID.String(), func(ctx context.Context, q *store.Queries, tx pgx.Tx, old store.Site, _ store.Igloo, _ Limits) error {
 			return s.end(ctx, q, tx, lifecycle, old, "revoked", why, "site.revoke")
 		})
 		if err != nil && !errors.Is(err, ErrNotFound) {

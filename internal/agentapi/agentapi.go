@@ -659,17 +659,20 @@ func (c *Client) StatsStream(ctx context.Context, fn func(StatsSample) error) er
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("the agent answered %s to GET /stats/stream", resp.Status)
 	}
-	dec := json.NewDecoder(resp.Body)
-	for {
+	// One sample a line. A line is at most 64 KB (the Scanner's own limit):
+	// whoever is root in the igloo can answer for its agent.
+	sc := bufio.NewScanner(resp.Body)
+	for sc.Scan() {
 		var s StatsSample
-		if err := dec.Decode(&s); err != nil {
-			if ctx.Err() != nil || errors.Is(err, io.EOF) {
-				return nil
-			}
+		if err := json.Unmarshal(sc.Bytes(), &s); err != nil {
 			return fmt.Errorf("the agent sent a sample that is not JSON: %w", err)
 		}
 		if err := fn(s); err != nil {
 			return err
 		}
 	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	return sc.Err()
 }

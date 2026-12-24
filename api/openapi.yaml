@@ -1720,7 +1720,8 @@ paths:
         the record removed. If that breaks part way the igloo ends in `error`
         and deleting it again finishes the job. Its backups are removed
         before the container; one that cannot be removed fails the delete.
-        Refused with 409 `kept` on legal hold, and `in_use` while a new igloo
+        Refused with 409 `kept` on legal hold or while its network is cut (as
+        a quarantine begins), and `in_use` while a new igloo
         is still to be built from one of its backups. Open to the owner and to holders of `igloos.delete_any`
         (with a fresh sign-in) for the owner's part of the organisation.
       tags: [igloos]
@@ -1856,7 +1857,8 @@ paths:
       description: |
         Answers 202 with the igloo in `saving` while Proxmox deletes the
         snapshot. `base`, forensic snapshots, snapshots Iglu did not take and
-        every save point of an igloo on legal hold are kept (409 `kept`).
+        every save point of an igloo on legal hold, or cut off from the
+        network, are kept (409 `kept`).
         Who may, as for start.
       tags: [igloos]
       parameters:
@@ -2377,8 +2379,9 @@ paths:
         stopped. A `saved` igloo is resumed from the save point (spec §12.8):
         it ends `running`, refused as start is (409 `running_limit`,
         `owner_suspended`, `expired`, `template_blocked`). Refused with 409
-        `kept` if a later snapshot is one Iglu keeps (forensic, not Iglu's,
-        or legal hold). Reset behaves the same way. Who may, and
+        `kept` if a later snapshot is one Iglu keeps (forensic, or not
+        Iglu's), or the igloo is on legal hold or cut off from the network.
+        Reset behaves the same way. Who may, and
         `Idempotency-Key`, as for start.
       tags: [igloos]
       parameters:
@@ -2461,9 +2464,11 @@ paths:
         igloo in `restoring`; a running igloo is stopped first, and the
         restored igloo starts and enrols again (the backup holds no agent
         credentials), ending `running` through `starting` and `configuring`.
-        Refused as start is (409 `running_limit`, `owner_suspended`,
+        An igloo in `error` may be restored too, as after a restore that
+        failed. Refused as start is (409 `running_limit`, `owner_suspended`,
         `expired`, `template_blocked`), 409 `kept` if a save point is one Iglu
-        keeps, and 409 `no_backup` for a backup that is not this igloo's.
+        keeps or the igloo is on legal hold, cut off from the network or under
+        review, and 409 `no_backup` for a backup that is not this igloo's.
         Who may, and `Idempotency-Key`, as for start.
       tags: [igloos]
       parameters:
@@ -3701,7 +3706,8 @@ paths:
         secrets from Key Vault again and hands them to its agent, so a
         rotated value takes effect without a restart. Each fetch is audited
         by name. Answers 202 with the igloo once they are delivered. Only a
-        running igloo; any other status is 409. Who may, and
+        running igloo; any other status is 409, as is one whose network is cut
+        (`network_cut`). Who may, and
         `Idempotency-Key`, as for start.
       tags: [igloos]
       parameters:
@@ -4374,7 +4380,10 @@ paths:
       description: |
         A person holds at most one account of each provider, so the provider
         names the account. Sessions signed in with it end. Refused with 409
-        when no other valid account would remain.
+        `last_identity` when no other valid account would remain, and with
+        409 `needs_admin` for a Microsoft account, and for a GitHub account
+        whose teams put the person on a side of an information barrier: an
+        admin unlinks those.
       tags: [me]
       parameters:
         - name: id
@@ -15275,6 +15284,39 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/identities/{provider}:
+    delete:
+      operationId: unlinkUserIdentity
+      summary: Unlink one of a person's sign-in accounts.
+      description: |
+        Needs `users.merge` for the person's part of the organisation, and a
+        recent sign-in. Sessions signed in with the account end. 409
+        `last_identity` when no other valid account would remain,
+        `min_admins` when too few admins would, and `conflict` for yourself.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: provider
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ProviderID"
+      responses:
+        "204":
+          description: Unlinked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/users/{user}/signout:
     post:
       operationId: signOutUser
@@ -19167,8 +19209,9 @@ paths:
       summary: Put an igloo on legal hold.
       description: |
         Needs `igloos.legal_hold` and a recent sign-in. It cannot be deleted,
-        and its save points are not pruned, until the hold is removed.
-        Audited as `igloo.legal_hold`.
+        and its save points are not pruned, until the hold is removed. 409
+        `busy` for an igloo that is already being deleted. Audited as
+        `igloo.legal_hold`.
       tags: [admin]
       parameters:
         - name: igloo
@@ -19193,6 +19236,8 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
     delete:
       operationId: removeLegalHold
@@ -26904,14 +26949,36 @@ components:
         applied:
           type: array
           items:
-            type: object
-            required: [path, action]
-            properties:
-              path:
-                type: string
-              action:
-                type: string
-                enum: [create, update, delete, keep_both, skip]
+            $ref: "#/components/schemas/ImportStep"
+    ImportStep:
+      type: object
+      required: [path, action]
+      description: One object an import applied or passed over.
+      properties:
+        path:
+          type: string
+        name:
+          type: string
+          description: The object's own name.
+        action:
+          type: string
+          enum: [create, update, delete, keep_both, skip]
+        changes:
+          type: array
+          description: The fields it sets, for whoever approves the import. A long value is cut and a sensitive one is not shown.
+          items:
+            $ref: "#/components/schemas/ImportFieldChange"
+    ImportFieldChange:
+      type: object
+      required: [field]
+      properties:
+        field:
+          type: string
+          description: The field's dotted path in the file.
+        from:
+          description: The value now. Missing for a field that is not set.
+        to:
+          description: The value the import gives it. Missing when it takes the field away.
     ImportValidation:
       type: object
       required: [signature, manifest, problems, warnings, objects, mappings, redacted]

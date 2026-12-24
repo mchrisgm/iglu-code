@@ -486,6 +486,40 @@ func (q *Queries) EnabledBarrierSides(ctx context.Context) ([]EnabledBarrierSide
 	return items, nil
 }
 
+const groupsLinkedThrough = `-- name: GroupsLinkedThrough :many
+SELECT DISTINCT l.group_id FROM identities i
+JOIN external_groups e ON e.provider = i.provider AND e.subject = i.subject
+JOIN group_external_links l ON l.provider = e.provider AND l.group_ref = e.group_id
+WHERE i.user_id = $1 AND i.provider = $2 AND i.status = 'active'
+`
+
+type GroupsLinkedThroughParams struct {
+	UserID   pgtype.UUID
+	Provider string
+}
+
+// The Iglu groups a person is in through what their account of one provider
+// holds: the linked half of member_groups_of.
+func (q *Queries) GroupsLinkedThrough(ctx context.Context, arg GroupsLinkedThroughParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, groupsLinkedThrough, arg.UserID, arg.Provider)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var group_id pgtype.UUID
+		if err := rows.Scan(&group_id); err != nil {
+			return nil, err
+		}
+		items = append(items, group_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertBarrier = `-- name: InsertBarrier :one
 INSERT INTO barriers (name, description, mode, owner_id, enabled)
 VALUES ($1, $2, $3, $4, $5)

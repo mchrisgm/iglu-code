@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -156,7 +157,7 @@ func TestAStaticFolderThatIsALinkOutOfTheHomeServesNothing(t *testing.T) {
 func TestAManagedProcessIsAUnitAsDev(t *testing.T) {
 	st, sd := testSites(t, "127.0.0.1")
 	spec := agentapi.SiteSpec{ID: siteA, Type: "live_port", Port: 8501, Relay: 40000, Process: &agentapi.SiteProcess{
-		Argv: []string{"streamlit", "run", "app.py", "--title", `50% "fx"`}, Workdir: "/home/dev/work/fx", Env: map[string]string{"MODE": "$prod"}}}
+		Argv: []string{"streamlit", "run", "app.py", "--title", `50% "fx"`, "", "two\nlines"}, Workdir: `/home/dev/work/my "fx" 100% \`, Env: map[string]string{"MODE": "$prod\r\n"}}}
 	if _, err := st.apply(t.Context(), agentapi.SitesRequest{Sites: []agentapi.SiteSpec{spec}}); err != nil {
 		t.Fatal(err)
 	}
@@ -165,10 +166,16 @@ func TestAManagedProcessIsAUnitAsDev(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"User=dev", `WorkingDirectory="/home/dev/work/fx"`, `Environment="MODE=$$prod"`,
-		`ExecStart="streamlit" "run" "app.py" "--title" "50%% \"fx\""`, "Restart=on-failure"} {
+	for _, want := range []string{"User=dev", `ExecStart=/usr/bin/env -C "/home/dev/work/my \"fx\" 100%% \\" -- "MODE=$$prod\r\n" ` +
+		`"streamlit" "run" "app.py" "--title" "50%% \"fx\"" "" "two\nlines"` + "\n", "Restart=on-failure"} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("unit lacks %s:\n%s", want, raw)
+		}
+	}
+	if verify, err := exec.LookPath("systemd-analyze"); err == nil {
+		said, err := exec.CommandContext(t.Context(), verify, "verify", filepath.Join(st.Root, unitDir, unit)).CombinedOutput() //nolint:gosec // the test's own unit
+		if err != nil {
+			t.Errorf("systemd would not start it: %v\n%s", err, said)
 		}
 	}
 	if !sd.running[unit] {
@@ -182,6 +189,20 @@ func TestAManagedProcessIsAUnitAsDev(t *testing.T) {
 	}
 }
 
+// systemd reads a +, ! or - before a program as a wish to run it as root, with
+// more rights, or whatever its answer; behind env they are part of its name.
+func TestAStartCommandNeverRunsAsRoot(t *testing.T) {
+	for _, first := range []string{"+/bin/sh", "!!/bin/sh", ":/bin/sh", "@/bin/sh"} {
+		spec := agentapi.SiteSpec{ID: siteA, Type: "live_port", Port: 8501, Relay: 40000, Process: &agentapi.SiteProcess{Argv: []string{first, "-c", "id"}}}
+		if err := checkSites(agentapi.SitesRequest{Sites: []agentapi.SiteSpec{spec}}); err != nil {
+			continue // refused outright does as well
+		}
+		if want := `ExecStart=/usr/bin/env -C "/home/dev/work" -- "` + first + `" "-c" "id"` + "\n"; !strings.Contains(string(siteUnit(spec)), want) {
+			t.Errorf("unit lacks %s:\n%s", want, siteUnit(spec))
+		}
+	}
+}
+
 func TestTheAgentRefusesSitesItWillNotServe(t *testing.T) {
 	for name, s := range map[string]agentapi.SiteSpec{
 		"not an id":          {ID: "../x", Type: "live_port", Port: 8501, Relay: 40000},
@@ -189,7 +210,8 @@ func TestTheAgentRefusesSitesItWillNotServe(t *testing.T) {
 		"folder outside":     {ID: siteA, Type: "static_live", Folder: "/etc", Static: 41000},
 		"folder escaping":    {ID: siteA, Type: "static_live", Folder: "/home/dev/work/../.ssh", Static: 41000},
 		"snapshot":           {ID: siteA, Type: "static_snapshot"},
-		"line in argv":       {ID: siteA, Type: "live_port", Port: 8501, Relay: 40000, Process: &agentapi.SiteProcess{Argv: []string{"a\nExecStartPre=/bin/sh"}}},
+		"an option for env":  {ID: siteA, Type: "live_port", Port: 8501, Relay: 40000, Process: &agentapi.SiteProcess{Argv: []string{"-S", "sh"}}},
+		"line in the folder": {ID: siteA, Type: "live_port", Port: 8501, Relay: 40000, Process: &agentapi.SiteProcess{Argv: []string{"a"}, Workdir: "/home/dev/work/x\nExecStartPre=+/bin/id"}},
 		"bad env name":       {ID: siteA, Type: "live_port", Port: 8501, Relay: 40000, Process: &agentapi.SiteProcess{Argv: []string{"a"}, Env: map[string]string{"A=B": "c"}}},
 	} {
 		if err := checkSites(agentapi.SitesRequest{Sites: []agentapi.SiteSpec{s}}); err == nil {

@@ -264,6 +264,7 @@ var ungoverned = map[string]string{
 	"SuspendUser":                  "an urgent helpdesk action on one account (§4.2)",
 	"ReinstateUser":                "the undo of suspending",
 	"MergeUser":                    "joins two accounts of one person; minimum-admin rules still apply",
+	"UnlinkUserIdentity":           "takes a sign-in account away and gives nothing; minimum-admin rules still apply",
 	"ExportPersonalData":           "a privacy officer answers a person's legal access request (§21.1); it is audited and changes no setting or access",
 	"ErasePerson":                  "a privacy officer answers a person's legal erasure request (§21.1); blockers are checked and a certificate is audited",
 	"AskBudgetTopUp":               "asks for money; it changes no budget until finance decides (§14.4)",
@@ -871,7 +872,7 @@ func (v changeViewer) row(cr changes.Request) ChangeRequest {
 	}
 	out.Author, out.DecidedBy, out.ReviewedBy = ref(cr.AuthorID, cr.Author), ref(cr.DecidedByID, cr.DecidedBy), ref(cr.ReviewedByID, cr.ReviewedBy)
 	body := cr.Body
-	if cr.Kind == "settings" {
+	if cr.Kind == "settings" || cr.Kind == "config_import" {
 		body = maskSensitive(body)
 	}
 	for raw, into := range map[*json.RawMessage]*any{&body: &out.Body, &cr.Before: &out.Before, &cr.After: &out.After} {
@@ -891,15 +892,21 @@ func (v changeViewer) row(cr changes.Request) ChangeRequest {
 }
 
 // maskSensitive hides the values of sensitive settings in a stored settings
-// change, as every other view of them does (spec §5.7).
+// change, and all those filled in for an import, as every other view of them
+// does (spec §5.7).
 func maskSensitive(body []byte) []byte {
-	var in struct {
-		Changes []map[string]any `json:"changes"`
-	}
+	var in map[string]any
 	if json.Unmarshal(body, &in) != nil {
 		return nil
 	}
-	for _, c := range in.Changes {
+	if values, ok := in["values"].(map[string]any); ok {
+		for key := range values {
+			values[key] = "masked"
+		}
+	}
+	changes, _ := in["changes"].([]any)
+	for _, e := range changes {
+		c, _ := e.(map[string]any)
 		key, _ := c["key"].(string)
 		if def, ok := registry.Lookup(key); !ok || def.Sensitive {
 			if _, has := c["value"]; has {
@@ -1159,6 +1166,12 @@ func (s *Server) applyChange(ctx context.Context, id, by, comment string) (chang
 			return errStale
 		}
 		after, target := s.afterOf(as, rp, g, path, cr.Body, rec, cr.TargetID)
+		// An import has no object of its own to look at before it runs: its
+		// answer lists what it did, and that has to be what was approved.
+		if cr.Kind == "config_import" && !sameJSON(cr.After, after) {
+			stale = "The import would no longer do what was proposed."
+			return errStale
+		}
 		if err := s.changes.Decide(in, cr, changes.Applied, by, comment, target, after); err != nil {
 			return err
 		}

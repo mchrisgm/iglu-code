@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -171,6 +172,81 @@ func TestABackupRestoresInPlaceAfterTheIglooMovedToAnotherNode(t *testing.T) {
 	status, reason := f.statusOf(t, id)
 	if c, _ := f.fake.Container(f.vmidOf(t, id)); status != "starting" || c.Node != "pve2" || c.Status != "running" {
 		t.Fatalf("after the restore: igloo %s (%s), container %s on %q", status, reason, c.Status, c.Node)
+	}
+}
+
+// slowRestore is a Proxmox whose restore is still running when the first wait
+// for it ends, as with a large disk on slow storage.
+type slowRestore struct {
+	*proxmox.Fake
+	upid string
+	fail error
+}
+
+func (s *slowRestore) Restore(ctx context.Context, req proxmox.RestoreRequest) (string, error) {
+	if s.fail != nil {
+		return "", s.fail
+	}
+	upid, err := s.Fake.Restore(ctx, req)
+	s.upid = upid
+	return upid, err
+}
+
+func (s *slowRestore) Wait(ctx context.Context, upid string) error {
+	if s.upid != "" && upid == s.upid {
+		s.upid = ""
+		return fmt.Errorf("still running after the wait: %w", context.DeadlineExceeded)
+	}
+	return s.Fake.Wait(ctx, upid)
+}
+
+func TestARestoreInPlaceMayTakeLongerThanOneWaitAndAFailedOneCanBeTriedAgain(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Entitlements = ents{"backup.schedule": `"daily"`}
+	f.Settings = settingsMap{"backup.window": "01:00-03:00", "backup.storage": "pbs"}
+	id := f.built(t, &dialled{})
+	if err := f.SyncBackupJobs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	ig, _ := f.Get(ctx, id.String())
+	backups, err := f.Backups(ctx, ig)
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("backups %+v, %v", backups, err)
+	}
+	volid := backups[0].Volid
+	pve := &slowRestore{Fake: f.fake, fail: errors.New("the storage is not online")}
+	f.pve = pve
+	if _, err := f.RestoreBackup(ctx, id.String(), volid, by); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if status, _ := f.statusOf(t, id); status != "error" {
+		t.Fatalf("after a restore that failed: %s", status)
+	}
+	// Its save points went with the disk, so only a backup brings it back.
+	if _, err := f.fake.DeleteSnapshot(ctx, ig.Node, int(ig.Vmid.Int32), BaseSnapshot); err != nil {
+		t.Fatal(err)
+	}
+	var refused *Refusal
+	if _, err := f.Stop(ctx, id.String(), by); !errors.As(err, &refused) || !strings.Contains(refused.Message, "backup") {
+		t.Errorf("Retry says %v", err)
+	}
+	f.exec(t, `UPDATE igloos SET quarantine_json = '{"reason": "x"}' WHERE id = $1`, id)
+	if _, err := f.RestoreBackup(ctx, id.String(), volid, by); !errors.As(err, &refused) || refused.Code != "kept" {
+		t.Errorf("restoring an igloo under review = %v", err)
+	}
+	f.exec(t, `UPDATE igloos SET quarantine_json = '{}' WHERE id = $1`, id)
+
+	pve.fail = nil
+	if _, err := f.RestoreBackup(ctx, id.String(), volid, by); err != nil {
+		t.Fatalf("restoring again after a failure = %v", err)
+	}
+	f.actions.Wait()
+	status, reason := f.statusOf(t, id)
+	if c, _ := f.fake.Container(f.vmidOf(t, id)); status != "starting" || c.Status != "running" {
+		t.Errorf("after a slow restore: igloo %s (%s), container %s", status, reason, c.Status)
 	}
 }
 

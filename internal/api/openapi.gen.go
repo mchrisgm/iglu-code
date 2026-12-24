@@ -3030,27 +3030,27 @@ func (e ImportRequestStrategy) Valid() bool {
 	}
 }
 
-// Defines values for ImportResultAppliedAction.
+// Defines values for ImportStepAction.
 const (
-	ImportResultAppliedActionCreate   ImportResultAppliedAction = "create"
-	ImportResultAppliedActionDelete   ImportResultAppliedAction = "delete"
-	ImportResultAppliedActionKeepBoth ImportResultAppliedAction = "keep_both"
-	ImportResultAppliedActionSkip     ImportResultAppliedAction = "skip"
-	ImportResultAppliedActionUpdate   ImportResultAppliedAction = "update"
+	ImportStepActionCreate   ImportStepAction = "create"
+	ImportStepActionDelete   ImportStepAction = "delete"
+	ImportStepActionKeepBoth ImportStepAction = "keep_both"
+	ImportStepActionSkip     ImportStepAction = "skip"
+	ImportStepActionUpdate   ImportStepAction = "update"
 )
 
-// Valid indicates whether the value is a known member of the ImportResultAppliedAction enum.
-func (e ImportResultAppliedAction) Valid() bool {
+// Valid indicates whether the value is a known member of the ImportStepAction enum.
+func (e ImportStepAction) Valid() bool {
 	switch e {
-	case ImportResultAppliedActionCreate:
+	case ImportStepActionCreate:
 		return true
-	case ImportResultAppliedActionDelete:
+	case ImportStepActionDelete:
 		return true
-	case ImportResultAppliedActionKeepBoth:
+	case ImportStepActionKeepBoth:
 		return true
-	case ImportResultAppliedActionSkip:
+	case ImportStepActionSkip:
 		return true
-	case ImportResultAppliedActionUpdate:
+	case ImportStepActionUpdate:
 		return true
 	default:
 		return false
@@ -12919,6 +12919,18 @@ type ImpactNames struct {
 	Names []string `json:"names"`
 }
 
+// ImportFieldChange defines model for ImportFieldChange.
+type ImportFieldChange struct {
+	// Field The field's dotted path in the file.
+	Field string `json:"field"`
+
+	// From The value now. Missing for a field that is not set.
+	From any `json:"from,omitempty"`
+
+	// To The value the import gives it. Missing when it takes the field away.
+	To any `json:"to,omitempty"`
+}
+
 // ImportIglooExport defines model for ImportIglooExport.
 type ImportIglooExport struct {
 	// DiskGb The disk to give the igloo of a `found` file, which must hold the disk in the file. Left out, it is the owner's default.
@@ -12975,15 +12987,24 @@ type ImportRequestStrategy string
 
 // ImportResult defines model for ImportResult.
 type ImportResult struct {
-	Applied []struct {
-		Action ImportResultAppliedAction `json:"action"`
-		Path   string                    `json:"path"`
-	} `json:"applied"`
-	Id openapi_types.UUID `json:"id"`
+	Applied []ImportStep       `json:"applied"`
+	Id      openapi_types.UUID `json:"id"`
 }
 
-// ImportResultAppliedAction defines model for ImportResult.Applied.Action.
-type ImportResultAppliedAction string
+// ImportStep One object an import applied or passed over.
+type ImportStep struct {
+	Action ImportStepAction `json:"action"`
+
+	// Changes The fields it sets, for whoever approves the import. A long value is cut and a sensitive one is not shown.
+	Changes *[]ImportFieldChange `json:"changes,omitempty"`
+
+	// Name The object's own name.
+	Name *string `json:"name,omitempty"`
+	Path string  `json:"path"`
+}
+
+// ImportStepAction defines model for ImportStep.Action.
+type ImportStepAction string
 
 // ImportValidation What a dry run of a configuration import found (spec §13.4).
 type ImportValidation struct {
@@ -24444,6 +24465,9 @@ type ServerInterface interface {
 	// PreviewUserFirstDay Preview what a person's first day shows them.
 	// (GET /api/admin/users/{user}/first-day)
 	PreviewUserFirstDay(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// UnlinkUserIdentity Unlink one of a person's sign-in accounts.
+	// (DELETE /api/admin/users/{user}/identities/{provider})
+	UnlinkUserIdentity(w http.ResponseWriter, r *http.Request, user openapi_types.UUID, provider ProviderID)
 	// ListUserIglooDefinitions A person's saved igloo definitions, by name.
 	// (GET /api/admin/users/{user}/igloo-definitions)
 	ListUserIglooDefinitions(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
@@ -40044,6 +40068,41 @@ func (siw *ServerInterfaceWrapper) PreviewUserFirstDay(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// UnlinkUserIdentity operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkUserIdentity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "provider" -------------
+	var provider ProviderID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkUserIdentity(w, r, user, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUserIglooDefinitions operation middleware
 func (siw *ServerInterfaceWrapper) ListUserIglooDefinitions(w http.ResponseWriter, r *http.Request) {
 
@@ -48635,6 +48694,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/suspend", wrapper.SuspendUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/reinstate", wrapper.ReinstateUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/merge", wrapper.MergeUser)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/users/{user}/identities/{provider}", wrapper.UnlinkUserIdentity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/signout", wrapper.SignOutUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/check-access", wrapper.CheckAccess)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/permissions", wrapper.ListPermissions)
@@ -63130,6 +63190,20 @@ func (response SetLegalHold404JSONResponse) VisitSetLegalHoldResponse(w http.Res
 	return err
 }
 
+type SetLegalHold409JSONResponse Error
+
+func (response SetLegalHold409JSONResponse) VisitSetLegalHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type QuarantineIglooRequestObject struct {
 	Igloo openapi_types.UUID `json:"igloo"`
 	Body  *QuarantineIglooJSONRequestBody
@@ -76388,6 +76462,79 @@ func (response PreviewUserFirstDay404JSONResponse) VisitPreviewUserFirstDayRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkUserIdentityRequestObject struct {
+	User     openapi_types.UUID `json:"user"`
+	Provider ProviderID         `json:"provider"`
+}
+
+type UnlinkUserIdentityResponseObject interface {
+	VisitUnlinkUserIdentityResponse(w http.ResponseWriter) error
+}
+
+type UnlinkUserIdentity204Response struct {
+}
+
+func (response UnlinkUserIdentity204Response) VisitUnlinkUserIdentityResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnlinkUserIdentity401JSONResponse struct{ ErrorJSONResponse }
+
+func (response UnlinkUserIdentity401JSONResponse) VisitUnlinkUserIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkUserIdentity403JSONResponse Error
+
+func (response UnlinkUserIdentity403JSONResponse) VisitUnlinkUserIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkUserIdentity404JSONResponse Error
+
+func (response UnlinkUserIdentity404JSONResponse) VisitUnlinkUserIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkUserIdentity409JSONResponse Error
+
+func (response UnlinkUserIdentity409JSONResponse) VisitUnlinkUserIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -95640,6 +95787,9 @@ type StrictServerInterface interface {
 	// PreviewUserFirstDay Preview what a person's first day shows them.
 	// (GET /api/admin/users/{user}/first-day)
 	PreviewUserFirstDay(ctx context.Context, request PreviewUserFirstDayRequestObject) (PreviewUserFirstDayResponseObject, error)
+	// UnlinkUserIdentity Unlink one of a person's sign-in accounts.
+	// (DELETE /api/admin/users/{user}/identities/{provider})
+	UnlinkUserIdentity(ctx context.Context, request UnlinkUserIdentityRequestObject) (UnlinkUserIdentityResponseObject, error)
 	// ListUserIglooDefinitions A person's saved igloo definitions, by name.
 	// (GET /api/admin/users/{user}/igloo-definitions)
 	ListUserIglooDefinitions(ctx context.Context, request ListUserIglooDefinitionsRequestObject) (ListUserIglooDefinitionsResponseObject, error)
@@ -106330,6 +106480,33 @@ func (sh *strictHandler) PreviewUserFirstDay(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PreviewUserFirstDayResponseObject); ok {
 		if err := validResponse.VisitPreviewUserFirstDayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnlinkUserIdentity operation middleware
+func (sh *strictHandler) UnlinkUserIdentity(w http.ResponseWriter, r *http.Request, user openapi_types.UUID, provider ProviderID) {
+	var request UnlinkUserIdentityRequestObject
+
+	request.User = user
+	request.Provider = provider
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnlinkUserIdentity(ctx, request.(UnlinkUserIdentityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlinkUserIdentity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlinkUserIdentityResponseObject); ok {
+		if err := validResponse.VisitUnlinkUserIdentityResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

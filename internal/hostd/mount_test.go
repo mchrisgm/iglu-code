@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
 )
@@ -166,5 +167,58 @@ func TestExecSaysWhatAFailedCommandPrinted(t *testing.T) {
 	}
 	if err := Exec(context.Background(), "ls", "/no/such/dir"); err == nil || !strings.Contains(err.Error(), "No such file") {
 		t.Errorf("ls: %v", err)
+	}
+}
+
+// A container's root decides what `pct exec` runs, so the node bounds how much
+// it prints and how long it holds on.
+func TestAProgramInAContainerCannotFloodOrHoldTheHelper(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	pct := func(script string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(bin, "pct"), []byte("#!/bin/sh\n"+script), 0o755); err != nil { //nolint:gosec // a stand-in for pct
+			t.Fatal(err)
+		}
+	}
+	args := []string{"exec", "101", "--", "cat", "/proc/self/mountinfo"}
+	quick := func(what string, run func(ctx context.Context) error) error {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+		defer cancel()
+		began := time.Now()
+		err := run(ctx)
+		if took := time.Since(began); took > 5*time.Second {
+			t.Errorf("%s: took %v", what, took)
+		}
+		return err
+	}
+	output := func(ctx context.Context) error {
+		out, err := Output(ctx, "pct", args...)
+		if len(out) > 1<<20 {
+			t.Errorf("kept %d bytes", len(out))
+		}
+		return err
+	}
+
+	pct("exec yes")
+	if err := output(t.Context()); err == nil || !strings.Contains(err.Error(), "more than 1 MB") {
+		t.Errorf("an endless answer: %v", err)
+	}
+	if err := quick("an endless error", func(ctx context.Context) error { return Exec(ctx, "pct", args...) }); err == nil || len(err.Error()) > 100<<10 {
+		t.Errorf("an endless error: %.200v", err)
+	}
+	pct("sleep 20 & sleep 20")
+	if err := quick("a program that outlives pct", output); err == nil {
+		t.Error("a program that outlives pct was read as an answer")
+	}
+	// A mount helper that stays behind is no failure.
+	pct("sleep 20 & echo mounted")
+	if err := quick("a helper that stays", func(context.Context) error { return Exec(t.Context(), "pct", args...) }); err != nil {
+		t.Errorf("a helper that stays: %v", err)
+	}
+	pct("head -c 2000000 /dev/zero")
+	if out, err := Output(t.Context(), "pct", "config", "101"); err != nil || len(out) != 2000000 {
+		t.Errorf("the node's own command: %d bytes, %v", len(out), err)
 	}
 }

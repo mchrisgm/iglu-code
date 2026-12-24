@@ -183,6 +183,34 @@ func (s *Service) between(ctx context.Context, actor, other string, passed func(
 	return nil, nil
 }
 
+// HasSideFrom reports whether an enabled barrier has user on a side because of
+// the Entra groups or GitHub teams of their account of provider.
+func (s *Service) HasSideFrom(ctx context.Context, user, provider string) (bool, error) {
+	var person pgtype.UUID
+	if err := person.Scan(user); err != nil {
+		return false, fmt.Errorf("barriers: user %q: %w", user, err)
+	}
+	q := store.New(s.pool)
+	rows, err := q.EnabledBarrierSides(ctx)
+	if err != nil || len(rows) == 0 {
+		return false, err
+	}
+	linked, err := q.GroupsLinkedThrough(ctx, store.GroupsLinkedThroughParams{UserID: person, Provider: provider})
+	if err != nil {
+		return false, err
+	}
+	for _, g := range linked {
+		above, err := s.groups.Above(ctx, g.String())
+		if err != nil {
+			return false, err
+		}
+		if len(sidesIn(rows, above)) > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // Stopped records an attempt a barrier stopped, for the barriers page and
 // the anomaly rule.
 //

@@ -103,7 +103,7 @@ func (s *Service) AdminView(ctx context.Context, id string) (AdminSite, error) {
 // other way (spec §24.8). The owner is told.
 func (s *Service) Narrow(ctx context.Context, by audit.Actor, id, exposure string, end *time.Time, reason string) error {
 	var owner, name string
-	err := s.locked(ctx, id, func(q *store.Queries, tx pgx.Tx, old store.Site, _ store.Igloo, _ Limits) error {
+	err := s.locked(ctx, id, func(ctx context.Context, q *store.Queries, tx pgx.Tx, old store.Site, _ store.Igloo, _ Limits) error {
 		row := old
 		if exposure != "" {
 			if !slices.Contains(levels, exposure) {
@@ -150,7 +150,7 @@ func (s *Service) Narrow(ctx context.Context, by audit.Actor, id, exposure strin
 // Suspend holds a site offline until an admin lifts it, or lifts it.
 func (s *Service) Suspend(ctx context.Context, by audit.Actor, id, reason string, suspended bool) error {
 	var owner, name string
-	err := s.locked(ctx, id, func(q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) error {
+	err := s.locked(ctx, id, func(ctx context.Context, q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) error {
 		owner, name = old.OwnerID.String(), old.Name
 		if !suspended {
 			if old.State != "suspended" {

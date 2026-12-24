@@ -4,15 +4,23 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 func TestQuarantineCutsClearsSnapshotsHoldsAndReleasesToSaved(t *testing.T) {
@@ -141,6 +149,227 @@ func TestQuarantineOfAnIglooInErrorAsksProxmoxWhetherItRuns(t *testing.T) {
 	}
 	if c, _ := f.fake.Container(f.vmidOf(t, id)); c.Status != "stopped" {
 		t.Errorf("container %s after quarantine with a stop", c.Status)
+	}
+}
+
+// An owner whose igloo is cut off learns at once that something is up. Until
+// the quarantine is done, the cut keeps what it is to look at.
+func TestNothingRemovesTheEvidenceInAnIglooThatIsCutOffOrOnHold(t *testing.T) {
+	ctx := context.Background()
+	by := audit.Event{}
+	for name, mark := range map[string]string{"cut off": "network_cut_at = now()", "on hold": "legal_hold = true"} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, 20000, 20099)
+			f.Entitlements = ents{"backup.schedule": `"daily"`}
+			f.Settings = settingsMap{"backup.window": "01:00-03:00", "backup.storage": "pbs"}
+			id := f.built(t, &dialled{})
+			if err := f.SyncBackupJobs(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.Snapshot(ctx, id.String(), "mine", 5, by); err != nil {
+				t.Fatal(err)
+			}
+			f.actions.Wait()
+			ig, _ := f.Get(ctx, id.String())
+			backups, err := f.Backups(ctx, ig)
+			if err != nil || len(backups) != 1 {
+				t.Fatalf("backups %+v, %v", backups, err)
+			}
+			saved := f.points(t, id.String())[1]
+			// It happens while the action looks at Proxmox, before it locks the row.
+			f.exec(t, `UPDATE igloos SET status = 'stopped' WHERE id = $1`, id)
+			mid := &meanwhile{API: f.pve, do: func() { f.exec(t, "UPDATE igloos SET "+mark+" WHERE id = $1", id) }}
+			f.pve = mid
+			for what, act := range map[string]func() (Igloo, error){
+				"delete":            func() (Igloo, error) { return f.Delete(ctx, id.String(), by) },
+				"restore":           func() (Igloo, error) { return f.Restore(ctx, id.String(), saved, by) },
+				"reset":             func() (Igloo, error) { return f.Reset(ctx, id.String(), by) },
+				"restore a backup":  func() (Igloo, error) { return f.RestoreBackup(ctx, id.String(), backups[0].Volid, by) },
+				"delete save point": func() (Igloo, error) { return f.DeleteSavePoint(ctx, id.String(), saved, by) },
+			} {
+				f.exec(t, `UPDATE igloos SET network_cut_at = NULL, legal_hold = false WHERE id = $1`, id)
+				mid.armed.Store(true)
+				var refused *Refusal
+				if _, err := act(); !errors.As(err, &refused) || refused.Code != "kept" {
+					t.Errorf("%s = %v", what, err)
+				}
+				f.actions.Wait()
+				if mid.armed.Load() {
+					t.Errorf("%s asked nothing of Proxmox first", what)
+				}
+			}
+			if got := f.points(t, id.String()); !f.exists(t, id) || !slices.Contains(got, saved) {
+				t.Errorf("left: %v", got)
+			}
+		})
+	}
+}
+
+// meanwhile is a Proxmox that something happens beside, once armed, when it
+// is asked for an igloo's save points or backups.
+type meanwhile struct {
+	proxmox.API
+	armed atomic.Bool
+	do    func()
+}
+
+func (m *meanwhile) once() {
+	if m.armed.CompareAndSwap(true, false) {
+		m.do()
+	}
+}
+
+func (m *meanwhile) Snapshots(ctx context.Context, node string, vmid int) ([]proxmox.Snapshot, error) {
+	m.once()
+	return m.API.Snapshots(ctx, node, vmid)
+}
+
+func (m *meanwhile) Backups(ctx context.Context, node, storage string, vmid int) ([]proxmox.Backup, error) {
+	m.once()
+	return m.API.Backups(ctx, node, storage, vmid)
+}
+
+// snapping is a Proxmox that something happens beside while it takes a snapshot.
+type snapping struct {
+	proxmox.API
+	during func()
+}
+
+func (s snapping) Snapshot(ctx context.Context, node string, vmid int, name, note string) (string, error) {
+	s.during()
+	return s.API.Snapshot(ctx, node, vmid, name, note)
+}
+
+// slowVault is a vault that something happens beside while it is read.
+type slowVault struct {
+	secrets.Fake
+	during func()
+}
+
+func (v slowVault) Secret(ctx context.Context, name string) (string, error) {
+	v.during()
+	return v.Fake.Secret(ctx, name)
+}
+
+// A pass reads its igloos once and may take minutes, so a quarantine can
+// come at any moment of it.
+func TestAPassUnderWayGivesAQuarantinedIglooNothingBack(t *testing.T) {
+	ctx := context.Background()
+	type scene struct {
+		f          *fixture
+		d          *dialled
+		r          *Reconciler
+		quarantine func() // once
+		pass       func()
+	}
+	for name, play := range map[string]func(scene){
+		"after it read the igloo": func(s scene) {
+			targets, err := store.New(s.f.pool).ReconcileTargets(ctx, pgtype.UUID{})
+			if err != nil || len(targets) != 1 {
+				t.Fatalf("targets %+v, %v", targets, err)
+			}
+			s.quarantine()
+			_ = s.r.one(ctx, targets[0])
+		},
+		"while it asks the agent": func(s scene) {
+			s.d.onStatus = s.quarantine
+			s.pass()
+		},
+		"while it reads the vault": func(s scene) {
+			s.f.Secrets.Vault = slowVault{Fake: s.f.Secrets.Vault.(secrets.Fake), during: s.quarantine}
+			s.pass()
+		},
+		"during the forensic snapshot": func(s scene) {
+			s.f.pve = snapping{API: s.f.pve, during: s.pass}
+			s.quarantine()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, 20000, 20099)
+			f.Internal = testNetwork.Internal
+			catalog := secrets.NewCatalog(f.pool)
+			if _, err := catalog.Create(ctx, "market-data", secrets.Draft{Name: "Market data", VaultName: "md", EnvVar: "MARKET_DATA_KEY"}); err != nil {
+				t.Fatal(err)
+			}
+			f.Secrets = &secrets.Delivery{Catalog: catalog, Vault: secrets.Fake{"md": "s3cr3t"}}
+			e := ents{"secrets.secret_names": `["market-data"]`} //nolint:gosec // G101: a secret's name, no value
+			maps.Copy(e, generous)
+			f.Entitlements = e
+			id, d, r := f.running(t, e)
+			f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"secrets.secret_names": ["market-data"]}' WHERE id = $1`, id)
+			by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+			var once sync.Once
+			var ig Igloo
+			play(scene{f: f, d: d, r: r, pass: func() { _ = r.Pass(ctx) }, quarantine: func() {
+				once.Do(func() {
+					var err error
+					if ig, err = f.Quarantine(ctx, id.String(), "Beaconing", false, by); err != nil {
+						t.Errorf("quarantine: %v", err)
+					}
+				})
+			}})
+			if q := QuarantineOf(ig); ig.Status != "quarantined" || q == nil || len(q.Problems) != 0 {
+				t.Fatalf("%s %+v", ig.Status, q)
+			}
+			rules, err := f.fake.FirewallRules(ctx, proxmox.FakeNode, f.vmidOf(t, id))
+			if err != nil || len(rules) != 1 || rules[0].Dport != "8081" {
+				t.Errorf("the firewall of a quarantined igloo: %+v, %v", rules, err)
+			}
+			if last := d.secrets[len(d.secrets)-1]; len(last.Secrets) != 0 {
+				t.Errorf("a quarantined igloo has %d secrets", len(last.Secrets))
+			}
+		})
+	}
+}
+
+func TestRefreshSecretsGivesACutIglooNone(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(f.pool), Vault: secrets.Fake{}}
+	d := &dialled{}
+	id := f.built(t, d)
+	f.exec(t, `UPDATE igloos SET network_cut_at = now() WHERE id = $1`, id)
+	d.secrets = nil
+	var refused *Refusal
+	if _, err := f.RefreshSecrets(ctx, id.String(), audit.Event{}); !errors.As(err, &refused) || refused.Code != "network_cut" || len(d.secrets) != 0 {
+		t.Errorf("refresh = %v, sent %+v", err, d.secrets)
+	}
+}
+
+// Its owner is root in it, so a secret that is there for a moment is one they have.
+func TestACutIglooIsNotHandedItsSecretsWhenItStarts(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	catalog := secrets.NewCatalog(f.pool)
+	if _, err := catalog.Create(ctx, "market-data", secrets.Draft{Name: "Market data", VaultName: "md", EnvVar: "MARKET_DATA_KEY"}); err != nil {
+		t.Fatal(err)
+	}
+	e := ents{"secrets.secret_names": `["market-data"]`} //nolint:gosec // G101: a secret's name, no value
+	maps.Copy(e, generous)
+	f.Entitlements = e
+	id, d, _ := f.running(t, e)
+	f.exec(t, `UPDATE igloos SET network_cut_at = now(), settings_json = settings_json || '{"secrets.secret_names": ["market-data"]}' WHERE id = $1`, id)
+	f.Secrets = &secrets.Delivery{Catalog: catalog, Vault: slowVault{Fake: secrets.Fake{"md": "s3cr3t"}, during: func() { t.Error("the vault was asked") }}}
+	d.secrets = nil
+	ig := f.get(t, id)
+	if err := f.applySecrets(ctx, ig.ID, ig.OwnerID, d, ig.SettingsJson); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.secrets) != 1 || len(d.secrets[0].Secrets) != 0 {
+		t.Errorf("sent %+v, want one empty list", d.secrets)
+	}
+}
+
+func TestAHoldIsNotPromisedOnAnIglooThatIsBeingDeleted(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id := f.igloo(t, "going", "deleting", 0, 0)
+	var busy *Busy
+	if changed, err := f.SetLegalHold(ctx, id.String(), true, "case 7", audit.Event{}); !errors.As(err, &busy) || changed {
+		t.Errorf("hold on an igloo being deleted = %v, %v", changed, err)
+	}
+	if n := f.audits(t, "igloo.legal_hold", audit.Success); n != 0 {
+		t.Errorf("%d records of a hold that keeps nothing", n)
 	}
 }
 

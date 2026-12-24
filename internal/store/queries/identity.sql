@@ -96,6 +96,18 @@ DELETE FROM sessions WHERE user_id = $1 AND auth_provider = $2;
 -- name: SetRefreshToken :exec
 UPDATE identities SET refresh_token = $3 WHERE provider = $1 AND subject = $2;
 
+-- name: SetAccessToken :exec
+UPDATE identities SET access_token = $3, access_expires_at = $4 WHERE provider = $1 AND subject = $2;
+
+-- name: AccessTokenOfUser :one
+-- The access token held for one person's active account. It waits for a
+-- server that is refreshing the account, since that ends the token here.
+SELECT i.subject, i.access_token, i.access_expires_at
+FROM identities i
+JOIN users u ON u.id = i.user_id
+WHERE i.user_id = $1 AND i.provider = $2 AND i.status = 'active' AND u.status = 'active'
+FOR SHARE OF i;
+
 -- name: LockRefreshTokens :many
 -- Every stored token, locked so a sign-in cannot replace one while key
 -- rotation seals it again.
@@ -132,8 +144,8 @@ FOR UPDATE OF u, i;
 UPDATE identities SET token_checked_at = $3 WHERE provider = $1 AND subject = $2;
 
 -- name: DisableIdentity :exec
--- The provider no longer vouches for the account, so its token is useless.
-UPDATE identities SET status = 'disabled', refresh_token = NULL, token_checked_at = $3
+-- The provider no longer vouches for the account, so its tokens are useless.
+UPDATE identities SET status = 'disabled', refresh_token = NULL, access_token = NULL, access_expires_at = NULL, token_checked_at = $3
 WHERE provider = $1 AND subject = $2;
 
 -- name: EnableIdentity :exec
