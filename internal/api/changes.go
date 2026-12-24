@@ -14,12 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
-	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/pending"
@@ -1130,15 +1126,6 @@ func (s *Server) applyChange(ctx context.Context, id, by, comment string) (chang
 		case !known:
 			stale = "This version of Iglu no longer has the operation it runs."
 		}
-		if stale == "" {
-			self, err := s.forSelf(in, cr, by)
-			if err != nil {
-				return err
-			}
-			if self {
-				return &changes.Problem{Code: "own_change", Message: "You cannot approve a role for yourself. Another approver has to."}
-			}
-		}
 		if stale != "" {
 			return errStale
 		}
@@ -1148,6 +1135,10 @@ func (s *Server) applyChange(ctx context.Context, id, by, comment string) (chang
 		rp := replay{session: identity.Session{UserID: cr.AuthorID, DisplayName: name, Email: login,
 			AuthProvider: identity.Provider(cr.AuthorProvider), AuthenticatedAt: time.Now()}, later: new([]func(string) error)}
 		as := roles.AsActivated(in)
+		held, err := s.roles.Effective(as, by, true)
+		if err != nil {
+			return err
+		}
 		path := cr.Path
 		if u, err := url.ParseRequestURI(cr.Path); err == nil {
 			path = u.Path
@@ -1164,6 +1155,13 @@ func (s *Server) applyChange(ctx context.Context, id, by, comment string) (chang
 				stale += " " + e.Message
 			}
 			return errStale
+		}
+		// "The approver must not be the beneficiary" (spec §4.1), whichever
+		// way the rights reach them: an assignment, a group or a role.
+		if got, err := s.roles.Effective(as, by, true); err != nil {
+			return err
+		} else if got.Exceeds(held) {
+			return &changes.Problem{Code: "own_change", Message: "You cannot approve a change that gives you more rights. Another approver has to."}
 		}
 		after, target := s.afterOf(as, rp, g, path, cr.Body, rec, cr.TargetID)
 		// An import has no object of its own to look at before it runs: its
@@ -1215,112 +1213,6 @@ func (s *Server) applyChange(ctx context.Context, id, by, comment string) (chang
 // errStale leaves applyChange's transaction when the request
 // cannot apply as written.
 var errStale = errors.New("api: the change request is stale")
-
-// forSelf reports whether a request gives a role to the person userID,
-// directly or through a group they belong to, or brings them into a group
-// that has one: by a Microsoft group link, by nesting a group they are in, or
-// by adding them (spec §4.1: "The approver must not be the beneficiary").
-func (s *Server) forSelf(ctx context.Context, cr changes.Request, userID string) (bool, error) {
-	var in struct {
-		PrincipalType string   `json:"principal_type"`
-		PrincipalID   string   `json:"principal_id"`
-		Provider      string   `json:"provider"`
-		Ref           string   `json:"ref"`
-		Parents       []string `json:"parents"`
-		Users         []string `json:"users"`
-		Format        string   `json:"format"`
-		Text          string   `json:"text"`
-		Apply         bool     `json:"apply"`
-	}
-	if json.Unmarshal(cr.Body, &in) != nil {
-		return false, nil
-	}
-	var user, group pgtype.UUID
-	if user.Scan(userID) != nil {
-		return false, nil
-	}
-	q := store.New(s.export.Pool)
-	// counts says whether the approver already counts in a group for roles.
-	counts := func(id pgtype.UUID) (bool, error) {
-		g, err := q.IgluGroupForRoles(ctx, store.IgluGroupForRolesParams{Giver: user, ID: id})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return false, nil // the replay refuses a group that is gone
-		}
-		return g.GiverIn, err
-	}
-	if cr.Operation == "CreateRoleAssignment" {
-		switch in.PrincipalType {
-		case "user":
-			return strings.EqualFold(in.PrincipalID, userID), nil
-		case "entra_group":
-			return q.HoldsEntraGroup(ctx, store.HoldsEntraGroupParams{UserID: user, GroupID: in.PrincipalID})
-		case "iglu_group":
-			if group.Scan(in.PrincipalID) != nil {
-				return false, nil
-			}
-			return counts(group)
-		}
-		return false, nil
-	}
-
-	path, err := url.Parse(cr.Path)
-	if err != nil || group.Scan(segment(path.Path, 4)) != nil {
-		return false, nil //nolint:nilerr // not a change to one group
-	}
-	// joins are the groups the approver would start to count in.
-	var joins []pgtype.UUID
-	in4, err := counts(group)
-	if err != nil {
-		return false, err
-	}
-	switch cr.Operation {
-	case "AddGroupLink":
-		if !in4 && in.Provider == "microsoft" { // only Microsoft links give roles
-			held, err := q.HoldsEntraGroup(ctx, store.HoldsEntraGroupParams{UserID: user, GroupID: in.Ref})
-			if err != nil {
-				return false, err
-			}
-			if held {
-				joins = []pgtype.UUID{group}
-			}
-		}
-	case "ChangeGroup":
-		if in4 {
-			above, err := q.GroupsAbove(ctx, []pgtype.UUID{group})
-			if err != nil {
-				return false, err
-			}
-			for _, p := range in.Parents {
-				var id pgtype.UUID
-				if id.Scan(p) == nil && !slices.Contains(above, id.String()) {
-					joins = append(joins, id)
-				}
-			}
-		}
-	case "AddGroupMembers":
-		if !in4 && slices.ContainsFunc(in.Users, func(u string) bool { return strings.EqualFold(u, userID) }) {
-			joins = []pgtype.UUID{group}
-		}
-	case "ImportGroupMembers":
-		if !in4 && in.Apply {
-			rows, _, err := s.groups.Import(ctx, group.String(), userID, in.Format, in.Text, nil, false)
-			var problem *groups.Problem
-			if errors.As(err, &problem) {
-				return false, nil // the replay refuses it too
-			} else if err != nil {
-				return false, err
-			}
-			if slices.ContainsFunc(rows, func(r groups.ImportRow) bool { return r.Status == "ok" && r.User.ID == userID }) {
-				joins = []pgtype.UUID{group}
-			}
-		}
-	}
-	if len(joins) == 0 {
-		return false, nil
-	}
-	given, err := q.RolesGivenToGroupsOrAbove(ctx, store.RolesGivenToGroupsOrAboveParams{Groups: joins, At: pgtype.Timestamptz{Time: time.Now(), Valid: true}})
-	return len(given) > 0, err
-}
 
 // changedSince reports whether someone else changed what a request changes:
 // the parts of the object that differ between before and after no longer

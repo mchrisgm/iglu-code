@@ -232,3 +232,25 @@ func TestACustomRoleGivesItsOwnAndItsParentsPermissions(t *testing.T) {
 		t.Errorf("holds %v, want %v", held, want)
 	}
 }
+
+func TestMoreThanBeforeCountsTheScopeAndTheAssignment(t *testing.T) {
+	everywhere := Scope{Type: ScopeGlobal}
+	desk := func(ids ...string) Scope { return Scope{Type: ScopeGroups, GroupIDs: ids} }
+	of := func(grants ...Grant) Permissions { return Permissions{Grants: grants} }
+	before := of(Grant{Permission: "igloos.read", AssignmentID: "a", Scope: desk("1")}, Grant{Permission: "groups.read", AssignmentID: "b", Scope: everywhere})
+	for name, c := range map[string]struct {
+		after Permissions
+		want  bool
+	}{
+		"nothing":                         {of(), false},
+		"the same":                        {before, false},
+		"a wider scope":                   {of(Grant{Permission: "igloos.read", AssignmentID: "a", Scope: desk("1", "2")}), true},
+		"a new permission":                {of(Grant{Permission: "roles.manage", AssignmentID: "a", Scope: desk("1")}), true},
+		"one held everywhere already":     {of(Grant{Permission: "groups.read", AssignmentID: "a", Scope: desk("1")}), false},
+		"the same role by another way in": {of(Grant{Permission: "groups.read", AssignmentID: "c", Scope: everywhere}), true},
+	} {
+		if got := c.after.Exceeds(before); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}

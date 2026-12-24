@@ -574,6 +574,55 @@ func TestNobodyApprovesTheirWayIntoAGroupWithARole(t *testing.T) {
 	}
 }
 
+// And for changes that are about more than one assignment: a role the
+// approver holds that gains a permission, and an import.
+func TestNobodyApprovesAChangeThatGivesThemMore(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	// Alone, she needs no approval.
+	desk := decode[Role](t, send(s, http.MethodPost, "/api/admin/roles", `{"name":"desk","permissions":["groups.read"]}`, carol))
+	fiona := signIn(t, s, "microsoft", "fiona") // approver
+	lucy := signIn(t, s, "microsoft", "lucy")   // approver too
+	me := userID(t, pool, "Fiona Fox")
+	give := func(role, person, scope string) string {
+		t.Helper()
+		var id string
+		if err := pool.QueryRow(t.Context(), `INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json) VALUES ($1, 'user', $2, $3) RETURNING id::text`, role, person, scope).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	give(desk.Id.String(), me, `{"type":"global"}`)
+	admin := give(roleNamed(t, s, carol, "admin").Id.String(), me, `{"type":"global"}`)
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["roles","role_assignments"]}`, carol).Body.Bytes()
+	if _, err := pool.Exec(t.Context(), `DELETE FROM role_assignments WHERE id = $1`, admin); err != nil {
+		t.Fatal(err)
+	}
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+
+	for _, c := range []struct{ name, method, path, body string }{
+		{"a wider role", http.MethodPatch, "/api/admin/roles/" + desk.Id.String(), fmt.Sprintf(`{"version":%d,"permissions":["groups.read","roles.manage"]}`, desk.Version)},
+		{"an import", http.MethodPost, "/api/admin/import", `{"import_id":"` + v.Id.String() + `","strategy":"overwrite"}`},
+	} {
+		name := c.name
+		rec := propose(s, c.method, c.path, c.body, name, carol)
+		if rec.Code != http.StatusAccepted {
+			t.Errorf("%s: propose = %d %s", name, rec.Code, rec.Body)
+			continue
+		}
+		path := "/api/admin/change-requests/" + decode[proposed](t, rec).ChangeRequest.Id.String() + "/approve"
+		if rec := send(s, http.MethodPost, path, `{}`, fiona); rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "own_change" {
+			t.Errorf("%s: the beneficiary approving = %d %s", name, rec.Code, rec.Body)
+		}
+		if n := len(decode[Me](t, call(s, http.MethodGet, "/api/me", fiona)).Permissions); n > 12 {
+			t.Errorf("%s: Fiona has %d permissions", name, n)
+		}
+		if rec := send(s, http.MethodPost, path, `{}`, lucy); rec.Code != http.StatusOK {
+			t.Errorf("%s: somebody else approving = %d %s", name, rec.Code, rec.Body)
+		}
+	}
+}
+
 // Spec §5.7: a group's own value for a setting is one change request, which
 // applies both the policy that holds it and its attachment to the group.
 func TestAGroupsOwnValueIsOneChangeRequest(t *testing.T) {

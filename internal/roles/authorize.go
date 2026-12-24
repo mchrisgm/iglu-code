@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -330,6 +331,18 @@ func (g Grant) How() string {
 		to = "as the break-glass account"
 	}
 	return fmt.Sprintf("%s, %s, scope %s", via, to, g.Scope)
+}
+
+// Exceeds says whether the person got something since before: an
+// assignment that did not count for them, or, through one that did, a
+// permission they did not hold everywhere or for that scope.
+func (p Permissions) Exceeds(before Permissions) bool {
+	return slices.ContainsFunc(p.Grants, func(g Grant) bool {
+		counted := slices.ContainsFunc(before.Grants, func(b Grant) bool { return b.AssignmentID == g.AssignmentID })
+		return !counted || !slices.ContainsFunc(before.Grants, func(b Grant) bool {
+			return b.Permission == g.Permission && (b.Scope.Type == ScopeGlobal || reflect.DeepEqual(b.Scope, g.Scope))
+		})
+	})
 }
 
 // OffRule says whether the person has assignments that the admin account
