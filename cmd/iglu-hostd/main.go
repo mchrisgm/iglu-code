@@ -86,14 +86,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Addr: addr.String(), Handler: srv.Handler(), TLSConfig: tlsConf,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
 	}
-	go func() {
-		<-ctx.Done()
-		shut, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		_ = hs.Shutdown(shut)
-	}()
 	slog.Info("iglu-hostd is serving", "addr", hs.Addr, "version", version)
-	if err := hs.ListenAndServeTLS("", ""); !errors.Is(err, http.ErrServerClosed) {
+	if err := release.Serve(ctx, hs, func(ctx context.Context) { _ = hs.Shutdown(ctx) }); err != nil {
 		return err
 	}
 	if errors.Is(context.Cause(ctx), errUpdated) {

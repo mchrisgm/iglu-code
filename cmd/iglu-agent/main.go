@@ -184,22 +184,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	resume(ctx, srv)
 	sock := serveSocket(srv)
-	go func() {
-		<-ctx.Done()
-		shut, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		stop(shut, srv)
-		_ = hs.Shutdown(shut)
-		_ = gs.Shutdown(shut)
-		if sock != nil {
-			_ = sock.Shutdown(shut)
-		}
-	}()
 	slog.Info("the agent is serving", "addr", hs.Addr, "version", version)
-	if err := hs.ListenAndServeTLS("", ""); !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	return release.Serve(ctx, hs, func(ctx context.Context) {
+		stop(ctx, srv)
+		_ = hs.Shutdown(ctx)
+		_ = gs.Shutdown(ctx)
+		if sock != nil {
+			_ = sock.Shutdown(ctx)
+		}
+	})
 }
 
 // serveSocket serves the local socket for the editor extensions and iglu-data
