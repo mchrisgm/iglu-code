@@ -1,8 +1,8 @@
 # Groups
 
 Iglu's own groups collect people so that roles, scopes and policies can be given to
-many people at once (spec §5.1). They sit beside the Entra groups and
-GitHub teams people sign in with, and can be linked to them.
+many people at once (spec §5.1). They sit beside the groups people have at their sign-in
+provider, such as Entra groups and GitHub teams, and can be linked to them.
 
 ## Finding a group
 
@@ -10,7 +10,7 @@ GitHub teams people sign in with, and can be linked to them.
 for the whole organisation, the groups in your cost centres or scope with a
 narrower role, and the groups you own (and those below them) if you have no role.
 Owners without a role reach it from the **Admin** link too, which then shows
-only Groups. Owning counts only when you signed in with Microsoft, like roles.
+only Groups. Owning counts only when you signed in with your company account, like roles.
 Search by part of a name or a cost centre. Each row shows the cost centre, the
 groups it sits under, how many groups are below it and who owns it. `Everyone` is
 built in: it holds every person and cannot be changed.
@@ -23,8 +23,9 @@ Its members also get what the groups above it give, and are held to their limits
 
 A group's page then has **Edit** for the same things, **Link a group** and **Delete**:
 
-- **Link a group** ties it to an Entra group (by object ID) or a GitHub team (by its
-  number). Whoever is in that group is a member here for as long as they are in it.
+- **Link a group** ties it to an Entra group (by object ID), a GitHub team (by its
+  number) or a group of the [OpenID Connect provider](sign-in-oidc.md#roles-and-groups) (exactly
+  as the provider sends it). Whoever is in that group is a member here for as long as they are in it.
   **Unlink**, beside a link, ends those memberships at once.
 - **Delete** takes the group away with its memberships and links. A group with groups below
   it, or one that holds a role, cannot be deleted until those are moved or taken away.
@@ -35,11 +36,11 @@ approval](change-approval.md).
 ## A group's page
 
 A group's page shows its kind, cost centre, owners, the groups it sits under and
-the groups below it (each a link), and the Entra groups or GitHub teams it is
+the groups below it (each a link), and the providers' groups it is
 linked to. **Members** lists every person in the group and how they are in it:
 
 - **Added by** a named admin or owner, and when that membership ends if it does.
-- **Through** a linked Entra group or GitHub team.
+- **Through** a linked Entra group, GitHub team or OpenID Connect group.
 - **In** a group below this one: members of nested groups are members here too.
 
 One person can be in a group in more than one way; each way is listed.

@@ -14,7 +14,11 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Sign-in with any OpenID Connect provider, such as Okta, PingOne, authentik or Keycloak (§34 of the
   [extension](docs/spec-without-entra.md)): people sign in with it or link it on their profile, and Iglu checks every 15 minutes that
   their account still exists. **Admin → Settings → Identity and sessions** has a **Test sign-in** that shows what the provider sends before anybody can use it.
-  Admin roles still need a Microsoft sign-in for now. Read [Sign in with OpenID Connect](docs/admin/sign-in-oidc.md).
+  Read [Sign in with OpenID Connect](docs/admin/sign-in-oidc.md).
+- Iglu without Entra (§35 of the extension): that provider can be the **company sign-in**, whose sessions carry admin rights and which says who works at the firm. Roles and
+  groups can come from its groups. **Company sign-in** in the settings shows what is missing and who would lose a role before anything changes, and `iglu-admin company-provider` changes it back
+  from the host. A new installation needs no Microsoft at all. An installation that signs in with Microsoft works as before.
+- Sign-in providers to link only (`identity.link_only_providers`): people link such an account on their profile, for example Microsoft for Azure DevOps, but it has no button on the sign-in page.
 - Network drives in Linux virtual machine igloos (§8.5, §12.18): they mount SMB drives themselves, while they run. One with a service account is
   not offered to people with administrator rights in the machine, or who once had them; every virtual machine made before this release counts as one. NFS stays with
   containers. **Build your virtual machine templates again**: older ones lack a program that this needs.

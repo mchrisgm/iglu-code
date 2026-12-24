@@ -8,8 +8,8 @@ each built-in role holds.
 ## Give the first roles with `ROLE_MAP`
 
 Before anyone can manage roles in Iglu, someone has to be an admin. Set `ROLE_MAP` in
-the server's environment before the first start. It gives built-in roles to groups in
-Microsoft Entra:
+the server's environment before the first start. It gives built-in roles to groups of
+your sign-in provider, here Microsoft Entra:
 
 ```
 ROLE_MAP=admin=0f1e2d3c-1111-4222-8333-444455556666,helpdesk=7c2a9b10-1111-4222-8333-444455556666
@@ -21,7 +21,9 @@ Each entry is `role=group`, separated by commas.
   `security`, `finance`, `policy_admin`, `approver`, `compliance`, `privacy_officer` or
   `admin`.
 - `group` is the **object ID** of an Entra security group, from the group's overview
-  page in the Entra admin centre. A group's name does not work.
+  page in the Entra admin centre. A group's name does not work. For a group of the
+  [OpenID Connect provider](sign-in-oidc.md#a-new-installation-without-entra), write
+  `oidc:` and the group exactly as the provider sends it: `admin=oidc:iglu-admins`.
 - A role can go to several groups, and a group can hold several roles: repeat the entry.
 
 Iglu refuses to start if an entry cannot be read, and says which one.
@@ -51,18 +53,19 @@ restart. `GET /api/admin/role-map` gives the same answer as `{"differs": true}`.
 
 ## The emergency admin list
 
-`IGLU_BOOTSTRAP_ADMIN_UPNS` is for first setup when you cannot use Entra groups yet,
+`IGLU_BOOTSTRAP_ADMIN_UPNS` is for first setup when you cannot use your provider's groups yet,
 and for getting back in when nobody holds `admin` any more:
 
 ```
 IGLU_BOOTSTRAP_ADMIN_UPNS=adm-lucy@firm.example,carol@firm.example
 ```
 
-Each entry is the Microsoft sign-in name (user principal name) of an account. While the
-variable is set, a person signed in with that Microsoft account holds the `admin` role
-for the whole organisation, whatever roles are stored. Upper and lower case do not
-matter. Like every role it counts only in a session signed in with Microsoft, and not
-for a suspended person or a disabled account.
+Each entry is the Microsoft sign-in name (user principal name) of an account, in upper or
+lower case, or `oidc:` and the **Subject ID** of an account at the OpenID Connect provider,
+letter for letter. People find theirs on their **Profile**. While the variable is set, a person
+signed in with that account holds the `admin` role for the whole organisation, whatever roles
+are stored. Like every role it counts only in a session of the
+[company sign-in](#who-a-role-reaches), and not for a suspended person or a disabled account.
 
 The list bypasses everything Iglu does to keep role changes safe, so treat it as a
 break-glass tool:
@@ -75,28 +78,34 @@ break-glass tool:
 
 ## Who a role reaches
 
-A role given to an Entra group reaches the people in it, nested groups included. Iglu
-reads each person's groups when they sign in and every 15 minutes
+A role given to an Entra group reaches the people in it, nested groups included. One given
+to a group of the OpenID Connect provider reaches the people for whom the provider sends that
+group. Iglu reads each person's groups when they sign in and every 15 minutes
 ([Sign in with Microsoft](sign-in-microsoft.md)), so adding someone to the group, or
 removing them, takes effect within 15 minutes or at their next sign-in.
 
 A role given to an Iglu group reaches its members and the members of the groups
 nested under it, at once. A member counts when they were added by hand and the
-membership has not ended, or when the group is linked to an Entra group they hold.
+membership has not ended, or when the group is linked to a group of the company sign-in
+that they hold.
 Membership through a linked GitHub team never gives a role. A role cannot be given
 to `Everyone`, and a group cannot be deleted while it holds a role.
 
 Adding people to a group that holds a role, or to a group below one, gives them
 that role. So it needs what giving the role needs: `roles.assign` and every
 permission the role gives. That goes for adding members, applying an import,
-linking an Entra group and nesting one group under another, and nobody can put
+linking a provider's group and nesting one group under another, and nobody can put
 themselves in a group that way. A group's owners and `groups.members.manage`
 staff groups that hold no role as before.
 
-Roles count only in a session that signed in with the **company sign-in**, the provider
-that `identity.company_provider` names: Microsoft. A person who signs in
-with GitHub holds no role in that session, even if their Microsoft account has one.
-GitHub teams never give a role.
+Roles count only in a session that signed in with the **company sign-in**: Microsoft, or the
+[OpenID Connect provider](sign-in-oidc.md#make-it-the-company-sign-in) once an admin has made
+it that (`identity.company_provider`). A person who signs in with GitHub holds no role in that
+session, even if their company account has one. GitHub teams never give a role.
+
+Only groups of the company sign-in give roles. A role given to a group of the other
+provider stays stored, marked **Not in use**. The rest of this page says company account for an
+account at whichever provider that is.
 
 A person can see what their session holds: `GET /api/me` lists it under `permissions`.
 
@@ -110,7 +119,7 @@ Set `admins.admin_upn_pattern` to a regular expression, or seed it at the first 
 ADMIN_UPN_PATTERN=^adm-.*@firm\.com$
 ```
 
-Roles then count only for a Microsoft account whose sign-in name matches the rule.
+Roles then count only for a company account whose sign-in name matches the rule.
 Letter case is ignored. Roles assigned to any other account stay where they are but
 are inactive, and a check for that account answers:
 
@@ -159,14 +168,15 @@ session.
 ## Changes need a recent sign-in
 
 Reading is open for the whole admin session. Changing something is not: Iglu makes
-the change only if the person signed in with Microsoft within the last 10 minutes.
-After that it answers `step_up_required`, and the person signs in again (Microsoft
+the change only if the person signed in with their company account within the last 10
+minutes. After that it answers `step_up_required`, and the person signs in again (the provider
 asks for their credentials, whatever session it still has) and repeats the change.
 Set the window with `identity.step_up_window`, from 1 minute to 1 hour.
 
 Iglu reads the time of the sign-in from the `auth_time` claim. If the Entra app
-registration does not send it, no admin change goes through. See
-[Sign in with Microsoft](sign-in-microsoft.md).
+registration or the OpenID Connect provider does not send it, no admin change goes through.
+See [Sign in with Microsoft](sign-in-microsoft.md) and
+[Sign in with OpenID Connect](sign-in-oidc.md#what-the-test-tells-you).
 
 ## Custom roles
 
@@ -197,18 +207,20 @@ It changes nothing and needs `roles.manage`.
 ## Giving roles
 
 `GET /api/admin/role-assignments` lists every assignment with its status: `active`,
-`expired`, or `inactive` for an account that does not match the
+`expired`, `not_in_use` for a group of a provider that is not the company sign-in, or
+`inactive` for an account that does not match the
 [admin account rule](#separate-admin-accounts).
 
 `POST /api/admin/role-assignments` gives a role. It needs `roles.assign` and a recent
 sign-in. Name the role, the person (`user`, by id), Iglu group (`iglu_group`, by id) or
-Entra group (`entra_group`, by object ID), and the scope: `{"type":"global"}`,
+provider's group (`entra_group` by object ID, `oidc_group` as the provider sends it), and
+the scope: `{"type":"global"}`,
 `{"type":"cost_centres","values":["CC-100"]}` or
 `{"type":"groups","group_ids":["…"],"include_descendants":true}`. `expires_at` and
 `reason` are optional.
 
 A scope of groups covers the groups named and the people in them directly: added by
-hand, or holding a linked Entra group or GitHub team. With `include_descendants` it
+hand, or holding a linked group of a sign-in provider. With `include_descendants` it
 also covers every group below them and their people. The Users and Groups lists show
 someone with such a role only what it covers. `Everyone` cannot be a scope; use the
 whole organisation instead.
@@ -242,10 +254,10 @@ removal that would leave fewer. Change the number with `admins.min_admins` (1 to
 or seed it with `MIN_ADMINS`. Only people who can use the role count: not suspended
 people, accounts outside the admin account rule, or roles that are scoped, expired
 or eligible (just-in-time). People on the emergency admin list do not count, and
-neither do members of an Entra group who have never signed in to Iglu.
+neither do members of a provider's group who have never signed in to Iglu.
 
 The same rule holds where a group carries the role: changing or deleting the group,
-taking a person or an Entra group out of it, and a removal decided in an access
+taking a person or a provider's group out of it, and a removal decided in an access
 review are all refused when they would leave fewer admins.
 
 While fewer people than that hold it (and never fewer than two, whatever
@@ -275,7 +287,7 @@ such as the `security` role for whoever is on call.
   is active cannot be activated again until it has ended.
 - Every activation is in the audit log, and everyone holding the `admin` role is
   notified of it (see [Notifications](notifications.md)).
-- For an assignment to an Entra group, each member activates for themselves.
+- For an assignment to a provider's group, each member activates for themselves.
 - Lowering `admins.activation_max_hours` shortens what existing eligible roles
   allow. An activation that is already running keeps its end time.
 
@@ -298,7 +310,7 @@ activated**.
 ![Giving a just-in-time role](../screenshots/give-eligible-role-desktop.png)
 
 The person finds it on their **Profile** under **Roles you can activate**, in a
-session signed in with Microsoft. **Activate** asks for a reason and for how long.
+session signed in with their company account. **Activate** asks for a reason and for how long.
 If their sign-in is more than a few minutes old, Iglu asks them to sign in again
 first and keeps what they typed.
 
@@ -356,7 +368,7 @@ them cannot be saved by you.
 ## Giving and removing roles in Iglu
 
 **Roles & admins** has a second tab, **Assignments**: every role given to a person,
-an Iglu group or an Entra group, with its scope, when it ends and the reason. An assignment that ends
+an Iglu group or a provider's group, with its scope, when it ends and the reason. An assignment that ends
 within 7 days is marked **Ends in N days**; one that has ended is marked **Expired**,
 and one for an account that does not match the admin account rule **Not in effect**.
 Iglu also sends a notification 7 days and 1 day before an assignment ends: to the
@@ -370,9 +382,11 @@ To give a role:
 
 1. Choose the role. If it gives something you do not hold, Iglu says so here.
 2. Search for the person by name or sign-in name and choose them. Only people who
-   have signed in with Microsoft are found. For an Iglu group, choose **An Iglu
+   have signed in with their company account are found. For an Iglu group, choose **An Iglu
    group** and pick it from the list. For an Entra group, choose **An Entra group**
-   and paste its Object ID from Microsoft Entra.
+   and paste its Object ID from Microsoft Entra. For a group of the OpenID Connect
+   provider, choose **An OpenID Connect group** and write it exactly as the provider
+   sends it.
 3. Under **Where it counts**, leave **The whole organisation**, or choose **Some
    groups** and tick them (and **Include the groups below** if those count too), or
    **Some cost centres** and list them. Iglu names the permissions that then do not
@@ -394,10 +408,10 @@ refuses.
 ## The admin directory
 
 The third tab, **Admins**, answers "who can administer Iglu?". It lists everyone who
-holds a role and has signed in with Microsoft. For each person it shows:
+holds a role and has signed in with their company account. For each person it shows:
 
 - the accounts they can sign in with;
-- how many admin sessions they have open (sessions signed in with Microsoft, the only
+- how many admin sessions they have open (sessions of the company sign-in, the only
   ones roles count in) and when one was last used;
 - when they last did something as an admin: the newest successful entry in the audit log,
   made while they held a role, that changed or exported something for others (a setting,
@@ -405,8 +419,8 @@ holds a role and has signed in with Microsoft. For each person it shows:
   switching a role on and work on their own igloos and projects do not count, nor does
   stopping or deleting an igloo or changing a project, which the log does not tell apart
   from the owner's own;
-- each role, the roles it inherits, and how they hold it: given directly, through an
-  Entra group, or from the [emergency admin list](#the-emergency-admin-list);
+- each role, the roles it inherits, and how they hold it: given directly, through a
+  provider's group, or from the [emergency admin list](#the-emergency-admin-list);
 - where the role applies and when it ends;
 - **Only when activated** or **Active until** for a
   [just-in-time role](#just-in-time-roles), and **Not in effect** for an account the
@@ -414,7 +428,7 @@ holds a role and has signed in with Microsoft. For each person it shows:
 
 ![The admin directory](../screenshots/admins-desktop.png)
 
-A member of an Entra group who has never signed in to Iglu is not listed: Iglu learns
+A member of a provider's group who has never signed in to Iglu is not listed: Iglu learns
 who is in a group when they sign in.
 
 With `users.suspend` you see **Sign out everywhere** beside each person but yourself.
@@ -444,7 +458,7 @@ or says what is missing:
 
 > Denied: users.suspend is held only for cost centres CC-100, and this is outside them.
 
-It is the answer for a session of theirs signed in with Microsoft right now: a
-just-in-time role counts only while it is active, and a person with no Microsoft
+It is the answer for a session of theirs signed in with their company account right now: a
+just-in-time role counts only while it is active, and a person with no company
 account is always denied. A role limited to some cost centres allows an action only
 on a person in one of them, so name that person in step 3 to check it.

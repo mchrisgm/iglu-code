@@ -5,11 +5,11 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 [docs/spec-without-entra.md](docs/spec-without-entra.md), which extends it.
 
 **Current tier:** P3, Iglu with Entra optional. P0, P1, P2 and the full audit are closed.
-**Next task:** P3 row 3; see "P3 order of work".
+**Next task:** P3 row 4; see "P3 order of work".
 
 ## Open pull requests
 
-- P3 row 2, sign-in with any OpenID Connect provider (branch `feat/p3-34-oidc-sign-in`, D-952, D-953, migration 00923).
+- P3 row 3, roles and groups from the OpenID Connect provider, the guarded switch and no Entra at all (branch `feat/p3-35-oidc-roles`, D-954 to D-956, migration 00924).
 
 ## Merged pull requests
 
@@ -268,7 +268,8 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 - [#422](https://github.com/mchrisgm/iglu-code/pull/422) The nice-to-have findings of the full audit (D-950).
 - [#423](https://github.com/mchrisgm/iglu-code/pull/423) The agent and `iglu-hostd` answer an update before they end.
 - [#424](https://github.com/mchrisgm/iglu-code/pull/424) The specification of Iglu with Entra optional, and the plan of P3.
-- [#425](https://github.com/mchrisgm/iglu-code/pull/425) The company sign-in is a setting in place of the fixed rule for Microsoft (P3 row 1, D-951).
+- [#425](https://github.com/mchrisgm/iglu-code/pull/425) P3 row 1: the company sign-in is a setting (§35.1).
+- [#426](https://github.com/mchrisgm/iglu-code/pull/426) P3 row 2: sign-in with any OpenID Connect provider (§34).
 
 ## P0 order of work
 
@@ -1031,15 +1032,15 @@ as in P2. Rows 1 to 5 go in order. An installation that signs in with Microsoft 
 
 | # | Row | Spec | Needs | State |
 |---|---|---|---|---|
-| 1 | The company sign-in: `identity.company_provider` in place of the fixed rule for Microsoft, with no change in behaviour | §35.1 | none | done (#425) |
-| 2 | OIDC sign-in, the 15-minute check, the fresh sign-in for admin actions, Test sign-in, changing the provider; the mock provider | §34 | 1 | in review |
-| 3 | OIDC groups in links and roles, link-only providers, the guarded switch and its way back, a new installation without Entra | §35.2 to §35.5 | 2 | next |
-| 4 | SCIM: the endpoint, tokens, people, groups, health; the mock directory | §36.1 to §36.3, §36.5, §36.8 | 3 | |
+| 1 | The company sign-in: `identity.company_provider` in place of the fixed rule for Microsoft, with no change in behaviour | §35.1 | none | merged, [#425](https://github.com/mchrisgm/iglu-code/pull/425) |
+| 2 | OIDC sign-in, the 15-minute check, the fresh sign-in for admin actions, Test sign-in, changing the provider; the mock provider | §34 | 1 | merged, [#426](https://github.com/mchrisgm/iglu-code/pull/426) |
+| 3 | OIDC groups in links and roles, link-only providers, the guarded switch and its way back, a new installation without Entra | §35.2 to §35.5 | 2 | in review |
+| 4 | SCIM: the endpoint, tokens, people, groups, health; the mock directory | §36.1 to §36.3, §36.5, §36.8 | 3 | next |
 | 5 | SCIM: leavers, invitations, the manager, `identity.scim_required` | §36.4, §36.6 | 4 | |
 | 6 | HashiCorp Vault and OpenBao as the secrets store | §37 | none | |
 | 7 | Iglu with no Microsoft at all, a setup guide per provider, `make test-idp` against authentik and OpenBao, the tier close | §38, §41 | 5, 6 | |
 
-Next free numbers: migration 00924, decision D-954.
+Next free numbers: migration 00925, decision D-957.
 
 ## Known gaps
 

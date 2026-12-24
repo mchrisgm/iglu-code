@@ -6,7 +6,7 @@ To install Iglu first, follow the [README](../README.md#setup).
 
 ## How access works
 
-- **People** sign in with Microsoft or GitHub. Nobody is given anything by hand: what they
+- **People** sign in with Microsoft, GitHub or the firm's own OpenID Connect provider. Nobody is given anything by hand: what they
   get comes from the groups they are in.
 - **Groups** hold people, and can sit under other groups. A member of a group also counts in
   every group above it.
@@ -151,7 +151,7 @@ reviews](admin/change-approval.md#access-reviews).
 ## Every admin page
 
 The API itself is documented at `/api/docs` (also linked from **System status**). Only people
-who hold an admin permission, signed in with Microsoft, can open it.
+who hold an admin permission, signed in with their company account, can open it.
 
 **Admin → Settings** and the role editor ask before you leave with changes you have not saved.
 
@@ -160,7 +160,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | Guide | What it covers |
 |---|---|
 | [Sign in with Microsoft](admin/sign-in-microsoft.md) | The Entra app registration, conditional access, Azure DevOps |
-| [Sign in with OpenID Connect](admin/sign-in-oidc.md) | Okta, authentik or another provider of the firm's own, claims, Test sign-in |
+| [Sign in with OpenID Connect](admin/sign-in-oidc.md) | Okta, authentik or another provider of the firm's own, claims, Test sign-in, making it the company sign-in, no Entra at all |
 | [Sign in with GitHub](admin/sign-in-github.md) | The GitHub App and its permissions |
 | [Groups](admin/groups.md) | Members, links, owners, pooled quotas |
 | [Policies](admin/policies.md) | Policies, per-group values, overrides, access requests |

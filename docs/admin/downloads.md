@@ -17,7 +17,7 @@ DLP patterns to use, whether a reason is required, and how long and how often th
 works. See the [settings reference](../settings-reference.md) for each part's merge rule.
 The form offers owners, managers, groups, roles and people by name and the DLP patterns from
 the library; a part left at *Not set* is left to the person's other policies and the default.
-`group:<id>` asks the group's members, added by hand or through a linked Entra group or
+`group:<id>` asks the group's members, added by hand or through a linked provider's group or
 GitHub team. A request is refused at once when the rules name fewer people than the
 approvals it needs.
 

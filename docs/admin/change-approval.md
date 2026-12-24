@@ -174,7 +174,7 @@ access is still needed. Admins and policy admins (`reviews.manage`) schedule
 them with `POST /api/admin/access-reviews`:
 
 - **Scope:** some groups, or everything. A review of groups lists their direct
-  members; members through a linked Entra group or GitHub team are listed for
+  members; members through a linked provider's group or GitHub team are listed for
   information, since only Entra or GitHub can remove them; everyone with a member of the
   group to review sees them. A review of
   everything also lists user overrides, temporary grants, role assignments,

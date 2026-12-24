@@ -15,9 +15,9 @@ takes that host from empty to the first sign-in and puts it behind the firm's re
   `*.ws.iglu.firm.example`, and, if people may host sites, a wildcard for the
   [web zone](hosting.md) in internal DNS only.
 - **TLS certificates** for those names. Iglu speaks plain HTTP to the reverse proxy.
-- **An app registration** in [Microsoft Entra](sign-in-microsoft.md), a
-  [GitHub App](sign-in-github.md), or both. People can also sign in with another
-  [OpenID Connect provider](sign-in-oidc.md).
+- **A company sign-in**: an app registration in [Microsoft Entra](sign-in-microsoft.md), or an
+  application at [another OpenID Connect provider](sign-in-oidc.md). Next to it, if people use
+  GitHub, a [GitHub App](sign-in-github.md).
 - **An encryption key**, made with `openssl rand -base64 32` and kept in the firm's vault.
   Read [Key custody](platform-backups.md#key-custody) first: without it the stored secrets
   cannot be read again.
@@ -36,7 +36,8 @@ IGLU_BASE_URL=https://iglu.firm.example
 IGLU_WORKSPACE_DOMAIN=ws.iglu.firm.example
 IGLU_ENC_KEYS=k1:<the key you made>
 
-# Sign-in, and who is an admin at first
+# Sign-in, and who is an admin at first. Without Entra, see
+# docs/admin/sign-in-oidc.md#a-new-installation-without-entra
 ENTRA_TENANT_ID=<directory ID>
 ENTRA_CLIENT_ID=<application ID>
 IGLU_ENTRA_CLIENT_SECRET=<client secret>

@@ -1,7 +1,8 @@
 # When someone leaves
 
-Iglu notices a leaver by itself. You remove the person where you always do, in Entra
-or in your GitHub organisation, and Iglu follows within about 15 minutes.
+Iglu notices a leaver by itself. You remove the person where you always do, in Entra, in the
+firm's OpenID Connect provider or in your GitHub organisation, and Iglu follows within about 15
+minutes.
 
 ## What Iglu does
 
@@ -10,7 +11,8 @@ person's last sign-in, whether it still vouches for the account.
 
 | What changed at the provider | What Iglu does |
 |---|---|
-| The Entra account is disabled or deleted, or its sign-in sessions are revoked (Microsoft answers `invalid_grant`) | Disables the Microsoft account in Iglu, **suspends the user** and ends all their sessions, even if they also have a GitHub account. |
+| The account at the [company sign-in](roles.md#who-a-role-reaches) is disabled or deleted, or its sign-in sessions are revoked (the provider answers `invalid_grant`) | Disables that account in Iglu, **suspends the user** and ends all their sessions, even if they also have another account. |
+| The same at Microsoft or the OpenID Connect provider while it is not the company sign-in | Disables that account and ends the sessions that signed in with it. If the person has no other valid account with a button on the sign-in page, they are suspended. |
 | The person is no longer an active member of any organisation in `identity.github_orgs`, or withdrew the GitHub App's access | Disables the GitHub account in Iglu and ends the sessions that signed in with it. If it was their only valid account, the user is suspended. |
 | The provider cannot be reached, or answers with an error | Nothing. Iglu tries again 15 minutes later. An outage never suspends anyone. |
 
@@ -20,24 +22,24 @@ login, the user ID and whether the user was suspended.
 
 ## Coming back
 
-The provider decides. When a person can sign in at Microsoft or GitHub again (the
+The provider decides. When a person can sign in there again (the
 account was re-enabled, they rejoined the organisation, or they only had their
 password reset), their next sign-in to Iglu turns the account back on and lifts the
 suspension. Nobody has to do anything in Iglu.
 
 Two exceptions:
 
-- A user whose Microsoft account is still refused stays suspended, even if they sign
-  in with GitHub. Microsoft has the last word on whether someone is at the firm.
+- A user whose company account is still refused stays suspended, even if they sign
+  in with another one. The company sign-in has the last word on whether someone is at the firm.
 - A user suspended by a person stays suspended until a person reinstates them
   ([Suspending by hand](#suspending-by-hand)).
 
 ## Suspending by hand
 
 Someone with `users.suspend` (the `helpdesk` role and those that inherit it) can keep
-a person out without waiting for Entra or GitHub.
+a person out without waiting for the provider.
 
-Open **Admin → Users**, signed in with Microsoft. Search for the person by name or
+Open **Admin → Users**, signed in with your company account. Search for the person by name or
 sign-in name, or set **Status** to **Suspended** to see who is suspended and whether
 a person or a sign-in provider did it.
 
@@ -45,9 +47,8 @@ a person or a sign-in provider did it.
 
 - **Suspend** ends all the person's sessions and refuses their sign-ins. Iglu asks
   you to confirm.
-- **Reinstate** lets them sign in again. If Microsoft refuses their account at that
-  moment, they stay suspended for that reason, and come back by signing in with
-  Microsoft.
+- **Reinstate** lets them sign in again. If the company sign-in refuses their account at
+  that moment, they stay suspended for that reason, and come back by signing in with it.
 - **Sign out everywhere** ends all their sessions, and the sign-ins of their computers with
   the [iglu command](command-line.md). They can sign in again.
 
