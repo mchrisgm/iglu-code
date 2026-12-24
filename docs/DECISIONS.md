@@ -12470,7 +12470,6 @@ failed first.
 - **Audit details are kept as Postgres writes them** (§21): a NUL becomes the replacement character, and a number is hashed the way `jsonb` returns it. Before, the first lost the
   event and the second made the chain read as broken.
 
-
 ## D-949: Second part of the full audit: what changed a rule
 
 The should-fix findings of the audit (D-948 has the first part). Each has a test that failed first. These changed what Iglu does.
@@ -12505,3 +12504,20 @@ The should-fix findings of the audit (D-948 has the first part). Each has a test
 - **A site its owner paused comes back paused** from a suspension (§24.6; migration 00920).
 - **A merged account stays until the person it was merged into goes** (§21.1), so that the audit log keeps the name. An erasure takes both.
 - **A second repository waits until the first one's branch is protected** (§10.1, amends D-810), or its protection's profile is gone, as the project keeps one record.
+
+## D-950: Last part of the full audit: what changed a rule
+
+The nice-to-have findings of the audit (D-948 and D-949 have the others). These changed what Iglu does.
+
+- **`catalog.ai.manage` opens the AI providers** (§4.1, §12.11). The specification names the right for them, but the pages asked for
+  `settings.manage`, and nothing used it. A role that has only `settings.manage` no longer changes them.
+- **Nobody takes away a role that they hold through an Iglu group** (§4.1), as it was for Entra groups already.
+- **An import that was rejected or withdrawn can be proposed again**, and is deleted 30 days after its dry run like any other that was not applied (§13.4, §21.1).
+- **The register of crossings lists what waits first and stops at 500** (§5.9). The CSV has every one.
+- **Iglu looks past two minutes without an answer from Proxmox while a task runs** (§6), because the task goes on while the web service or
+  another node restarts. Iglu had left such an igloo in error although its action worked.
+- **A deleted template's container stays while an igloo waits to be made from it** (§12.9).
+- **A page keeps what it shows when a refresh gets no answer**, and tries again after five seconds (§29). A refusal still replaces it. Live figures connect again
+  for as long as the page is open, once they have worked.
+- **Two similar pieces stay apart**: the change of a file pattern (downloads) and of a CA bundle (packages). They are lists of different packages, and
+  sharing the code would take more lines than it saves.
