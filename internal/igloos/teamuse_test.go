@@ -236,11 +236,17 @@ func TestADeletedVersionLeavesTheClusterOnceNoIglooIsBuiltFromIt(t *testing.T) {
 	if len(x.versions(t)) != 0 || x.mayUse(t, x.gil, made.ID, made.BasedOnTemplateID) {
 		t.Error("a deleted version can still be used")
 	}
+	// It keeps its container while the igloo is made, and while it waits for room.
 	x.work(t)
 	if len(x.containers(t)) != 1 {
 		t.Fatal("its container went while an igloo is being made from it")
 	}
-	x.exec(t, "UPDATE igloos SET status = 'stopped' WHERE id = $1", ig.ID)
+	x.exec(t, "UPDATE igloos SET status = 'waiting', wait_action = 'create', wait_reason = 'cluster', wait_since = now(), wait_until = now() + interval '1 day' WHERE id = $1", ig.ID)
+	x.work(t)
+	if len(x.containers(t)) != 1 {
+		t.Fatal("its container went while an igloo to be made from it waits for room")
+	}
+	x.exec(t, "UPDATE igloos SET status = 'stopped', wait_action = NULL, wait_since = NULL, wait_until = NULL WHERE id = $1", ig.ID)
 	x.work(t)
 	if left := x.containers(t); len(left) != 0 {
 		t.Fatalf("still on the cluster: %+v", left)

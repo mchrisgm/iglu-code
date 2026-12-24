@@ -210,7 +210,7 @@ WHERE id = @id AND (@version::text = '' OR version = @version) AND scope = 'team
 -- Those of deleted versions that no igloo is being made from any more.
 SELECT t.id, t.version, t.vmid FROM templates t
 WHERE t.scope = 'team' AND t.deleted_at IS NOT NULL AND t.container_gone_at IS NULL
-  AND NOT EXISTS (SELECT 1 FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version AND i.status IN ('queued', 'creating'))
+  AND NOT EXISTS (SELECT 1 FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version AND i.status IN ('waiting', 'queued', 'creating'))
 ORDER BY t.deleted_at;
 
 -- name: TemplateContainerGone :exec
