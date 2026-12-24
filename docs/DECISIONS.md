@@ -12688,3 +12688,38 @@ The nice-to-have findings of the audit (D-948 and D-949 have the others). These 
 - **An entry without text in the field `value` counts as missing**, and the log says why. Guessing another field could hand an igloo the wrong value.
 - **The name in the API and in bundles stays `keyvault_secret_name`**, and the mapping kind stays `key_vault`, so that scripts and old bundles keep working. Only the words on the screens change.
 - **Its requests are counted as the external system `vault`**, beside `keyvault`, and either one failing shows as **Data access** on the status page.
+
+## D-966: What "no Microsoft" means (§38)
+
+- **It is one fact, worked out at the start**: Microsoft sign-in lacks its tenant, its client or its secret. No setting turns it on or off, because Azure DevOps and Entra tokens
+  cannot work without those three, whatever a setting says.
+- **The pages leave out what cannot work, and the server still takes it.** An Azure DevOps location or a source with `entra_token` can be saved and imported, so that a bundle of a firm with
+  Microsoft goes in whole, and works once Microsoft is set up. Until then nobody is offered it, and attaching such a source is refused with the reason.
+- **People see the sources they are allowed but cannot use**, marked, in place of a source that is missing without a word.
+- **Microsoft's hosts leave the defaults of the egress proxy** at the same time. An igloo with access to an allowlist could otherwise send data to any Azure DevOps organisation that the firm
+  does not have.
+- **`/readyz` checks only the providers that are set up**, so a firm without Entra has no check that fails for ever.
+
+## D-967: Trying Iglu without Microsoft (§41.1)
+
+- **`IGLU_DEMO=oidc` moves the demo's people to the simulated OpenID Connect provider**, in place of a second set of made-up people. The same names stand in the guide and the tests.
+- **The browser tests start a second server for it**, on a database of its own, after the main run. One server cannot be a firm with Microsoft and one without.
+- **A demo makes its own database when it is missing.** Before, `make demo-fresh` worked only after somebody had made it by hand.
+
+## D-968: Tests against a real authentik and OpenBao (§41.2)
+
+- **`make test-idp` is a Go test behind the build tag `idp`**, so `go test ./...` never needs the containers. The test sets both products up through their own APIs, as the guide for authentik
+  says, and signs in as a browser would.
+- **TLS ends in the test**, in front of Iglu, authentik and OpenBao, as the firm's reverse proxy does. Iglu takes no plain address for any of them, and the test does not
+  weaken that.
+- **The 15-minute check is not waited for**: the test puts the time of the last check back by 16 minutes, and the real job, which runs every minute, does the rest.
+- **It runs every night and on pull requests that touch sign-in, SCIM or secrets**, but is not a check that `main` requires, because it depends on two registries of images.
+- **The versions are pinned.** authentik changed the claim `email_verified` and its base URL within a year, so a new version is a change to try, not one to receive.
+
+## D-969: Guides for each provider (§32)
+
+- **Only authentik was tried.** The guides for Okta, PingOne, JumpCloud, OneLogin and Keycloak follow their documentation of December 2026, say so at the top, and send the admin to **Test
+  sign-in** before anybody else can use the button.
+- **They say what differs and leave the rest to the main guide**: three providers need a longer lifetime for refresh tokens, PingOne ends them with the session unless told otherwise, OneLogin
+  refuses the scope `offline_access`, authentik signs with the client secret unless it is given a key, and Okta, JumpCloud and OneLogin need a second application for SCIM.
+- **OneLogin gets a template to paste**, because its own one uses the names of SCIM 1.0.

@@ -127,10 +127,12 @@ installs its packages. The browser tests need Playwright's Chromium once:
 
 ```sh
 make lint test audit   # what CI runs; `test` starts Postgres for you
+make test-idp          # sign-in, SCIM and secrets against a real authentik and OpenBao in containers
 make build             # static binaries in ./bin
 make generate          # after editing api/openapi.yaml, the registry, migrations/ or queries/
 make demo              # Iglu in mock mode with demo data on http://localhost:8787/; needs nothing but Docker
 make demo-fresh        # the same as a new installation, with the setup wizard half done
+make demo-oidc         # the same for a firm without Microsoft, which signs in with its own provider
 make db-down           # stop Postgres and discard its data
 ```
 
@@ -160,8 +162,9 @@ curl localhost:8787/readyz    # 200 or 503, with each dependency check by name
 ```
 
 `/readyz` checks the database, that migrations are current, Proxmox (at most every
-30 s), Microsoft's signing keys when Microsoft sign-in is on (at most every 5 minutes),
-and that every background worker beat in the last 2 minutes. It names failing checks
+30 s), the signing keys of Microsoft and of the OpenID Connect provider when people sign in
+with them (at most every 5 minutes), and that every background worker beat in the last 2
+minutes. It names failing checks
 but never says why; admins with `system.read` see the causes, the versions in use and
 each worker's last good run under Admin → System status.
 
@@ -183,7 +186,9 @@ once: after that it is yours to change, and what you delete stays deleted. To st
 again, run `make db-down`.
 
 `make demo-fresh` is the same without the demo data, on its own database, with the setup
-wizard half done. Stop `make demo` first, as both use port 8787.
+wizard half done. `make demo-oidc` is a firm that has nothing from Microsoft: people sign in
+with "Firm ID", a simulated OpenID Connect provider, or with GitHub. Stop one demo before
+you start another, as they all use port 8787.
 
 Every route is defined first in [api/openapi.yaml](api/openapi.yaml). After editing
 it, run `make generate`; a test fails if the code and that file disagree.
@@ -232,7 +237,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_BACKUP_COMMAND` | none | Only for `iglu-admin upgrade run`: a shell command of your own that backs the database up in place of `pg_basebackup`. |
 | `IGLU_ALLOW_INSECURE_DEV` | off | `1` accepts a plain-HTTP `IGLU_BASE_URL`, and a red bar on every page says so. For local development only, never with real users or data. |
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
-| `IGLU_DEMO` | off | Only with `IGLU_MOCK=1`. `1` adds the demo data: igloos, hosted sites, projects, package mirrors, roles, tutorial progress and status posts. `fresh` leaves the setup wizard half done instead. Both are written once per database. `make demo` sets `1`, `make demo-fresh` sets `fresh`. |
+| `IGLU_DEMO` | off | Only with `IGLU_MOCK=1`. `1` adds the demo data: igloos, hosted sites, projects, package mirrors, roles, tutorial progress and status posts. `fresh` leaves the setup wizard half done instead. `oidc` makes it a firm without Microsoft and needs `COMPANY_PROVIDER=oidc` and `LOGIN_PROVIDERS=oidc,github`. Each is written once per database. `make demo` sets `1`, `make demo-fresh` sets `fresh`, `make demo-oidc` sets `oidc`. |
 | `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |
 
 #### First values of settings
