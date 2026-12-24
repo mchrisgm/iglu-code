@@ -603,6 +603,33 @@ func (q *Queries) FinishWorkExport(ctx context.Context, arg FinishWorkExportPara
 	return result.RowsAffected(), nil
 }
 
+const heldDownloads = `-- name: HeldDownloads :one
+SELECT count(*) FILTER (WHERE status = 'pending') AS waiting, coalesce(sum(total_bytes), 0)::bigint AS bytes
+FROM download_requests
+WHERE requester_id = $1 AND kind = 'files' AND site_id IS NULL AND staged
+  AND (status IN ('pending', 'rejected') OR status = 'approved' AND uses_left > 0 AND link_expires_at > $2::timestamptz)
+`
+
+type HeldDownloadsParams struct {
+	RequesterID pgtype.UUID
+	Now         pgtype.Timestamptz
+}
+
+type HeldDownloadsRow struct {
+	Waiting int64
+	Bytes   int64
+}
+
+// A person's download requests that wait, and the bytes of all whose files are
+// kept: a rejected one's are, for 7 days. A site's request is replaced by the
+// next, and an export of a work folder has a limit of its own.
+func (q *Queries) HeldDownloads(ctx context.Context, arg HeldDownloadsParams) (HeldDownloadsRow, error) {
+	row := q.db.QueryRow(ctx, heldDownloads, arg.RequesterID, arg.Now)
+	var i HeldDownloadsRow
+	err := row.Scan(&i.Waiting, &i.Bytes)
+	return i, err
+}
+
 const insertDLPPattern = `-- name: InsertDLPPattern :one
 INSERT INTO dlp_patterns (id, name, description, regex)
 VALUES ($1, $2, $3, $4)
@@ -797,6 +824,16 @@ func (q *Queries) LockDownloadRequest(ctx context.Context, id pgtype.UUID) (Down
 		&i.Kind,
 	)
 	return i, err
+}
+
+const lockDownloadsOf = `-- name: LockDownloadsOf :exec
+SELECT pg_advisory_xact_lock(hashtextextended('downloads:' || $1::text, 0))
+`
+
+// One request of a person's is stored at a time, until the transaction ends.
+func (q *Queries) LockDownloadsOf(ctx context.Context, requesterID string) error {
+	_, err := q.db.Exec(ctx, lockDownloadsOf, requesterID)
+	return err
 }
 
 const lostWorkExports = `-- name: LostWorkExports :many

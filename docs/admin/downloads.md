@@ -62,6 +62,11 @@ Every step is in the audit log: `download.request`, `download.blocked`,
 The same people decide when someone asks to [duplicate an igloo](copies.md) or to [export its
 work folder](exports.md#the-work-folder).
 
+One person cannot fill the staging store, which everybody's downloads, exports and sites
+share. At most 20 of their requests wait at a time, and Iglu keeps at most 5 times the
+largest request their rules allow (20 files of `max_file_mb` each: 5 GB by default).
+Files count until they are downloaded, their link ends, or 7 days after a rejection.
+
 ## DLP pattern library
 
 Admin → **Downloads** lists the firm's named patterns, such as ISINs or client ids, as
