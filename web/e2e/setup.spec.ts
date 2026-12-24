@@ -46,3 +46,23 @@ test('an admin works through the first-run setup wizard', async ({ page }, testI
   await step.getByRole('button', { name: 'Reopen' }).click()
   await expect(step.getByText('To do', { exact: true })).toBeVisible()
 })
+
+test('the admin pages stop asking about setup once it is finished', async ({ page }) => {
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
+  let asked = 0
+  await page.route('**/api/admin/setup', (route) => {
+    asked++
+    return route.fulfill({ json: { steps: [], done: 8, total: 8, started: true, finished: true } })
+  })
+  await page.goto('/admin/roles')
+  await expect(page.getByRole('heading', { name: 'Roles', level: 1 })).toBeVisible()
+  await expect.poll(() => asked).toBe(1)
+  const admin = page.getByRole('navigation', { name: 'Admin' })
+  for (const name of ['Groups', 'Policies']) {
+    await admin.getByRole('link', { name, exact: true }).click()
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  }
+  await settled(page)
+  expect(asked).toBe(1)
+})

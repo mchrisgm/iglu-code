@@ -10,10 +10,11 @@ import (
 )
 
 const providersSignedInWith = `-- name: ProvidersSignedInWith :many
-SELECT DISTINCT auth_provider FROM audit_events WHERE action = 'auth.login' AND outcome = 'success' AND auth_provider <> ''
+SELECT DISTINCT provider FROM identities
 `
 
-// The sign-in providers someone has signed in with.
+// The sign-in providers someone has signed in with: an identity is made by
+// a sign-in, or by linking an account, which signs in to it.
 func (q *Queries) ProvidersSignedInWith(ctx context.Context) ([]string, error) {
 	rows, err := q.db.Query(ctx, providersSignedInWith)
 	if err != nil {
@@ -22,11 +23,11 @@ func (q *Queries) ProvidersSignedInWith(ctx context.Context) ([]string, error) {
 	defer rows.Close()
 	var items []string
 	for rows.Next() {
-		var auth_provider string
-		if err := rows.Scan(&auth_provider); err != nil {
+		var provider string
+		if err := rows.Scan(&provider); err != nil {
 			return nil, err
 		}
-		items = append(items, auth_provider)
+		items = append(items, provider)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
