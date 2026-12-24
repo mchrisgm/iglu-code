@@ -144,6 +144,25 @@ func TestSlugsAreStableAndUnique(t *testing.T) {
 	}
 }
 
+func TestSlugsBesideABundleGoByItsNames(t *testing.T) {
+	for _, c := range []struct {
+		why     string
+		bundled map[string]string
+		here    []string
+		want    []string
+	}{
+		{"the first of two went", map[string]string{"c": "C#", "c-2": "C++"}, []string{"C++"}, []string{"c-2"}},
+		{"another one than the bundle's", map[string]string{"c": "C#"}, []string{"C++"}, []string{"c-2"}},
+		{"renamed in its file", map[string]string{"quant": "Quantitative"}, []string{"Quant"}, []string{"quant"}},
+		{"renamed by such a file before", map[string]string{"quant": "Quantitative"}, []string{"Quant", "Quantitative"}, []string{"quant-2", "quant"}},
+		{"only the case differs", map[string]string{"ops": "OPS"}, []string{"Ops"}, []string{"ops"}},
+	} {
+		if got := slugsBeside(c.bundled, c.here); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.why, got, c.want)
+		}
+	}
+}
+
 func keys(m map[string][]byte) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

@@ -32,7 +32,7 @@ func (e *Exporter) refs(ctx context.Context) (refs, error) {
 	for i, p := range ps {
 		names[i] = p.Name
 	}
-	for i, s := range Slugs(names) {
+	for i, s := range e.slugs("policies", names) {
 		r.policies[ps[i].ID] = s
 	}
 	gs, err := e.Groups.List(ctx)
@@ -43,7 +43,7 @@ func (e *Exporter) refs(ctx context.Context) (refs, error) {
 	for i, g := range gs {
 		names[i] = g.Name
 	}
-	for i, s := range Slugs(names) {
+	for i, s := range e.slugs("groups", names) {
 		r.groups[gs[i].ID] = s
 		r.centres[gs[i].ID] = gs[i].CostCentre
 	}
@@ -55,7 +55,7 @@ func (e *Exporter) refs(ctx context.Context) (refs, error) {
 	for i, l := range rs {
 		names[i] = l.Role.Name
 	}
-	for i, s := range Slugs(names) {
+	for i, s := range e.slugs("roles", names) {
 		r.roles[rs[i].ID] = s
 	}
 	people, err := store.New(e.Pool).UserPrincipalNames(ctx)
