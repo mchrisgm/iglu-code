@@ -3347,6 +3347,7 @@ Emergency stops.
 | `created_at` | `timestamp with time zone` | no | `now()` |
 | `finished_at` | `timestamp with time zone` | yes |  |
 | `server_id` | `uuid` | yes |  |
+| `restored_at` | `timestamp with time zone` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`

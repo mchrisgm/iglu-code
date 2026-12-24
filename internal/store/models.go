@@ -1298,6 +1298,7 @@ type OpsStop struct {
 	CreatedAt  pgtype.Timestamptz
 	FinishedAt pgtype.Timestamptz
 	ServerID   pgtype.UUID
+	RestoredAt pgtype.Timestamptz
 }
 
 type OpsStopItem struct {

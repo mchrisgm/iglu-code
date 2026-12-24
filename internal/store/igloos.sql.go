@@ -2349,12 +2349,13 @@ func (q *Queries) RegisterTemplate(ctx context.Context, arg RegisterTemplatePara
 
 const releaseIgloo = `-- name: ReleaseIgloo :execrows
 UPDATE igloos SET status = CASE WHEN archived_at IS NULL THEN 'saved' ELSE 'archived' END,
-    status_at = now(), saved_at = now(), status_detail = '', quarantine_json = '{}', network_cut_at = NULL
+    status_at = now(), saved_at = now(), status_detail = '', quarantine_json = '{}', network_cut_at = CASE WHEN cut_by_stop(id) THEN network_cut_at END
 WHERE id = $1 AND status = 'quarantined'
 `
 
 // Releases a quarantined igloo to saved, or to its archive when it has no
-// container (spec §15.2: never straight back to running). Its legal hold stays until it is removed.
+// container (spec §15.2: never straight back to running). Its legal hold stays until it is removed,
+// and its network cut while an emergency stop holds it.
 func (q *Queries) ReleaseIgloo(ctx context.Context, id pgtype.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, releaseIgloo, id)
 	if err != nil {
@@ -2376,19 +2377,6 @@ type ResealAgentControlParams struct {
 
 func (q *Queries) ResealAgentControl(ctx context.Context, arg ResealAgentControlParams) (int64, error) {
 	result, err := q.db.Exec(ctx, resealAgentControl, arg.ControlSealed, arg.ID, arg.Was)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const restoreIglooNetwork = `-- name: RestoreIglooNetwork :execrows
-UPDATE igloos SET network_cut_at = NULL WHERE id = $1 AND network_cut_at IS NOT NULL
-`
-
-// Ends a network cut; the reconciler puts the baseline back.
-func (q *Queries) RestoreIglooNetwork(ctx context.Context, id pgtype.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, restoreIglooNetwork, id)
 	if err != nil {
 		return 0, err
 	}

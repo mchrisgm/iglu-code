@@ -18483,7 +18483,9 @@ paths:
       description: |
         Needs `ops.emergency_stop` and a sign-in from the last few minutes.
         The reconciler puts each running igloo's normal firewall back within
-        a minute. 409 `not_network_cut` for a stop of another mode. Audited
+        a minute. An igloo that another network_cut stop reached stays cut
+        until that one is restored too, and a quarantined one until it is
+        released. 409 `not_network_cut` for a stop of another mode. Audited
         as `ops.emergency_stop_restore`.
       tags: [admin]
       parameters:
@@ -18507,15 +18509,19 @@ paths:
                   maxLength: 500
       responses:
         "200":
-          description: How many igloos got their network back.
+          description: How many igloos got their network back, and which stay cut.
           content:
             application/json:
               schema:
                 type: object
-                required: [restored]
+                required: [restored, still_cut]
                 properties:
                   restored:
                     type: integer
+                  still_cut:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CutIgloo"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -32493,6 +32499,19 @@ components:
           description: The phrase the preview gives. Required to create.
           type: string
           maxLength: 200
+    CutIgloo:
+      type: object
+      description: An igloo that a restored emergency stop leaves cut off the network, and what holds it.
+      required: [id, name, held_by]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        held_by:
+          type: string
+          enum: [stop, quarantine]
     EmergencyStop:
       type: object
       required: [id, scope, targets, mode, reason, created_at, done, failed, skipped, remaining]

@@ -65,7 +65,8 @@ After a stop:
   or backup, so nothing in it is lost while you look. Secrets it already has stay.
 - **A network cut lasts** until you press **Restore network** on the stop, with a reason
   (`ops.emergency_stop_restore`). The reconciler puts each igloo's normal firewall back
-  within a minute.
+  within a minute. An igloo that another stop also cut stays cut until you restore that
+  stop too, and a quarantined one until you release it. The page names them.
 
 ### From the host
 

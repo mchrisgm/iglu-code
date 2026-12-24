@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError, getJSON, sendJSON, type AdminUser, type Group, type TemplateVersion } from '../api/client'
 import { Button, Checkbox, ErrorState, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
-import { emptyFreeze, emptyStop, freezeRequest, stopModes, stopProgress, stopRequest, type EmergencyStop, type Freeze, type FreezeForm, type StopForm } from './operationsView'
+import { emptyFreeze, emptyStop, freezeRequest, stillCut, stopModes, stopProgress, stopRequest, type CutIgloo, type EmergencyStop, type Freeze, type FreezeForm, type StopForm } from './operationsView'
 import { QuarantineSection, type Quarantined } from './Quarantine'
 import './shell.css'
 import { useLoad } from './useLoad'
@@ -273,15 +273,20 @@ function RestoreNetwork({ stop, done }: { stop: EmergencyStop; done: () => void 
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
+  const [kept, setKept] = useState<CutIgloo[]>([])
   if (!open)
     return (
-      <Button variant="secondary" onClick={() => setOpen(true)}>
-        Restore network
-      </Button>
+      <>
+        <Button variant="secondary" onClick={() => setOpen(true)}>
+          Restore network
+        </Button>
+        {kept.length > 0 && <p role="status">{stillCut(kept)}</p>}
+      </>
     )
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    sendJSON('POST', `/api/admin/emergency-stop/${stop.id}/restore-network`, { reason: reason.trim() }).then(() => {
+    sendJSON<{ still_cut: CutIgloo[] }>('POST', `/api/admin/emergency-stop/${stop.id}/restore-network`, { reason: reason.trim() }).then((r) => {
+      setKept(r.still_cut)
       setOpen(false)
       setReason('')
       done()

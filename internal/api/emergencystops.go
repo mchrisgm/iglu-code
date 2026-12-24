@@ -151,7 +151,7 @@ func (s *Server) RestoreEmergencyStopNetwork(ctx context.Context, request Restor
 		return RestoreEmergencyStopNetwork400JSONResponse{invalidStop("reason", "Give a reason.")}, nil
 	}
 	session, _ := currentSession(ctx)
-	n, err := s.ops.RestoreNetwork(ctx, request.Stop.String(), reason, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)})
+	n, still, err := s.ops.RestoreNetwork(ctx, request.Stop.String(), reason, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)})
 	switch {
 	case errors.Is(err, ops.ErrNoStop):
 		return RestoreEmergencyStopNetwork404JSONResponse{Error: "not_found", Message: "There is no emergency stop with that id."}, nil
@@ -160,5 +160,9 @@ func (s *Server) RestoreEmergencyStopNetwork(ctx context.Context, request Restor
 	case err != nil:
 		return nil, err
 	}
-	return RestoreEmergencyStopNetwork200JSONResponse{Restored: n}, nil
+	out := RestoreEmergencyStopNetwork200JSONResponse{Restored: n, StillCut: []CutIgloo{}}
+	for _, x := range still {
+		out.StillCut = append(out.StillCut, CutIgloo{Id: uuidOf(x.IglooID), Name: x.Name, HeldBy: CutIglooHeldBy(x.Why)})
+	}
+	return out, nil
 }

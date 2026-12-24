@@ -6,6 +6,7 @@ export type Freeze = components['schemas']['Freeze']
 export type FreezeDraft = components['schemas']['FreezeDraft']
 export type EmergencyStop = components['schemas']['EmergencyStop']
 export type StopDraft = components['schemas']['EmergencyStopDraft']
+export type CutIgloo = components['schemas']['CutIgloo']
 
 const shortTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 
@@ -62,3 +63,6 @@ export function stopProgress(s: Pick<EmergencyStop, 'done' | 'failed' | 'skipped
   parts.push(`${s.remaining} remaining`)
   return parts.join(', ')
 }
+
+/** The igloos a restored stop leaves cut off, and what holds each (spec §15.1). */
+export const stillCut = (igloos: CutIgloo[]): string => `Still cut off: ${igloos.map((i) => `${i.name} (${i.held_by === 'quarantine' ? 'quarantined' : 'another emergency stop'})`).join(', ')}.`

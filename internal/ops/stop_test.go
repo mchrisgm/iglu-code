@@ -316,3 +316,78 @@ func TestAStopByGroupAndByTemplateReachesOnlyThose(t *testing.T) {
 		t.Errorf("frozen: Anna %v, Bob %v, Cleo %v, Cleo on gpu %v", frozen(anna, "base"), frozen(bob, "base"), frozen(cleo, "base"), frozen(cleo, "gpu"))
 	}
 }
+
+// Restoring one stop's network leaves cut what another stop, or a quarantine,
+// still holds, and says so (spec §15.1).
+func TestRestoringOneStopLeavesWhatAnotherHolds(t *testing.T) {
+	ctx := t.Context()
+	s, pool := newService(t)
+	keys, err := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Audit = audit.New(pool, keys)
+	s.Halt = func(ctx context.Context, id, _ string, _ audit.Event) (bool, error) {
+		_, err := pool.Exec(ctx, `UPDATE igloos SET network_cut_at = coalesce(network_cut_at, now()) WHERE id = $1`, id)
+		return true, err
+	}
+	anna := row(t, pool, `INSERT INTO users (display_name) VALUES ('Anna') RETURNING id::text`)
+	bob := row(t, pool, `INSERT INTO users (display_name) VALUES ('Bob') RETURNING id::text`)
+	igloo := func(owner, name, status string, vmid int) string {
+		return row(t, pool, `INSERT INTO igloos (owner_id, name, status, vmid) VALUES ($1, $2, $3, $4) RETURNING id::text`, owner, name, status, vmid)
+	}
+	suspect, other, held := igloo(anna, "suspect", "running", 21000), igloo(bob, "other", "running", 21001), igloo(bob, "held", "quarantined", 21002)
+	cut := func(d StopDraft) string {
+		t.Helper()
+		d.Mode, d.Reason = igloos.NetworkCut, "incident"
+		stop, err := s.Begin(ctx, d, audit.Event{})
+		if err == nil {
+			err = s.Run(ctx, stop.ID, audit.Event{})
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stop.ID
+	}
+	isCut := func(id string) (cut bool) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT network_cut_at IS NOT NULL FROM igloos WHERE id = $1`, id).Scan(&cut); err != nil {
+			t.Fatal(err)
+		}
+		return cut
+	}
+	restore := func(id string, restored int, kept ...StillCut) {
+		t.Helper()
+		n, still, err := s.RestoreNetwork(ctx, id, "all clear", audit.Event{})
+		if err != nil || n != restored || !slices.Equal(still, kept) {
+			t.Errorf("restored %d, still cut %+v, %v; want %d and %+v", n, still, err, restored, kept)
+		}
+	}
+	one, everyone := cut(StopDraft{Scope: ScopeUsers, Targets: []string{anna}}), cut(StopDraft{Scope: ScopeAll})
+
+	restore(everyone, 1, StillCut{IglooID: held, Name: "held", Why: "quarantine"}, StillCut{IglooID: suspect, Name: "suspect", Why: "stop"})
+	if !isCut(suspect) || !isCut(held) || isCut(other) {
+		t.Errorf("cut: suspect %v, held %v, other %v", isCut(suspect), isCut(held), isCut(other))
+	}
+	restore(one, 1)
+	if isCut(suspect) {
+		t.Error("the last stop's restore left the igloo cut")
+	}
+
+	// Two restores at once: each sees that the other lets go.
+	for range 5 {
+		a, b := cut(StopDraft{Scope: ScopeUsers, Targets: []string{anna}}), cut(StopDraft{Scope: ScopeUsers, Targets: []string{anna}})
+		var both sync.WaitGroup
+		for _, id := range []string{a, b} {
+			both.Go(func() {
+				if _, _, err := s.RestoreNetwork(ctx, id, "all clear", audit.Event{}); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		both.Wait()
+		if isCut(suspect) {
+			t.Fatal("two restores at once left it cut")
+		}
+	}
+}

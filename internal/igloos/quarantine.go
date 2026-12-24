@@ -169,6 +169,18 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 	if err != nil {
 		return Igloo{}, err
 	}
+	if !ig.NetworkCutAt.Valid { // an emergency stop's restore let go of it meanwhile
+		if err := s.cutNetwork(ctx, id, cut); err != nil {
+			problem("firewall", err)
+			raw, _ := json.Marshal(q) // marshalled above
+			if _, err := store.New(s.pool).SetQuarantineJSON(ctx, store.SetQuarantineJSONParams{ID: ig.ID, QuarantineJson: raw}); err != nil {
+				return Igloo{}, err
+			}
+		}
+		if ig, err = s.Get(ctx, id); err != nil {
+			return ig, err
+		}
+	}
 	for _, p := range publishes {
 		s.wakePublishes() // its copies go from the cluster
 		if x, err := s.Publishing(ctx, p.ID.String()); err != nil {

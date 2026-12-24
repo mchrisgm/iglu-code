@@ -491,10 +491,6 @@ SELECT (SELECT count(*) FROM taken) = 1 AS taken;
 UPDATE igloos SET network_cut_at = COALESCE(network_cut_at, now()) WHERE id = @id
 RETURNING (network_cut_at < now())::boolean AS was_cut;
 
--- name: RestoreIglooNetwork :execrows
--- Ends a network cut; the reconciler puts the baseline back.
-UPDATE igloos SET network_cut_at = NULL WHERE id = @id AND network_cut_at IS NOT NULL;
-
 -- name: QuarantineIgloo :one
 -- Ends a quarantine's steps (spec §15.2): legal hold on, the record of what
 -- was done, and the status last. Only from a status that is not moving.
@@ -504,9 +500,10 @@ RETURNING *;
 
 -- name: ReleaseIgloo :execrows
 -- Releases a quarantined igloo to saved, or to its archive when it has no
--- container (spec §15.2: never straight back to running). Its legal hold stays until it is removed.
+-- container (spec §15.2: never straight back to running). Its legal hold stays until it is removed,
+-- and its network cut while an emergency stop holds it.
 UPDATE igloos SET status = CASE WHEN archived_at IS NULL THEN 'saved' ELSE 'archived' END,
-    status_at = now(), saved_at = now(), status_detail = '', quarantine_json = '{}', network_cut_at = NULL
+    status_at = now(), saved_at = now(), status_detail = '', quarantine_json = '{}', network_cut_at = CASE WHEN cut_by_stop(id) THEN network_cut_at END
 WHERE id = @id AND status = 'quarantined';
 
 -- name: SetQuarantineJSON :execrows
