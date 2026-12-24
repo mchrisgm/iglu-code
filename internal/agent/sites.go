@@ -1,8 +1,8 @@
 package agent
 
 import (
-	"cmp"
 	"archive/tar"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
