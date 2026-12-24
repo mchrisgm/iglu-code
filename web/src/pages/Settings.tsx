@@ -13,6 +13,7 @@ import { TeamQuotas } from './GroupQuotas'
 import { ConfigTransfer } from './ConfigTransfer'
 import { Encryption } from './Encryption'
 import { SignInTestPanel } from './SignInTest'
+import { CompanySignInPanel } from './CompanySignIn'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
@@ -171,6 +172,7 @@ export function Settings() {
           {!search && current.id === 'config_export_import' && <ConfigTransfer me={me} categories={categories} />}
           {!search && !narrowed && current.id === 'encryption_storage' && <Encryption canCheck={canEdit} />}
           {!search && !narrowed && current.id === 'identity_sessions' && <SignInTestPanel canTest={canEdit} registry={registry} unsaved={unsaved > 0} />}
+          {!search && !narrowed && current.id === 'identity_sessions' && canEdit && <CompanySignInPanel unsaved={unsaved > 0} />}
           {!search && !narrowed && current.id === 'igloos_resources' && me.permissions.includes('groups.read') && <TeamQuotas />}
           {shown.length === 0 ? (
             search ? (
@@ -244,7 +246,8 @@ export function Settings() {
                         <Link to={historyPath('setting', d.key)} className="btn btn--ghost" aria-label={`History of ${d.label}`} data-tour="settings-history">
                           History
                         </Link>
-                      {canEdit && (
+                      {canEdit && d.key === 'identity.company_provider' && <span className="settings__help">Changed under Company sign-in, in Identity &amp; sessions</span>}
+                      {canEdit && d.key !== 'identity.company_provider' && (
                         <>
                           <Button aria-label={`Change ${d.label}`} onClick={() => setEditing({ def: d })}>
                             Change

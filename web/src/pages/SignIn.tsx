@@ -51,6 +51,11 @@ export function SignIn() {
           </span>
         </p>
       )}
+      {!error && params.get('notice') === 'company' && providers.status === 'ready' && providers.data.providers[0] && (
+        <p className="notice" role="status">
+          The company sign-in has changed. To work as an admin, sign in with {providers.data.providers[0].name}.
+        </p>
+      )}
       {providers.status === 'loading' && <Skeleton label="Loading sign-in options" lines={2} />}
       {providers.status === 'error' && (
         <ErrorState title="Can’t reach Iglu" onRetry={providers.retry}>
