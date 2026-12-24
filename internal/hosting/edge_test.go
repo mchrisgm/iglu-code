@@ -364,11 +364,11 @@ func TestWorkOverASitesSocketIsUseOfTheSession(t *testing.T) {
 	e := &Edge{Sites: f.svc, Sessions: hearing{heard: heard}, Now: func() time.Time { return f.now }}
 	v := &seen{session: []byte("alice-session")}
 	c := &closing{Conn: backend, done: func() {}, sent: new(atomic.Int64), used: func() { e.used(t.Context(), v) }}
-	send := func(payload int) {
+	send := func(payload byte) {
 		go func() {
-			_, _ = out.Write(append([]byte{0x82, 0x80 | byte(payload), 1, 2, 3, 4}, make([]byte, payload)...))
+			_, _ = out.Write(append([]byte{0x82, 0x80 | payload, 1, 2, 3, 4}, make([]byte, payload)...))
 		}()
-		if _, err := io.ReadFull(c, make([]byte, payload+6)); err != nil {
+		if _, err := io.ReadFull(c, make([]byte, int(payload)+6)); err != nil {
 			t.Fatal(err)
 		}
 	}
