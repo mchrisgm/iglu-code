@@ -41,6 +41,9 @@ func Open(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return nil, errors.New("store: the database URL is not valid")
 	}
 	cfg.MaxConns = max(cfg.MaxConns, leastMaxConns)
+	// Postgres compiles a query it takes for a large one, each time it runs. For
+	// the igloo list of the live console that took longer than the query.
+	cfg.ConnConfig.RuntimeParams["jit"] = "off"
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("store: create pool: %w", err)
