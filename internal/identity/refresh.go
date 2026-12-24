@@ -17,6 +17,9 @@ const (
 	// suspendedByProvider: a sign-in provider stopped vouching for them. A
 	// fresh sign-in the provider verifies lifts it.
 	suspendedByProvider = "provider"
+	// suspendedByDirectory: the firm's SCIM directory says that they left
+	// (extension spec §36.4). It lifts that itself when it has them back.
+	suspendedByDirectory = "directory"
 )
 
 // RefreshResult counts what one round of RefreshDue did.
@@ -205,8 +208,9 @@ func revoke(ctx context.Context, q *store.Queries, row store.NextDueTokenRow, no
 // readmit decides whether an account that exists already may sign in, now
 // that its provider has verified it again. A disabled account becomes active:
 // the provider is the authority on it. A user the providers had suspended is
-// reinstated, unless the company sign-in still refuses their account there. A
-// user suspended by a person stays suspended.
+// reinstated, unless the company sign-in still refuses their account there. One
+// the SCIM directory had suspended is too, once it allows that (Admit) and its
+// provider verified them. A user suspended by a person stays suspended.
 func readmit(ctx context.Context, q *store.Queries, p Profile, found store.GetIdentityRow) error {
 	if found.IdentityStatus != "active" {
 		if err := q.EnableIdentity(ctx, store.EnableIdentityParams{Provider: string(p.Provider), Subject: p.Subject}); err != nil {
@@ -216,7 +220,7 @@ func readmit(ctx context.Context, q *store.Queries, p Profile, found store.GetId
 	if found.UserStatus == "active" {
 		return nil
 	}
-	if found.SuspendedReason.String != suspendedByProvider {
+	if by := found.SuspendedReason.String; by != suspendedByProvider && (by != suspendedByDirectory || p.Provider != OIDC) {
 		return ErrDenied
 	}
 	company, err := companyProvider(ctx, q)

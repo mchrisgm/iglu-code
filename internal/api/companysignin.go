@@ -242,3 +242,34 @@ func (s *Server) groupsRefused(ctx context.Context, me identity.Session, changes
 	}
 	return "", nil
 }
+
+const requiredKey = "identity.scim_required"
+
+// directoryRefused explains why changed may not leave the SCIM directory
+// deciding who signs in (extension spec §36.6): not without it, not when the
+// person who makes the change would be kept out, and not together with another
+// provider, whose directory is empty at first.
+func (s *Server) directoryRefused(ctx context.Context, me identity.Session, changed map[string]json.RawMessage) (string, error) {
+	if s.scim == nil || changed[requiredKey] == nil && changed["identity.scim_enabled"] == nil && changed["identity.oidc_issuer"] == nil {
+		return "", nil
+	}
+	after := s.decodeAfter(changed)
+	var required, on bool
+	var issuer, next string
+	if err := errors.Join(after(requiredKey, &required), after("identity.scim_enabled", &on),
+		s.settings.Decode("identity.oidc_issuer", &issuer), after("identity.oidc_issuer", &next)); err != nil || !required {
+		return "", err
+	}
+	const first = " Turn off Let in only people of the SCIM directory first."
+	switch {
+	case next != issuer:
+		return "The SCIM directory is emptied for another issuer, and then nobody could sign in." + first, nil
+	case !on:
+		return "Only people of the SCIM directory can sign in, which needs SCIM turned on." + first, nil
+	}
+	has, err := s.scim.Has(ctx, me.UserID)
+	if err != nil || has {
+		return "", err
+	}
+	return "The SCIM directory has no active record of you, so you could not sign in again yourself. Turn SCIM on, have the identity provider send you, and sign in with it once more. Then turn this on.", nil
+}

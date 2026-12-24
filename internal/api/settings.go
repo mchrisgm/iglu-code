@@ -148,6 +148,9 @@ func (s *Server) locksOut(ctx context.Context, me identity.Session, changes []se
 	if why, err := s.groupsRefused(ctx, me, changes); why != "" || err != nil {
 		return why, err
 	}
+	if why, err := s.directoryRefused(ctx, me, valuesAfter(changes)); why != "" || err != nil {
+		return why, err
+	}
 	for _, c := range changes {
 		if c.Value == nil {
 			continue

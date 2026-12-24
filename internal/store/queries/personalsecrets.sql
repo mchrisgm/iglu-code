@@ -27,7 +27,7 @@ DELETE FROM personal_secrets WHERE id = @id AND user_id = @user_id RETURNING nam
 -- Deletes the personal secrets of people suspended since before @before,
 -- with their igloos (spec §12.10), unless an igloo of theirs is on legal hold.
 DELETE FROM personal_secrets p USING users u
-WHERE u.id = p.user_id AND u.status = 'suspended' AND u.suspended_at < @before
+WHERE u.id = p.user_id AND u.status = 'suspended' AND u.suspended_at < @before AND NOT directory_vouches(u.id)
   AND NOT EXISTS (SELECT 1 FROM igloos i WHERE i.owner_id = u.id AND i.legal_hold)
 RETURNING p.user_id, p.name;
 

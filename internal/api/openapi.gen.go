@@ -270,14 +270,17 @@ func (e AdminUserStatus) Valid() bool {
 
 // Defines values for AdminUserSuspendedBy.
 const (
-	AdminUserSuspendedByMerged   AdminUserSuspendedBy = "merged"
-	AdminUserSuspendedByPerson   AdminUserSuspendedBy = "person"
-	AdminUserSuspendedByProvider AdminUserSuspendedBy = "provider"
+	AdminUserSuspendedByDirectory AdminUserSuspendedBy = "directory"
+	AdminUserSuspendedByMerged    AdminUserSuspendedBy = "merged"
+	AdminUserSuspendedByPerson    AdminUserSuspendedBy = "person"
+	AdminUserSuspendedByProvider  AdminUserSuspendedBy = "provider"
 )
 
 // Valid indicates whether the value is a known member of the AdminUserSuspendedBy enum.
 func (e AdminUserSuspendedBy) Valid() bool {
 	switch e {
+	case AdminUserSuspendedByDirectory:
+		return true
 	case AdminUserSuspendedByMerged:
 		return true
 	case AdminUserSuspendedByPerson:
@@ -8851,6 +8854,7 @@ type AdminUser struct {
 
 	// SuspendedBy For someone suspended: `person` when it was done by hand,
 	// `provider` when a sign-in provider stopped vouching for them,
+	// `directory` when the firm's SCIM directory says that they left,
 	// `merged` when they were merged into someone else.
 	SuspendedBy *AdminUserSuspendedBy `json:"suspended_by,omitempty"`
 }
@@ -8860,6 +8864,7 @@ type AdminUserStatus string
 
 // AdminUserSuspendedBy For someone suspended: `person` when it was done by hand,
 // `provider` when a sign-in provider stopped vouching for them,
+// `directory` when the firm's SCIM directory says that they left,
 // `merged` when they were merged into someone else.
 type AdminUserSuspendedBy string
 
@@ -16005,6 +16010,9 @@ type ScimDirectory struct {
 
 	// TokensMax How many can be good at one time.
 	TokensMax int `json:"tokens_max"`
+
+	// WithoutRecord How many people can sign in to Iglu and have no active record: `identity.scim_required` would keep them out.
+	WithoutRecord int64 `json:"without_record"`
 }
 
 // ScimGroup defines model for ScimGroup.

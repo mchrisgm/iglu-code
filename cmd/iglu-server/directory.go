@@ -74,5 +74,6 @@ func newDirectory(cfg config, pool *pgxpool.Pool, set *settings.Service, log *au
 	}
 	d.Base, d.ClientIP, d.Notices = cfg.baseURL, api.ClientIP, notices
 	d.Admins = func(ctx context.Context) ([]string, error) { return access.Holders(ctx, "settings.manage") }
+	d.AdminCount = access.AdminCount
 	return d
 }

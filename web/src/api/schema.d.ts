@@ -9234,8 +9234,9 @@ export interface paths {
          * @description Needs `users.suspend` for the person's part of the organisation, and
          *     a recent sign-in. Reinstating someone who is not suspended changes
          *     nothing. 409 `conflict` when a sign-in provider stopped vouching for
-         *     them: they come back by signing in. When they were suspended by hand
-         *     as well, that ends, and 200 says that the company sign-in still keeps them out.
+         *     them, who come back by signing in, or when the SCIM directory says that
+         *     they left. When they were suspended by hand as well, that ends, and 200
+         *     says what still keeps them out.
          */
         post: operations["reinstateUser"];
         delete?: never;
@@ -13284,6 +13285,11 @@ export interface components {
              * @description How many of both have an account in Iglu.
              */
             bound: number;
+            /**
+             * Format: int64
+             * @description How many people can sign in to Iglu and have no active record: `identity.scim_required` would keep them out.
+             */
+            without_record: number;
             /** Format: int64 */
             groups: number;
             /** @description What the provider was refused lately, newest first. */
@@ -17378,10 +17384,11 @@ export interface components {
             /**
              * @description For someone suspended: `person` when it was done by hand,
              *     `provider` when a sign-in provider stopped vouching for them,
+             *     `directory` when the firm's SCIM directory says that they left,
              *     `merged` when they were merged into someone else.
              * @enum {string}
              */
-            suspended_by?: "person" | "provider" | "merged";
+            suspended_by?: "person" | "provider" | "directory" | "merged";
             /** @description For someone merged, the name of the person they were merged into. */
             merged_into?: string;
             department?: string;
@@ -36501,7 +36508,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No longer suspended by hand, but the company sign-in still refuses their account. */
+            /** @description No longer suspended by hand, but the company sign-in still refuses their account, or the SCIM directory says that they left. */
             200: {
                 headers: {
                     [name: string]: unknown;

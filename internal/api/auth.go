@@ -437,7 +437,7 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	from, _ := currentSession(ctx)
 	token, err := s.identity.SignInFrom(ctx, profile, identity.Client{IP: ClientIP(ctx), UserAgent: truncate(x.r.UserAgent(), 512)}, from.Key)
 	if errors.Is(err, identity.ErrDenied) {
-		return fail("access_denied", "user suspended or identity disabled")
+		return fail("access_denied", "user suspended, identity disabled, or not active in the firm's SCIM directory")
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "sign-in failed", "event", "auth.sign_in_failed", "error", err.Error())

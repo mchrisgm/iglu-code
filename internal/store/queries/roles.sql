@@ -241,7 +241,7 @@ ORDER BY u.display_name, u.id;
 
 -- name: PersonForAccess :one
 -- What an access check needs to know about a person.
-SELECT u.status, coalesce(u.cost_centre, '')::text AS cost_centre,
+SELECT u.status, coalesce(u.suspended_reason, '')::text AS suspended_reason, coalesce(u.cost_centre, '')::text AS cost_centre,
        EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active') AS company
 FROM users u WHERE u.id = $1;
 

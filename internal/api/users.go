@@ -30,7 +30,7 @@ func (s *Server) SuspendUser(ctx context.Context, request SuspendUserRequestObje
 
 // ReinstateUser lets a person suspended by hand back in (spec §4).
 func (s *Server) ReinstateUser(ctx context.Context, request ReinstateUserRequestObject) (ReinstateUserResponseObject, error) {
-	refused, err := s.roles.Reinstate(ctx, request.User.String())
+	still, err := s.roles.Reinstate(ctx, request.User.String())
 	if err != nil {
 		if r, ok := refusal(err); ok {
 			return r, nil
@@ -38,7 +38,12 @@ func (s *Server) ReinstateUser(ctx context.Context, request ReinstateUserRequest
 		return nil, err
 	}
 	e := audit.Event{Action: "user.reinstate", TargetType: "user", TargetID: request.User.String(), Outcome: audit.Success}
-	if refused {
+	if still == "directory" {
+		e.Details = map[string]any{"still_refused_by": still}
+		s.record(ctx, e)
+		return ReinstateUser200JSONResponse{Message: "Nobody at Iglu keeps them out any more, but the identity provider says by SCIM that they left. They come back when it has them as active again."}, nil
+	}
+	if still != "" {
 		company, err := s.identity.Company(ctx)
 		if err != nil {
 			return nil, err
@@ -213,6 +218,8 @@ func (s *Server) ListUsers(ctx context.Context, request ListUsersRequestObject) 
 		case "":
 		case "provider":
 			row.SuspendedBy = new(AdminUserSuspendedByProvider)
+		case "directory":
+			row.SuspendedBy = new(AdminUserSuspendedByDirectory)
 		case "merged":
 			row.SuspendedBy, row.MergedInto = new(AdminUserSuspendedByMerged), optional(u.MergedInto)
 		default:

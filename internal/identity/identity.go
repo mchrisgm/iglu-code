@@ -222,6 +222,11 @@ type Service struct {
 	// or not at all (spec §4.2).
 	Claim func(ctx context.Context, tx pgx.Tx, userID string, p Profile) error
 
+	// Admit, when set, runs in the transaction of a sign-in before anything is
+	// stored, and returns ErrDenied for somebody whom the SCIM directory keeps
+	// out (extension spec §36.4, §36.6). userID is empty at a first sign-in.
+	Admit func(ctx context.Context, tx pgx.Tx, p Profile, userID string) error
+
 	// SignedIn, when set, hears of every OIDC account its provider has just
 	// verified, at a sign-in or a link, once that is stored: the SCIM directory
 	// finds the person's record by it (extension spec §36.3). Its failure stops
@@ -278,6 +283,13 @@ func (s *Service) SignInFrom(ctx context.Context, p Profile, c Client, from []by
 
 	var userID pgtype.UUID
 	found, err := q.GetIdentity(ctx, store.GetIdentityParams{Provider: string(p.Provider), Subject: p.Subject})
+	if s.Admit != nil && (err == nil || errors.Is(err, pgx.ErrNoRows)) {
+		if no := s.Admit(ctx, tx, p, found.UserID.String()); errors.Is(no, ErrDenied) {
+			return "", ErrDenied
+		} else if no != nil {
+			return "", fmt.Errorf("identity: sign in: %w", no)
+		}
+	}
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		userID, err = q.CreateUser(ctx, store.CreateUserParams{DisplayName: p.DisplayName, Email: email, LastLoginAt: timestamp(now)})

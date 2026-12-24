@@ -32,9 +32,9 @@ func (s *Service) settle(ctx context.Context, c *change, people []pgtype.UUID) e
 	return s.align(ctx, c, people)
 }
 
-// align binds records to the accounts they are of, and gives those accounts
-// what the records say: the place in the firm, and the groups while they come
-// from here. It does so for these people, or for everybody when people is nil,
+// align binds records to the accounts they are of, suspends or lets back in
+// their people, and gives those accounts what the records say: the place in the
+// firm, and the groups while they come from here. It does so for these people, or for everybody when people is nil,
 // and writes only what differs.
 func (s *Service) align(ctx context.Context, c *change, people []pgtype.UUID) error {
 	rule, err := s.match()
@@ -51,6 +51,9 @@ func (s *Service) align(ctx context.Context, c *change, people []pgtype.UUID) er
 		for _, b := range bound {
 			c.did("scim.person.bind", "scim_person", b.ID, map[string]any{"user_id": b.UserID.String()})
 		}
+	}
+	if err := s.leavers(ctx, c, people); err != nil {
+		return err
 	}
 	if err := c.ApplySCIMAttributes(ctx, people); err != nil {
 		return err
@@ -205,9 +208,10 @@ type Health struct {
 	// while a token is good.
 	Silent bool
 	// People are the active ones, Inactive the others; Bound is how many of
-	// both are known by their account in Iglu.
-	People, Inactive, Bound, Groups int64
-	Errors                          []Trouble
+	// both are known by their account in Iglu, and WithoutRecord how many
+	// people can sign in who have no active record.
+	People, Inactive, Bound, WithoutRecord, Groups int64
+	Errors                                         []Trouble
 }
 
 // Trouble is something the provider was refused.
@@ -230,6 +234,9 @@ func (s *Service) Health(ctx context.Context) (Health, error) {
 	}
 	if _, h.Silent, err = s.silent(row); err != nil {
 		return Health{}, err
+	}
+	if h.WithoutRecord, err = q.PeopleWithoutSCIM(ctx); err != nil {
+		return Health{}, fmt.Errorf("scim: health: %w", err)
 	}
 	rows, err := q.ListSCIMErrors(ctx)
 	if err != nil {
@@ -263,8 +270,8 @@ func (s *Service) silent(row store.SCIMHealthRow) (since time.Time, too bool, er
 const settingsPage = "/admin/settings/identity_sessions"
 
 // Tend does what no request does; run it every minute. It
-// brings accounts in line after a setting changed or an account came, forgets
-// the records the provider deleted long ago, and warns the admins.
+// brings accounts in line after a setting changed or an account came, signs out
+// people without a record while one is needed, forgets the records the provider deleted long ago, and warns the admins.
 func (s *Service) Tend(ctx context.Context) error {
 	var days int
 	if err := s.settings.Decode("identity.scim_deleted_record_days", &days); err != nil {
@@ -274,10 +281,19 @@ func (s *Service) Tend(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	required, err := s.required()
+	if err != nil {
+		return err
+	}
 	now := s.Now()
 	err = s.write(ctx, token{}, func(c *change) error {
 		if on {
 			if err := s.align(ctx, c, nil); err != nil {
+				return err
+			}
+		}
+		if on && required {
+			if err := s.signOut(ctx, c); err != nil {
 				return err
 			}
 		}

@@ -63,7 +63,10 @@ type Service struct {
 	// nil sends none.
 	Notices *notify.Service
 	Admins  func(context.Context) ([]string, error)
-	Now     func() time.Time
+	// AdminCount says how many admins there are and how many there should be,
+	// in the transaction of ctx.
+	AdminCount func(context.Context) (have, need int, err error)
+	Now        func() time.Time
 
 	mux    *http.ServeMux
 	routes []string
@@ -281,9 +284,14 @@ func (s *Service) note(ctx context.Context, r *http.Request, what string, no *Re
 // changes the directory, and what it did for the audit log.
 type change struct {
 	*store.Queries
+	tx     pgx.Tx
 	now    pgtype.Timestamptz
 	by     token
 	events []audit.Event
+	// left are the people it suspended, and fewAdmins what to tell when that
+	// left too few admins.
+	left      []pgtype.UUID
+	fewAdmins string
 }
 
 // did notes something for the audit log. Details name records by their ID,
@@ -298,8 +306,9 @@ func (c *change) did(action, kind string, id pgtype.UUID, details map[string]any
 // write runs do as a change of the directory, by the token of a request or by
 // Iglu itself.
 func (s *Service) write(ctx context.Context, by token, do func(*change) error) error {
+	c := &change{now: at(s.Now()), by: by}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		c := &change{Queries: store.New(tx), now: at(s.Now()), by: by}
+		c.Queries, c.tx = store.New(tx), tx
 		if err := c.LockSCIM(ctx, lockKey); err != nil {
 			return err
 		}
@@ -321,6 +330,9 @@ func (s *Service) write(ctx context.Context, by token, do func(*change) error) e
 	}
 	if _, refused := errors.AsType[*Refusal](err); err != nil && !refused {
 		return fmt.Errorf("scim: %w", err)
+	}
+	if err == nil && len(c.left) > 0 {
+		s.gone(ctx, c)
 	}
 	return err
 }

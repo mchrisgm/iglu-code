@@ -43,7 +43,7 @@ func (s *Server) GetScimDirectory(ctx context.Context, _ GetScimDirectoryRequest
 		return nil, err
 	}
 	out := ScimDirectory{Address: s.baseURL + scim.Prefix, On: on, Issuer: s.scim.Issuer(), LastRequestAt: health.LastRequest, Silent: health.Silent,
-		People: health.People, Inactive: health.Inactive, Bound: health.Bound, Groups: health.Groups, Tokens: make([]ScimToken, len(tokens)), TokensMax: scim.TokensMax,
+		People: health.People, Inactive: health.Inactive, Bound: health.Bound, WithoutRecord: health.WithoutRecord, Groups: health.Groups, Tokens: make([]ScimToken, len(tokens)), TokensMax: scim.TokensMax,
 		Errors: make([]ScimTrouble, len(health.Errors))}
 	for i, t := range tokens {
 		if out.Tokens[i], err = scimToken(t); err != nil {

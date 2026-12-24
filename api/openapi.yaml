@@ -15775,8 +15775,9 @@ paths:
         Needs `users.suspend` for the person's part of the organisation, and
         a recent sign-in. Reinstating someone who is not suspended changes
         nothing. 409 `conflict` when a sign-in provider stopped vouching for
-        them: they come back by signing in. When they were suspended by hand
-        as well, that ends, and 200 says that the company sign-in still keeps them out.
+        them, who come back by signing in, or when the SCIM directory says that
+        they left. When they were suspended by hand as well, that ends, and 200
+        says what still keeps them out.
       tags: [admin]
       parameters:
         - name: user
@@ -15787,7 +15788,7 @@ paths:
             format: uuid
       responses:
         "200":
-          description: No longer suspended by hand, but the company sign-in still refuses their account.
+          description: No longer suspended by hand, but the company sign-in still refuses their account, or the SCIM directory says that they left.
           content:
             application/json:
               schema:
@@ -22750,7 +22751,7 @@ components:
     ScimDirectory:
       type: object
       description: How the directory of the identity provider does (extension spec §36.8).
-      required: [address, on, issuer, silent, people, inactive, bound, groups, errors, tokens, tokens_max]
+      required: [address, on, issuer, silent, people, inactive, bound, without_record, groups, errors, tokens, tokens_max]
       properties:
         address: {type: string, description: What to enter at the provider.}
         on: {type: boolean, description: "Whether Iglu takes requests: `identity.scim_enabled`, with an issuer set."}
@@ -22760,6 +22761,7 @@ components:
         people: {type: integer, format: int64, description: Active people.}
         inactive: {type: integer, format: int64, description: People the provider says are not active.}
         bound: {type: integer, format: int64, description: How many of both have an account in Iglu.}
+        without_record: {type: integer, format: int64, description: "How many people can sign in to Iglu and have no active record: `identity.scim_required` would keep them out."}
         groups: {type: integer, format: int64}
         errors:
           type: array
@@ -29009,10 +29011,11 @@ components:
           enum: [active, suspended]
         suspended_by:
           type: string
-          enum: [person, provider, merged]
+          enum: [person, provider, directory, merged]
           description: |
             For someone suspended: `person` when it was done by hand,
             `provider` when a sign-in provider stopped vouching for them,
+            `directory` when the firm's SCIM directory says that they left,
             `merged` when they were merged into someone else.
         merged_into:
           type: string

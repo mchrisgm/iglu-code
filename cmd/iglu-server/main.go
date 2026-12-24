@@ -805,7 +805,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	auditLog.Broken = alertBrokenChain(access, notices)
 	// What the firm's identity provider pushes over SCIM (extension spec §36).
 	firmDirectory := newDirectory(cfg, pool, config, auditLog, notices, access)
-	sessions.SignedIn = firmDirectory.SignedIn
+	sessions.SignedIn, sessions.Admit = firmDirectory.SignedIn, firmDirectory.Admit
 	go monitor.OnLeader(ctx, "scim-directory", time.Minute, nil, firmDirectory.Tend)
 	encryption, err := checkEncryption(ctx, cfg, pool, config.Decode, auditLog)
 	if err != nil {

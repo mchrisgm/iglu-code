@@ -129,16 +129,18 @@ func (q *Queries) AddSCIMToken(ctx context.Context, arg AddSCIMTokenParams) (pgt
 const applySCIMAttributes = `-- name: ApplySCIMAttributes :exec
 UPDATE users u
 SET department = COALESCE(NULLIF(p.department, ''), u.department), job_title = COALESCE(NULLIF(p.job_title, ''), u.job_title),
-    cost_centre = COALESCE(NULLIF(p.cost_centre, ''), u.cost_centre)
+    cost_centre = COALESCE(NULLIF(p.cost_centre, ''), u.cost_centre), manager_user_id = NULLIF(m.manager, u.id)
 FROM scim_people p JOIN identities i ON i.provider = 'oidc' AND i.subject = p.subject AND i.status = 'active'
+CROSS JOIN LATERAL (SELECT scim_manager(p.manager) AS manager) m
 WHERE u.id = i.user_id AND company_provider() = 'oidc' AND scim_on() AND p.active AND p.deleted_at IS NULL
   AND ($1::uuid[] IS NULL OR p.id = ANY($1::uuid[]))
   AND (p.department <> '' AND p.department IS DISTINCT FROM u.department OR p.job_title <> '' AND p.job_title IS DISTINCT FROM u.job_title
-    OR p.cost_centre <> '' AND p.cost_centre IS DISTINCT FROM u.cost_centre)
+    OR p.cost_centre <> '' AND p.cost_centre IS DISTINCT FROM u.cost_centre OR NULLIF(m.manager, u.id) IS DISTINCT FROM u.manager_user_id)
 `
 
 // What the records say of their people's place in the firm, where they say
-// anything (as SetDirectory). Only people whose values differ are written.
+// anything, and who manages them (as SetDirectory). Only people whose values
+// differ are written.
 func (q *Queries) ApplySCIMAttributes(ctx context.Context, people []pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, applySCIMAttributes, people)
 	return err
@@ -316,6 +318,23 @@ func (q *Queries) DeletedSCIMPerson(ctx context.Context, externalID string) (pgt
 	return id, err
 }
 
+const directorySays = `-- name: DirectorySays :one
+SELECT directory_vouches($1::uuid)::boolean AS vouches, directory_refuses($1::uuid)::boolean AS refuses
+`
+
+type DirectorySaysRow struct {
+	Vouches bool
+	Refuses bool
+}
+
+// What the directory says of somebody, whatever account they sign in with.
+func (q *Queries) DirectorySays(ctx context.Context, who pgtype.UUID) (DirectorySaysRow, error) {
+	row := q.db.QueryRow(ctx, directorySays, who)
+	var i DirectorySaysRow
+	err := row.Scan(&i.Vouches, &i.Refuses)
+	return i, err
+}
+
 const dropOIDCGroups = `-- name: DropOIDCGroups :exec
 DELETE FROM external_groups WHERE provider = 'oidc'
 `
@@ -334,6 +353,41 @@ WHERE e.provider = 'oidc' AND ($1::text[] IS NULL OR e.subject = ANY($1::text[])
 func (q *Queries) DropStaleSCIMGroups(ctx context.Context, subjects []string) error {
 	_, err := q.db.Exec(ctx, dropStaleSCIMGroups, subjects)
 	return err
+}
+
+const endSCIMSessions = `-- name: EndSCIMSessions :exec
+DELETE FROM sessions s
+WHERE s.user_id = ANY($1::uuid[])
+   OR s.auth_provider = 'oidc' AND s.user_id IN (SELECT a.user_id FROM scim_accounts a WHERE NOT a.here
+        AND ($2::uuid[] IS NULL OR a.person_id = ANY($2::uuid[])))
+`
+
+type EndSCIMSessionsParams struct {
+	Suspended []pgtype.UUID
+	People    []pgtype.UUID
+}
+
+// Those of the people it suspended, and those that others the directory says
+// have left began with this provider.
+func (q *Queries) EndSCIMSessions(ctx context.Context, arg EndSCIMSessionsParams) error {
+	_, err := q.db.Exec(ctx, endSCIMSessions, arg.Suspended, arg.People)
+	return err
+}
+
+const endSessionsWithoutSCIM = `-- name: EndSessionsWithoutSCIM :execrows
+WITH tokens AS (UPDATE cli_tokens t SET revoked_at = $1 WHERE t.revoked_at IS NULL AND NOT directory_vouches(t.user_id)
+    AND NOT EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = t.user_id))
+DELETE FROM sessions s WHERE s.auth_provider <> 'breakglass' AND NOT directory_vouches(s.user_id)
+`
+
+// Signs out everybody without an active record, on their computers too.
+// Break-glass is no provider, and stays.
+func (q *Queries) EndSessionsWithoutSCIM(ctx context.Context, now pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, endSessionsWithoutSCIM, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const keepSCIMMembers = `-- name: KeepSCIMMembers :many
@@ -457,10 +511,28 @@ func (q *Queries) OIDCGroupsSource(ctx context.Context) (string, error) {
 	return column_1, err
 }
 
-const purgeSCIMPeople = `-- name: PurgeSCIMPeople :execrows
-DELETE FROM scim_people WHERE deleted_at < $1
+const peopleWithoutSCIM = `-- name: PeopleWithoutSCIM :one
+SELECT count(*) FROM users u
+WHERE u.status = 'active' AND NOT directory_vouches(u.id)
+  AND EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.status = 'active' AND i.provider = ANY(login_providers()))
 `
 
+// How many people can sign in now and could not once an active record is
+// needed (identity.scim_required).
+func (q *Queries) PeopleWithoutSCIM(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, peopleWithoutSCIM)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const purgeSCIMPeople = `-- name: PurgeSCIMPeople :execrows
+DELETE FROM scim_people p WHERE p.deleted_at < $1
+  AND NOT EXISTS (SELECT 1 FROM identities i JOIN users u ON u.id = i.user_id
+                  WHERE i.provider = 'oidc' AND i.subject = p.subject AND u.status = 'suspended')
+`
+
+// The record of somebody it keeps out stays, or their next sign-in would undo that.
 func (q *Queries) PurgeSCIMPeople(ctx context.Context, before pgtype.Timestamptz) (int64, error) {
 	result, err := q.db.Exec(ctx, purgeSCIMPeople, before)
 	if err != nil {
@@ -479,6 +551,48 @@ ON CONFLICT (provider, subject, group_id) DO UPDATE SET name = excluded.name WHE
 func (q *Queries) PutSCIMGroups(ctx context.Context, subjects []string) error {
 	_, err := q.db.Exec(ctx, putSCIMGroups, subjects)
 	return err
+}
+
+const reinstateSCIMPeople = `-- name: ReinstateSCIMPeople :many
+UPDATE users u
+SET status = CASE WHEN r.refused THEN 'suspended' ELSE 'active' END,
+    suspended_reason = CASE WHEN r.refused THEN 'provider' END,
+    suspended_at = CASE WHEN r.refused THEN u.suspended_at END
+FROM (SELECT a.user_id, bool_or(i.provider = company_provider() AND i.status = 'disabled')
+             OR NOT bool_or(i.status = 'active' AND i.provider = ANY(login_providers())) AS refused
+      FROM scim_accounts a JOIN identities i ON i.user_id = a.user_id
+      WHERE a.here AND ($1::uuid[] IS NULL OR a.person_id = ANY($1::uuid[]))
+      GROUP BY a.user_id) r
+WHERE u.id = r.user_id AND u.suspended_reason = 'directory'
+RETURNING u.id, (u.status = 'active')::boolean AS back
+`
+
+type ReinstateSCIMPeopleRow struct {
+	ID   pgtype.UUID
+	Back bool
+}
+
+// Lifts what the directory did to people it says are here, and nothing else.
+// Where the provider itself refuses the account they sign in with, its own
+// suspension takes the place of this one: a sign-in there lifts that.
+func (q *Queries) ReinstateSCIMPeople(ctx context.Context, people []pgtype.UUID) ([]ReinstateSCIMPeopleRow, error) {
+	rows, err := q.db.Query(ctx, reinstateSCIMPeople, people)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReinstateSCIMPeopleRow
+	for rows.Next() {
+		var i ReinstateSCIMPeopleRow
+		if err := rows.Scan(&i.ID, &i.Back); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const releaseSCIMAccount = `-- name: ReleaseSCIMAccount :exec
@@ -534,6 +648,19 @@ func (q *Queries) RevokeSCIMToken(ctx context.Context, arg RevokeSCIMTokenParams
 	var label string
 	err := row.Scan(&label)
 	return label, err
+}
+
+const sCIMAccountLeft = `-- name: SCIMAccountLeft :one
+SELECT EXISTS (SELECT 1 FROM scim_people WHERE subject = $1::text AND (deleted_at IS NOT NULL OR NOT active))
+`
+
+// Whether the provider deleted the record this account belonged to, or says
+// that its person left.
+func (q *Queries) SCIMAccountLeft(ctx context.Context, subject string) (bool, error) {
+	row := q.db.QueryRow(ctx, sCIMAccountLeft, subject)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const sCIMAccounts = `-- name: SCIMAccounts :many
@@ -705,6 +832,35 @@ func (q *Queries) SCIMHealth(ctx context.Context, arg SCIMHealthParams) (SCIMHea
 		&i.Groups,
 	)
 	return i, err
+}
+
+const sCIMLeavers = `-- name: SCIMLeavers :many
+SELECT u.id FROM users u
+WHERE u.status = 'active' AND u.id IN (SELECT a.user_id FROM scim_accounts a WHERE NOT a.here
+    AND ($1::uuid[] IS NULL OR a.person_id = ANY($1::uuid[])))
+  AND directory_refuses(u.id)
+ORDER BY u.id FOR NO KEY UPDATE
+`
+
+// The people who can still sign in and whom the directory keeps out.
+func (q *Queries) SCIMLeavers(ctx context.Context, people []pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, sCIMLeavers, people)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const sCIMMembers = `-- name: SCIMMembers :many
@@ -936,6 +1092,47 @@ func (q *Queries) SCIMPersonOfAccount(ctx context.Context, arg SCIMPersonOfAccou
 	return i, err
 }
 
+const sCIMRecordByEmail = `-- name: SCIMRecordByEmail :one
+SELECT p.id, (CASE WHEN p.display_name <> '' THEN p.display_name ELSE p.user_name END)::text AS name, p.department,
+       EXISTS (SELECT 1 FROM identities i WHERE i.provider = 'oidc' AND i.subject = p.subject)::boolean AS known
+FROM scim_people p
+WHERE scim_on() AND p.deleted_at IS NULL AND p.active AND (lower(p.user_name) = $1::text OR lower(p.email) = $1::text)
+ORDER BY (lower(p.user_name) = $1::text) DESC, p.created_at LIMIT 1
+`
+
+type SCIMRecordByEmailRow struct {
+	ID         pgtype.UUID
+	Name       string
+	Department string
+	Known      bool
+}
+
+// The active person with this address, for an invitation, and whether they use
+// Iglu already. A user name that is the address counts before a mailbox.
+func (q *Queries) SCIMRecordByEmail(ctx context.Context, email string) (SCIMRecordByEmailRow, error) {
+	row := q.db.QueryRow(ctx, sCIMRecordByEmail, email)
+	var i SCIMRecordByEmailRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Department,
+		&i.Known,
+	)
+	return i, err
+}
+
+const sCIMSuspendedSince = `-- name: SCIMSuspendedSince :one
+SELECT count(*) FROM users WHERE suspended_reason = 'directory' AND suspended_at > $1
+`
+
+// How many people the directory has suspended since then.
+func (q *Queries) SCIMSuspendedSince(ctx context.Context, since pgtype.Timestamptz) (int64, error) {
+	row := q.db.QueryRow(ctx, sCIMSuspendedSince, since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const sCIMTokenHolds = `-- name: SCIMTokenHolds :one
 SELECT EXISTS (SELECT 1 FROM scim_tokens WHERE id = $1 AND revoked_at IS NULL AND expires_at > $2 AND issuer = $3)
 `
@@ -1129,6 +1326,23 @@ func (q *Queries) SetSCIMPerson(ctx context.Context, arg SetSCIMPersonParams) (S
 		&i.DeletedAt,
 	)
 	return i, err
+}
+
+const suspendSCIMLeavers = `-- name: SuspendSCIMLeavers :exec
+WITH gone AS (UPDATE users SET status = 'suspended', suspended_reason = 'directory', suspended_at = $1 WHERE id = ANY($2::uuid[]) RETURNING id)
+SELECT pg_notify('iglu_changes', 'worker:jobs') FROM gone LIMIT 1
+`
+
+type SuspendSCIMLeaversParams struct {
+	Now pgtype.Timestamptz
+	Ids []pgtype.UUID
+}
+
+// Their jobs end now, on whichever server runs them; changes of users.status
+// see to their igloos the same way.
+func (q *Queries) SuspendSCIMLeavers(ctx context.Context, arg SuspendSCIMLeaversParams) error {
+	_, err := q.db.Exec(ctx, suspendSCIMLeavers, arg.Now, arg.Ids)
+	return err
 }
 
 const trimSCIMErrors = `-- name: TrimSCIMErrors :exec

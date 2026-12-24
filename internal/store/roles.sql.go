@@ -931,22 +931,28 @@ func (q *Queries) PeopleWithoutCompanyAccount(ctx context.Context) ([]string, er
 }
 
 const personForAccess = `-- name: PersonForAccess :one
-SELECT u.status, coalesce(u.cost_centre, '')::text AS cost_centre,
+SELECT u.status, coalesce(u.suspended_reason, '')::text AS suspended_reason, coalesce(u.cost_centre, '')::text AS cost_centre,
        EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active') AS company
 FROM users u WHERE u.id = $1
 `
 
 type PersonForAccessRow struct {
-	Status     string
-	CostCentre string
-	Company    bool
+	Status          string
+	SuspendedReason string
+	CostCentre      string
+	Company         bool
 }
 
 // What an access check needs to know about a person.
 func (q *Queries) PersonForAccess(ctx context.Context, id pgtype.UUID) (PersonForAccessRow, error) {
 	row := q.db.QueryRow(ctx, personForAccess, id)
 	var i PersonForAccessRow
-	err := row.Scan(&i.Status, &i.CostCentre, &i.Company)
+	err := row.Scan(
+		&i.Status,
+		&i.SuspendedReason,
+		&i.CostCentre,
+		&i.Company,
+	)
 	return i, err
 }
 
