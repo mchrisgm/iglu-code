@@ -18,8 +18,14 @@ import (
 // different people (extension spec §34.1). An issuer has no space in it.
 func OIDCSubject(issuer, sub string) string { return issuer + " " + sub }
 
+// SplitOIDCSubject is OIDCSubject undone.
+func SplitOIDCSubject(subject string) (issuer, sub string) {
+	issuer, sub, _ = strings.Cut(subject, " ")
+	return issuer, sub
+}
+
 func issuerOf(subject string) string {
-	issuer, _, _ := strings.Cut(subject, " ")
+	issuer, _ := SplitOIDCSubject(subject)
 	return issuer
 }
 
