@@ -7246,7 +7246,7 @@ export interface paths {
         put?: never;
         /**
          * Add an AI provider.
-         * @description Needs `settings.manage` and a sign-in from the last few minutes, and
+         * @description Needs `catalog.ai.manage` and a sign-in from the last few minutes, and
          *     goes through change approval. 422 `invalid` names the field in
          *     `details.field`; 409 `id_taken` or `name_taken`.
          */
@@ -7300,7 +7300,7 @@ export interface paths {
         head?: never;
         /**
          * Replace an AI provider.
-         * @description Needs `settings.manage` and a sign-in from the last few minutes, and
+         * @description Needs `catalog.ai.manage` and a sign-in from the last few minutes, and
          *     goes through change approval. Turning a provider off, or removing a
          *     domain, closes it for igloos at once. 409 `stale` when it changed
          *     since `version` was read; 422 `invalid` as for create.

@@ -7,7 +7,7 @@ Iglu decides which AI assistants each igloo may reach (spec §12.11). The contro
 
 Admin → AI providers (`/api/admin/ai-providers`) lists the AI assistants the firm
 allows, such as GitHub Copilot or the firm's own AI gateway. Changes need
-`settings.manage` and go through change approval. Each provider has:
+`catalog.ai.manage` and go through change approval. Each provider has:
 
 | Field | Meaning |
 |---|---|

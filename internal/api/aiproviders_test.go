@@ -10,9 +10,10 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
-func TestAIProvidersAreManagedBySettingsAdmins(t *testing.T) {
+func TestAIProvidersAreManagedByThoseWhoKeepTheAICatalogue(t *testing.T) {
 	s, pool := authServer(t)
-	carol := signIn(t, s, "microsoft", "carol") // admin: manages settings
+	frank := signIn(t, s, "microsoft", "frank") // policy_admin: catalog.ai.manage, no settings.manage
+	carol := signIn(t, s, "microsoft", "carol") // admin
 	erin := signIn(t, s, "microsoft", "erin")   // auditor: reads, changes none
 	const path = "/api/admin/ai-providers"
 
@@ -20,7 +21,7 @@ func TestAIProvidersAreManagedBySettingsAdmins(t *testing.T) {
 	if rec := send(s, http.MethodPost, path, draft, erin); rec.Code != http.StatusForbidden {
 		t.Errorf("an auditor creates: %d", rec.Code)
 	}
-	rec := send(s, http.MethodPost, path, draft, carol)
+	rec := send(s, http.MethodPost, path, draft, frank)
 	if got := decode[AIProvider](t, rec); rec.Code != http.StatusCreated || !got.ViaGateway || got.ExtensionIds[0] != "continue.continue" {
 		t.Fatalf("POST = %d %s", rec.Code, rec.Body)
 	}
