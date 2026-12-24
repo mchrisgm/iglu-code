@@ -285,3 +285,22 @@ SELECT coalesce(
     (SELECT e.name FROM external_groups e WHERE e.provider = CASE @kind::text WHEN 'entra_group' THEN 'microsoft' WHEN 'oidc_group' THEN 'oidc' END
         AND e.group_id = @id::text AND e.name <> '' ORDER BY e.name LIMIT 1),
     '')::text;
+
+-- name: CompanyGroupLinks :many
+-- The links of Iglu groups to groups of the company sign-in.
+SELECT g.name AS group_name, l.provider, l.group_ref, l.display_name
+FROM group_external_links l JOIN groups g ON g.id = l.group_id
+WHERE l.provider = (SELECT company_provider())
+ORDER BY g.name, l.group_ref;
+
+-- name: PeopleWithoutCompanyAccount :many
+-- The active people who have no account at the company sign-in, by name.
+SELECT u.display_name FROM users u
+WHERE u.status = 'active'
+  AND NOT EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active')
+ORDER BY u.display_name, u.id;
+
+-- name: EndCompanySessions :execrows
+-- The sessions of some people at the providers that can be the company sign-in.
+DELETE FROM sessions WHERE user_id = ANY(@user_ids::uuid[]) AND auth_provider IN ('microsoft', 'oidc');

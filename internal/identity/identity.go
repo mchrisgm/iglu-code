@@ -483,6 +483,9 @@ func (s *Service) SignOut(ctx context.Context, token string) error {
 // Identity is one provider account linked to a user.
 type Identity struct {
 	Provider Provider
+	// Subject is the provider's permanent id of the account; ListUsers leaves
+	// it out.
+	Subject string
 	// Login is the account's current sign-in name, for display only.
 	Login    string
 	LinkedAt time.Time
@@ -514,7 +517,7 @@ func (s *Service) Identities(ctx context.Context, userID string) ([]Identity, er
 	}
 	out := make([]Identity, len(rows))
 	for i, row := range rows {
-		out[i] = Identity{Provider: Provider(row.Provider), Login: row.Login, LinkedAt: row.LinkedAt.Time, Active: row.Status == "active"}
+		out[i] = Identity{Provider: Provider(row.Provider), Subject: row.Subject, Login: row.Login, LinkedAt: row.LinkedAt.Time, Active: row.Status == "active"}
 	}
 	return out, nil
 }

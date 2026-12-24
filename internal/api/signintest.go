@@ -14,8 +14,10 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/openid"
 	"github.com/mchrisgm/iglu-code/internal/registry"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -267,9 +269,10 @@ type confirmed struct {
 
 // applySettings stores changes, and in the same transaction does what follows
 // for people. The accounts at the OpenID Connect provider before a new issuer
-// are disabled (extension spec §34.6), and whoever cannot sign in with the
-// providers left on the sign-in page is suspended (§35.4). Unless sure says so
-// already, it changes nothing and returns what the sender has to confirm.
+// are disabled (extension spec §34.6), whoever cannot sign in with the
+// providers left on the sign-in page is suspended, and another company sign-in
+// ends every admin session (§35.4). Unless sure says so already, it changes
+// nothing and returns what the sender has to confirm.
 func (s *Server) applySettings(ctx context.Context, by string, changes []settings.Change, sure confirmed) (*refused, error) {
 	changed := valuesAfter(changes)
 	var issuer string
@@ -305,12 +308,28 @@ func (s *Server) applySettings(ctx context.Context, by string, changes []setting
 			"If you go on, they are suspended and signed out until they can sign in again.", len(out), plural(len(out), "person can", "people can"))},
 			details: map[string]any{"people": len(out), "names": names[:min(len(names), shown)]}}, nil
 	}
-	if accounts == 0 && len(out) == 0 {
-		return nil, s.settings.Apply(ctx, by, changes)
+	company, err := s.identity.Company(ctx)
+	if err != nil {
+		return nil, err
 	}
-	err := pgx.BeginFunc(ctx, store.Route(s.export.Pool), func(tx pgx.Tx) error {
+	next := company
+	if raw, ok := changed[companyKey]; ok {
+		if err := json.Unmarshal(raw, &next); err != nil {
+			return nil, err
+		}
+	}
+	apply := func(ctx context.Context) error { return s.settings.Apply(ctx, by, changes) }
+	if accounts == 0 && len(out) == 0 && next == company {
+		return nil, apply(ctx)
+	}
+	var switched roles.CompanySwitch
+	err = pgx.BeginFunc(ctx, store.Route(s.export.Pool), func(tx pgx.Tx) (err error) {
 		in := store.WithTx(ctx, tx)
-		err := s.settings.Apply(in, by, changes)
+		if next != company {
+			switched, err = s.roles.SwitchCompany(in, false, apply)
+		} else {
+			err = apply(in)
+		}
 		if err == nil && accounts > 0 {
 			accounts, err = s.identity.DisableOIDCAccountsElsewhere(in, issuer)
 		}
@@ -324,6 +343,17 @@ func (s *Server) applySettings(ctx context.Context, by string, changes []setting
 	}
 	if err != nil {
 		return nil, err
+	}
+	if next != company {
+		s.record(ctx, audit.Event{Action: "identity.company_change", TargetType: "sign_in_provider", TargetID: string(next), Outcome: audit.Success,
+			Details: map[string]any{"from": string(company), "sessions_ended": switched.SessionsEnded, "assignments_stopped": len(switched.Stops), "people_lost_roles": len(switched.Loses)}})
+		me, _ := currentSession(ctx)
+		s.tell(ctx, switched.Tell, notify.Notice{
+			Kind:  notify.CompanySignInChanged,
+			Title: s.providerName(next) + " is now the company sign-in",
+			Body:  me.DisplayName + " changed it. Every admin was signed out: roles count only when you sign in with " + s.providerName(next) + ".",
+			Link:  "/admin/audit?action=identity.company_change",
+		})
 	}
 	if accounts > 0 {
 		s.record(ctx, audit.Event{Action: "identity.oidc_accounts_disable", TargetType: "sign_in_provider", TargetID: string(identity.OIDC), Outcome: audit.Success,

@@ -310,6 +310,7 @@ the agent and `iglu-hostd` too, so that Iglu can [update them](docs/admin/upgrad
 | Command | What it does |
 |---|---|
 | `breakglass setup`, `enable`, `disable` | The [break-glass account](docs/admin/break-glass.md) |
+| `company-provider microsoft`, `oidc` | Changes the [company sign-in](docs/admin/sign-in-oidc.md#when-nobody-can-sign-in-as-an-admin) when nobody can do it in Settings |
 | `rotate-keys` | Seals stored secrets with the newest [encryption key](docs/admin/encryption-keys.md) |
 | `emergency-stop` | Stops igloos when the web app cannot ([Operations](docs/admin/operations.md#from-the-host)) |
 | `verify-audit`, `verify-audit-archive FILE...` | Checks the [audit log](docs/admin/audit.md) in the database, or in archive files |

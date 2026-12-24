@@ -5010,6 +5010,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/company-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What making the other provider the company sign-in would do.
+         * @description The company sign-in is Microsoft or OpenID Connect
+         *     (`identity.company_provider`). This tries the change to the other one
+         *     and keeps nothing of it: what stops counting, who loses roles, who has
+         *     no account there, and what is still missing for it. Making the change
+         *     is a `PATCH /api/admin/settings` of that setting, which is refused with
+         *     409 until every condition is met. Needs `settings.manage`.
+         */
+        get: operations["getCompanySignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/sign-in-test": {
         parameters: {
             query?: never;
@@ -16100,6 +16125,47 @@ export interface components {
             groups_total: number;
             /** @description Whether the provider seems to have left groups out. */
             groups_cut: boolean;
+        };
+        CompanyCondition: {
+            /** @enum {string} */
+            id: "on_sign_in_page" | "own_account" | "tested" | "says_when" | "refreshes" | "admins" | "own_rights";
+            met: boolean;
+            /** @description What is so, or what to do about it. */
+            text: string;
+        };
+        CompanyLink: {
+            /** @description The Iglu group's name. */
+            group: string;
+            link: components["schemas"]["GroupLink"];
+        };
+        RoleLoss: {
+            name: string;
+            login: string;
+            roles: string[];
+        };
+        CompanySignIn: {
+            company: components["schemas"]["OfferedProvider"];
+            other: components["schemas"]["OfferedProvider"];
+            /** @description Whether every condition is met. */
+            ready: boolean;
+            /** @description In the order to meet them. */
+            conditions: components["schemas"]["CompanyCondition"][];
+            /** @description Role assignments that count now and would not. */
+            assignments: components["schemas"]["RoleAssignment"][];
+            /** @description Group links that bring roles now and would bring only membership. */
+            links: components["schemas"]["CompanyLink"][];
+            /** @description Everyone who would lose roles, by name. */
+            people: components["schemas"]["RoleLoss"][];
+            /**
+             * @description The first 200 people, by name, with no account at the other
+             *     provider. They keep signing in as they do, without admin rights.
+             */
+            without_account: string[];
+            without_account_total: number;
+            /** @description How many people would hold the admin role. */
+            admins: number;
+            /** @description The least there may be (`admins.min_admins`). */
+            admins_needed: number;
         };
         OfferedProvider: {
             id: components["schemas"]["ProviderID"];
@@ -27550,6 +27616,28 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getCompanySignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conditions and the consequences. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySignIn"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     getSignInTest: {

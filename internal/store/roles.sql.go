@@ -121,6 +121,46 @@ func (q *Queries) AssignmentsForUser(ctx context.Context, arg AssignmentsForUser
 	return items, nil
 }
 
+const companyGroupLinks = `-- name: CompanyGroupLinks :many
+SELECT g.name AS group_name, l.provider, l.group_ref, l.display_name
+FROM group_external_links l JOIN groups g ON g.id = l.group_id
+WHERE l.provider = (SELECT company_provider())
+ORDER BY g.name, l.group_ref
+`
+
+type CompanyGroupLinksRow struct {
+	GroupName   string
+	Provider    string
+	GroupRef    string
+	DisplayName string
+}
+
+// The links of Iglu groups to groups of the company sign-in.
+func (q *Queries) CompanyGroupLinks(ctx context.Context) ([]CompanyGroupLinksRow, error) {
+	rows, err := q.db.Query(ctx, companyGroupLinks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CompanyGroupLinksRow
+	for rows.Next() {
+		var i CompanyGroupLinksRow
+		if err := rows.Scan(
+			&i.GroupName,
+			&i.Provider,
+			&i.GroupRef,
+			&i.DisplayName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const companyLogin = `-- name: CompanyLogin :one
 SELECT i.login
 FROM identities i
@@ -318,6 +358,19 @@ func (q *Queries) EligibleForUser(ctx context.Context, arg EligibleForUserParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const endCompanySessions = `-- name: EndCompanySessions :execrows
+DELETE FROM sessions WHERE user_id = ANY($1::uuid[]) AND auth_provider IN ('microsoft', 'oidc')
+`
+
+// The sessions of some people at the providers that can be the company sign-in.
+func (q *Queries) EndCompanySessions(ctx context.Context, userIds []pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, endCompanySessions, userIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const findPeople = `-- name: FindPeople :many
@@ -821,6 +874,35 @@ func (q *Queries) MemberGroupsOf(ctx context.Context, person pgtype.UUID) ([]str
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const peopleWithoutCompanyAccount = `-- name: PeopleWithoutCompanyAccount :many
+SELECT u.display_name FROM users u
+WHERE u.status = 'active'
+  AND NOT EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active')
+ORDER BY u.display_name, u.id
+`
+
+// The active people who have no account at the company sign-in, by name.
+func (q *Queries) PeopleWithoutCompanyAccount(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, peopleWithoutCompanyAccount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var display_name string
+		if err := rows.Scan(&display_name); err != nil {
+			return nil, err
+		}
+		items = append(items, display_name)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

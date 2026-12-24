@@ -7730,6 +7730,28 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/company-sign-in:
+    get:
+      operationId: getCompanySignIn
+      summary: What making the other provider the company sign-in would do.
+      description: |
+        The company sign-in is Microsoft or OpenID Connect
+        (`identity.company_provider`). This tries the change to the other one
+        and keeps nothing of it: what stops counting, who loses roles, who has
+        no account there, and what is still missing for it. Making the change
+        is a `PATCH /api/admin/settings` of that setting, which is refused with
+        409 until every condition is met. Needs `settings.manage`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The conditions and the consequences.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CompanySignIn"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/sign-in-test:
     get:
       operationId: getSignInTest
@@ -26912,6 +26934,85 @@ components:
           items: {type: string}
         groups_total: {type: integer}
         groups_cut: {type: boolean, description: Whether the provider seems to have left groups out.}
+    CompanyCondition:
+      type: object
+      required: [id, met, text]
+      properties:
+        id:
+          type: string
+          enum: [on_sign_in_page, own_account, tested, says_when, refreshes, admins, own_rights]
+        met:
+          type: boolean
+        text:
+          type: string
+          description: What is so, or what to do about it.
+    CompanyLink:
+      type: object
+      required: [group, link]
+      properties:
+        group:
+          type: string
+          description: The Iglu group's name.
+        link:
+          $ref: "#/components/schemas/GroupLink"
+    RoleLoss:
+      type: object
+      required: [name, login, roles]
+      properties:
+        name:
+          type: string
+        login:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+    CompanySignIn:
+      type: object
+      required: [company, other, ready, conditions, assignments, links, people, without_account, without_account_total, admins, admins_needed]
+      properties:
+        company:
+          $ref: "#/components/schemas/OfferedProvider"
+        other:
+          $ref: "#/components/schemas/OfferedProvider"
+        ready:
+          type: boolean
+          description: Whether every condition is met.
+        conditions:
+          type: array
+          description: In the order to meet them.
+          items:
+            $ref: "#/components/schemas/CompanyCondition"
+        assignments:
+          type: array
+          description: Role assignments that count now and would not.
+          items:
+            $ref: "#/components/schemas/RoleAssignment"
+        links:
+          type: array
+          description: Group links that bring roles now and would bring only membership.
+          items:
+            $ref: "#/components/schemas/CompanyLink"
+        people:
+          type: array
+          description: Everyone who would lose roles, by name.
+          items:
+            $ref: "#/components/schemas/RoleLoss"
+        without_account:
+          type: array
+          description: |
+            The first 200 people, by name, with no account at the other
+            provider. They keep signing in as they do, without admin rights.
+          items:
+            type: string
+        without_account_total:
+          type: integer
+        admins:
+          type: integer
+          description: How many people would hold the admin role.
+        admins_needed:
+          type: integer
+          description: The least there may be (`admins.min_admins`).
     OfferedProvider:
       type: object
       required: [id, name]

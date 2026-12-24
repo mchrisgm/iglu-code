@@ -1200,6 +1200,39 @@ func (e CommandExportRequestStatus) Valid() bool {
 	}
 }
 
+// Defines values for CompanyConditionId.
+const (
+	CompanyConditionIdAdmins       CompanyConditionId = "admins"
+	CompanyConditionIdOnSignInPage CompanyConditionId = "on_sign_in_page"
+	CompanyConditionIdOwnAccount   CompanyConditionId = "own_account"
+	CompanyConditionIdOwnRights    CompanyConditionId = "own_rights"
+	CompanyConditionIdRefreshes    CompanyConditionId = "refreshes"
+	CompanyConditionIdSaysWhen     CompanyConditionId = "says_when"
+	CompanyConditionIdTested       CompanyConditionId = "tested"
+)
+
+// Valid indicates whether the value is a known member of the CompanyConditionId enum.
+func (e CompanyConditionId) Valid() bool {
+	switch e {
+	case CompanyConditionIdAdmins:
+		return true
+	case CompanyConditionIdOnSignInPage:
+		return true
+	case CompanyConditionIdOwnAccount:
+		return true
+	case CompanyConditionIdOwnRights:
+		return true
+	case CompanyConditionIdRefreshes:
+		return true
+	case CompanyConditionIdSaysWhen:
+		return true
+	case CompanyConditionIdTested:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ConfigGitDriftChange.
 const (
 	Added   ConfigGitDriftChange = "added"
@@ -10268,6 +10301,59 @@ type CommandReport struct {
 	Lost *int `json:"lost,omitempty"`
 }
 
+// CompanyCondition defines model for CompanyCondition.
+type CompanyCondition struct {
+	Id  CompanyConditionId `json:"id"`
+	Met bool               `json:"met"`
+
+	// Text What is so, or what to do about it.
+	Text string `json:"text"`
+}
+
+// CompanyConditionId defines model for CompanyCondition.Id.
+type CompanyConditionId string
+
+// CompanyLink defines model for CompanyLink.
+type CompanyLink struct {
+	// Group The Iglu group's name.
+	Group string `json:"group"`
+
+	// Link A link to a group at a sign-in provider. Whoever holds it is a member
+	// while they do.
+	Link GroupLink `json:"link"`
+}
+
+// CompanySignIn defines model for CompanySignIn.
+type CompanySignIn struct {
+	// Admins How many people would hold the admin role.
+	Admins int `json:"admins"`
+
+	// AdminsNeeded The least there may be (`admins.min_admins`).
+	AdminsNeeded int `json:"admins_needed"`
+
+	// Assignments Role assignments that count now and would not.
+	Assignments []RoleAssignment `json:"assignments"`
+	Company     OfferedProvider  `json:"company"`
+
+	// Conditions In the order to meet them.
+	Conditions []CompanyCondition `json:"conditions"`
+
+	// Links Group links that bring roles now and would bring only membership.
+	Links []CompanyLink   `json:"links"`
+	Other OfferedProvider `json:"other"`
+
+	// People Everyone who would lose roles, by name.
+	People []RoleLoss `json:"people"`
+
+	// Ready Whether every condition is met.
+	Ready bool `json:"ready"`
+
+	// WithoutAccount The first 200 people, by name, with no account at the other
+	// provider. They keep signing in as they do, without admin rights.
+	WithoutAccount      []string `json:"without_account"`
+	WithoutAccountTotal int      `json:"without_account_total"`
+}
+
 // ConfigBackups defines model for ConfigBackups.
 type ConfigBackups struct {
 	Backups []struct {
@@ -15703,6 +15789,13 @@ type RoleImpact struct {
 
 	// People How many active people hold the role now. Some may already hold a gained permission through another role.
 	People int `json:"people"`
+}
+
+// RoleLoss defines model for RoleLoss.
+type RoleLoss struct {
+	Login string   `json:"login"`
+	Name  string   `json:"name"`
+	Roles []string `json:"roles"`
 }
 
 // RoleRef defines model for RoleRef.
@@ -23875,6 +23968,9 @@ type ServerInterface interface {
 	// DecideCommandRequest Agree to a request for someone's commands, or decline it.
 	// (PUT /api/admin/command-audit/requests/{id})
 	DecideCommandRequest(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetCompanySignIn What making the other provider the company sign-in would do.
+	// (GET /api/admin/company-sign-in)
+	GetCompanySignIn(w http.ResponseWriter, r *http.Request)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(w http.ResponseWriter, r *http.Request)
@@ -29393,6 +29489,20 @@ func (siw *ServerInterfaceWrapper) DecideCommandRequest(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DecideCommandRequest(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCompanySignIn operation middleware
+func (siw *ServerInterfaceWrapper) GetCompanySignIn(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCompanySignIn(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -48679,6 +48789,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-backups", wrapper.GetConfigBackups)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-git", wrapper.GetConfigGit)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/config-git/propose", wrapper.ProposeConfigFromGit)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/company-sign-in", wrapper.GetCompanySignIn)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/sign-in-test", wrapper.GetSignInTest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/sign-in-test", wrapper.StartSignInTest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/setup", wrapper.GetSetup)
@@ -56627,6 +56738,55 @@ func (response DecideCommandRequest429JSONResponse) VisitDecideCommandRequestRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCompanySignInRequestObject struct {
+}
+
+type GetCompanySignInResponseObject interface {
+	VisitGetCompanySignInResponse(w http.ResponseWriter) error
+}
+
+type GetCompanySignIn200JSONResponse CompanySignIn
+
+func (response GetCompanySignIn200JSONResponse) VisitGetCompanySignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCompanySignIn401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetCompanySignIn401JSONResponse) VisitGetCompanySignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCompanySignIn403JSONResponse Error
+
+func (response GetCompanySignIn403JSONResponse) VisitGetCompanySignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -95408,6 +95568,9 @@ type StrictServerInterface interface {
 	// DecideCommandRequest Agree to a request for someone's commands, or decline it.
 	// (PUT /api/admin/command-audit/requests/{id})
 	DecideCommandRequest(ctx context.Context, request DecideCommandRequestRequestObject) (DecideCommandRequestResponseObject, error)
+	// GetCompanySignIn What making the other provider the company sign-in would do.
+	// (GET /api/admin/company-sign-in)
+	GetCompanySignIn(ctx context.Context, request GetCompanySignInRequestObject) (GetCompanySignInResponseObject, error)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(ctx context.Context, request GetConfigBackupsRequestObject) (GetConfigBackupsResponseObject, error)
@@ -99694,6 +99857,30 @@ func (sh *strictHandler) DecideCommandRequest(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DecideCommandRequestResponseObject); ok {
 		if err := validResponse.VisitDecideCommandRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCompanySignIn operation middleware
+func (sh *strictHandler) GetCompanySignIn(w http.ResponseWriter, r *http.Request) {
+	var request GetCompanySignInRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCompanySignIn(ctx, request.(GetCompanySignInRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCompanySignIn")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCompanySignInResponseObject); ok {
+		if err := validResponse.VisitGetCompanySignInResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

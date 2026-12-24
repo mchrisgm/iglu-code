@@ -87,7 +87,7 @@ var globalSettings = []Definition{
 		Label:       "Company sign-in",
 		Help:        "The one provider that says who works at the firm. Admin roles and group ownership count only in its sessions, and losing the account there suspends the person. GitHub cannot be the company sign-in.",
 		Type:        TypeEnum,
-		Allowed:     []string{"microsoft"},
+		Allowed:     []string{"microsoft", "oidc"},
 		Default:     "microsoft",
 		Category:    "identity_sessions",
 		Subcategory: "Login providers",

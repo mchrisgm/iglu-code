@@ -34,6 +34,7 @@ const (
 	SecretExpiring        = "secret.expiring"
 	AuditChainBroken      = "alert.audit_chain"
 	BreakGlassUsed        = "alert.break_glass"
+	CompanySignInChanged  = "alert.company_sign_in"
 	TemplateVulnerable    = "alert.template_vulnerable"
 	ChangeApprovalAlert   = "alert.change_approval"
 	DriveUnavailable      = "alert.drive_unavailable"
@@ -196,6 +197,7 @@ var Kinds = []Kind{
 	{TemplateVulnerable, "A template version deprecated after a vulnerability scan", false},
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},
+	{CompanySignInChanged, "Another provider made the company sign-in", true},
 	{ChangeApprovalAlert, "Unreviewed emergency changes, or too few approvers", true},
 	{DriveUnavailable, "A network drive you own that stopped answering for 10 minutes", true},
 	{AddressPoolFull, "No free addresses left for new igloos", false},

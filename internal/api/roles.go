@@ -229,6 +229,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetSetup":                      "settings.manage",
 	"SetSetupStep":                  "settings.manage",
 	"TestWebZone":                   "settings.manage",
+	"GetCompanySignIn":              "settings.manage",
 	"GetSignInTest":                 "system.read",
 	"StartSignInTest":               "settings.manage",
 	"ImportConfig":                  "config.import",

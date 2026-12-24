@@ -265,7 +265,7 @@ Company sign-in. The one provider that says who works at the firm. Admin roles a
 
 | | |
 |---|---|
-| Type | enum (microsoft) |
+| Type | enum (microsoft, oidc) |
 | Default | `"microsoft"` |
 | Subcategory | Login providers |
 | Scopes | global |
