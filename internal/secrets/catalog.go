@@ -1,4 +1,4 @@
-// Package secrets is the secrets catalogue (spec §12.10): the Key Vault
+// Package secrets is the secrets catalogue (spec §12.10): the store's
 // secrets Iglu may hand to igloos, each under an environment variable. Iglu
 // keeps the vault secret's name only; values are fetched at delivery and
 // never stored.
@@ -158,7 +158,7 @@ func check(d Draft) (store.InsertCatalogSecretParams, error) {
 	case len(p.Description) > 2000:
 		return p, invalid("description", "Keep the description to 2,000 characters.")
 	case !vaultName.MatchString(p.KeyvaultSecretName):
-		return p, invalid("keyvault_secret_name", "A Key Vault secret name is 1 to 127 letters, digits and dashes.")
+		return p, invalid("keyvault_secret_name", "A secret's name in the secrets store is 1 to 127 letters, digits and dashes.")
 	case !agentapi.SecretName.MatchString(p.EnvVarName):
 		return p, invalid("env_var", "The variable is 2 to 64 capital letters, digits and underscores, starting with a letter, such as MARKET_DATA_KEY.")
 	case reservedName(p.EnvVarName):

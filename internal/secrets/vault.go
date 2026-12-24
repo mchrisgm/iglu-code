@@ -16,16 +16,17 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
-// Vault reads secret values. Iglu reads with its own identity; users never
-// reach the vault (spec §12.10).
+// Vault is the secrets store Iglu reads values from: Azure Key Vault,
+// HashiCorp Vault or OpenBao. Iglu reads with its own identity; users never
+// reach the store (spec §12.10, §37).
 type Vault interface {
 	// Secret returns the current version of the named secret, or
-	// ErrNoSecret when the vault has none by that name.
+	// ErrNoSecret when the store has none by that name.
 	Secret(ctx context.Context, name string) (string, error)
 }
 
-// ErrNoSecret means the vault has no secret by that name.
-var ErrNoSecret = errors.New("secrets: the vault has no such secret")
+// ErrNoSecret means the store has no secret by that name.
+var ErrNoSecret = errors.New("secrets: the secrets store has no such secret")
 
 // KeyVault reads Azure Key Vault.
 type KeyVault struct{ client *azsecrets.Client }
