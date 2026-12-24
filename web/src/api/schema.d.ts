@@ -7775,9 +7775,9 @@ export interface paths {
         };
         /**
          * The crossings register.
-         * @description Needs `barriers.cross_approve` (spec §5.9). Every crossing, newest
-         *     first, at most 500: waiting, approved (until `expires_at`), expired,
-         *     rejected and revoked.
+         * @description Needs `barriers.cross_approve` (spec §5.9). Those that wait for a
+         *     decision, then the newest, at most 500 in all: approved (until
+         *     `expires_at`), expired, rejected and revoked.
          */
         get: operations["listBarrierCrossings"];
         put?: never;
@@ -7806,7 +7806,7 @@ export interface paths {
         };
         /**
          * Download the crossings register as CSV.
-         * @description Needs `barriers.cross_approve`. The register as `GET /api/admin/barrier-crossings` lists it.
+         * @description Needs `barriers.cross_approve`. Every crossing there is, also those `GET /api/admin/barrier-crossings` leaves out.
          */
         get: operations["exportBarrierCrossings"];
         put?: never;

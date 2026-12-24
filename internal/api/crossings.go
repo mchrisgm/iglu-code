@@ -201,7 +201,7 @@ var crossingWords = map[DecideBarrierCrossingParamsDecision]string{DecideBarrier
 
 // ExportBarrierCrossings downloads the register as CSV.
 func (s *Server) ExportBarrierCrossings(ctx context.Context, _ ExportBarrierCrossingsRequestObject) (ExportBarrierCrossingsResponseObject, error) {
-	all, err := s.barriers.Crossings(ctx, "")
+	all, err := s.barriers.Register(ctx)
 	if err != nil {
 		return nil, err
 	}

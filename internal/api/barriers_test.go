@@ -301,6 +301,21 @@ func TestAWallCrossingIsAskedForApprovedAndEnds(t *testing.T) {
 	if stop, err := s.barriers.Check(ctx, bobID, peteID); err != nil || stop == nil {
 		t.Fatalf("a waiting crossing already opens the barrier: %v %v", stop, err)
 	}
+	// Years of newer crossings push it off the register's page, and neither
+	// out of Quinn's approvals nor out of the download.
+	if _, err := pool.Exec(ctx, `INSERT INTO barrier_crossings (barrier_id, user_id, counterpart_json, reason, status, days, created_at)
+		SELECT $1, $2, jsonb_build_object('type', 'user', 'id', $3::text), 'An older review', 'rejected', 7, now() + make_interval(secs => n) FROM generate_series(1, 510) n`, barrier.Id, bobID, peteID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(s, http.MethodGet, "/api/approvals", quinn); !strings.Contains(rec.Body.String(), "Joint review of the model") {
+		t.Errorf("Quinn's approvals leave the waiting crossing out: %s", rec.Body)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/barrier-crossings/export", quinn); strings.Count(rec.Body.String(), "\n") != 512 {
+		t.Errorf("the download has %d lines, want the header and 511 crossings", strings.Count(rec.Body.String(), "\n"))
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM barrier_crossings WHERE reason = 'An older review'`); err != nil {
+		t.Fatal(err)
+	}
 	decide := "/api/admin/barrier-crossings/" + c.Id.String() + "/"
 	if rec := send(s, http.MethodPost, decide+"approve", `{}`, carol); rec.Code != http.StatusForbidden {
 		t.Errorf("an admin approving = %d", rec.Code)

@@ -102,14 +102,19 @@ func (s *Service) Request(ctx context.Context, user, other, reason string, days 
 	return s.Crossing(ctx, id.String())
 }
 
-// Crossings lists crossings newest first: every one with person empty, or
-// those the person is in.
+// Crossings lists at most 500 crossings, those that wait for a decision first
+// and then the newest: of everyone with person empty, or those the person is in.
 func (s *Service) Crossings(ctx context.Context, person string) ([]Crossing, error) {
 	var p pgtype.UUID
 	if person != "" && p.Scan(person) != nil {
 		return []Crossing{}, nil
 	}
-	return s.crossings(ctx, store.BarrierCrossingsParams{Person: p})
+	return s.crossings(ctx, store.BarrierCrossingsParams{Person: p, AtMost: pgtype.Int4{Int32: 500, Valid: true}})
+}
+
+// Register is every crossing there is, for the download.
+func (s *Service) Register(ctx context.Context) ([]Crossing, error) {
+	return s.crossings(ctx, store.BarrierCrossingsParams{})
 }
 
 // Crossing returns one crossing.

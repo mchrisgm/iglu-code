@@ -163,6 +163,7 @@ cannot be crossed, so no crossing is accepted.
 Access reviews over everything list each crossing in force for compliance to keep or
 revoke (see [change approval](change-approval.md#access-reviews)).
 
-The crossings register (`GET /api/admin/barrier-crossings`) lists every crossing,
-and `GET /api/admin/barrier-crossings/export` downloads it as CSV. A barrier in
+The crossings register (`GET /api/admin/barrier-crossings`) lists the crossings that
+wait for a decision and then the newest, at most 500 in all.
+`GET /api/admin/barrier-crossings/export` downloads every crossing there is as CSV. A barrier in
 block mode cannot be crossed.
