@@ -7,6 +7,7 @@ import (
 	"hash/fnv"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -64,6 +65,53 @@ func (s *Service) rolloutPlan(ctx context.Context) (rolloutPlan, error) {
 	return plan, nil
 }
 
+// reaches says whether an active rollout has yet to reach an igloo in its
+// stage. It may still not concern the igloo: patch looks closer.
+func (p rolloutPlan) reaches(id pgtype.UUID) bool {
+	return slices.ContainsFunc(p.active, func(ro store.RuntimeRolloutsRow) bool {
+		return !p.reached[ro.Lang+"@"+ro.Version+"/"+id.String()] && inStage(id, ro.Lang, ro.Version, ro.Stage)
+	})
+}
+
+// patchAll installs the patches that the igloos are due, Workers at a time. An
+// install may take 20 minutes (spec §12.22), so this runs beside the passes.
+func (r *Reconciler) patchAll(ctx context.Context, due []pgtype.UUID) {
+	work := make(chan pgtype.UUID)
+	var wg sync.WaitGroup
+	for range max(r.Workers, 1) {
+		wg.Go(func() {
+			for id := range work {
+				if err := r.patchOne(ctx, id); err != nil {
+					slog.ErrorContext(ctx, "an igloo's language patch was not installed", "event", "igloo.runtime_patch_skipped", "igloo_id", id.String(), "error", err.Error())
+				}
+			}
+		})
+	}
+	for _, id := range due {
+		work <- id
+	}
+	close(work)
+	wg.Wait()
+}
+
+// patchOne reads the igloo and the rollouts again, which may have stopped or
+// paused since the pass that found it due.
+func (r *Reconciler) patchOne(ctx context.Context, id pgtype.UUID) error {
+	plan, err := r.svc.rolloutPlan(ctx)
+	if err != nil {
+		return err
+	}
+	now, err := store.New(r.svc.pool).ReconcileTargets(ctx, id)
+	if err != nil || len(now) == 0 || now[0].NetworkCut {
+		return err
+	}
+	ents, err := r.entsOf(ctx, now[0])
+	if err != nil {
+		return err
+	}
+	return r.svc.patch(ctx, plan, id, ents, now[0].SettingsJson)
+}
+
 // inStage says whether an igloo falls in a stage's share: a stable bucket
 // from its id and the rollout, so the 5% are also in the 25%.
 func inStage(id pgtype.UUID, lang, version string, stage int32) bool {
@@ -118,6 +166,9 @@ func (s *Service) patch(ctx context.Context, plan rolloutPlan, id pgtype.UUID, e
 		}
 		outcome := store.RecordRolloutIglooParams{Lang: ro.Lang, Version: ro.Version, IglooID: id, FromVersion: c.Version, Ok: true}
 		if err := s.installDefault(ctx, ig, ro.Lang, ro.Version, c.Source); err != nil {
+			if now, gone := s.Get(ctx, id.String()); gone != nil || now.Status != "running" {
+				return gone // cut short because the igloo stops: no fault of the patch, and it is due again
+			}
 			outcome.Ok, outcome.Error = false, err.Error()
 			slog.WarnContext(ctx, "a patch rollout failed in an igloo", "event", "igloo.runtime_patch_failed", "igloo_id", id.String(),
 				"lang", ro.Lang, "version", ro.Version, "error", err.Error())

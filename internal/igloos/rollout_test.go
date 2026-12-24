@@ -6,7 +6,9 @@ import (
 	"maps"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -73,6 +75,7 @@ func TestAPatchRollsOutToRunningIgloosAndTheOldPatchGoesAtFinish(t *testing.T) {
 		if err := r.Pass(ctx); err != nil {
 			t.Fatal(err)
 		}
+		r.patched(t)
 	}
 	want := agentapi.RuntimesRequest{
 		Runtimes: []agentapi.Runtime{{Lang: "python", Version: "3.12.7", SHA256: sum}, {Lang: "python", Version: "3.12.8", SHA256: sum}},
@@ -106,6 +109,86 @@ func TestAPatchRollsOutToRunningIgloosAndTheOldPatchGoesAtFinish(t *testing.T) {
 	}
 	if !reflect.DeepEqual(left, []string{"3.12.8"}) {
 		t.Errorf("installed after Finish %v", left)
+	}
+}
+
+// patched waits until the installs beside the passes have ended.
+func (r *Reconciler) patched(t *testing.T) {
+	t.Helper()
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		r.patches.mu.Lock()
+		busy := r.patches.busy
+		r.patches.mu.Unlock()
+		if !busy {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("the installs did not end")
+		}
+	}
+}
+
+// An install takes up to 20 minutes, and an igloo can make it take that long:
+// the rest of what a pass does, for everyone, does not wait for it.
+func TestAnInstallThatHangsHoldsNoPass(t *testing.T) {
+	ctx := t.Context()
+	f := newFixture(t, 20300, 20399)
+	allowed := `{"python": ["3.12.*"]}`
+	e := ents{"runtimes.allowed": allowed}
+	maps.Copy(e, generous)
+	id, d, r := f.running(t, e)
+	sum := strings.Repeat("c", 64)
+	f.exec(t, `INSERT INTO runtimes (lang, version, status, artifact_ref, sha256, signature_ok, published_at) VALUES
+		('python', '3.12.7', 'supported', '`+sum+`', '`+sum+`', false, now()),
+		('python', '3.12.8', 'current', '`+sum+`', '`+sum+`', false, now())`)
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || jsonb_build_object('runtimes.allowed', '`+allowed+`'::jsonb),
+		runtimes_json = '{"python": {"version": "3.12.7", "source": "policy"}}' WHERE id = $1`, id)
+	f.exec(t, `INSERT INTO igloo_runtimes (igloo_id, lang, version, source) VALUES ($1, 'python', '3.12.7', 'policy')`, id)
+	f.exec(t, `INSERT INTO runtime_rollouts (lang, version, stage) VALUES ('python', '3.12.8', 100)`)
+	hold, began := make(chan struct{}), make(chan struct{}, 1)
+	d.onRuntimes = func() { began <- struct{}{}; <-hold }
+	free := sync.OnceFunc(func() { close(hold) })
+	defer free()
+	pass := func() {
+		t.Helper()
+		done := make(chan error, 1)
+		go func() { done <- r.Pass(ctx) }()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(20 * time.Second):
+			free()
+			t.Fatal("the pass waits for the install")
+		}
+	}
+	pass()
+	<-began
+	node, vmid := proxmox.FakeNode, f.vmidOf(t, id)
+	had, _ := f.fake.FirewallRules(ctx, node, vmid)
+	if err := f.fake.DeleteFirewallRule(ctx, node, vmid, 0); err != nil {
+		t.Fatal(err)
+	}
+	pass()
+	if now, _ := f.fake.FirewallRules(ctx, node, vmid); len(now) != len(had) {
+		t.Errorf("%d of %d firewall rules while an install hangs", len(now), len(had))
+	}
+
+	// It is stopped before the install ends: that is no fault of the patch.
+	f.exec(t, `UPDATE igloos SET status = 'stopped' WHERE id = $1`, id)
+	d.runtimesErr = errors.New("connection refused")
+	free()
+	r.patched(t)
+	if n := f.audits(t, "igloo.runtime.patch", "failure"); n != 0 || len(d.runtimes) != 1 {
+		t.Errorf("%d failures counted, %d installs", n, len(d.runtimes))
+	}
+	f.exec(t, `UPDATE igloos SET status = 'running' WHERE id = $1`, id)
+	d.runtimesErr, d.onRuntimes = nil, nil
+	pass()
+	r.patched(t)
+	if n := f.audits(t, "igloo.runtime.patch", "success"); n != 1 {
+		t.Errorf("installed %d times once it runs again", n)
 	}
 }
 
@@ -144,6 +227,10 @@ func TestARolloutAdvancesAfterEachStageAndPausesAboveTwoPercentFailures(t *testi
 		f.exec(t, `DELETE FROM runtime_rollouts WHERE version = '3.12.8'`) // this igloo would take it; the advance is shown by 3.12.9's pause alone
 	}
 	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.patched(t)
+	if err := f.advanceRollouts(ctx); err != nil { // as the next pass does
 		t.Fatal(err)
 	}
 	var stage int
