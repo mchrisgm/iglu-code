@@ -1,15 +1,19 @@
 package agent
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -155,6 +159,34 @@ func TestTheAgentServesPsAndStatsOverItsAPI(t *testing.T) {
 	}
 	if g, err := c.GPU(t.Context()); err != nil || g.Cards != 3 || samples[1].GPU == nil || *samples[1].GPU.Use != *g.Use {
 		t.Errorf("gpu = %+v, %v; in a sample %+v", g, err, samples[1].GPU)
+	}
+}
+
+// Whoever is root in an igloo can answer for its agent.
+func TestAnEndlessSampleEndsTheStatsStream(t *testing.T) {
+	cert, err := Certificate(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent atomic.Int64
+	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"cpu":0.5}` + "\n" + `{"x":"`))
+		for r.Context().Err() == nil && sent.Load() < 64<<20 {
+			n, err := w.Write(bytes.Repeat([]byte("a"), 32<<10))
+			if err != nil {
+				return
+			}
+			sent.Add(int64(n))
+		}
+	}))
+	ts.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}}
+	ts.StartTLS()
+	defer ts.Close()
+	c := agentapi.NewClient(netip.MustParseAddrPort(ts.Listener.Addr().String()), agentapi.Fingerprint(cert.Certificate[0]), control)
+	var samples []agentapi.StatsSample
+	err = c.StatsStream(t.Context(), func(s agentapi.StatsSample) error { samples = append(samples, s); return nil })
+	if !errors.Is(err, bufio.ErrTooLong) || len(samples) != 1 || samples[0].CPU != 0.5 || sent.Load() >= 64<<20 {
+		t.Errorf("read %d samples, %v, after %d bytes", len(samples), err, sent.Load())
 	}
 }
 
