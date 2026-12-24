@@ -13,7 +13,7 @@ import (
 )
 
 // CheckAccess answers "may this person do this, and why?" (spec §4.1), as
-// it would be in a session of theirs signed in with Microsoft right now.
+// it would be in a session of theirs signed in with the company sign-in right now.
 // targetUserID names the person the action would touch; empty asks about
 // the whole organisation.
 func (s *Service) CheckAccess(ctx context.Context, userID string, permission Permission, targetUserID string) (Decision, error) {
@@ -52,8 +52,8 @@ func (s *Service) CheckAccess(ctx context.Context, userID string, permission Per
 	if who.Status != "active" {
 		return Decision{Why: "Denied: this person is suspended and cannot sign in."}, nil
 	}
-	// Without a Microsoft account no session of theirs can hold a role.
-	held, err := s.Effective(ctx, userID, who.Microsoft)
+	// Without a company account no session of theirs can hold a role.
+	held, err := s.Effective(ctx, userID, who.Company)
 	if err != nil {
 		return Decision{}, err
 	}

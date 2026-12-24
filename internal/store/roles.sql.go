@@ -62,11 +62,11 @@ WHERE (NOT a.eligible OR $2::bool OR EXISTS (
   AND (a.expires_at IS NULL OR a.expires_at > $3)
   AND (
     (a.principal_type = 'user' AND a.principal_id = u.id::text)
-    OR (a.principal_type = 'entra_group' AND EXISTS (
+    OR (a.principal_type = (SELECT company_group_type()) AND EXISTS (
         SELECT 1
         FROM identities i
         JOIN external_groups g ON g.provider = i.provider AND g.subject = i.subject
-        WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+        WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
           AND g.group_id = a.principal_id
     ))
     OR (a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT g::text FROM role_groups_of(u.id) AS g))
@@ -89,8 +89,8 @@ type AssignmentsForUserRow struct {
 }
 
 // The assignments that count for an active user right now: their own, and
-// those of Entra groups their active Microsoft account holds. A GitHub team
-// never matches (spec §4.1). An eligible assignment counts only while this
+// those of groups their active account at the company sign-in holds. A
+// GitHub team never matches (spec §4.1, §35.1). An eligible assignment counts only while this
 // person has it activated, or when as_activated asks what they could do with
 // every eligible role switched on (an approved change of theirs, §13.1).
 func (q *Queries) AssignmentsForUser(ctx context.Context, arg AssignmentsForUserParams) ([]AssignmentsForUserRow, error) {
@@ -117,6 +117,21 @@ func (q *Queries) AssignmentsForUser(ctx context.Context, arg AssignmentsForUser
 		return nil, err
 	}
 	return items, nil
+}
+
+const companyLogin = `-- name: CompanyLogin :one
+SELECT i.login
+FROM identities i
+JOIN users u ON u.id = i.user_id AND u.status = 'active'
+WHERE i.user_id = $1 AND i.provider = (SELECT company_provider()) AND i.status = 'active'
+`
+
+// The sign-in name of an active user's active account at the company sign-in.
+func (q *Queries) CompanyLogin(ctx context.Context, userID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, companyLogin, userID)
+	var login string
+	err := row.Scan(&login)
+	return login, err
 }
 
 const countRoleAssignments = `-- name: CountRoleAssignments :one
@@ -245,11 +260,11 @@ WHERE a.eligible
   AND (a.expires_at IS NULL OR a.expires_at > $1)
   AND (
     (a.principal_type = 'user' AND a.principal_id = u.id::text)
-    OR (a.principal_type = 'entra_group' AND EXISTS (
+    OR (a.principal_type = (SELECT company_group_type()) AND EXISTS (
         SELECT 1
         FROM identities i
         JOIN external_groups g ON g.provider = i.provider AND g.subject = i.subject
-        WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+        WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
           AND g.group_id = a.principal_id
     ))
     OR (a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT g::text FROM role_groups_of(u.id) AS g))
@@ -273,7 +288,7 @@ type EligibleForUserRow struct {
 }
 
 // The eligible assignments an active user can activate right now: their own,
-// and those of Entra groups their active Microsoft account holds, each with
+// and those of groups their active company account holds, each with
 // the end of this person's running activation, if there is one.
 func (q *Queries) EligibleForUser(ctx context.Context, arg EligibleForUserParams) ([]EligibleForUserRow, error) {
 	rows, err := q.db.Query(ctx, eligibleForUser, arg.At, arg.UserID)
@@ -306,7 +321,7 @@ func (q *Queries) EligibleForUser(ctx context.Context, arg EligibleForUserParams
 const findPeople = `-- name: FindPeople :many
 SELECT u.id, u.display_name, i.login
 FROM users u
-JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
 WHERE u.status = 'active'
   AND (position(lower($1::text) in lower(u.display_name)) > 0 OR position(lower($1::text) in lower(i.login)) > 0)
 ORDER BY u.display_name, u.id
@@ -319,7 +334,7 @@ type FindPeopleRow struct {
 	Login       string
 }
 
-// Active people with an active Microsoft account whose name or sign-in name
+// Active people with an active company account whose name or sign-in name
 // contains @query, whatever its case. position() and not LIKE, so nothing in
 // the query is a wildcard.
 // shortcut: reads every user; move to a trigram index past some 50,000 users.
@@ -503,7 +518,7 @@ FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
 LEFT JOIN users u ON a.principal_type = 'user' AND u.id::text = a.principal_id
 LEFT JOIN groups g ON a.principal_type = 'iglu_group' AND g.id::text = a.principal_id
-LEFT JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+LEFT JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
 ORDER BY a.created_at, a.id
 `
 
@@ -525,7 +540,7 @@ type ListAssignmentsRow struct {
 }
 
 // Every assignment, oldest first. For a person, their name and the sign-in
-// name of their active Microsoft account come along; for an Iglu group, its name.
+// name of their active company account come along; for an Iglu group, its name.
 func (q *Queries) ListAssignments(ctx context.Context) ([]ListAssignmentsRow, error) {
 	rows, err := q.db.Query(ctx, listAssignments)
 	if err != nil {
@@ -565,7 +580,7 @@ const listPeopleByLogin = `-- name: ListPeopleByLogin :many
 SELECT u.id, u.display_name, i.login,
        ARRAY(SELECT p.provider FROM identities p WHERE p.user_id = u.id AND p.status = 'active' ORDER BY p.provider)::text[] AS providers
 FROM users u
-JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
 WHERE u.status = 'active' AND lower(i.login) = ANY($1::text[])
 ORDER BY u.display_name, u.id
 `
@@ -577,7 +592,7 @@ type ListPeopleByLoginRow struct {
 	Providers   []string
 }
 
-// The active people whose active Microsoft account has one of the sign-in
+// The active people whose active company account has one of the sign-in
 // names, given in lower case.
 func (q *Queries) ListPeopleByLogin(ctx context.Context, logins []string) ([]ListPeopleByLoginRow, error) {
 	rows, err := q.db.Query(ctx, listPeopleByLogin, logins)
@@ -612,11 +627,11 @@ SELECT u.id AS user_id, u.display_name, i.login, a.id, a.role_id, a.principal_ty
         WHERE x.assignment_id = a.id AND x.user_id = u.id AND x.activated_at <= $1 AND x.expires_at > $1)::timestamptz AS active_until
 FROM role_assignments a
 JOIN users u ON u.status = 'active'
-JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
 WHERE (a.expires_at IS NULL OR a.expires_at > $1)
   AND (
     (a.principal_type = 'user' AND a.principal_id = u.id::text)
-    OR (a.principal_type = 'entra_group' AND EXISTS (
+    OR (a.principal_type = (SELECT company_group_type()) AND EXISTS (
         SELECT 1 FROM external_groups g
         WHERE g.provider = i.provider AND g.subject = i.subject AND g.group_id = a.principal_id
     ))
@@ -640,9 +655,9 @@ type ListRoleHoldersRow struct {
 	ActiveUntil   pgtype.Timestamptz
 }
 
-// Every way an active person with an active Microsoft account holds a role
+// Every way an active person with an active company account holds a role
 // that has not ended, by the person's name: their own assignments and those
-// of Entra groups the account is in. An eligible one comes with the end of
+// of groups the account is in. An eligible one comes with the end of
 // the person's running activation, if there is one.
 // shortcut: no paging; a firm has tens of admins. Page it past some 5,000 rows.
 func (q *Queries) ListRoleHolders(ctx context.Context, at pgtype.Timestamptz) ([]ListRoleHoldersRow, error) {
@@ -805,38 +820,23 @@ func (q *Queries) MemberGroupsOf(ctx context.Context, person pgtype.UUID) ([]str
 	return items, nil
 }
 
-const microsoftLogin = `-- name: MicrosoftLogin :one
-SELECT i.login
-FROM identities i
-JOIN users u ON u.id = i.user_id AND u.status = 'active'
-WHERE i.user_id = $1 AND i.provider = 'microsoft' AND i.status = 'active'
-`
-
-// The sign-in name (UPN) of an active user's active Microsoft account.
-func (q *Queries) MicrosoftLogin(ctx context.Context, userID pgtype.UUID) (string, error) {
-	row := q.db.QueryRow(ctx, microsoftLogin, userID)
-	var login string
-	err := row.Scan(&login)
-	return login, err
-}
-
 const personForAccess = `-- name: PersonForAccess :one
 SELECT u.status, coalesce(u.cost_centre, '')::text AS cost_centre,
-       EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active') AS microsoft
+       EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active') AS company
 FROM users u WHERE u.id = $1
 `
 
 type PersonForAccessRow struct {
 	Status     string
 	CostCentre string
-	Microsoft  bool
+	Company    bool
 }
 
 // What an access check needs to know about a person.
 func (q *Queries) PersonForAccess(ctx context.Context, id pgtype.UUID) (PersonForAccessRow, error) {
 	row := q.db.QueryRow(ctx, personForAccess, id)
 	var i PersonForAccessRow
-	err := row.Scan(&i.Status, &i.CostCentre, &i.Microsoft)
+	err := row.Scan(&i.Status, &i.CostCentre, &i.Company)
 	return i, err
 }
 
@@ -866,14 +866,14 @@ const roleHolders = `-- name: RoleHolders :many
 SELECT u.id, i.login, a.scope_json
 FROM role_assignments a
 JOIN users u ON u.status = 'active'
-JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
 WHERE a.role_id = ANY($1::uuid[]) AND a.id IS DISTINCT FROM $2::uuid
   AND NOT a.eligible
   AND (a.expires_at IS NULL OR a.expires_at > $3)
   AND ($4::bool OR a.scope_json ->> 'type' = 'global')
   AND (
     (a.principal_type = 'user' AND a.principal_id = u.id::text)
-    OR (a.principal_type = 'entra_group' AND EXISTS (
+    OR (a.principal_type = (SELECT company_group_type()) AND EXISTS (
         SELECT 1 FROM external_groups g
         WHERE g.provider = i.provider AND g.subject = i.subject AND g.group_id = a.principal_id
     ))
@@ -896,7 +896,7 @@ type RoleHoldersRow struct {
 
 // The active people who can use one of the roles right now, for the whole
 // organisation or (with @any_scope) for any part of it, with the sign-in name
-// of their Microsoft account, as they would be without the assignment
+// of their company account, as they would be without the assignment
 // @without (null: with every assignment). A person appears once per
 // assignment.
 func (q *Queries) RoleHolders(ctx context.Context, arg RoleHoldersParams) ([]RoleHoldersRow, error) {

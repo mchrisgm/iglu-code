@@ -48,7 +48,7 @@ WHERE u.status = 'active' AND u.id <> @requester_id AND (
                 WHERE l.group_id = ANY(@member_groups::uuid[]))
     OR u.id = ANY(@user_ids::uuid[])
     OR u.id IN (SELECT i.user_id FROM identities i
-                WHERE i.provider = 'microsoft' AND i.status = 'active' AND lower(i.login) = ANY(@logins::text[])));
+                WHERE i.provider = (SELECT company_provider()) AND i.status = 'active' AND lower(i.login) = ANY(@logins::text[])));
 
 -- name: RoleIDsByName :many
 SELECT id FROM roles WHERE name = ANY(@names::text[]);

@@ -46,3 +46,7 @@ DELETE FROM setting_ceilings WHERE key = $1;
 SELECT key, value_json
 FROM setting_ceilings
 ORDER BY key;
+
+-- name: CompanyProvider :one
+-- The company sign-in (spec §35.1), for a rule that SQL does not decide.
+SELECT company_provider()::text;

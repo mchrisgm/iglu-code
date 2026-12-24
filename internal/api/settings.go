@@ -148,19 +148,27 @@ func (s *Server) locksOut(ctx context.Context, me identity.Session, changes []se
 			if err != nil {
 				continue
 			}
+			company, err := s.identity.Company(ctx)
+			if err != nil {
+				return "", err
+			}
 			accounts, err := s.identity.Identities(ctx, me.UserID)
 			if err != nil {
 				return "", err
 			}
 			for _, account := range accounts {
-				if account.Provider == identity.Microsoft && !rule.MatchString(account.Login) {
+				if account.Provider == company && !rule.MatchString(account.Login) {
 					return "This rule does not match your own account, " + account.Login + ", so it would switch off your roles. Sign in with an account the rule matches and set it from there.", nil
 				}
 			}
 		case "identity.login_providers":
 			var providers []identity.Provider
-			// Roles count only in a Microsoft session (D-040).
-			if json.Unmarshal(c.Value, &providers) == nil && !slices.Contains(providers, identity.Microsoft) {
+			company, err := s.identity.Company(ctx)
+			if err != nil {
+				return "", err
+			}
+			// Roles count only in a session of the company sign-in (D-040).
+			if json.Unmarshal(c.Value, &providers) == nil && !slices.Contains(providers, company) {
 				return "Roles count only when you sign in with Microsoft, so without it nobody could administer Iglu. Keep Microsoft in the list.", nil
 			}
 		}

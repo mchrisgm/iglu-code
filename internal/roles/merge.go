@@ -317,8 +317,8 @@ var mergeMoves = []string{
 // refuses a merge that would lose something: two accounts of one provider,
 // an override on each, the break-glass account.
 //
-// The admin minimum needs no check here: roles come with a Microsoft
-// account, and two users who both have one cannot be merged.
+// The admin minimum needs no check here: roles come with an account
+// at the company sign-in, and two users who both have one cannot be merged.
 func (s *Service) Merge(ctx context.Context, actorID, from, into string) ([]Rename, error) {
 	var fromID, intoID pgtype.UUID
 	if fromID.Scan(from) != nil || intoID.Scan(into) != nil {

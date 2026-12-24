@@ -12,11 +12,11 @@ import (
 // Person is someone a role can be given to.
 type Person struct {
 	ID, Name string
-	// Login is the sign-in name of their Microsoft account.
+	// Login is the sign-in name of their company account.
 	Login string
 }
 
-// People finds up to 20 active people with a Microsoft account whose name
+// People finds up to 20 active people with a company account whose name
 // or sign-in name contains query, for the "give a role" form. A query
 // shorter than 2 characters finds nobody.
 func (s *Service) People(ctx context.Context, query string) ([]Person, error) {

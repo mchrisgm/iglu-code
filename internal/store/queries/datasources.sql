@@ -174,9 +174,9 @@ SELECT count(*)::int FROM data_credential_issues WHERE igloo_id = @igloo_id AND 
 INSERT INTO data_credential_issues (igloo_id, source_id, user_id, auth_mode, purpose) VALUES (@igloo_id, @source_id, @user_id, @auth_mode, @purpose);
 
 -- name: UserPrincipalName :one
--- The name an S3 role session carries: the Microsoft sign-in name, else the
+-- The name an S3 role session carries: the sign-in name at the company sign-in, else the
 -- address, as UserPrincipalNames.
-SELECT coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' ORDER BY i.linked_at LIMIT 1),
+SELECT coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) ORDER BY i.linked_at LIMIT 1),
                 nullif(u.email, ''), u.id::text)::text AS upn
 FROM users u WHERE u.id = $1;
 

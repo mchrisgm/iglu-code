@@ -46,14 +46,14 @@ func (s *Server) ActivateMyRole(ctx context.Context, request ActivateMyRoleReque
 	if !ok {
 		return ActivateMyRole401JSONResponse{unauthenticated}, nil
 	}
-	microsoft := session.Admin()
+	admin := session.Admin()
 	// Activating turns admin powers on, so it is a change like any other
 	// (spec §4, step-up). A session that cannot hold a role is told that
 	// instead of being sent to sign in again.
-	if microsoft && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
+	if admin && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		return stepUpRequired, nil
 	}
-	active, err := s.roles.Activate(ctx, session.UserID, microsoft, request.Body.AssignmentId.String(), deref(request.Body.Reason), deref(request.Body.Hours))
+	active, err := s.roles.Activate(ctx, session.UserID, admin, request.Body.AssignmentId.String(), deref(request.Body.Reason), deref(request.Body.Hours))
 	if r, ok := refusal(err); ok {
 		return r, nil
 	}

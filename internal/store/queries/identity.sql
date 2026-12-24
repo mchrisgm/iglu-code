@@ -15,17 +15,18 @@ VALUES ($1, $2, $3, $4, $5);
 
 -- name: RecordLogin :exec
 -- The provider is the source of the name, e-mail and login, so each sign-in
--- refreshes them. A person with a Microsoft account keeps its name and
--- e-mail: audit records use them, and a GitHub profile is self-written.
+-- refreshes them. A person with an account at the company sign-in keeps its
+-- name and e-mail: audit records use them, and a GitHub profile is
+-- self-written.
 WITH renamed AS (
     UPDATE identities SET login = sqlc.arg(login)
     WHERE identities.provider = sqlc.arg(provider) AND identities.subject = sqlc.arg(subject)
 )
 UPDATE users
 SET last_login_at = sqlc.arg(at),
-    display_name = CASE WHEN sqlc.arg(provider)::text <> 'microsoft' AND EXISTS (SELECT 1 FROM identities m WHERE m.user_id = users.id AND m.provider = 'microsoft')
+    display_name = CASE WHEN sqlc.arg(provider)::text <> (SELECT company_provider()) AND EXISTS (SELECT 1 FROM identities m WHERE m.user_id = users.id AND m.provider = (SELECT company_provider()))
         THEN users.display_name ELSE sqlc.arg(display_name) END,
-    email = CASE WHEN sqlc.arg(provider)::text <> 'microsoft' AND EXISTS (SELECT 1 FROM identities m WHERE m.user_id = users.id AND m.provider = 'microsoft')
+    email = CASE WHEN sqlc.arg(provider)::text <> (SELECT company_provider()) AND EXISTS (SELECT 1 FROM identities m WHERE m.user_id = users.id AND m.provider = (SELECT company_provider()))
         THEN users.email ELSE sqlc.arg(email) END
 WHERE id = sqlc.arg(user_id);
 
@@ -46,7 +47,7 @@ SELECT id_hash FROM sessions WHERE @id_hash::bytea = ANY(was);
 
 -- name: GetSession :one
 SELECT s.user_id, s.auth_provider, s.created_at, s.last_seen_at, s.expires_at, s.authenticated_at,
-       u.display_name, u.email, u.status AS user_status
+       u.display_name, u.email, u.status AS user_status, (s.auth_provider = company_provider())::boolean AS company
 FROM sessions s
 JOIN users u ON u.id = s.user_id
 WHERE s.id_hash = $1;
@@ -176,13 +177,13 @@ WHERE id = $1 AND suspended_reason IS DISTINCT FROM 'merged';
 SELECT merged_into FROM users WHERE id = $1;
 
 -- name: ReinstateUserByHand :one
--- While Microsoft refuses their account, taking back a suspension by hand
--- leaves the provider's: signing in with Microsoft lifts that one.
+-- While the company sign-in refuses their account, taking back a suspension
+-- by hand leaves the provider's: signing in there lifts that one.
 UPDATE users u
 SET status = CASE WHEN r.refused THEN 'suspended' ELSE 'active' END,
     suspended_reason = CASE WHEN r.refused THEN 'provider' END,
     suspended_at = CASE WHEN r.refused THEN u.suspended_at END
-FROM (SELECT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = $1 AND i.provider = 'microsoft' AND i.status = 'disabled') AS refused) r
+FROM (SELECT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = $1 AND i.provider = (SELECT company_provider()) AND i.status = 'disabled') AS refused) r
 WHERE u.id = $1 AND u.suspended_reason = 'manual'
 RETURNING r.refused;
 
@@ -204,8 +205,9 @@ INSERT INTO external_groups (provider, subject, group_id, name)
 SELECT sqlc.arg(provider), sqlc.arg(subject), unnest(sqlc.arg(ids)::text[]), unnest(sqlc.arg(names)::text[]);
 
 -- name: SetDirectory :exec
--- The manager is whoever holds the manager's account of the same provider;
--- NULL while nobody does, and nobody is their own manager.
+-- Only the company sign-in says this (spec §35.1); what another provider says
+-- changes nothing. The manager is whoever holds the manager's account of the
+-- same provider; NULL while nobody does, and nobody is their own manager.
 UPDATE users u
 SET department = NULLIF(@department::text, ''),
     job_title = NULLIF(@job_title::text, ''),
@@ -215,7 +217,7 @@ SET department = NULLIF(@department::text, ''),
         WHERE m.provider = @provider AND m.subject = @manager_subject::text AND m.user_id <> u.id
     )
 FROM identities i
-WHERE i.provider = @provider AND i.subject = @subject AND u.id = i.user_id;
+WHERE i.provider = @provider AND i.subject = @subject AND u.id = i.user_id AND i.provider = company_provider();
 
 -- name: ListProviderSessions :many
 -- The sessions of some people signed in with one provider that the general

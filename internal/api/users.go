@@ -39,7 +39,11 @@ func (s *Server) ReinstateUser(ctx context.Context, request ReinstateUserRequest
 	}
 	e := audit.Event{Action: "user.reinstate", TargetType: "user", TargetID: request.User.String(), Outcome: audit.Success}
 	if refused {
-		e.Details = map[string]any{"still_refused_by": identity.Microsoft}
+		company, err := s.identity.Company(ctx)
+		if err != nil {
+			return nil, err
+		}
+		e.Details = map[string]any{"still_refused_by": company}
 		s.record(ctx, e)
 		return ReinstateUser200JSONResponse{Message: "Nobody at Iglu keeps them out any more, but Microsoft still refuses their account. They come back by signing in with Microsoft."}, nil
 	}

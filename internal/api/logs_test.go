@@ -174,7 +174,7 @@ func TestOneIgloosLogsNeedItsOwnerInReach(t *testing.T) {
 		if err := pool.QueryRow(ctx, `SELECT id::text FROM users WHERE display_name = $1`, name).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
-		src, err := s.liveLog(ctx, identity.Session{UserID: id, AuthProvider: identity.Microsoft}, topic)
+		src, err := s.liveLog(ctx, identity.Session{UserID: id, AuthProvider: identity.Microsoft, Company: true}, topic)
 		if err != nil {
 			t.Fatal(err)
 		}

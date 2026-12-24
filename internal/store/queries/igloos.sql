@@ -99,9 +99,9 @@ RETURNING i.id, i.status, extract(epoch FROM now() - next.status_at)::float8 AS 
 -- What provisioning needs to know about one igloo and its template.
 SELECT i.id, i.short_id, i.owner_id, i.name, i.settings_json, i.vmid, i.node, i.ip, i.mac, i.restore_from,
        i.duplicate_from, i.archived_at, i.archive_ip, i.archive_is_backup, i.archive_vmid, i.import_node,
-       -- The owner's sign-in name: the Microsoft UPN, else the GitHub login.
+       -- The owner's sign-in name: at the company sign-in, else at another provider.
        coalesce((SELECT login FROM identities d WHERE d.user_id = i.owner_id
-                 ORDER BY d.provider <> 'microsoft', d.linked_at LIMIT 1), '')::text AS upn,
+                 ORDER BY d.provider <> (SELECT company_provider()), d.linked_at LIMIT 1), '')::text AS upn,
        i.template_id, i.template_version, i.practice, i.workspace_kind,
        t.vmid AS template_vmid, t.status AS template_status
 FROM igloos i

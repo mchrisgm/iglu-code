@@ -123,9 +123,9 @@ func (s *Server) DecideAccessRequest(ctx context.Context, request DecideAccessRe
 		return DecideAccessRequest401JSONResponse{unauthenticated}, nil
 	}
 	// A decision changes what someone may do, so it is a change like an
-	// admin's (spec §4, step-up). Only a Microsoft session can decide at
+	// admin's (spec §4, step-up). Only a company session can decide at
 	// all, so any other is told why instead of being sent to sign in again.
-	if session.AuthProvider == identity.Microsoft && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
+	if session.Company && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		return stepUpRequired, nil
 	}
 	if no, err := s.inTicket(ctx, ticketing.AccessRequest, request.Id.String()); no != nil || err != nil {
@@ -152,11 +152,11 @@ func (s *Server) accessDecided(ctx context.Context, r accessrequests.Request) {
 }
 
 // decider is the session as someone deciding access requests: owning groups
-// and holding access_requests.decide both count only with Microsoft.
+// and holding access_requests.decide both count only with the company sign-in.
 func (s *Server) decider(session identity.Session) accessrequests.Decider {
-	microsoft := session.Admin()
-	return accessrequests.Decider{UserID: session.UserID, Owner: microsoft, Holds: func(ctx context.Context, requester string) (bool, error) {
-		if !microsoft || s.roles == nil {
+	admin := session.Admin()
+	return accessrequests.Decider{UserID: session.UserID, Owner: admin, Holds: func(ctx context.Context, requester string) (bool, error) {
+		if !admin || s.roles == nil {
 			return false, nil
 		}
 		held, err := s.roles.Effective(ctx, session.UserID, true)

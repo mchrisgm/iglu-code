@@ -23,12 +23,9 @@ import (
 // account (spec §4). It is not an identity anyone can link.
 const BreakGlass Provider = "breakglass"
 
-// Admin says whether roles count in a session signed in this way: Microsoft
-// and the break-glass account only, never GitHub (spec §4).
-func (p Provider) Admin() bool { return p == Microsoft || p == BreakGlass }
-
-// Admin says whether roles count in this session.
-func (s Session) Admin() bool { return s.AuthProvider.Admin() }
+// Admin says whether roles count in this session: one signed in with the
+// company sign-in or the break-glass account only (spec §4, §35.1).
+func (s Session) Admin() bool { return s.Company || s.AuthProvider == BreakGlass }
 
 // BreakGlassName is the display name of the break-glass user.
 const BreakGlassName = "Break-glass admin"

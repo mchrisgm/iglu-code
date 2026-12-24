@@ -482,10 +482,10 @@ var ownerOperations = map[string]bool{
 
 // owns says whether owning groups opens the operation on the group (empty
 // for the list) to the session. Like an admin role, it counts only in a
-// session signed in with Microsoft.
+// session signed in with the company sign-in.
 func (s *Server) owns(ctx context.Context, session identity.Session, operation, group string) (bool, error) {
 	own, listed := ownerOperations[operation]
-	if !listed || s.groups == nil || session.AuthProvider != identity.Microsoft {
+	if !listed || s.groups == nil || !session.Company {
 		return false, nil
 	}
 	owned, visible, err := s.groups.OwnedBy(ctx, session.UserID)

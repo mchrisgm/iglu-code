@@ -72,7 +72,7 @@ func (s *Server) auditActor(ctx context.Context, session identity.Session) audit
 		UserID: session.UserID, Display: session.DisplayName, Provider: string(session.AuthProvider),
 		SessionID: session.Ref, Roles: []string{},
 	}
-	if session.AuthProvider == identity.Microsoft {
+	if session.Company {
 		a.UPN = session.Email
 	}
 	if addr := ClientIP(ctx); addr.IsValid() {

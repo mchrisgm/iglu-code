@@ -411,8 +411,8 @@ func (s *Service) Expire(ctx context.Context) ([]Request, error) {
 }
 
 // Author says who a request's author is now: their name, whether their
-// account is active, and their Microsoft sign-in name.
-func (s *Service) Author(ctx context.Context, authorID string) (name, status, microsoftLogin string, err error) {
+// account is active, and their company sign-in name.
+func (s *Service) Author(ctx context.Context, authorID string) (name, status, companyLogin string, err error) {
 	var uid pgtype.UUID
 	if err := uid.Scan(authorID); err != nil {
 		return "", "", "", ErrNotFound
@@ -424,7 +424,7 @@ func (s *Service) Author(ctx context.Context, authorID string) (name, status, mi
 	if err != nil {
 		return "", "", "", fmt.Errorf("changes: author: %w", err)
 	}
-	return row.DisplayName, row.Status, row.MicrosoftLogin, nil
+	return row.DisplayName, row.Status, row.CompanyLogin, nil
 }
 
 func fromRow(c store.ChangeRequest, author, decider string) Request {

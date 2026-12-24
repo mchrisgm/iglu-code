@@ -223,7 +223,7 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 		}
 		// Assignments to accounts the rule switches off are refused at
 		// creation (spec §4.1).
-		login, err := q.MicrosoftLogin(ctx, principal)
+		login, err := q.CompanyLogin(ctx, principal)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return Assignment{}, fmt.Errorf("roles: assign: %w", err)
 		}

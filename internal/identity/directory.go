@@ -8,8 +8,8 @@ import (
 )
 
 // Directory is what the firm's directory says about a person's place in the
-// firm (spec §4). Only Microsoft has one. An empty field means the directory
-// says nothing.
+// firm (spec §4). Only the company sign-in's counts. An empty field means the
+// directory says nothing.
 type Directory struct {
 	Department string
 	JobTitle   string

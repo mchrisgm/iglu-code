@@ -103,7 +103,7 @@ func (s *Server) AddMySshKey(ctx context.Context, request AddMySshKeyRequestObje
 	if !allowed {
 		return refused{status: http.StatusForbidden, body: Error{Error: "not_entitled", Message: "Your access does not include your own editor. Request access to sync.local_ide."}}, nil
 	}
-	if session.AuthProvider == identity.Microsoft && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
+	if session.Company && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		return stepUpRequired, nil
 	}
 	b := request.Body

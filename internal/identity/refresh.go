@@ -25,7 +25,7 @@ type RefreshResult struct {
 	Checked int
 	// Revoked accounts were disabled: the provider no longer vouches for them.
 	Revoked int
-	// Suspended users lost their Microsoft account or their last valid one.
+	// Suspended users lost their company account or their last valid one.
 	Suspended int
 	// Failed checks got no answer; they are tried again next interval.
 	Failed int
@@ -38,7 +38,7 @@ type RefreshResult struct {
 // for an interval whether it still vouches for it, and keeps the new refresh
 // token (spec §4, "Offboarding and suspension"). An account the provider
 // refuses is disabled and its sessions end. The user is suspended when that
-// was their Microsoft account or their last valid one.
+// was their account at the company sign-in or their last valid one.
 //
 // It is safe to run on several servers at once: each account is locked while
 // it is checked, and a locked one is left to the server that holds it.
@@ -156,7 +156,8 @@ func (s *Service) refreshAccount(ctx context.Context, q *store.Queries, provider
 
 // revoke disables an account its provider refused and ends the sessions that
 // signed in with it. The user is suspended, and all their sessions end, when
-// Microsoft refused them or no valid account remains (spec §4).
+// the company sign-in refused them or no valid account remains (spec §4,
+// §35.1).
 func revoke(ctx context.Context, q *store.Queries, row store.NextDueTokenRow, now time.Time) (suspended bool, err error) {
 	if err := q.DisableIdentity(ctx, store.DisableIdentityParams{Provider: row.Provider, Subject: row.Subject, TokenCheckedAt: timestamp(now)}); err != nil {
 		return false, err
@@ -168,7 +169,11 @@ func revoke(ctx context.Context, q *store.Queries, row store.NextDueTokenRow, no
 	if err := q.DeleteExternalGroups(ctx, store.DeleteExternalGroupsParams{Provider: row.Provider, Subject: row.Subject}); err != nil {
 		return false, err
 	}
-	suspended = Provider(row.Provider) == Microsoft
+	company, err := companyProvider(ctx, q)
+	if err != nil {
+		return false, err
+	}
+	suspended = Provider(row.Provider) == company
 	if !suspended {
 		held, err := q.ListIdentities(ctx, row.UserID)
 		if err != nil {
@@ -194,8 +199,8 @@ func revoke(ctx context.Context, q *store.Queries, row store.NextDueTokenRow, no
 // readmit decides whether an account that exists already may sign in, now
 // that its provider has verified it again. A disabled account becomes active:
 // the provider is the authority on it. A user the providers had suspended is
-// reinstated, unless Microsoft still refuses their Microsoft account. A user
-// suspended by a person stays suspended.
+// reinstated, unless the company sign-in still refuses their account there. A
+// user suspended by a person stays suspended.
 func readmit(ctx context.Context, q *store.Queries, p Profile, found store.GetIdentityRow) error {
 	if found.IdentityStatus != "active" {
 		if err := q.EnableIdentity(ctx, store.EnableIdentityParams{Provider: string(p.Provider), Subject: p.Subject}); err != nil {
@@ -208,12 +213,16 @@ func readmit(ctx context.Context, q *store.Queries, p Profile, found store.GetId
 	if found.SuspendedReason.String != suspendedByProvider {
 		return ErrDenied
 	}
+	company, err := companyProvider(ctx, q)
+	if err != nil {
+		return err
+	}
 	held, err := q.ListIdentities(ctx, found.UserID)
 	if err != nil {
 		return err
 	}
 	for _, h := range held {
-		if Provider(h.Provider) == Microsoft && h.Status != "active" {
+		if Provider(h.Provider) == company && h.Status != "active" {
 			return ErrDenied
 		}
 	}

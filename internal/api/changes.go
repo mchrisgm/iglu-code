@@ -1147,8 +1147,13 @@ func (s *Server) applyChange(ctx context.Context, id, by, comment string) (chang
 		// In the author's name, with the roles they could switch on: they
 		// proposed it with the role active, and an approval may take
 		// longer than an activation lasts (D-202).
+		company, err := s.identity.Company(in)
+		if err != nil {
+			return err
+		}
+		provider := identity.Provider(cr.AuthorProvider)
 		rp := replay{session: identity.Session{UserID: cr.AuthorID, DisplayName: name, Email: login,
-			AuthProvider: identity.Provider(cr.AuthorProvider), AuthenticatedAt: time.Now()}, later: new([]func(string) error)}
+			AuthProvider: provider, Company: provider == company, AuthenticatedAt: time.Now()}, later: new([]func(string) error)}
 		as := roles.AsActivated(in)
 		held, err := s.roles.Effective(as, by, true)
 		if err != nil {

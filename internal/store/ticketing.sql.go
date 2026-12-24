@@ -428,7 +428,7 @@ func (q *Queries) TicketQueueLength(ctx context.Context) (int64, error) {
 
 const ticketRequest = `-- name: TicketRequest :one
 SELECT r.kind, r.id, r.requester_id, r.parties, r.igloo_name, r.detail, r.justification, r.source_name, r.classification, r.open, r.settled, r.outcome, r.decided_by, r.note, r.created_at, u.display_name AS requester_name,
-    coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' ORDER BY i.linked_at LIMIT 1), nullif(u.email, ''), '')::text AS requester_upn
+    coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) ORDER BY i.linked_at LIMIT 1), nullif(u.email, ''), '')::text AS requester_upn
 FROM ticket_requests r LEFT JOIN users u ON u.id = r.requester_id
 WHERE r.kind = $1 AND r.id = $2
 `

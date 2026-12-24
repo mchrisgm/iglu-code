@@ -73,7 +73,7 @@ INSERT INTO change_approval_state DEFAULT VALUES ON CONFLICT DO NOTHING;
 -- name: ChangeAuthor :one
 -- Who a request's author is now, for running it in their name.
 SELECT u.display_name, u.status,
-       coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active' LIMIT 1), '')::text AS microsoft_login
+       coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active' LIMIT 1), '')::text AS company_login
 FROM users u WHERE u.id = $1;
 
 -- name: ReviewChangeRequest :execrows

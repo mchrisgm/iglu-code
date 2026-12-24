@@ -11,6 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const companyProvider = `-- name: CompanyProvider :one
+SELECT company_provider()::text
+`
+
+// The company sign-in (spec §35.1), for a rule that SQL does not decide.
+func (q *Queries) CompanyProvider(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, companyProvider)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteCeiling = `-- name: DeleteCeiling :exec
 DELETE FROM setting_ceilings WHERE key = $1
 `

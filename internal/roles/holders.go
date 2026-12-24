@@ -12,7 +12,7 @@ import (
 )
 
 // Holders lists the people who may do permission everywhere right now, in a
-// Microsoft session: who gets organisation-wide notices such as alerts
+// company session: who gets organisation-wide notices such as alerts
 // (spec §22). An eligible role counts only while activated.
 func (s *Service) Holders(ctx context.Context, permission Permission) ([]string, error) {
 	return s.holders(ctx, func(held Permissions) bool {

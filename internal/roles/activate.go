@@ -46,14 +46,14 @@ func hoursText(n int) string {
 }
 
 // Eligible lists the roles the person can activate in this session, by role
-// name. Roles count only in a Microsoft session and for an account inside
+// name. Roles count only in a company session and for an account inside
 // the admin account rule, so anyone else is offered none.
-func (s *Service) Eligible(ctx context.Context, userID string, microsoft bool) ([]EligibleRole, error) {
+func (s *Service) Eligible(ctx context.Context, userID string, admin bool) ([]EligibleRole, error) {
 	var id pgtype.UUID
 	if err := id.Scan(userID); err != nil {
 		return nil, fmt.Errorf("roles: eligible roles: user id: %w", err)
 	}
-	if !microsoft {
+	if !admin {
 		return nil, nil
 	}
 	return s.eligible(ctx, store.New(s.pool), id)
@@ -67,7 +67,7 @@ func (s *Service) eligible(ctx context.Context, q *store.Queries, user pgtype.UU
 	if len(rows) == 0 {
 		return nil, nil
 	}
-	login, err := q.MicrosoftLogin(ctx, user)
+	login, err := q.CompanyLogin(ctx, user)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("roles: eligible roles: %w", err)
 	}
@@ -95,12 +95,12 @@ func (s *Service) eligible(ctx context.Context, q *store.Queries, user pgtype.UU
 // Activate switches one of the person's eligible roles on for hours (0: as
 // long as allowed), with the reason they give (spec §4.1). It ends by
 // itself, and no later than the assignment does.
-func (s *Service) Activate(ctx context.Context, userID string, microsoft bool, assignmentID, reason string, hours int) (EligibleRole, error) {
+func (s *Service) Activate(ctx context.Context, userID string, admin bool, assignmentID, reason string, hours int) (EligibleRole, error) {
 	var user pgtype.UUID
 	if err := user.Scan(userID); err != nil {
 		return EligibleRole{}, fmt.Errorf("roles: activate: user id: %w", err)
 	}
-	if !microsoft {
+	if !admin {
 		return EligibleRole{}, &Problem{"escalation", "Denied: roles count only when you are signed in with Microsoft. Sign in with Microsoft to activate this role."}
 	}
 	reason = strings.TrimSpace(reason)

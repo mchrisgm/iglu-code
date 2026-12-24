@@ -70,7 +70,7 @@ type Draft struct {
 type Decider struct {
 	UserID string
 	// Owner is true when owning groups counts for them: like an admin role,
-	// only in a session signed in with Microsoft.
+	// only in a session signed in with the company sign-in.
 	Owner bool
 	// Holds says whether access_requests.decide reaches the requester.
 	Holds func(ctx context.Context, requesterID string) (bool, error)

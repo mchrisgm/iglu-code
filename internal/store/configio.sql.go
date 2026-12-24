@@ -796,7 +796,7 @@ func (q *Queries) TemplateMetadata(ctx context.Context) ([]TemplateMetadataRow, 
 }
 
 const userPrincipalNames = `-- name: UserPrincipalNames :many
-SELECT u.id, coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' ORDER BY i.linked_at LIMIT 1),
+SELECT u.id, coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) ORDER BY i.linked_at LIMIT 1),
                       nullif(u.email, ''), '')::text AS upn
 FROM users u
 `
@@ -806,7 +806,7 @@ type UserPrincipalNamesRow struct {
 	Upn string
 }
 
-// How a bundle names people: the Microsoft sign-in name, else the address.
+// How a bundle names people: the sign-in name at the company sign-in, else the address.
 func (q *Queries) UserPrincipalNames(ctx context.Context) ([]UserPrincipalNamesRow, error) {
 	rows, err := q.db.Query(ctx, userPrincipalNames)
 	if err != nil {

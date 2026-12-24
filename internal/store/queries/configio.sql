@@ -14,8 +14,8 @@ INSERT INTO config_signing_keys (id, public_key, private_key_sealed, retired_at)
 ON CONFLICT DO NOTHING;
 
 -- name: UserPrincipalNames :many
--- How a bundle names people: the Microsoft sign-in name, else the address.
-SELECT u.id, coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' ORDER BY i.linked_at LIMIT 1),
+-- How a bundle names people: the sign-in name at the company sign-in, else the address.
+SELECT u.id, coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) ORDER BY i.linked_at LIMIT 1),
                       nullif(u.email, ''), '')::text AS upn
 FROM users u;
 

@@ -215,7 +215,7 @@ WHERE u.status = 'active' AND u.id <> $1 AND (
                 WHERE l.group_id = ANY($4::uuid[]))
     OR u.id = ANY($5::uuid[])
     OR u.id IN (SELECT i.user_id FROM identities i
-                WHERE i.provider = 'microsoft' AND i.status = 'active' AND lower(i.login) = ANY($6::text[])))
+                WHERE i.provider = (SELECT company_provider()) AND i.status = 'active' AND lower(i.login) = ANY($6::text[])))
 `
 
 type DownloadApproverCandidatesParams struct {
