@@ -119,7 +119,7 @@ var (
 	errClosed     = &Problem{"closed", "This access review is not open, so its items cannot be decided."}
 	errNotYours   = &Problem{"not_yours", "This item is not yours to review."}
 	errOwn        = &Problem{"own_access", "You cannot review your own access. Delegate it, or leave it to another reviewer."}
-	errInfo       = &Problem{"informational", "This person is a member through a linked Entra group or GitHub team. Fix it in Entra or GitHub: Iglu cannot remove them."}
+	errInfo       = &Problem{"informational", "This person is a member through a linked group of a sign-in provider. Fix it with that provider: Iglu cannot remove them."}
 	errApplied    = &Problem{"applied", "This removal has already taken effect."}
 )
 

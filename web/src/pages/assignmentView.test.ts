@@ -60,6 +60,7 @@ test('names the permissions a scoped assignment of a role would not give', () =>
 test('names who an assignment is for', () => {
   expect(who({ principal_type: 'user', principal_id: 'u1', principal_name: 'Nina Nash' })).toBe('Nina Nash')
   expect(who({ principal_type: 'entra_group', principal_id: 'g-1', principal_name: '' })).toBe('Entra group g-1')
+  expect(who({ principal_type: 'oidc_group', principal_id: '/desk', principal_name: '' })).toBe('OpenID Connect group /desk')
   expect(who({ principal_type: 'iglu_group', principal_id: 'i-1', principal_name: 'Desk' })).toBe('Group Desk')
 })
 
@@ -85,6 +86,7 @@ test('says how an admin came to hold a role', () => {
   const role: AdminRole = { role: { id: 'r1', name: 'admin' }, inherits: [], principal_type: 'user', scope: { type: 'global' }, eligible: false, in_effect: true }
   expect(heldThrough(role)).toBe('Given directly')
   expect(heldThrough({ ...role, principal_type: 'entra_group', principal_id: 'g-1' })).toBe('Through Entra group g-1')
+  expect(heldThrough({ ...role, principal_type: 'oidc_group', principal_id: 'Desk' })).toBe('Through OpenID Connect group Desk')
   expect(heldThrough({ ...role, principal_type: 'iglu_group', principal_id: 'i-1' })).toBe('Through a group')
   expect(heldThrough({ ...role, principal_type: 'iglu_group', principal_id: 'i-1' }, new Map([['i-1', 'Desk']]))).toBe('Through group Desk')
   expect(heldThrough({ ...role, principal_type: 'emergency_list' })).toBe('From the emergency admin list')

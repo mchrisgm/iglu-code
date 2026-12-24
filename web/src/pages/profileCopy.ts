@@ -1,4 +1,4 @@
-import type { HeldWay, ProviderID } from '../api/client'
+import type { HeldWay, Me, ProviderID } from '../api/client'
 
 const plural = new Intl.PluralRules('en')
 
@@ -10,6 +10,9 @@ export function endedMessage(n: number): string {
 
 /** What people call each sign-in provider. The firm names its own (identity.oidc_name); the Shell sets it here. */
 export const providerName: Record<ProviderID, string> = { microsoft: 'Microsoft', github: 'GitHub', oidc: 'Company account' }
+
+/** The company sign-in, by the name people here know it by. */
+export const companyName = (me: Pick<Me, 'company_provider' | 'oidc_name'>): string => (me.company_provider === 'oidc' ? me.oidc_name : providerName[me.company_provider])
 
 /** Why someone would link each provider (spec §4: gaps are explained, not hidden). */
 export const linkReason: Record<ProviderID, string> = {
@@ -77,6 +80,7 @@ export const isActivation = (value: unknown): value is Activation => {
 export function givenTo(way: HeldWay): string {
   const group = way.principal_name ?? way.principal_id
   if (way.principal_type === 'entra_group') return `Given to Entra group ${group}`
+  if (way.principal_type === 'oidc_group') return `Given to OpenID Connect group ${group}`
   if (way.principal_type === 'iglu_group') return `Given to group ${group}`
   return way.principal_type === 'emergency_list' ? 'From the emergency admin list' : 'Given to you'
 }

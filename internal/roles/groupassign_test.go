@@ -157,8 +157,8 @@ func TestPuttingPeopleIntoAGroupThatHoldsARoleIsGivingTheRole(t *testing.T) {
 	if err := f.MayJoin(ctx, carol, held, []string{tech}, Joining{Group: plain}); err != nil {
 		t.Errorf("nesting a group the admin is not in: %v", err)
 	}
-	wantProblem(t, "linking an Entra group you hold", f.MayJoin(ctx, lucy, f.effective(t, lucy, true), []string{desk}, Joining{EntraGroup: groupOne}), "escalation", "themselves")
-	if err := f.MayJoin(ctx, carol, held, []string{desk}, Joining{EntraGroup: groupOne}); err != nil {
+	wantProblem(t, "linking an Entra group you hold", f.MayJoin(ctx, lucy, f.effective(t, lucy, true), []string{desk}, Joining{Provider: "microsoft", ProviderGroup: groupOne}), "escalation", "themselves")
+	if err := f.MayJoin(ctx, carol, held, []string{desk}, Joining{Provider: "microsoft", ProviderGroup: groupOne}); err != nil {
 		t.Errorf("linking an Entra group the admin does not hold: %v", err)
 	}
 

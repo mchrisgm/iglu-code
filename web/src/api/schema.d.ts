@@ -3613,7 +3613,7 @@ export interface paths {
         get: operations["listRoleAssignments"];
         put?: never;
         /**
-         * Give a role to a person, an Iglu group or an Entra group.
+         * Give a role to a person, an Iglu group or a group of a sign-in provider.
          * @description Needs `roles.assign` and a recent sign-in. The caller must hold
          *     everything the role gives, for the same scope or wider, and cannot
          *     give a role to themselves or to a group they belong to. The `admin`
@@ -5152,7 +5152,7 @@ export interface paths {
          *     keys, `foreign` for another, `unsigned` when there is none or it does
          *     not match; the last two warn and need an extra confirmation to
          *     import), its schema version, every file and the references between
-         *     objects. People, Entra groups and GitHub teams Iglu cannot find are
+         *     objects. People and sign-in providers' groups Iglu cannot find are
          *     listed under `mappings`, for the admin to replace. Each object gets an
          *     action against Iglu's configuration now: `create`, `update`,
          *     `unchanged`, or `delete` for objects the bundle lacks, which only
@@ -6614,12 +6614,13 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Link a group to an Entra group or a GitHub team.
+         * Link a group to an Entra group, a GitHub team or a group of the OpenID Connect provider.
          * @description Needs `groups.manage` for the group and a sign-in from the last few
          *     minutes. Whoever holds the linked group is a member while they hold
          *     it. `ref` is the provider's permanent id: the Entra group's object
-         *     ID, or the GitHub team's numeric ID. Linking the same one again only
-         *     replaces its name.
+         *     ID, the GitHub team's numeric ID, or what the OpenID Connect
+         *     provider's tokens call the group, letter for letter. Linking the same
+         *     one again only replaces its name.
          */
         post: operations["addGroupLink"];
         delete?: never;
@@ -16204,7 +16205,7 @@ export interface components {
             mirror?: boolean;
             mappings?: {
                 /** @enum {string} */
-                type: "user" | "microsoft" | "github" | "key_vault" | "storage";
+                type: "user" | "microsoft" | "github" | "oidc" | "key_vault" | "storage";
                 ref: string;
                 /**
                  * @description A person's UPN or a group's id to use instead; empty leaves the reference out. For a Key Vault
@@ -16266,13 +16267,13 @@ export interface components {
                 action: "create" | "update" | "unchanged" | "delete";
             }[];
             /**
-             * @description People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find, which need a
-             *     choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
+             * @description People (`user`), Entra groups (`microsoft`), GitHub teams (`github`) and groups of the OpenID Connect
+             *     provider (`oidc`) this Iglu cannot find, which need a choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
              *     yet, which are kept as written unless replaced.
              */
             mappings: {
                 /** @enum {string} */
-                type: "user" | "microsoft" | "github" | "key_vault" | "storage";
+                type: "user" | "microsoft" | "github" | "oidc" | "key_vault" | "storage";
                 ref: string;
                 used_by: string[];
             }[];
@@ -16641,9 +16642,9 @@ export interface components {
         NewRoleAssignment: {
             /** Format: uuid */
             role_id: string;
-            /** @description `user`, `iglu_group` or `entra_group`. */
+            /** @description `user`, `iglu_group`, `entra_group` or `oidc_group`. Only the groups of the company sign-in's provider count. */
             principal_type: string;
-            /** @description The person's id, the Iglu group's id, or the Entra group's object ID. */
+            /** @description The person's id, the Iglu group's id, the Entra group's object ID, or what the OpenID Connect provider's tokens call the group. */
             principal_id: string;
             scope: components["schemas"]["AssignmentScope"];
             /** Format: date-time */
@@ -16716,9 +16717,9 @@ export interface components {
             role: components["schemas"]["RoleRef"];
             /** @description The roles this one inherits from, however far up. */
             inherits: string[];
-            /** @description `user` (given to the person), `iglu_group`, `entra_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS. */
+            /** @description `user` (given to the person), `iglu_group`, `entra_group`, `oidc_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS. */
             principal_type: string;
-            /** @description The Iglu group's id or the Entra group's object ID. Only for a group. */
+            /** @description The Iglu group's id, or the provider's id of its group. Only for a group. */
             principal_id?: string;
             scope: components["schemas"]["AssignmentScope"];
             /** Format: date-time */
@@ -16751,7 +16752,7 @@ export interface components {
             role: string;
             /** @description The roles that hold the permission as their own: `role` itself, or roles it inherits from. */
             from: string[];
-            /** @description `user` (given to the person), `entra_group`, `iglu_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS. */
+            /** @description `user` (given to the person), `entra_group`, `oidc_group`, `iglu_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS. */
             principal_type: string;
             /** @description The group's id; absent for `user` and `emergency_list`. */
             principal_id?: string;
@@ -16802,10 +16803,10 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             /**
-             * @description `inactive`: the account does not match the admin account rule.
+             * @description `inactive`: the account does not match the admin account rule. `not_in_use`: the group is of a provider that is not the company sign-in, so the role does not count.
              * @enum {string}
              */
-            status: "active" | "expired" | "inactive";
+            status: "active" | "expired" | "inactive" | "not_in_use";
         };
         Notification: {
             /** Format: uuid */
@@ -18190,7 +18191,7 @@ export interface components {
          */
         GroupLink: {
             provider: components["schemas"]["ProviderID"];
-            /** @description The Entra group's object ID or the GitHub team's numeric ID. */
+            /** @description The Entra group's object ID, the GitHub team's numeric ID, or what the OpenID Connect provider's tokens call the group. */
             ref: string;
             /** @description For display. Empty when none was given. */
             name: string;

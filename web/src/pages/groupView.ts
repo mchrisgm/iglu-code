@@ -2,8 +2,9 @@ import type { Group, GroupImportRow, GroupLink, GroupMember } from '../api/clien
 import { expiry } from './assignmentView'
 
 /** A link to a provider's group, in words. */
-export const linkName = (link: GroupLink): string =>
-  `${link.provider === 'microsoft' ? 'Entra group' : 'GitHub team'} ${link.name || link.ref}`
+export const linkName = (link: GroupLink): string => `${linkKind[link.provider]} ${link.name || link.ref}`
+
+const linkKind = { microsoft: 'Entra group', github: 'GitHub team', oidc: 'OpenID Connect group' } as const
 
 /** Every way a person is in a group (spec §5.1: direct, via an external link, or inherited from a group below). */
 export function memberSources(m: GroupMember, now: Date): string[] {

@@ -118,7 +118,7 @@ func (s *Service) RemoveMember(ctx context.Context, group, user string) error {
 	})
 }
 
-// AddLink links a group to an Entra group or a GitHub team. Linking the same
+// AddLink links a group to a sign-in provider's group. Linking the same
 // one again only replaces its display name.
 func (s *Service) AddLink(ctx context.Context, group string, l Link) error {
 	name := strings.TrimSpace(l.Name)
@@ -138,8 +138,13 @@ func (s *Service) AddLink(ctx context.Context, group string, l Link) error {
 		if n, err := strconv.ParseUint(ref, 10, 63); err != nil || n == 0 || strconv.FormatUint(n, 10) != ref {
 			return &Problem{"invalid", "A GitHub team is named by its numeric ID."}
 		}
+	case "oidc":
+		// Compared exactly, so nothing is trimmed or folded (extension spec §35.3).
+		if ref == "" || utf8.RuneCountInString(ref) > 256 || strings.ContainsFunc(ref, unicode.IsControl) {
+			return &Problem{"invalid", "A group of the OpenID Connect provider is named exactly as its tokens name it, in at most 256 characters."}
+		}
 	default:
-		return &Problem{"invalid", "A group can be linked to Microsoft (Entra) groups and GitHub teams."}
+		return &Problem{"invalid", "A group can be linked to Microsoft (Entra) groups, GitHub teams and groups of the OpenID Connect provider."}
 	}
 	_, _, key, err := s.find(ctx, group, true)
 	if err != nil {

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { HeldWay } from '../api/client'
-import { endedMessage, givenTo, groupsRefreshed, hours, inheritedFrom, isActivation, permissionCount, profileNotice, pushNotice, roleActivated } from './profileCopy'
+import { companyName, endedMessage, givenTo, groupsRefreshed, hours, inheritedFrom, isActivation, permissionCount, profileNotice, pushNotice, roleActivated } from './profileCopy'
 
 it('says how many other sessions were signed out', () => {
   expect(endedMessage(0)).toBe('No other sessions were signed in.')
@@ -68,6 +68,7 @@ it('says who a role was given to and what it was inherited from', () => {
   const way: HeldWay = { role: 'admin', from: ['admin'], principal_type: 'user', scope: { type: 'global' }, how: '' }
   expect(givenTo(way)).toBe('Given to you')
   expect(givenTo({ ...way, principal_type: 'entra_group', principal_id: 'g-1' })).toBe('Given to Entra group g-1')
+  expect(givenTo({ ...way, principal_type: 'oidc_group', principal_id: 'Desk' })).toBe('Given to OpenID Connect group Desk')
   expect(givenTo({ ...way, principal_type: 'iglu_group', principal_id: 'analysts' })).toBe('Given to group analysts')
   expect(givenTo({ ...way, principal_type: 'iglu_group', principal_id: 'g-2', principal_name: 'Desk' })).toBe('Given to group Desk')
   expect(givenTo({ ...way, principal_type: 'emergency_list' })).toBe('From the emergency admin list')
@@ -79,4 +80,9 @@ it('says who a role was given to and what it was inherited from', () => {
 it('counts the permissions in a category', () => {
   expect(permissionCount(1)).toBe('1 permission')
   expect(permissionCount(12)).toBe('12 permissions')
+})
+
+it('the company sign-in goes by the name people know', () => {
+  expect(companyName({ company_provider: 'microsoft', oidc_name: 'Firm account' })).toBe('Microsoft')
+  expect(companyName({ company_provider: 'oidc', oidc_name: 'Firm account' })).toBe('Firm account')
 })

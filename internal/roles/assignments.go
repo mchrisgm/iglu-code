@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -35,10 +36,14 @@ type Assignment struct {
 	// CreatedBy is the id of who made it; empty for an imported one.
 	CreatedBy string
 	CreatedAt time.Time
-	// Status is "active", "expired", or "inactive" for an account the admin
-	// account rule switches off.
+	// Status is "active", "expired", "inactive" for an account the admin
+	// account rule switches off, or "not_in_use" for a group of a provider
+	// that is not the company sign-in (extension spec §35.3).
 	Status string
 }
+
+// groupProvider is whose groups each kind of principal names.
+var groupProvider = map[string]string{PrincipalEntraGroup: "microsoft", PrincipalOIDCGroup: "oidc"}
 
 // NewAssignment is an assignment someone wants to make.
 type NewAssignment struct {
@@ -83,6 +88,8 @@ func (s *Service) Assignments(ctx context.Context) ([]Assignment, error) {
 			a.Status = "expired"
 		case a.PrincipalType == PrincipalUser && !s.matchesAccountRule(ctx, r.PrincipalLogin):
 			a.Status = "inactive"
+		case r.NotInUse:
+			a.Status = "not_in_use"
 		}
 		out[i] = a
 	}
@@ -206,6 +213,8 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 	var principal pgtype.UUID
 	if principal.Scan(n.PrincipalID) != nil {
 		principal = pgtype.UUID{} // refused below, in words that fit the kind
+	} else if n.PrincipalType != PrincipalOIDCGroup { // which is kept as the provider writes it
+		n.PrincipalID = principal.String()
 	}
 	switch n.PrincipalType {
 	case PrincipalUser:
@@ -230,11 +239,15 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 		if !s.matchesAccountRule(ctx, login) {
 			return invalid("This account does not match the admin account rule (ADMIN_UPN_PATTERN), so a role given to it would be inactive. Give the role to the person's admin account.")
 		}
-	case PrincipalEntraGroup:
-		if !principal.Valid {
+	case PrincipalEntraGroup, PrincipalOIDCGroup:
+		if n.PrincipalType == PrincipalOIDCGroup {
+			if n.PrincipalID == "" || utf8.RuneCountInString(n.PrincipalID) > 256 || strings.ContainsFunc(n.PrincipalID, unicode.IsControl) {
+				return invalid("A group of the OpenID Connect provider is named exactly as its tokens name it, in at most 256 characters.")
+			}
+		} else if !principal.Valid {
 			return invalid("An Entra group is named by its object ID, such as 0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f1.")
 		}
-		member, err := q.HoldsEntraGroup(ctx, store.HoldsEntraGroupParams{UserID: by, GroupID: principal.String()})
+		member, err := q.HoldsProviderGroup(ctx, store.HoldsProviderGroupParams{UserID: by, Provider: groupProvider[n.PrincipalType], GroupID: n.PrincipalID})
 		if err != nil {
 			return Assignment{}, fmt.Errorf("roles: assign: %w", err)
 		}
@@ -255,7 +268,7 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 			return Assignment{}, self
 		}
 	default:
-		return invalid("A role is given to a person, an Iglu group or an Entra group.")
+		return invalid("A role is given to a person, an Iglu group, an Entra group or a group of the OpenID Connect provider.")
 	}
 
 	scope, err := json.Marshal(n.Scope)
@@ -267,7 +280,7 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 		expires = pgtype.Timestamptz{Time: *n.ExpiresAt, Valid: true}
 	}
 	id, err := q.CreateAssignment(ctx, store.CreateAssignmentParams{
-		RoleID: roleID, PrincipalType: n.PrincipalType, PrincipalID: principal.String(),
+		RoleID: roleID, PrincipalType: n.PrincipalType, PrincipalID: n.PrincipalID,
 		ScopeJson: scope, ExpiresAt: expires, Reason: n.Reason, CreatedBy: by,
 		Eligible: n.Eligible, MaxActivationHours: int32(n.MaxActivationHours), //nolint:gosec // 1 to 24, checked above
 	})
@@ -369,8 +382,8 @@ func (s *Service) Unassign(ctx context.Context, actorID, id string) error {
 	// Nobody changes an assignment they benefit from (spec §4.1).
 	own := a.PrincipalType == PrincipalUser && a.PrincipalID == by.String()
 	switch a.PrincipalType {
-	case PrincipalEntraGroup:
-		if own, err = q.HoldsEntraGroup(ctx, store.HoldsEntraGroupParams{UserID: by, GroupID: a.PrincipalID}); err != nil {
+	case PrincipalEntraGroup, PrincipalOIDCGroup:
+		if own, err = q.HoldsProviderGroup(ctx, store.HoldsProviderGroupParams{UserID: by, Provider: groupProvider[a.PrincipalType], GroupID: a.PrincipalID}); err != nil {
 			return fmt.Errorf("roles: unassign: %w", err)
 		}
 	case PrincipalIgluGroup:

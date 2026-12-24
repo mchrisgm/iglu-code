@@ -5543,7 +5543,7 @@ paths:
           $ref: "#/components/responses/Error"
     post:
       operationId: createRoleAssignment
-      summary: Give a role to a person, an Iglu group or an Entra group.
+      summary: Give a role to a person, an Iglu group or a group of a sign-in provider.
       description: |
         Needs `roles.assign` and a recent sign-in. The caller must hold
         everything the role gives, for the same scope or wider, and cannot
@@ -7892,7 +7892,7 @@ paths:
         keys, `foreign` for another, `unsigned` when there is none or it does
         not match; the last two warn and need an extra confirmation to
         import), its schema version, every file and the references between
-        objects. People, Entra groups and GitHub teams Iglu cannot find are
+        objects. People and sign-in providers' groups Iglu cannot find are
         listed under `mappings`, for the admin to replace. Each object gets an
         action against Iglu's configuration now: `create`, `update`,
         `unchanged`, or `delete` for objects the bundle lacks, which only
@@ -10055,13 +10055,14 @@ paths:
   /api/admin/groups/{group}/external-links:
     post:
       operationId: addGroupLink
-      summary: Link a group to an Entra group or a GitHub team.
+      summary: Link a group to an Entra group, a GitHub team or a group of the OpenID Connect provider.
       description: |
         Needs `groups.manage` for the group and a sign-in from the last few
         minutes. Whoever holds the linked group is a member while they hold
         it. `ref` is the provider's permanent id: the Entra group's object
-        ID, or the GitHub team's numeric ID. Linking the same one again only
-        replaces its name.
+        ID, the GitHub team's numeric ID, or what the OpenID Connect
+        provider's tokens call the group, letter for letter. Linking the same
+        one again only replaces its name.
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
@@ -27082,7 +27083,7 @@ components:
             properties:
               type:
                 type: string
-                enum: [user, microsoft, github, key_vault, storage]
+                enum: [user, microsoft, github, oidc, key_vault, storage]
               ref:
                 type: string
                 maxLength: 300
@@ -27186,8 +27187,8 @@ components:
         mappings:
           type: array
           description: |
-            People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find, which need a
-            choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
+            People (`user`), Entra groups (`microsoft`), GitHub teams (`github`) and groups of the OpenID Connect
+            provider (`oidc`) this Iglu cannot find, which need a choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
             yet, which are kept as written unless replaced.
           items:
             type: object
@@ -27195,7 +27196,7 @@ components:
             properties:
               type:
                 type: string
-                enum: [user, microsoft, github, key_vault, storage]
+                enum: [user, microsoft, github, oidc, key_vault, storage]
               ref:
                 type: string
               used_by:
@@ -27796,10 +27797,10 @@ components:
           format: uuid
         principal_type:
           type: string
-          description: "`user`, `iglu_group` or `entra_group`."
+          description: "`user`, `iglu_group`, `entra_group` or `oidc_group`. Only the groups of the company sign-in's provider count."
         principal_id:
           type: string
-          description: The person's id, the Iglu group's id, or the Entra group's object ID.
+          description: The person's id, the Iglu group's id, the Entra group's object ID, or what the OpenID Connect provider's tokens call the group.
         scope:
           $ref: "#/components/schemas/AssignmentScope"
         expires_at:
@@ -27915,10 +27916,10 @@ components:
             type: string
         principal_type:
           type: string
-          description: "`user` (given to the person), `iglu_group`, `entra_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS."
+          description: "`user` (given to the person), `iglu_group`, `entra_group`, `oidc_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS."
         principal_id:
           type: string
-          description: The Iglu group's id or the Entra group's object ID. Only for a group.
+          description: The Iglu group's id, or the provider's id of its group. Only for a group.
         scope:
           $ref: "#/components/schemas/AssignmentScope"
         expires_at:
@@ -27985,7 +27986,7 @@ components:
         principal_type:
           type: string
           description: >-
-            `user` (given to the person), `entra_group`, `iglu_group`,
+            `user` (given to the person), `entra_group`, `oidc_group`, `iglu_group`,
             or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
         principal_id:
           type: string
@@ -28057,8 +28058,10 @@ components:
           format: date-time
         status:
           type: string
-          enum: [active, expired, inactive]
-          description: "`inactive`: the account does not match the admin account rule."
+          enum: [active, expired, inactive, not_in_use]
+          description: >-
+            `inactive`: the account does not match the admin account rule.
+            `not_in_use`: the group is of a provider that is not the company sign-in, so the role does not count.
     Notification:
       type: object
       required: [id, kind, title, body, link, severity, created_at]
@@ -30202,7 +30205,7 @@ components:
           $ref: "#/components/schemas/ProviderID"
         ref:
           type: string
-          description: The Entra group's object ID or the GitHub team's numeric ID.
+          description: The Entra group's object ID, the GitHub team's numeric ID, or what the OpenID Connect provider's tokens call the group.
         name:
           type: string
           description: For display. Empty when none was given.

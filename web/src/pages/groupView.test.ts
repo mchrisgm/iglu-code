@@ -18,6 +18,7 @@ test('says every way a person is in a group', () => {
 test('names a link by its name, or its id when it has none', () => {
   expect(linkName({ provider: 'microsoft', ref: 'abc', name: 'Quant Devs' })).toBe('Entra group Quant Devs')
   expect(linkName({ provider: 'github', ref: '42', name: '' })).toBe('GitHub team 42')
+  expect(linkName({ provider: 'oidc', ref: '/desk', name: '' })).toBe('OpenID Connect group /desk')
 })
 
 test('finds groups by part of their name or cost centre, whatever the case', () => {

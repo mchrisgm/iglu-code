@@ -3005,6 +3005,7 @@ const (
 	ImportRequestMappingsTypeGithub    ImportRequestMappingsType = "github"
 	ImportRequestMappingsTypeKeyVault  ImportRequestMappingsType = "key_vault"
 	ImportRequestMappingsTypeMicrosoft ImportRequestMappingsType = "microsoft"
+	ImportRequestMappingsTypeOidc      ImportRequestMappingsType = "oidc"
 	ImportRequestMappingsTypeStorage   ImportRequestMappingsType = "storage"
 	ImportRequestMappingsTypeUser      ImportRequestMappingsType = "user"
 )
@@ -3017,6 +3018,8 @@ func (e ImportRequestMappingsType) Valid() bool {
 	case ImportRequestMappingsTypeKeyVault:
 		return true
 	case ImportRequestMappingsTypeMicrosoft:
+		return true
+	case ImportRequestMappingsTypeOidc:
 		return true
 	case ImportRequestMappingsTypeStorage:
 		return true
@@ -3080,6 +3083,7 @@ const (
 	ImportValidationMappingsTypeGithub    ImportValidationMappingsType = "github"
 	ImportValidationMappingsTypeKeyVault  ImportValidationMappingsType = "key_vault"
 	ImportValidationMappingsTypeMicrosoft ImportValidationMappingsType = "microsoft"
+	ImportValidationMappingsTypeOidc      ImportValidationMappingsType = "oidc"
 	ImportValidationMappingsTypeStorage   ImportValidationMappingsType = "storage"
 	ImportValidationMappingsTypeUser      ImportValidationMappingsType = "user"
 )
@@ -3092,6 +3096,8 @@ func (e ImportValidationMappingsType) Valid() bool {
 	case ImportValidationMappingsTypeKeyVault:
 		return true
 	case ImportValidationMappingsTypeMicrosoft:
+		return true
+	case ImportValidationMappingsTypeOidc:
 		return true
 	case ImportValidationMappingsTypeStorage:
 		return true
@@ -4571,6 +4577,7 @@ const (
 	RoleAssignmentStatusActive   RoleAssignmentStatus = "active"
 	RoleAssignmentStatusExpired  RoleAssignmentStatus = "expired"
 	RoleAssignmentStatusInactive RoleAssignmentStatus = "inactive"
+	RoleAssignmentStatusNotInUse RoleAssignmentStatus = "not_in_use"
 )
 
 // Valid indicates whether the value is a known member of the RoleAssignmentStatus enum.
@@ -4581,6 +4588,8 @@ func (e RoleAssignmentStatus) Valid() bool {
 	case RoleAssignmentStatusExpired:
 		return true
 	case RoleAssignmentStatusInactive:
+		return true
+	case RoleAssignmentStatusNotInUse:
 		return true
 	default:
 		return false
@@ -8667,10 +8676,10 @@ type AdminRole struct {
 	// Inherits The roles this one inherits from, however far up.
 	Inherits []string `json:"inherits"`
 
-	// PrincipalId The Iglu group's id or the Entra group's object ID. Only for a group.
+	// PrincipalId The Iglu group's id, or the provider's id of its group. Only for a group.
 	PrincipalId *string `json:"principal_id,omitempty"`
 
-	// PrincipalType `user` (given to the person), `iglu_group`, `entra_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
+	// PrincipalType `user` (given to the person), `iglu_group`, `entra_group`, `oidc_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
 	PrincipalType string  `json:"principal_type"`
 	Role          RoleRef `json:"role"`
 
@@ -12066,7 +12075,7 @@ type GroupLink struct {
 	// Provider `oidc` is the firm's own OpenID Connect provider.
 	Provider ProviderID `json:"provider"`
 
-	// Ref The Entra group's object ID or the GitHub team's numeric ID.
+	// Ref The Entra group's object ID, the GitHub team's numeric ID, or what the OpenID Connect provider's tokens call the group.
 	Ref string `json:"ref"`
 }
 
@@ -12190,7 +12199,7 @@ type HeldWay struct {
 	// PrincipalName The group's name; absent when there is none to give.
 	PrincipalName *string `json:"principal_name,omitempty"`
 
-	// PrincipalType `user` (given to the person), `entra_group`, `iglu_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
+	// PrincipalType `user` (given to the person), `entra_group`, `oidc_group`, `iglu_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
 	PrincipalType string `json:"principal_type"`
 
 	// Role The assigned role.
@@ -13077,8 +13086,8 @@ type ImportValidation struct {
 	// Manifest A bundle's manifest, as it was signed.
 	Manifest BundleManifest `json:"manifest"`
 
-	// Mappings People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find, which need a
-	// choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
+	// Mappings People (`user`), Entra groups (`microsoft`), GitHub teams (`github`) and groups of the OpenID Connect
+	// provider (`oidc`) this Iglu cannot find, which need a choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
 	// yet, which are kept as written unless replaced.
 	Mappings []struct {
 		Ref    string                       `json:"ref"`
@@ -14102,10 +14111,10 @@ type NewRoleAssignment struct {
 	// MaxActivationHours Only with `eligible`: how long one activation can last. At most, and when left out, the `admins.activation_max_hours` setting.
 	MaxActivationHours *int `json:"max_activation_hours,omitempty"`
 
-	// PrincipalId The person's id, the Iglu group's id, or the Entra group's object ID.
+	// PrincipalId The person's id, the Iglu group's id, the Entra group's object ID, or what the OpenID Connect provider's tokens call the group.
 	PrincipalId string `json:"principal_id"`
 
-	// PrincipalType `user`, `iglu_group` or `entra_group`.
+	// PrincipalType `user`, `iglu_group`, `entra_group` or `oidc_group`. Only the groups of the company sign-in's provider count.
 	PrincipalType string             `json:"principal_type"`
 	Reason        *string            `json:"reason,omitempty"`
 	RoleId        openapi_types.UUID `json:"role_id"`
@@ -15640,11 +15649,11 @@ type RoleAssignment struct {
 	// Scope The part of the organisation an assignment covers.
 	Scope AssignmentScope `json:"scope"`
 
-	// Status `inactive`: the account does not match the admin account rule.
+	// Status `inactive`: the account does not match the admin account rule. `not_in_use`: the group is of a provider that is not the company sign-in, so the role does not count.
 	Status RoleAssignmentStatus `json:"status"`
 }
 
-// RoleAssignmentStatus `inactive`: the account does not match the admin account rule.
+// RoleAssignmentStatus `inactive`: the account does not match the admin account rule. `not_in_use`: the group is of a provider that is not the company sign-in, so the role does not count.
 type RoleAssignmentStatus string
 
 // RoleChange defines model for RoleChange.
@@ -19538,7 +19547,7 @@ type AddGroupLinkJSONBody struct {
 	// Provider `oidc` is the firm's own OpenID Connect provider.
 	Provider ProviderID `json:"provider"`
 
-	// Ref The Entra group's object ID or the GitHub team's numeric ID.
+	// Ref The Entra group's object ID, the GitHub team's numeric ID, or what the OpenID Connect provider's tokens call the group.
 	Ref string `json:"ref"`
 }
 
@@ -23993,7 +24002,7 @@ type ServerInterface interface {
 	// GetGroupEffectiveSettings What a member of the group gets through it.
 	// (GET /api/admin/groups/{group}/effective-settings)
 	GetGroupEffectiveSettings(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
-	// AddGroupLink Link a group to an Entra group or a GitHub team.
+	// AddGroupLink Link a group to an Entra group, a GitHub team or a group of the OpenID Connect provider.
 	// (POST /api/admin/groups/{group}/external-links)
 	AddGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params AddGroupLinkParams)
 	// RemoveGroupLink Remove a group's link to an external group.
@@ -24374,7 +24383,7 @@ type ServerInterface interface {
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(w http.ResponseWriter, r *http.Request)
-	// CreateRoleAssignment Give a role to a person, an Iglu group or an Entra group.
+	// CreateRoleAssignment Give a role to a person, an Iglu group or a group of a sign-in provider.
 	// (POST /api/admin/role-assignments)
 	CreateRoleAssignment(w http.ResponseWriter, r *http.Request, params CreateRoleAssignmentParams)
 	// FindPeopleForRoles Find a person to give a role to, or to check the access of.
@@ -95526,7 +95535,7 @@ type StrictServerInterface interface {
 	// GetGroupEffectiveSettings What a member of the group gets through it.
 	// (GET /api/admin/groups/{group}/effective-settings)
 	GetGroupEffectiveSettings(ctx context.Context, request GetGroupEffectiveSettingsRequestObject) (GetGroupEffectiveSettingsResponseObject, error)
-	// AddGroupLink Link a group to an Entra group or a GitHub team.
+	// AddGroupLink Link a group to an Entra group, a GitHub team or a group of the OpenID Connect provider.
 	// (POST /api/admin/groups/{group}/external-links)
 	AddGroupLink(ctx context.Context, request AddGroupLinkRequestObject) (AddGroupLinkResponseObject, error)
 	// RemoveGroupLink Remove a group's link to an external group.
@@ -95907,7 +95916,7 @@ type StrictServerInterface interface {
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(ctx context.Context, request ListRoleAssignmentsRequestObject) (ListRoleAssignmentsResponseObject, error)
-	// CreateRoleAssignment Give a role to a person, an Iglu group or an Entra group.
+	// CreateRoleAssignment Give a role to a person, an Iglu group or a group of a sign-in provider.
 	// (POST /api/admin/role-assignments)
 	CreateRoleAssignment(ctx context.Context, request CreateRoleAssignmentRequestObject) (CreateRoleAssignmentResponseObject, error)
 	// FindPeopleForRoles Find a person to give a role to, or to check the access of.

@@ -4,7 +4,7 @@ import { ApiError, getJSON, sendJSON, type Me, type RoleAssignment } from '../ap
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import { expiry, scopeText, who } from './assignmentView'
 import { historyPath } from './historyView'
-import { hours } from './profileCopy'
+import { companyName, hours } from './profileCopy'
 import { RolesTabs } from './Roles'
 import './shell.css'
 import { StepUp } from './StepUp'
@@ -50,7 +50,7 @@ export function Assignments() {
           </ErrorState>
         ))}
       {loaded.status === 'ready' && loaded.data.assignments.length === 0 && (
-        <EmptyState title="No roles given yet">Nobody holds a role through an assignment. Give a role to a person or an Entra group to start.</EmptyState>
+        <EmptyState title="No roles given yet">Nobody holds a role through an assignment. Give a role to a person or a group to start.</EmptyState>
       )}
       {loaded.status === 'ready' && loaded.data.assignments.length > 0 && (
         <ul className="rows" aria-label="Assignments" data-tour="assignments-list">
@@ -66,6 +66,7 @@ export function Assignments() {
                     <span>{who(a)}</span>
                     {a.status === 'expired' && <StatusBadge tone="neutral">Expired</StatusBadge>}
                     {a.status === 'inactive' && <StatusBadge tone="neutral">Not in effect</StatusBadge>}
+                    {a.status === 'not_in_use' && <StatusBadge tone="neutral">Not in use</StatusBadge>}
                     {a.status === 'active' && ends.warn && <StatusBadge tone="info">{ends.text}</StatusBadge>}
                   </div>
                   <div className="rows__meta">
@@ -73,6 +74,7 @@ export function Assignments() {
                     {!(a.status === 'active' && ends.warn) && <span>{ends.text}</span>}
                     {a.eligible && <span>Only when activated{a.max_activation_hours ? `, for up to ${hours(a.max_activation_hours)} at a time` : ''}</span>}
                     {a.status === 'inactive' && <span>The account does not match the admin account rule</span>}
+                    {a.status === 'not_in_use' && <span>Roles come only from the groups of the company sign-in, which is {companyName(me)}</span>}
                     {me.permissions.includes('policies.read') && <Link to={historyPath('role_assignment', a.id)}>History</Link>}
                   </div>
                   {a.reason && <p className="rows__source">{a.reason}</p>}

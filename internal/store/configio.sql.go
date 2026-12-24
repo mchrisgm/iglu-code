@@ -519,7 +519,7 @@ SELECT provider, group_id AS ref FROM external_groups
 UNION
 SELECT provider, group_ref FROM group_external_links
 UNION
-SELECT 'microsoft', principal_id FROM role_assignments WHERE principal_type = 'entra_group'
+SELECT CASE principal_type WHEN 'entra_group' THEN 'microsoft' ELSE 'oidc' END, principal_id FROM role_assignments WHERE principal_type IN ('entra_group', 'oidc_group')
 `
 
 type KnownExternalGroupsRow struct {
@@ -527,7 +527,7 @@ type KnownExternalGroupsRow struct {
 	Ref      string
 }
 
-// Entra groups and GitHub teams Iglu has seen: held by someone who signed
+// Groups of the sign-in providers that Iglu has seen: held by someone who signed
 // in, already linked to a group, or already given a role.
 func (q *Queries) KnownExternalGroups(ctx context.Context) ([]KnownExternalGroupsRow, error) {
 	rows, err := q.db.Query(ctx, knownExternalGroups)

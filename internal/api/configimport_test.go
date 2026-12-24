@@ -362,6 +362,9 @@ func TestAnImportMapsPeopleAndMirrorsTheBundle(t *testing.T) {
 	if rec := send(s, http.MethodPost, "/api/admin/role-assignments", `{"role_id":"`+role.Id.String()+`","principal_type":"user","principal_id":"`+idOf("Nina Nash")+`","scope":{"type":"global"}}`, carol); rec.Code/100 != 2 {
 		t.Fatalf("assignment = %d %s", rec.Code, rec.Body)
 	}
+	if rec := send(s, http.MethodPost, "/api/admin/role-assignments", `{"role_id":"`+role.Id.String()+`","principal_type":"oidc_group","principal_id":"desk-leads","scope":{"type":"global"}}`, carol); rec.Code/100 != 2 {
+		t.Fatalf("assignment to an OIDC group = %d %s", rec.Code, rec.Body)
+	}
 	if rec := send(s, http.MethodPost, "/api/admin/groups", `{"name":"Ops","owners":["`+idOf("Carol Clark")+`"]}`, carol); rec.Code/100 != 2 {
 		t.Fatalf("group = %d %s", rec.Code, rec.Body)
 	}
@@ -398,18 +401,22 @@ func TestAnImportMapsPeopleAndMirrorsTheBundle(t *testing.T) {
 	if got["roles/desk-lead"] != "create" || got["role-assignments/desk-lead"] != "create" || got["groups/ops"] != "create" || got["groups/stray"] != "delete" {
 		t.Fatalf("diff = %v", got)
 	}
-	if len(v.Mappings) != 1 || v.Mappings[0].Ref != "nina@firm.example" {
+	unknown := map[string]string{}
+	for _, m := range v.Mappings {
+		unknown[string(m.Type)] = m.Ref
+	}
+	if len(v.Mappings) != 2 || unknown["user"] != "nina@firm.example" || unknown["oidc"] != "desk-leads" {
 		t.Fatalf("mappings = %+v", v.Mappings)
 	}
 	id := v.Id.String()
-	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+id+`","strategy":"skip"}`, carol); rec.Code != http.StatusUnprocessableEntity ||
+	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+id+`","strategy":"skip","mappings":[{"type":"oidc","ref":"desk-leads","replacement":"Desk leads"}]}`, carol); rec.Code != http.StatusUnprocessableEntity ||
 		!strings.Contains(rec.Body.String(), "nina@firm.example") {
 		t.Fatalf("no mapping = %d %s", rec.Code, rec.Body)
 	}
 	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+id+`","strategy":"skip","mappings":[{"type":"user","ref":"nina@firm.example","replacement":"nobody@firm.example"}]}`, carol); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("a replacement nobody is = %d %s", rec.Code, rec.Body)
 	}
-	rec = send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+id+`","strategy":"skip","mirror":true,"mappings":[{"type":"user","ref":"nina@firm.example","replacement":"pete@firm.example"}]}`, carol)
+	rec = send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+id+`","strategy":"skip","mirror":true,"mappings":[{"type":"user","ref":"nina@firm.example","replacement":"pete@firm.example"},{"type":"oidc","ref":"desk-leads","replacement":"Desk leads"}]}`, carol)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("import = %d %s", rec.Code, rec.Body)
 	}
@@ -425,6 +432,11 @@ func TestAnImportMapsPeopleAndMirrorsTheBundle(t *testing.T) {
 		return a.RoleID == lead.Id.String() && a.PrincipalID == idOf("Pete Park")
 	}) {
 		t.Fatalf("Pete holds the role in Nina's place: %+v", all)
+	}
+	if !slices.ContainsFunc(all, func(a roles.Assignment) bool {
+		return a.RoleID == lead.Id.String() && a.PrincipalType == roles.PrincipalOIDCGroup && a.PrincipalID == "Desk leads"
+	}) {
+		t.Fatalf("the OIDC group under its other name holds the role: %+v", all)
 	}
 	names := map[string]bool{}
 	gs, _ = s.groups.List(ctx)

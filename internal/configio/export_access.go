@@ -223,11 +223,13 @@ type assignmentsFile struct {
 }
 
 // assignment names its principal the portable way: a person by UPN, an
-// Iglu group by slug, an Entra group by its object ID (mapped on import).
+// Iglu group by slug, an Entra group by its object ID and an OpenID Connect
+// provider's group by what its tokens call it (both mapped on import).
 type assignment struct {
 	User               string          `json:"user,omitempty" yaml:"user,omitempty"`
 	Group              string          `json:"group,omitempty" yaml:"group,omitempty"`
 	EntraGroup         string          `json:"entra_group,omitempty" yaml:"entra_group,omitempty"`
+	OIDCGroup          string          `json:"oidc_group,omitempty" yaml:"oidc_group,omitempty"`
 	Scope              assignmentScope `json:"scope" yaml:"scope"`
 	Eligible           bool            `json:"eligible,omitempty" yaml:"eligible,omitempty"`
 	MaxActivationHours int             `json:"max_activation_hours,omitempty" yaml:"max_activation_hours,omitempty"`
@@ -281,6 +283,8 @@ func (e *Exporter) assignmentFiles(ctx context.Context, r refs, only string) ([]
 			x.Group = r.groups[a.PrincipalID]
 		case roles.PrincipalEntraGroup:
 			x.EntraGroup = a.PrincipalID
+		case roles.PrincipalOIDCGroup:
+			x.OIDCGroup = a.PrincipalID
 		default:
 			continue // never stored; nothing to carry
 		}
@@ -288,7 +292,7 @@ func (e *Exporter) assignmentFiles(ctx context.Context, r refs, only string) ([]
 	}
 	for _, f := range byRole {
 		slices.SortFunc(f.Assignments, func(a, b assignment) int {
-			return strings.Compare(a.User+"\x00"+a.Group+"\x00"+a.EntraGroup, b.User+"\x00"+b.Group+"\x00"+b.EntraGroup)
+			return strings.Compare(a.User+"\x00"+a.Group+"\x00"+a.EntraGroup+"\x00"+a.OIDCGroup, b.User+"\x00"+b.Group+"\x00"+b.EntraGroup+"\x00"+b.OIDCGroup)
 		})
 	}
 	return out, nil

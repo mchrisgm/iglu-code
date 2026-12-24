@@ -14,9 +14,10 @@ import (
 
 // Joining is who is about to start counting in some Iglu groups.
 type Joining struct {
-	Users      []string // people added by hand
-	Group      string   // an Iglu group nested under them, with everyone in it
-	EntraGroup string   // an Entra group linked to them, by object ID
+	Users []string // people added by hand
+	Group string   // an Iglu group nested under them, with everyone in it
+	// A sign-in provider's group linked to them.
+	Provider, ProviderGroup string
 }
 
 // MayJoin refuses to put people into Iglu groups that hold a role, or sit
@@ -74,8 +75,8 @@ func (s *Service) MayJoin(ctx context.Context, actorID string, actor Permissions
 	}
 
 	self := slices.Contains(who.Users, by.String())
-	if !self && who.EntraGroup != "" {
-		if self, err = q.HoldsEntraGroup(ctx, store.HoldsEntraGroupParams{UserID: by, GroupID: who.EntraGroup}); err != nil {
+	if !self && who.ProviderGroup != "" {
+		if self, err = q.HoldsProviderGroup(ctx, store.HoldsProviderGroupParams{UserID: by, Provider: who.Provider, GroupID: who.ProviderGroup}); err != nil {
 			return fmt.Errorf("roles: join: %w", err)
 		}
 	}

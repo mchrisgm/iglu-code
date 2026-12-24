@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Group, type Me, type NamedRef, type PermissionCategory, type Person, type Role, type RoleAssignment } from '../api/client'
 import { Button, Checkbox, ErrorState, Icon, Select, Skeleton, TextField } from '../components'
 import { costCentres, ignoredWhenScoped, missingToGive, who } from './assignmentView'
+import { companyName } from './profileCopy'
 import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
@@ -12,9 +13,9 @@ import { endOfDay } from '../time'
 
 type Draft = {
   roleId: string
-  kind: 'user' | 'iglu_group' | 'entra_group'
+  kind: 'user' | 'iglu_group' | 'entra_group' | 'oidc_group'
   person?: Person
-  /** The Entra group's object ID, as typed. */
+  /** The Entra group's object ID, or the OpenID Connect group's name in tokens, as typed. */
   groupId: string
   /** The Iglu group's id, as chosen. */
   igluGroup: string
@@ -52,7 +53,7 @@ const isDraft = (value: unknown): value is Draft => {
   const person = d?.person as Partial<Person> | undefined
   return (
     [d?.roleId, d?.groupId, d?.igluGroup, d?.centres, d?.ends, d?.reason, d?.hours].every((v) => typeof v === 'string') &&
-    (d?.kind === 'user' || d?.kind === 'iglu_group' || d?.kind === 'entra_group') &&
+    (d?.kind === 'user' || d?.kind === 'iglu_group' || d?.kind === 'entra_group' || d?.kind === 'oidc_group') &&
     (d.scope === 'global' || d.scope === 'groups' || d.scope === 'cost_centres') &&
     Array.isArray(d.scopeGroups) &&
     d.scopeGroups.every((v) => typeof v === 'string') &&
@@ -123,11 +124,12 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
   const ignored = scoped ? ignoredWhenScoped(role, categories) : []
   // A hint only: the server decides, for the scope asked for.
   const unheld = missingToGive(role, me.permissions, scoped, categories)
-  const principal = { user: draft.person?.id, iglu_group: draft.igluGroup, entra_group: draft.groupId.trim() }[draft.kind]
+  const principal = { user: draft.person?.id, iglu_group: draft.igluGroup, entra_group: draft.groupId.trim(), oidc_group: draft.groupId.trim() }[draft.kind]
   const scopeOK = draft.scope === 'global' || (draft.scope === 'groups' ? draft.scopeGroups.length > 0 : centres.length > 0)
   const typedHours = draft.eligible ? draft.hours.trim() : ''
   const hoursOK = typedHours === '' || (/^\d{1,2}$/.test(typedHours) && Number(typedHours) >= 1 && Number(typedHours) <= 24)
   const complete = role && principal && scopeOK && hoursOK
+  const idle = (draft.kind === 'entra_group' && me.company_provider !== 'microsoft') || (draft.kind === 'oidc_group' && me.company_provider !== 'oidc')
 
   const give = (event: FormEvent) => {
     event.preventDefault()
@@ -198,11 +200,17 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
 
         <section aria-labelledby="who-heading">
           <h2 id="who-heading">Who gets it</h2>
-          <Select label="Give it to" value={draft.kind} onChange={(e) => set({ kind: e.target.value as Draft['kind'] })}>
+          <Select label="Give it to" value={draft.kind} onChange={(e) => set({ kind: e.target.value as Draft['kind'], groupId: '' })} data-tour="assignment-kind">
             <option value="user">A person</option>
             <option value="iglu_group">An Iglu group</option>
             <option value="entra_group">An Entra group</option>
+            <option value="oidc_group">An OpenID Connect group</option>
           </Select>
+          {idle && (
+            <p className="notice" data-tour="assignment-not-in-use">
+              You can give this now, but it does nothing yet. Roles come only from the groups of the company sign-in, which is {companyName(me)}.
+            </p>
+          )}
           {draft.kind === 'iglu_group' ? (
             <GroupChoice groups={groups} error={asked && !principal ? 'Choose a group.' : undefined} value={draft.igluGroup} onChange={(igluGroup) => set({ igluGroup })} />
           ) : draft.kind === 'entra_group' ? (
@@ -215,6 +223,18 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
               autoComplete="off"
               spellCheck={false}
               maxLength={100}
+            />
+          ) : draft.kind === 'oidc_group' ? (
+            <TextField
+              label="Group"
+              help="Exactly as the provider sends it in tokens; capital letters count. Use the group’s ID if the provider can send it: someone could make a new group with the name of one that was deleted, and its members would get this role."
+              error={asked && !principal ? 'Enter the group’s ID or name.' : undefined}
+              value={draft.groupId}
+              onChange={(e) => set({ groupId: e.target.value })}
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={256}
+              data-tour="assignment-oidc-group"
             />
           ) : draft.person ? (
             <ul className="rows" aria-label="Person chosen">
@@ -377,7 +397,7 @@ export function ScopeGroups({ groups, chosen, error, onChange, legend = 'Groups 
   )
 }
 
-const findHelp = 'Type at least 2 letters of their name or sign-in name. Only people who have signed in with Microsoft are found.'
+const findHelp = 'Type at least 2 letters of their name or sign-in name. Only people who have signed in with a company account are found.'
 
 /** Finds a person by name or sign-in name, a moment after typing stops. */
 export function FindPerson({

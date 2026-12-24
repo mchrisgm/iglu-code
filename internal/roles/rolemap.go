@@ -12,18 +12,22 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// RoleMapEntry gives a built-in role to an Entra group, for the whole
-// organisation.
+// RoleMapEntry gives a built-in role to a sign-in provider's group, for the
+// whole organisation.
 type RoleMapEntry struct {
 	Role string
-	// GroupID is the Entra group's object ID, in lower case.
+	// PrincipalType is PrincipalEntraGroup or PrincipalOIDCGroup.
+	PrincipalType string
+	// GroupID is an Entra group's object ID, in lower case, or what the
+	// OpenID Connect provider calls the group, exactly.
 	GroupID string
 }
 
 // ParseRoleMap reads the ROLE_MAP environment variable: comma-separated
 // role=group pairs, where role is a built-in role and group is an Entra
-// group's object ID, for example
-// "admin=0f1e…,helpdesk=7c2a…". A role or a group may appear more than once.
+// group's object ID, for example "admin=0f1e…,helpdesk=7c2a…", or "oidc:" and
+// a group of the OpenID Connect provider, for example "admin=oidc:iglu-admins"
+// (extension spec §35.5). A role or a group may appear more than once.
 func ParseRoleMap(value string) ([]RoleMapEntry, error) {
 	builtin := BuiltIn()
 	var entries []RoleMapEntry
@@ -40,18 +44,24 @@ func ParseRoleMap(value string) ([]RoleMapEntry, error) {
 		if _, ok := builtin[role]; !ok {
 			return nil, fmt.Errorf("%q is not a built-in role", role)
 		}
-		var id pgtype.UUID
-		if err := id.Scan(group); err != nil {
-			return nil, fmt.Errorf("%q is not an Entra group's object ID", group)
+		e := RoleMapEntry{Role: role, PrincipalType: PrincipalEntraGroup}
+		if name, ok := strings.CutPrefix(group, "oidc:"); ok && name != "" {
+			e.PrincipalType, e.GroupID = PrincipalOIDCGroup, name
+		} else {
+			var id pgtype.UUID
+			if err := id.Scan(group); err != nil {
+				return nil, fmt.Errorf("%q is not an Entra group's object ID, nor oidc: and a group's name", group)
+			}
+			e.GroupID = id.String()
 		}
-		if e := (RoleMapEntry{Role: role, GroupID: id.String()}); !slices.Contains(entries, e) {
+		if !slices.Contains(entries, e) {
 			entries = append(entries, e)
 		}
 	}
 	return entries, nil
 }
 
-// ImportRoleMap turns ROLE_MAP into Entra-group assignments at the first
+// ImportRoleMap turns ROLE_MAP into group assignments at the first
 // start that has one, and never again: from then on assignments are managed
 // in Iglu (spec §4.1). On later starts it only compares. differs is true
 // when the map no longer says what the database holds; the caller warns,
@@ -72,8 +82,8 @@ func ImportRoleMap(ctx context.Context, pool *pgxpool.Pool, entries []RoleMapEnt
 	}
 	if first == 1 {
 		for _, e := range entries {
-			n, err := q.AssignBuiltinRoleToEntraGroup(ctx, store.AssignBuiltinRoleToEntraGroupParams{
-				Role: e.Role, GroupID: e.GroupID, Reason: "Imported from ROLE_MAP at first start",
+			n, err := q.AssignBuiltinRoleToProviderGroup(ctx, store.AssignBuiltinRoleToProviderGroupParams{
+				Role: e.Role, PrincipalType: e.PrincipalType, GroupID: e.GroupID, Reason: "Imported from ROLE_MAP at first start",
 			})
 			if err == nil && n != 1 {
 				err = fmt.Errorf("the built-in role %q is not stored", e.Role)
@@ -93,7 +103,7 @@ func ImportRoleMap(ctx context.Context, pool *pgxpool.Pool, entries []RoleMapEnt
 // roleMapDiffers compares the map with what is stored of the kind it can
 // express. entries holds no duplicates (ParseRoleMap).
 func roleMapDiffers(ctx context.Context, q *store.Queries, entries []RoleMapEntry) (bool, error) {
-	stored, err := q.ListStandingEntraGroupAssignments(ctx)
+	stored, err := q.ListStandingProviderGroupAssignments(ctx)
 	if err != nil {
 		return false, fmt.Errorf("roles: compare ROLE_MAP: %w", err)
 	}
@@ -101,7 +111,7 @@ func roleMapDiffers(ctx context.Context, q *store.Queries, entries []RoleMapEntr
 		return true, nil
 	}
 	for _, row := range stored {
-		if !slices.Contains(entries, RoleMapEntry{Role: row.Role, GroupID: row.GroupID}) {
+		if !slices.Contains(entries, RoleMapEntry{Role: row.Role, PrincipalType: row.PrincipalType, GroupID: row.GroupID}) {
 			return true, nil
 		}
 	}
@@ -132,8 +142,8 @@ func GiveEligibleOnce(ctx context.Context, pool *pgxpool.Pool, name, role, group
 	first, err := q.MarkImported(ctx, name)
 	if err == nil && first == 1 {
 		var n int64
-		n, err = q.AssignBuiltinRoleToEntraGroup(ctx, store.AssignBuiltinRoleToEntraGroupParams{
-			Role: role, GroupID: groupID, Reason: "Demo: activate it from Profile", Eligible: true,
+		n, err = q.AssignBuiltinRoleToProviderGroup(ctx, store.AssignBuiltinRoleToProviderGroupParams{
+			Role: role, PrincipalType: PrincipalEntraGroup, GroupID: groupID, Reason: "Demo: activate it from Profile", Eligible: true,
 		})
 		if err == nil && n != 1 {
 			err = fmt.Errorf("the built-in role %q is not stored", role)

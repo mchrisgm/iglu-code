@@ -647,6 +647,9 @@ func (im *importer) assignments(objects []configio.Object) error {
 				n.PrincipalId, ok = im.person(a.User)
 			case a.Group != "":
 				n.PrincipalType, n.PrincipalId, ok = roles.PrincipalIgluGroup, im.id("groups", a.Group), true
+			case a.OIDCGroup != "":
+				n.PrincipalType = roles.PrincipalOIDCGroup
+				n.PrincipalId, ok = im.link("oidc", a.OIDCGroup)
 			default:
 				n.PrincipalType = roles.PrincipalEntraGroup
 				n.PrincipalId, ok = im.link("microsoft", a.EntraGroup)

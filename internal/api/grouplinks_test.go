@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -83,6 +84,21 @@ func TestOwnersAndLinksAreChangedByThoseWhoManageTheGroup(t *testing.T) {
 	if l := links(); len(l) != 0 {
 		t.Errorf("links at the end = %+v", l)
 	}
+
+	// A group of the OpenID Connect provider goes by what its tokens say: some
+	// send a path, and letter case counts.
+	const path = "/Firm/Desk leads"
+	if rec := send(s, http.MethodPost, desk+"/external-links", `{"provider":"oidc","ref":"`+path+`","name":""}`, frank); rec.Code != http.StatusNoContent {
+		t.Fatalf("POST an OIDC link = %d %s", rec.Code, rec.Body)
+	}
+	if l := links(); len(l) != 1 || l[0] != (GroupLink{Provider: "oidc", Ref: path}) {
+		t.Errorf("links = %+v", l)
+	}
+	refusedWith("in another case", http.MethodDelete, desk+"/external-links/oidc/"+url.PathEscape(strings.ToLower(path)), "", frank, http.StatusNotFound, "not_found")
+	if rec := send(s, http.MethodDelete, desk+"/external-links/oidc/"+url.PathEscape(path), "", frank); rec.Code != http.StatusNoContent {
+		t.Errorf("DELETE an OIDC link = %d %s", rec.Code, rec.Body)
+	}
+	refusedWith("no name", http.MethodPost, desk+"/external-links", `{"provider":"oidc","ref":"","name":""}`, frank, http.StatusUnprocessableEntity, "invalid")
 
 	// Managing members is not enough for owners or links; a role for
 	// another cost centre is not either.

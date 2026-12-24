@@ -63,13 +63,13 @@ VALUES (@selection_json, @scope_json, @sha256, sqlc.narg(created_by), @path);
 SELECT EXISTS (SELECT 1 FROM config_signing_keys WHERE id = $1);
 
 -- name: KnownExternalGroups :many
--- Entra groups and GitHub teams Iglu has seen: held by someone who signed
+-- Groups of the sign-in providers that Iglu has seen: held by someone who signed
 -- in, already linked to a group, or already given a role.
 SELECT provider, group_id AS ref FROM external_groups
 UNION
 SELECT provider, group_ref FROM group_external_links
 UNION
-SELECT 'microsoft', principal_id FROM role_assignments WHERE principal_type = 'entra_group';
+SELECT CASE principal_type WHEN 'entra_group' THEN 'microsoft' ELSE 'oidc' END, principal_id FROM role_assignments WHERE principal_type IN ('entra_group', 'oidc_group');
 
 -- name: InsertConfigImport :one
 INSERT INTO config_imports (bundle, manifest_json, diff_json, created_by)

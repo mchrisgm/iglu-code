@@ -123,6 +123,9 @@ const (
 	PrincipalUser       = "user"
 	PrincipalIgluGroup  = "iglu_group"
 	PrincipalEntraGroup = "entra_group"
+	// PrincipalOIDCGroup is a group of the firm's own OpenID Connect
+	// provider, by the name or id that its tokens carry (extension spec §35.3).
+	PrincipalOIDCGroup = "oidc_group"
 	// PrincipalBootstrap marks what the emergency admin list gave. It is
 	// never stored.
 	PrincipalBootstrap = "bootstrap"
@@ -323,6 +326,8 @@ func (g Grant) How() string {
 	switch g.PrincipalType {
 	case PrincipalEntraGroup:
 		to = "assigned to Entra group " + g.PrincipalID
+	case PrincipalOIDCGroup:
+		to = "assigned to OpenID Connect group " + g.PrincipalID
 	case PrincipalIgluGroup:
 		to = "assigned to group " + g.PrincipalID
 	case PrincipalBootstrap:

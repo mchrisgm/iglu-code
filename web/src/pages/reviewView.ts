@@ -16,7 +16,7 @@ export function howWords(item: ReviewItem): string {
     case 'membership':
       return `Added to ${item.group_name ?? 'a group'} by hand`
     case 'external_member':
-      return `Member of ${item.group_name ?? 'a group'} through a linked Entra group or GitHub team`
+      return `Member of ${item.group_name ?? 'a group'} through a linked group of a sign-in provider`
     case 'override':
       return 'A user override'
     case 'grant':

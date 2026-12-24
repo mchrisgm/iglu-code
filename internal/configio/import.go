@@ -77,7 +77,8 @@ type FieldChange struct {
 }
 
 // Mapping is an external reference Iglu cannot find: a person by UPN, an
-// Entra group ("microsoft") or a GitHub team ("github"), for which the admin
+// Entra group ("microsoft"), a GitHub team ("github") or a group of the OpenID
+// Connect provider ("oidc"), for which the admin
 // chooses a replacement on import; or a Key Vault secret ("key_vault") or
 // Proxmox storage ("storage") name nothing here uses yet, which is kept as
 // written unless the admin replaces it.
@@ -473,7 +474,7 @@ func selected(sel Selection, kind string) bool {
 type reference struct{ kind, ref string }
 
 // references lists what an object names: other objects by slug or id, and
-// people ("user") and provider groups ("microsoft", "github") as they are.
+// people ("user") and provider groups ("microsoft", "github", "oidc") as they are.
 func references(o object) []reference {
 	var out []reference
 	add := func(kind string, refs ...string) {
@@ -502,6 +503,7 @@ func references(o object) []reference {
 			add("user", a.User)
 			add("groups", a.Group)
 			add("microsoft", a.EntraGroup)
+			add("oidc", a.OIDCGroup)
 			add("groups", a.Scope.Groups...)
 		}
 	case *egressSetFile:
@@ -701,7 +703,7 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 	for _, o := range objects {
 		for _, ref := range references(o) {
 			switch ref.kind {
-			case "user", "microsoft", "github":
+			case "user", "microsoft", "github", "oidc":
 				key := ref
 				if ref.kind == "user" {
 					key.ref = strings.ToLower(ref.ref)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -70,6 +71,47 @@ func TestRolesFollowTheCompanySignIn(t *testing.T) {
 			check("oidc", want.oidc)
 		})
 	}
+}
+
+// Both kinds can be given a role before the switch and after it, and the
+// list says which ones count.
+func TestARoleForAnOIDCGroupIsGivenByItsExactName(t *testing.T) {
+	f := newAuthFixture(t)
+	ctx := context.Background()
+	carol, held := f.admin(t, "carol")
+	f.account(t, carol, "oidc", "sub-carol", "Desk leads")
+	give := func(kind, id string) (Assignment, error) {
+		return f.Assign(ctx, carol, held, NewAssignment{RoleID: f.roleID(t, "helpdesk"), PrincipalType: kind, PrincipalID: id, Scope: Scope{Type: ScopeGlobal}})
+	}
+	const upper = "AAAAAAAA-0000-4000-8000-000000000001" // an id, in the provider's spelling
+	for _, name := range []string{"desk leads", upper, strings.Repeat("é", 256)} {
+		if a, err := give(PrincipalOIDCGroup, name); err != nil || a.PrincipalID != name || a.Status != "not_in_use" {
+			t.Errorf("to %.20q = %+v, %v; want it kept as written, and not in use yet", name, a, err)
+		}
+	}
+	if a, err := give(PrincipalEntraGroup, upper); err != nil || a.PrincipalID != strings.ToLower(upper) || a.Status != "active" {
+		t.Errorf("to an Entra group = %+v, %v", a, err)
+	}
+	for _, name := range []string{"", strings.Repeat("x", 257), "a\nb"} {
+		_, err := give(PrincipalOIDCGroup, name)
+		wantProblem(t, "a name no token has", err, "invalid", "256")
+	}
+	_, err := give(PrincipalOIDCGroup, "Desk leads")
+	wantProblem(t, "a group the giver is in", err, "escalation", "themselves")
+	f.companyIsOIDC(t)
+	all, err := f.Assignments(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range all {
+		want := map[string]string{PrincipalUser: "active", PrincipalOIDCGroup: "active", PrincipalEntraGroup: "not_in_use"}[a.PrincipalType]
+		if a.Status != want {
+			t.Errorf("with OIDC, %s %.20q is %s, want %s", a.PrincipalType, a.PrincipalID, a.Status, want)
+		}
+	}
+	desk := f.group(t, "Desk")
+	f.assign(t, "helpdesk", "iglu_group", desk, everywhere)
+	wantProblem(t, "linking a group you hold", f.MayJoin(ctx, carol, held, []string{desk}, Joining{Provider: "oidc", ProviderGroup: "Desk leads"}), "escalation", "themselves")
 }
 
 // Someone with a Microsoft account alone, once it is no longer the company
