@@ -235,6 +235,8 @@ func TestTheDirectoryCanDecideWhoSignsIn(t *testing.T) {
 		t.Errorf("%d audit entries of the sessions, want 1", n)
 	}
 	refused("SCIM off meanwhile", "needs SCIM turned on", change(carol, "scim_enabled", "false"))
+	refused("both off, with nothing else to notice leavers by", "notices leavers only by a refresh token", change(carol, "scim_required", "false", "scim_enabled", "false"))
+	testSignIn(t, s, carol, "carol") // which finds a refresh token
 	if rec := change(carol, "scim_required", "false", "scim_enabled", "false"); rec.Code != http.StatusOK {
 		t.Errorf("both off = %d %s", rec.Code, rec.Body)
 	}

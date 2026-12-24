@@ -160,7 +160,13 @@ func (s *Server) setupFact(ctx context.Context, id SetupWizardStepId, facts stor
 			case found == nil:
 				return false, "Run Test sign-in for " + s.providerName(company) + ": none has passed with the settings as they are.", nil
 			case !found.Refreshed:
-				return false, "Test sign-in found no refresh token that works, so Iglu would not notice when someone leaves the firm. See what the test says to do.", nil
+				var watches bool
+				if s.scim != nil {
+					watches, err = s.scim.Watches(ctx)
+				}
+				if err != nil || !watches {
+					return false, "Test sign-in found no refresh token that works, so Iglu would not notice when someone leaves the firm. See what the test says to do, or have the provider send its people by SCIM.", err
+				}
 			}
 		}
 		return true, "Signed in with " + strings.Join(ok, " and ") + ".", nil

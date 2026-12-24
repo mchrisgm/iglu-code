@@ -71,6 +71,14 @@ func TestSwitchingTheCompanySignInIsGuarded(t *testing.T) {
 	missing("tested with another person's account", "tested", "says_when", "refreshes", "admins", "own_rights")
 	testSignIn(t, s, carol, "carol+no-auth-time+no-refresh")
 	missing("tested, and the provider falls short", "says_when", "refreshes", "admins", "own_rights")
+	// §34.3: SCIM does in place of a refresh token, once it knows the admin.
+	letIn(t, s, carol)
+	missing("SCIM without a record of her", "says_when", "refreshes", "admins", "own_rights")
+	pushed(t, s, "Users", `{"userName":"carol@firm.example","externalId":"mock-sub-carol","active":true}`)
+	missing("SCIM with a record of her", "says_when", "admins", "own_rights")
+	if rec := change(`{"changes":[{"key":"identity.scim_enabled","value":false}]}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("SCIM off = %d %s", rec.Code, rec.Body)
+	}
 	testSignIn(t, s, carol, "carol")
 	missing("tested", "admins", "own_rights")
 
@@ -160,6 +168,10 @@ func TestSetupWithOIDCAsTheCompanySignInNeedsATestThatShowsLeavers(t *testing.T)
 	step("Run Test sign-in", SetupWizardStepStateTodo)
 	testSignIn(t, s, carol, "carol+no-refresh")
 	step("no refresh token that works", SetupWizardStepStateTodo)
+	letIn(t, s, carol)
+	step("no refresh token that works", SetupWizardStepStateTodo)
+	pushed(t, s, "Users", `{"userName":"carol@firm.example","externalId":"mock-sub-carol","active":true}`)
+	step("Signed in with", SetupWizardStepStateDone)
 	testSignIn(t, s, carol, "carol")
 	step("Signed in with", SetupWizardStepStateDone)
 }

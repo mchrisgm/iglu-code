@@ -136,6 +136,21 @@ func (s *Service) Has(ctx context.Context, userID string) (bool, error) {
 	return says.Vouches, nil
 }
 
+// Watches says whether the provider would tell Iglu of a leaver: SCIM is on,
+// and the provider uses a token that is still good.
+func (s *Service) Watches(ctx context.Context) (bool, error) {
+	on, err := s.Enabled()
+	if err != nil || !on {
+		return false, err
+	}
+	row, err := store.New(s.pool).SCIMHealth(ctx, store.SCIMHealthParams{Issuer: s.Issuer(), Now: at(s.Now())})
+	if err != nil {
+		return false, fmt.Errorf("scim: health: %w", err)
+	}
+	_, silent, err := s.silent(row)
+	return row.TokenSince.Valid && row.LastRequestAt.Valid && !silent, err
+}
+
 // Admit refuses a sign-in that the directory does not allow, with
 // identity.ErrDenied: that of somebody it says has left, and, while
 // identity.scim_required is on, of everybody it does not have (§36.4, §36.6).
