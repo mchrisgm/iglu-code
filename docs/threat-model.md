@@ -79,6 +79,8 @@ tenant. Each of those can do everything Iglu can.
 - **The firm's own provider** is trusted for what it signs with its published keys, about its own
   issuer and Iglu's client only. An account is its issuer and `sub`, so another provider that uses
   the same `sub` opens nothing, and changing the issuer cuts the old accounts off.
+- **Changing the company sign-in** moves the source of every admin right, so whoever can do it could make a provider of their own decide who is an admin. It needs a sign-in from the last
+  few minutes, a passed test with their own account there, enough admins afterwards and, with change approval on, a second person. Everybody who manages roles is told, and every admin session ends.
 - **Sessions** are `HttpOnly`, `Secure` cookies for the main host only, and end after an idle
   time and a lifetime. Iglu keeps asking the provider whether the account still exists, and
   ends the sessions of people who were disabled.
@@ -236,6 +238,7 @@ A test checks that the tests named here exist.
 | Secrets come from the environment or Key Vault; stored tokens are sealed and their key can be changed | `internal/keyring`, `internal/secrets` | `TestSignInStoresTheRefreshTokenSealed`, `TestRotateKeysSealsEverythingTheOldKeySealed`, `TestEveryBinaryColumnIsRotatedOrIsNotSealed` |
 | Security headers on every answer, and a limit on request bodies | `internal/api/middleware.go` | `TestEveryResponseCarriesTheSecurityHeaders`, `TestBodyLimitRejectsMoreThanOneMegabyte` |
 | An ID token counts only with the right signature, issuer, client and nonce, and never signed with the client secret or not at all; a test sign-in signs nobody in | `internal/openid`, `internal/api/signintest.go` | `TestExchangeRefusesATokenThatDoesNotCheckOut`, `TestDiscoveryIsCheckedBeforeItIsUsed`, `TestATestSignInCannotBecomeASignIn`, `TestAFreshOIDCSignInNeedsAuthTime` |
+| Admin rights come only from the company sign-in; changing it is guarded, ends every admin session and can be undone from the host | `internal/roles/switch.go`, `internal/api/companysignin.go`, `cmd/iglu-admin/company.go` | `TestRolesFollowTheCompanySignIn`, `TestSwitchingTheCompanySignInIsGuarded`, `TestCompanyProviderIsTheWayBack` |
 | `X-Forwarded-For` counts only from a listed proxy | `internal/api/clientip.go` | `TestClientIP`, `TestServerLimitsByTheForwardedClientBehindATrustedProxy` |
 | Text people write becomes HTML through an allowlist; pictures are encoded again | `internal/status/markdown.go`, `internal/learning/images.go` | `TestMarkdownIsSanitised`, `TestAnUploadIsDrawnAgain`, `TestTutorialImagesAreUploadedCheckedAndServedSafely` |
 | Archives are checked entry by entry | `internal/projects/archive.go`, `internal/agent/work.go`, `internal/configio/bundle.go`, `internal/downloads/inspect.go` | `TestRestoreRefusesUnsafeArchives`, `TestInitRepoRefusesStartersThatLeadOutside`, `TestChecksReachIntoNestedArchivesAndOfficeFiles` |

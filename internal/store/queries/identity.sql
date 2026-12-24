@@ -84,8 +84,9 @@ WHERE s.user_id = (SELECT c.user_id FROM sessions c WHERE c.id_hash = $1)
 RETURNING s.user_id, s.auth_provider, s.created_at, s.last_seen_at, s.expires_at;
 
 -- name: ListIdentities :many
--- A user's provider accounts, oldest link first.
-SELECT provider, subject, login, status, linked_at
+-- A user's provider accounts, oldest link first, and whether they can sign in
+-- with each.
+SELECT provider, subject, login, status, linked_at, (status = 'active' AND provider = ANY(login_providers()))::boolean AS way_in
 FROM identities
 WHERE user_id = $1
 ORDER BY linked_at, provider;
@@ -179,9 +180,29 @@ WITH gone AS (
 ), no_command AS (
     UPDATE cli_tokens t SET revoked_at = now() FROM gone
     WHERE t.user_id = gone.user_id AND t.revoked_at IS NULL
-      AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = gone.user_id AND i.provider <> 'oidc' AND i.status = 'active')
+      AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = gone.user_id AND i.provider <> 'oidc' AND i.status = 'active' AND i.provider = ANY(login_providers()))
 )
 SELECT count(*) FROM gone;
+
+-- name: PeopleLeftOut :many
+-- The active people who can sign in now and could not with only @providers on
+-- the sign-in page (extension spec §35.4). Break-glass has its own way in.
+SELECT u.id, u.display_name
+FROM users u
+WHERE u.status = 'active'
+  AND EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.status = 'active' AND i.provider = ANY(login_providers()))
+  AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.status = 'active' AND i.provider = ANY(@providers::text[]))
+ORDER BY u.display_name, u.id;
+
+-- name: SuspendLeftOut :exec
+-- Their providers let them in no more, so signing in again with one that is
+-- back on the page reinstates them, as after a provider's refusal.
+WITH gone AS (
+    UPDATE users SET status = 'suspended', suspended_reason = 'provider', suspended_at = now()
+    WHERE id = ANY(@ids::uuid[]) AND status = 'active'
+    RETURNING id
+)
+DELETE FROM sessions s USING gone WHERE s.user_id = gone.id;
 
 -- name: SaveSignInTest :exec
 INSERT INTO sign_in_tests (provider, settings_hash, passed, report_json, tested_by, tested_at)

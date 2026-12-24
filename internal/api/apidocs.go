@@ -15,7 +15,7 @@ func (s *Server) GetApiDocs(ctx context.Context, _ GetApiDocsRequestObject) (Get
 	if !ok {
 		return GetApiDocs401JSONResponse{unauthenticated}, nil
 	}
-	refused := GetApiDocs403JSONResponse{Error: "forbidden", Message: "Denied: the API docs are for admins, in a session signed in with Microsoft."}
+	refused := GetApiDocs403JSONResponse{Error: "forbidden", Message: "Denied: the API docs are for admins, in a session signed in with a company account."}
 	if s.roles == nil {
 		return refused, nil
 	}

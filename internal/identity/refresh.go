@@ -162,8 +162,8 @@ func (s *Service) refreshAccount(ctx context.Context, q *store.Queries, provider
 
 // revoke disables an account its provider refused and ends the sessions that
 // signed in with it. The user is suspended, and all their sessions end, when
-// the company sign-in refused them or no valid account remains (spec §4,
-// §35.1).
+// the company sign-in refused them or no account they can sign in with remains
+// (spec §4, §35.1).
 func revoke(ctx context.Context, q *store.Queries, row store.NextDueTokenRow, now time.Time) (suspended bool, err error) {
 	if err := q.DisableIdentity(ctx, store.DisableIdentityParams{Provider: row.Provider, Subject: row.Subject, TokenCheckedAt: timestamp(now)}); err != nil {
 		return false, err
@@ -187,7 +187,7 @@ func revoke(ctx context.Context, q *store.Queries, row store.NextDueTokenRow, no
 		}
 		suspended = true
 		for _, h := range held {
-			if h.Status == "active" {
+			if h.WayIn {
 				suspended = false
 			}
 		}

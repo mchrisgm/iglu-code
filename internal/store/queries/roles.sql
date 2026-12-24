@@ -56,22 +56,30 @@ ORDER BY a.created_at, a.id;
 -- One row the first time, none after.
 INSERT INTO first_start_imports (name) VALUES ($1) ON CONFLICT (name) DO NOTHING;
 
--- name: AssignBuiltinRoleToEntraGroup :execrows
+-- name: AssignBuiltinRoleToProviderGroup :execrows
 INSERT INTO role_assignments (role_id, principal_type, principal_id, reason, eligible)
-SELECT id, 'entra_group', @group_id, @reason, @eligible FROM roles WHERE name = @role AND is_builtin;
+SELECT id, @principal_type, @group_id, @reason, @eligible FROM roles WHERE name = @role AND is_builtin;
 
--- name: ListStandingEntraGroupAssignments :many
--- What ROLE_MAP can express: built-in roles held by Entra groups, for the
--- whole organisation, always on and with no end date.
-SELECT r.name AS role, a.principal_id AS group_id
+-- name: ListStandingProviderGroupAssignments :many
+-- What ROLE_MAP can express: built-in roles held by a provider's groups, for
+-- the whole organisation, always on and with no end date.
+SELECT r.name AS role, a.principal_type, a.principal_id AS group_id
 FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
-WHERE a.principal_type = 'entra_group' AND r.is_builtin AND NOT a.eligible
+WHERE a.principal_type IN ('entra_group', 'oidc_group') AND r.is_builtin AND NOT a.eligible
   AND a.expires_at IS NULL AND a.scope_json ->> 'type' = 'global';
 
 -- name: CompanyLogin :one
 -- The sign-in name of an active user's active account at the company sign-in.
 SELECT i.login
+FROM identities i
+JOIN users u ON u.id = i.user_id AND u.status = 'active'
+WHERE i.user_id = $1 AND i.provider = (SELECT company_provider()) AND i.status = 'active';
+
+-- name: EmergencyName :one
+-- What the emergency admin list calls an active user's active account at the
+-- company sign-in: oidc:<sub>, or a Microsoft sign-in name in lower case.
+SELECT (CASE WHEN i.provider = 'oidc' THEN 'oidc:' || substr(i.subject, length(i.issuer) + 2) ELSE lower(i.login) END)::text
 FROM identities i
 JOIN users u ON u.id = i.user_id AND u.status = 'active'
 WHERE i.user_id = $1 AND i.provider = (SELECT company_provider()) AND i.status = 'active';
@@ -93,9 +101,11 @@ DELETE FROM roles WHERE id = $1 AND NOT is_builtin;
 -- name: ListAssignments :many
 -- Every assignment, oldest first. For a person, their name and the sign-in
 -- name of their active company account come along; for an Iglu group, its name.
+-- A group of a provider that is not the company sign-in gives nothing.
 SELECT a.id, a.role_id, r.name AS role_name, a.principal_type, a.principal_id, a.scope_json,
        a.eligible, a.max_activation_hours, a.expires_at, a.reason, a.created_by, a.created_at,
-       coalesce(u.display_name, g.name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login
+       coalesce(u.display_name, g.name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login,
+       (a.principal_type IN ('entra_group', 'oidc_group') AND a.principal_type <> (SELECT company_group_type()))::bool AS not_in_use
 FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
 LEFT JOIN users u ON a.principal_type = 'user' AND u.id::text = a.principal_id
@@ -111,13 +121,13 @@ RETURNING id;
 -- name: UserExists :one
 SELECT EXISTS (SELECT 1 FROM users WHERE id = $1);
 
--- name: HoldsEntraGroup :one
--- Whether the person's Microsoft account is in the Entra group.
+-- name: HoldsProviderGroup :one
+-- Whether the person's account at the provider is in its group.
 SELECT EXISTS (
     SELECT 1
     FROM identities i
     JOIN external_groups g ON g.provider = i.provider AND g.subject = i.subject
-    WHERE i.user_id = $1 AND i.provider = 'microsoft' AND g.group_id = $2
+    WHERE i.user_id = @user_id AND i.provider = @provider AND g.group_id = @group_id
 );
 
 -- name: GetAssignment :one
@@ -216,14 +226,14 @@ WHERE (a.expires_at IS NULL OR a.expires_at > @at)
   )
 ORDER BY u.display_name, u.id, a.created_at, a.id;
 
--- name: ListPeopleByLogin :many
--- The active people whose active company account has one of the sign-in
--- names, given in lower case.
+-- name: ListPeopleOnEmergencyList :many
+-- The active people whose active company account is on the emergency admin
+-- list, by the names EmergencyName gives.
 SELECT u.id, u.display_name, i.login,
        ARRAY(SELECT p.provider FROM identities p WHERE p.user_id = u.id AND p.status = 'active' ORDER BY p.provider)::text[] AS providers
 FROM users u
 JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
-WHERE u.status = 'active' AND lower(i.login) = ANY(@logins::text[])
+WHERE u.status = 'active' AND (CASE WHEN i.provider = 'oidc' THEN 'oidc:' || substr(i.subject, length(i.issuer) + 2) ELSE lower(i.login) END) = ANY(@names::text[])
 ORDER BY u.display_name, u.id;
 
 -- name: PersonForAccess :one
@@ -276,10 +286,29 @@ SELECT id::text FROM down ORDER BY 1;
 SELECT id::text, is_builtin FROM groups WHERE id = ANY(sqlc.arg(groups)::uuid[]);
 
 -- name: PrincipalGroupName :one
--- The name of the group a role was given to: an Iglu group's, or what Entra
--- called its own at someone's sign-in.
+-- The name of the group a role was given to: an Iglu group's, or what the
+-- provider called its own at someone's sign-in.
 SELECT coalesce(
     (SELECT g.name FROM groups g WHERE @kind::text = 'iglu_group' AND g.id::text = @id::text),
-    (SELECT e.name FROM external_groups e WHERE @kind::text = 'entra_group' AND e.provider = 'microsoft'
+    (SELECT e.name FROM external_groups e WHERE e.provider = CASE @kind::text WHEN 'entra_group' THEN 'microsoft' WHEN 'oidc_group' THEN 'oidc' END
         AND e.group_id = @id::text AND e.name <> '' ORDER BY e.name LIMIT 1),
     '')::text;
+
+-- name: CompanyGroupLinks :many
+-- The links of Iglu groups to groups of the company sign-in.
+SELECT g.name AS group_name, l.provider, l.group_ref, l.display_name
+FROM group_external_links l JOIN groups g ON g.id = l.group_id
+WHERE l.provider = (SELECT company_provider())
+ORDER BY g.name, l.group_ref;
+
+-- name: PeopleWithoutCompanyAccount :many
+-- The active people who have no account at the company sign-in, by name.
+SELECT u.display_name FROM users u
+WHERE u.status = 'active'
+  AND NOT EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active')
+ORDER BY u.display_name, u.id;
+
+-- name: EndCompanySessions :execrows
+-- The sessions of some people at the providers that can be the company sign-in.
+DELETE FROM sessions WHERE user_id = ANY(@user_ids::uuid[]) AND auth_provider IN ('microsoft', 'oidc');

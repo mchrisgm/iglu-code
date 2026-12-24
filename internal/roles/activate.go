@@ -101,7 +101,7 @@ func (s *Service) Activate(ctx context.Context, userID string, admin bool, assig
 		return EligibleRole{}, fmt.Errorf("roles: activate: user id: %w", err)
 	}
 	if !admin {
-		return EligibleRole{}, &Problem{"escalation", "Denied: roles count only when you are signed in with Microsoft. Sign in with Microsoft to activate this role."}
+		return EligibleRole{}, &Problem{"escalation", "Denied: roles count only when you are signed in with your company account. Sign in with it to activate this role."}
 	}
 	reason = strings.TrimSpace(reason)
 	switch {

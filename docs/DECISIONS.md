@@ -12566,3 +12566,35 @@ The nice-to-have findings of the audit (D-948 and D-949 have the others). These 
   suspended for it: whoever has another account keeps it, and somebody with none links or is invited again. Their computers signed in with the `iglu` command are signed out.
 - **Emptying the issuer asks nothing**, and disables nothing: nobody can sign in with the provider then, and setting the same issuer again brings everybody back.
 - **An account of the issuer before gives way** when the person links their account at the new one.
+
+## D-954: Groups and roles from another company sign-in, and providers to link only (§35.2, §35.3)
+
+- **`oidc_group` is stored as the provider sends it**, up to 256 characters, and compared letter for letter. Groups that come by SCIM get their own identity in Iglu later (§36.3).
+- **An assignment for a group of the other provider can be made before it counts.** It is marked **Not in use** and gives nothing, so a firm prepares its roles before the switch and
+  keeps the old ones after it. The same goes for links of groups: people stay members through them, but no role comes that way.
+- **An account of a link-only provider is no way in** (migration 00924: `login_providers()`). Whoever has nothing else is suspended, as somebody with no account at all is.
+  The company sign-in always counts as a way in and always has its button, whatever the two settings say, so an environment file with only `COMPANY_PROVIDER` works.
+- **Taking a provider off the page names who loses their only way in and asks.** Confirming suspends them and ends their sessions, as when a provider refuses somebody. So whoever can sign in
+  again, there or elsewhere, is let in by doing it.
+
+## D-955: The guarded change of the company sign-in (§35.4)
+
+- **The preview is the change itself, run in a transaction that is rolled back.** So the list of people, roles and admins comes from the same queries that decide afterwards, and
+  the conditions are checked again when the change takes effect, also after an approval days later.
+- **Conditions**: people can sign in with the provider; the admin's own account there is linked, and is the one the last passed test was made with; that test showed `auth_time` and a refresh token that
+  works; at least `MIN_ADMINS` people hold the admin role afterwards; and the admin can still change settings. A preview shows all of them at once. SCIM will count in place of the refresh token (§36).
+- **It ends the Microsoft and OpenID Connect sessions of everybody who held a role before or holds one after.** Their GitHub sessions never carry a role and go on, as does the break-glass account's.
+  Everybody else stays signed in, and nobody is suspended by it.
+- **It is changed alone among the rules it depends on**: the admin account rule cannot change in the same request, since the preview could not tell which of the two takes rights away.
+- **While OIDC is the company sign-in, only the break-glass account can set another issuer.** It disables every account at the old one, so no admin would be left to approve anything.
+- **The way back asks for nothing** (`iglu-admin company-provider`): whoever has a shell on the host can read the database anyway. It works in both directions, puts the provider on the sign-in page, is
+  audited as `identity.company_change`, and tells everybody who manages roles before or after it, as a critical notice.
+
+## D-956: A new installation without Entra (§35.5)
+
+- **`oidc:<sub>` on the emergency list is compared letter for letter**, because the standard says that a `sub` is. Microsoft sign-in names stay free in upper and lower case. An entry counts only while its
+  provider is the company sign-in, and `sub` belongs to the issuer that is set.
+- **`ROLE_MAP` tells groups apart by the prefix `oidc:`.** Without it an entry is an Entra group's object ID as before.
+- **Setup asks for a refresh token as well as a passed test** when OIDC is the company sign-in: without one Iglu learns of nobody who left. Its first admin gets in without a test, because there is nobody yet who
+  could run one.
+- **"Company account" is what people read** where a rule is about the company sign-in, and the provider's own name where they have to act there. The texts of invitations change with §36.4, which gives them their claims.

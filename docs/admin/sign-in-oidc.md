@@ -5,8 +5,10 @@ JumpCloud, OneLogin, authentik, Keycloak, or any other that publishes an OpenID 
 discovery document. Iglu calls it **OpenID Connect** in its settings and by the name you
 give it everywhere else.
 
-Admin roles still count only in a session of the company sign-in
-(`identity.company_provider`), which is Microsoft for now.
+At first it is one more way in. Admin roles count only in a session of the **company
+sign-in**, which is Microsoft until you [make this provider the company
+sign-in](#make-it-the-company-sign-in). A firm that has no Microsoft Entra starts with it:
+see [A new installation without Entra](#a-new-installation-without-entra).
 
 ## What you need
 
@@ -70,6 +72,106 @@ holiday suspends people who are only away.
 the first start only. Changes to these settings need a second approver where change
 approval is on, and none needs a restart.
 
+### Leave a provider off the sign-in page
+
+A provider in **Link only** (`identity.link_only_providers`) has no button on the sign-in
+page. People who are signed in link their account there on their **Profile**. This is how a
+firm that signs in with Okta still reaches Azure DevOps with Microsoft accounts.
+
+An account there is no way in. Before a provider leaves the sign-in page, Iglu lists the
+people who have no other way in and asks: if you go on, they are suspended and signed out until
+they can sign in again. The company sign-in always stays on the page.
+
+## Roles and groups
+
+- [Give a role](roles.md#giving-and-removing-roles-in-iglu) to **An OpenID Connect group**,
+  or [link](groups.md#making-and-changing-a-group) one to an Iglu group. Write it exactly as
+  the provider sends it; capital letters count.
+- **Send group IDs if the provider can.** With names, somebody could make a new group with
+  the name of one that was deleted, and its members would get what the old one had.
+- Such a role counts only while this provider is the company sign-in. Until then it is
+  marked **Not in use**, so you can prepare everything first. In the same way, roles of
+  Entra groups are kept but not in use afterwards.
+
+## Make it the company sign-in
+
+The company sign-in says who works at the firm. Admin roles and group ownership count only
+when people sign in with it, departments, cost centres and managers come from it, and
+whoever loses their account there is suspended. Exactly one provider is the company sign-in,
+and GitHub cannot be.
+
+Prepare in this order, signed in as an admin with Microsoft:
+
+1. Set the provider up as above, on the sign-in page.
+2. Give the `admin` role to a group at the provider, and the other roles your admins use.
+   Do this **before** you link your own account: nobody can give a role to a group that they
+   are in themselves. If you have linked it already, another admin gives the role.
+3. Link your account there on your **Profile**, and have at least one other admin do the
+   same.
+4. Run **Test sign-in** with that account.
+
+**Admin → Settings → Identity and sessions → Company sign-in** then shows what is done and
+what is missing:
+
+- people can sign in with the provider;
+- your own account there is linked, and Test sign-in passed with it;
+- the provider says when people signed in, and its refresh token works;
+- at least `MIN_ADMINS` people would hold the admin role, and you could still change settings.
+
+**What the change would do** lists the people who lose roles, the role assignments and group
+links that stop counting, and the people who have no account at the provider yet.
+
+![What is done and what the change would do](../screenshots/company-sign-in-desktop.png)
+
+**Make … the company sign-in** needs a sign-in from the last few minutes, and a second
+approver where change approval is on. Iglu checks everything again when it takes effect, tells
+everyone who manages roles, and signs out every admin. Other people stay signed in, and
+people without an account at the new provider keep signing in with Microsoft, without admin
+rights, for as long as it is on the sign-in page.
+
+Changing back is the same change the other way round.
+
+## When nobody can sign in as an admin
+
+On the Iglu host, with the server's `IGLU_DATABASE_URL` and `IGLU_ENC_KEYS`:
+
+```sh
+iglu-admin company-provider microsoft
+```
+
+This makes Microsoft the company sign-in again (`oidc` for the other direction) and puts it on the
+sign-in page. It asks for none of the conditions above, so it works when nobody is left. It is
+in the audit log as `identity.company_change`, everyone who manages roles is told, and every
+admin is signed out. Running servers follow at once.
+
+If only the provider is down, use the [break-glass account](break-glass.md) instead. Changing the
+**issuer** of the company sign-in also needs it, because that ends every admin's account.
+
+## A new installation without Entra
+
+```sh
+COMPANY_PROVIDER=oidc
+LOGIN_PROVIDERS=oidc,github
+OIDC_NAME=Okta
+OIDC_ISSUER=https://firm.okta.com
+OIDC_CLIENT_ID=<client ID>
+IGLU_OIDC_CLIENT_SECRET=<client secret>
+ROLE_MAP=admin=oidc:iglu-admins
+```
+
+Leave every `ENTRA_*` variable out. The button is on the sign-in page from the first start.
+`ROLE_MAP` gives roles to groups at the provider, as `role=oidc:<group>`.
+
+To start with one person instead, put their `sub` on the emergency admin list:
+
+1. Start Iglu without the list. Sign in, and copy **Subject ID** from your **Profile**. Some providers
+   show it in their own admin pages too, as the user's ID.
+2. Set `IGLU_BOOTSTRAP_ADMIN_UPNS=oidc:<subject ID>`, letter for letter, and restart.
+3. Give the admin role to a group or to two people, take the variable out, and restart.
+
+**Admin → Setup** marks sign-in as done once **Test sign-in** has passed and shown a refresh token
+that works.
+
 ## What the test tells you
 
 | It says | What to do |
@@ -113,4 +215,5 @@ page say when its signing keys cannot be read.
 - An account here opens no repositories: people link Microsoft for Azure DevOps and GitHub for
   GitHub on their profile.
 - `make demo` has a made-up provider with everybody who also has a Microsoft account. Its picker
-  can leave out the refresh token or the sign-in time, or send too many groups.
+  can leave out the refresh token or the sign-in time, or send too many groups. Its groups are
+  names such as `iglu-admin` and `iglu-helpdesk`, so you can try the change of the company sign-in there.

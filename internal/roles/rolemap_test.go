@@ -14,8 +14,9 @@ const (
 )
 
 func TestParseRoleMap(t *testing.T) {
-	got, err := ParseRoleMap(" admin = " + strings.ToUpper(admins) + ", helpdesk=" + helpers + ",admin=" + admins + ",helpdesk=" + admins + ", ")
-	want := []RoleMapEntry{{"admin", admins}, {"helpdesk", helpers}, {"helpdesk", admins}}
+	got, err := ParseRoleMap(" admin = " + strings.ToUpper(admins) + ", helpdesk=" + helpers + ",admin=" + admins + ",helpdesk=" + admins + ", auditor=oidc:Iglu Auditors,auditor=oidc:" + admins)
+	want := []RoleMapEntry{{"admin", PrincipalEntraGroup, admins}, {"helpdesk", PrincipalEntraGroup, helpers}, {"helpdesk", PrincipalEntraGroup, admins},
+		{"auditor", PrincipalOIDCGroup, "Iglu Auditors"}, {"auditor", PrincipalOIDCGroup, admins}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("ParseRoleMap = %+v, %v\nwant %+v", got, err, want)
 	}
@@ -26,6 +27,7 @@ func TestParseRoleMap(t *testing.T) {
 		"admin":                           `"admin" is not role=group`,
 		"owner=" + admins:                 `"owner" is not a built-in role`,
 		"admin=SG-Iglu-Admins":            `"SG-Iglu-Admins" is not an Entra group's object ID`,
+		"admin=oidc:":                     `"oidc:" is not an Entra group's object ID`,
 		"admin=" + admins + ",=" + admins: `"" is not a built-in role`,
 	} {
 		if _, err := ParseRoleMap(value); err == nil || !strings.Contains(err.Error(), want) {

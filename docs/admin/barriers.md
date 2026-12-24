@@ -12,12 +12,12 @@ A barrier has a name, a description, an owner, two sides of groups and a mode:
 - **crossing required**: they meet only through an approved, time-boxed crossing.
 
 A person's side comes from every group they count as a member of: groups they
-were added to, groups linked to their Entra groups or GitHub teams, and every
+were added to, groups linked to their groups at a sign-in provider, and every
 group above those. A group can be on only one side of a barrier, and a group a
 barrier names cannot be deleted until it is taken out of the barrier.
 
-Nobody can step off a side by unlinking a sign-in account. An admin unlinks a
-Microsoft account, and a GitHub account whose teams put the person on a side, with
+Nobody can step off a side by unlinking a sign-in account. An admin unlinks the
+company account, and another account whose groups put the person on a side, with
 **Unlink…** under Admin → Users.
 
 Barriers are listed and made with `GET/POST /api/admin/barriers`, read and
@@ -75,8 +75,8 @@ Iglu checks a barrier wherever one person reaches another or their igloo:
   override is audited, and the person can then share with neither side. In the
   dashboard, the **Add people** dialog asks them for the reason after the
   refusal.
-- Putting a group under a parent group, or linking it to an Entra group or GitHub
-  team, is refused the same way when it would put one of the people it brings on
+- Putting a group under a parent group, or linking it to a provider's group, is
+  refused the same way when it would put one of the people it brings on
   both sides. The API takes the same `barrier_override_reason`; the dashboard does
   not ask for one here.
 - A directory sync is never refused. Every 15 minutes Iglu tells `barriers.manage`

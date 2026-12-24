@@ -45,6 +45,7 @@ delivery are not part of Iglu.
 | `alert.change_approval` | Everyone whose role gives `changes.approve` for the whole organisation; for too few approvers, everyone whose role gives `roles.assign` | Once a day while an emergency change has waited more than a day for review, and once a day while fewer than two people can approve after bootstrap mode |
 | `alert.drive_unavailable` | The source's owners | Once per outage, when a network drive's mount on a node has not answered for 10 minutes (spec §8.5) |
 | `alert.break_glass` | Everyone whose role gives `roles.manage` | The [break-glass account](break-glass.md) is switched on, or someone signs in with it |
+| `alert.company_sign_in` | Everyone whose role gives `roles.manage`, before or after it | Another provider becomes the [company sign-in](sign-in-oidc.md#make-it-the-company-sign-in), in Settings or with `iglu-admin company-provider` |
 | `igloo.update_available` | The igloo's owner | A [current template version](templates.md#what-owners-see) built after the igloo's exists; once per version, from the reconcile loop (info) |
 | `igloo.patched` | The igloo's owner | "Patch now" finished: the packages that changed (info), or why the upgrade failed (warning) |
 | `igloo.moved` | The igloo's owner | "Move to new template" copied the work folder into the new igloo (info, with how much), or the copy failed and the work is still in the old igloo (warning) |

@@ -27,7 +27,7 @@ func TestReachIsWhereAPermissionIsHeld(t *testing.T) {
 			t.Errorf("Reach(%s) = %v %v %v, want %v %v and %d group scopes", c.permission, everywhere, centres, groups, c.everywhere, c.centres, c.groups)
 		}
 	}
-	// Roles count only in a session signed in with Microsoft.
+	// Roles count only in a session of the company sign-in.
 	held.admin = false
 	if everywhere, centres, groups := held.Reach("users.read"); everywhere || centres != nil || groups != nil {
 		t.Errorf("Reach in a GitHub session = %v %v", everywhere, centres)

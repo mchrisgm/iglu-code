@@ -252,7 +252,7 @@ function GroupView({ id }: { id: string }) {
         {group.builtin ? (
           <p className="page__hint">Everyone who signs in to Iglu is a member. They are not listed.</p>
         ) : members.length === 0 && pending.length === 0 ? (
-          <EmptyState title="Nobody is in this group yet">People added here, or who hold a linked Entra group or GitHub team, appear here, and so do the members of the groups below.</EmptyState>
+          <EmptyState title="Nobody is in this group yet">People added here, or who are in a linked Entra group, GitHub team or OpenID Connect group, appear here, and so do the members of the groups below.</EmptyState>
         ) : (
           <ul className="rows" aria-label="Members">
             {members.map((m) => (

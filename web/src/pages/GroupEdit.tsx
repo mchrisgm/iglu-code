@@ -159,7 +159,18 @@ export function EditGroup({
   )
 }
 
-/** Linking a group to an Entra group or a GitHub team, whose members then count here (spec §5.1). */
+/** What names a provider's group, where to find it, and how long it may be. */
+const linkFields = {
+  microsoft: { label: 'Object ID', help: "On the group's page in the Entra admin center.", max: 64 },
+  github: { label: 'Team ID', help: "The team's number, which GitHub's API gives as its id. Not its name.", max: 64 },
+  oidc: {
+    label: 'Group',
+    help: 'Exactly as the provider sends it in tokens; capital letters count. Use the ID if the provider can send it: a new group could take the name of one that was deleted.',
+    max: 256,
+  },
+} as const
+
+/** Linking a group to a provider's group, whose members then count here (spec §5.1). */
 export function LinkGroup({ group, canOverride, onClose, onLinked }: { group: GroupDetail; canOverride: boolean; onClose: () => void; onLinked: (link: GroupLink) => void }) {
   const [provider, setProvider] = useState<GroupLink['provider']>('microsoft')
   const [ref, setRef] = useState('')
@@ -168,6 +179,7 @@ export function LinkGroup({ group, canOverride, onClose, onLinked }: { group: Gr
   const { busy, failed, blocked, askSignIn, send } = useSend()
   if (askSignIn) return <StepUp open onClose={onClose} />
   const overriding = blocked && canOverride
+  const field = linkFields[provider]
   const link = { provider, ref: ref.trim(), name: name.trim() }
   return (
     <Dialog
@@ -193,15 +205,16 @@ export function LinkGroup({ group, canOverride, onClose, onLinked }: { group: Gr
       <Select label="Link to" value={provider} onChange={(e) => setProvider(e.target.value as GroupLink['provider'])}>
         <option value="microsoft">An Entra group</option>
         <option value="github">A GitHub team</option>
+        <option value="oidc">An OpenID Connect group</option>
       </Select>
       <TextField
-        label={provider === 'microsoft' ? 'Object ID' : 'Team ID'}
+        label={field.label}
         value={ref}
-        maxLength={64}
+        maxLength={field.max}
         required
         autoComplete="off"
         spellCheck={false}
-        help={provider === 'microsoft' ? "On the group's page in the Entra admin center." : "The team's number, which GitHub's API gives as its id. Not its name."}
+        help={field.help}
         onChange={(e) => setRef(e.target.value)}
       />
       <TextField label="Name to show" value={name} maxLength={200} help="Optional. Iglu shows it in place of the ID." onChange={(e) => setName(e.target.value)} />

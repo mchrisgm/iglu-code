@@ -59,7 +59,7 @@ a rule keep their names.
 ## How a viewer gets in
 
 - The edge sends a viewer without a site cookie to `/sites/open` on Iglu. Iglu signs
-  them in if needed (Microsoft or GitHub; firm-wide sites need a firm Microsoft account),
+  them in if needed (any sign-in provider; firm-wide sites need the company account),
   checks that the site is shared with them, and sends them back with a one-time ticket
   that lasts 30 seconds and works only for that person, their sign-in, that site and
   that browser.

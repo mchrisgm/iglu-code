@@ -203,6 +203,7 @@ ids of their own that are not listed.
 | Command Audit | `command-audit-agree`, `command-audit-decide`, `command-audit-form`, `command-audit-list`, `command-audit-read`, `command-audit-requests`, `command-audit-watch`, `command-audit-what` |
 | Command Line | `cli-sign-out`, `profile-command-line` |
 | Command Request | `privacy-ask-commands-send`, `privacy-ask-commands`, `privacy-commands` |
+| Company Sign In | `company-sign-in-change`, `company-sign-in-conditions`, `company-sign-in-confirm`, `company-sign-in-people`, `company-sign-in-preview`, `company-sign-in` |
 | Config Transfer | `config-backups`, `config-export-categories`, `config-export`, `config-git-drift`, `config-git-propose`, `config-git`, `config-import-mappings`, `config-import-objects`, `config-import-propose`, `config-import-review`, `config-import` |
 | Copy From | `duplicate-adjusted`, `duplicate-jobs`, `duplicate-source`, `duplicate-stop` |
 | Dashboard | `access-starts`, `dashboard-pending`, `dashboard-project`, `igloo-archive`, `igloo-backups`, `igloo-cancel-wait`, `igloo-card-data`, `igloo-card-jobs`, `igloo-card-sites`, `igloo-card`, `igloo-cards`, `igloo-delete-confirm`, `igloo-delete-old`, `igloo-delete`, `igloo-details`, `igloo-downloads-link`, `igloo-duplicate`, `igloo-edit`, `igloo-export`, `igloo-finish-after-jobs`, `igloo-finish-confirm`, `igloo-finish-jobs`, `igloo-finish-replace`, `igloo-finish`, `igloo-host-unavailable`, `igloo-idle-stop`, `igloo-more`, `igloo-move-confirm`, `igloo-move`, `igloo-moved`, `igloo-open-apps`, `igloo-open`, `igloo-patch`, `igloo-policies`, `igloo-practice`, `igloo-refresh-secrets`, `igloo-reset`, `igloo-restart-needed`, `igloo-restart`, `igloo-retry`, `igloo-save-as-template`, `igloo-save-points`, `igloo-start`, `igloo-stop`, `igloo-template-blocked`, `igloo-transfer`, `igloo-under-review`, `igloo-vulnerabilities`, `igloo-waiting`, `new-igloo`, `quick-start-pr`, `quick-start` |
@@ -226,7 +227,7 @@ ids of their own that are not listed.
 | Feature Flags | `upgrades-flags` |
 | File Viewer | `ops-file-viewer` |
 | First Day | `first-day-preview` |
-| Give Role | `assignment-eligible`, `assignment-group`, `assignment-person`, `assignment-role`, `assignment-save`, `assignment-scope-groups`, `assignment-scope-warning`, `assignment-scope` |
+| Give Role | `assignment-eligible`, `assignment-group`, `assignment-kind`, `assignment-not-in-use`, `assignment-oidc-group`, `assignment-person`, `assignment-role`, `assignment-save`, `assignment-scope-groups`, `assignment-scope-warning`, `assignment-scope` |
 | Group Edit | `group-barrier-reason`, `group-link-save`, `group-name`, `group-parent`, `group-save` |
 | Group Members | `group-add-people`, `group-barrier-reason`, `group-import-preview`, `group-invite-send` |
 | Group Onboarding | `group-onboarding-edit`, `group-onboarding-save`, `group-onboarding` |
@@ -270,7 +271,7 @@ ids of their own that are not listed.
 | Pick Banner | `pick-bar` |
 | Policies | `policies-list`, `policies-new`, `policy-edit`, `policy-form`, `policy-save` |
 | Problems | `my-problems`, `problem-close`, `problem-page`, `problems-list`, `problems-tabs` |
-| Profile | `activate-role-confirm`, `confirm-unlink-button`, `link-oidc-button`, `profile-account`, `profile-accounts`, `profile-eligible-roles`, `profile-export-button`, `profile-export`, `profile-import-igloo`, `profile-my-data-link`, `profile-my-data`, `profile-permissions`, `profile-sessions`, `refresh-groups-button`, `sign-out-others-button` |
+| Profile | `account-subject`, `activate-role-confirm`, `confirm-unlink-button`, `link-oidc-button`, `profile-account`, `profile-accounts`, `profile-eligible-roles`, `profile-export-button`, `profile-export`, `profile-import-igloo`, `profile-my-data-link`, `profile-my-data`, `profile-permissions`, `profile-sessions`, `refresh-groups-button`, `sign-out-others-button` |
 | Project Fields | `new-igloo-project-create`, `new-igloo-project`, `project-default-branch`, `project-existing-repos`, `project-name-preview`, `project-new-repo` |
 | Projects | `project-activity`, `project-add-member`, `project-add-repo`, `project-archive`, `project-change-owner`, `project-create-repo-save`, `project-create-repo`, `project-create`, `project-crossing`, `project-edit-save`, `project-edit`, `project-export`, `project-form`, `project-igloos`, `project-list`, `project-members`, `project-new-igloo`, `project-new`, `project-repos`, `project-retry`, `project-setup`, `project-start-from` |
 | Pull Request | `igloo-pr-delete`, `igloo-pr-discard`, `igloo-pr-keep`, `igloo-pr-kept`, `igloo-pr-notice`, `igloo-pr-update`, `igloo-pr` |
@@ -295,7 +296,7 @@ ids of their own that are not listed.
 | Secrets | `secret-edit`, `secret-facts`, `secret-form`, `secret-save`, `secrets-list`, `secrets-new` |
 | Session Page | `session-apps`, `session-join`, `session-leave`, `session-page`, `session-people` |
 | Settings | `settings-catalogues`, `settings-categories`, `settings-ceiling`, `settings-environment`, `settings-history`, `settings-list`, `settings-search`, `settings-unsaved` |
-| Settings Edit | `settings-other-provider`, `settings-save` |
+| Settings Edit | `settings-confirm`, `settings-left-out`, `settings-save` |
 | Setup Panel | `igloo-setup-retry`, `igloo-setup` |
 | Setup Wizard | `setup-demo-data`, `setup-progress` |
 | Shared Page | `shared-igloos`, `shared-list`, `shared-sessions` |

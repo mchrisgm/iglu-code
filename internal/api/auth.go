@@ -195,30 +195,66 @@ func setCookie(ctx context.Context, name, value string, maxAge int) {
 // provider returns a sign-in provider if it is configured and the
 // identity.login_providers setting allows it at this moment.
 func (s *Server) provider(id identity.Provider) (identity.Authenticator, bool) {
-	p, configured := s.providers[id]
-	if !configured || (s.allowed != nil && !slices.Contains(s.allowed(), id)) {
+	if s.allowed != nil && !slices.Contains(s.allowed(), id) {
+		return nil, false
+	}
+	return s.configured(id)
+}
+
+// linkable is provider for linking an account, which people can also do with
+// the providers that have no button on the sign-in page (extension spec §35.2).
+func (s *Server) linkable(id identity.Provider) (identity.Authenticator, bool) {
+	if p, ok := s.provider(id); ok {
+		return p, true
+	}
+	if !slices.Contains(s.linkOnly(), id) {
+		return nil, false
+	}
+	return s.configured(id)
+}
+
+func (s *Server) linkOnly() []identity.Provider {
+	if s.settings == nil {
+		return nil
+	}
+	var only []identity.Provider
+	if err := s.settings.Decode("identity.link_only_providers", &only); err != nil {
+		// Fail closed: with the setting unreadable, nobody links there.
+		slog.Error("cannot read identity.link_only_providers", "event", "settings.read_failed", "error", err.Error())
+		return nil
+	}
+	return only
+}
+
+func (s *Server) configured(id identity.Provider) (identity.Authenticator, bool) {
+	p, ok := s.providers[id]
+	if !ok {
 		return nil, false
 	}
 	// OpenID Connect is set up while Iglu runs.
-	if live, ok := p.(interface{ Configured() bool }); ok && !live.Configured() {
+	if live, can := p.(interface{ Configured() bool }); can && !live.Configured() {
 		return nil, false
 	}
 	return p, true
 }
 
-// GetAuthProviders lists the enabled providers for the sign-in page.
+// GetAuthProviders lists the enabled providers for the sign-in page, the
+// company sign-in first, and those whose accounts can only be linked.
 func (s *Server) GetAuthProviders(context.Context, GetAuthProvidersRequestObject) (GetAuthProvidersResponseObject, error) {
-	out := AuthProviders{Mock: s.mock, InsecureDev: &s.insecureDev}
-	out.Providers = []struct {
-		Id   ProviderID `json:"id"`
-		Name string     `json:"name"`
-	}{}
-	for _, id := range signInProviders {
+	out := AuthProviders{Mock: s.mock, InsecureDev: &s.insecureDev, Providers: []OfferedProvider{}, LinkOnly: []OfferedProvider{}}
+	company := signInProviders[0]
+	if s.settings != nil {
+		if err := s.settings.Decode("identity.company_provider", &company); err != nil {
+			return nil, err
+		}
+	}
+	others := slices.DeleteFunc(slices.Clone(signInProviders), func(id identity.Provider) bool { return id == company })
+	for _, id := range append([]identity.Provider{company}, others...) {
+		offered := OfferedProvider{Id: ProviderID(id), Name: s.providerName(id)}
 		if _, enabled := s.provider(id); enabled {
-			out.Providers = append(out.Providers, struct {
-				Id   ProviderID `json:"id"`
-				Name string     `json:"name"`
-			}{ProviderID(id), s.providerName(id)})
+			out.Providers = append(out.Providers, offered)
+		} else if _, linkable := s.linkable(id); linkable {
+			out.LinkOnly = append(out.LinkOnly, offered)
 		}
 	}
 	return GetAuthProviders200JSONResponse(out), nil
@@ -340,8 +376,13 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	provider, enabled := s.provider(identity.Provider(request.Provider))
 	state, code := deref(request.Params.State), deref(request.Params.Code)
 	matches := func(want string) bool { return subtle.ConstantTimeCompare([]byte(want), []byte(state)) == 1 }
+	session, signedIn := currentSession(ctx)
+	linking := signedIn && sent != nil && sent.Value != "" && matches(linkState(session.UserID, sent.Value))
+	if linking {
+		provider, enabled = s.linkable(identity.Provider(request.Provider))
+	}
 	var fresh bool
-	switch session, signedIn := currentSession(ctx); {
+	switch {
 	case signedIn && request.Provider == ProviderIDOidc && s.identity != nil && sent != nil && sent.Value != "" && matches(testState(session.UserID, sent.Value)):
 		// Started by StartSignInTest: it signs nobody in, and works before
 		// people can sign in with the provider.
@@ -350,7 +391,7 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 		return fail("sign_in_failed", "provider not enabled")
 	case sent == nil || sent.Value == "":
 		return fail("sign_in_failed", "state does not match")
-	case signedIn && matches(linkState(session.UserID, sent.Value)):
+	case linking:
 		// Started by StartLink in this person's session: link, don't sign in.
 		return s.finishLink(ctx, request, provider, session, sent.Value)
 	case request.Provider == ProviderIDOidc && matches(freshState(sent.Value)):
@@ -458,6 +499,10 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	me.Identities = make([]Identity, len(identities))
 	for i, id := range identities {
 		me.Identities[i] = Identity{Provider: ProviderID(id.Provider), Login: id.Login, LinkedAt: id.LinkedAt, Active: id.Active}
+		if id.Provider == identity.OIDC {
+			_, sub := identity.SplitOIDCSubject(id.Subject)
+			me.Identities[i].Subject = &sub
+		}
 	}
 	if session.Email != "" {
 		me.Email = &session.Email

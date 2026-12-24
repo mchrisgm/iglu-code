@@ -26,20 +26,22 @@ func (q *Queries) AddRoleParents(ctx context.Context, arg AddRoleParentsParams) 
 	return err
 }
 
-const assignBuiltinRoleToEntraGroup = `-- name: AssignBuiltinRoleToEntraGroup :execrows
+const assignBuiltinRoleToProviderGroup = `-- name: AssignBuiltinRoleToProviderGroup :execrows
 INSERT INTO role_assignments (role_id, principal_type, principal_id, reason, eligible)
-SELECT id, 'entra_group', $1, $2, $3 FROM roles WHERE name = $4 AND is_builtin
+SELECT id, $1, $2, $3, $4 FROM roles WHERE name = $5 AND is_builtin
 `
 
-type AssignBuiltinRoleToEntraGroupParams struct {
-	GroupID  string
-	Reason   string
-	Eligible bool
-	Role     string
+type AssignBuiltinRoleToProviderGroupParams struct {
+	PrincipalType string
+	GroupID       string
+	Reason        string
+	Eligible      bool
+	Role          string
 }
 
-func (q *Queries) AssignBuiltinRoleToEntraGroup(ctx context.Context, arg AssignBuiltinRoleToEntraGroupParams) (int64, error) {
-	result, err := q.db.Exec(ctx, assignBuiltinRoleToEntraGroup,
+func (q *Queries) AssignBuiltinRoleToProviderGroup(ctx context.Context, arg AssignBuiltinRoleToProviderGroupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, assignBuiltinRoleToProviderGroup,
+		arg.PrincipalType,
 		arg.GroupID,
 		arg.Reason,
 		arg.Eligible,
@@ -108,6 +110,46 @@ func (q *Queries) AssignmentsForUser(ctx context.Context, arg AssignmentsForUser
 			&i.PrincipalType,
 			&i.PrincipalID,
 			&i.ScopeJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const companyGroupLinks = `-- name: CompanyGroupLinks :many
+SELECT g.name AS group_name, l.provider, l.group_ref, l.display_name
+FROM group_external_links l JOIN groups g ON g.id = l.group_id
+WHERE l.provider = (SELECT company_provider())
+ORDER BY g.name, l.group_ref
+`
+
+type CompanyGroupLinksRow struct {
+	GroupName   string
+	Provider    string
+	GroupRef    string
+	DisplayName string
+}
+
+// The links of Iglu groups to groups of the company sign-in.
+func (q *Queries) CompanyGroupLinks(ctx context.Context) ([]CompanyGroupLinksRow, error) {
+	rows, err := q.db.Query(ctx, companyGroupLinks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CompanyGroupLinksRow
+	for rows.Next() {
+		var i CompanyGroupLinksRow
+		if err := rows.Scan(
+			&i.GroupName,
+			&i.Provider,
+			&i.GroupRef,
+			&i.DisplayName,
 		); err != nil {
 			return nil, err
 		}
@@ -318,6 +360,35 @@ func (q *Queries) EligibleForUser(ctx context.Context, arg EligibleForUserParams
 	return items, nil
 }
 
+const emergencyName = `-- name: EmergencyName :one
+SELECT (CASE WHEN i.provider = 'oidc' THEN 'oidc:' || substr(i.subject, length(i.issuer) + 2) ELSE lower(i.login) END)::text
+FROM identities i
+JOIN users u ON u.id = i.user_id AND u.status = 'active'
+WHERE i.user_id = $1 AND i.provider = (SELECT company_provider()) AND i.status = 'active'
+`
+
+// What the emergency admin list calls an active user's active account at the
+// company sign-in: oidc:<sub>, or a Microsoft sign-in name in lower case.
+func (q *Queries) EmergencyName(ctx context.Context, userID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, emergencyName, userID)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const endCompanySessions = `-- name: EndCompanySessions :execrows
+DELETE FROM sessions WHERE user_id = ANY($1::uuid[]) AND auth_provider IN ('microsoft', 'oidc')
+`
+
+// The sessions of some people at the providers that can be the company sign-in.
+func (q *Queries) EndCompanySessions(ctx context.Context, userIds []pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, endCompanySessions, userIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const findPeople = `-- name: FindPeople :many
 SELECT u.id, u.display_name, i.login
 FROM users u
@@ -464,23 +535,24 @@ func (q *Queries) GroupsForScope(ctx context.Context, groups []pgtype.UUID) ([]G
 	return items, nil
 }
 
-const holdsEntraGroup = `-- name: HoldsEntraGroup :one
+const holdsProviderGroup = `-- name: HoldsProviderGroup :one
 SELECT EXISTS (
     SELECT 1
     FROM identities i
     JOIN external_groups g ON g.provider = i.provider AND g.subject = i.subject
-    WHERE i.user_id = $1 AND i.provider = 'microsoft' AND g.group_id = $2
+    WHERE i.user_id = $1 AND i.provider = $2 AND g.group_id = $3
 )
 `
 
-type HoldsEntraGroupParams struct {
-	UserID  pgtype.UUID
-	GroupID string
+type HoldsProviderGroupParams struct {
+	UserID   pgtype.UUID
+	Provider string
+	GroupID  string
 }
 
-// Whether the person's Microsoft account is in the Entra group.
-func (q *Queries) HoldsEntraGroup(ctx context.Context, arg HoldsEntraGroupParams) (bool, error) {
-	row := q.db.QueryRow(ctx, holdsEntraGroup, arg.UserID, arg.GroupID)
+// Whether the person's account at the provider is in its group.
+func (q *Queries) HoldsProviderGroup(ctx context.Context, arg HoldsProviderGroupParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdsProviderGroup, arg.UserID, arg.Provider, arg.GroupID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -513,7 +585,8 @@ func (q *Queries) IgluGroupForRoles(ctx context.Context, arg IgluGroupForRolesPa
 const listAssignments = `-- name: ListAssignments :many
 SELECT a.id, a.role_id, r.name AS role_name, a.principal_type, a.principal_id, a.scope_json,
        a.eligible, a.max_activation_hours, a.expires_at, a.reason, a.created_by, a.created_at,
-       coalesce(u.display_name, g.name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login
+       coalesce(u.display_name, g.name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login,
+       (a.principal_type IN ('entra_group', 'oidc_group') AND a.principal_type <> (SELECT company_group_type()))::bool AS not_in_use
 FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
 LEFT JOIN users u ON a.principal_type = 'user' AND u.id::text = a.principal_id
@@ -537,10 +610,12 @@ type ListAssignmentsRow struct {
 	CreatedAt          pgtype.Timestamptz
 	PrincipalName      string
 	PrincipalLogin     string
+	NotInUse           bool
 }
 
 // Every assignment, oldest first. For a person, their name and the sign-in
 // name of their active company account come along; for an Iglu group, its name.
+// A group of a provider that is not the company sign-in gives nothing.
 func (q *Queries) ListAssignments(ctx context.Context) ([]ListAssignmentsRow, error) {
 	rows, err := q.db.Query(ctx, listAssignments)
 	if err != nil {
@@ -565,6 +640,7 @@ func (q *Queries) ListAssignments(ctx context.Context) ([]ListAssignmentsRow, er
 			&i.CreatedAt,
 			&i.PrincipalName,
 			&i.PrincipalLogin,
+			&i.NotInUse,
 		); err != nil {
 			return nil, err
 		}
@@ -576,33 +652,33 @@ func (q *Queries) ListAssignments(ctx context.Context) ([]ListAssignmentsRow, er
 	return items, nil
 }
 
-const listPeopleByLogin = `-- name: ListPeopleByLogin :many
+const listPeopleOnEmergencyList = `-- name: ListPeopleOnEmergencyList :many
 SELECT u.id, u.display_name, i.login,
        ARRAY(SELECT p.provider FROM identities p WHERE p.user_id = u.id AND p.status = 'active' ORDER BY p.provider)::text[] AS providers
 FROM users u
 JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
-WHERE u.status = 'active' AND lower(i.login) = ANY($1::text[])
+WHERE u.status = 'active' AND (CASE WHEN i.provider = 'oidc' THEN 'oidc:' || substr(i.subject, length(i.issuer) + 2) ELSE lower(i.login) END) = ANY($1::text[])
 ORDER BY u.display_name, u.id
 `
 
-type ListPeopleByLoginRow struct {
+type ListPeopleOnEmergencyListRow struct {
 	ID          pgtype.UUID
 	DisplayName string
 	Login       string
 	Providers   []string
 }
 
-// The active people whose active company account has one of the sign-in
-// names, given in lower case.
-func (q *Queries) ListPeopleByLogin(ctx context.Context, logins []string) ([]ListPeopleByLoginRow, error) {
-	rows, err := q.db.Query(ctx, listPeopleByLogin, logins)
+// The active people whose active company account is on the emergency admin
+// list, by the names EmergencyName gives.
+func (q *Queries) ListPeopleOnEmergencyList(ctx context.Context, names []string) ([]ListPeopleOnEmergencyListRow, error) {
+	rows, err := q.db.Query(ctx, listPeopleOnEmergencyList, names)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListPeopleByLoginRow
+	var items []ListPeopleOnEmergencyListRow
 	for rows.Next() {
-		var i ListPeopleByLoginRow
+		var i ListPeopleOnEmergencyListRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.DisplayName,
@@ -748,31 +824,32 @@ func (q *Queries) ListRoles(ctx context.Context) ([]Role, error) {
 	return items, nil
 }
 
-const listStandingEntraGroupAssignments = `-- name: ListStandingEntraGroupAssignments :many
-SELECT r.name AS role, a.principal_id AS group_id
+const listStandingProviderGroupAssignments = `-- name: ListStandingProviderGroupAssignments :many
+SELECT r.name AS role, a.principal_type, a.principal_id AS group_id
 FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
-WHERE a.principal_type = 'entra_group' AND r.is_builtin AND NOT a.eligible
+WHERE a.principal_type IN ('entra_group', 'oidc_group') AND r.is_builtin AND NOT a.eligible
   AND a.expires_at IS NULL AND a.scope_json ->> 'type' = 'global'
 `
 
-type ListStandingEntraGroupAssignmentsRow struct {
-	Role    string
-	GroupID string
+type ListStandingProviderGroupAssignmentsRow struct {
+	Role          string
+	PrincipalType string
+	GroupID       string
 }
 
-// What ROLE_MAP can express: built-in roles held by Entra groups, for the
-// whole organisation, always on and with no end date.
-func (q *Queries) ListStandingEntraGroupAssignments(ctx context.Context) ([]ListStandingEntraGroupAssignmentsRow, error) {
-	rows, err := q.db.Query(ctx, listStandingEntraGroupAssignments)
+// What ROLE_MAP can express: built-in roles held by a provider's groups, for
+// the whole organisation, always on and with no end date.
+func (q *Queries) ListStandingProviderGroupAssignments(ctx context.Context) ([]ListStandingProviderGroupAssignmentsRow, error) {
+	rows, err := q.db.Query(ctx, listStandingProviderGroupAssignments)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListStandingEntraGroupAssignmentsRow
+	var items []ListStandingProviderGroupAssignmentsRow
 	for rows.Next() {
-		var i ListStandingEntraGroupAssignmentsRow
-		if err := rows.Scan(&i.Role, &i.GroupID); err != nil {
+		var i ListStandingProviderGroupAssignmentsRow
+		if err := rows.Scan(&i.Role, &i.PrincipalType, &i.GroupID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -820,6 +897,35 @@ func (q *Queries) MemberGroupsOf(ctx context.Context, person pgtype.UUID) ([]str
 	return items, nil
 }
 
+const peopleWithoutCompanyAccount = `-- name: PeopleWithoutCompanyAccount :many
+SELECT u.display_name FROM users u
+WHERE u.status = 'active'
+  AND NOT EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active')
+ORDER BY u.display_name, u.id
+`
+
+// The active people who have no account at the company sign-in, by name.
+func (q *Queries) PeopleWithoutCompanyAccount(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, peopleWithoutCompanyAccount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var display_name string
+		if err := rows.Scan(&display_name); err != nil {
+			return nil, err
+		}
+		items = append(items, display_name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const personForAccess = `-- name: PersonForAccess :one
 SELECT u.status, coalesce(u.cost_centre, '')::text AS cost_centre,
        EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active') AS company
@@ -843,7 +949,7 @@ func (q *Queries) PersonForAccess(ctx context.Context, id pgtype.UUID) (PersonFo
 const principalGroupName = `-- name: PrincipalGroupName :one
 SELECT coalesce(
     (SELECT g.name FROM groups g WHERE $1::text = 'iglu_group' AND g.id::text = $2::text),
-    (SELECT e.name FROM external_groups e WHERE $1::text = 'entra_group' AND e.provider = 'microsoft'
+    (SELECT e.name FROM external_groups e WHERE e.provider = CASE $1::text WHEN 'entra_group' THEN 'microsoft' WHEN 'oidc_group' THEN 'oidc' END
         AND e.group_id = $2::text AND e.name <> '' ORDER BY e.name LIMIT 1),
     '')::text
 `
@@ -853,8 +959,8 @@ type PrincipalGroupNameParams struct {
 	ID   string
 }
 
-// The name of the group a role was given to: an Iglu group's, or what Entra
-// called its own at someone's sign-in.
+// The name of the group a role was given to: an Iglu group's, or what the
+// provider called its own at someone's sign-in.
 func (q *Queries) PrincipalGroupName(ctx context.Context, arg PrincipalGroupNameParams) (string, error) {
 	row := q.db.QueryRow(ctx, principalGroupName, arg.Kind, arg.ID)
 	var column_1 string

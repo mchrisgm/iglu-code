@@ -31,7 +31,7 @@ func (s *Server) StartLink(ctx context.Context, request StartLinkRequestObject) 
 	if session.AuthProvider == identity.BreakGlass {
 		return StartLink403JSONResponse{Error: "forbidden", Message: "The break-glass account cannot have other accounts linked to it."}, nil
 	}
-	provider, enabled := s.provider(identity.Provider(request.Provider))
+	provider, enabled := s.linkable(identity.Provider(request.Provider))
 	if !enabled {
 		return StartLink404JSONResponse(providerNotEnabled), nil
 	}
@@ -83,6 +83,9 @@ func (s *Server) finishLink(ctx context.Context, request FinishLoginRequestObjec
 	}
 	s.record(ctx, audit.Event{Action: "identity.link", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success,
 		Details: map[string]any{"provider": string(profile.Provider)}})
+	if _, enabled := s.provider(profile.Provider); !enabled {
+		return done("linked=" + string(profile.Provider) + "&sign_in=no")
+	}
 	return done("linked=" + string(profile.Provider))
 }
 
@@ -102,7 +105,7 @@ func (s *Server) UnlinkIdentity(ctx context.Context, request UnlinkIdentityReque
 		return nil, err
 	}
 	if provider == company {
-		return UnlinkIdentity409JSONResponse{Error: needsAdmin, Message: "Your Microsoft account shows that you work here, so only an admin can unlink it."}, nil
+		return UnlinkIdentity409JSONResponse{Error: needsAdmin, Message: "Your company account shows that you work here, so only an admin can unlink it."}, nil
 	}
 	if s.barriers != nil {
 		if on, err := s.barriers.HasSideFrom(ctx, session.UserID, string(provider)); err != nil {

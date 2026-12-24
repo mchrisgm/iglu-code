@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -68,7 +66,7 @@ func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsReque
 	if err != nil {
 		return nil, err
 	}
-	left, applied, err := s.applySettings(ctx, me.UserID, changes, deref(request.Body.DisableOidcAccounts))
+	confirm, err := s.applySettings(ctx, me.UserID, changes, confirmed{otherProvider: deref(request.Body.DisableOidcAccounts), leftOut: deref(request.Body.SuspendLeftOut)})
 	if invalid, ok := errors.AsType[*settings.Invalid](err); ok {
 		r := refusals["invalid"]
 		r.body.Message = "Some of these changes cannot be made. Nothing was changed."
@@ -79,13 +77,14 @@ func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsReque
 		r.details = details
 		return r, nil
 	}
+	if r, ok := refusal(err); ok {
+		return r, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	if !applied {
-		return refused{status: http.StatusConflict, body: Error{Error: "other_provider", Message: fmt.Sprintf("%d %s an account at the OpenID Connect provider set now. "+
-			"If the new issuer is another provider, confirm it: those accounts are then disabled, and each person links their account or is invited again.", left, plural(int(left), "person has", "people have"))},
-			details: map[string]any{"accounts": left}}, nil
+	if confirm != nil {
+		return *confirm, nil
 	}
 	values, err := s.settings.Values(ctx, "")
 	if err != nil {
@@ -140,7 +139,10 @@ func (s *Server) locksOut(ctx context.Context, me identity.Session, changes []se
 	if why, err := s.leavesOpen(ctx, changes); why != "" || err != nil {
 		return why, err
 	}
-	if why, err := s.untested(ctx, valuesAfter(changes)); why != "" || err != nil {
+	if why, err := s.badProviders(ctx, valuesAfter(changes)); why != "" || err != nil {
+		return why, err
+	}
+	if why, err := s.companyRefused(ctx, me, changes); why != "" || err != nil {
 		return why, err
 	}
 	for _, c := range changes {
@@ -170,16 +172,6 @@ func (s *Server) locksOut(ctx context.Context, me identity.Session, changes []se
 				if account.Provider == company && !rule.MatchString(account.Login) {
 					return "This rule does not match your own account, " + account.Login + ", so it would switch off your roles. Sign in with an account the rule matches and set it from there.", nil
 				}
-			}
-		case "identity.login_providers":
-			var providers []identity.Provider
-			company, err := s.identity.Company(ctx)
-			if err != nil {
-				return "", err
-			}
-			// Roles count only in a session of the company sign-in (D-040).
-			if json.Unmarshal(c.Value, &providers) == nil && !slices.Contains(providers, company) {
-				return "Roles count only when you sign in with Microsoft, so without it nobody could administer Iglu. Keep Microsoft in the list.", nil
 			}
 		}
 	}
@@ -356,8 +348,8 @@ var environment = []EnvironmentSetting{
 	{Name: "AZURE_CLIENT_ID", Label: "Azure Key Vault client", Help: "The app registration Iglu signs in to the vault with."},
 	{Name: "AZURE_CLIENT_SECRET", Label: "Azure Key Vault client secret", Help: "The secret of that app registration. A certificate can take its place."},
 	{Name: "AZURE_CLIENT_CERTIFICATE_PATH", Label: "Azure Key Vault certificate", Help: "The file with the certificate Iglu signs in to the vault with, in place of a secret."},
-	{Name: "IGLU_BOOTSTRAP_ADMIN_UPNS", Label: "Emergency admin list", Help: "Microsoft accounts that are admins whatever roles are stored. For first setup and emergencies; remove it once roles are assigned."},
-	{Name: "ROLE_MAP", Label: "Role map", Help: "Gives built-in roles to Entra groups at the first start only. After that the stored assignments count."},
+	{Name: "IGLU_BOOTSTRAP_ADMIN_UPNS", Label: "Emergency admin list", Help: "Accounts that are admins whatever roles are stored: Microsoft sign-in names, or oidc: and the subject ID that Profile shows. For first setup and emergencies; remove it once roles are assigned."},
+	{Name: "ROLE_MAP", Label: "Role map", Help: "Gives built-in roles to groups of Entra or the OpenID Connect provider at the first start only. After that the stored assignments count."},
 	{Name: "AUDIT_LOG_FILE", Label: "Audit log file", Help: "The file that receives a copy of every audit event, for a SIEM to pick up."},
 	{Name: "AUDIT_ARCHIVE_DIR", Label: "Audit archive folder", Help: "Where old audit events are archived before they are purged. Unset, they are kept for ever."},
 	{Name: "IGLU_FORENSIC_EXPORT_PATH", Label: "Forensic bundles folder", Help: "Where the evidence of quarantined igloos is written. It should be on an encrypted volume."},

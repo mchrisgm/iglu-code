@@ -14,8 +14,10 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/openid"
 	"github.com/mchrisgm/iglu-code/internal/registry"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -208,26 +210,47 @@ func valuesAfter(changes []settings.Change) map[string]json.RawMessage {
 	return changed
 }
 
-// untested explains a change that would offer OpenID Connect sign-in before
-// a test of it has passed with the settings it would have (extension spec §34.5).
-func (s *Server) untested(ctx context.Context, changed map[string]json.RawMessage) (string, error) {
-	raw, ok := changed["identity.login_providers"]
-	if !ok {
-		return "", nil
-	}
-	var now, next []identity.Provider
-	if err := errors.Join(s.settings.Decode("identity.login_providers", &now), json.Unmarshal(raw, &next)); err != nil {
-		return "", err
-	}
-	if !slices.Contains(next, identity.OIDC) || slices.Contains(now, identity.OIDC) {
-		return "", nil
-	}
-	with, err := openid.Read(func(key string, into any) error {
+// decodeAfter reads a setting as it would be once those in changed are in force.
+func (s *Server) decodeAfter(changed map[string]json.RawMessage) func(key string, into any) error {
+	return func(key string, into any) error {
 		if raw, ok := changed[key]; ok {
 			return json.Unmarshal(raw, into)
 		}
 		return s.settings.Decode(key, into)
-	})
+	}
+}
+
+// badProviders explains a change after which the lists of providers would not
+// fit each other (extension spec §35.1, §35.2), or OpenID Connect would be
+// offered before a test of it has passed with the settings it would have (§34.5).
+func (s *Server) badProviders(ctx context.Context, changed map[string]json.RawMessage) (string, error) {
+	if !slices.ContainsFunc([]string{"identity.login_providers", "identity.link_only_providers", "identity.company_provider"}, func(key string) bool { return changed[key] != nil }) {
+		return "", nil
+	}
+	after := s.decodeAfter(changed)
+	var now, nowOnly, next, only []identity.Provider
+	company, err := s.identity.Company(ctx)
+	if raw := changed["identity.company_provider"]; err == nil && raw != nil {
+		err = json.Unmarshal(raw, &company)
+	}
+	if err := errors.Join(err, s.settings.Decode("identity.login_providers", &now), s.settings.Decode("identity.link_only_providers", &nowOnly),
+		after("identity.login_providers", &next), after("identity.link_only_providers", &only)); err != nil {
+		return "", err
+	}
+	if !slices.Contains(next, company) {
+		// Roles count only in a session of the company sign-in (D-040).
+		name := s.providerName(company)
+		return "Roles count only when you sign in with " + name + ", so without it nobody could administer Iglu. Keep " + name + " in the list.", nil
+	}
+	for _, id := range only {
+		if slices.Contains(next, id) {
+			return s.providerName(id) + " cannot be a sign-in provider and a provider to link only. Take it out of one of the two lists.", nil
+		}
+	}
+	if !slices.Contains(append(next, only...), identity.OIDC) || slices.Contains(append(now, nowOnly...), identity.OIDC) {
+		return "", nil
+	}
+	with, err := openid.Read(after)
 	if err != nil {
 		return "", err
 	}
@@ -235,45 +258,110 @@ func (s *Server) untested(ctx context.Context, changed map[string]json.RawMessag
 	if err != nil || found && last.Passed && last.SettingsHash == with.Hash() {
 		return "", err
 	}
-	return "OpenID Connect sign-in has not passed a test with these settings. Save its settings, run Test sign-in, and then add it to the sign-in providers.", nil
+	return "OpenID Connect sign-in has not passed a test with these settings. Save its settings, run Test sign-in, and then add it to the providers.", nil
 }
 
-// applySettings stores changes, and in the same transaction disables the
-// accounts at the OpenID Connect provider before a new issuer (extension
-// spec §34.6). left is how many there are, and confirmed that an admin means
-// it: without that, nothing is done and moved is false.
-func (s *Server) applySettings(ctx context.Context, by string, changes []settings.Change, confirmed bool) (left int64, moved bool, err error) {
+// confirmed is what the sender of new settings says they mean.
+type confirmed struct {
+	otherProvider bool // the new issuer is another provider
+	leftOut       bool // people may lose their only way in
+}
+
+// applySettings stores changes, and in the same transaction does what follows
+// for people. The accounts at the OpenID Connect provider before a new issuer
+// are disabled (extension spec §34.6), whoever cannot sign in with the
+// providers left on the sign-in page is suspended, and another company sign-in
+// ends every admin session (§35.4). Unless sure says so already, it changes
+// nothing and returns what the sender has to confirm.
+func (s *Server) applySettings(ctx context.Context, by string, changes []settings.Change, sure confirmed) (*refused, error) {
+	changed := valuesAfter(changes)
 	var issuer string
-	if raw, ok := valuesAfter(changes)["identity.oidc_issuer"]; ok {
-		if err := json.Unmarshal(raw, &issuer); err != nil {
-			return 0, false, err
+	var accounts int64
+	if raw, ok := changed["identity.oidc_issuer"]; ok {
+		err := json.Unmarshal(raw, &issuer)
+		if err == nil && issuer != "" {
+			accounts, err = s.identity.OIDCAccountsElsewhere(ctx, issuer)
+		}
+		if err != nil {
+			return nil, err
 		}
 	}
-	if issuer != "" {
-		if left, err = s.identity.OIDCAccountsElsewhere(ctx, issuer); err != nil {
-			return 0, false, err
+	if accounts > 0 && !sure.otherProvider {
+		return &refused{status: http.StatusConflict, body: Error{Error: "other_provider", Message: fmt.Sprintf("%d %s an account at the OpenID Connect provider set now. "+
+			"If the new issuer is another provider, confirm it: those accounts are then disabled, and each person links their account or is invited again.", accounts, plural(int(accounts), "person has", "people have"))},
+			details: map[string]any{"accounts": accounts}}, nil
+	}
+	var out, names []string
+	if raw, ok := changed["identity.login_providers"]; ok {
+		var providers []identity.Provider
+		err := json.Unmarshal(raw, &providers)
+		if err == nil {
+			out, names, err = s.identity.PeopleLeftOut(ctx, providers)
+		}
+		if err != nil {
+			return nil, err
 		}
 	}
-	if left == 0 {
-		return 0, true, s.settings.Apply(ctx, by, changes)
+	if len(out) > 0 && !sure.leftOut {
+		const shown = 500
+		return &refused{status: http.StatusConflict, body: Error{Error: "only_way_in", Message: fmt.Sprintf("%d %s sign in only with a provider that this takes off the sign-in page. "+
+			"If you go on, they are suspended and signed out until they can sign in again.", len(out), plural(len(out), "person can", "people can"))},
+			details: map[string]any{"people": len(out), "names": names[:min(len(names), shown)]}}, nil
 	}
-	if !confirmed {
-		return left, false, nil
+	company, err := s.identity.Company(ctx)
+	if err != nil {
+		return nil, err
 	}
-	err = pgx.BeginFunc(ctx, store.Route(s.export.Pool), func(tx pgx.Tx) error {
+	next := company
+	if raw, ok := changed[companyKey]; ok {
+		if err := json.Unmarshal(raw, &next); err != nil {
+			return nil, err
+		}
+	}
+	apply := func(ctx context.Context) error { return s.settings.Apply(ctx, by, changes) }
+	if accounts == 0 && len(out) == 0 && next == company {
+		return nil, apply(ctx)
+	}
+	var switched roles.CompanySwitch
+	err = pgx.BeginFunc(ctx, store.Route(s.export.Pool), func(tx pgx.Tx) (err error) {
 		in := store.WithTx(ctx, tx)
-		if err := s.settings.Apply(in, by, changes); err != nil {
-			return err
+		if next != company {
+			switched, err = s.roles.SwitchCompany(in, false, apply)
+		} else {
+			err = apply(in)
 		}
-		left, err = s.identity.DisableOIDCAccountsElsewhere(in, issuer)
+		if err == nil && accounts > 0 {
+			accounts, err = s.identity.DisableOIDCAccountsElsewhere(in, issuer)
+		}
+		if err == nil && len(out) > 0 {
+			err = s.identity.SuspendLeftOut(in, out)
+		}
 		return err
 	})
 	if err == nil && !store.InTx(ctx) {
 		err = s.settings.Load(ctx)
 	}
-	if err == nil {
-		s.record(ctx, audit.Event{Action: "identity.oidc_accounts_disable", TargetType: "sign_in_provider", TargetID: string(identity.OIDC), Outcome: audit.Success,
-			Details: map[string]any{"issuer": issuer, "accounts": left}})
+	if err != nil {
+		return nil, err
 	}
-	return left, true, err
+	if next != company {
+		s.record(ctx, audit.Event{Action: "identity.company_change", TargetType: "sign_in_provider", TargetID: string(next), Outcome: audit.Success,
+			Details: map[string]any{"from": string(company), "sessions_ended": switched.SessionsEnded, "assignments_stopped": len(switched.Stops), "people_lost_roles": len(switched.Loses)}})
+		me, _ := currentSession(ctx)
+		s.tell(ctx, switched.Tell, notify.Notice{
+			Kind:  notify.CompanySignInChanged,
+			Title: s.providerName(next) + " is now the company sign-in",
+			Body:  me.DisplayName + " changed it. Every admin was signed out: roles count only when you sign in with " + s.providerName(next) + ".",
+			Link:  "/admin/audit?action=identity.company_change",
+		})
+	}
+	if accounts > 0 {
+		s.record(ctx, audit.Event{Action: "identity.oidc_accounts_disable", TargetType: "sign_in_provider", TargetID: string(identity.OIDC), Outcome: audit.Success,
+			Details: map[string]any{"issuer": issuer, "accounts": accounts}})
+	}
+	for _, id := range out {
+		s.record(ctx, audit.Event{Action: "user.suspend", TargetType: "user", TargetID: id, Outcome: audit.Success,
+			Details: map[string]any{"reason": "no sign-in provider left"}})
+	}
+	return nil, nil
 }

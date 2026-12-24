@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test'
-import { expect, overflow, scan, settled, signInAs, skipFirstRun, test } from './helpers'
+import { expect, igluAdmin, overflow, scan, settled, signInAs, skipFirstRun, test } from './helpers'
 
 // Sign-in with the firm's own OpenID Connect provider (extension spec §34). It
 // changes what every sign-in page offers, so it runs alone, after the rest.
@@ -52,6 +52,7 @@ const asCarol = async (page: Page) => {
 
 /** Microsoft and GitHub only, with nothing set about OpenID Connect. */
 const asNew = async (page: Page) => {
+  expect(igluAdmin(['company-provider', 'microsoft'])).toContain('microsoft is')
   await asCarol(page)
   const keys = ['login_providers', 'oidc_issuer', 'oidc_name']
   expect(await change(page, { changes: keys.map((k) => ({ key: `identity.${k}`, reset: true })), disable_oidc_accounts: true })).toBe(200)
@@ -156,6 +157,77 @@ test('people sign in with it once it is on, until the firm changes provider', as
   await held.getByRole('button', { name: 'Unlink Firm ID' }).click()
   await again.getByRole('dialog').getByRole('button', { name: /^Unlink/ }).click()
   await expect(held.getByText('Firm ID unlinked.')).toBeVisible()
+})
+
+test('the firm makes it the company sign-in once every condition is met', async ({ page, browser }) => {
+  test.slow()
+  const link = async (at: Page, person: string) => {
+    await at.goto('/profile')
+    const accounts = at.getByRole('region', { name: 'Linked accounts' })
+    await accounts.getByRole('button', { name: /^Link Firm ID/ }).click()
+    await pick(at, person)
+    await expect(accounts.getByText('Firm ID linked.')).toBeVisible()
+  }
+  const lucy = await browserAt(browser, '10.90.34.8')
+  await signInAs(lucy, 'Microsoft', 'Lucy Lopez')
+  await expect(lucy.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+  await asCarol(page)
+  for (const at of [page, lucy]) await at.evaluate(() => fetch('/api/me/identities/oidc', { method: 'DELETE' })) // left by a run that stopped half way
+  await page.goto(settings)
+  const panel = page.getByRole('region', { name: 'Company sign-in' })
+  const conditions = panel.getByRole('list', { name: 'Conditions' })
+  const move = panel.getByRole('button', { name: 'Make Firm ID the company sign-in' })
+  await expect(conditions.getByText('Missing')).toHaveCount(6)
+  await expect(move).toBeDisabled()
+
+  // The role for the provider's group, while she is not in it: nobody gives themselves one. Then her own account and a test with it.
+  const given = await page.evaluate(async () => {
+    const { roles } = (await (await fetch('/api/admin/roles')).json()) as { roles: { id: string; name: string }[] }
+    const body = { role_id: roles.find((r) => r.name === 'admin')?.id, principal_type: 'oidc_group', principal_id: 'iglu-admin', scope: { type: 'global' }, reason: 'Browser tests' }
+    return (await fetch('/api/admin/role-assignments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status
+  })
+  expect([201, 409]).toContain(given) // 409: left by a run that stopped half way
+  await link(page, 'Carol Clark')
+  await expect(page.getByRole('region', { name: 'Linked accounts' })).toContainText('Subject ID mock-sub-carol') // for the emergency admin list
+  await page.goto(settings)
+  await page.getByRole('region', { name: 'OpenID Connect sign-in' }).getByRole('button', { name: 'Test sign-in' }).click()
+  await pick(page, 'Carol Clark')
+  await expect(conditions.getByText('Missing')).toHaveCount(1)
+  await expect(conditions).toContainText('Only 1 person would hold the admin role')
+  await link(lucy, 'Lucy Lopez')
+  const erin = await browserAt(browser, '10.90.34.9')
+  await signInAs(erin, 'Microsoft', 'Erin Evans') // an auditor through an Entra group
+  await expect(erin.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+  await page.reload()
+  await expect(conditions.getByText('Missing')).toHaveCount(0)
+
+  await panel.getByText('What the change would do').click()
+  await expect(panel.getByRole('list', { name: 'People who lose roles' })).toContainText('Erin Evans')
+  await sound(page)
+  await panel.scrollIntoViewIfNeeded()
+  await shot(page, 'company-sign-in')
+  await move.click()
+  const dialog = page.getByRole('dialog', { name: 'Make Firm ID the company sign-in?' })
+  await expect(dialog.getByRole('list', { name: 'Role assignments that stop counting' })).toBeVisible()
+  await sound(page)
+  await dialog.getByRole('button', { name: 'Change it and sign out' }).click()
+
+  // Every admin signs in again, and the button that makes them one comes first.
+  await expect(page.getByText('The company sign-in has changed. To work as an admin, sign in with Firm ID.')).toBeVisible()
+  await expect(page.locator('.signin__providers a').first()).toHaveText('Sign in with Firm ID')
+  await sound(page)
+  await lucy.goto('/profile')
+  await expect(lucy.getByRole('link', { name: 'Sign in with Firm ID' })).toBeVisible()
+  await page.getByRole('link', { name: 'Sign in with Firm ID' }).click()
+  await pick(page, 'Carol Clark')
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+  await page.goto(settings)
+  await expect(panel.getByRole('button', { name: 'Make Microsoft the company sign-in' })).toBeEnabled()
+
+  // The way back from the host, when nobody can.
+  expect(igluAdmin(['company-provider', 'microsoft'])).toContain('microsoft is now the company sign-in. Admin sessions ended: 1.')
+  await page.goto(settings)
+  await expect(page.getByRole('link', { name: 'Sign in with Microsoft' })).toBeVisible()
 })
 
 test('a sign-in that fails there names the provider and gives a reference', async ({ page }) => {

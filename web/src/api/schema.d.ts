@@ -2926,7 +2926,7 @@ export interface paths {
          * @description A person holds at most one account of each provider, so the provider
          *     names the account. Sessions signed in with it end. Refused with 409
          *     `last_identity` when no other valid account would remain, and with
-         *     409 `needs_admin` for a Microsoft account, and for a GitHub account
+         *     409 `needs_admin` for a company account, and for another account
          *     whose teams put the person on a side of an information barrier: an
          *     admin unlinks those.
          */
@@ -2979,7 +2979,7 @@ export interface paths {
          *     catalogue's order, each with every way it is held: the assigned role,
          *     the roles it is inherited through, who the role was given to and for
          *     which part of the organisation. Empty for someone with no role and
-         *     for a session not signed in with Microsoft, where roles never count.
+         *     for a session not of the company sign-in, where roles never count.
          *     `note` says so when the account has roles that are not in effect.
          */
         get: operations["listMyPermissions"];
@@ -3003,7 +3003,7 @@ export interface paths {
          * @description Eligible roles (just-in-time access): each counts only while its
          *     holder has activated it. Listed by role name, with the end of the
          *     running activation when there is one. Roles count only in a session
-         *     signed in with Microsoft and for an account inside the admin account
+         *     of the company sign-in and for an account inside the admin account
          *     rule, so anyone else gets an empty list.
          */
         get: operations["listMyEligibleRoles"];
@@ -3015,7 +3015,7 @@ export interface paths {
          *     itself after `hours`, or when its assignment ends if that is sooner.
          *     For a group's assignment each member activates for themselves.
          *
-         *     403 `forbidden`: the session is not signed in with Microsoft. 404:
+         *     403 `forbidden`: the session is not of the company sign-in. 404:
          *     the caller holds no eligible assignment with that id. 409 `active`:
          *     it is already active. 422: no reason, or more hours than `max_hours`.
          */
@@ -3125,7 +3125,7 @@ export interface paths {
         put?: never;
         /**
          * Register an SSH public key.
-         * @description A Microsoft session needs a recent sign-in (403 `step_up_required`),
+         * @description A session of the company sign-in needs a recent sign-in (403 `step_up_required`),
          *     because the key opens the person's igloos for as long as it lasts. 403 `not_entitled`
          *     without `sync.local_ide`; 422 `invalid` naming the field; 409
          *     `too_many` or `key_taken`.
@@ -3613,7 +3613,7 @@ export interface paths {
         get: operations["listRoleAssignments"];
         put?: never;
         /**
-         * Give a role to a person, an Iglu group or an Entra group.
+         * Give a role to a person, an Iglu group or a group of a sign-in provider.
          * @description Needs `roles.assign` and a recent sign-in. The caller must hold
          *     everything the role gives, for the same scope or wider, and cannot
          *     give a role to themselves or to a group they belong to. The `admin`
@@ -3661,7 +3661,7 @@ export interface paths {
         };
         /**
          * Find a person to give a role to, or to check the access of.
-         * @description Needs `roles.read`. Up to 20 active people with a Microsoft account
+         * @description Needs `roles.read`. Up to 20 active people with a company account
          *     whose name or sign-in name contains `q`, by name. A `q` shorter than
          *     2 characters or longer than 100 finds nobody.
          */
@@ -4544,7 +4544,7 @@ export interface paths {
         };
         /**
          * The admin directory: everyone who holds a role, and how.
-         * @description Needs `roles.read`. Lists people who have signed in with Microsoft
+         * @description Needs `roles.read`. Lists people who have a company account
          *     and hold a role themselves, through a group or from the
          *     emergency admin list, by name. A just-in-time role is listed whether
          *     or not it is active.
@@ -5010,6 +5010,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/company-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What making the other provider the company sign-in would do.
+         * @description The company sign-in is Microsoft or OpenID Connect
+         *     (`identity.company_provider`). This tries the change to the other one
+         *     and keeps nothing of it: what stops counting, who loses roles, who has
+         *     no account there, and what is still missing for it. Making the change
+         *     is a `PATCH /api/admin/settings` of that setting, which is refused with
+         *     409 until every condition is met. Needs `settings.manage`.
+         */
+        get: operations["getCompanySignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/sign-in-test": {
         parameters: {
             query?: never;
@@ -5152,7 +5177,7 @@ export interface paths {
          *     keys, `foreign` for another, `unsigned` when there is none or it does
          *     not match; the last two warn and need an extra confirmation to
          *     import), its schema version, every file and the references between
-         *     objects. People, Entra groups and GitHub teams Iglu cannot find are
+         *     objects. People and sign-in providers' groups Iglu cannot find are
          *     listed under `mappings`, for the admin to replace. Each object gets an
          *     action against Iglu's configuration now: `create`, `update`,
          *     `unchanged`, or `delete` for objects the bundle lacks, which only
@@ -6614,12 +6639,13 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Link a group to an Entra group or a GitHub team.
+         * Link a group to an Entra group, a GitHub team or a group of the OpenID Connect provider.
          * @description Needs `groups.manage` for the group and a sign-in from the last few
          *     minutes. Whoever holds the linked group is a member while they hold
          *     it. `ref` is the provider's permanent id: the Entra group's object
-         *     ID, or the GitHub team's numeric ID. Linking the same one again only
-         *     replaces its name.
+         *     ID, the GitHub team's numeric ID, or what the OpenID Connect
+         *     provider's tokens call the group, letter for letter. Linking the same
+         *     one again only replaces its name.
          */
         post: operations["addGroupLink"];
         delete?: never;
@@ -8950,7 +8976,7 @@ export interface paths {
          *     a recent sign-in. Reinstating someone who is not suspended changes
          *     nothing. 409 `conflict` when a sign-in provider stopped vouching for
          *     them: they come back by signing in. When they were suspended by hand
-         *     as well, that ends, and 200 says that Microsoft still keeps them out.
+         *     as well, that ends, and 200 says that the company sign-in still keeps them out.
          */
         post: operations["reinstateUser"];
         delete?: never;
@@ -9043,8 +9069,8 @@ export interface paths {
         put?: never;
         /**
          * Can this person do this, and why?
-         * @description Needs `roles.read`. Answers for a session of the person signed in
-         *     with Microsoft right now, with the reason in words. With
+         * @description Needs `roles.read`. Answers for a session of the person at the
+         *     company sign-in right now, with the reason in words. With
          *     `target_user_id` the question is about an action on that person;
          *     without it, about the whole organisation, which a role limited to
          *     some cost centres does not cover. It changes nothing, so it does not
@@ -9775,7 +9801,7 @@ export interface paths {
          *     groups they own; a holder of `access_requests.decide` sees those
          *     whose two business days have passed, or whose requester no one
          *     else owns a group of (`escalated`). Never one's own. Owning groups
-         *     and roles count only in a session signed in with Microsoft.
+         *     and roles count only in a session of the company sign-in.
          */
         get: operations["listAccessRequestsToDecide"];
         put?: never;
@@ -9828,7 +9854,7 @@ export interface paths {
          *     never the caller's own access. Members through a linked Entra group
          *     or GitHub team come with the groups they review, for information
          *     (`subject_type` `external_member`). Owning groups and roles count
-         *     only in a session signed in with Microsoft.
+         *     only in a session of the company sign-in.
          */
         get: operations["listMyReviews"];
         put?: never;
@@ -16100,12 +16126,57 @@ export interface components {
             /** @description Whether the provider seems to have left groups out. */
             groups_cut: boolean;
         };
+        CompanyCondition: {
+            /** @enum {string} */
+            id: "on_sign_in_page" | "own_account" | "tested" | "says_when" | "refreshes" | "admins" | "own_rights";
+            met: boolean;
+            /** @description What is so, or what to do about it. */
+            text: string;
+        };
+        CompanyLink: {
+            /** @description The Iglu group's name. */
+            group: string;
+            link: components["schemas"]["GroupLink"];
+        };
+        RoleLoss: {
+            name: string;
+            login: string;
+            roles: string[];
+        };
+        CompanySignIn: {
+            company: components["schemas"]["OfferedProvider"];
+            other: components["schemas"]["OfferedProvider"];
+            /** @description Whether every condition is met. */
+            ready: boolean;
+            /** @description In the order to meet them. */
+            conditions: components["schemas"]["CompanyCondition"][];
+            /** @description Role assignments that count now and would not. */
+            assignments: components["schemas"]["RoleAssignment"][];
+            /** @description Group links that bring roles now and would bring only membership. */
+            links: components["schemas"]["CompanyLink"][];
+            /** @description Everyone who would lose roles, by name. */
+            people: components["schemas"]["RoleLoss"][];
+            /**
+             * @description The first 200 people, by name, with no account at the other
+             *     provider. They keep signing in as they do, without admin rights.
+             */
+            without_account: string[];
+            without_account_total: number;
+            /** @description How many people would hold the admin role. */
+            admins: number;
+            /** @description The least there may be (`admins.min_admins`). */
+            admins_needed: number;
+        };
+        OfferedProvider: {
+            id: components["schemas"]["ProviderID"];
+            /** @description The name people know it by. */
+            name: string;
+        };
         AuthProviders: {
-            providers: {
-                id: components["schemas"]["ProviderID"];
-                /** @description The name to show on the button. */
-                name: string;
-            }[];
+            /** @description The buttons of the sign-in page, the company sign-in first. */
+            providers: components["schemas"]["OfferedProvider"][];
+            /** @description Providers with no button, whose accounts people can link on Profile (`identity.link_only_providers`). */
+            link_only: components["schemas"]["OfferedProvider"][];
             /** @description True when every external system is simulated (spec §30). */
             mock: boolean;
             /** @description True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31). */
@@ -16204,7 +16275,7 @@ export interface components {
             mirror?: boolean;
             mappings?: {
                 /** @enum {string} */
-                type: "user" | "microsoft" | "github" | "key_vault" | "storage";
+                type: "user" | "microsoft" | "github" | "oidc" | "key_vault" | "storage";
                 ref: string;
                 /**
                  * @description A person's UPN or a group's id to use instead; empty leaves the reference out. For a Key Vault
@@ -16266,13 +16337,13 @@ export interface components {
                 action: "create" | "update" | "unchanged" | "delete";
             }[];
             /**
-             * @description People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find, which need a
-             *     choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
+             * @description People (`user`), Entra groups (`microsoft`), GitHub teams (`github`) and groups of the OpenID Connect
+             *     provider (`oidc`) this Iglu cannot find, which need a choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
              *     yet, which are kept as written unless replaced.
              */
             mappings: {
                 /** @enum {string} */
-                type: "user" | "microsoft" | "github" | "key_vault" | "storage";
+                type: "user" | "microsoft" | "github" | "oidc" | "key_vault" | "storage";
                 ref: string;
                 used_by: string[];
             }[];
@@ -16416,6 +16487,12 @@ export interface components {
             provider: components["schemas"]["ProviderID"];
             /** @description The account's sign-in name at its last sign-in. For display only. */
             login: string;
+            /**
+             * @description What the OpenID Connect provider calls the account (`sub`), which
+             *     never changes. The emergency admin list takes it after `oidc:`.
+             *     Absent for other providers.
+             */
+            subject?: string;
             /** Format: date-time */
             linked_at: string;
             /** @description False once the account can no longer sign in. */
@@ -16641,9 +16718,9 @@ export interface components {
         NewRoleAssignment: {
             /** Format: uuid */
             role_id: string;
-            /** @description `user`, `iglu_group` or `entra_group`. */
+            /** @description `user`, `iglu_group`, `entra_group` or `oidc_group`. Only the groups of the company sign-in's provider count. */
             principal_type: string;
-            /** @description The person's id, the Iglu group's id, or the Entra group's object ID. */
+            /** @description The person's id, the Iglu group's id, the Entra group's object ID, or what the OpenID Connect provider's tokens call the group. */
             principal_id: string;
             scope: components["schemas"]["AssignmentScope"];
             /** Format: date-time */
@@ -16689,12 +16766,12 @@ export interface components {
             /** Format: uuid */
             user_id: string;
             name: string;
-            /** @description The sign-in name of their Microsoft account. */
+            /** @description The sign-in name of their company account. */
             login: string;
             /** @description The providers they can sign in with. */
             providers: components["schemas"]["ProviderID"][];
             roles: components["schemas"]["AdminRole"][];
-            /** @description Their live sessions signed in with Microsoft, the only ones roles count in. */
+            /** @description Their live sessions of the company sign-in, the only ones roles count in. */
             admin_sessions: number;
             /**
              * Format: date-time
@@ -16716,9 +16793,9 @@ export interface components {
             role: components["schemas"]["RoleRef"];
             /** @description The roles this one inherits from, however far up. */
             inherits: string[];
-            /** @description `user` (given to the person), `iglu_group`, `entra_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS. */
+            /** @description `user` (given to the person), `iglu_group`, `entra_group`, `oidc_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS. */
             principal_type: string;
-            /** @description The Iglu group's id or the Entra group's object ID. Only for a group. */
+            /** @description The Iglu group's id, or the provider's id of its group. Only for a group. */
             principal_id?: string;
             scope: components["schemas"]["AssignmentScope"];
             /** Format: date-time */
@@ -16751,7 +16828,7 @@ export interface components {
             role: string;
             /** @description The roles that hold the permission as their own: `role` itself, or roles it inherits from. */
             from: string[];
-            /** @description `user` (given to the person), `entra_group`, `iglu_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS. */
+            /** @description `user` (given to the person), `entra_group`, `oidc_group`, `iglu_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS. */
             principal_type: string;
             /** @description The group's id; absent for `user` and `emergency_list`. */
             principal_id?: string;
@@ -16802,10 +16879,10 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             /**
-             * @description `inactive`: the account does not match the admin account rule.
+             * @description `inactive`: the account does not match the admin account rule. `not_in_use`: the group is of a provider that is not the company sign-in, so the role does not count.
              * @enum {string}
              */
-            status: "active" | "expired" | "inactive";
+            status: "active" | "expired" | "inactive" | "not_in_use";
         };
         Notification: {
             /** Format: uuid */
@@ -17305,7 +17382,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
-            /** @description The sign-in name of their Microsoft account. */
+            /** @description The sign-in name of their company account. */
             login: string;
         };
         RoleImpact: {
@@ -18190,7 +18267,7 @@ export interface components {
          */
         GroupLink: {
             provider: components["schemas"]["ProviderID"];
-            /** @description The Entra group's object ID or the GitHub team's numeric ID. */
+            /** @description The Entra group's object ID, the GitHub team's numeric ID, or what the OpenID Connect provider's tokens call the group. */
             ref: string;
             /** @description For display. Empty when none was given. */
             name: string;
@@ -27076,7 +27153,7 @@ export interface operations {
             query?: {
                 /** @description The user ID of the person who acted. */
                 actor?: string;
-                /** @description The Microsoft sign-in name of the person who acted, any case. */
+                /** @description The company sign-in name of the person who acted, any case. */
                 actor_upn?: string;
                 /** @description An action or the start of one, such as `group.` or `auth.login`. */
                 action?: string;
@@ -27341,7 +27418,7 @@ export interface operations {
                 format: "csv" | "json";
                 /** @description The user ID of the person who acted. */
                 actor?: string;
-                /** @description The Microsoft sign-in name of the person who acted, any case. */
+                /** @description The company sign-in name of the person who acted, any case. */
                 actor_upn?: string;
                 /** @description An action or the start of one, such as `group.` or `auth.login`. */
                 action?: string;
@@ -27545,6 +27622,28 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getCompanySignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conditions and the consequences. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySignIn"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     getSignInTest: {
@@ -35448,7 +35547,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No longer suspended by hand, but Microsoft still refuses their account. */
+            /** @description No longer suspended by hand, but the company sign-in still refuses their account. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -35675,6 +35774,14 @@ export interface operations {
                      * @default false
                      */
                     disable_oidc_accounts?: boolean;
+                    /**
+                     * @description Confirms that people may lose their only way in when a
+                     *     provider leaves `identity.login_providers`. They are then
+                     *     suspended and signed out. Without it, such a change is
+                     *     refused with 409 `only_way_in`, which lists them.
+                     * @default false
+                     */
+                    suspend_left_out?: boolean;
                 };
             };
         };

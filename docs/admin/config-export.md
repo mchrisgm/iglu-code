@@ -35,16 +35,16 @@ role-assignments/desk-lead.yaml
 
 - One file per object, in folders by type. Objects refer to each other by
   **slug**: the name in lower case with words joined by dashes.
-- People are named by their Microsoft sign-in name (UPN). Entra group IDs and
-  GitHub teams are kept as they are, to be mapped when importing into another
+- People are named by the sign-in name of their company account (with Microsoft, the UPN).
+  Entra group IDs, GitHub teams and OpenID Connect groups are kept as they are, to be mapped when importing into another
   tenant.
 - A settings file also holds the category's global ceilings (`ceilings`). An import
   sets them and removes the ones the file does not have; a bundle made before ceilings
   travelled has no `ceilings` and leaves them alone.
 - Each settings file holds every setting of its category with the value in
   force, defaults included.
-- A group file has its owners, parent groups, linked Entra groups and GitHub
-  teams, attached policies and, when asked for, the members added by hand.
+- A group file has its owners, parent groups, linked groups of the sign-in
+  providers, attached policies and, when asked for, the members added by hand.
   Members who come through a link are never listed: the link brings them.
 - Egress sets, package registries and profiles, CA bundles, code-quality
   profiles (with their `ruff.toml` and prettier config) and the secrets
@@ -65,7 +65,7 @@ role-assignments/desk-lead.yaml
   A group file carries its first-day settings under `onboarding`.
 - A role file has its own permissions and the roles it inherits from. The
   role's assignments are in `role-assignments/<role>.yaml`, each to a person,
-  an Iglu group or an Entra group, with its scope (groups by slug, or cost
+  an Iglu group, an Entra group or an OpenID Connect group, with its scope (groups by slug, or cost
   centres), expiry and whether it is eligible.
 - `manifest.yaml` records the Iglu version, the bundle's schema version, when
   and by whom it was exported, the selection, counts per type and the SHA-256
@@ -242,9 +242,9 @@ which only a global admin holds. It reports:
   does not have, or an object naming another (a policy, group, role, egress
   set, profile, CA bundle, secret or template) that is neither in the bundle
   nor here.
-- **Mappings**: people (by UPN), Entra groups and GitHub teams this Iglu cannot
+- **Mappings**: people (by sign-in name) and providers' groups this Iglu cannot
   find, with the files that name them. The import asks for a replacement for
-  each. An Entra group or GitHub team counts as found once someone holding it
+  each. A provider's group counts as found once someone holding it
   has signed in, or a group already links it. Key Vault secret names (in the
   secrets catalogue, registries, data sources and settings) and Proxmox
   storage names that nothing here uses yet are listed too.

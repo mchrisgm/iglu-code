@@ -23,8 +23,8 @@ import (
 type Service struct {
 	pool *store.DB
 	now  func() time.Time
-	// bootstrap is the emergency admin list: company sign-in names, in
-	// lower case.
+	// bootstrap is the emergency admin list, as store.EmergencyName names
+	// accounts: Microsoft sign-in names in lower case, and oidc:<sub>.
 	bootstrap []string
 
 	// AccountRule reads the admin account rule, ADMIN_UPN_PATTERN (spec
@@ -48,13 +48,18 @@ type Service struct {
 }
 
 // New returns a Service. bootstrapAdmins is IGLU_BOOTSTRAP_ADMIN_UPNS, the
-// emergency list for first setup (spec §4): a person whose company sign-in
-// name is on it holds the admin role, whatever is stored, and every use is
-// logged as a warning.
+// emergency list for first setup (spec §4): a person whose account at the
+// company sign-in is on it holds the admin role, whatever is stored, and every
+// use is logged as a warning. Microsoft accounts are listed by sign-in name,
+// and OpenID Connect ones as oidc:<sub>, since people may be able to change
+// their name there (extension spec §35.5).
 func New(pool *pgxpool.Pool, bootstrapAdmins ...string) *Service {
 	s := &Service{pool: store.Route(pool), now: time.Now}
 	for _, upn := range bootstrapAdmins {
-		if upn = strings.ToLower(strings.TrimSpace(upn)); upn != "" {
+		if upn = strings.TrimSpace(upn); !strings.HasPrefix(upn, "oidc:") {
+			upn = strings.ToLower(upn) // a sub counts letter for letter
+		}
+		if upn != "" {
 			s.bootstrap = append(s.bootstrap, upn)
 		}
 	}
@@ -123,6 +128,9 @@ const (
 	PrincipalUser       = "user"
 	PrincipalIgluGroup  = "iglu_group"
 	PrincipalEntraGroup = "entra_group"
+	// PrincipalOIDCGroup is a group of the firm's own OpenID Connect
+	// provider, by the name or id that its tokens carry (extension spec §35.3).
+	PrincipalOIDCGroup = "oidc_group"
 	// PrincipalBootstrap marks what the emergency admin list gave. It is
 	// never stored.
 	PrincipalBootstrap = "bootstrap"
@@ -202,12 +210,19 @@ func (s *Service) Effective(ctx context.Context, userID string, admin bool) (Per
 		return held, fmt.Errorf("roles: effective permissions: %w", err)
 	}
 	var login string // the company sign-in name, read only when it matters
-	if len(s.bootstrap) > 0 || len(assignments) > 0 && s.AccountRule != nil {
+	if len(assignments) > 0 && s.AccountRule != nil {
 		if login, err = q.CompanyLogin(ctx, id); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return held, fmt.Errorf("roles: effective permissions: %w", err)
 		}
 	}
-	listed := login != "" && slices.Contains(s.bootstrap, strings.ToLower(login))
+	listed := false
+	if len(s.bootstrap) > 0 {
+		name, err := q.EmergencyName(ctx, id)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return held, fmt.Errorf("roles: effective permissions: %w", err)
+		}
+		listed = name != "" && slices.Contains(s.bootstrap, name)
+	}
 	glass, err := q.IsBreakGlassUser(ctx, id)
 	if err != nil {
 		return held, fmt.Errorf("roles: effective permissions: %w", err)
@@ -323,6 +338,8 @@ func (g Grant) How() string {
 	switch g.PrincipalType {
 	case PrincipalEntraGroup:
 		to = "assigned to Entra group " + g.PrincipalID
+	case PrincipalOIDCGroup:
+		to = "assigned to OpenID Connect group " + g.PrincipalID
 	case PrincipalIgluGroup:
 		to = "assigned to group " + g.PrincipalID
 	case PrincipalBootstrap:
@@ -353,7 +370,7 @@ func (p Permissions) OffRule() bool { return p.offRule }
 // Routes ask this and never look at role names.
 func (p Permissions) Authorize(permission Permission, on Resource) Decision {
 	if !p.admin {
-		return Decision{Why: "Denied: admin permissions count only in a session signed in with Microsoft."}
+		return Decision{Why: "Denied: admin permissions count only in a session signed in with a company account."}
 	}
 	var outside []string
 	for _, g := range p.Grants {

@@ -104,7 +104,7 @@ func TestActivateRefusesWhatIsNotYoursOrNotAllowed(t *testing.T) {
 		{"a role that is always on", standing, "On call", 1, true, "not_found", "no role"},
 		{"an assignment that has ended", ended, "On call", 1, true, "not_found", "no role"},
 		{"an id that is not an id", "security", "On call", 1, true, "not_found", "no role"},
-		{"a GitHub session", mine, "On call", 1, false, "escalation", "Microsoft"},
+		{"a GitHub session", mine, "On call", 1, false, "escalation", "company account"},
 	} {
 		_, err := f.Activate(ctx, maya, tc.microsoft, tc.id, tc.reason, tc.hours)
 		p, ok := errors.AsType[*Problem](err)

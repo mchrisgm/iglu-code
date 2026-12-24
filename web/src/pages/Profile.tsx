@@ -93,7 +93,7 @@ export function Profile() {
           <dt>Signed in with</dt>
           <dd>{me.auth_provider === 'breakglass' ? 'The break-glass account' : providerName[me.auth_provider]}</dd>
         </dl>
-        {companySession && <RefreshGroups done={result.refreshed} />}
+        {companySession && <RefreshGroups done={result.refreshed} at={me.company_provider === 'microsoft' ? 'in Microsoft Entra' : `at ${providerName[me.company_provider]}`} />}
       </section>
       {companySession && <EligibleRoles activated={result.activated} />}
       {companySession && <Permissions />}
@@ -136,12 +136,12 @@ export function Profile() {
 }
 
 /**
- * "I just activated a role" (spec §4.1): roles held through a Microsoft Entra
- * group count once Iglu knows of the membership, which it checks every 15
+ * "I just activated a role" (spec §4.1): roles held through a group
+ * at the company sign-in count once Iglu knows of the membership, which it checks every 15
  * minutes. This checks now. Roles count only in a session of the company
  * sign-in, so only such a session is offered it.
  */
-function RefreshGroups({ done }: { done: boolean }) {
+function RefreshGroups({ done, at }: { done: boolean; at: string }) {
   const navigate = useNavigate()
   const hintId = useId()
   const [state, setState] = useState<{ working: boolean; failed?: string }>({ working: false })
@@ -174,7 +174,7 @@ function RefreshGroups({ done }: { done: boolean }) {
         </Button>
       </div>
       <p id={hintId} className="page__hint">
-        Joined a group or activated a role in Microsoft Entra? Iglu checks every 15 minutes. This checks now.
+        Joined a group or activated a role {at}? Iglu checks every 15 minutes. This checks now.
       </p>
       {done && !state.failed && (
         <p className="notice" role="status">
@@ -437,15 +437,17 @@ function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNot
     )
   }
 
-  // The company account shows who works here, so an admin unlinks that one.
-  const canUnlink = (identity: Identity) => identity.provider !== me.company_provider && me.identities.some((other) => other.provider !== identity.provider && other.active)
-  const enabled = providers.status === 'ready' ? providers.data.providers : []
-  const isOffered = (id: ProviderID) => enabled.some((p) => p.id === id)
-  const offered = enabled.filter((p) => !me.identities.some((i) => i.provider === p.id))
+  const buttons = providers.status === 'ready' ? providers.data.providers : []
+  const linkOnly = providers.status === 'ready' ? providers.data.link_only : []
+  const among = (list: { id: ProviderID }[], id: ProviderID) => list.some((p) => p.id === id)
+  // The company account shows who works here, so an admin unlinks that one; and another way in has to stay.
+  const canUnlink = (identity: Identity) =>
+    identity.provider !== me.company_provider && me.identities.some((other) => other.provider !== identity.provider && other.active && among(buttons, other.provider))
+  const offered = [...buttons, ...linkOnly].filter((p) => !me.identities.some((i) => i.provider === p.id))
   return (
     <section aria-labelledby="accounts-heading" data-tour="profile-accounts">
       <h2 id="accounts-heading">Linked accounts</h2>
-      <p className="page__hint">The accounts you can sign in with. Iglu never links accounts on its own, even when they share an email address.</p>
+      <p className="page__hint">Your accounts at the sign-in providers. Iglu never links accounts on its own, even when they share an email address.</p>
       {notice && (
         <p className={notice.tone === 'error' ? 'notice notice--error' : 'notice'} role={notice.tone === 'error' ? 'alert' : 'status'}>
           {notice.text}
@@ -466,10 +468,16 @@ function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNot
               </div>
               <div className="rows__meta">
                 <span>{identity.login}</span>
+                {identity.subject && (
+                  <span className="rows__long" data-tour="account-subject">
+                    Subject ID <code>{identity.subject}</code>
+                  </span>
+                )}
                 <span>
                   Linked <Time at={identity.linked_at}>{dateOnly.format(new Date(identity.linked_at))}</Time>
                 </span>
                 {identity.provider === me.company_provider && me.identities.length > 1 && <span>Only an admin can unlink it</span>}
+                {among(linkOnly, identity.provider) && <span>Not for signing in</span>}
               </div>
             </div>
             {canUnlink(identity) && (
@@ -478,7 +486,7 @@ function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNot
               </Button>
             )}
             {/* The firm changed to another provider: the account there takes this one's place. */}
-            {identity.provider === 'oidc' && !identity.active && isOffered('oidc') && (
+            {identity.provider === 'oidc' && !identity.active && among([...buttons, ...linkOnly], 'oidc') && (
               <Button onClick={() => link('oidc')} loading={linking === 'oidc'} data-tour="link-oidc-button">
                 Link {providerName.oidc} again
               </Button>

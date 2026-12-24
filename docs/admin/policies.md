@@ -109,7 +109,7 @@ removing a ceiling is reviewed and saved with the other settings changes, and ne
 ## What a person ends up with
 
 A person gets the policies on every group they are in (added by hand, or through a
-linked Microsoft Entra group or GitHub team), on every group above those, and on
+linked Entra group, GitHub team or OpenID Connect group), on every group above those, and on
 Everyone. Grants are merged by each field's rule, then restrictions cap the result,
 then the person's user override sets its fields, then their temporary grants add
 theirs, then the global ceilings cap everything and cross-field rules apply (spec §5.3). Where policies only

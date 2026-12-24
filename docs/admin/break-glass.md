@@ -1,7 +1,9 @@
 # Break-glass account
 
-When Microsoft sign-in is down, or every admin is locked out, the break-glass account
-lets someone with shell access to the Iglu host get in as an admin. It is off by
+When the company sign-in is down, or every admin is locked out, the break-glass account
+lets someone with shell access to the Iglu host get in as an admin. (When the company sign-in
+itself was changed by mistake, `iglu-admin company-provider` [changes it
+back](sign-in-oidc.md#when-nobody-can-sign-in-as-an-admin).) It is off by
 default, can only be switched on from the host with `iglu-admin`, and every step is
 audited and sent to all admins as a critical notice (spec §4, §31).
 

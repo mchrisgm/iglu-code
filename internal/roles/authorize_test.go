@@ -100,7 +100,7 @@ func TestRolesCountOnlyInAMicrosoftSession(t *testing.T) {
 	f.assign(t, "admin", "user", carol, everywhere)
 	got := f.effective(t, carol, false)
 	d := got.Authorize("settings.manage", Resource{})
-	if d.Allowed || len(got.Grants) != 0 || d.Why != "Denied: admin permissions count only in a session signed in with Microsoft." {
+	if d.Allowed || len(got.Grants) != 0 || d.Why != "Denied: admin permissions count only in a session signed in with a company account." {
 		t.Errorf("in a GitHub session: %v, %q, %d grants", d.Allowed, d.Why, len(got.Grants))
 	}
 }

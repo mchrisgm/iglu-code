@@ -649,21 +649,21 @@ func (s *Server) SetGroupOwners(ctx context.Context, request SetGroupOwnersReque
 	return SetGroupOwners200JSONResponse(out), err
 }
 
-// AddGroupLink links a group to an Entra group or a GitHub team (spec §5.1).
+// AddGroupLink links a group to a sign-in provider's group (spec §5.1).
 func (s *Server) AddGroupLink(ctx context.Context, request AddGroupLinkRequestObject) (AddGroupLinkResponseObject, error) {
 	l := groups.Link{Provider: string(request.Body.Provider), Ref: request.Body.Ref, Name: request.Body.Name}
-	if l.Provider == "microsoft" { // a GitHub team never gives a role (D-078)
-		if r, no, err := s.mayJoin(ctx, []string{request.Group.String()}, roles.Joining{EntraGroup: strings.ToLower(l.Ref)}); err != nil {
+	ref := l.Ref
+	if l.Provider == "microsoft" {
+		ref = strings.ToLower(ref)
+	}
+	if l.Provider != "github" { // whose teams never give a role (D-078)
+		if r, no, err := s.mayJoin(ctx, []string{request.Group.String()}, roles.Joining{Provider: l.Provider, ProviderGroup: ref}); err != nil {
 			return nil, err
 		} else if no {
 			return r, nil
 		}
 	}
 	// Whoever holds the linked group becomes a member (spec §5.9).
-	ref := l.Ref
-	if l.Provider == "microsoft" {
-		ref = strings.ToLower(ref)
-	}
 	users, err := s.groups.HoldersOf(ctx, l.Provider, ref)
 	if err != nil {
 		return nil, err

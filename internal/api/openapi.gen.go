@@ -1200,6 +1200,39 @@ func (e CommandExportRequestStatus) Valid() bool {
 	}
 }
 
+// Defines values for CompanyConditionId.
+const (
+	CompanyConditionIdAdmins       CompanyConditionId = "admins"
+	CompanyConditionIdOnSignInPage CompanyConditionId = "on_sign_in_page"
+	CompanyConditionIdOwnAccount   CompanyConditionId = "own_account"
+	CompanyConditionIdOwnRights    CompanyConditionId = "own_rights"
+	CompanyConditionIdRefreshes    CompanyConditionId = "refreshes"
+	CompanyConditionIdSaysWhen     CompanyConditionId = "says_when"
+	CompanyConditionIdTested       CompanyConditionId = "tested"
+)
+
+// Valid indicates whether the value is a known member of the CompanyConditionId enum.
+func (e CompanyConditionId) Valid() bool {
+	switch e {
+	case CompanyConditionIdAdmins:
+		return true
+	case CompanyConditionIdOnSignInPage:
+		return true
+	case CompanyConditionIdOwnAccount:
+		return true
+	case CompanyConditionIdOwnRights:
+		return true
+	case CompanyConditionIdRefreshes:
+		return true
+	case CompanyConditionIdSaysWhen:
+		return true
+	case CompanyConditionIdTested:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ConfigGitDriftChange.
 const (
 	Added   ConfigGitDriftChange = "added"
@@ -3005,6 +3038,7 @@ const (
 	ImportRequestMappingsTypeGithub    ImportRequestMappingsType = "github"
 	ImportRequestMappingsTypeKeyVault  ImportRequestMappingsType = "key_vault"
 	ImportRequestMappingsTypeMicrosoft ImportRequestMappingsType = "microsoft"
+	ImportRequestMappingsTypeOidc      ImportRequestMappingsType = "oidc"
 	ImportRequestMappingsTypeStorage   ImportRequestMappingsType = "storage"
 	ImportRequestMappingsTypeUser      ImportRequestMappingsType = "user"
 )
@@ -3017,6 +3051,8 @@ func (e ImportRequestMappingsType) Valid() bool {
 	case ImportRequestMappingsTypeKeyVault:
 		return true
 	case ImportRequestMappingsTypeMicrosoft:
+		return true
+	case ImportRequestMappingsTypeOidc:
 		return true
 	case ImportRequestMappingsTypeStorage:
 		return true
@@ -3080,6 +3116,7 @@ const (
 	ImportValidationMappingsTypeGithub    ImportValidationMappingsType = "github"
 	ImportValidationMappingsTypeKeyVault  ImportValidationMappingsType = "key_vault"
 	ImportValidationMappingsTypeMicrosoft ImportValidationMappingsType = "microsoft"
+	ImportValidationMappingsTypeOidc      ImportValidationMappingsType = "oidc"
 	ImportValidationMappingsTypeStorage   ImportValidationMappingsType = "storage"
 	ImportValidationMappingsTypeUser      ImportValidationMappingsType = "user"
 )
@@ -3092,6 +3129,8 @@ func (e ImportValidationMappingsType) Valid() bool {
 	case ImportValidationMappingsTypeKeyVault:
 		return true
 	case ImportValidationMappingsTypeMicrosoft:
+		return true
+	case ImportValidationMappingsTypeOidc:
 		return true
 	case ImportValidationMappingsTypeStorage:
 		return true
@@ -4571,6 +4610,7 @@ const (
 	RoleAssignmentStatusActive   RoleAssignmentStatus = "active"
 	RoleAssignmentStatusExpired  RoleAssignmentStatus = "expired"
 	RoleAssignmentStatusInactive RoleAssignmentStatus = "inactive"
+	RoleAssignmentStatusNotInUse RoleAssignmentStatus = "not_in_use"
 )
 
 // Valid indicates whether the value is a known member of the RoleAssignmentStatus enum.
@@ -4581,6 +4621,8 @@ func (e RoleAssignmentStatus) Valid() bool {
 	case RoleAssignmentStatusExpired:
 		return true
 	case RoleAssignmentStatusInactive:
+		return true
+	case RoleAssignmentStatusNotInUse:
 		return true
 	default:
 		return false
@@ -8631,7 +8673,7 @@ type AccessReviewItemSubjectType string
 
 // Admin defines model for Admin.
 type Admin struct {
-	// AdminSessions Their live sessions signed in with Microsoft, the only ones roles count in.
+	// AdminSessions Their live sessions of the company sign-in, the only ones roles count in.
 	AdminSessions int `json:"admin_sessions"`
 
 	// LastActiveAt When one of those sessions was last used. Left out when there is none.
@@ -8640,7 +8682,7 @@ type Admin struct {
 	// LastAdminActionAt The newest audit event they made with a role held that changed or exported something as an admin; absent when the log holds none.
 	LastAdminActionAt *time.Time `json:"last_admin_action_at,omitempty"`
 
-	// Login The sign-in name of their Microsoft account.
+	// Login The sign-in name of their company account.
 	Login string `json:"login"`
 	Name  string `json:"name"`
 
@@ -8667,10 +8709,10 @@ type AdminRole struct {
 	// Inherits The roles this one inherits from, however far up.
 	Inherits []string `json:"inherits"`
 
-	// PrincipalId The Iglu group's id or the Entra group's object ID. Only for a group.
+	// PrincipalId The Iglu group's id, or the provider's id of its group. Only for a group.
 	PrincipalId *string `json:"principal_id,omitempty"`
 
-	// PrincipalType `user` (given to the person), `iglu_group`, `entra_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
+	// PrincipalType `user` (given to the person), `iglu_group`, `entra_group`, `oidc_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
 	PrincipalType string  `json:"principal_type"`
 	Role          RoleRef `json:"role"`
 
@@ -9265,15 +9307,14 @@ type AuthProviders struct {
 	// InsecureDev True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31).
 	InsecureDev *bool `json:"insecure_dev,omitempty"`
 
-	// Mock True when every external system is simulated (spec §30).
-	Mock      bool `json:"mock"`
-	Providers []struct {
-		// Id `oidc` is the firm's own OpenID Connect provider.
-		Id ProviderID `json:"id"`
+	// LinkOnly Providers with no button, whose accounts people can link on Profile (`identity.link_only_providers`).
+	LinkOnly []OfferedProvider `json:"link_only"`
 
-		// Name The name to show on the button.
-		Name string `json:"name"`
-	} `json:"providers"`
+	// Mock True when every external system is simulated (spec §30).
+	Mock bool `json:"mock"`
+
+	// Providers The buttons of the sign-in page, the company sign-in first.
+	Providers []OfferedProvider `json:"providers"`
 }
 
 // AvailableRuntime A version an upstream index offers, ready to import as it is. It has
@@ -10258,6 +10299,59 @@ type CommandReport struct {
 
 	// Lost How many commands the agent could not keep while Iglu did not answer. Audited as `igloo.commands_lost`.
 	Lost *int `json:"lost,omitempty"`
+}
+
+// CompanyCondition defines model for CompanyCondition.
+type CompanyCondition struct {
+	Id  CompanyConditionId `json:"id"`
+	Met bool               `json:"met"`
+
+	// Text What is so, or what to do about it.
+	Text string `json:"text"`
+}
+
+// CompanyConditionId defines model for CompanyCondition.Id.
+type CompanyConditionId string
+
+// CompanyLink defines model for CompanyLink.
+type CompanyLink struct {
+	// Group The Iglu group's name.
+	Group string `json:"group"`
+
+	// Link A link to a group at a sign-in provider. Whoever holds it is a member
+	// while they do.
+	Link GroupLink `json:"link"`
+}
+
+// CompanySignIn defines model for CompanySignIn.
+type CompanySignIn struct {
+	// Admins How many people would hold the admin role.
+	Admins int `json:"admins"`
+
+	// AdminsNeeded The least there may be (`admins.min_admins`).
+	AdminsNeeded int `json:"admins_needed"`
+
+	// Assignments Role assignments that count now and would not.
+	Assignments []RoleAssignment `json:"assignments"`
+	Company     OfferedProvider  `json:"company"`
+
+	// Conditions In the order to meet them.
+	Conditions []CompanyCondition `json:"conditions"`
+
+	// Links Group links that bring roles now and would bring only membership.
+	Links []CompanyLink   `json:"links"`
+	Other OfferedProvider `json:"other"`
+
+	// People Everyone who would lose roles, by name.
+	People []RoleLoss `json:"people"`
+
+	// Ready Whether every condition is met.
+	Ready bool `json:"ready"`
+
+	// WithoutAccount The first 200 people, by name, with no account at the other
+	// provider. They keep signing in as they do, without admin rights.
+	WithoutAccount      []string `json:"without_account"`
+	WithoutAccountTotal int      `json:"without_account_total"`
 }
 
 // ConfigBackups defines model for ConfigBackups.
@@ -12066,7 +12160,7 @@ type GroupLink struct {
 	// Provider `oidc` is the firm's own OpenID Connect provider.
 	Provider ProviderID `json:"provider"`
 
-	// Ref The Entra group's object ID or the GitHub team's numeric ID.
+	// Ref The Entra group's object ID, the GitHub team's numeric ID, or what the OpenID Connect provider's tokens call the group.
 	Ref string `json:"ref"`
 }
 
@@ -12190,7 +12284,7 @@ type HeldWay struct {
 	// PrincipalName The group's name; absent when there is none to give.
 	PrincipalName *string `json:"principal_name,omitempty"`
 
-	// PrincipalType `user` (given to the person), `entra_group`, `iglu_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
+	// PrincipalType `user` (given to the person), `entra_group`, `oidc_group`, `iglu_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
 	PrincipalType string `json:"principal_type"`
 
 	// Role The assigned role.
@@ -12263,6 +12357,11 @@ type Identity struct {
 
 	// Provider `oidc` is the firm's own OpenID Connect provider.
 	Provider ProviderID `json:"provider"`
+
+	// Subject What the OpenID Connect provider calls the account (`sub`), which
+	// never changes. The emergency admin list takes it after `oidc:`.
+	// Absent for other providers.
+	Subject *string `json:"subject,omitempty"`
 }
 
 // Igloo defines model for Igloo.
@@ -13077,8 +13176,8 @@ type ImportValidation struct {
 	// Manifest A bundle's manifest, as it was signed.
 	Manifest BundleManifest `json:"manifest"`
 
-	// Mappings People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find, which need a
-	// choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
+	// Mappings People (`user`), Entra groups (`microsoft`), GitHub teams (`github`) and groups of the OpenID Connect
+	// provider (`oidc`) this Iglu cannot find, which need a choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
 	// yet, which are kept as written unless replaced.
 	Mappings []struct {
 		Ref    string                       `json:"ref"`
@@ -14102,10 +14201,10 @@ type NewRoleAssignment struct {
 	// MaxActivationHours Only with `eligible`: how long one activation can last. At most, and when left out, the `admins.activation_max_hours` setting.
 	MaxActivationHours *int `json:"max_activation_hours,omitempty"`
 
-	// PrincipalId The person's id, the Iglu group's id, or the Entra group's object ID.
+	// PrincipalId The person's id, the Iglu group's id, the Entra group's object ID, or what the OpenID Connect provider's tokens call the group.
 	PrincipalId string `json:"principal_id"`
 
-	// PrincipalType `user`, `iglu_group` or `entra_group`.
+	// PrincipalType `user`, `iglu_group`, `entra_group` or `oidc_group`. Only the groups of the company sign-in's provider count.
 	PrincipalType string             `json:"principal_type"`
 	Reason        *string            `json:"reason,omitempty"`
 	RoleId        openapi_types.UUID `json:"role_id"`
@@ -14184,6 +14283,15 @@ type ObjectVersion struct {
 
 	// Version The object's own version number where it has one.
 	Version int `json:"version"`
+}
+
+// OfferedProvider defines model for OfferedProvider.
+type OfferedProvider struct {
+	// Id `oidc` is the firm's own OpenID Connect provider.
+	Id ProviderID `json:"id"`
+
+	// Name The name people know it by.
+	Name string `json:"name"`
 }
 
 // Onboarding defines model for Onboarding.
@@ -14596,7 +14704,7 @@ type PermissionInfo struct {
 type Person struct {
 	Id openapi_types.UUID `json:"id"`
 
-	// Login The sign-in name of their Microsoft account.
+	// Login The sign-in name of their company account.
 	Login string `json:"login"`
 	Name  string `json:"name"`
 }
@@ -15640,11 +15748,11 @@ type RoleAssignment struct {
 	// Scope The part of the organisation an assignment covers.
 	Scope AssignmentScope `json:"scope"`
 
-	// Status `inactive`: the account does not match the admin account rule.
+	// Status `inactive`: the account does not match the admin account rule. `not_in_use`: the group is of a provider that is not the company sign-in, so the role does not count.
 	Status RoleAssignmentStatus `json:"status"`
 }
 
-// RoleAssignmentStatus `inactive`: the account does not match the admin account rule.
+// RoleAssignmentStatus `inactive`: the account does not match the admin account rule. `not_in_use`: the group is of a provider that is not the company sign-in, so the role does not count.
 type RoleAssignmentStatus string
 
 // RoleChange defines model for RoleChange.
@@ -15686,6 +15794,13 @@ type RoleImpact struct {
 
 	// People How many active people hold the role now. Some may already hold a gained permission through another role.
 	People int `json:"people"`
+}
+
+// RoleLoss defines model for RoleLoss.
+type RoleLoss struct {
+	Login string   `json:"login"`
+	Name  string   `json:"name"`
+	Roles []string `json:"roles"`
 }
 
 // RoleRef defines model for RoleRef.
@@ -18405,7 +18520,7 @@ type ListAuditEventsParams struct {
 	// Actor The user ID of the person who acted.
 	Actor *openapi_types.UUID `form:"actor,omitempty" json:"actor,omitempty"`
 
-	// ActorUpn The Microsoft sign-in name of the person who acted, any case.
+	// ActorUpn The company sign-in name of the person who acted, any case.
 	ActorUpn *string `form:"actor_upn,omitempty" json:"actor_upn,omitempty"`
 
 	// Action An action or the start of one, such as `group.` or `auth.login`.
@@ -18438,7 +18553,7 @@ type ExportAuditEventsParams struct {
 	// Actor The user ID of the person who acted.
 	Actor *openapi_types.UUID `form:"actor,omitempty" json:"actor,omitempty"`
 
-	// ActorUpn The Microsoft sign-in name of the person who acted, any case.
+	// ActorUpn The company sign-in name of the person who acted, any case.
 	ActorUpn *string `form:"actor_upn,omitempty" json:"actor_upn,omitempty"`
 
 	// Action An action or the start of one, such as `group.` or `auth.login`.
@@ -19538,7 +19653,7 @@ type AddGroupLinkJSONBody struct {
 	// Provider `oidc` is the firm's own OpenID Connect provider.
 	Provider ProviderID `json:"provider"`
 
-	// Ref The Entra group's object ID or the GitHub team's numeric ID.
+	// Ref The Entra group's object ID, the GitHub team's numeric ID, or what the OpenID Connect provider's tokens call the group.
 	Ref string `json:"ref"`
 }
 
@@ -21595,6 +21710,12 @@ type ChangeSettingsJSONBody struct {
 	// person there. Without it, such a change is refused with
 	// 409 `other_provider` while anybody has such an account.
 	DisableOidcAccounts *bool `json:"disable_oidc_accounts,omitempty"`
+
+	// SuspendLeftOut Confirms that people may lose their only way in when a
+	// provider leaves `identity.login_providers`. They are then
+	// suspended and signed out. Without it, such a change is
+	// refused with 409 `only_way_in`, which lists them.
+	SuspendLeftOut *bool `json:"suspend_left_out,omitempty"`
 }
 
 // ChangeSettingsParams defines parameters for ChangeSettings.
@@ -23852,6 +23973,9 @@ type ServerInterface interface {
 	// DecideCommandRequest Agree to a request for someone's commands, or decline it.
 	// (PUT /api/admin/command-audit/requests/{id})
 	DecideCommandRequest(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetCompanySignIn What making the other provider the company sign-in would do.
+	// (GET /api/admin/company-sign-in)
+	GetCompanySignIn(w http.ResponseWriter, r *http.Request)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(w http.ResponseWriter, r *http.Request)
@@ -23993,7 +24117,7 @@ type ServerInterface interface {
 	// GetGroupEffectiveSettings What a member of the group gets through it.
 	// (GET /api/admin/groups/{group}/effective-settings)
 	GetGroupEffectiveSettings(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
-	// AddGroupLink Link a group to an Entra group or a GitHub team.
+	// AddGroupLink Link a group to an Entra group, a GitHub team or a group of the OpenID Connect provider.
 	// (POST /api/admin/groups/{group}/external-links)
 	AddGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params AddGroupLinkParams)
 	// RemoveGroupLink Remove a group's link to an external group.
@@ -24374,7 +24498,7 @@ type ServerInterface interface {
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(w http.ResponseWriter, r *http.Request)
-	// CreateRoleAssignment Give a role to a person, an Iglu group or an Entra group.
+	// CreateRoleAssignment Give a role to a person, an Iglu group or a group of a sign-in provider.
 	// (POST /api/admin/role-assignments)
 	CreateRoleAssignment(w http.ResponseWriter, r *http.Request, params CreateRoleAssignmentParams)
 	// FindPeopleForRoles Find a person to give a role to, or to check the access of.
@@ -29370,6 +29494,20 @@ func (siw *ServerInterfaceWrapper) DecideCommandRequest(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DecideCommandRequest(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCompanySignIn operation middleware
+func (siw *ServerInterfaceWrapper) GetCompanySignIn(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCompanySignIn(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -48656,6 +48794,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-backups", wrapper.GetConfigBackups)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-git", wrapper.GetConfigGit)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/config-git/propose", wrapper.ProposeConfigFromGit)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/company-sign-in", wrapper.GetCompanySignIn)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/sign-in-test", wrapper.GetSignInTest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/sign-in-test", wrapper.StartSignInTest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/setup", wrapper.GetSetup)
@@ -56604,6 +56743,55 @@ func (response DecideCommandRequest429JSONResponse) VisitDecideCommandRequestRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCompanySignInRequestObject struct {
+}
+
+type GetCompanySignInResponseObject interface {
+	VisitGetCompanySignInResponse(w http.ResponseWriter) error
+}
+
+type GetCompanySignIn200JSONResponse CompanySignIn
+
+func (response GetCompanySignIn200JSONResponse) VisitGetCompanySignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCompanySignIn401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetCompanySignIn401JSONResponse) VisitGetCompanySignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCompanySignIn403JSONResponse Error
+
+func (response GetCompanySignIn403JSONResponse) VisitGetCompanySignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -95385,6 +95573,9 @@ type StrictServerInterface interface {
 	// DecideCommandRequest Agree to a request for someone's commands, or decline it.
 	// (PUT /api/admin/command-audit/requests/{id})
 	DecideCommandRequest(ctx context.Context, request DecideCommandRequestRequestObject) (DecideCommandRequestResponseObject, error)
+	// GetCompanySignIn What making the other provider the company sign-in would do.
+	// (GET /api/admin/company-sign-in)
+	GetCompanySignIn(ctx context.Context, request GetCompanySignInRequestObject) (GetCompanySignInResponseObject, error)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(ctx context.Context, request GetConfigBackupsRequestObject) (GetConfigBackupsResponseObject, error)
@@ -95526,7 +95717,7 @@ type StrictServerInterface interface {
 	// GetGroupEffectiveSettings What a member of the group gets through it.
 	// (GET /api/admin/groups/{group}/effective-settings)
 	GetGroupEffectiveSettings(ctx context.Context, request GetGroupEffectiveSettingsRequestObject) (GetGroupEffectiveSettingsResponseObject, error)
-	// AddGroupLink Link a group to an Entra group or a GitHub team.
+	// AddGroupLink Link a group to an Entra group, a GitHub team or a group of the OpenID Connect provider.
 	// (POST /api/admin/groups/{group}/external-links)
 	AddGroupLink(ctx context.Context, request AddGroupLinkRequestObject) (AddGroupLinkResponseObject, error)
 	// RemoveGroupLink Remove a group's link to an external group.
@@ -95907,7 +96098,7 @@ type StrictServerInterface interface {
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(ctx context.Context, request ListRoleAssignmentsRequestObject) (ListRoleAssignmentsResponseObject, error)
-	// CreateRoleAssignment Give a role to a person, an Iglu group or an Entra group.
+	// CreateRoleAssignment Give a role to a person, an Iglu group or a group of a sign-in provider.
 	// (POST /api/admin/role-assignments)
 	CreateRoleAssignment(ctx context.Context, request CreateRoleAssignmentRequestObject) (CreateRoleAssignmentResponseObject, error)
 	// FindPeopleForRoles Find a person to give a role to, or to check the access of.
@@ -99671,6 +99862,30 @@ func (sh *strictHandler) DecideCommandRequest(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DecideCommandRequestResponseObject); ok {
 		if err := validResponse.VisitDecideCommandRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCompanySignIn operation middleware
+func (sh *strictHandler) GetCompanySignIn(w http.ResponseWriter, r *http.Request) {
+	var request GetCompanySignInRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCompanySignIn(ctx, request.(GetCompanySignInRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCompanySignIn")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCompanySignInResponseObject); ok {
+		if err := validResponse.VisitGetCompanySignInResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

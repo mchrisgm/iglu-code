@@ -40,10 +40,13 @@ export function ignoredWhenScoped(role: Role | undefined, categories: Permission
   return (role?.effective ?? []).map((e) => e.permission).filter((p) => global.has(p))
 }
 
-/** Who an assignment is for, in words. An Entra group has no name here, only its object ID. */
+/** A provider's group that holds a role, in words. It has no name here, only what the provider's tokens call it. */
+const providerGroup = (type: string, id = '') => `${type === 'oidc_group' ? 'OpenID Connect' : 'Entra'} group ${id}`
+
+/** Who an assignment is for, in words. */
 export const who = (a: Pick<RoleAssignment, 'principal_type' | 'principal_id' | 'principal_name'>): string => {
   if (a.principal_type === 'iglu_group') return `Group ${a.principal_name}`
-  return a.principal_type === 'user' ? a.principal_name : `Entra group ${a.principal_id}`
+  return a.principal_type === 'user' ? a.principal_name : providerGroup(a.principal_type, a.principal_id)
 }
 
 /** What a role gives that the giver does not hold: a hint, since the server decides. */
@@ -53,14 +56,14 @@ export function missingToGive(role: Role | undefined, held: string[], scoped: bo
   return (role?.effective ?? []).map((e) => e.permission).filter((p) => !held.includes(p) && !skipped.includes(p))
 }
 
-/** How an admin came to hold a role, in the admin directory (spec §4.1). An Entra group has no name here, only its object ID. */
+/** How an admin came to hold a role, in the admin directory (spec §4.1). */
 export function heldThrough(role: AdminRole, names: GroupNames = new Map()): string {
   if (role.principal_type === 'user') return 'Given directly'
   if (role.principal_type === 'iglu_group') {
     const name = names.get(role.principal_id ?? '')
     return name ? `Through group ${name}` : 'Through a group'
   }
-  return role.principal_type === 'emergency_list' ? 'From the emergency admin list' : `Through Entra group ${role.principal_id}`
+  return role.principal_type === 'emergency_list' ? 'From the emergency admin list' : `Through ${providerGroup(role.principal_type, role.principal_id)}`
 }
 
 export const adminSessions = (n: number): string => (n === 0 ? 'No admin session' : n === 1 ? '1 admin session' : `${n} admin sessions`)

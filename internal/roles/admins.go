@@ -63,7 +63,7 @@ func (s *Service) Admins(ctx context.Context) ([]Admin, error) {
 	if err != nil {
 		return nil, fmt.Errorf("roles: admins: %w", err)
 	}
-	listed, err := q.ListPeopleByLogin(ctx, s.bootstrap)
+	listed, err := q.ListPeopleOnEmergencyList(ctx, s.bootstrap)
 	if err != nil {
 		return nil, fmt.Errorf("roles: admins: %w", err)
 	}

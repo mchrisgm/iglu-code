@@ -23,6 +23,7 @@ it('says what happened to pushing to Azure DevOps in fixed words', () => {
 })
 
 it('turns a result code in the address into fixed words', () => {
+  expect(notice('linked=microsoft&sign_in=no')).toEqual({ tone: 'ok', text: 'Microsoft linked. It isn’t for signing in to Iglu.' })
   expect(notice('linked=github')).toEqual({ tone: 'ok', text: 'GitHub linked. You can sign in with either account.' })
   expect(notice('unlinked=microsoft')).toEqual({ tone: 'ok', text: 'Microsoft unlinked.' })
   expect(notice('link_error=taken')?.tone).toBe('error')
@@ -68,6 +69,7 @@ it('says who a role was given to and what it was inherited from', () => {
   const way: HeldWay = { role: 'admin', from: ['admin'], principal_type: 'user', scope: { type: 'global' }, how: '' }
   expect(givenTo(way)).toBe('Given to you')
   expect(givenTo({ ...way, principal_type: 'entra_group', principal_id: 'g-1' })).toBe('Given to Entra group g-1')
+  expect(givenTo({ ...way, principal_type: 'oidc_group', principal_id: 'Desk' })).toBe('Given to OpenID Connect group Desk')
   expect(givenTo({ ...way, principal_type: 'iglu_group', principal_id: 'analysts' })).toBe('Given to group analysts')
   expect(givenTo({ ...way, principal_type: 'iglu_group', principal_id: 'g-2', principal_name: 'Desk' })).toBe('Given to group Desk')
   expect(givenTo({ ...way, principal_type: 'emergency_list' })).toBe('From the emergency admin list')
