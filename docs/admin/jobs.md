@@ -57,7 +57,8 @@ the igloo follows [Downloads](downloads.md), and so does the log.
 
 Runs and their logs go after `jobs.log_retention_days` (30 unless changed), except for an
 owner with an igloo on legal hold, whose runs stay. Such an owner cannot delete a job either,
-only switch it off. Deleting an igloo that is not on hold still takes its jobs along.
+only switch it off. For the same reason their other igloos that have jobs cannot be deleted or
+transferred while the hold lasts, and Iglu's own clean-up leaves them alone.
 
 ## What you can see and stop
 

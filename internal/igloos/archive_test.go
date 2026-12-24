@@ -393,6 +393,20 @@ func TestAnArchiveIsDeletedAfterItsRetentionWithTwoWarnings(t *testing.T) {
 	if _, ok, _ := f.ArchiveEnds(ctx, f.get(t, id)); ok {
 		t.Error("an archive on legal hold has an end")
 	}
+
+	// So does one on another igloo of its owner, for the jobs in this one.
+	f.job(t, id)
+	other := f.igloo(t, "other", "stopped", 0, 0)
+	f.exec(t, "UPDATE igloos SET legal_hold = (id = $1)", other)
+	f.warnedAgo(t, id, 80*24*time.Hour)
+	f.tend(t)
+	if !f.exists(t, id) || len(f.cold(t)) != 1 || len(warnings()) != 2 {
+		t.Fatalf("an archive with jobs on hold was deleted, or is to be: %q", warnings())
+	}
+	if _, ok, _ := f.ArchiveEnds(ctx, f.get(t, id)); ok {
+		t.Error("an archive with jobs on hold has an end")
+	}
+	f.exec(t, "UPDATE igloos SET legal_hold = false WHERE id = $1", other)
 	archivedFor(91)
 	f.exec(t, `UPDATE igloos SET legal_hold = false, created_at = now() - interval '120 days', settings_json = settings_json || '{"igloos.max_lifetime_days": 30}' WHERE id = $1`, id)
 	f.tend(t)

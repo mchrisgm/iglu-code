@@ -112,8 +112,9 @@ The API: `POST /api/admin/users/{id}/merge` with `{"into": "<id of the person ke
 ## What happens to their igloos
 
 A suspended person's igloos are saved and stopped at the next check, within minutes, and
-deleted after `identity.suspended_delete_days` (14 by default) unless they are on legal hold.
-Reinstating the person before then keeps them.
+deleted after `identity.suspended_delete_days` (14 by default) unless they are on legal hold. An
+igloo with jobs is also kept while another igloo of the same person is on hold. Reinstating the
+person before then keeps them.
 
 If a colleague needs the work, [transfer the igloo](transfers.md) to them before it is deleted. The leaver
 need not be there. The colleague has to accept it. An admin can also

@@ -68,6 +68,9 @@ func (s *Service) Transferable(ctx context.Context, ig Igloo) error {
 	case !slices.Contains(transferable, ig.Status):
 		return &Busy{Status: ig.Status}
 	}
+	if err := keptJobs(ctx, store.New(s.pool), ig); err != nil {
+		return err
+	}
 	if awaited, err := s.awaited(ctx, ig); err != nil || !awaited {
 		return err
 	}
@@ -376,6 +379,8 @@ func (s *Service) handOver(ctx context.Context, ig Igloo, o Offer, to Recipient,
 			return err
 		} else if now != ig.Status {
 			return &Busy{Status: now}
+		} else if err := keptJobs(ctx, q, ig); err != nil {
+			return err
 		}
 		offer, err := q.LockTransferOffer(ctx, store.LockTransferOfferParams{ID: o.TransferOffer.ID, Now: s.stamp()})
 		if errors.Is(err, pgx.ErrNoRows) {

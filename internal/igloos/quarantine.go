@@ -443,16 +443,28 @@ func kept(ctx context.Context, q *store.Queries, ig Igloo) error {
 	return nil
 }
 
+// keptJobs refuses to do away with an igloo's jobs, and their runs with them,
+// while a legal hold on any igloo of their owner keeps them.
+func keptJobs(ctx context.Context, q *store.Queries, ig Igloo) error {
+	held, err := q.JobsOnHold(ctx, ig.ID)
+	if err == nil && held {
+		err = &Refusal{"kept", "Another igloo of the same owner is on legal hold, so this one is kept for its jobs and their history."}
+	}
+	return err
+}
+
 // Destroy deletes a quarantined igloo once its legal hold is removed (spec
 // §15.2). It is Delete from quarantined.
 func (s *Service) Destroy(ctx context.Context, id string, by audit.Event) (Igloo, error) {
 	return s.act(ctx, id, by, &action{
 		name: "destroy", from: []string{"quarantined"}, to: "deleting", detail: "Destroying",
 		still: func(ctx context.Context, q *store.Queries, ig Igloo) error {
-			if now, err := q.IglooByID(ctx, ig.ID); err != nil || !now.LegalHold {
+			if now, err := q.IglooByID(ctx, ig.ID); err != nil {
 				return err
+			} else if now.LegalHold {
+				return &Refusal{"kept", "Remove the legal hold first. That needs a second admin's approval."}
 			}
-			return &Refusal{"kept", "Remove the legal hold first. That needs a second admin's approval."}
+			return keptJobs(ctx, q, ig)
 		},
 		work: s.deleteWork,
 	})

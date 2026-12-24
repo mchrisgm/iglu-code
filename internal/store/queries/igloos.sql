@@ -336,10 +336,11 @@ SELECT blocked_at FROM templates WHERE id = @template_id AND version = @version 
 
 -- name: IgloosOfLongSuspended :many
 -- Igloos whose owners have been suspended since before @before, which may be
--- deleted (spec §4): not on legal hold, not cut off from the network, not busy.
+-- deleted (spec §4): not on legal hold, nor their jobs, not cut off from the network, not busy.
 SELECT i.id FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE u.status = 'suspended' AND u.suspended_at < @before AND NOT i.legal_hold AND i.network_cut_at IS NULL
   AND i.status IN ('queued', 'running', 'stopped', 'saved', 'archived', 'error')
+  AND NOT EXISTS (SELECT 1 FROM jobs j JOIN igloos h ON h.owner_id = j.owner_id AND h.legal_hold WHERE j.igloo_id = i.id)
 ORDER BY i.id;
 
 -- name: LockOwnerIgloos :exec

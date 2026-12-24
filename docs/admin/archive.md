@@ -65,7 +65,8 @@ releasing it makes it archived again.
 ## Legal hold
 
 A [legal hold](operations.md#quarantine) stops an igloo from being archived, and stops an archive from
-being deleted or expiring, for as long as it lasts. The warnings start again when it is lifted. Only
+being deleted or expiring, for as long as it lasts. It keeps the archives of the owner's other igloos
+that have jobs too, for the job history. The warnings start again when it is lifted. Only
 admins see the **Legal hold** badge. An owner who tries to delete the igloo, reset it, or go back to a
 save point or backup is told why they cannot. A hold cannot be put on an igloo that is already being
 deleted.

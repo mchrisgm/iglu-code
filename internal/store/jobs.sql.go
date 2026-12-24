@@ -683,6 +683,18 @@ func (q *Queries) JobsOfOwner(ctx context.Context, ownerID pgtype.UUID) ([]JobsO
 	return items, nil
 }
 
+const jobsOnHold = `-- name: JobsOnHold :one
+SELECT EXISTS (SELECT 1 FROM jobs j JOIN igloos h ON h.owner_id = j.owner_id AND h.legal_hold WHERE j.igloo_id = $1)
+`
+
+// Whether an igloo has jobs that a legal hold on any of its owner's igloos keeps.
+func (q *Queries) JobsOnHold(ctx context.Context, iglooID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, jobsOnHold, iglooID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const openJobRuns = `-- name: OpenJobRuns :many
 SELECT job_runs.id, job_runs.job_id, job_runs.igloo_id, job_runs.owner_id, job_runs.status, job_runs.reason, job_runs.trigger, job_runs.due_at, job_runs.queued_at, job_runs.started_at, job_runs.ended_at, job_runs.exit_code, job_runs.log_ref, job_runs.output_files_json, job_runs.heartbeat_at, job_runs.igloo_was, job_runs.start_asked_at, job_runs.sent_at, job_runs.settled_at, jobs.id, jobs.igloo_id, jobs.owner_id, jobs.name, jobs.type, jobs.argv_json, jobs.notebook_path, jobs.params_json, jobs.workdir, jobs.env_json, jobs.schedule_cron, jobs.tz, jobs.starts_on, jobs.ends_on, jobs.timeout_minutes, jobs.concurrency, jobs.after_run, jobs.notify_on, jobs.output_files, jobs.enabled, jobs.next_run_at, jobs.created_at, jobs.updated_at, igloos.id, igloos.owner_id, igloos.name, igloos.description, igloos.kind, igloos.workspace_kind, igloos.node, igloos.apps_json, igloos.gpu_json, igloos.pr_ref_json, igloos.template_id, igloos.template_version, igloos.vmid, igloos.ip, igloos.mac, igloos.status, igloos.status_at, igloos.status_detail, igloos.error, igloos.settings_json, igloos.settings_hash, igloos.billing_group_id, igloos.agent_token_hash, igloos.agent_cert_fingerprint, igloos.agent_version, igloos.repo_refs_json, igloos.legal_hold, igloos.quarantine_json, igloos.saved_at, igloos.archive_ref, igloos.created_at, igloos.last_active_at, igloos.expires_at, igloos.agent_control_sealed, igloos.short_id, igloos.delivered_secrets, igloos.project_id, igloos.data_files_hash, igloos.policy_versions_json, igloos.wait_action, igloos.wait_save_point, igloos.wait_group_id, igloos.wait_reason, igloos.wait_since, igloos.wait_until, igloos.wait_priority, igloos.restore_from, igloos.practice, igloos.practice_tutorial, igloos.network_cut_at, igloos.moved_from, igloos.runtimes_json, igloos.scm_providers, igloos.save_points_bytes, igloos.finish_after_jobs, igloos.backups_bytes, igloos.backup_gap_since, igloos.duplicate_from, igloos.import_node, igloos.archived_at, igloos.archive_vmid, igloos.archive_node, igloos.archive_ip, igloos.archive_bytes, igloos.archive_notice, igloos.archive_notice_at, igloos.archive_is_backup, igloos.vmid_at, igloos.agent_protocol, igloos.programs_point, igloos.agent_rolled_back, igloos.wait_gpu, igloos.had_admin, users.status AS owner_status,
     EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND h.owner_id = job_runs.owner_id) AS on_hold
