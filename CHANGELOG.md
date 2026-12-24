@@ -26,6 +26,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
   they can approve downloads and data access and review access.
 - Secrets from HashiCorp Vault or OpenBao (§37 of the extension), in place of Azure Key Vault: set `IGLU_VAULT_ADDR` and the AppRole Iglu signs in with. Names stay the same, so nothing else changes
   when a firm moves its secrets. The screens now say "secrets store" where they said "Key Vault". Read [Secrets](docs/admin/secrets.md#hashicorp-vault-or-openbao).
+- No Microsoft at all (§38 of the extension): where Microsoft sign-in is not set up, Iglu no longer offers Azure DevOps or Entra tokens, says why a data source that needs them cannot be used, and
+  igloos no longer reach Microsoft's hosts by default. `make demo-oidc` shows such a firm. There is a guide each for [Okta](docs/admin/sign-in-okta.md),
+  [PingOne](docs/admin/sign-in-pingone.md), [JumpCloud](docs/admin/sign-in-jumpcloud.md), [OneLogin](docs/admin/sign-in-onelogin.md), [authentik](docs/admin/sign-in-authentik.md) and
+  [Keycloak](docs/admin/sign-in-keycloak.md).
 - Sign-in providers to link only (`identity.link_only_providers`): people link such an account on their profile, for example Microsoft for Azure DevOps, but it has no button on the sign-in page.
 - Network drives in Linux virtual machine igloos (§8.5, §12.18): they mount SMB drives themselves, while they run. One with a service account is
   not offered to people with administrator rights in the machine, or who once had them; every virtual machine made before this release counts as one. NFS stays with

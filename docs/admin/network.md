@@ -217,8 +217,12 @@ What an igloo may reach depends on its **Network access** setting:
 | Mode | Allowed |
 |---|---|
 | `none` | Only the source control of the igloo's own repositories: `github.com` and `*.githubusercontent.com` for GitHub, `dev.azure.com` and `*.visualstudio.com` for Azure DevOps. An igloo with no repository gets neither. Cloning one into it later (**Clone**) opens its provider |
-| `allowlist` | Source control, `login.microsoftonline.com`, the Debian security mirror, the igloo's egress sets and its extra domains |
+| `allowlist` | `github.com`, `*.githubusercontent.com`, the Microsoft hosts below, the Debian security mirror, the igloo's egress sets and its extra domains |
 | `open` | Anything on ports 443 and 80 |
+
+The Microsoft hosts are `dev.azure.com`, `*.visualstudio.com` and `login.microsoftonline.com`.
+`allowlist` opens them only while [Microsoft sign-in](sign-in-microsoft.md) is set up, because
+Azure DevOps needs it.
 
 In every mode, the hosts of the registries in the igloo's registry profiles are
 allowed (see [Package registries](packages.md#what-igloos-may-reach)).

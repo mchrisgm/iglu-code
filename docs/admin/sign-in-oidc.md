@@ -10,6 +10,17 @@ sign-in**, which is Microsoft until you [make this provider the company
 sign-in](#make-it-the-company-sign-in). A firm that has no Microsoft Entra starts with it:
 see [A new installation without Entra](#a-new-installation-without-entra).
 
+What to choose at the provider itself is in a guide for each:
+
+| Provider | People and groups by [SCIM](scim.md) | How far Iglu was tried with it |
+|---|---|---|
+| [authentik](sign-in-authentik.md) | Yes | Iglu's own checks run against a real one |
+| [Okta](sign-in-okta.md) | Yes | Built to its documentation |
+| [PingOne](sign-in-pingone.md) | Yes | Built to its documentation |
+| [JumpCloud](sign-in-jumpcloud.md) | Yes | Built to its documentation |
+| [OneLogin](sign-in-onelogin.md) | Yes | Built to its documentation |
+| [Keycloak](sign-in-keycloak.md) | No: it does not send them | Built to its documentation |
+
 ## What you need
 
 - The address people open Iglu at, over HTTPS, for example `https://iglu.firm.example`.
@@ -178,6 +189,17 @@ To start with one person instead, put their `sub` on the emergency admin list:
    show it in their own admin pages too, as the user's ID.
 2. Set `IGLU_BOOTSTRAP_ADMIN_UPNS=oidc:<subject ID>`, letter for letter, and restart.
 3. Give the admin role to a group or to two people, take the variable out, and restart.
+
+Nothing in Iglu then calls Microsoft, and igloos no longer reach Microsoft's hosts by themselves
+([Igloo network](network.md)). Three things stay away, because only Microsoft offers them:
+
+- **Azure DevOps** repositories. GitHub works as always.
+- **Data sources that take only an Entra token** ([Data sources](data-sources.md)).
+- **Azure Key Vault**, unless you give Iglu an Entra service identity for it. [HashiCorp Vault or
+  OpenBao](secrets.md#hashicorp-vault-or-openbao) does the same.
+
+To have Azure DevOps or Entra tokens later, set Microsoft up as a [link-only
+provider](#leave-a-provider-off-the-sign-in-page). To see Iglu this way first, run `make demo-oidc`.
 
 **Admin → Setup** marks sign-in as done once **Test sign-in** has passed and shown a refresh token
 that works, or once the provider sends its people by [SCIM](scim.md).
