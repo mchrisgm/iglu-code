@@ -2483,7 +2483,7 @@ Metering and AI usage.
 
 ### Table `external_groups`
 
-Groups read from Entra ID and GitHub.
+Which groups each sign-in account is in, as its provider says.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -3953,6 +3953,96 @@ The runtime catalogue.
 
 - `PRIMARY KEY (lang, version)`
 - `FOREIGN KEY (published_by) REFERENCES users(id) ON DELETE SET NULL`
+
+### Table `scim_errors`
+
+What the identity provider was refused over SCIM lately.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `what` | `text` | no |  |
+| `times` | `bigint` | no | `1` |
+| `last_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (what)`
+
+### Table `scim_group_members`
+
+Group memberships as the provider sends them.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `group_id` | `uuid` | no |  |
+| `person_id` | `uuid` | no |  |
+
+- `PRIMARY KEY (group_id, person_id)`
+- `FOREIGN KEY (group_id) REFERENCES scim_groups(id) ON DELETE CASCADE`
+- `FOREIGN KEY (person_id) REFERENCES scim_people(id) ON DELETE CASCADE`
+- Index `scim_group_members_person`: `(person_id)`
+
+### Table `scim_groups`
+
+The groups the identity provider sends over SCIM.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `external_id` | `text` | no | `''::text` |
+| `display_name` | `text` | no |  |
+| `created_at` | `timestamp with time zone` | no |  |
+| `changed_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (id)`
+
+### Table `scim_people`
+
+The directory of the people who may use Iglu.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `subject` | `text` | yes |  |
+| `external_id` | `text` | no | `''::text` |
+| `user_name` | `text` | no |  |
+| `display_name` | `text` | no | `''::text` |
+| `given_name` | `text` | no | `''::text` |
+| `family_name` | `text` | no | `''::text` |
+| `email` | `text` | no | `''::text` |
+| `job_title` | `text` | no | `''::text` |
+| `user_type` | `text` | no | `''::text` |
+| `department` | `text` | no | `''::text` |
+| `cost_centre` | `text` | no | `''::text` |
+| `manager` | `text` | no | `''::text` |
+| `active` | `boolean` | no | `true` |
+| `created_at` | `timestamp with time zone` | no |  |
+| `changed_at` | `timestamp with time zone` | no |  |
+| `deleted_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- Unique index `scim_people_external_id`: `(external_id) WHERE ((deleted_at IS NULL) AND (external_id <> ''::text))`
+- Unique index `scim_people_subject_key`: `(subject)`
+- Unique index `scim_people_user_name`: `(lower(user_name)) WHERE (deleted_at IS NULL)`
+
+### Table `scim_tokens`
+
+Tokens the identity provider pushes its directory with, as hashes.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `hash` | `bytea` | no |  |
+| `issuer` | `text` | no |  |
+| `label` | `text` | no |  |
+| `addresses` | `text[]` | no | `'{}'::text[]` |
+| `created_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `last_used_at` | `timestamp with time zone` | yes |  |
+| `revoked_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+- Unique index `scim_tokens_hash_key`: `(hash)`
 
 ### Table `search_index`
 

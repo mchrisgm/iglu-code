@@ -881,7 +881,7 @@ WHERE i.refresh_token IS NOT NULL AND i.status = 'active' AND u.status = 'active
   AND (i.token_checked_at IS NULL OR i.token_checked_at <= $1::timestamptz)
 ORDER BY i.token_checked_at NULLS FIRST
 LIMIT 1
-FOR UPDATE OF u, i SKIP LOCKED
+FOR NO KEY UPDATE OF u, i SKIP LOCKED
 `
 
 type NextDueTokenRow struct {
@@ -895,7 +895,8 @@ type NextDueTokenRow struct {
 // One active account of an active user whose provider has not been asked
 // since due_before, longest wait first. The account and its user stay locked
 // until the transaction ends; rows another server is working on are skipped,
-// so two servers never spend the same refresh token.
+// so two servers never spend the same refresh token. The account's key does
+// not change here, so what only refers to it, such as its groups, need not wait.
 func (q *Queries) NextDueToken(ctx context.Context, dueBefore pgtype.Timestamptz) (NextDueTokenRow, error) {
 	row := q.db.QueryRow(ctx, nextDueToken, dueBefore)
 	var i NextDueTokenRow
@@ -1149,14 +1150,15 @@ func (q *Queries) SetAccessToken(ctx context.Context, arg SetAccessTokenParams) 
 
 const setDirectory = `-- name: SetDirectory :exec
 UPDATE users u
-SET department = NULLIF($1::text, ''),
-    job_title = NULLIF($2::text, ''),
-    cost_centre = NULLIF($3::text, ''),
+SET department = NULLIF(COALESCE(NULLIF(r.department, ''), $1::text), ''),
+    job_title = NULLIF(COALESCE(NULLIF(r.job_title, ''), $2::text), ''),
+    cost_centre = NULLIF(COALESCE(NULLIF(r.cost_centre, ''), $3::text), ''),
     manager_user_id = (
         SELECT m.user_id FROM identities m
         WHERE m.provider = $4 AND m.subject = $5::text AND m.user_id <> u.id
     )
 FROM identities i
+LEFT JOIN scim_people r ON i.provider = 'oidc' AND r.subject = i.subject AND r.active AND r.deleted_at IS NULL AND scim_on()
 WHERE i.provider = $4 AND i.subject = $6 AND u.id = i.user_id AND i.provider = company_provider()
 `
 
@@ -1172,6 +1174,7 @@ type SetDirectoryParams struct {
 // Only the company sign-in says this (spec §35.1); what another provider says
 // changes nothing. The manager is whoever holds the manager's account of the
 // same provider; NULL while nobody does, and nobody is their own manager.
+// What the person's SCIM record says counts before it (§36.3).
 func (q *Queries) SetDirectory(ctx context.Context, arg SetDirectoryParams) error {
 	_, err := q.db.Exec(ctx, setDirectory,
 		arg.Department,
@@ -1265,7 +1268,7 @@ SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token
 FROM identities i
 JOIN users u ON u.id = i.user_id
 WHERE i.user_id = $1 AND i.provider = $2 AND i.status = 'active' AND u.status = 'active'
-FOR UPDATE OF u, i
+FOR NO KEY UPDATE OF u, i
 `
 
 type TokenOfUserParams struct {

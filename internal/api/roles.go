@@ -31,6 +31,7 @@ var alsoAllowed = map[string]roles.Permission{
 	"ListQuarantined":      "igloos.control",
 	"ListUsageRates":       "rates.propose", // who sets rates may read them
 	"GetBudget":            "usage.read_all",
+	"SearchScimGroups":     "roles.assign", // its picker is for both
 }
 
 var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: operation names such as ExportCatalogSecret, not credentials
@@ -231,6 +232,10 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"TestWebZone":                   "settings.manage",
 	"GetCompanySignIn":              "settings.manage",
 	"GetSignInTest":                 "system.read",
+	"GetScimDirectory":              "system.read",
+	"SearchScimGroups":              "groups.manage",
+	"CreateScimToken":               "settings.manage",
+	"RevokeScimToken":               "settings.manage",
 	"StartSignInTest":               "settings.manage",
 	"ImportConfig":                  "config.import",
 	"GetConfigBackups":              "config.export",
@@ -433,7 +438,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 // Setting definitions are the same for everyone and hold no values. A new
 // group is nowhere until its body says where, so CreateGroup checks that itself.
 // A policy holds the same values wherever it is attached.
-var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true,
+var reachLists = map[string]bool{"SearchScimGroups": true, "ListUsers": true, "ListPolicyFields": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true,
 	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true,
 	"ListPackageRegistries": true, "GetPackageRegistry": true, "ListCABundles": true, "GetCABundle": true,
 	"ListCatalogSecrets": true, "GetCatalogSecret": true,

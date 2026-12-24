@@ -803,6 +803,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	auditLog := audit.New(pool, cfg.keys)
 	notices := notify.New(pool)
 	auditLog.Broken = alertBrokenChain(access, notices)
+	// What the firm's identity provider pushes over SCIM (extension spec §36).
+	firmDirectory := newDirectory(cfg, pool, config, auditLog, notices, access)
+	sessions.SignedIn = firmDirectory.SignedIn
+	go monitor.OnLeader(ctx, "scim-directory", time.Minute, nil, firmDirectory.Tend)
 	encryption, err := checkEncryption(ctx, cfg, pool, config.Decode, auditLog)
 	if err != nil {
 		return err
@@ -1695,6 +1699,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Pending:         invites,
 		Privacy:         privacySvc,
 		Directory:       directory,
+		SCIM:            firmDirectory,
 		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),
 		Changes:         changeRequests,

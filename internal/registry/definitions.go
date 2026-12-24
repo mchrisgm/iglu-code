@@ -248,8 +248,9 @@ var globalSettings = []Definition{
 	{
 		Key:   "identity.oidc_groups_source",
 		Label: "Groups come from",
-		Help:  "claim takes people's groups from the token at every sign-in and check; none takes no groups from this provider.",
-		Type:  TypeEnum, Allowed: []string{"none", "claim"}, Default: "claim",
+		Help: "claim takes people's groups from the token at every sign-in and check. scim takes them from the directory that the provider pushes to Iglu, where a group keeps its roles and links when it is renamed. " +
+			"none takes no groups from this provider.",
+		Type: TypeEnum, Allowed: []string{"none", "claim", "scim"}, Default: "claim",
 		Category: "identity_sessions", Subcategory: "OpenID Connect", Scopes: []Scope{ScopeGlobal},
 		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
@@ -283,6 +284,39 @@ var globalSettings = []Definition{
 		Help:  "The claim with the person's cost centre, which usage is charged to. Empty takes none.",
 		Type:  TypeString, Pattern: `^$|^[\x21-\x7E]{1,200}$`, Default: "",
 		Category: "identity_sessions", Subcategory: "OpenID Connect", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "identity.scim_enabled",
+		Label: "Take people and groups by SCIM",
+		Help:  "Opens /scim/v2, where the firm's identity provider pushes the people and groups that use Iglu, with a token made below. Off, the address answers nothing, and Iglu uses nothing of what it was sent before.",
+		Type:  TypeBool, Default: false,
+		Category: "identity_sessions", Subcategory: "SCIM directory", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "identity.scim_match",
+		Label: "Match people by",
+		Help: "How Iglu knows whose account a SCIM record is. external_id: the record's externalId is the sub of the OpenID Connect sign-in, as Okta and authentik send it. " +
+			"user_name: the record's userName is the sign-in name, for providers that send no such ID; the person is then matched when they next sign in. The first match holds for good.",
+		Type: TypeEnum, Allowed: []string{"external_id", "user_name"}, Default: "external_id", FourEyes: &yes, // it decides who gets whose groups
+		Category: "identity_sessions", Subcategory: "SCIM directory", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "identity.scim_silent_hours",
+		Label: "Warn when SCIM is silent for",
+		Help:  "Hours without a request from the provider after which Iglu warns the people who manage its settings. Nobody is suspended for silence.",
+		Type:  TypeInt, Default: 72, Min: new(1.0), Max: new(8760.0), Unit: "hours",
+		Category: "identity_sessions", Subcategory: "SCIM directory", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "identity.scim_deleted_record_days",
+		Label: "Keep deleted SCIM records for",
+		Help:  "Days that Iglu keeps the record of a person whom the provider deleted, so that a mistake can be undone.",
+		Type:  TypeInt, Default: 30, Min: new(1.0), Max: new(365.0), Unit: "days",
+		Category: "identity_sessions", Subcategory: "SCIM directory", Scopes: []Scope{ScopeGlobal},
 		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{

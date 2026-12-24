@@ -50,9 +50,10 @@ func TestRoutesMatchOpenAPI(t *testing.T) {
 	var inSpec []string
 	for path, item := range doc.Paths {
 		for key, op := range item {
-			// Routes tagged internal are served by internal/internalapi.
+			// Routes tagged internal are served by internal/internalapi, and
+			// those tagged scim by internal/scim, whose tests compare them.
 			fields, _ := op.(map[string]any)
-			if tags, _ := fields["tags"].([]any); slices.Contains(tags, any("internal")) {
+			if tags, _ := fields["tags"].([]any); slices.Contains(tags, any("internal")) || slices.Contains(tags, any("scim")) {
 				continue
 			}
 			if slices.Contains(methods, key) {

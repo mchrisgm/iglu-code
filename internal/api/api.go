@@ -58,6 +58,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
+	"github.com/mchrisgm/iglu-code/internal/scim"
 	"github.com/mchrisgm/iglu-code/internal/search"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/servers"
@@ -180,6 +181,9 @@ type Config struct {
 	Pending *pending.Service
 	// Privacy exports and erases a person's data (spec §21.1).
 	Privacy *privacy.Service
+	// SCIM takes the directory the identity provider pushes (extension spec
+	// §36), under scim.Prefix; nil serves none.
+	SCIM *scim.Service
 	// Directory looks invited emails up in the firm's directory; nil when
 	// there is none to ask.
 	Directory pending.Directory
@@ -354,6 +358,8 @@ type Server struct {
 	pending        *pending.Service
 	privacy        *privacy.Service
 	directory      pending.Directory
+	scim           *scim.Service
+	scimLimiter    *rateLimiter
 	caBundles      *packages.CABundles
 	secretsCatalog *secrets.Catalog
 	personal       *secrets.Personal
@@ -471,6 +477,8 @@ func New(cfg Config) *Server {
 		pending:        cfg.Pending,
 		privacy:        cfg.Privacy,
 		directory:      cfg.Directory,
+		scim:           cfg.SCIM,
+		scimLimiter:    newRateLimiter(scim.PerMinute),
 		caBundles:      cfg.CABundles,
 		secretsCatalog: cfg.SecretsCatalog,
 		personal:       cfg.PersonalSecrets,
@@ -527,7 +535,7 @@ func New(cfg Config) *Server {
 		lookups:        make(chan struct{}, 4),
 		mux:            http.NewServeMux(),
 	}
-	s.limiter.servers = cfg.ServerCount
+	s.limiter.servers, s.scimLimiter.servers = cfg.ServerCount, cfg.ServerCount
 	strict := NewStrictHandlerWithOptions(s, []StrictMiddlewareFunc{s.guard}, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			WriteError(w, http.StatusBadRequest, "bad_request", "The request could not be read.", nil)
@@ -544,6 +552,9 @@ func New(cfg Config) *Server {
 		},
 	})
 	s.mux.HandleFunc("/", s.fallback)
+	if s.scim != nil {
+		s.mux.Handle(scim.Prefix+"/", s.scim)
+	}
 	if cfg.Igloos != nil && cfg.Export != nil {
 		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, Dir: cfg.ForensicDir, Version: Version(), Now: time.Now}
 	}

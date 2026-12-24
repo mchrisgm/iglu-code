@@ -11,7 +11,16 @@ import (
 // provider has just given. The list is the whole truth: a group not in it
 // is one the account no longer holds. The same list as before writes nothing,
 // since every write makes all servers check again what is open.
+//
+// The groups of an OIDC account come from where identity.oidc_groups_source
+// says: while that is SCIM, internal/scim writes them and nobody else.
 func setGroups(ctx context.Context, q *store.Queries, provider Provider, subject string, groups []ExternalGroup) error {
+	if provider == OIDC {
+		source, err := q.OIDCGroupsSource(ctx)
+		if err != nil || source == "scim" {
+			return err
+		}
+	}
 	names := map[string]string{}
 	for _, g := range groups {
 		if _, seen := names[g.ID]; g.ID != "" && !seen {

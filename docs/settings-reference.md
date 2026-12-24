@@ -478,11 +478,11 @@ Sign-in name claim. The claim with the person's sign-in name. It must come from 
 
 ### `identity.oidc_groups_source`
 
-Groups come from. claim takes people's groups from the token at every sign-in and check; none takes no groups from this provider.
+Groups come from. claim takes people's groups from the token at every sign-in and check. scim takes them from the directory that the provider pushes to Iglu, where a group keeps its roles and links when it is renamed. none takes no groups from this provider.
 
 | | |
 |---|---|
-| Type | enum (none, claim) |
+| Type | enum (none, claim, scim) |
 | Default | `"claim"` |
 | Subcategory | OpenID Connect |
 | Scopes | global |
@@ -549,6 +549,70 @@ Cost centre claim. The claim with the person's cost centre, which usage is charg
 | Type | string |
 | Default | `""` |
 | Subcategory | OpenID Connect |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.scim_enabled`
+
+Take people and groups by SCIM. Opens /scim/v2, where the firm's identity provider pushes the people and groups that use Iglu, with a token made below. Off, the address answers nothing, and Iglu uses nothing of what it was sent before.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | SCIM directory |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.scim_match`
+
+Match people by. How Iglu knows whose account a SCIM record is. external_id: the record's externalId is the sub of the OpenID Connect sign-in, as Okta and authentik send it. user_name: the record's userName is the sign-in name, for providers that send no such ID; the person is then matched when they next sign in. The first match holds for good.
+
+| | |
+|---|---|
+| Type | enum (external_id, user_name) |
+| Default | `"external_id"` |
+| Subcategory | SCIM directory |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.scim_silent_hours`
+
+Warn when SCIM is silent for. Hours without a request from the provider after which Iglu warns the people who manage its settings. Nobody is suspended for silence.
+
+| | |
+|---|---|
+| Type | int, min 1, max 8760, in hours |
+| Default | `72` |
+| Subcategory | SCIM directory |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.scim_deleted_record_days`
+
+Keep deleted SCIM records for. Days that Iglu keeps the record of a person whom the provider deleted, so that a mistake can be undone.
+
+| | |
+|---|---|
+| Type | int, min 1, max 365, in days |
+| Default | `30` |
+| Subcategory | SCIM directory |
 | Scopes | global |
 | Control | hard |
 | Restart needed | none |

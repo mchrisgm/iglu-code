@@ -102,6 +102,7 @@ var mergedColumns = map[string]string{
 	"setting_ceilings.updated_by":             "kept",
 	"user_overrides.updated_by":               "kept",
 	"group_quotas.updated_by":                 "kept",
+	"scim_tokens.created_by":                  "kept",
 	"usage_rates.created_by":                  "kept",
 	"group_budgets.updated_by":                "kept",
 	"role_assignments.created_by":             "kept",

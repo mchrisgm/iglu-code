@@ -89,6 +89,9 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	watched := user("Suspended under an open alert", "suspended", "100 days")
 	recent := user("Just suspended", "suspended", "10 days")
 	held := user("Held", "active", "400 days")
+	record(t, pool, oldViewer, "viewer", true) // whom the provider still has
+	record(t, pool, gone, "gone", false)
+	record(t, pool, member, "member", false)
 	// The account that was merged into the member, whom the audit log still names.
 	merged := row(t, pool, `INSERT INTO users (display_name, status, suspended_reason, suspended_at, merged_into)
 		VALUES ('Old member, before', 'suspended', 'merged', now() - interval '100 days', $1) RETURNING id::text`, member)
@@ -156,6 +159,9 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 		if got := count(t, pool, `SELECT count(*) FROM users WHERE id = $1`, id) == 1; got != kept {
 			t.Errorf("user %s kept = %v, want %v", id, got, kept)
 		}
+	}
+	if got := row(t, pool, `SELECT string_agg(user_name, ' ' ORDER BY user_name) FROM scim_people`); got != "member viewer" {
+		t.Errorf("directory records left = %q", got)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM notifications WHERE user_id = $1`, held); n != 2 {
 		t.Errorf("the held person has %d notifications, want both kept", n)

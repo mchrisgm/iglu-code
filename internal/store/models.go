@@ -1655,6 +1655,65 @@ type RuntimeRolloutIgloo struct {
 	At          pgtype.Timestamptz
 }
 
+type ScimAccountGroup struct {
+	PersonID pgtype.UUID
+	Subject  pgtype.Text
+	GroupID  string
+	Name     string
+}
+
+type ScimError struct {
+	What   string
+	Times  int64
+	LastAt pgtype.Timestamptz
+}
+
+type ScimGroup struct {
+	ID          pgtype.UUID
+	ExternalID  string
+	DisplayName string
+	CreatedAt   pgtype.Timestamptz
+	ChangedAt   pgtype.Timestamptz
+}
+
+type ScimGroupMember struct {
+	GroupID  pgtype.UUID
+	PersonID pgtype.UUID
+}
+
+type ScimPerson struct {
+	ID          pgtype.UUID
+	Subject     pgtype.Text
+	ExternalID  string
+	UserName    string
+	DisplayName string
+	GivenName   string
+	FamilyName  string
+	Email       string
+	JobTitle    string
+	UserType    string
+	Department  string
+	CostCentre  string
+	Manager     string
+	Active      bool
+	CreatedAt   pgtype.Timestamptz
+	ChangedAt   pgtype.Timestamptz
+	DeletedAt   pgtype.Timestamptz
+}
+
+type ScimToken struct {
+	ID         pgtype.UUID
+	Hash       []byte
+	Issuer     string
+	Label      string
+	Addresses  []string
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	LastUsedAt pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
 type SearchIndex struct {
 	ObjectType    string
 	ObjectID      string
