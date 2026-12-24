@@ -310,6 +310,7 @@ var ungoverned = map[string]string{
 	"ValidateStarterSet":           "a dry run of the starter set's import; applying it is the governed import",
 	"SetSetupStep":                 "it records a setup checklist entry and changes no configuration",
 	"CheckStorageEncryption":       "asks the nodes about their storage and keeps what they answer; it changes no setting (§18)",
+	"StartSignInTest":              "sends the admin through a sign-in and keeps the report; it changes no setting or access",
 	"TestWebZone":                  "it tests DNS and TLS and records the result on the setup checklist",
 	"UploadRepoTemplateArchive":    "it stores a starter's files and changes no template; naming them in a template is governed",
 	"UploadTutorialImage":          "it stores a picture and changes no tutorial; publishing a tutorial that shows it is governed",

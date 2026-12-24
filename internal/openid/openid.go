@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -37,6 +38,27 @@ type Settings struct {
 	// The claims with the groups and the person's place in the firm. Iglu
 	// takes nothing from one that is empty.
 	GroupsClaim, DepartmentClaim, JobTitleClaim, CostCentreClaim string
+}
+
+// Read reads the settings through decode, which is settings.Service.Decode or
+// one that answers with values not stored yet.
+func Read(decode func(key string, into any) error) (Settings, error) {
+	var s Settings
+	var groups string
+	err := errors.Join(
+		decode("identity.oidc_issuer", &s.Issuer), decode("identity.oidc_client_id", &s.ClientID), decode("identity.oidc_scopes", &s.Scopes),
+		decode("identity.oidc_login_claim", &s.LoginClaim),
+		decode("identity.oidc_groups_source", &groups), decode("identity.oidc_groups_claim", &s.GroupsClaim),
+		decode("identity.oidc_department_claim", &s.DepartmentClaim), decode("identity.oidc_job_title_claim", &s.JobTitleClaim),
+		decode("identity.oidc_cost_centre_claim", &s.CostCentreClaim),
+	)
+	if err != nil {
+		return Settings{}, fmt.Errorf("openid: %w", err)
+	}
+	if groups != "claim" {
+		s.GroupsClaim = ""
+	}
+	return s, nil
 }
 
 // Hash names these settings, to tell whether a test sign-in ran with them.
@@ -260,6 +282,7 @@ func (p *Provider) authURL(state, secret string, more ...oauth2.AuthCodeOption) 
 	s := p.settings()
 	found, err := p.discover(context.Background(), s.Issuer) // the client has a time limit
 	if err != nil {
+		slog.Warn("cannot reach the OpenID Connect provider", "event", "auth.oidc_unreachable", "error", err.Error())
 		return TryAgain
 	}
 	return p.oauth(s, found).AuthCodeURL(state, append(more, oauth2.S256ChallengeOption(secret), oidc.Nonce(nonce(secret)))...)

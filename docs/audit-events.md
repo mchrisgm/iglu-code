@@ -27,7 +27,7 @@ changes nothing and records nothing, except a refused sign-in.
 
 | Action | Target | When | Details |
 |---|---|---|---|
-| `auth.login` | user | Someone signs in (`success`), or a sign-in fails (`failure`) or is refused (`denied`: suspended, kept out by the provider, or a conditional access policy). A failed sign-in has no actor. | `reason` on a failure or refusal: `sign_in_failed`, `access_denied` or `policy` |
+| `auth.login` | user | Someone signs in (`success`), or a sign-in fails (`failure`) or is refused (`denied`: suspended, kept out by the provider, or a conditional access policy). A failed sign-in has no actor. | `reason` on a failure or refusal: `sign_in_failed`, `access_denied`, `policy` or `not_fresh` (the provider did not say that the person had just signed in) |
 | `auth.logout` | user | Someone signs out. | |
 | `auth.break_glass` | user | Someone signs in with the [break-glass account](admin/break-glass.md) (`success`), or tries with a wrong or reused password or code, or outside the window (`denied`). | |
 | `cli_login.approve`, `cli_login.deny` | user | Someone approves or refuses a sign-in of the `iglu` command on the Device page (spec §24.7). | `scopes`, `os`, `version` |
@@ -53,6 +53,8 @@ changes nothing and records nothing, except a refused sign-in.
 | `break_glass.disable` | user | `iglu-admin breakglass disable` switches it off. No actor. | `host` |
 | `identity.link` | user | Someone links another sign-in account. | `provider` |
 | `identity.unlink` | user | Someone unlinks one, or an admin takes one off them. | `provider` |
+| `identity.test_sign_in` | sign_in_provider | An admin tests sign-in with the firm's [OpenID Connect provider](admin/sign-in-oidc.md) (`success`), or the test fails (`failure`). | `issuer`, `login` the provider sent, `problem`, `refreshed`, `signed_in_again` |
+| `identity.oidc_accounts_disable` | sign_in_provider | An admin sets another issuer and confirms that it is another provider: the accounts at the last one are disabled. | `issuer`, the new one, and `accounts`, how many |
 | `identity.ado_push_link` | user | Someone lets Iglu push to Azure DevOps for them (`success`), or the account they chose is refused (`denied`). | `reason` when refused |
 | `identity.ado_push_unlink` | user | Someone takes that back. | |
 | `user.suspend` | user | An admin suspends a person by hand. | |

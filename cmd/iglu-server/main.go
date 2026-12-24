@@ -64,6 +64,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/openid"
 	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
@@ -214,6 +215,9 @@ type config struct {
 	// githubClientSecret is the GitHub App's client secret, kept in the
 	// environment for the same reason.
 	githubClientSecret string
+	// oidcClientSecret is the secret of Iglu's application at the firm's own
+	// OpenID Connect provider.
+	oidcClientSecret string
 	// githubAppKeyFile holds the GitHub App's private key, unless
 	// source.github_app_key_ref names one in Key Vault.
 	githubAppKeyFile string
@@ -314,6 +318,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	cfg.entraClientSecret = getenv("IGLU_ENTRA_CLIENT_SECRET")
 	cfg.entraPushClientSecret = getenv("IGLU_ENTRA_PUSH_CLIENT_SECRET")
 	cfg.githubClientSecret = getenv("IGLU_GITHUB_CLIENT_SECRET")
+	cfg.oidcClientSecret = getenv("IGLU_OIDC_CLIENT_SECRET")
 	if cfg.githubAppKeyFile = getenv("IGLU_GITHUB_APP_KEY_FILE"); cfg.githubAppKeyFile != "" {
 		if err := checkAppKey(cfg.githubAppKeyFile); err != nil {
 			problems = append(problems, err.Error())
@@ -1253,7 +1258,15 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// Mock mode signs in its own cast; otherwise each provider is on once
 	// its configuration is complete.
 	providers := map[identity.Provider]identity.Authenticator{}
-	var entraReady api.Check // set when Microsoft sign-in is on
+	allowedProviders := func() []identity.Provider {
+		var allowed []identity.Provider
+		if err := config.Decode("identity.login_providers", &allowed); err != nil {
+			// Fail closed: with the setting unreadable, nobody new signs in.
+			slog.Error("cannot read identity.login_providers", "event", "settings.read_failed", "error", err.Error())
+		}
+		return allowed
+	}
+	var entraReady, oidcReady api.Check // set when Microsoft sign-in is on, or OpenID Connect has its secret
 	var microsoftDirectory *entra.Provider
 	// Where people's repositories are listed from (spec §10).
 	repoSources := map[string]source.Provider{}
@@ -1268,6 +1281,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		pushApp = mock.PushApp{}
 		providers[identity.Microsoft] = mock.IdP(identity.Microsoft)
 		providers[identity.GitHub] = mock.IdP(identity.GitHub)
+		providers[identity.OIDC] = mock.OIDC{Issuer: func() string { return oidcSettings(config).Issuer }}
 		mockPulls = &source.MockPulls{}
 		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made, Pulls: mockPulls}
 		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix, Made: made, Pulls: mockPulls}
@@ -1319,6 +1333,19 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			slog.Info("GitHub sign-in is off: it is not configured", "event", "auth.github_config")
 		default:
 			slog.Warn("GitHub sign-in is off: its configuration is incomplete", "event", "auth.github_config", "missing", strings.Join(missing, ", "))
+		}
+		// Its settings are read at each use, so an admin sets it up and tests
+		// it without a restart (extension spec §34.5).
+		firm := openid.New(func() openid.Settings { return oidcSettings(config) }, cfg.oidcClientSecret, cfg.baseURL+"/auth/callback/oidc")
+		providers[identity.OIDC] = firm
+		if cfg.oidcClientSecret != "" {
+			keys := cached(5*time.Minute, firm.Ready)
+			oidcReady = func(ctx context.Context) error {
+				if !slices.Contains(allowedProviders(), identity.OIDC) {
+					return nil // nobody signs in with it yet
+				}
+				return keys(ctx)
+			}
 		}
 	}
 
@@ -1427,6 +1454,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	if entraReady != nil {
 		checks["entra"] = entraReady
+	}
+	if oidcReady != nil {
+		checks["oidc"] = oidcReady
 	}
 	checks["workers"] = monitor.Check
 	workspaces = workspace.New(pool, sessions, cfg.workspace)
@@ -1683,15 +1713,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		OpenData:        func(igloo string) map[string]int { return server.OpenData(openData(), igloo) },
 		Entitlements:    ents,
 		StepUpWindow:    func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
-		Providers:       providers,
-		AllowedProviders: func() []identity.Provider {
-			var allowed []identity.Provider
-			if err := config.Decode("identity.login_providers", &allowed); err != nil {
-				// Fail closed: with the setting unreadable, nobody new signs in.
-				slog.Error("cannot read identity.login_providers", "event", "settings.read_failed", "error", err.Error())
-			}
-			return allowed
-		},
+		Providers:       providers, AllowedProviders: allowedProviders,
 		Workspace:     workspaces,
 		Hosting:       sites,
 		Sharing:       shares,
@@ -1871,6 +1893,16 @@ func alertBrokenChain(access *roles.Service, notices *notify.Service) func(conte
 			slog.Error("audit chain alert not sent", "event", "notify.audit_alert_failed", "error", err.Error())
 		}
 	}
+}
+
+// oidcSettings reads the OpenID Connect settings. Unreadable ones count as
+// not set, so nobody signs in with half of them.
+func oidcSettings(config *settings.Service) openid.Settings {
+	now, err := openid.Read(config.Decode)
+	if err != nil {
+		slog.Error("cannot read the OpenID Connect settings", "event", "settings.read_failed", "error", err.Error())
+	}
+	return now
 }
 
 // sessionTimeouts reads the session lifetime and idle timeout. If a setting

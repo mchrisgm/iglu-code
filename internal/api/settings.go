@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/mchrisgm/iglu-code/internal/audit"
+	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/settings"
@@ -66,7 +68,7 @@ func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsReque
 	if err != nil {
 		return nil, err
 	}
-	err = s.settings.Apply(ctx, me.UserID, changes)
+	left, applied, err := s.applySettings(ctx, me.UserID, changes, deref(request.Body.DisableOidcAccounts))
 	if invalid, ok := errors.AsType[*settings.Invalid](err); ok {
 		r := refusals["invalid"]
 		r.body.Message = "Some of these changes cannot be made. Nothing was changed."
@@ -79,6 +81,11 @@ func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsReque
 	}
 	if err != nil {
 		return nil, err
+	}
+	if !applied {
+		return refused{status: http.StatusConflict, body: Error{Error: "other_provider", Message: fmt.Sprintf("%d %s an account at the OpenID Connect provider set now. "+
+			"If the new issuer is another provider, confirm it: those accounts are then disabled, and each person links their account or is invited again.", left, plural(int(left), "person has", "people have"))},
+			details: map[string]any{"accounts": left}}, nil
 	}
 	values, err := s.settings.Values(ctx, "")
 	if err != nil {
@@ -133,6 +140,9 @@ func (s *Server) locksOut(ctx context.Context, me identity.Session, changes []se
 	if why, err := s.leavesOpen(ctx, changes); why != "" || err != nil {
 		return why, err
 	}
+	if why, err := s.untested(ctx, valuesAfter(changes)); why != "" || err != nil {
+		return why, err
+	}
 	for _, c := range changes {
 		if c.Value == nil {
 			continue
@@ -183,18 +193,7 @@ func (s *Server) leavesOpen(ctx context.Context, changes []settings.Change) (str
 	if s.encryption == nil {
 		return "", nil
 	}
-	changed := map[string]json.RawMessage{}
-	for _, c := range changes {
-		def, ok := registry.Lookup(c.Key)
-		switch {
-		case !ok || c.Ceiling:
-		case c.Reset:
-			changed[c.Key], _ = json.Marshal(def.Default) // a constant of the registry
-		case def.Validate(c.Value) == nil: // else Apply says what is wrong with it
-			changed[c.Key] = c.Value
-		}
-	}
-	missing, err := s.encryption.Stops(ctx, changed)
+	missing, err := s.encryption.Stops(ctx, valuesAfter(changes))
 	if err != nil || len(missing) == 0 {
 		return "", err
 	}
@@ -342,6 +341,7 @@ var environment = []EnvironmentSetting{
 	{Name: "IGLU_ENC_KEYS", Label: "Encryption keys", Help: "The keys that encrypt stored secrets. The first one encrypts; the others still decrypt."},
 	{Name: "IGLU_ENTRA_CLIENT_SECRET", Label: "Microsoft client secret", Help: "The secret of Iglu's app registration in Microsoft Entra. Microsoft sign-in needs it."},
 	{Name: "IGLU_ENTRA_PUSH_CLIENT_SECRET", Label: "Azure DevOps push secret", Help: "The secret of the second app registration, which lets igloos push to Azure DevOps. Unset, nobody can push there."},
+	{Name: "IGLU_OIDC_CLIENT_SECRET", Label: "OpenID Connect client secret", Help: "The secret of Iglu's application at the firm's own OpenID Connect provider. Sign-in there needs it."},
 	{Name: "IGLU_GITHUB_CLIENT_SECRET", Label: "GitHub App client secret", Help: "The client secret of the firm's GitHub App. GitHub sign-in needs it."},
 	{Name: "IGLU_GITHUB_APP_KEY_FILE", Label: "GitHub App private key", Help: "The file with a private key of the firm's GitHub App, unless source.github_app_key_ref names one in Key Vault. Iglu protects new repositories' branches with it."},
 	{Name: "IGLU_PVE_TOKEN_SECRET", Label: "Proxmox token secret", Help: "The secret of the Proxmox API token Iglu creates and runs igloos with."},

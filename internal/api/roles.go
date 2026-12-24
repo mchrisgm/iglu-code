@@ -229,6 +229,8 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetSetup":                      "settings.manage",
 	"SetSetupStep":                  "settings.manage",
 	"TestWebZone":                   "settings.manage",
+	"GetSignInTest":                 "system.read",
+	"StartSignInTest":               "settings.manage",
 	"ImportConfig":                  "config.import",
 	"GetConfigBackups":              "config.export",
 	"GetStorageEncryption":          "system.read",
@@ -626,10 +628,11 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// Iglu makes (of a registry or a data source), an export a read with a
 	// selection, an import's validation a dry run, and the setup wizard's
 	// web zone test and starter set a test and a dry run; none changes anything.
+	// Test sign-in makes the admin sign in at the provider itself (extension spec §34.5).
 	// Checking storage encryption asks the nodes (§18).
 	// A message to an igloo's owner changes nothing of theirs (D-312).
 	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "PreviewTutorial" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
-		operation != "ExportConfig" && operation != "ValidateConfigImport" && operation != "ProposeConfigFromGit" && operation != "TestWebZone" && operation != "CheckStorageEncryption" && operation != "ValidateStarterSet" && operation != "SendIglooMessage"
+		operation != "ExportConfig" && operation != "ValidateConfigImport" && operation != "ProposeConfigFromGit" && operation != "TestWebZone" && operation != "StartSignInTest" && operation != "CheckStorageEncryption" && operation != "ValidateStarterSet" && operation != "SendIglooMessage"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
 		return false
@@ -720,7 +723,7 @@ type refused struct {
 // stepUpRequired sends the browser to sign in again (spec §4, step-up).
 var stepUpRequired = refused{
 	http.StatusForbidden, Error{Error: "step_up_required", Message: "Sign in again to confirm it's you, then try again."},
-	map[string]any{"sign_in": "/auth/login/microsoft?fresh=true"},
+	map[string]any{"sign_in": "/auth/login/company?fresh=true"},
 }
 
 var refusals = map[string]refused{

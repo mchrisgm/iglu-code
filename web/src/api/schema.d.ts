@@ -179,6 +179,8 @@ export interface paths {
          * Start signing in. Sends the browser to the provider.
          * @description Sets a short-lived cookie holding a random state value, which the
          *     callback must match. Limited to 20 requests a minute per client.
+         *     `company` is whichever provider is the company sign-in now
+         *     (`identity.company_provider`), where admins confirm who they are.
          */
         get: operations["startLogin"];
         put?: never;
@@ -227,10 +229,14 @@ export interface paths {
          * @description Always answers with a redirect: to `/` with the session cookie set
          *     (or back to `/sites/open` when a hosted site sent the person to sign
          *     in), or
-         *     to `/sign-in?error=<code>` when sign-in did not succeed. When the
+         *     to `/sign-in?error=<code>` when sign-in did not succeed, for OpenID
+         *     Connect with `&ref=<request ID>`, which the logs have too. When the
          *     sign-in was started by `POST /api/me/link/{provider}` it links the
          *     account to the signed-in person instead and goes to
-         *     `/profile?linked=<provider>` or `/profile?link_error=<code>`.
+         *     `/profile?linked=<provider>` or `/profile?link_error=<code>`. A
+         *     sign-in started by `POST /api/admin/sign-in-test` signs nobody in: it
+         *     keeps what the provider sent as the test's report and goes back to
+         *     the settings page.
          */
         get: operations["finishLogin"];
         put?: never;
@@ -4998,6 +5004,36 @@ export interface paths {
          *     cannot be read, saying why.
          */
         post: operations["proposeConfigFromGit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sign-in-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether OpenID Connect sign-in is set up, and what its last test found.
+         * @description Needs `system.read`.
+         */
+        get: operations["getSignInTest"];
+        put?: never;
+        /**
+         * Test OpenID Connect sign-in with the settings in force.
+         * @description Answers with the provider's address to send the browser to, where the
+         *     admin has to enter their credentials. The callback signs nobody in; it
+         *     keeps a report of what the provider sent and goes back to the settings
+         *     page. `oidc` can be added to `identity.login_providers` only while the
+         *     last test passed with the settings in force. Needs `settings.manage`,
+         *     and shares the limit of 20 sign-ins a minute per
+         *     client. Audited as `identity.test_sign_in` when the browser is back.
+         */
+        post: operations["startSignInTest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15996,16 +16032,73 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** @enum {string} */
-        ProviderID: "microsoft" | "github";
+        /**
+         * @description `oidc` is the firm's own OpenID Connect provider.
+         * @enum {string}
+         */
+        ProviderID: "microsoft" | "github" | "oidc";
         /**
          * @description How the session signed in. `breakglass` is the break-glass account (spec §4).
          * @enum {string}
          */
-        SessionProvider: "microsoft" | "github" | "breakglass";
+        SessionProvider: "microsoft" | "github" | "breakglass" | "oidc";
         BreakGlassSignIn: {
             password: string;
             code: string;
+        };
+        SignInTest: {
+            /** @description The redirect address to register at the provider. */
+            callback_url: string;
+            /** @description What still has to be set before a test can run, as setting keys and names of environment variables. */
+            missing: string[];
+            /** @description Whether people can sign in with it now. */
+            on: boolean;
+            last?: components["schemas"]["SignInTestReport"];
+        };
+        /** @description What the provider sent in the last test. Never a token. */
+        SignInTestReport: {
+            /** Format: date-time */
+            tested_at: string;
+            tested_by: string;
+            /** @description Whether the sign-in worked. The other findings can still need attention. */
+            passed: boolean;
+            /** @description Whether it ran with the settings that are in force now. */
+            current: boolean;
+            found: components["schemas"]["SignInFindings"];
+        };
+        SignInFindings: {
+            /** @description Why the sign-in did not work, in Iglu's words. */
+            problem?: string;
+            /** @description The person's permanent ID at the provider (`sub`). */
+            subject?: string;
+            login?: string;
+            /** @description Only an address that the provider says is verified. */
+            email?: string;
+            department?: string;
+            job_title?: string;
+            cost_centre?: string;
+            /** @description Whether a refresh token arrived. */
+            refresh_token: boolean;
+            /** @description Whether it worked at once, as the check every 15 minutes needs. */
+            refreshed: boolean;
+            refresh_problem?: string;
+            /**
+             * Format: int64
+             * @description How long the refresh token lasts
+             */
+            refresh_lasts_seconds?: number;
+            /**
+             * Format: date-time
+             * @description The provider's `auth_time`; absent when it sent none.
+             */
+            authenticated_at?: string;
+            /** @description Whether that time is from this test, as admin actions need. */
+            signed_in_again: boolean;
+            /** @description The first 50 groups. */
+            groups: string[];
+            groups_total: number;
+            /** @description Whether the provider seems to have left groups out. */
+            groups_cut: boolean;
         };
         AuthProviders: {
             providers: {
@@ -16237,6 +16330,8 @@ export interface components {
             email?: string;
             auth_provider: components["schemas"]["SessionProvider"];
             company_provider: components["schemas"]["ProviderID"];
+            /** @description What people here call the OpenID Connect sign-in (`identity.oidc_name`). */
+            oidc_name: string;
             /** @description The accounts this person can sign in with, oldest link first. */
             identities: components["schemas"]["Identity"][];
             /**
@@ -20927,13 +21022,14 @@ export interface operations {
                 /**
                  * @description Ask the provider to make the person enter their credentials again
                  *     instead of letting single sign-on answer. Used for step-up before
-                 *     admin actions. A provider that cannot do this signs in as usual.
+                 *     admin actions. A provider that cannot do this signs in as usual;
+                 *     OpenID Connect that brings back no recent `auth_time` is refused.
                  */
                 fresh?: boolean;
             };
             header?: never;
             path: {
-                provider: components["parameters"]["Provider"];
+                provider: "microsoft" | "github" | "oidc" | "company";
             };
             cookie?: never;
         };
@@ -27449,6 +27545,55 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getSignInTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The set-up and the last test. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInTest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    startSignInTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to send the browser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        location: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     getSetup: {
@@ -35521,6 +35666,15 @@ export interface operations {
             content: {
                 "application/json": {
                     changes: components["schemas"]["SettingChange"][];
+                    /**
+                     * @description Confirms that a new `identity.oidc_issuer` is a different
+                     *     provider. The accounts at the one before are then
+                     *     disabled and signed out, since the same ID can be another
+                     *     person there. Without it, such a change is refused with
+                     *     409 `other_provider` while anybody has such an account.
+                     * @default false
+                     */
+                    disable_oidc_accounts?: boolean;
                 };
             };
         };
@@ -35539,6 +35693,7 @@ export interface operations {
             202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };

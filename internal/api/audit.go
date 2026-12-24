@@ -97,4 +97,4 @@ func (s *Server) auditActor(ctx context.Context, session identity.Session) audit
 }
 
 // loginProviders are the provider label values of iglu_logins_total.
-var loginProviders = []identity.Provider{identity.Microsoft, identity.GitHub, identity.BreakGlass}
+var loginProviders = []identity.Provider{identity.Microsoft, identity.GitHub, identity.OIDC, identity.BreakGlass}

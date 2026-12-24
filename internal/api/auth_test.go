@@ -43,6 +43,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/openid"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/pending"
@@ -161,9 +162,17 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Encryption:   atrest.New(pool, config.Decode),
 		Audit:        log,
 		Notify:       notify.New(pool),
+		AllowedProviders: func() (allowed []identity.Provider) {
+			_ = config.Decode("identity.login_providers", &allowed)
+			return allowed
+		},
 		Providers: map[identity.Provider]identity.Authenticator{
 			identity.Microsoft: mock.IdP(identity.Microsoft),
 			identity.GitHub:    mock.IdP(identity.GitHub),
+			identity.OIDC: mock.OIDC{Issuer: func() string {
+				now, _ := openid.Read(config.Decode)
+				return now.Issuer
+			}},
 		},
 		Mock: true,
 	}), pool

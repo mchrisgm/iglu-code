@@ -130,14 +130,14 @@ func (s *Server) setupFact(ctx context.Context, id SetupWizardStepId, facts stor
 			return false, "", fmt.Errorf("setup: sign-ins: %w", err)
 		}
 		var ok, missing []string
-		for _, p := range providerNames {
-			if _, enabled := s.provider(p.id); !enabled {
+		for _, id := range signInProviders {
+			if _, enabled := s.provider(id); !enabled {
 				continue
 			}
-			if slices.Contains(used, string(p.id)) {
-				ok = append(ok, p.name)
+			if slices.Contains(used, string(id)) {
+				ok = append(ok, s.providerName(id))
 			} else {
-				missing = append(missing, p.name)
+				missing = append(missing, s.providerName(id))
 			}
 		}
 		switch {

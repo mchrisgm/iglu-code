@@ -225,10 +225,10 @@ func TestLoadConfigReadsTheProviderSecrets(t *testing.T) {
 	cfg, problems := loadConfig(func(k string) string {
 		return map[string]string{
 			"IGLU_MOCK": "1", "IGLU_DATABASE_URL": "postgres://x",
-			"IGLU_ENTRA_CLIENT_SECRET": "entra-secret", "IGLU_GITHUB_CLIENT_SECRET": "github-secret",
+			"IGLU_ENTRA_CLIENT_SECRET": "entra-secret", "IGLU_GITHUB_CLIENT_SECRET": "github-secret", "IGLU_OIDC_CLIENT_SECRET": "oidc-secret",
 		}[k]
 	})
-	if len(problems) != 0 || cfg.entraClientSecret != "entra-secret" || cfg.githubClientSecret != "github-secret" {
+	if len(problems) != 0 || cfg.entraClientSecret != "entra-secret" || cfg.githubClientSecret != "github-secret" || cfg.oidcClientSecret != "oidc-secret" {
 		t.Errorf("secrets not read: problems = %q", problems)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/openid"
 )
 
 // linkState is the state for a trip to a provider that links an account. It
@@ -41,7 +42,11 @@ func (s *Server) StartLink(ctx context.Context, request StartLinkRequestObject) 
 	if limited {
 		return StartLink429JSONResponse(tooManySignIns), nil
 	}
-	return StartLink200JSONResponse{Location: provider.AuthURL(linkState(session.UserID, secret), secret)}, nil
+	location := provider.AuthURL(linkState(session.UserID, secret), secret)
+	if location == openid.TryAgain {
+		location = "/profile?link_error=down"
+	}
+	return StartLink200JSONResponse{Location: location}, nil
 }
 
 // finishLink is the callback of a trip StartLink began. The state has been
