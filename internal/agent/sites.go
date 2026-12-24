@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -434,7 +435,7 @@ func staticFolder(igloo, folder, index string, fallback bool) http.Handler {
 
 // openFile opens a regular file in root, or a folder's index file.
 func openFile(root *os.Root, name, index string) (*os.File, fs.FileInfo, error) {
-	f, err := root.Open(name)
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0) // a pipe there is not waited on
 	if err != nil {
 		return nil, nil, err
 	}
@@ -532,7 +533,7 @@ var errTooLarge = errors.New("over the snapshot's limits")
 
 // copyIn adds one file, with at most the size the walk saw.
 func copyIn(tw *tar.Writer, root *os.Root, name, as string, size int64) error {
-	f, err := root.Open(name)
+	f, err := regular(root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)) // dev can swap it after the walk
 	if err != nil {
 		return err
 	}
