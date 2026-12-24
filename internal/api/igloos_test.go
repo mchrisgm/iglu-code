@@ -319,6 +319,49 @@ func TestSavePointsThroughTheAPI(t *testing.T) {
 	}
 }
 
+// The switches Save points and Reset are on unless a policy, or the igloo's own
+// settings, turn them off, and then they hold (spec §5.4, §12.6).
+func TestThePolicySwitchesSavePointsAndResetOff(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	alice := signIn(t, s, "microsoft", "alice")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	s.entitlements = entitlements.NewService(pool, settings.New(pool))
+	var id string
+	if err := pool.QueryRow(ctx, `WITH m AS (INSERT INTO settings (key, value_json) VALUES ('saving.save_points_max', '3'))
+		INSERT INTO igloos (owner_id, name, status) SELECT id, 'alpha', 'saved' FROM users WHERE display_name = 'Alice Adams' RETURNING id::text`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+		s.entitlements = entitlements.NewService(pool, settings.New(pool))
+	}
+	may := func(want bool) {
+		t.Helper()
+		rec := call(s, http.MethodGet, "/api/igloos/"+id+"/save-points", alice)
+		if got := decode[ListSavePoints200JSONResponse](t, rec); got.MayRestore != want || got.MayReset != want {
+			t.Errorf("the list says restore %t, reset %t; want %t", got.MayRestore, got.MayReset, want)
+		}
+		for path, off := range map[string]string{"snapshot": "save_points_off", "restore": "save_points_off", "reset": "reset_off"} {
+			rec := sendJSONKeyed(s, "/api/igloos/"+id+"/"+path, "", `{"name":"auto-20261224-090000"}`, alice)
+			if refused := rec.Code == http.StatusForbidden && decode[Error](t, rec).Error == off; refused == want {
+				t.Errorf("%s = %d %s; want it allowed: %t", path, rec.Code, rec.Body, want)
+			}
+		}
+	}
+	may(true)
+	exec(`UPDATE igloos SET settings_json = '{"features.snapshots": false, "features.reset": false}'`)
+	may(false)
+	exec(`UPDATE igloos SET settings_json = '{"features.snapshots": true, "features.reset": true}'`)
+	may(true)
+	exec(`WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('No way back', 'restrict', '{"features.snapshots": false, "features.reset": false}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`)
+	may(false)
+}
+
 func TestDeletingAnIglooNeedsItsNameTyped(t *testing.T) {
 	s, pool := authServer(t)
 	ctx := t.Context()

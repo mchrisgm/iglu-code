@@ -412,6 +412,12 @@ func (s *Server) ListSavePoints(ctx context.Context, request ListSavePointsReque
 		return nil, err
 	}
 	out := ListSavePoints200JSONResponse{SavePoints: make([]SavePoint, len(points))}
+	if out.MayRestore, err = s.switchedOn(ctx, ig, snapshotsField); err == nil {
+		out.MayReset, err = s.switchedOn(ctx, ig, resetField)
+	}
+	if err != nil {
+		return nil, err
+	}
 	for i, p := range points {
 		out.SavePoints[i] = SavePoint{Name: p.Name, Note: p.Note, Kind: SavePointKind(p.Kind)}
 		if p.Programs {
@@ -438,7 +444,10 @@ func (s *Server) SnapshotIgloo(ctx context.Context, request SnapshotIglooRequest
 		if err != nil {
 			return ig, err
 		}
-		keep, err := s.savePointsMax(ctx, ig.OwnerID.String())
+		if err := s.needsOn(ctx, ig, snapshotsField); err != nil {
+			return ig, err
+		}
+		keep, err := s.savePointsMax(ctx, ig)
 		if err != nil {
 			return ig, err
 		}
@@ -502,7 +511,7 @@ func (s *Server) FinishIgloo(ctx context.Context, request FinishIglooRequestObje
 		if err != nil {
 			return ig, err
 		}
-		if fin.Keep, err = s.savePointsMax(ctx, ig.OwnerID.String()); err != nil {
+		if fin.Keep, err = s.savePointsMax(ctx, ig); err != nil {
 			return ig, err
 		}
 		if then == "cancel" && s.jobs != nil {
@@ -537,12 +546,44 @@ func runningJobs(runs []store.OpenRunsOfIglooRow) []map[string]any {
 	return out
 }
 
-// savePointsMax is how many named save points the owner's policy allows.
-func (s *Server) savePointsMax(ctx context.Context, owner string) (int, error) {
+// The switches for going back in time (spec §5.4).
+const snapshotsField, resetField = "features.snapshots", "features.reset"
+
+// switchedOn says whether the policies of an igloo's owner allow what key
+// switches, and the igloo's own settings do not turn it off.
+func (s *Server) switchedOn(ctx context.Context, ig igloos.Igloo, key string) (bool, error) {
 	if s.entitlements == nil {
-		return 0, nil
+		return true, nil
 	}
-	fields, err := s.entitlements.For(ctx, owner)
+	fields, err := s.entitlements.For(ctx, ig.OwnerID.String())
+	if err != nil {
+		return false, err
+	}
+	var own map[string]json.RawMessage
+	if err := json.Unmarshal(ig.SettingsJson, &own); err != nil {
+		return false, err
+	}
+	return entitled[bool](fields, key) && string(own[key]) != "false", nil
+}
+
+// needsOn refuses what key switches off for an igloo.
+func (s *Server) needsOn(ctx context.Context, ig igloos.Igloo, key string) error {
+	on, err := s.switchedOn(ctx, ig, key)
+	switch {
+	case err != nil || on:
+		return err
+	case key == resetField:
+		return &igloos.Refusal{Code: "reset_off", Message: "Reset is off for this igloo, in its settings or by its owner's policies."}
+	}
+	return &igloos.Refusal{Code: "save_points_off", Message: "Save points are off for this igloo, in its settings or by its owner's policies."}
+}
+
+// savePointsMax is how many named save points an igloo may keep.
+func (s *Server) savePointsMax(ctx context.Context, ig igloos.Igloo) (int, error) {
+	if on, err := s.switchedOn(ctx, ig, snapshotsField); err != nil || !on || s.entitlements == nil {
+		return 0, err
+	}
+	fields, err := s.entitlements.For(ctx, ig.OwnerID.String())
 	if err != nil {
 		return 0, err
 	}
@@ -584,12 +625,19 @@ var savePointName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,39}$`)
 // rollback asks for confirmation, naming what would be lost, before it
 // restores.
 func (s *Server) rollback(name string, confirmed bool, restore func(context.Context, string, string, audit.Event) (igloos.Igloo, error)) func(context.Context, string, audit.Event) (igloos.Igloo, error) {
+	key := snapshotsField
+	if name == igloos.BaseSnapshot {
+		key = resetField
+	}
 	return func(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
+		ig, err := s.igloos.Get(ctx, id)
+		if err == nil {
+			err = s.needsOn(ctx, ig, key)
+		}
+		if err != nil {
+			return ig, err
+		}
 		if !confirmed {
-			ig, err := s.igloos.Get(ctx, id)
-			if err != nil {
-				return ig, err
-			}
 			later, err := s.igloos.Later(ctx, ig, name)
 			if err != nil {
 				return ig, err
@@ -599,9 +647,7 @@ func (s *Server) rollback(name string, confirmed bool, restore func(context.Cont
 				details: map[string]any{"discards": append([]string{}, later...)},
 			}
 		}
-		if ig, err := s.igloos.Get(ctx, id); err != nil {
-			return ig, err
-		} else if ig.Status == "saved" && !ig.WaitAction.Valid { // restoring a saved igloo resumes it
+		if ig.Status == "saved" && !ig.WaitAction.Valid { // restoring a saved igloo resumes it
 			if err := s.roomToRun(ctx, ig); err != nil {
 				return ig, err
 			}
@@ -750,7 +796,7 @@ func (s *Server) iglooActOn(ctx context.Context, session identity.Session, id, n
 			Message: "The igloo is " + busy.Status + " just now. Try again when it has finished."}})
 	case errors.As(err, &no):
 		status := map[string]int{"no_save_point": http.StatusNotFound, "no_repo": http.StatusNotFound,
-			"bad_clone": http.StatusBadRequest, "owner_only": http.StatusForbidden}[no.Code]
+			"bad_clone": http.StatusBadRequest, "owner_only": http.StatusForbidden, "save_points_off": http.StatusForbidden, "reset_off": http.StatusForbidden}[no.Code]
 		if status == 0 {
 			status = http.StatusConflict
 		}

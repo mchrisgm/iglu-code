@@ -304,9 +304,11 @@ configuration, not running programs (a [virtual machine](vm-igloos.md#saving-wit
 those too, if a policy says so). `base` is taken after the first configure and is
 what Reset goes back to. Named save points are `save-<UTC time>` with an optional note;
 the owner's `saving.save_points_max` caps how many an igloo keeps (0, the default,
-allows none). Iglu itself takes autosaves (`auto-…`), when it stops an igloo or on the
-schedule in `saving.autosave_interval_hours`, and forensic snapshots (`forensic-…`), when
-one is [quarantined](operations.md#quarantine).
+allows none). A policy can switch off taking save points and going back to them
+(`features.snapshots`) and Reset (`features.reset`); both are on unless one does. Iglu itself
+takes autosaves (`auto-…`), when it stops an igloo or on the schedule in
+`saving.autosave_interval_hours`, and forensic snapshots (`forensic-…`), when one is
+[quarantined](operations.md#quarantine).
 
 - **Snapshot** (`POST /api/igloos/{id}/snapshot`): the agent flushes the disks, then
   Proxmox takes the snapshot. On a running igloo it is crash-consistent.

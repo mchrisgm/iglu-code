@@ -83897,6 +83897,8 @@ type ListSavePointsResponseObject interface {
 }
 
 type ListSavePoints200JSONResponse struct {
+	MayReset   bool        `json:"may_reset"`
+	MayRestore bool        `json:"may_restore"`
 	SavePoints []SavePoint `json:"save_points"`
 }
 

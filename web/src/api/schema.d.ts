@@ -1131,8 +1131,9 @@ export interface paths {
          *     the record removed. If that breaks part way the igloo ends in `error`
          *     and deleting it again finishes the job. Its backups are removed
          *     before the container; one that cannot be removed fails the delete.
-         *     Refused with 409 `kept` on legal hold or while its network is cut (as
-         *     a quarantine begins), and `in_use` while a new igloo
+         *     Refused with 409 `kept` on legal hold, while its network is cut (as
+         *     a quarantine begins), or if it has jobs and another igloo of its
+         *     owner is on legal hold, and `in_use` while a new igloo
          *     is still to be built from one of its backups. Open to the owner and to holders of `igloos.delete_any`
          *     (with a fresh sign-in) for the owner's part of the organisation.
          */
@@ -1171,6 +1172,9 @@ export interface paths {
          *     to), named saves (`save-…`), autosaves (`auto-…`), forensic
          *     snapshots and any taken outside Iglu. A save point keeps the disk,
          *     not running programs. Open to whoever may see the igloo.
+         *     `may_restore` and `may_reset` say whether the owner's policies
+         *     (`features.snapshots`, `features.reset`) and the igloo's own settings
+         *     allow going back to a save point, and to `base`.
          */
         get: operations["listSavePoints"];
         put?: never;
@@ -1221,8 +1225,9 @@ export interface paths {
          *     back where it was. A snapshot of a running igloo is crash-consistent:
          *     files as they were at that moment, not running programs. Refused
          *     with 409 `save_points_full` when the igloo already keeps as many
-         *     named save points as the owner's `saving.save_points_max`. Who may,
-         *     and `Idempotency-Key`, as for start.
+         *     named save points as the owner's `saving.save_points_max`, and with 403
+         *     `save_points_off` while `features.snapshots` is off for its owner or
+         *     in its settings. Who may, and `Idempotency-Key`, as for start.
          */
         post: operations["snapshotIgloo"];
         delete?: never;
@@ -1582,7 +1587,9 @@ export interface paths {
          *     it ends `running`, refused as start is (409 `running_limit`,
          *     `owner_suspended`, `expired`, `template_blocked`). Refused with 409
          *     `kept` if a later snapshot is one Iglu keeps (forensic, or not
-         *     Iglu's), or the igloo is on legal hold or cut off from the network.
+         *     Iglu's), or the igloo is on legal hold or cut off from the network,
+         *     and with 403 `save_points_off` while `features.snapshots` is off for
+         *     its owner or in its settings (for `base`, as for reset).
          *     Reset behaves the same way. Who may, and
          *     `Idempotency-Key`, as for start.
          */
@@ -2161,8 +2168,9 @@ export interface paths {
         /**
          * Return an igloo to its base snapshot.
          * @description A restore of `base`, the igloo as first configured: every change and
-         *     every later save point goes. Confirmation and everything else as for
-         *     restore.
+         *     every later save point goes. Refused with 403 `reset_off` while
+         *     `features.reset` is off for its owner or in its settings. Confirmation
+         *     and everything else as for restore.
          */
         post: operations["resetIgloo"];
         delete?: never;
@@ -22284,6 +22292,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        may_restore: boolean;
+                        may_reset: boolean;
                         save_points: components["schemas"]["SavePoint"][];
                     };
                 };

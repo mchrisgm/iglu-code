@@ -38,8 +38,9 @@ var specPolicyFields = strings.Fields(`
 
 // specDefaults are the policy fields whose default the spec names, which may
 // then grant something. defaults.pr_size only makes a suggestion smaller (§11.2),
-// and an igloo is a container unless a policy says otherwise (§12.18).
-var specDefaults = map[string]bool{"workspace.kinds": true, "defaults.pr_size": true, "collab.max_minutes": true, "runtimes.auto_patch": true, "learning.practice_igloos": true, "learning.nudges": true, "learning.samples": true, "features.download_approval": true}
+// and an igloo is a container unless a policy says otherwise (§12.18). A person
+// may always undo their own work unless a policy says otherwise (D-949).
+var specDefaults = map[string]bool{"workspace.kinds": true, "defaults.pr_size": true, "collab.max_minutes": true, "runtimes.auto_patch": true, "learning.practice_igloos": true, "learning.nudges": true, "learning.samples": true, "features.download_approval": true, "features.snapshots": true, "features.reset": true}
 
 func TestTheSpecsPlainPolicyFieldsAreDeclared(t *testing.T) {
 	for _, key := range specPolicyFields {
