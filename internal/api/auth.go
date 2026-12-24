@@ -488,7 +488,7 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 		return nil, err
 	}
 	me := Me{DisplayName: session.DisplayName, AuthProvider: SessionProvider(session.AuthProvider), CompanyProvider: ProviderID(company),
-		OidcName: s.providerName(identity.OIDC), InsecureDev: &s.insecureDev}
+		OidcName: s.providerName(identity.OIDC), InsecureDev: &s.insecureDev, Microsoft: !s.noMicrosoft}
 	if err := me.Id.UnmarshalText([]byte(session.UserID)); err != nil {
 		return nil, err
 	}

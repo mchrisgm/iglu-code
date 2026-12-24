@@ -470,7 +470,7 @@ func (s *Server) GetProjectChoices(ctx context.Context, _ GetProjectChoicesReque
 		out.AllowedVisibility = "private"
 	}
 	for _, id := range entitled[[]string](ents, "projects.repo_locations") {
-		if l, err := s.repoLocations.Get(ctx, id); err == nil && l.Enabled {
+		if l, err := s.repoLocations.Get(ctx, id); err == nil && l.Enabled && !(s.noMicrosoft && l.Provider == source.AzureDevOps) {
 			out.Locations = append(out.Locations, repoLocationRow(l))
 		}
 	}

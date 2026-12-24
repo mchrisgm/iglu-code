@@ -160,15 +160,25 @@ func TestProjectChoicesAndIglooProjects(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `
 		INSERT INTO naming_rules (id, name, applies_to, template) VALUES ('r1', 'One', 'repo', 'a-{project|kebab}'), ('i1', 'Igloo', 'igloo', '{name}');
 		INSERT INTO repo_locations (id, name, provider, org, enabled) VALUES ('on', 'On', 'github', 'firm', true), ('off', 'Off', 'github', 'firm', false);
+		INSERT INTO repo_locations (id, name, provider, org, ado_project) VALUES ('ado', 'Azure', 'azure_devops', 'firm', 'QuantResearch');
 		INSERT INTO policies (name, kind, fields) VALUES ('Proj', 'grant', '{"projects.enabled": true, "projects.max_projects": 3, "projects.create_repos": true,
-			"projects.repo_locations": ["off", "on"], "projects.naming_rules": ["i1", "r1"], "projects.repo_templates": ["react-vite", "blank"]}');
+			"projects.repo_locations": ["off", "on", "ado"], "projects.naming_rules": ["i1", "r1"], "projects.repo_templates": ["react-vite", "blank"]}');
 		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Proj'`); err != nil {
 		t.Fatal(err)
 	}
+	s.noMicrosoft = true
 	c := decode[GetProjectChoices200JSONResponse](t, send(s, http.MethodGet, "/api/projects/choices", "", alice))
+	if me(t, s, alice).Microsoft {
+		t.Error("/api/me says that Microsoft sign-in is set up")
+	}
 	if !c.Enabled || !c.CreateRepos || c.GitPush || c.AllowedVisibility != "private" || len(c.Locations) != 1 || c.Locations[0].Id != "on" ||
 		len(c.NamingRules) != 1 || c.NamingRules[0].Id != "r1" || len(c.Templates) != 4 || c.Templates[0].Id != "react-vite" {
 		t.Errorf("choices = %+v", c)
+	}
+	// The Azure DevOps one is there with Microsoft sign-in only (extension spec §38.1), which /api/me tells the pages.
+	s.noMicrosoft = false
+	if c := decode[GetProjectChoices200JSONResponse](t, send(s, http.MethodGet, "/api/projects/choices", "", alice)); len(c.Locations) != 2 || !me(t, s, alice).Microsoft {
+		t.Errorf("with Microsoft: %+v", c.Locations)
 	}
 	p := decode[ProjectDetail](t, send(s, http.MethodPost, "/api/projects", `{"name":"Mine"}`, alice))
 	body := `{"name":"proj-igloo","template_id":"base","settings":{},"project":"` + p.Id.String() + `"}`

@@ -430,7 +430,9 @@ func mockPerson(ctx context.Context, pool *pgxpool.Pool, code string) (string, e
 		return "", err
 	}
 	var id string
-	err = pool.QueryRow(ctx, `SELECT user_id::text FROM identities WHERE provider = $1 AND subject = $2`, string(p.Provider), p.Subject).Scan(&id)
+	// IGLU_DEMO=oidc gave them an account of its provider instead.
+	err = pool.QueryRow(ctx, `SELECT user_id::text FROM identities WHERE provider = $1 AND subject = $2 OR provider = 'oidc' AND subject LIKE '% mock-sub-' || $3`,
+		string(p.Provider), p.Subject, code).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = pool.QueryRow(ctx, `WITH u AS (INSERT INTO users (display_name) VALUES ($1) RETURNING id)
 			INSERT INTO identities (provider, subject, user_id, login) SELECT $2, $3, id, $4 FROM u RETURNING user_id::text`,

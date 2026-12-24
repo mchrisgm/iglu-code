@@ -20,22 +20,23 @@ const (
 	DenyAIProvider     = "ai_provider_not_chosen"
 )
 
-// SCMHosts are the source-control hosts allowlist mode allows. With no
-// network access an igloo gets only those of Rules.SCM (§7.5 none).
-var SCMHosts = []string{"github.com", "*.githubusercontent.com", "dev.azure.com", "*.visualstudio.com"}
-
 // MandatoryDefaults are allowed in allowlist mode whatever the settings say.
-// The Debian security mirror is also reached over plain HTTP by apt.
+// The Debian security mirror is also reached over plain HTTP by apt. With no
+// network access an igloo gets only the hosts of Rules.SCM (§7.5 none).
 var MandatoryDefaults = []string{
-	"dev.azure.com", "*.visualstudio.com", "login.microsoftonline.com",
 	"github.com", "*.githubusercontent.com",
 	"security.debian.org", "security.debian.org:80",
 }
+
+// MicrosoftHosts are allowed with them while Microsoft sign-in is set up,
+// which Azure DevOps needs (extension spec §38.3).
+var MicrosoftHosts = []string{"dev.azure.com", "*.visualstudio.com", "login.microsoftonline.com"}
 
 // Rules is one igloo's egress policy, built from its stored settings, its
 // owner's entitlements and the global egress settings.
 type Rules struct {
 	Mode             string   // none | allowlist | open
+	NoMicrosoft      bool     // Microsoft sign-in is not set up, so its hosts are no default
 	SCM              []string // none mode: the hosts of the igloo's repository providers
 	Domains          []string // allowlist mode: egress sets and extra domains, as host or host:port
 	Always           []string // allowed in every mode, such as Iglu's own host
@@ -101,7 +102,7 @@ func (r Rules) Allows(host string, port int) (bool, string) {
 			return true, ""
 		}
 	case "allowlist":
-		if matchAny(MandatoryDefaults, host, port, false) || matchAny(SCMHosts, host, port, false) || matchAny(r.Domains, host, port, false) {
+		if matchAny(MandatoryDefaults, host, port, false) || !r.NoMicrosoft && matchAny(MicrosoftHosts, host, port, false) || matchAny(r.Domains, host, port, false) {
 			return true, ""
 		}
 	case "open":

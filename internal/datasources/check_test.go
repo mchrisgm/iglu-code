@@ -111,3 +111,53 @@ func TestMaxSiteExposureSeesTheIgloosSites(t *testing.T) {
 		t.Errorf("after the site ended: %q", got)
 	}
 }
+
+// Without Microsoft sign-in a source that takes only an Entra token is shown
+// with the reason and attached by nobody, while one with another way keeps it.
+func TestWithoutMicrosoftNobodyGetsAnEntraToken(t *testing.T) {
+	ctx := t.Context()
+	pool, person := accessDB(t)
+	olga, rita := person("olga", ""), person("rita", "")
+	catalog := NewCatalog(pool, func() []netip.Prefix { return nil })
+	var sources []Source
+	for slug, modes := range map[string][]string{"only-entra": {"entra_token"}, "both-ways": {"entra_token", "user_password"}, "granted": {"entra_token"}} {
+		src, err := catalog.Create(ctx, slug, Draft{Name: slug, Type: "mssql", Environment: "uat", Classification: "internal", OwnerCanGrant: true,
+			Owners: []string{olga}, Config: Config{Host: slug + ".db.firm.example", Database: "t"}, AuthModes: modes, Enabled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources = append(sources, src)
+	}
+	c := &Checker{Catalog: catalog, Access: NewAccess(pool), Decode: func(string, any) error { return errors.New("unset") },
+		Fields: held(`[{"source":"slug:only-entra","mode":"read"},{"source":"slug:both-ways","mode":"read"}]`)}
+	for _, src := range sources {
+		if src.Slug == "granted" {
+			if _, err := c.Access.Grant(ctx, olga, src, OwnerGrantDraft{UserID: rita, Mode: "read", Days: 7, Reason: "Close"}, Guardrails{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, off := range []bool{false, true} {
+		c.NoMicrosoft = off
+		ch, err := c.For(ctx, rita, "", "base", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for slug, entraOnly := range map[string]bool{"only-entra": true, "both-ways": false, "granted": true} {
+			if ch.NeedsMicrosoft[slug] != (off && entraOnly) {
+				t.Errorf("no Microsoft %v: %s needs it = %v", off, slug, ch.NeedsMicrosoft[slug])
+			}
+			_, use, no, err := c.Choose(ctx, ch, slug, "read")
+			switch {
+			case err != nil:
+				t.Fatal(err)
+			case off && entraOnly:
+				if no == nil || no.Code != "blocked" || !slices.Equal(no.Unmet, []string{NeedsMicrosoft}) {
+					t.Errorf("%s without Microsoft: %+v", slug, no)
+				}
+			case no != nil || (off && use.AuthMode != "user_password"):
+				t.Errorf("no Microsoft %v: %s = %+v %+v", off, slug, use, no)
+			}
+		}
+	}
+}

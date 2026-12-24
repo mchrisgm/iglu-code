@@ -13,7 +13,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 TEST_DB_DEFAULT := postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable
 export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 
-.PHONY: build programs lint test test-go test-web audit generate db-up db-down web-deps web-build demo demo-fresh clients-deps clients
+.PHONY: build programs lint test test-go test-web audit generate db-up db-down web-deps web-build demo demo-fresh demo-oidc clients-deps clients
 
 build: web-build programs ## Static binaries in ./bin, with the web app embedded
 
@@ -87,6 +87,7 @@ lint: generate web-build ## golangci-lint (with gosec and gofmt); generated code
 # Mock mode's published values, not secrets (cmd/iglu-server/mockseed.go).
 DEMO_ENV := IGLU_MOCK=1 DATA_ALLOWED_CIDRS=10.20.0.0/16 IGLU_ALLOW_PATH_WORKSPACES=1
 FRESH_DB := postgres://iglu:iglu@127.0.0.1:5432/iglu_demo_fresh?sslmode=disable
+OIDC_DB := postgres://iglu:iglu@127.0.0.1:5432/iglu_demo_oidc?sslmode=disable
 
 demo: db-up build ## Iglu in mock mode with demo data on http://localhost:8787/, with nothing external but Postgres
 	DEMO_MARKET_DATA_ADMIN_PASSWORD=mock-demo-admin DEMO_MARKET_DATA_READER_PASSWORD=mock-demo-reader \
@@ -95,10 +96,13 @@ demo: db-up build ## Iglu in mock mode with demo data on http://localhost:8787/,
 	$(DEMO_ENV) IGLU_DEMO=1 IGLU_DATABASE_URL='$(TEST_DB_DEFAULT)' ./bin/iglu-server
 
 demo-fresh: db-up build ## The demo as a new installation: setup wizard half done, on its own database
-	$(COMPOSE) exec -T db psql -U iglu -tAc "SELECT 1 FROM pg_database WHERE datname = 'iglu_demo_fresh'" | grep -q 1 \
-		|| $(COMPOSE) exec -T db createdb -U iglu iglu_demo_fresh
 	@echo "Iglu demo (mock mode, new installation): open http://localhost:8787/"
 	$(DEMO_ENV) IGLU_DEMO=fresh IGLU_DATABASE_URL='$(FRESH_DB)' ./bin/iglu-server
+
+demo-oidc: db-up build ## The demo of a firm without Microsoft: OpenID Connect sign-in, on its own database
+	@echo "Iglu demo (mock mode, no Microsoft): open http://localhost:8787/"
+	$(DEMO_ENV) IGLU_DEMO=oidc COMPANY_PROVIDER=oidc LOGIN_PROVIDERS=oidc,github OIDC_NAME='Firm ID' \
+		IGLU_DATABASE_URL='$(OIDC_DB)' ./bin/iglu-server
 
 db-up: ## Start the development Postgres and wait until it is healthy
 	$(COMPOSE) up -d --wait db
@@ -125,6 +129,7 @@ $(JUPYTER_TEST)/installed: deploy/template/provision.sh
 test-web: build clients-deps $(JUPYTER_TEST)/installed ## Vitest, Playwright against the built server in mock mode, and the editor integrations' tests
 	npm --prefix web test
 	npm --prefix web run e2e
+	npm --prefix web run e2e:no-microsoft
 	npm --prefix $(VSCODE_IGLU) test
 	node --test deploy/template/collab/*.test.mjs
 	python3 -m unittest discover -s $(JUPYTERLAB_IGLU)/tests

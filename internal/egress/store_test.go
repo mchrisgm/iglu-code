@@ -66,7 +66,7 @@ func TestTheIglooIsFoundByItsActiveAddress(t *testing.T) {
 	add("stopped", "10.77.0.12", `{"network.network_mode": "open"}`)
 	bare := add("running", "10.77.0.13", `{}`)
 
-	lookup := Lookup(store.New(pool), global, ents{owner: true}, nil)
+	lookup := Lookup(store.New(pool), global, ents{owner: true}, nil, false)
 	ig, err := lookup(ctx, netip.MustParseAddr("10.77.0.10"))
 	if err != nil {
 		t.Fatal(err)
@@ -186,7 +186,7 @@ func TestTheIgloosProfilesOpenTheirRegistryHosts(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO ip_allocations (ip, igloo_id) VALUES ('10.77.0.20', $1)`, igloo); err != nil {
 		t.Fatal(err)
 	}
-	ig, err := Lookup(store.New(pool), settings.New(pool), ents{owner: false}, nil)(ctx, netip.MustParseAddr("10.77.0.20"))
+	ig, err := Lookup(store.New(pool), settings.New(pool), ents{owner: false}, nil, false)(ctx, netip.MustParseAddr("10.77.0.20"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,12 +228,13 @@ func TestNoneModeAllowsOnlyTheHostsOfTheIglooRepositories(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	noMicrosoft := false
 	check := func(providers string, want map[string]bool) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, `UPDATE igloos SET scm_providers = $1`, providers); err != nil {
 			t.Fatal(err)
 		}
-		ig, err := Lookup(store.New(pool), settings.New(pool), ents{}, nil)(ctx, netip.MustParseAddr("10.77.0.40"))
+		ig, err := Lookup(store.New(pool), settings.New(pool), ents{}, nil, noMicrosoft)(ctx, netip.MustParseAddr("10.77.0.40"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -246,6 +247,8 @@ func TestNoneModeAllowsOnlyTheHostsOfTheIglooRepositories(t *testing.T) {
 	check("{}", map[string]bool{"github.com": false, "dev.azure.com": false})
 	check("{github}", map[string]bool{"github.com": true, "objects.githubusercontent.com": true, "dev.azure.com": false})
 	check("{azure_devops}", map[string]bool{"github.com": false, "dev.azure.com": true, "firm.visualstudio.com": true})
+	noMicrosoft = true // extension spec §38.3
+	check("{github,azure_devops}", map[string]bool{"github.com": true, "dev.azure.com": false, "firm.visualstudio.com": false})
 }
 
 type aiEnts []string
@@ -287,7 +290,7 @@ func TestAIProvidersAreOpenOnlyWhereChosenAndAllowed(t *testing.T) {
 	global := settings.New(pool)
 	check := func(entitled aiEnts, want map[string]string) {
 		t.Helper()
-		ig, err := Lookup(store.New(pool), global, entitled, nil)(ctx, netip.MustParseAddr("10.77.0.30"))
+		ig, err := Lookup(store.New(pool), global, entitled, nil, false)(ctx, netip.MustParseAddr("10.77.0.30"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -297,7 +300,7 @@ func TestAIProvidersAreOpenOnlyWhereChosenAndAllowed(t *testing.T) {
 			}
 		}
 	}
-	open, err := Lookup(store.New(pool), global, aiEnts{"gw", "copilot"}, nil)(ctx, netip.MustParseAddr("10.77.0.30"))
+	open, err := Lookup(store.New(pool), global, aiEnts{"gw", "copilot"}, nil, false)(ctx, netip.MustParseAddr("10.77.0.30"))
 	if err != nil {
 		t.Fatal(err)
 	}

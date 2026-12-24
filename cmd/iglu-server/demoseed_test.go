@@ -2,12 +2,18 @@ package main
 
 import (
 	"context"
+	"net"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/capacity"
@@ -159,7 +165,7 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 
 	// The proxy judges the mock igloos' requests by their own rules.
 	allowed, refused := 0, 0
-	proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents, nil), Decided: func(_ egress.Igloo, _ string, _ int, reason string) {
+	proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents, nil, false), Decided: func(_ egress.Igloo, _ string, _ int, reason string) {
 		if reason == "" {
 			allowed++
 		} else {
@@ -215,5 +221,51 @@ func TestTheDemoSetupIsHalfDoneOnce(t *testing.T) {
 	raw, err := store.New(pool).SetupProgress(ctx)
 	if err != nil || !strings.Contains(string(raw), `"storage"`) || !strings.Contains(string(raw), `"security"`) {
 		t.Errorf("setup progress = %s, %v", raw, err)
+	}
+}
+
+// A demo makes a database of its own, and make demo-oidc moves everybody from
+// Entra to the mock OpenID Connect provider, once.
+func TestTheDemoWithoutMicrosoftHasItsOwnDatabaseAndNobodyFromEntra(t *testing.T) {
+	ctx := context.Background()
+	admin, err := pgxpool.New(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(admin.Close)
+	cfg := admin.Config().ConnConfig
+	name := cfg.Database + "_oidc"
+	u := &url.URL{Scheme: "postgres", User: url.UserPassword(cfg.User, cfg.Password), Host: net.JoinHostPort(cfg.Host, strconv.Itoa(int(cfg.Port))), Path: "/" + name, RawQuery: "sslmode=disable"}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(ctx, "DROP DATABASE "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)"); err != nil {
+			t.Error(err)
+		}
+	})
+	for range 2 {
+		if err := demoDatabase(ctx, u.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pool, err := store.Open(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		WITH u AS (INSERT INTO users (display_name) VALUES ('Ada') RETURNING id)
+		INSERT INTO identities (user_id, provider, subject, login) SELECT id, 'microsoft', 'mock-oid-admin', 'ada@firm.example' FROM u`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := seedDemoOIDC(ctx, pool, mock.MockIssuer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var provider, subject string
+	if err := pool.QueryRow(ctx, `SELECT provider, subject FROM identities`).Scan(&provider, &subject); err != nil || provider != "oidc" || subject != mock.MockIssuer+" mock-sub-admin" {
+		t.Errorf("identity = %s %q, %v", provider, subject, err)
 	}
 }

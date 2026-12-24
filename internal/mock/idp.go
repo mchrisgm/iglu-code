@@ -214,6 +214,16 @@ func RoleMap() string {
 	return strings.Join(pairs, ",")
 }
 
+// OIDCRoleMap is RoleMap for a firm whose company sign-in is the mock OpenID
+// Connect provider, which sends groups by name.
+func OIDCRoleMap() string {
+	pairs := make([]string, len(roleGroups))
+	for i, role := range roleGroups {
+		pairs[i] = role + "=oidc:iglu-" + role
+	}
+	return strings.Join(pairs, ",")
+}
+
 // groups is what p's account holds at the provider: every Microsoft account
 // one staff group, plus the group of the person's role; every GitHub
 // account one team. More arrive with the group links that use them.

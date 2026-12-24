@@ -785,7 +785,7 @@ Step-up window. How long after signing in an admin can change things. After that
 
 ### `admins.admin_upn_pattern`
 
-Admin account rule. A regular expression, such as ^adm-.*@firm\.com$. When set, roles count only for a Microsoft account whose sign-in name (UPN) matches it, whatever its letter case, so admins use a separate privileged account for administration. Roles assigned to other accounts stay in place but are inactive. Leave empty to let roles count for every account.
+Admin account rule. A regular expression, such as ^adm-.*@firm\.com$. When set, roles count only for a company account whose sign-in name (the UPN at Microsoft) matches it, whatever its letter case, so admins use a separate privileged account for administration. Roles assigned to other accounts stay in place but are inactive. Leave empty to let roles count for every account.
 
 | | |
 |---|---|

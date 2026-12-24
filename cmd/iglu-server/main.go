@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -167,6 +168,26 @@ func entraConfig(tenant, client, secret, baseURL string) (entra.Config, []string
 	}, missing
 }
 
+// withoutMicrosoft reports that Microsoft sign-in is not set up. Azure DevOps
+// and Entra tokens for data sources need it (extension spec §38).
+func withoutMicrosoft(cfg config, decode func(key string, into any) error) (bool, error) {
+	if cfg.mock && cfg.demo != demoOIDC {
+		return false, nil
+	}
+	if cfg.mock {
+		var company identity.Provider
+		err := decode("identity.company_provider", &company)
+		if err == nil && company != identity.OIDC {
+			err = errors.New("IGLU_DEMO=oidc has no Microsoft sign-in, so identity.company_provider must be oidc: on a new database, COMPANY_PROVIDER=oidc and LOGIN_PROVIDERS=oidc,github set that, as make demo-oidc does")
+		}
+		return true, err
+	}
+	var tenant, client string
+	err := errors.Join(decode("identity.entra_tenant_id", &tenant), decode("identity.entra_client_id", &client))
+	_, missing := entraConfig(tenant, client, cfg.entraClientSecret, cfg.baseURL)
+	return len(missing) > 0, err
+}
+
 // githubConfig assembles the GitHub sign-in configuration and names what is
 // still missing. Client ID and organisations are settings; the secret is
 // bootstrap.
@@ -308,8 +329,8 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	}
 	switch v := getenv("IGLU_DEMO"); {
 	case v == "":
-	case v != "1" && v != "fresh":
-		problems = append(problems, fmt.Sprintf("IGLU_DEMO is %q: use 1 for the demo data, fresh for a half-done setup, or leave it unset", v))
+	case v != "1" && v != "fresh" && v != demoOIDC:
+		problems = append(problems, fmt.Sprintf("IGLU_DEMO is %q: use 1 for the demo data, fresh for a half-done setup, oidc for a firm without Microsoft, or leave it unset", v))
 	case !cfg.mock:
 		problems = append(problems, "IGLU_DEMO seeds made-up data, so it works only with IGLU_MOCK=1")
 	default:
@@ -364,7 +385,11 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		problems = append(problems, "IGLU_ENC_KEYS is not set (encryption keys for stored secrets; make one with: echo \"k1:$(openssl rand -base64 32)\")")
 	}
 	roleMap := getenv("ROLE_MAP")
-	if roleMap == "" && cfg.mock {
+	switch {
+	case roleMap != "" || !cfg.mock:
+	case cfg.demo == demoOIDC:
+		roleMap = mock.OIDCRoleMap()
+	default:
 		roleMap = mock.RoleMap()
 	}
 	entries, err := roles.ParseRoleMap(roleMap)
@@ -665,6 +690,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		slog.Warn("IGLU_ALLOW_INSECURE_DEV is set: Iglu accepts a plain-HTTP address. Never run this with real users or data.", "event", "server.insecure_dev")
 	}
 
+	if cfg.demo != "" {
+		if err := demoDatabase(ctx, cfg.databaseURL); err != nil {
+			return err
+		}
+	}
 	pool, err := store.Open(ctx, cfg.databaseURL)
 	if err != nil {
 		return err
@@ -688,9 +718,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		slog.Warn("ROLE_MAP no longer matches the role assignments stored in Iglu. The stored ones count: ROLE_MAP is read only at the first start. Remove it from the environment, or change the assignments in Iglu.", "event", "roles.role_map_drift")
 	}
 	if cfg.mock {
-		// The demo's just-in-time role: Maya, on call, can activate security.
-		if err := roles.GiveEligibleOnce(ctx, pool, "mock_on_call", "security", mock.OnCallGroup); err != nil {
-			return err
+		if cfg.demo != demoOIDC {
+			// The demo's just-in-time role: Maya, on call, can activate security.
+			if err := roles.GiveEligibleOnce(ctx, pool, "mock_on_call", "security", mock.OnCallGroup); err != nil {
+				return err
+			}
 		}
 		if err := seedMockOrganisation(ctx, pool, cfg.keys); err != nil {
 			return err
@@ -945,7 +977,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		dataCatalog.Gateway = gateway.use
 	}
 	tutorialProgress := learning.NewProgress(pool)
-	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents)}
+	noMicrosoft, err := withoutMicrosoft(cfg, config.Decode)
+	if err != nil {
+		return err
+	}
+	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents), NoMicrosoft: noMicrosoft}
 	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
 	sites.Budgeted, sites.Budget = meter.Budgeted, meter.Stop
 	sites.Everywhere = siteRequests(edgeLogs, many)
@@ -1079,7 +1115,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		usage, connections := &egress.Usage{}, &egress.Connections{}
 		logDecision := egress.DecisionLog(api.NewLogger(egressLogs), consoleLogRate)
-		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents, dataCheck.Proxied), Denied: egress.AuditDenied(auditLog), Usage: usage,
+		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents, dataCheck.Proxied, noMicrosoft), Denied: egress.AuditDenied(auditLog), Usage: usage,
 			Decided: func(ig egress.Igloo, host string, port int, reason string) {
 				logDecision(ig, host, port, reason)
 				connections.Decided(ig, host, port, reason)
@@ -1273,13 +1309,15 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		identity.PushApp
 	}
 	if cfg.mock {
-		pushApp = mock.PushApp{}
-		providers[identity.Microsoft] = mock.IdP(identity.Microsoft)
+		mockPulls = &source.MockPulls{}
+		if !noMicrosoft {
+			pushApp = mock.PushApp{}
+			providers[identity.Microsoft] = mock.IdP(identity.Microsoft)
+			repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix, Made: made, Pulls: mockPulls}
+		}
 		providers[identity.GitHub] = mock.IdP(identity.GitHub)
 		providers[identity.OIDC] = mock.OIDC{Issuer: func() string { return oidcSettings(config).Issuer }}
-		mockPulls = &source.MockPulls{}
 		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made, Pulls: mockPulls}
-		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix, Made: made, Pulls: mockPulls}
 	} else {
 		var tenant, client, pushClient, githubClient string
 		var githubOrgs, adoOrgs []string
@@ -1531,6 +1569,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err := seedDemoFresh(ctx, pool); err != nil {
 			return err
 		}
+	case cfg.demo == demoOIDC:
+		if err := seedDemoOIDC(ctx, pool, cmp.Or(oidcSettings(config).Issuer, mock.MockIssuer)); err != nil {
+			return err
+		}
 	case cfg.demo == "1" && iglooRecords != nil:
 		// Sampled now, or the demo's igloos queue until the first sample.
 		if err := room.Sample(ctx, pve.Resources, proxmox.FakeStorage, time.Now()); err != nil {
@@ -1723,6 +1765,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Done:          ctx.Done(),
 		Mock:          cfg.mock,
 		InsecureDev:   cfg.insecureDev,
+		NoMicrosoft:   noMicrosoft,
 	})
 	workspaces.Supports = app.SupportsWorkspace
 	// Who directory sync put on both sides of a barrier, and what one cuts off

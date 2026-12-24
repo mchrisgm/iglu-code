@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io/fs"
 	"net"
 	"net/http"
@@ -123,7 +125,7 @@ func TestLoadConfigReadsIgluDemo(t *testing.T) {
 		mock, demo, want string
 		refused          bool
 	}{
-		{"1", "", "", false}, {"1", "1", "1", false}, {"1", "fresh", "fresh", false},
+		{"1", "", "", false}, {"1", "1", "1", false}, {"1", "fresh", "fresh", false}, {"1", "oidc", "oidc", false},
 		{"1", "yes", "", true}, {"", "1", "", true},
 	} {
 		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example",
@@ -192,6 +194,39 @@ func TestMicrosoftSignInNeedsAllThreeValues(t *testing.T) {
 	_, missing = entraConfig(tenant, client, "", "https://iglu.firm.example")
 	if len(missing) != 1 || !strings.Contains(missing[0], "IGLU_ENTRA_CLIENT_SECRET") {
 		t.Errorf("no secret: missing = %q", missing)
+	}
+}
+
+// Azure DevOps and Entra tokens need Microsoft sign-in (extension spec §38).
+func TestWithoutMicrosoftMeansThatItsSignInIsNotComplete(t *testing.T) {
+	const id = "0f0f0f0f-1111-2222-3333-444444444444"
+	for _, c := range []struct {
+		name           string
+		cfg            config
+		tenant, client string
+		want           bool
+	}{
+		{"set up", config{entraClientSecret: "s3cret"}, id, id, false},
+		{"nothing set", config{}, "", "", true},
+		{"no secret", config{}, id, id, true},
+		{"mock mode", config{mock: true}, "", "", false},
+		{"the demo without Microsoft", config{mock: true, demo: demoOIDC}, id, id, true},
+	} {
+		c.cfg.baseURL = "https://iglu.firm.example"
+		got, err := withoutMicrosoft(c.cfg, func(key string, into any) error {
+			raw, err := json.Marshal(map[string]string{"identity.entra_tenant_id": c.tenant, "identity.entra_client_id": c.client, "identity.company_provider": "oidc"}[key])
+			return errors.Join(err, json.Unmarshal(raw, into))
+		})
+		if err != nil || got != c.want {
+			t.Errorf("%s: without Microsoft = %v, %v", c.name, got, err)
+		}
+	}
+	if _, err := withoutMicrosoft(config{}, func(string, any) error { return errors.New("unread") }); err == nil {
+		t.Error("an unreadable setting was taken for a missing one")
+	}
+	_, err := withoutMicrosoft(config{mock: true, demo: demoOIDC}, func(_ string, into any) error { return json.Unmarshal([]byte(`"microsoft"`), into) })
+	if err == nil || !strings.Contains(err.Error(), "COMPANY_PROVIDER=oidc") {
+		t.Errorf("the demo without Microsoft, with Microsoft as the company sign-in: %v", err)
 	}
 }
 

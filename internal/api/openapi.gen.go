@@ -13899,6 +13899,10 @@ type Me struct {
 	// has some, which shows the My jobs page.
 	Jobs *bool `json:"jobs,omitempty"`
 
+	// Microsoft Whether Microsoft sign-in is set up here. Without it nobody can use
+	// Azure DevOps, or a data source with an Entra token.
+	Microsoft bool `json:"microsoft"`
+
 	// OidcName What people here call the OpenID Connect sign-in (`identity.oidc_name`).
 	OidcName string `json:"oidc_name"`
 
@@ -13994,6 +13998,10 @@ type MyDataSource struct {
 	Environment    string     `json:"environment"`
 	Grant          *DataGrant `json:"grant,omitempty"`
 	Name           string     `json:"name"`
+
+	// NeedsMicrosoft Whether the person's rules open it only with an Entra token while
+	// Microsoft sign-in is not set up here, so that it cannot be attached.
+	NeedsMicrosoft bool `json:"needs_microsoft"`
 
 	// Options Empty for a source the person may only see.
 	Options        []DataOption        `json:"options"`
