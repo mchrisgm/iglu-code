@@ -149,7 +149,9 @@ test('a Windows igloo is made, and its desktop takes keys, text and files', asyn
   )
   expect(colours.some((c) => !c.endsWith(',0') && c !== '0,0,0,255')).toBe(true)
   await checked(auditor, 'windows-recording', project)
+  // From the end it plays from the start again.
   await player.getByRole('button', { name: 'Play' }).click()
   await expect(player.getByRole('button', { name: 'Pause' })).toBeVisible()
+  await expect(position).not.toHaveAttribute('aria-valuetext', /^(\d+:\d\d) of \1$/)
   await auditor.context().close()
 })

@@ -1110,6 +1110,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- **Play** starts the recording of a Windows desktop again when its slider is at the end. It used to play the last fraction of a second and stop.
 - The igloo agent and `iglu-hostd` answer Iglu before they end to start their new version. Sometimes the connection broke first, and
   the update of a node that had worked was recorded as failed.
 - An igloo no longer ends in error because Proxmox did not answer for a moment while it worked.
