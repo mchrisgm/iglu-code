@@ -331,6 +331,17 @@ func (s *Server) CreateProjectRepo(ctx context.Context, request CreateProjectRep
 	if ok && (unfinished(st.TeamStep) || unfinished(st.CommitStep)) {
 		return projectRefused(http.StatusConflict, "setup_unfinished", "Finish setting up "+st.FullName+" first: it is not complete yet."), nil
 	}
+	// A skipped protection with a problem leaves the branch open too.
+	if ok && (unfinished(st.ProtectStep) || st.ProtectProblem != "") {
+		_, err := s.protections.Get(ctx, st.ProtectionID)
+		var gone *projects.Problem // then nothing is owed
+		if err == nil {
+			return projectRefused(http.StatusConflict, "setup_unfinished", "Finish setting up "+st.FullName+" first: its default branch is not protected yet."), nil
+		}
+		if !errors.As(err, &gone) {
+			return nil, err
+		}
+	}
 	ref, err = s.createRepo(ctx, session.UserID, p, plan, false)
 	if ref != nil {
 		return ref, nil

@@ -597,7 +597,8 @@ export interface paths {
          *     person with their policies: the checks, naming rules, starters and
          *     retry of `POST /api/projects` with `new_repo`. The project's one setup
          *     record follows the newest repository, so 409 `setup_unfinished` while
-         *     the last one has a failed or waiting step. 409 `name_taken` with a
+         *     the last one has a failed or waiting step, the protection of its
+         *     default branch included. 409 `name_taken` with a
          *     `suggestion`; the project is left as it was.
          */
         post: operations["createProjectRepo"];
@@ -10405,8 +10406,8 @@ export interface paths {
          *     change runs in its author's name, in the transaction that marks the
          *     request applied, so both happen or neither does.
          *
-         *     403 `own_change`: never the author, and never the person a role
-         *     assignment is for. 409 `decided`: it is no longer pending, or its
+         *     403 `own_change`: never the author, and never somebody the change gives
+         *     more rights, whichever way they reach them. 409 `decided`: it is no longer pending, or its
          *     seven days have passed. 409 `stale`: what it changes has changed
          *     since, or Iglu now refuses the change; `details.refusal` holds that
          *     answer. The author withdraws a stale request and proposes again.
