@@ -957,6 +957,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Changed
 
+- **The policy fields Save points and Reset work now, and start as on.** Nothing read them before, so an "off" that is stored is
+  dropped. Set it again where you want it.
+- Making a running igloo bigger is refused when the team's pool or the cluster has no room for it.
+- One person can have at most 20 download requests waiting, with files of at most five times the largest request.
+- A session ends after its idle timeout although a page is left open. Work in an editor, a desktop or a hosted site keeps it.
+- **Rebuild your templates**: a root shell in an igloo no longer loads a file that its developer can change.
 - **Install `iglu-hostd` on your nodes again** (`scripts/install-hostd.sh`): it now limits what a container's programs can make it hold in memory, and gets a memory limit itself.
 - People can no longer unlink their Microsoft account themselves, nor a GitHub account that puts them on a side of an information barrier. An admin who may merge
   people does it under **Admin → Users**.
@@ -1097,6 +1103,20 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- Confirming a change with a new sign-in no longer closes the editors, desktops and sites you have open, and what you had typed no
+  longer overwrites what somebody else saved meanwhile.
+- Moving an igloo with a large local disk no longer ends in an error. One igloo that cannot move or be recovered no longer keeps
+  the others on its node.
+- A slow installation of a language patch no longer delays budget, idle and data access checks for everybody.
+- A second grant for a data source adds to the first. It had replaced it.
+- Restoring the network after an emergency stop leaves an igloo cut that another stop or a quarantine holds.
+- Restoring a configuration no longer mixes up objects whose names give the same file name, such as C# and C++.
+- A hosted site that was paused stays paused after a suspension, and one viewer who leaves no longer makes a site private for all
+  others.
+- An igloo's page answers again when a git filter leaves a program running.
+- Merged accounts are found by their old address, and the audit log keeps their name.
+- A second new repository in a project no longer makes Iglu forget to protect the first.
+- Slow queries on small installations: Postgres no longer compiles them first.
 - Repository lists, clones and pushes with GitHub work with several Iglu servers. Each kept a token of its own that the others had ended, and then asked people to sign in again.
 - A hosted site with a start command starts. Its unit was never accepted before.
 - One hosted site that the igloo's agent refuses no longer keeps the igloo from starting.
@@ -1221,6 +1241,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Security
 
+- Nobody can approve a change that gives them more rights in any way, an import or a new permission in their role included.
+- A page of one hosted site can no longer change something in another with the viewer's sign-in.
+- Somebody who is suspended or loses a role stops reading an igloo's logs and statistics at once.
+- Reinstating somebody whom Microsoft refuses no longer lets them in with GitHub or an SSH key.
+- An attempt that an information barrier stops is recorded although the change is undone.
+- An igloo whose jobs a legal hold keeps cannot be deleted or handed over.
 - Turning downloads or `sudo` off reaches an igloo also when another of its settings fails.
 - A quarantined or held igloo cannot be deleted, archived, restored or rolled back by an action that began before, and gets neither its network nor its secrets back. It
   also keeps every save point, and publishes no new version of a hosted site.
