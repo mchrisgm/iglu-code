@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -382,5 +383,28 @@ func TestAServerKeyIsMadeOnceForEachName(t *testing.T) {
 	}
 	if other, err := l.ServerKey(ctx, "other"); err != nil || bytes.Equal(a, other) {
 		t.Errorf("two names share a key, %v", err)
+	}
+}
+
+// What Postgres would refuse or write differently must neither lose the event
+// nor break the chain.
+func TestDetailsPostgresRewritesKeepTheEventAndTheChain(t *testing.T) {
+	l, pool := newLog(t)
+	ctx := context.Background()
+	if err := l.Write(ctx,
+		Event{Action: "support.read", Outcome: Success, TargetType: "igloo", TargetID: "ig\x001", Details: map[string]any{"reason": "looking into it\x00", "path": `C:\u0000`}},
+		Event{Action: "budget.top_up", Outcome: Success, Details: map[string]any{"tiny": 1e-7, "huge": 1e21, "zero": math.Copysign(0, -1), "plain": 0.25}},
+	); err != nil {
+		t.Fatal(err)
+	}
+	if v := verify(t, l); v.Checked != 2 || v.BrokenAt != 0 {
+		t.Fatalf("verify = %+v, want 2 checked, whole", v)
+	}
+	var reason, path, target string
+	if err := pool.QueryRow(ctx, `SELECT details_json->>'reason', details_json->>'path', target_id FROM audit_events ORDER BY id LIMIT 1`).Scan(&reason, &path, &target); err != nil {
+		t.Fatal(err)
+	}
+	if reason != "looking into it\uFFFD" || path != `C:\u0000` || target != "ig\uFFFD1" {
+		t.Fatalf("stored %q, %q, %q", reason, path, target)
 	}
 }

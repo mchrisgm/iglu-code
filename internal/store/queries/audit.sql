@@ -6,6 +6,10 @@ SELECT pg_advisory_xact_lock(@chain_key::bigint);
 -- name: LastAuditHash :one
 SELECT hash FROM audit_events ORDER BY id DESC LIMIT 1;
 
+-- name: AsStoredJSON :one
+-- JSON as jsonb gives it back, for the hash of an event to be written.
+SELECT @details::jsonb AS details;
+
 -- name: InsertAuditEvent :one
 INSERT INTO audit_events (ts, actor_user_id, actor_display_enc, actor_upn_hmac, actor_roles,
     auth_provider, session_id, action, target_type, target_id, outcome, ip_enc, user_agent_enc,
