@@ -306,6 +306,40 @@ func (q *Queries) EnableIdentity(ctx context.Context, arg EnableIdentityParams) 
 	return err
 }
 
+const externalGroupsOf = `-- name: ExternalGroupsOf :many
+SELECT group_id, name FROM external_groups WHERE provider = $1 AND subject = $2
+`
+
+type ExternalGroupsOfParams struct {
+	Provider string
+	Subject  string
+}
+
+type ExternalGroupsOfRow struct {
+	GroupID string
+	Name    string
+}
+
+func (q *Queries) ExternalGroupsOf(ctx context.Context, arg ExternalGroupsOfParams) ([]ExternalGroupsOfRow, error) {
+	rows, err := q.db.Query(ctx, externalGroupsOf, arg.Provider, arg.Subject)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExternalGroupsOfRow
+	for rows.Next() {
+		var i ExternalGroupsOfRow
+		if err := rows.Scan(&i.GroupID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getADOPushLink = `-- name: GetADOPushLink :one
 SELECT user_id, subject, refresh_token, linked_at, manage FROM ado_push_links WHERE user_id = $1
 `

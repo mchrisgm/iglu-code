@@ -173,6 +173,9 @@ UPDATE users SET status = 'active', suspended_reason = NULL, suspended_at = NULL
 -- name: DeleteUserSessions :execrows
 DELETE FROM sessions WHERE user_id = $1;
 
+-- name: ExternalGroupsOf :many
+SELECT group_id, name FROM external_groups WHERE provider = $1 AND subject = $2;
+
 -- name: DeleteExternalGroups :exec
 DELETE FROM external_groups WHERE provider = $1 AND subject = $2;
 

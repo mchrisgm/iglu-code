@@ -2,28 +2,39 @@ package identity
 
 import (
 	"context"
+	"maps"
 
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // setGroups replaces an account's stored external groups with the list its
 // provider has just given. The list is the whole truth: a group not in it
-// is one the account no longer holds.
+// is one the account no longer holds. The same list as before writes nothing,
+// since every write makes all servers check again what is open.
 func setGroups(ctx context.Context, q *store.Queries, provider Provider, subject string, groups []ExternalGroup) error {
+	names := map[string]string{}
+	for _, g := range groups {
+		if _, seen := names[g.ID]; g.ID != "" && !seen {
+			names[g.ID] = g.Name
+		}
+	}
+	rows, err := q.ExternalGroupsOf(ctx, store.ExternalGroupsOfParams{Provider: string(provider), Subject: subject})
+	if err != nil {
+		return err
+	}
+	stored := make(map[string]string, len(rows))
+	for _, r := range rows {
+		stored[r.GroupID] = r.Name
+	}
+	if maps.Equal(stored, names) {
+		return nil
+	}
 	if err := q.DeleteExternalGroups(ctx, store.DeleteExternalGroupsParams{Provider: string(provider), Subject: subject}); err != nil {
 		return err
 	}
-	ids, names := make([]string, 0, len(groups)), make([]string, 0, len(groups))
-	seen := map[string]bool{}
-	for _, g := range groups {
-		if g.ID == "" || seen[g.ID] {
-			continue
-		}
-		seen[g.ID] = true
-		ids, names = append(ids, g.ID), append(names, g.Name)
+	add := store.AddExternalGroupsParams{Provider: string(provider), Subject: subject, Ids: make([]string, 0, len(names)), Names: make([]string, 0, len(names))}
+	for id, name := range names {
+		add.Ids, add.Names = append(add.Ids, id), append(add.Names, name)
 	}
-	if len(ids) == 0 {
-		return nil
-	}
-	return q.AddExternalGroups(ctx, store.AddExternalGroupsParams{Provider: string(provider), Subject: subject, Ids: ids, Names: names})
+	return q.AddExternalGroups(ctx, add)
 }

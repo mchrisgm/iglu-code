@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -308,5 +309,51 @@ func TestRefreshNowSaysWhyItCouldNotRefresh(t *testing.T) {
 	}
 	if identity, user := f.status(t, octo); identity != "disabled" || user != "active" || f.live(t, ghSession) || !f.live(t, msSession) {
 		t.Errorf("after a refusal: account %s, user %s; want the GitHub account disabled and only its session ended", identity, user)
+	}
+}
+
+// Every notice makes all servers drop their caches and check whatever is open
+// again, so an account that is as it was must send none.
+func TestARefreshThatChangesNothingTellsNobody(t *testing.T) {
+	f := newFixture(t)
+	f.signIn(t, withGroups(withToken(octo, "ghr-1"), devs, quant))
+	listen, err := f.pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listen.Release()
+	if _, err := listen.Exec(t.Context(), "LISTEN iglu_entitlements"); err != nil {
+		t.Fatal(err)
+	}
+	told := func() (what []string) {
+		for {
+			wait, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+			n, err := listen.Conn().WaitForNotification(wait)
+			cancel()
+			if err != nil {
+				return what
+			}
+			what = append(what, n.Payload)
+		}
+	}
+	github := &fakeProvider{next: "ghr-2", groups: []ExternalGroup{quant, devs, devs}}
+	f.now = f.now.Add(interval)
+	if got := f.refresh(t, map[Provider]Refresher{GitHub: github}); got.Checked != 1 {
+		t.Fatalf("checked %+v", got)
+	}
+	if got := told(); len(got) != 0 {
+		t.Errorf("a refresh without a change told every server about %q", got)
+	}
+	github.groups = []ExternalGroup{quant}
+	f.now = f.now.Add(interval)
+	f.refresh(t, map[Provider]Refresher{GitHub: github})
+	if got := told(); !slices.Equal(got, []string{"external_groups"}) {
+		t.Errorf("leaving a team told %q", got)
+	}
+	github.err = ErrRevoked
+	f.now = f.now.Add(interval)
+	f.refresh(t, map[Provider]Refresher{GitHub: github})
+	if got := told(); !slices.Contains(got, "identities") {
+		t.Errorf("a refused account told %q", got)
 	}
 }
