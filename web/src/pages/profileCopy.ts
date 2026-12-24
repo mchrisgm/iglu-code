@@ -8,18 +8,21 @@ export function endedMessage(n: number): string {
   return plural.select(n) === 'one' ? '1 other session signed out.' : `${n} other sessions signed out.`
 }
 
-export const providerName: Record<ProviderID, string> = { microsoft: 'Microsoft', github: 'GitHub' }
+/** What people call each sign-in provider. The firm names its own (identity.oidc_name); the Shell sets it here. */
+export const providerName: Record<ProviderID, string> = { microsoft: 'Microsoft', github: 'GitHub', oidc: 'Company account' }
 
 /** Why someone would link each provider (spec §4: gaps are explained, not hidden). */
 export const linkReason: Record<ProviderID, string> = {
   microsoft: 'Link Microsoft to browse Azure DevOps.',
   github: 'Link GitHub to browse GitHub repositories.',
+  oidc: 'Link it to sign in with it too.',
 }
 
 const linkErrors: Record<string, string> = {
   taken: 'That account already belongs to someone else in Iglu, so it wasn’t linked. Contact IT if it’s yours.',
   already: 'You already have an account from that provider linked. Unlink it first to link a different one. Only an admin can unlink a Microsoft account.',
   denied: 'That account doesn’t have access to Iglu, so it wasn’t linked. Contact IT if you need it.',
+  down: 'Iglu can’t reach that provider, so nothing was linked. Try again in a few minutes.',
 }
 
 const isProvider = (value: string | null): value is ProviderID => value !== null && Object.hasOwn(providerName, value)

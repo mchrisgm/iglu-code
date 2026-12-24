@@ -5,6 +5,8 @@ export type Identity = components['schemas']['Identity']
 export type AdoPushLink = components['schemas']['AdoPushLink']
 export type Me = components['schemas']['Me']
 export type MockPerson = components['schemas']['MockPerson']
+export type SignInTest = components['schemas']['SignInTest']
+export type SignInFindings = components['schemas']['SignInFindings']
 export type ProviderID = components['schemas']['ProviderID']
 export type SessionInfo = components['schemas']['SessionInfo']
 

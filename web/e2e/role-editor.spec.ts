@@ -128,7 +128,7 @@ test('an old sign-in is renewed and the person comes back to their work', async 
   // The mock always signs in fresh, so the server's refusal of an old sign-in is played once.
   await page.route('**/api/admin/roles', (route) =>
     route.request().method() === 'POST'
-      ? route.fulfill({ status: 403, json: { error: 'step_up_required', message: "Sign in again to confirm it's you, then try again.", details: { sign_in: '/auth/login/microsoft?fresh=true' } } })
+      ? route.fulfill({ status: 403, json: { error: 'step_up_required', message: "Sign in again to confirm it's you, then try again.", details: { sign_in: '/auth/login/company?fresh=true' } } })
       : route.fallback(),
   )
   await page.getByRole('button', { name: 'Create role' }).click()
@@ -158,7 +158,7 @@ test('what somebody else saved during the sign-in is not undone by the kept work
   await page.getByRole('link', { name: 'Edit' }).click()
   await page.getByRole('textbox', { name: 'Description' }).fill('Mine')
   const role = `/api/admin/roles/${/roles\/([^/]+)\/edit$/.exec(page.url())![1]}`
-  await page.route(`**${role}`, (route) => route.fulfill({ status: 403, json: { error: 'step_up_required', message: 'Sign in again.', details: { sign_in: '/auth/login/microsoft?fresh=true' } } }))
+  await page.route(`**${role}`, (route) => route.fulfill({ status: 403, json: { error: 'step_up_required', message: 'Sign in again.', details: { sign_in: '/auth/login/company?fresh=true' } } }))
   await page.getByRole('button', { name: 'Save' }).click()
   const dialog = page.getByRole('dialog', { name: 'Sign in again to continue' })
   await expect(dialog).toBeVisible()

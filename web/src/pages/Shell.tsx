@@ -19,6 +19,7 @@ import { freezeText, type Freeze } from './operationsView'
 import { bannerText, dotLabel, states, type StatusPage } from './statusView'
 import './shell.css'
 import { forgetOffline } from '../pwa'
+import { providerName } from './profileCopy'
 import { useLoad } from './useLoad'
 
 /**
@@ -29,8 +30,11 @@ export function Shell() {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   const me = useLoad(() => getJSON<Me>('/api/me'))
-  // Before the pages render, so their first times are already in the firm's zone.
-  if (me.status === 'ready') setZone(me.data.display_tz)
+  // Before the pages render, so their first times are already in the firm's zone, and its own sign-in has its name.
+  if (me.status === 'ready') {
+    setZone(me.data.display_tz)
+    providerName.oidc = me.data.oidc_name
+  }
   const [signOutFailed, setSignOutFailed] = useState(false)
   const [welcomeAgain, setWelcomeAgain] = useState(false)
   const signedOut = me.status === 'error' && me.error.status === 401

@@ -30,10 +30,12 @@ export default defineConfig({
   // profile.spec.ts signs out everywhere, so it runs once those are done,
   // alongside four-eyes (it changes nothing that change approval governs).
   projects: [
-    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: ['four-eyes.spec.ts', 'privacy.spec.ts'] },
-    { name: 'phone-360', use: { viewport: { width: 360, height: 740 } }, testIgnore: ['four-eyes.spec.ts', 'privacy.spec.ts'] },
+    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: ['four-eyes.spec.ts', 'privacy.spec.ts', 'oidc.spec.ts'] },
+    { name: 'phone-360', use: { viewport: { width: 360, height: 740 } }, testIgnore: ['four-eyes.spec.ts', 'privacy.spec.ts', 'oidc.spec.ts'] },
     { name: 'four-eyes', use: { viewport: { width: 1280, height: 800 } }, testMatch: 'four-eyes.spec.ts', dependencies: ['desktop', 'phone-360'] },
     { name: 'privacy-desktop', use: { viewport: { width: 1280, height: 800 } }, testMatch: 'privacy.spec.ts', dependencies: ['desktop', 'phone-360'] },
+    // oidc.spec.ts changes who may sign in with what, which every other test sees.
+    { name: 'oidc', use: { viewport: { width: 1280, height: 800 } }, testMatch: 'oidc.spec.ts', dependencies: ['four-eyes', 'privacy-desktop', 'privacy-phone-360'] },
     { name: 'privacy-phone-360', use: { viewport: { width: 360, height: 740 } }, testMatch: 'privacy.spec.ts', dependencies: ['desktop', 'phone-360'] },
   ],
 })

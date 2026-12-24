@@ -80,7 +80,8 @@ type ReviewProps = {
   saving: boolean
   error?: ApiError
   onClose: () => void
-  onSave: () => void
+  /** With true, the accounts at the OpenID Connect provider set now are disabled (extension spec §34.6). */
+  onSave: (disableOidcAccounts?: boolean) => void
 }
 
 /** Every unsaved change as one list, before it is sent as one request (spec §5.7). */
@@ -96,9 +97,15 @@ export function ReviewChanges({ registry, values, draft, saving, error, onClose,
       footer={
         <>
           <Button onClick={onClose}>Keep editing</Button>
-          <Button variant="primary" loading={saving} onClick={onSave} data-tour="settings-save">
-            Save {n}
-          </Button>
+          {error?.code === 'other_provider' ? (
+            <Button variant="danger" loading={saving} onClick={() => onSave(true)} data-tour="settings-other-provider">
+              Disable those accounts and save
+            </Button>
+          ) : (
+            <Button variant="primary" loading={saving} onClick={() => onSave()} data-tour="settings-save">
+              Save {n}
+            </Button>
+          )}
         </>
       }
     >

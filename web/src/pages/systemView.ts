@@ -4,6 +4,7 @@ const checks: Record<string, string> = {
   migrations: 'Database schema up to date',
   proxmox: 'Proxmox',
   entra: 'Microsoft sign-in keys',
+  oidc: 'OpenID Connect sign-in keys',
   workers: 'Background workers',
 }
 
