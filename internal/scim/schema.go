@@ -3,6 +3,7 @@ package scim
 import (
 	"context"
 	"net/http"
+	"slices"
 )
 
 // fixed answers with something that never changes.
@@ -46,8 +47,8 @@ func resourceTypes(*Service) any {
 func schemas(*Service) any {
 	attr := func(name, kind string, more ...any) map[string]any {
 		out := map[string]any{"name": name, "type": kind, "multiValued": false, "required": false, "caseExact": false, "mutability": "readWrite", "returned": "default", "uniqueness": "none"}
-		for i := 0; i < len(more); i += 2 {
-			out[more[i].(string)] = more[i+1]
+		for pair := range slices.Chunk(more, 2) {
+			out[pair[0].(string)] = pair[1]
 		}
 		return out
 	}

@@ -255,7 +255,7 @@ var governedOperations = map[string]governedOp{
 
 // ungoverned names the admin operations that change something without a
 // change request, and why the spec leaves each out of four-eyes approval.
-var ungoverned = map[string]string{
+var ungoverned = map[string]string{ //nolint:gosec // G101: the reasons mention tokens and hold none
 	"RevokeAdminSessions":          "ends sessions; it gives nobody anything",
 	"SignOutUser":                  "ends sessions; it gives nobody anything",
 	"CloseProblemReport":           "answers a person; it changes no setting or access",

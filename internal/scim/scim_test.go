@@ -72,8 +72,8 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, pool: pool, now: time.Now().UTC().Truncate(time.Second), from: "203.0.113.7", secret: "the-token", set: values{
 		"identity.scim_match": "external_id", "identity.scim_silent_hours": 72, "identity.scim_deleted_record_days": 30}}
 	f.Service = New(pool, audit.New(pool, keys), f.set)
-	f.Service.Issuer, f.Base = func() string { return issuer }, "https://iglu.firm.example"
-	f.Service.Now = func() time.Time { return f.now }
+	f.Issuer, f.Base = func() string { return issuer }, "https://iglu.firm.example"
+	f.Now = func() time.Time { return f.now }
 	f.ClientIP = func(context.Context) netip.Addr { return netip.MustParseAddr(f.from) }
 	f.people = identity.New(pool, keys, func() (time.Duration, time.Duration) { return 12 * time.Hour, time.Hour })
 	f.people.SignedIn = f.SignedIn
@@ -501,9 +501,9 @@ func TestATokenOpensTheDirectoryAndNothingElseDoes(t *testing.T) {
 	f.now = f.now.AddDate(0, 0, -365)
 
 	// Another provider: this token was made for the one before.
-	f.Service.Issuer = func() string { return "https://other.example" }
+	f.Issuer = func() string { return "https://other.example" }
 	refused()
-	f.Service.Issuer = func() string { return issuer }
+	f.Issuer = func() string { return issuer }
 	f.setting("identity.scim_enabled", false)
 	f.ask(404, "GET", "/Users", "")
 }
@@ -521,7 +521,7 @@ func TestTokensThatCannotBeMade(t *testing.T) {
 			t.Errorf("made a token of %+v", n)
 		}
 	}
-	f.Service.Issuer = func() string { return "" }
+	f.Issuer = func() string { return "" }
 	if _, err := f.AddToken(t.Context(), f.admin, NewToken{Label: "a", SHA256: good, Days: 1}); err == nil {
 		t.Error("made a token without a provider to make it for")
 	}
