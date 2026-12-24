@@ -9,7 +9,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
-- The must-fix findings of the full audit (branch `fix/audit-must-fix`).
+- [#420](https://github.com/mchrisgm/iglu-code/pull/420) The must-fix findings of the full audit (branch `fix/audit-must-fix`).
 
 ## Merged pull requests
 
@@ -1009,7 +1009,7 @@ this order. The report is not in the repository, because it describes faults bef
 
 | # | Row | Spec | State |
 |---|---|---|---|
-| 1 | Findings 1 to 17, must fix | §4, §5.3, §7.5, §8.4, §12.4, §13.4, §15.2, §15.3, §19.4, §21, §24.2 | in review, branch `fix/audit-must-fix`; D-948, migration 00916 |
+| 1 | Findings 1 to 17, must fix | §4, §5.3, §7.5, §8.4, §12.4, §13.4, §15.2, §15.3, §19.4, §21, §24.2 | in review, [#420](https://github.com/mchrisgm/iglu-code/pull/420); D-948, migration 00916 |
 | 2 | Findings 18 to 47, should fix | many | next |
 | 3 | Findings 48 to 60, nice to have | many | after 2 |
 
