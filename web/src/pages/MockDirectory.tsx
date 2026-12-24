@@ -13,6 +13,7 @@ const changes: { id: Do; button: string; what: string }[] = [
   { id: 'load', button: 'Send everybody', what: 'Everybody in the firm but Sam Singh, and the groups they are in. Sending again puts back what the changes below did.' },
   { id: 'joiner', button: 'Somebody joins', what: 'Sam Singh starts as an analyst.' },
   { id: 'mover', button: 'Somebody moves', what: 'Dave Diaz moves to research, with another title, cost centre and group.' },
+  { id: 'leaver', button: 'Somebody leaves', what: 'Wes Wong is no longer active. Iglu signs Wes out and stops their igloos and jobs. Sending everybody again lets Wes back in.' },
   { id: 'rename', button: 'A group gets another name', what: 'Analysts becomes Research analysts. What the group gives in Iglu stays.' },
 ]
 

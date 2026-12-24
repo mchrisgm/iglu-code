@@ -18740,10 +18740,10 @@ paths:
               properties:
                 do:
                   type: string
-                  enum: [load, joiner, mover, rename]
+                  enum: [load, joiner, mover, leaver, rename]
                   description: >-
                     `load`: everybody but the joiner, and the groups. `joiner`: Sam Singh joins the analysts.
-                    `mover`: Dave Diaz moves to research. `rename`: the group Analysts gets another name.
+                    `mover`: Dave Diaz moves to research. `leaver`: Wes Wong is no longer active. `rename`: the group Analysts gets another name.
                 token: {type: string, minLength: 1, maxLength: 200}
       responses:
         "200":

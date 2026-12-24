@@ -39252,10 +39252,10 @@ export interface operations {
             content: {
                 "application/json": {
                     /**
-                     * @description `load`: everybody but the joiner, and the groups. `joiner`: Sam Singh joins the analysts. `mover`: Dave Diaz moves to research. `rename`: the group Analysts gets another name.
+                     * @description `load`: everybody but the joiner, and the groups. `joiner`: Sam Singh joins the analysts. `mover`: Dave Diaz moves to research. `leaver`: Wes Wong is no longer active. `rename`: the group Analysts gets another name.
                      * @enum {string}
                      */
-                    do: "load" | "joiner" | "mover" | "rename";
+                    do: "load" | "joiner" | "mover" | "leaver" | "rename";
                     token: string;
                 };
             };

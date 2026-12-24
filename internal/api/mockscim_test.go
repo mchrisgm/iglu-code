@@ -50,6 +50,22 @@ func TestTheSimulatedProviderPushesItsDirectory(t *testing.T) {
 			t.Errorf("after %s: %s\nwant %s", step.do, got, step.want)
 		}
 	}
+	oidcCompany(t, s, pool)
+	maya, wes := signIn(t, s, "oidc", "maya"), signIn(t, s, "oidc", "wes")
+	signIn(t, s, "oidc", "bob")
+	if got := read(`SELECT m.login FROM users u JOIN identities b ON b.user_id = u.id AND b.login = 'bob@firm.example' JOIN identities m ON m.user_id = u.manager_user_id AND m.provider = 'oidc'`); got != "maya@firm.example" {
+		t.Errorf("Bob's manager is %q, want Maya", got)
+	}
+	if code, body := push("leaver", scimSecret); code != http.StatusOK {
+		t.Fatalf("leaver = %d %s", code, body)
+	}
+	if rec, stays := call(s, http.MethodGet, "/api/me", wes), call(s, http.MethodGet, "/api/me", maya); rec.Code != http.StatusUnauthorized || stays.Code != http.StatusOK {
+		t.Errorf("after they left Wes gets %d and Maya %d, want 401 and 200", rec.Code, stays.Code)
+	}
+	if code, body := push("load", scimSecret); code != http.StatusOK {
+		t.Fatalf("load = %d %s", code, body)
+	}
+	signIn(t, s, "oidc", "wes")
 	if got := read(`SELECT count(*)::text FROM scim_errors WHERE what NOT LIKE '%token%'`); got != "0" {
 		t.Errorf("%s of its requests were refused", got)
 	}

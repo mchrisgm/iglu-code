@@ -8221,6 +8221,7 @@ func (e ChangeMockPullJSONBodyDo) Valid() bool {
 // Defines values for ChangeMockDirectoryJSONBodyDo.
 const (
 	Joiner ChangeMockDirectoryJSONBodyDo = "joiner"
+	Leaver ChangeMockDirectoryJSONBodyDo = "leaver"
 	Load   ChangeMockDirectoryJSONBodyDo = "load"
 	Mover  ChangeMockDirectoryJSONBodyDo = "mover"
 	Rename ChangeMockDirectoryJSONBodyDo = "rename"
@@ -8230,6 +8231,8 @@ const (
 func (e ChangeMockDirectoryJSONBodyDo) Valid() bool {
 	switch e {
 	case Joiner:
+		return true
+	case Leaver:
 		return true
 	case Load:
 		return true
@@ -23004,7 +23007,7 @@ type ChangeMockPullJSONBodyDo string
 
 // ChangeMockDirectoryJSONBody defines body for ChangeMockDirectory for application/json ContentType.
 type ChangeMockDirectoryJSONBody struct {
-	// Do `load`: everybody but the joiner, and the groups. `joiner`: Sam Singh joins the analysts. `mover`: Dave Diaz moves to research. `rename`: the group Analysts gets another name.
+	// Do `load`: everybody but the joiner, and the groups. `joiner`: Sam Singh joins the analysts. `mover`: Dave Diaz moves to research. `leaver`: Wes Wong is no longer active. `rename`: the group Analysts gets another name.
 	Do    ChangeMockDirectoryJSONBodyDo `json:"do"`
 	Token string                        `json:"token"`
 }
