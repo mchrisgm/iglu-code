@@ -43,6 +43,7 @@ var mergedColumns = map[string]string{
 	"alerts.status_by":                        "kept",
 	"alerts.assignee_id":                      "moved, except to an alert about the user kept",
 	"sign_in_events.user_id":                  "moved",
+	"sign_in_tests.tested_by":                 "kept",
 	"active_hours.user_id":                    "moved; an hour both have is kept once",
 	"command_export_requests.subject_id":      "deleted: a yes covers the commands of one of the two; the officer asks again",
 	"command_export_requests.requested_by":    "deleted: the user kept asks again",
