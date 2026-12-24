@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -479,6 +480,33 @@ func TestAProposalShowsWhoAndWhatItReaches(t *testing.T) {
 	}
 	if role.Impact == nil || role.Impact.People.Count != 1 || role.Impact.People.Names[0] != "Dave Diaz" || len(role.Impact.Fields) != 0 || !gained {
 		t.Errorf("role impact = %+v", role.Impact)
+	}
+}
+
+// A change that needs no approval only makes a version: nobody reads whom it
+// reaches, so that is not worked out (it takes seconds with many people).
+func TestAChangeWithoutApprovalDoesNotWorkOutItsReach(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	research, _ := twoGroups(t, pool)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`, research, userID(t, pool, "Carol Clark")); err != nil {
+		t.Fatal(err)
+	}
+	asked := 0
+	of := s.changes.Sources.Entitlements
+	s.changes.Sources.Entitlements = func(ctx context.Context, user string) (map[string]entitlements.Field, error) {
+		asked++
+		return of(ctx, user)
+	}
+	if rec := send(s, http.MethodPatch, "/api/admin/groups/"+research, `{"version":1,"description":"The research desk"}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("describing a group = %d %s", rec.Code, rec.Body)
+	}
+	if asked != 0 {
+		t.Errorf("describing a group worked out %d people's access", asked)
+	}
+	var kept int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM object_versions WHERE object_id = $1`, research).Scan(&kept); err != nil || kept == 0 {
+		t.Errorf("versions kept = %d, %v", kept, err)
 	}
 }
 

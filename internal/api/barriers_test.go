@@ -177,6 +177,42 @@ func TestJoiningBothSidesOfABarrierIsRefusedUnlessComplianceOverrides(t *testing
 	}
 }
 
+// Spec §5.9: an attempt that a barrier stops is kept and audited, also when
+// the change would have waited for a second person.
+func TestAStopIsKeptWhenTheChangeWouldNeedApproval(t *testing.T) {
+	s, pool := changeServer(t)
+	ctx := t.Context()
+	carol := signIn(t, s, "microsoft", "carol")
+	signIn(t, s, "microsoft", "quinn")
+	signIn(t, s, "microsoft", "kim")
+	research, trading := twoGroups(t, pool)
+	kimID, quinnID := userID(t, pool, "Kim Khan"), userID(t, pool, "Quinn Quist")
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, research, kimID); err != nil {
+		t.Fatal(err)
+	}
+	// Written as compliance would, without approval in the way.
+	if _, err := pool.Exec(ctx, `WITH b AS (INSERT INTO barriers (name, mode, owner_id, enabled) VALUES ('Research and Trading', 'block', $1, true) RETURNING id)
+		INSERT INTO barrier_sides (barrier_id, side, group_id) SELECT id, 'a', $2::uuid FROM b UNION ALL SELECT id, 'b', $3::uuid FROM b`, quinnID, research, trading); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settings.Set(ctx, "admins.membership_changes_need_approval", json.RawMessage(`true`)); err != nil {
+		t.Fatal(err)
+	}
+	for i, mode := range []string{"bootstrap", "four eyes"} {
+		if mode == "four eyes" {
+			signIn(t, s, "microsoft", "lucy")
+		}
+		if rec := propose(s, http.MethodPost, "/api/admin/groups/"+trading+"/members", `{"users":["`+kimID+`"]}`, "Moving to the desk", carol); rec.Code != http.StatusConflict {
+			t.Fatalf("%s: joining the other side = %d %s", mode, rec.Code, rec.Body)
+		}
+		var stops, audited int
+		if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM barrier_events WHERE purpose = 'membership'),
+			(SELECT count(*) FROM audit_events WHERE action = 'barrier.blocked' AND actor_user_id = $1)`, userID(t, pool, "Carol Clark")).Scan(&stops, &audited); err != nil || stops != i+1 || audited != i+1 {
+			t.Errorf("%s: stops %d, audited %d, %v; want %d of each", mode, stops, audited, err, i+1)
+		}
+	}
+}
+
 func TestNestingAndLinkingAGroupStopAtABarrier(t *testing.T) {
 	s, pool := authServer(t)
 	ctx := t.Context()

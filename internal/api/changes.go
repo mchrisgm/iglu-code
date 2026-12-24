@@ -474,6 +474,9 @@ type replay struct {
 	// later collects the versions an import's steps keep, to be written once
 	// its change request is known: versions cannot be changed afterwards.
 	later *[]func(changeRequest string) error
+	// stops collects the attempts a barrier stopped, to be written once the
+	// transaction is over: undoing it would lose them. Nil writes them at once.
+	stops *[]func(context.Context) error
 }
 
 // keepAll writes the versions held back in rp, pointing at changeRequest.
@@ -541,6 +544,7 @@ func (s *Server) viewOf(ctx context.Context, rp replay, g governedOp, path strin
 	if g.view == nil {
 		return nil
 	}
+	rp.stops = new([]func(context.Context) error) // looking is no attempt of its own
 	rec := s.run(ctx, rp, http.MethodGet, g.view(path), nil)
 	if !rec.ok() {
 		return nil
@@ -681,19 +685,28 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		}
 	}
 
-	rp := replay{session: session, trial: mode == changes.FourEyes, later: new([]func(string) error)}
+	rp := replay{session: session, trial: mode == changes.FourEyes, later: new([]func(string) error), stops: new([]func(context.Context) error)}
 	tx, err := s.changes.Begin(ctx)
 	if err != nil {
 		return fail("starting the transaction", err)
 	}
+	defer func() { // after the rollback below, whose locks they would wait for
+		for _, write := range *rp.stops {
+			if err := write(context.WithoutCancel(ctx)); err != nil {
+				slog.ErrorContext(ctx, "an attempt that a barrier stopped was not recorded", "event", "barriers.stop_failed", "error", err.Error())
+			}
+		}
+	}()
 	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
 	in := store.WithTx(ctx, tx)
 
 	target := r.URL.RequestURI()
 	before := s.viewOf(in, rp, g, path, body)
-	was, err := s.changes.Snapshot(in)
-	if err != nil {
-		return fail("reading the state before", err)
+	var was changes.Snapshot
+	if !direct { // nobody reads the reach of a change without a request
+		if was, err = s.changes.Snapshot(in); err != nil {
+			return fail("reading the state before", err)
+		}
 	}
 	rec := s.run(in, rp, r.Method, target, body)
 	if !rec.ok() {
@@ -703,12 +716,14 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	d := changes.Draft{AuthorID: session.UserID, AuthorProvider: string(session.AuthProvider), Kind: g.kind, TargetID: segment(path, g.target),
 		Operation: operation, Method: r.Method, Path: target, Body: body, Before: before, Reason: reason, TicketRef: number, Mode: mode}
 	d.After, d.TargetID = s.afterOf(in, rp, g, path, body, rec, d.TargetID)
-	now, err := s.changes.Snapshot(in)
-	if err != nil {
-		return fail("reading the state after", err)
+	if !direct {
+		now, err := s.changes.Snapshot(in)
+		if err != nil {
+			return fail("reading the state after", err)
+		}
+		impact := changes.Compare(was, now)
+		d.Impact = &impact
 	}
-	impact := changes.Compare(was, now)
-	d.Impact = &impact
 
 	if mode != changes.FourEyes {
 		var cr changes.Request
