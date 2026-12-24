@@ -1805,6 +1805,7 @@ type Site struct {
 	IncludeCollaborators bool
 	IndexFile            string
 	SpaFallback          bool
+	WasPaused            bool
 }
 
 type SiteBlob struct {

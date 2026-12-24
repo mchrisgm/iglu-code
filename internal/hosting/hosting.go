@@ -375,9 +375,10 @@ func (s *Service) Pause(ctx context.Context, by audit.Actor, id string, paused b
 			out = s.view(old, l.MaxExposure)
 			return nil
 		}
-		state, reason, action := "paused", "Paused by its owner.", "site.pause"
+		state, reason, action := "paused", pausedReason, "site.pause"
 		if !paused {
-			state, reason, action = resumed(ig, old), "", "site.resume"
+			state, reason = resumed(ig, old)
+			action = "site.resume"
 		}
 		row, err := q.SetSiteState(ctx, store.SetSiteStateParams{ID: old.ID, State: state, StateReason: reason})
 		if err != nil {

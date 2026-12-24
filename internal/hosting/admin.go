@@ -159,7 +159,8 @@ func (s *Service) Suspend(ctx context.Context, by audit.Actor, id, reason string
 			if held := hold(ig, l, old); held != "" {
 				return refuse("held", "%s", held)
 			}
-			row, err := q.SetSiteState(ctx, store.SetSiteStateParams{ID: old.ID, State: resumed(ig, old)})
+			state, reason := resumed(ig, old)
+			row, err := q.SetSiteState(ctx, store.SetSiteStateParams{ID: old.ID, State: state, StateReason: reason})
 			if err != nil {
 				return err
 			}

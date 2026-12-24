@@ -148,10 +148,11 @@ Once a minute Iglu checks every site against its igloo and its owner's settings
   revoked, or when its igloo is deleted. The owner is warned a day before the end.
 - A site is suspended while its igloo is quarantined, an emergency stop covers it
   (until its freeze is lifted), or its owner loses hosting, the
-  site's type, managed processes or the port, and comes back by itself once that ends.
-  A suspension an admin made is only lifted by an admin.
+  site's type, managed processes or the port, and comes back by itself once that ends:
+  paused, if its owner had paused it. A suspension an admin made is only lifted by an admin.
 - A site wider than the owner's settings now allow is narrowed (audience, end date, keep
-  awake, wake on request), and the owner is told.
+  awake, wake on request), and the owner is told. Somebody in its audience who is
+  suspended, or a group that was deleted, lets nobody in and narrows nothing.
 
 Health checks ask each live site's health path every `hosting.health_check_interval`.
 Three failures in a row mark it **down** and tell the owner once; a site whose igloo is
