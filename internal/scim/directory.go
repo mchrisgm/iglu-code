@@ -178,17 +178,23 @@ type Group struct {
 	Members  int64
 }
 
-// Groups returns the groups with text in their name, in order.
-func (s *Service) Groups(ctx context.Context, text string, most int) ([]Group, error) {
-	rows, err := store.New(s.pool).SearchSCIMGroups(ctx, store.SearchSCIMGroupsParams{Text: strings.TrimSpace(text), Count: int32(most)}) //nolint:gosec // G115: a small constant
+// Groups returns the groups with text in their name, in order, and whether
+// Iglu takes people's groups from here.
+func (s *Service) Groups(ctx context.Context, text string, most int) ([]Group, bool, error) {
+	q := store.New(s.pool)
+	source, err := q.OIDCGroupsSource(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("scim: %w", err)
+		return nil, false, fmt.Errorf("scim: %w", err)
+	}
+	rows, err := q.SearchSCIMGroups(ctx, store.SearchSCIMGroupsParams{Text: strings.TrimSpace(text), Count: int32(most)}) //nolint:gosec // G115: a small constant
+	if err != nil {
+		return nil, false, fmt.Errorf("scim: %w", err)
 	}
 	out := make([]Group, len(rows))
 	for i, r := range rows {
 		out[i] = Group{ID: r.ID.String(), Name: r.DisplayName, Members: r.Members}
 	}
-	return out, nil
+	return out, source == "scim", nil
 }
 
 // Health is how the directory does (§36.8).

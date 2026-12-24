@@ -367,9 +367,6 @@ type SettingPart struct {
 // SettingPartType defines model for SettingPart.Type.
 type SettingPartType string
 
-// ScimID defines model for ScimID.
-type ScimID = string
-
 // IssueDataCredentialJSONBody defines body for IssueDataCredential for application/json ContentType.
 type IssueDataCredentialJSONBody struct {
 	// Purpose What the helper needs it for, such as connect, env or aws-credentials.

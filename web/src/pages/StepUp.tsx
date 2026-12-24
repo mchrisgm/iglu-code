@@ -47,7 +47,7 @@ export function StepUp({ open, onClose, draft, version }: { open: boolean; onClo
         </>
       }
     >
-      <p>Changes like this need a sign-in from the last few minutes. Your changes are kept, and you’ll come back to this page.</p>
+      <p>Changes like this need a sign-in from the last few minutes. {draft === undefined ? 'You’ll come back to this page.' : 'Your changes are kept, and you’ll come back to this page.'}</p>
     </Dialog>
   )
 }

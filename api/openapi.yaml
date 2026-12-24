@@ -8183,11 +8183,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [groups]
+                required: [groups, used]
                 properties:
                   groups:
                     type: array
                     items: {$ref: "#/components/schemas/DirectoryGroup"}
+                  used:
+                    type: boolean
+                    description: Whether people are in these groups in Iglu, by `identity.oidc_groups_source`.
         "401":
           $ref: "#/components/responses/Error"
         "403":

@@ -59,7 +59,7 @@ func (s *Server) GetScimDirectory(ctx context.Context, _ GetScimDirectoryRequest
 // SearchScimGroups finds groups of the directory for a link or a role.
 func (s *Server) SearchScimGroups(ctx context.Context, request SearchScimGroupsRequestObject) (SearchScimGroupsResponseObject, error) {
 	const most = 50 // the limit in api/openapi.yaml
-	groups, err := s.scim.Groups(ctx, deref(request.Params.Q), most)
+	groups, used, err := s.scim.Groups(ctx, deref(request.Params.Q), most)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func (s *Server) SearchScimGroups(ctx context.Context, request SearchScimGroupsR
 	for i, g := range groups {
 		out[i] = DirectoryGroup{Id: g.ID, Name: g.Name, Members: g.Members}
 	}
-	return SearchScimGroups200JSONResponse{Groups: out}, nil
+	return SearchScimGroups200JSONResponse{Groups: out, Used: used}, nil
 }
 
 // CreateScimToken lets the identity provider in with a token that the admin's

@@ -28583,6 +28583,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         groups: components["schemas"]["DirectoryGroup"][];
+                        /** @description Whether people are in these groups in Iglu, by `identity.oidc_groups_source`. */
+                        used: boolean;
                     };
                 };
             };

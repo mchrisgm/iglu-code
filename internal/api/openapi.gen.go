@@ -73128,6 +73128,9 @@ type SearchScimGroupsResponseObject interface {
 
 type SearchScimGroups200JSONResponse struct {
 	Groups []DirectoryGroup `json:"groups"`
+
+	// Used Whether people are in these groups in Iglu, by `identity.oidc_groups_source`.
+	Used bool `json:"used"`
 }
 
 func (response SearchScimGroups200JSONResponse) VisitSearchScimGroupsResponse(w http.ResponseWriter) error {

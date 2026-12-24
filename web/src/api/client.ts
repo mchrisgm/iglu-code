@@ -9,6 +9,9 @@ export type SignInTest = components['schemas']['SignInTest']
 export type CompanySignIn = components['schemas']['CompanySignIn']
 export type SignInFindings = components['schemas']['SignInFindings']
 export type ProviderID = components['schemas']['ProviderID']
+export type ScimDirectory = components['schemas']['ScimDirectory']
+export type ScimToken = components['schemas']['ScimToken']
+export type DirectoryGroup = components['schemas']['DirectoryGroup']
 export type SessionInfo = components['schemas']['SessionInfo']
 
 /** A failed API call. `status` is 0 when the server could not be reached. */

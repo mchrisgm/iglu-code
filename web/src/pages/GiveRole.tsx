@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Group, type Me, type NamedRef, type PermissionCategory, type Person, type Role, type RoleAssignment } from '../api/client'
 import { Button, Checkbox, ErrorState, Icon, Select, Skeleton, TextField } from '../components'
 import { costCentres, ignoredWhenScoped, missingToGive, who } from './assignmentView'
+import { OidcGroupField } from './OidcGroup'
 import { providerName } from './profileCopy'
 import { stepUp } from './roleDraft'
 import './shell.css'
@@ -15,8 +16,10 @@ type Draft = {
   roleId: string
   kind: 'user' | 'iglu_group' | 'entra_group' | 'oidc_group'
   person?: Person
-  /** The Entra group's object ID, or the OpenID Connect group's name in tokens, as typed. */
+  /** The Entra group's object ID, or the OpenID Connect group's name in tokens, as typed or chosen. */
   groupId: string
+  /** The name of an OpenID Connect group chosen from the SCIM directory. */
+  groupName?: string
   /** The Iglu group's id, as chosen. */
   igluGroup: string
   scope: 'global' | 'groups' | 'cost_centres'
@@ -59,6 +62,7 @@ const isDraft = (value: unknown): value is Draft => {
     d.scopeGroups.every((v) => typeof v === 'string') &&
     typeof d.below === 'boolean' &&
     typeof d.eligible === 'boolean' &&
+    (d.groupName === undefined || typeof d.groupName === 'string') &&
     (person === undefined || [person.id, person.name, person.login].every((v) => typeof v === 'string'))
   )
 }
@@ -200,7 +204,7 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
 
         <section aria-labelledby="who-heading">
           <h2 id="who-heading">Who gets it</h2>
-          <Select label="Give it to" value={draft.kind} onChange={(e) => set({ kind: e.target.value as Draft['kind'], groupId: '' })} data-tour="assignment-kind">
+          <Select label="Give it to" value={draft.kind} onChange={(e) => set({ kind: e.target.value as Draft['kind'], groupId: '', groupName: undefined })} data-tour="assignment-kind">
             <option value="user">A person</option>
             <option value="iglu_group">An Iglu group</option>
             <option value="entra_group">An Entra group</option>
@@ -225,16 +229,11 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
               maxLength={100}
             />
           ) : draft.kind === 'oidc_group' ? (
-            <TextField
-              label="Group"
+            <OidcGroupField
               help="Exactly as the provider sends it in tokens; capital letters count. Use the group’s ID if the provider can send it: someone could make a new group with the name of one that was deleted, and its members would get this role."
-              error={asked && !principal ? 'Enter the group’s ID or name.' : undefined}
-              value={draft.groupId}
-              onChange={(e) => set({ groupId: e.target.value })}
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={256}
-              data-tour="assignment-oidc-group"
+              missing={asked && !principal ? 'Enter the group’s ID or name, or choose it from the list.' : undefined}
+              value={{ ref: draft.groupId, name: draft.groupName }}
+              onChange={({ ref, name }) => set({ groupId: ref, groupName: name })}
             />
           ) : draft.person ? (
             <ul className="rows" aria-label="Person chosen">

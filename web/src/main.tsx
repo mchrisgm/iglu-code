@@ -73,6 +73,7 @@ const PackageProfiles = page(() => import('./pages/PackageProfiles'), 'PackagePr
 const AIProviderPage = page(() => import('./pages/AIProviders'), 'AIProviderPage')
 const Integrations = page(() => import('./pages/Integrations'), 'Integrations')
 const TicketConnectionPage = page(() => import('./pages/TicketConnection'), 'TicketConnectionPage')
+const MockDirectory = page(() => import('./pages/MockDirectory'), 'MockDirectory')
 const MockTickets = page(() => import('./pages/MockTickets'), 'MockTickets')
 const TicketMappingPage = page(() => import('./pages/TicketMapping'), 'TicketMappingPage')
 const AIProviders = page(() => import('./pages/AIProviders'), 'AIProviders')
@@ -243,6 +244,7 @@ function App() {
         <Route path="admin/code-quality/report" element={<CodeQualityReport />} />
         <Route path="admin/code-quality/:id" element={<CodeQualityProfilePage />} />
         <Route path="admin/code-quality/:id/history" element={<HistoryPage kind="code_quality_profile" />} />
+        <Route path="mock/scim" element={<MockDirectory />} />
         <Route path="mock/tickets" element={<MockTickets />} />
         <Route path="admin/integrations" element={<Integrations />} />
         <Route path="admin/integrations/mappings/:kind" element={<TicketMappingPage />} />

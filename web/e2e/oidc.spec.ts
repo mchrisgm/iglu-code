@@ -54,7 +54,7 @@ const asCarol = async (page: Page) => {
 const asNew = async (page: Page) => {
   expect(igluAdmin(['company-provider', 'microsoft'])).toContain('microsoft is')
   await asCarol(page)
-  const keys = ['login_providers', 'oidc_issuer', 'oidc_name']
+  const keys = ['login_providers', 'oidc_issuer', 'oidc_name', 'oidc_groups_source', 'scim_enabled']
   expect(await change(page, { changes: keys.map((k) => ({ key: `identity.${k}`, reset: true })), disable_oidc_accounts: true })).toBe(200)
 }
 
@@ -136,7 +136,7 @@ test('people sign in with it once it is on, until the firm changes provider', as
   await expect(review.getByRole('alert')).toContainText('an account at the OpenID Connect provider set now')
   await sound(page)
   await shot(page, 'oidc-other-provider')
-  await review.getByRole('button', { name: 'Disable those accounts and save' }).click()
+  await review.getByRole('button', { name: 'Confirm the new provider and save' }).click()
   await expect(page.getByText('1 setting changed. It is in force now.')).toBeVisible()
   await expect(page.getByRole('region', { name: 'OpenID Connect sign-in' })).toBeVisible()
 
@@ -157,6 +157,79 @@ test('people sign in with it once it is on, until the firm changes provider', as
   await held.getByRole('button', { name: 'Unlink Firm ID' }).click()
   await again.getByRole('dialog').getByRole('button', { name: /^Unlink/ }).click()
   await expect(held.getByText('Firm ID unlinked.')).toBeVisible()
+})
+
+test('the provider pushes its people and groups with a token an admin made', async ({ page }) => {
+  test.slow()
+  await asCarol(page)
+  await page.evaluate(async () => {
+    const { tokens } = (await (await fetch('/api/admin/scim')).json()) as { tokens: { id: string }[] }
+    for (const t of tokens) await fetch(`/api/admin/scim/tokens/${t.id}`, { method: 'DELETE' }) // left by a run that stopped half way
+  })
+  await page.goto(settings)
+  const panel = page.getByRole('region', { name: 'SCIM directory' })
+  await expect(panel.getByLabel('SCIM address', { exact: true })).toHaveText('http://localhost:8787/scim/v2')
+  await expect(panel).toContainText('Turn on “Take people and groups by SCIM” below.')
+  expect(await change(page, { changes: [{ key: 'identity.scim_enabled', value: true }] })).toBe(200)
+  await page.reload()
+
+  // The token is shown once, and Iglu gets only its hash.
+  await panel.getByRole('button', { name: 'Make a token' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Make token' }).click()
+  await expect(dialog.getByText('Say where the token is used.')).toBeVisible()
+  await dialog.getByRole('textbox', { name: 'Label' }).fill('Firm ID')
+  await sound(page)
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/admin/scim/tokens'))
+  await dialog.getByRole('button', { name: 'Make token' }).click()
+  const token = (await dialog.getByLabel('token', { exact: true }).textContent()) ?? ''
+  expect(token).toMatch(/^iglu_scim_[0-9a-f]{64}$/)
+  expect((await sent).postData()).not.toContain(token)
+  await sound(page)
+  await dialog.getByRole('button', { name: 'I have copied it' }).click()
+  const tokens = panel.getByRole('list', { name: 'Tokens' })
+  await expect(tokens).toContainText('Never used')
+
+  // The simulated provider sends the directory, once it has the right token.
+  await panel.getByRole('link', { name: 'Open the simulated provider' }).click()
+  await page.getByLabel('SCIM token').fill('iglu_scim_wrong')
+  await page.getByRole('button', { name: 'Send everybody' }).click()
+  await expect(page.getByRole('alert')).toContainText('Iglu does not take this token.')
+  await page.getByLabel('SCIM token').fill(token)
+  await page.getByRole('button', { name: 'Send everybody' }).click()
+  await expect(page.getByText(/^Sent\. It took \d+ requests, and Iglu took them all\.$/)).toBeVisible()
+  await page.getByRole('button', { name: 'A group gets another name' }).click()
+  await expect(page.getByText(/^Sent\. It took 2 requests/)).toBeVisible()
+  await sound(page)
+  await shot(page, 'scim-provider')
+  await page.goto(settings)
+  await expect(panel.getByText('Turn on “Take')).toHaveCount(0)
+  await expect(tokens).not.toContainText('Never used')
+  await expect(panel.getByText('None yet')).toHaveCount(0)
+  await sound(page)
+  await panel.scrollIntoViewIfNeeded()
+  await shot(page, 'scim-directory')
+
+  // Its groups can be chosen for a role by name, also before they count.
+  await page.goto('/admin/assignments/new')
+  await page.getByRole('combobox', { name: 'Give it to' }).selectOption('An OpenID Connect group')
+  await page.getByRole('textbox', { name: 'Group' }).fill('analy')
+  const found = page.getByRole('list', { name: 'Groups in the directory' })
+  await expect(found.getByRole('listitem')).toHaveCount(1)
+  await sound(page)
+  await found.getByRole('button', { name: 'Choose Research analysts' }).click()
+  await expect(page.getByRole('list', { name: 'Group chosen' })).toContainText('Research analysts')
+  await sound(page)
+
+  // Ending the token shuts the provider out at once.
+  await page.goto(settings)
+  await tokens.getByRole('button', { name: 'End Firm ID' }).click()
+  await dialog.getByRole('button', { name: 'End token' }).click()
+  await expect(panel.getByText('Firm ID has ended.')).toBeVisible()
+  await page.goto('/mock/scim')
+  await page.getByLabel('SCIM token').fill(token)
+  await page.getByRole('button', { name: 'Somebody joins' }).click()
+  await expect(page.getByRole('alert')).toContainText('Iglu does not take this token.')
 })
 
 test('the firm makes it the company sign-in once every condition is met', async ({ page, browser }) => {
