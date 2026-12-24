@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
 )
@@ -19,11 +20,48 @@ import (
 // Exec runs a mount command with its arguments, never through a shell, and
 // gives back what it printed when it fails.
 func Exec(ctx context.Context, name string, args ...string) error {
-	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput() //nolint:gosec // name is mount or umount; args are built from validated fields
-	if err != nil {
-		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+	said := &capped{max: maxSaid}
+	if err := run(ctx, said, said, name, args); err != nil {
+		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(said.kept)))
 	}
 	return nil
+}
+
+// maxSaid is how much of an error message is kept.
+const maxSaid = 32 << 10
+
+// run runs a command. A program it leaves behind, such as one a container's
+// root started through pct exec, cannot hold it by keeping its output open.
+func run(ctx context.Context, stdout, stderr *capped, name string, args []string) error {
+	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // name is one of the node's tools; args are built from validated fields
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	cmd.WaitDelay = 2 * time.Second
+	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		return nil // the command itself ended well
+	}
+	return err
+}
+
+// capped keeps the first max bytes written to it. The rest is dropped, or
+// refused when it must not go missing, which also stops whoever writes it.
+type capped struct {
+	kept    []byte
+	max     int
+	refuse  bool
+	refused bool
+}
+
+var errTooLong = errors.New("too long")
+
+func (c *capped) Write(p []byte) (int, error) {
+	room := min(len(p), c.max-len(c.kept))
+	c.kept = append(c.kept, p[:room]...)
+	if c.refuse && room < len(p) {
+		c.refused = true
+		return room, errTooLong
+	}
+	return len(p), nil
 }
 
 // The container's dev user (1000) as the host sees it through the

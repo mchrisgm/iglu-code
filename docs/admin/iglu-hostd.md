@@ -42,6 +42,8 @@ the binary in `/usr/local/sbin/`, creates `/srv/iglu/drives/`, and starts the
   because it would also listen on the igloo bridge.
 - The unit has no `ProtectSystem` or `PrivateTmp`: those give the service its own
   mount namespace, and the host would not see the mounts it makes.
+- The unit has `MemoryMax=4G`, so nothing it is asked to do can take the node's memory.
+  On a node installed before this was added, run the install command again.
 - Mount credentials live in `/run/iglu-hostd/creds/` (tmpfs, root only) and are
   dropped as soon as their mount is made.
 
