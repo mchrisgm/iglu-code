@@ -188,6 +188,7 @@ test('the firm makes it the company sign-in once every condition is met', async 
   })
   expect([201, 409]).toContain(given) // 409: left by a run that stopped half way
   await link(page, 'Carol Clark')
+  await expect(page.getByRole('region', { name: 'Linked accounts' })).toContainText('Subject ID mock-sub-carol') // for the emergency admin list
   await page.goto(settings)
   await page.getByRole('region', { name: 'OpenID Connect sign-in' }).getByRole('button', { name: 'Test sign-in' }).click()
   await pick(page, 'Carol Clark')
