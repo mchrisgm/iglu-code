@@ -79,15 +79,26 @@ type ReviewProps = {
   draft: Draft
   saving: boolean
   error?: ApiError
+  /** What was confirmed already: a save can ask for more than one thing. */
+  sure?: Confirmed
   onClose: () => void
-  /** With true, the accounts at the OpenID Connect provider set now are disabled (extension spec §34.6). */
-  onSave: (disableOidcAccounts?: boolean) => void
+  onSave: (sure: Confirmed) => void
+}
+
+/** What a save does to people beyond the settings, once an admin has said so (extension spec §34.6, §35.4). */
+export type Confirmed = { disable_oidc_accounts?: true; suspend_left_out?: true }
+
+const confirmations: Record<string, { flag: Confirmed; button: string }> = {
+  other_provider: { flag: { disable_oidc_accounts: true }, button: 'Disable those accounts and save' },
+  only_way_in: { flag: { suspend_left_out: true }, button: 'Suspend them and save' },
 }
 
 /** Every unsaved change as one list, before it is sent as one request (spec §5.7). */
-export function ReviewChanges({ registry, values, draft, saving, error, onClose, onSave }: ReviewProps) {
+export function ReviewChanges({ registry, values, draft, saving, error, sure, onClose, onSave }: ReviewProps) {
   const changes = Object.entries(draft)
   const n = counted(changes.length, 'change', 'changes')
+  const confirm = error && confirmations[error.code]
+  const names = Array.isArray(error?.details.names) ? (error.details.names as string[]) : []
   const refused = (key: string) => (typeof error?.details[key] === 'string' ? (error.details[key] as string) : '')
   return (
     <Dialog
@@ -97,12 +108,12 @@ export function ReviewChanges({ registry, values, draft, saving, error, onClose,
       footer={
         <>
           <Button onClick={onClose}>Keep editing</Button>
-          {error?.code === 'other_provider' ? (
-            <Button variant="danger" loading={saving} onClick={() => onSave(true)} data-tour="settings-other-provider">
-              Disable those accounts and save
+          {confirm ? (
+            <Button variant="danger" loading={saving} onClick={() => onSave({ ...sure, ...confirm.flag })} data-tour="settings-confirm">
+              {confirm.button}
             </Button>
           ) : (
-            <Button variant="primary" loading={saving} onClick={() => onSave()} data-tour="settings-save">
+            <Button variant="primary" loading={saving} onClick={() => onSave({ ...sure })} data-tour="settings-save">
               Save {n}
             </Button>
           )}
@@ -139,6 +150,13 @@ export function ReviewChanges({ registry, values, draft, saving, error, onClose,
         <p className="notice notice--error" role="alert">
           {error.detail || 'Unable to save. Check your connection and try again.'}
         </p>
+      )}
+      {names.length > 0 && (
+        <ul aria-label="People who lose their only way in" data-tour="settings-left-out">
+          {names.map((name, i) => (
+            <li key={i}>{name}</li>
+          ))}
+        </ul>
       )}
     </Dialog>
   )

@@ -191,7 +191,7 @@ function Row({ item: i, busy, chosen, onChoose, onKeep, onRemove, onDelegate }: 
           {decidable(i) && i.decision && <StatusBadge tone={i.decision === 'keep' ? 'neutral' : 'danger'}>{decisionWords(i)}</StatusBadge>}
         </div>
         <p className="rows__source">{howWords(i)}</p>
-        {i.subject_type === 'external_member' && <p className="rows__source">Fix it in Entra or GitHub: Iglu cannot remove them.</p>}
+        {i.subject_type === 'external_member' && <p className="rows__source">Fix it with the sign-in provider: Iglu cannot remove them.</p>}
         <div className="rows__meta">
           <span>Last sign-in {date(i.last_login_at)}</span>
           <span>Last igloo use {date(i.last_igloo_activity_at)}</span>

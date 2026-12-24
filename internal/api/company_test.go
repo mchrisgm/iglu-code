@@ -28,7 +28,7 @@ func TestAdminAndOwnerRightsMoveWithTheCompanySignIn(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO role_assignments (role_id, principal_type, principal_id) SELECT id, 'user', $1 FROM roles WHERE name = 'admin'`, carol); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('identity.company_provider', '"oidc"')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('identity.company_provider', '"oidc"'), ('identity.login_providers', '["microsoft","github","oidc"]')`); err != nil {
 		t.Fatal(err)
 	}
 	account := identity.Profile{Provider: identity.OIDC, Subject: "sub-carol", Login: "carol.clark", DisplayName: "Carol Clark"}

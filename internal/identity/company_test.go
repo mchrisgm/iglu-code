@@ -15,6 +15,16 @@ func (f *fixture) companyIs(t *testing.T, p Provider) {
 		ON CONFLICT (key) DO UPDATE SET value_json = EXCLUDED.value_json`, string(p)); err != nil {
 		t.Fatal(err)
 	}
+	f.signInWith(t, Microsoft, GitHub, OIDC)
+}
+
+// signInWith stores the providers on the sign-in page.
+func (f *fixture) signInWith(t *testing.T, on ...Provider) {
+	t.Helper()
+	if _, err := f.pool.Exec(context.Background(), `INSERT INTO settings (key, value_json) VALUES ('identity.login_providers', to_jsonb($1::text[]))
+		ON CONFLICT (key) DO UPDATE SET value_json = EXCLUDED.value_json`, on); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // olgaWithMicrosoft is one person with an account at the OpenID Connect
@@ -120,5 +130,47 @@ func TestTheCompanySignInSaysWhoSomeoneIs(t *testing.T) {
 	f.signIn(t, withDirectory(alice, Directory{Department: "Old directory", CostCentre: "CC-999"}))
 	if got := f.directoryOf(t, olga); got.Department != "Research" || got.CostCentre != "CC-100" {
 		t.Errorf("stored %+v, want what the company sign-in said", got)
+	}
+}
+
+// Extension spec §35.2: an account at a provider without a button on the
+// sign-in page is no way in.
+func TestAnAccountThatCanOnlyBeLinkedIsNoWayIn(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	f.companyIs(t, OIDC)
+	github := f.signIn(t, withToken(aliceGitHub, "gho-1"))
+	user := f.userOf(t, github)
+	if err := f.Link(ctx, user, withToken(alice, "rt-1")); err != nil {
+		t.Fatal(err)
+	}
+	// GitHub alone keeps Alice in once Microsoft has no button.
+	if ids, names, err := f.PeopleLeftOut(ctx, []Provider{OIDC, GitHub}); err != nil || len(ids) != 0 {
+		t.Errorf("left out without Microsoft = %q %q (%v)", ids, names, err)
+	}
+	ids, names, err := f.PeopleLeftOut(ctx, []Provider{OIDC})
+	if err != nil || len(ids) != 1 || ids[0] != user || names[0] != "Alice Adams" {
+		t.Errorf("left out without either = %q %q (%v)", ids, names, err)
+	}
+	f.signInWith(t, OIDC, GitHub)
+	if err := f.Unlink(ctx, user, GitHub); !errors.Is(err, ErrLastIdentity) {
+		t.Errorf("unlinking the only account with a button = %v, want ErrLastIdentity", err)
+	}
+	f.now = start.Add(interval)
+	if got := f.refresh(t, map[Provider]Refresher{GitHub: &fakeProvider{err: ErrRevoked}, Microsoft: &fakeProvider{next: "rt-2"}}); got.Suspended != 1 {
+		t.Errorf("GitHub refusing = %+v, want her suspended", got)
+	}
+	// It comes back with the button.
+	f.signInWith(t, OIDC, GitHub, Microsoft)
+	if _, err := f.SignIn(ctx, withToken(alice, "rt-3"), Client{}); err != nil {
+		t.Errorf("signing in with Microsoft once it is back = %v", err)
+	}
+	if err := f.SuspendLeftOut(ctx, []string{user}); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	var sessions int
+	if err := f.pool.QueryRow(ctx, `SELECT status || '/' || suspended_reason, (SELECT count(*) FROM sessions s WHERE s.user_id = u.id) FROM users u WHERE id = $1`, user).Scan(&status, &sessions); err != nil || status != "suspended/provider" || sessions != 0 {
+		t.Errorf("suspended by hand = %s with %d sessions (%v)", status, sessions, err)
 	}
 }

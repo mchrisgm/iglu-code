@@ -601,7 +601,7 @@ func (s *Service) Unlink(ctx context.Context, userID string, provider Provider) 
 			switch {
 			case h.Provider == string(provider):
 				linked = true
-			case h.Status == "active":
+			case h.WayIn:
 				another = true
 			}
 		}

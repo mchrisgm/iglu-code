@@ -37,6 +37,34 @@ type ListedUser struct {
 	BreakGlass                       bool
 }
 
+// PeopleLeftOut returns the ids and the names of the active people who can sign
+// in now, and could not with only providers on the sign-in page (extension
+// spec §35.4).
+func (s *Service) PeopleLeftOut(ctx context.Context, providers []Provider) (ids, names []string, err error) {
+	left := make([]string, len(providers))
+	for i, p := range providers {
+		left[i] = string(p)
+	}
+	rows, err := store.New(store.Route(s.pool)).PeopleLeftOut(ctx, left)
+	if err != nil {
+		return nil, nil, fmt.Errorf("identity: people left out: %w", err)
+	}
+	for _, r := range rows {
+		ids, names = append(ids, r.ID.String()), append(names, r.DisplayName)
+	}
+	return ids, names, nil
+}
+
+// SuspendLeftOut suspends them and ends their sessions, in the transaction ctx
+// carries if it has one. Whoever has an account at a provider that comes back
+// to the sign-in page is let in again by signing in there.
+func (s *Service) SuspendLeftOut(ctx context.Context, ids []string) error {
+	if err := store.New(store.Route(s.pool)).SuspendLeftOut(ctx, groupIDs(ids)); err != nil {
+		return fmt.Errorf("identity: suspend people left out: %w", err)
+	}
+	return nil
+}
+
 // usersPage is how many people one request lists.
 const usersPage = 50
 
@@ -80,7 +108,7 @@ func (s *Service) Users(ctx context.Context, f UserFilter) ([]ListedUser, bool, 
 	return out, more, nil
 }
 
-// groupIDs parses group ids, leaving out what is not one.
+// groupIDs parses ids, leaving out what is not one.
 func groupIDs(ids []string) []pgtype.UUID {
 	out := make([]pgtype.UUID, 0, len(ids))
 	for _, id := range ids {

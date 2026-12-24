@@ -295,7 +295,7 @@ ids of their own that are not listed.
 | Secrets | `secret-edit`, `secret-facts`, `secret-form`, `secret-save`, `secrets-list`, `secrets-new` |
 | Session Page | `session-apps`, `session-join`, `session-leave`, `session-page`, `session-people` |
 | Settings | `settings-catalogues`, `settings-categories`, `settings-ceiling`, `settings-environment`, `settings-history`, `settings-list`, `settings-search`, `settings-unsaved` |
-| Settings Edit | `settings-other-provider`, `settings-save` |
+| Settings Edit | `settings-confirm`, `settings-left-out`, `settings-save` |
 | Setup Panel | `igloo-setup-retry`, `igloo-setup` |
 | Setup Wizard | `setup-demo-data`, `setup-progress` |
 | Shared Page | `shared-igloos`, `shared-list`, `shared-sessions` |

@@ -57,7 +57,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `identity.oidc_accounts_disable` | sign_in_provider | An admin sets another issuer and confirms that it is another provider: the accounts at the last one are disabled. | `issuer`, the new one, and `accounts`, how many |
 | `identity.ado_push_link` | user | Someone lets Iglu push to Azure DevOps for them (`success`), or the account they chose is refused (`denied`). | `reason` when refused |
 | `identity.ado_push_unlink` | user | Someone takes that back. | |
-| `user.suspend` | user | An admin suspends a person by hand. | |
+| `user.suspend` | user | An admin suspends a person by hand, or takes off the sign-in page the last provider the person can sign in with. | `reason` in the second case |
 | `user.reinstate` | user | An admin lets them back in. | |
 | `user.merge` | user | An admin merges this person into another ([When someone leaves](admin/offboarding.md#merging-two-records-of-one-person)). | `into`, `renamed_igloos` (`old → new`) |
 | `user.sessions.revoke` | user | An admin signs a person out everywhere. | |

@@ -1,4 +1,4 @@
-import type { HeldWay, Me, ProviderID } from '../api/client'
+import type { HeldWay, ProviderID } from '../api/client'
 
 const plural = new Intl.PluralRules('en')
 
@@ -11,9 +11,6 @@ export function endedMessage(n: number): string {
 /** What people call each sign-in provider. The firm names its own (identity.oidc_name); the Shell sets it here. */
 export const providerName: Record<ProviderID, string> = { microsoft: 'Microsoft', github: 'GitHub', oidc: 'Company account' }
 
-/** The company sign-in, by the name people here know it by. */
-export const companyName = (me: Pick<Me, 'company_provider' | 'oidc_name'>): string => (me.company_provider === 'oidc' ? me.oidc_name : providerName[me.company_provider])
-
 /** Why someone would link each provider (spec §4: gaps are explained, not hidden). */
 export const linkReason: Record<ProviderID, string> = {
   microsoft: 'Link Microsoft to browse Azure DevOps.',
@@ -23,7 +20,7 @@ export const linkReason: Record<ProviderID, string> = {
 
 const linkErrors: Record<string, string> = {
   taken: 'That account already belongs to someone else in Iglu, so it wasn’t linked. Contact IT if it’s yours.',
-  already: 'You already have an account from that provider linked. Unlink it first to link a different one. Only an admin can unlink a Microsoft account.',
+  already: 'You already have an account from that provider linked. Unlink it first to link a different one. Only an admin can unlink your company account.',
   denied: 'That account doesn’t have access to Iglu, so it wasn’t linked. Contact IT if you need it.',
   down: 'Iglu can’t reach that provider, so nothing was linked. Try again in a few minutes.',
 }
@@ -39,7 +36,7 @@ export function profileNotice(params: URLSearchParams): { tone: 'ok' | 'error'; 
   const linked = params.get('linked')
   const unlinked = params.get('unlinked')
   const error = params.get('link_error')
-  if (isProvider(linked)) return { tone: 'ok', text: `${providerName[linked]} linked. You can sign in with either account.` }
+  if (isProvider(linked)) return { tone: 'ok', text: `${providerName[linked]} linked. ${params.get('sign_in') === 'no' ? 'It isn’t for signing in to Iglu.' : 'You can sign in with either account.'}` }
   if (isProvider(unlinked)) return { tone: 'ok', text: `${providerName[unlinked]} unlinked.` }
   if (error !== null) return { tone: 'error', text: (Object.hasOwn(linkErrors, error) && linkErrors[error]) || 'Linking didn’t complete. Try again.' }
   return undefined

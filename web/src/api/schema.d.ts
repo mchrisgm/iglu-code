@@ -16101,12 +16101,16 @@ export interface components {
             /** @description Whether the provider seems to have left groups out. */
             groups_cut: boolean;
         };
+        OfferedProvider: {
+            id: components["schemas"]["ProviderID"];
+            /** @description The name people know it by. */
+            name: string;
+        };
         AuthProviders: {
-            providers: {
-                id: components["schemas"]["ProviderID"];
-                /** @description The name to show on the button. */
-                name: string;
-            }[];
+            /** @description The buttons of the sign-in page, the company sign-in first. */
+            providers: components["schemas"]["OfferedProvider"][];
+            /** @description Providers with no button, whose accounts people can link on Profile (`identity.link_only_providers`). */
+            link_only: components["schemas"]["OfferedProvider"][];
             /** @description True when every external system is simulated (spec §30). */
             mock: boolean;
             /** @description True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31). */
@@ -35676,6 +35680,14 @@ export interface operations {
                      * @default false
                      */
                     disable_oidc_accounts?: boolean;
+                    /**
+                     * @description Confirms that people may lose their only way in when a
+                     *     provider leaves `identity.login_providers`. They are then
+                     *     suspended and signed out. Without it, such a change is
+                     *     refused with 409 `only_way_in`, which lists them.
+                     * @default false
+                     */
+                    suspend_left_out?: boolean;
                 };
             };
         };

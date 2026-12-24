@@ -4,7 +4,7 @@ import { ApiError, getJSON, sendJSON, type Me, type RoleAssignment } from '../ap
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import { expiry, scopeText, who } from './assignmentView'
 import { historyPath } from './historyView'
-import { companyName, hours } from './profileCopy'
+import { hours, providerName } from './profileCopy'
 import { RolesTabs } from './Roles'
 import './shell.css'
 import { StepUp } from './StepUp'
@@ -74,7 +74,7 @@ export function Assignments() {
                     {!(a.status === 'active' && ends.warn) && <span>{ends.text}</span>}
                     {a.eligible && <span>Only when activated{a.max_activation_hours ? `, for up to ${hours(a.max_activation_hours)} at a time` : ''}</span>}
                     {a.status === 'inactive' && <span>The account does not match the admin account rule</span>}
-                    {a.status === 'not_in_use' && <span>Roles come only from the groups of the company sign-in, which is {companyName(me)}</span>}
+                    {a.status === 'not_in_use' && <span>Roles come only from the groups of the company sign-in, which is {providerName[me.company_provider]}</span>}
                     {me.permissions.includes('policies.read') && <Link to={historyPath('role_assignment', a.id)}>History</Link>}
                   </div>
                   {a.reason && <p className="rows__source">{a.reason}</p>}

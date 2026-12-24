@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -68,7 +66,7 @@ func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsReque
 	if err != nil {
 		return nil, err
 	}
-	left, applied, err := s.applySettings(ctx, me.UserID, changes, deref(request.Body.DisableOidcAccounts))
+	confirm, err := s.applySettings(ctx, me.UserID, changes, confirmed{otherProvider: deref(request.Body.DisableOidcAccounts), leftOut: deref(request.Body.SuspendLeftOut)})
 	if invalid, ok := errors.AsType[*settings.Invalid](err); ok {
 		r := refusals["invalid"]
 		r.body.Message = "Some of these changes cannot be made. Nothing was changed."
@@ -82,10 +80,8 @@ func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsReque
 	if err != nil {
 		return nil, err
 	}
-	if !applied {
-		return refused{status: http.StatusConflict, body: Error{Error: "other_provider", Message: fmt.Sprintf("%d %s an account at the OpenID Connect provider set now. "+
-			"If the new issuer is another provider, confirm it: those accounts are then disabled, and each person links their account or is invited again.", left, plural(int(left), "person has", "people have"))},
-			details: map[string]any{"accounts": left}}, nil
+	if confirm != nil {
+		return *confirm, nil
 	}
 	values, err := s.settings.Values(ctx, "")
 	if err != nil {
@@ -140,7 +136,7 @@ func (s *Server) locksOut(ctx context.Context, me identity.Session, changes []se
 	if why, err := s.leavesOpen(ctx, changes); why != "" || err != nil {
 		return why, err
 	}
-	if why, err := s.untested(ctx, valuesAfter(changes)); why != "" || err != nil {
+	if why, err := s.badProviders(ctx, valuesAfter(changes)); why != "" || err != nil {
 		return why, err
 	}
 	for _, c := range changes {
@@ -170,16 +166,6 @@ func (s *Server) locksOut(ctx context.Context, me identity.Session, changes []se
 				if account.Provider == company && !rule.MatchString(account.Login) {
 					return "This rule does not match your own account, " + account.Login + ", so it would switch off your roles. Sign in with an account the rule matches and set it from there.", nil
 				}
-			}
-		case "identity.login_providers":
-			var providers []identity.Provider
-			company, err := s.identity.Company(ctx)
-			if err != nil {
-				return "", err
-			}
-			// Roles count only in a session of the company sign-in (D-040).
-			if json.Unmarshal(c.Value, &providers) == nil && !slices.Contains(providers, company) {
-				return "Roles count only when you sign in with Microsoft, so without it nobody could administer Iglu. Keep Microsoft in the list.", nil
 			}
 		}
 	}

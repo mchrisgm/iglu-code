@@ -316,7 +316,7 @@ WITH gone AS (
 ), no_command AS (
     UPDATE cli_tokens t SET revoked_at = now() FROM gone
     WHERE t.user_id = gone.user_id AND t.revoked_at IS NULL
-      AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = gone.user_id AND i.provider <> 'oidc' AND i.status = 'active')
+      AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = gone.user_id AND i.provider <> 'oidc' AND i.status = 'active' AND i.provider = ANY(login_providers()))
 )
 SELECT count(*) FROM gone
 `
@@ -494,7 +494,7 @@ func (q *Queries) GetSignInTest(ctx context.Context) (GetSignInTestRow, error) {
 }
 
 const listIdentities = `-- name: ListIdentities :many
-SELECT provider, subject, login, status, linked_at
+SELECT provider, subject, login, status, linked_at, (status = 'active' AND provider = ANY(login_providers()))::boolean AS way_in
 FROM identities
 WHERE user_id = $1
 ORDER BY linked_at, provider
@@ -506,9 +506,11 @@ type ListIdentitiesRow struct {
 	Login    string
 	Status   string
 	LinkedAt pgtype.Timestamptz
+	WayIn    bool
 }
 
-// A user's provider accounts, oldest link first.
+// A user's provider accounts, oldest link first, and whether they can sign in
+// with each.
 func (q *Queries) ListIdentities(ctx context.Context, userID pgtype.UUID) ([]ListIdentitiesRow, error) {
 	rows, err := q.db.Query(ctx, listIdentities, userID)
 	if err != nil {
@@ -524,6 +526,7 @@ func (q *Queries) ListIdentities(ctx context.Context, userID pgtype.UUID) ([]Lis
 			&i.Login,
 			&i.Status,
 			&i.LinkedAt,
+			&i.WayIn,
 		); err != nil {
 			return nil, err
 		}
@@ -906,6 +909,42 @@ func (q *Queries) NextDueToken(ctx context.Context, dueBefore pgtype.Timestamptz
 	return i, err
 }
 
+const peopleLeftOut = `-- name: PeopleLeftOut :many
+SELECT u.id, u.display_name
+FROM users u
+WHERE u.status = 'active'
+  AND EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.status = 'active' AND i.provider = ANY(login_providers()))
+  AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.status = 'active' AND i.provider = ANY($1::text[]))
+ORDER BY u.display_name, u.id
+`
+
+type PeopleLeftOutRow struct {
+	ID          pgtype.UUID
+	DisplayName string
+}
+
+// The active people who can sign in now and could not with only @providers on
+// the sign-in page (extension spec §35.4). Break-glass has its own way in.
+func (q *Queries) PeopleLeftOut(ctx context.Context, providers []string) ([]PeopleLeftOutRow, error) {
+	rows, err := q.db.Query(ctx, peopleLeftOut, providers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PeopleLeftOutRow
+	for rows.Next() {
+		var i PeopleLeftOutRow
+		if err := rows.Scan(&i.ID, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordLogin = `-- name: RecordLogin :exec
 WITH renamed AS (
     UPDATE identities SET login = $6
@@ -1172,6 +1211,22 @@ type SetRefreshTokenParams struct {
 
 func (q *Queries) SetRefreshToken(ctx context.Context, arg SetRefreshTokenParams) error {
 	_, err := q.db.Exec(ctx, setRefreshToken, arg.Provider, arg.Subject, arg.RefreshToken)
+	return err
+}
+
+const suspendLeftOut = `-- name: SuspendLeftOut :exec
+WITH gone AS (
+    UPDATE users SET status = 'suspended', suspended_reason = 'provider', suspended_at = now()
+    WHERE id = ANY($1::uuid[]) AND status = 'active'
+    RETURNING id
+)
+DELETE FROM sessions s USING gone WHERE s.user_id = gone.id
+`
+
+// Their providers let them in no more, so signing in again with one that is
+// back on the page reinstates them, as after a provider's refusal.
+func (q *Queries) SuspendLeftOut(ctx context.Context, ids []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, suspendLeftOut, ids)
 	return err
 }
 

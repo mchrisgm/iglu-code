@@ -9274,15 +9274,14 @@ type AuthProviders struct {
 	// InsecureDev True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31).
 	InsecureDev *bool `json:"insecure_dev,omitempty"`
 
-	// Mock True when every external system is simulated (spec §30).
-	Mock      bool `json:"mock"`
-	Providers []struct {
-		// Id `oidc` is the firm's own OpenID Connect provider.
-		Id ProviderID `json:"id"`
+	// LinkOnly Providers with no button, whose accounts people can link on Profile (`identity.link_only_providers`).
+	LinkOnly []OfferedProvider `json:"link_only"`
 
-		// Name The name to show on the button.
-		Name string `json:"name"`
-	} `json:"providers"`
+	// Mock True when every external system is simulated (spec §30).
+	Mock bool `json:"mock"`
+
+	// Providers The buttons of the sign-in page, the company sign-in first.
+	Providers []OfferedProvider `json:"providers"`
 }
 
 // AvailableRuntime A version an upstream index offers, ready to import as it is. It has
@@ -14193,6 +14192,15 @@ type ObjectVersion struct {
 
 	// Version The object's own version number where it has one.
 	Version int `json:"version"`
+}
+
+// OfferedProvider defines model for OfferedProvider.
+type OfferedProvider struct {
+	// Id `oidc` is the firm's own OpenID Connect provider.
+	Id ProviderID `json:"id"`
+
+	// Name The name people know it by.
+	Name string `json:"name"`
 }
 
 // Onboarding defines model for Onboarding.
@@ -21604,6 +21612,12 @@ type ChangeSettingsJSONBody struct {
 	// person there. Without it, such a change is refused with
 	// 409 `other_provider` while anybody has such an account.
 	DisableOidcAccounts *bool `json:"disable_oidc_accounts,omitempty"`
+
+	// SuspendLeftOut Confirms that people may lose their only way in when a
+	// provider leaves `identity.login_providers`. They are then
+	// suspended and signed out. Without it, such a change is
+	// refused with 409 `only_way_in`, which lists them.
+	SuspendLeftOut *bool `json:"suspend_left_out,omitempty"`
 }
 
 // ChangeSettingsParams defines parameters for ChangeSettings.

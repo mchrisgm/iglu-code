@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -234,5 +235,61 @@ func TestAFreshOIDCSignInNeedsAuthTime(t *testing.T) {
 	var never bool
 	if err := pool.QueryRow(t.Context(), `SELECT authenticated_at IS NULL FROM sessions ORDER BY created_at DESC LIMIT 1`).Scan(&never); err != nil || !never {
 		t.Errorf("a session without auth_time counts as fresh (%v)", err)
+	}
+}
+
+// Extension spec §35.2 and §35.4: a provider can leave the sign-in page and
+// still be linked, once an admin has seen who loses their only way in.
+func TestAProviderLeavesTheSignInPageAndCanStillBeLinked(t *testing.T) {
+	s, pool := authServer(t)
+	s.allowed = func() (on []identity.Provider) { // as the server reads it
+		if err := s.settings.Decode("identity.login_providers", &on); err != nil {
+			t.Error(err)
+		}
+		return on
+	}
+	carol, hugo, alice := signIn(t, s, "microsoft", "carol"), signIn(t, s, "github", "hugo"), signIn(t, s, "microsoft", "alice")
+	change := func(body string) *httptest.ResponseRecorder {
+		return send(s, http.MethodPatch, "/api/admin/settings", body, carol)
+	}
+	set := func(login, only string) string {
+		return `{"changes":[{"key":"identity.login_providers","value":` + login + `},{"key":"identity.link_only_providers","value":` + only + `}]`
+	}
+	for what, body := range map[string]string{
+		"both":                 set(`["microsoft","github"]`, `["github"]`) + `}`,
+		"no company sign-in":   set(`["github"]`, `["microsoft"]`) + `}`,
+		"OpenID Connect early": set(`["microsoft","github"]`, `["oidc"]`) + `}`,
+	} {
+		if rec := change(body); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "conflict" {
+			t.Errorf("%s = %d %s", what, rec.Code, rec.Body)
+		}
+	}
+	rec := change(set(`["microsoft"]`, `["github"]`) + `}`)
+	got := decode[Error](t, rec)
+	if rec.Code != http.StatusConflict || got.Error != "only_way_in" || got.Details == nil || fmt.Sprint((*got.Details)["names"]) != "[Hugo Hale]" {
+		t.Fatalf("GitHub off the page = %d %s, want it to name Hugo", rec.Code, rec.Body)
+	}
+	if rec := call(s, http.MethodGet, "/api/me", hugo); rec.Code != http.StatusOK {
+		t.Errorf("before the confirmation Hugo's session = %d", rec.Code)
+	}
+	if rec := change(set(`["microsoft"]`, `["github"]`) + `,"suspend_left_out":true}`); rec.Code != http.StatusOK {
+		t.Fatalf("confirmed = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(s, http.MethodGet, "/api/me", hugo); rec.Code != http.StatusUnauthorized {
+		t.Errorf("Hugo's session after it = %d, want 401", rec.Code)
+	}
+	var events int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'user.suspend' AND details_json ? 'reason'`).Scan(&events); err != nil || events != 1 {
+		t.Errorf("%d audit entries (%v)", events, err)
+	}
+	offered := decode[AuthProviders](t, call(s, http.MethodGet, "/auth/providers"))
+	if len(offered.Providers) != 1 || offered.Providers[0].Id != "microsoft" || len(offered.LinkOnly) != 1 || offered.LinkOnly[0].Id != "github" {
+		t.Errorf("offered = %+v", offered)
+	}
+	if rec := call(s, http.MethodGet, "/auth/login/github"); rec.Code != http.StatusNotFound {
+		t.Errorf("signing in with it = %d, want 404", rec.Code)
+	}
+	if to := link(t, s, "github", "alice", alice).Header().Get("Location"); to != "/profile?linked=github&sign_in=no" {
+		t.Errorf("linking it goes to %q", to)
 	}
 }

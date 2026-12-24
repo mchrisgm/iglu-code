@@ -293,6 +293,22 @@ Sign-in providers. Which providers people may sign in with. A provider is offere
 | Since | 0.1.0 |
 | First-start value from | the `LOGIN_PROVIDERS` environment variable |
 
+### `identity.link_only_providers`
+
+Providers to link only. Providers with no button on the sign-in page, whose accounts people can still link on their Profile. A firm that signs in with OpenID Connect lists microsoft here to keep Azure DevOps and Azure data. An account there is no way in: someone who has nothing else is suspended.
+
+| | |
+|---|---|
+| Type | list of enum (microsoft, github, oidc) |
+| Default | `[]` |
+| Subcategory | Login providers |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `identity.entra_tenant_id`
 
 Microsoft tenant ID. The directory (tenant) ID of the firm's Microsoft Entra tenant. Only accounts from this tenant can sign in with Microsoft. Leave empty to keep Microsoft sign-in off.

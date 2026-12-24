@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { HeldWay } from '../api/client'
-import { companyName, endedMessage, givenTo, groupsRefreshed, hours, inheritedFrom, isActivation, permissionCount, profileNotice, pushNotice, roleActivated } from './profileCopy'
+import { endedMessage, givenTo, groupsRefreshed, hours, inheritedFrom, isActivation, permissionCount, profileNotice, pushNotice, roleActivated } from './profileCopy'
 
 it('says how many other sessions were signed out', () => {
   expect(endedMessage(0)).toBe('No other sessions were signed in.')
@@ -23,6 +23,7 @@ it('says what happened to pushing to Azure DevOps in fixed words', () => {
 })
 
 it('turns a result code in the address into fixed words', () => {
+  expect(notice('linked=microsoft&sign_in=no')).toEqual({ tone: 'ok', text: 'Microsoft linked. It isn’t for signing in to Iglu.' })
   expect(notice('linked=github')).toEqual({ tone: 'ok', text: 'GitHub linked. You can sign in with either account.' })
   expect(notice('unlinked=microsoft')).toEqual({ tone: 'ok', text: 'Microsoft unlinked.' })
   expect(notice('link_error=taken')?.tone).toBe('error')
@@ -80,9 +81,4 @@ it('says who a role was given to and what it was inherited from', () => {
 it('counts the permissions in a category', () => {
   expect(permissionCount(1)).toBe('1 permission')
   expect(permissionCount(12)).toBe('12 permissions')
-})
-
-it('the company sign-in goes by the name people know', () => {
-  expect(companyName({ company_provider: 'microsoft', oidc_name: 'Firm account' })).toBe('Microsoft')
-  expect(companyName({ company_provider: 'oidc', oidc_name: 'Firm account' })).toBe('Firm account')
 })

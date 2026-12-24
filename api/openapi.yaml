@@ -15558,6 +15558,14 @@ paths:
                     disabled and signed out, since the same ID can be another
                     person there. Without it, such a change is refused with
                     409 `other_provider` while anybody has such an account.
+                suspend_left_out:
+                  type: boolean
+                  default: false
+                  description: |
+                    Confirms that people may lose their only way in when a
+                    provider leaves `identity.login_providers`. They are then
+                    suspended and signed out. Without it, such a change is
+                    refused with 409 `only_way_in`, which lists them.
       responses:
         "200":
           description: The changed settings, as they are now.
@@ -26904,21 +26912,29 @@ components:
           items: {type: string}
         groups_total: {type: integer}
         groups_cut: {type: boolean, description: Whether the provider seems to have left groups out.}
+    OfferedProvider:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          $ref: "#/components/schemas/ProviderID"
+        name:
+          type: string
+          description: The name people know it by.
     AuthProviders:
       type: object
-      required: [providers, mock]
+      required: [providers, link_only, mock]
       properties:
         providers:
           type: array
+          description: The buttons of the sign-in page, the company sign-in first.
           items:
-            type: object
-            required: [id, name]
-            properties:
-              id:
-                $ref: "#/components/schemas/ProviderID"
-              name:
-                type: string
-                description: The name to show on the button.
+            $ref: "#/components/schemas/OfferedProvider"
+        link_only:
+          type: array
+          description: Providers with no button, whose accounts people can link on Profile (`identity.link_only_providers`).
+          items:
+            $ref: "#/components/schemas/OfferedProvider"
         mock:
           type: boolean
           description: True when every external system is simulated (spec §30).

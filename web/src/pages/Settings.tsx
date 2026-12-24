@@ -4,7 +4,7 @@ import { ApiError, getJSON, sendJSON, type EnvironmentSetting, type Me, type Set
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { stepUp } from './roleDraft'
 import { GroupValues } from './GroupValues'
-import { ceilingOf, counted, EditSetting, newValue, ReviewChanges } from './SettingsEdit'
+import { ceilingOf, counted, EditSetting, newValue, ReviewChanges, type Confirmed } from './SettingsEdit'
 import { draftKey, restored, withCeiling, withChange, type Change, type Draft } from './settingsEdit'
 import { catalogueLinks, found, onSettings, otherScopes, settingsHome, showValue } from './settingsView'
 import { historyPath } from './historyView'
@@ -40,7 +40,7 @@ export function Settings() {
   const [back] = useState(() => stepUp.take(sessionStorage, pathname))
   const [changes, setChanges] = useState<Draft>()
   const [editing, setEditing] = useState<{ def: SettingDefinition; ceiling?: boolean }>()
-  const [review, setReview] = useState<{ saving?: boolean; error?: ApiError }>()
+  const [review, setReview] = useState<{ saving?: boolean; error?: ApiError; sure?: Confirmed }>()
   const [askSignIn, setAskSignIn] = useState(false)
   const [notice, setNotice] = useState(back ? 'You’re signed in again. Your changes are back: review them and save.' : '')
   const loaded = useLoad<Loaded>(async () => {
@@ -86,9 +86,9 @@ export function Settings() {
   const draft = changes ?? restored(back, registry)
   const unsaved = Object.keys(draft).length
   const editingAt = editing && draftKey({ key: editing.def.key, reset: true, ...(editing.ceiling && { ceiling: true as const }) })
-  const save = (disableOidcAccounts?: boolean) => {
-    setReview({ saving: true })
-    sendJSON('PATCH', '/api/admin/settings', { changes: Object.values(draft), ...(disableOidcAccounts && { disable_oidc_accounts: true }) }).then(
+  const save = (sure: Confirmed) => {
+    setReview({ saving: true, sure })
+    sendJSON('PATCH', '/api/admin/settings', { changes: Object.values(draft), ...sure }).then(
       () => {
         setReview(undefined)
         setChanges({})
@@ -100,7 +100,7 @@ export function Settings() {
         if (error.code === 'step_up_required') {
           setReview(undefined)
           setAskSignIn(true)
-        } else setReview({ error })
+        } else setReview({ error, sure })
       },
     )
   }
@@ -351,7 +351,7 @@ export function Settings() {
         />
       )}
       {review && unsaved > 0 && (
-        <ReviewChanges registry={registry} values={values} draft={draft} saving={!!review.saving} error={review.error} onClose={() => setReview(undefined)} onSave={save} />
+        <ReviewChanges registry={registry} values={values} draft={draft} saving={!!review.saving} error={review.error} sure={review.sure} onClose={() => setReview(undefined)} onSave={save} />
       )}
       <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
       {guard.dialog}

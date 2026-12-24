@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Group, type Me, type NamedRef, type PermissionCategory, type Person, type Role, type RoleAssignment } from '../api/client'
 import { Button, Checkbox, ErrorState, Icon, Select, Skeleton, TextField } from '../components'
 import { costCentres, ignoredWhenScoped, missingToGive, who } from './assignmentView'
-import { companyName } from './profileCopy'
+import { providerName } from './profileCopy'
 import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
@@ -208,7 +208,7 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
           </Select>
           {idle && (
             <p className="notice" data-tour="assignment-not-in-use">
-              You can give this now, but it does nothing yet. Roles come only from the groups of the company sign-in, which is {companyName(me)}.
+              You can give this now, but it does nothing yet. Roles come only from the groups of the company sign-in, which is {providerName[me.company_provider]}.
             </p>
           )}
           {draft.kind === 'iglu_group' ? (
