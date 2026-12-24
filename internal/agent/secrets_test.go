@@ -205,7 +205,7 @@ func TestTemplateLoadsTheSecretsFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := "[ -r /run/iglu/secrets.env ] && . /run/iglu/secrets.env"
+	line := "[ -O /run/iglu/secrets.env ] && . /run/iglu/secrets.env"
 	for _, want := range []string{
 		"echo '" + line + "' >/etc/profile.d/iglu-secrets.sh",
 		"cat /etc/profile.d/iglu-secrets.sh >>/etc/bash.bashrc",

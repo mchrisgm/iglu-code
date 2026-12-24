@@ -221,9 +221,13 @@ they change. So the template also needs:
 For secrets (see [Secrets](secrets.md#how-secrets-reach-igloos)) the template needs:
 
 - `/run` on tmpfs, as Ubuntu has it;
-- `/etc/profile.d/iglu-secrets.sh` with `[ -r /run/iglu/secrets.env ] && . /run/iglu/secrets.env`,
+- `/etc/profile.d/iglu-secrets.sh` with `[ -O /run/iglu/secrets.env ] && . /run/iglu/secrets.env`,
   for login shells, and the same line at the end of `/etc/bash.bashrc`, so
   code-server's terminals (interactive shells that are not login shells) read it too.
+  It is `-O` (the shell's own user owns the file) and not `-r`: `dev` can write the
+  file, and a root shell opened in the igloo must not run it. Igloos from a template
+  version built before 2026-12-24 have `-r`; until they are rebuilt, open root shells
+  in them with `pct exec <id> -- /bin/sh`, which reads neither file.
 
 When public registries are blocked and a profile gives apt a registry, the agent moves
 Debian's own `/etc/apt/sources.list` and `/etc/apt/sources.list.d/debian.sources` to

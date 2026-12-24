@@ -250,8 +250,9 @@ done
 printf 'PATH="$PATH:/opt/mssql-tools18/bin"\n' >/etc/profile.d/iglu-mssql-tools.sh
 # The igloo's secrets (spec §12.10), for login shells; code-server's terminals
 # are interactive shells that are not, so bash.bashrc loads them too, and the
-# language versions the agent writes (§12.22).
-echo '[ -r /run/iglu/secrets.env ] && . /run/iglu/secrets.env' >/etc/profile.d/iglu-secrets.sh
+# language versions the agent writes (§12.22). Only for their owner (-O): dev can
+# write the file, and root's shell would run what it says.
+echo '[ -O /run/iglu/secrets.env ] && . /run/iglu/secrets.env' >/etc/profile.d/iglu-secrets.sh
 cat /etc/profile.d/iglu-secrets.sh >>/etc/bash.bashrc
 echo '[ -r /etc/profile.d/iglu-runtimes.sh ] && . /etc/profile.d/iglu-runtimes.sh' >>/etc/bash.bashrc
 
