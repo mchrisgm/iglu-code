@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -46,10 +47,26 @@ func TestSigningInAgainEndsTheSessionItReplaces(t *testing.T) {
 	s, pool := authServer(t)
 	old := signIn(t, s, "microsoft", "carol")
 	signIn(t, s, "microsoft", "alice") // someone else's session, left alone
+	// An editor open in another tab, and a password kept for the session.
+	for _, q := range []string{
+		`INSERT INTO igloos (owner_id, name, status) SELECT id, 'work', 'running' FROM users WHERE display_name LIKE 'Carol%'`,
+		`INSERT INTO workspace_sessions (hash, user_id, session_hash, igloo_id, expires_at, app, started_at, client_ip, user_agent)
+			SELECT 'w', u.id, s.id_hash, i.id, now() + interval '1 hour', 'vscode', now(), '', '' FROM users u JOIN sessions s ON s.user_id = u.id JOIN igloos i ON i.owner_id = u.id`,
+		`INSERT INTO data_sources (slug, name, type, environment, classification, auth_modes_allowed, discoverable) VALUES ('risk', 'Risk', 'postgres', 'prod', 'internal', '{service}', true)`,
+		`INSERT INTO data_session_credentials (user_id, source_id, session_hash, username, secret_enc)
+			SELECT w.user_id, d.id, w.session_hash, 'carol', 'x' FROM workspace_sessions w, data_sources d`,
+	} {
+		if _, err := pool.Exec(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	again := func(who string, from *http.Cookie) (*httptest.ResponseRecorder, *http.Cookie) {
+		start := call(s, http.MethodGet, "/auth/login/microsoft?fresh=true", from)
+		done := call(s, http.MethodGet, "/auth/callback/microsoft?code="+who+"&state="+stateOf(cookie(start, loginCookie)), from, cookie(start, loginCookie))
+		return done, cookie(done, sessionCookie)
+	}
 
-	start := call(s, http.MethodGet, "/auth/login/microsoft?fresh=true", old)
-	done := call(s, http.MethodGet, "/auth/callback/microsoft?code=carol&state="+stateOf(cookie(start, loginCookie)), old, cookie(start, loginCookie))
-	fresh := cookie(done, sessionCookie)
+	done, fresh := again("carol", old)
 	if done.Code != http.StatusFound || fresh == nil || fresh.Value == old.Value {
 		t.Fatalf("callback = %d, session cookie %+v", done.Code, fresh)
 	}
@@ -61,5 +78,19 @@ func TestSigningInAgainEndsTheSessionItReplaces(t *testing.T) {
 	}
 	if n := count(t, pool, "sessions"); n != 2 {
 		t.Errorf("%d sessions, want the new one and the other person's", n)
+	}
+	if w, d := count(t, pool, "workspace_sessions"), count(t, pool, "data_session_credentials"); w != 1 || d != 1 {
+		t.Errorf("after signing in again: %d open editors and %d passwords kept, want both still there", w, d)
+	}
+
+	// Somebody else in the same browser gets none of it.
+	if _, theirs := again("bob", fresh); theirs == nil {
+		t.Fatal("Bob is not signed in")
+	}
+	if rec := call(s, http.MethodGet, "/api/me", fresh); rec.Code != http.StatusUnauthorized {
+		t.Errorf("Carol's session after Bob signed in = %d", rec.Code)
+	}
+	if w, d := count(t, pool, "workspace_sessions"), count(t, pool, "data_session_credentials"); w != 0 || d != 0 {
+		t.Errorf("after someone else signed in: %d open editors and %d passwords kept", w, d)
 	}
 }

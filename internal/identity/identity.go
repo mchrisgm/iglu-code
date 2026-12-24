@@ -223,6 +223,13 @@ func New(pool *pgxpool.Pool, keys *keyring.Keyring, timeouts func() (lifetime, i
 // cookie. An account seen for the first time gets a new user. Accounts are
 // never matched to an existing user by e-mail, name or login (spec §4, §31).
 func (s *Service) SignIn(ctx context.Context, p Profile, c Client) (string, error) {
+	return s.SignInFrom(ctx, p, c, nil)
+}
+
+// SignInFrom is SignIn in a browser that has the live session whose Key is
+// from. When that is the same person's, it goes on under the new cookie, and
+// what they opened with it stays open.
+func (s *Service) SignInFrom(ctx context.Context, p Profile, c Client, from []byte) (string, error) {
 	if !complete(p) {
 		return "", fmt.Errorf("identity: incomplete profile from provider %q", p.Provider)
 	}
@@ -254,7 +261,7 @@ func (s *Service) SignIn(ctx context.Context, p Profile, c Client) (string, erro
 			if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23505" {
 				// They signed in for the first time in another browser meanwhile.
 				_ = tx.Rollback(ctx)
-				return s.SignIn(ctx, p, c)
+				return s.SignInFrom(ctx, p, c, from)
 			}
 		}
 		if err == nil && s.Claim != nil {
@@ -285,12 +292,20 @@ func (s *Service) SignIn(ctx context.Context, p Profile, c Client) (string, erro
 	if c.IP.IsValid() {
 		ip = &c.IP
 	}
-	err = q.CreateSession(ctx, store.CreateSessionParams{
+	session := store.CreateSessionParams{
 		IDHash: hash(token), UserID: userID, AuthProvider: string(p.Provider), Ip: ip,
 		UserAgent: c.UserAgent, CreatedAt: timestamp(now), ExpiresAt: timestamp(now.Add(lifetime)),
 		// A provider's clock may run ahead; nobody authenticated in the future.
 		AuthenticatedAt: pgtype.Timestamptz{Time: earlier(p.AuthenticatedAt, now), Valid: !p.AuthenticatedAt.IsZero()},
-	})
+	}
+	var renewed int64
+	if from != nil {
+		renewed, err = q.RenewSession(ctx, store.RenewSessionParams{Renews: from, UserID: userID, IDHash: session.IDHash, AuthProvider: session.AuthProvider,
+			Ip: ip, UserAgent: c.UserAgent, CreatedAt: session.CreatedAt, ExpiresAt: session.ExpiresAt, AuthenticatedAt: session.AuthenticatedAt})
+	}
+	if err == nil && renewed == 0 {
+		err = q.CreateSession(ctx, session)
+	}
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
@@ -313,21 +328,41 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 
 // Look is Session for what a page asks with nobody at it: it is no use.
 func (s *Service) Look(ctx context.Context, token string) (Session, error) {
-	return s.SessionByKey(ctx, hash(token))
+	session, _, err := s.session(ctx, hash(token))
+	return session, err
 }
 
-// SessionByKey is Look for the session whose Key is id: the workspace host
-// checks again, without the cookie, that the session it came from still lasts
-// (spec §20).
+// SessionByKey is Look for the session whose Key is id, or was before the
+// person signed in again from it: the workspace host checks again, without
+// the cookie, that the session it came from still lasts (spec §20). Never ask
+// it with what a browser sent, whose old cookie is nobody's.
 func (s *Service) SessionByKey(ctx context.Context, id []byte) (Session, error) {
 	session, _, err := s.session(ctx, id)
+	if !errors.Is(err, ErrNoSession) {
+		return session, err
+	}
+	now, err := store.New(s.pool).RenewedSession(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Session{}, ErrNoSession
+	}
+	if err != nil {
+		return Session{}, fmt.Errorf("identity: renewed session: %w", err)
+	}
+	session, _, err = s.session(ctx, now)
 	return session, err
 }
 
 // Used puts off the idle timeout of the session whose Key is id: its person
 // did something where no request says so, as in an open workspace.
 func (s *Service) Used(ctx context.Context, id []byte) error {
-	if err := store.New(s.pool).TouchSession(ctx, store.TouchSessionParams{IDHash: id, LastSeenAt: timestamp(s.now())}); err != nil {
+	q := store.New(s.pool)
+	n, err := q.TouchSession(ctx, store.TouchSessionParams{IDHash: id, LastSeenAt: timestamp(s.now())})
+	if err == nil && n == 0 { // renewed since, or ended
+		if id, err = q.RenewedSession(ctx, id); err == nil {
+			_, err = q.TouchSession(ctx, store.TouchSessionParams{IDHash: id, LastSeenAt: timestamp(s.now())})
+		}
+	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("identity: session: %w", err)
 	}
 	return nil

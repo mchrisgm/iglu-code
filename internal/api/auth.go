@@ -332,7 +332,9 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	if err != nil {
 		return fail("sign_in_failed", "code exchange failed: "+err.Error())
 	}
-	token, err := s.identity.SignIn(ctx, profile, identity.Client{IP: ClientIP(ctx), UserAgent: truncate(x.r.UserAgent(), 512)})
+	// The same person confirming who they are keeps what they have open.
+	from, _ := currentSession(ctx)
+	token, err := s.identity.SignInFrom(ctx, profile, identity.Client{IP: ClientIP(ctx), UserAgent: truncate(x.r.UserAgent(), 512)}, from.Key)
 	if errors.Is(err, identity.ErrDenied) {
 		return fail("access_denied", "user suspended or identity disabled")
 	}
@@ -340,8 +342,8 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 		slog.ErrorContext(ctx, "sign-in failed", "event", "auth.sign_in_failed", "error", err.Error())
 		return fail("sign_in_failed", "internal error")
 	}
-	// Signing in again replaces the browser's session, so the old one ends
-	// here instead of living on unseen until it times out.
+	// Somebody else signing in replaces the browser's session, so the old one
+	// ends here instead of living on unseen until it times out.
 	if old, err := x.r.Cookie(sessionCookie); err == nil {
 		if err := s.identity.SignOut(ctx, old.Value); err != nil {
 			slog.ErrorContext(ctx, "cannot end the replaced session", "event", "auth.session_end_failed", "error", err.Error())

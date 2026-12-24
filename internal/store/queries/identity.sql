@@ -33,6 +33,17 @@ WHERE id = sqlc.arg(user_id);
 INSERT INTO sessions (id_hash, user_id, auth_provider, ip, user_agent, created_at, last_seen_at, expires_at, authenticated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8);
 
+-- name: RenewSession :execrows
+-- The person of session @renews signed in again from it: what they opened
+-- with it stays theirs, and its old cookie is nobody's.
+UPDATE sessions SET id_hash = @id_hash, was = (ARRAY[id_hash] || was)[1:20], auth_provider = @auth_provider, ip = @ip, user_agent = @user_agent,
+    created_at = @created_at, last_seen_at = @created_at, expires_at = @expires_at, authenticated_at = @authenticated_at
+WHERE id_hash = @renews AND user_id = @user_id;
+
+-- name: RenewedSession :one
+-- The hash that a session renewed since @id_hash has now.
+SELECT id_hash FROM sessions WHERE @id_hash::bytea = ANY(was);
+
 -- name: GetSession :one
 SELECT s.user_id, s.auth_provider, s.created_at, s.last_seen_at, s.expires_at, s.authenticated_at,
        u.display_name, u.email, u.status AS user_status
@@ -40,7 +51,7 @@ FROM sessions s
 JOIN users u ON u.id = s.user_id
 WHERE s.id_hash = $1;
 
--- name: TouchSession :exec
+-- name: TouchSession :execrows
 UPDATE sessions SET last_seen_at = $2 WHERE id_hash = $1;
 
 -- name: DeleteSession :exec

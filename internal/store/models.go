@@ -1728,6 +1728,7 @@ type Session struct {
 	LastSeenAt      pgtype.Timestamptz
 	ExpiresAt       pgtype.Timestamptz
 	AuthenticatedAt pgtype.Timestamptz
+	Was             [][]byte
 }
 
 type Setting struct {
