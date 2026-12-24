@@ -18,6 +18,7 @@ import { ScimDirectoryPanel } from './ScimDirectory'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { NoAzureDevOps } from './useMicrosoft'
 import { useLeaveGuard } from './useLeaveGuard'
 import { Nudge } from './Nudge'
 import { dateFormat } from '../time'
@@ -175,6 +176,7 @@ export function Settings() {
           {!search && !narrowed && current.id === 'identity_sessions' && <SignInTestPanel canTest={canEdit} registry={registry} unsaved={unsaved > 0} />}
           {!search && !narrowed && current.id === 'identity_sessions' && <ScimDirectoryPanel canEdit={canEdit} />}
           {!search && !narrowed && current.id === 'identity_sessions' && canEdit && <CompanySignInPanel unsaved={unsaved > 0} />}
+          {!search && !narrowed && current.id === 'source_control' && <NoAzureDevOps />}
           {!search && !narrowed && current.id === 'igloos_resources' && me.permissions.includes('groups.read') && <TeamQuotas />}
           {shown.length === 0 ? (
             search ? (

@@ -6,10 +6,12 @@ import {
   anonymousWarning,
   authModeNames,
   authModesFor,
+  authModesText,
   bodyOf,
   bytesText,
   configFields,
   draftOf,
+  needsMicrosoft,
   slugFrom,
   typeNames,
   viaText,
@@ -27,6 +29,7 @@ import { ObjectTabs } from './History'
 import './shell.css'
 import { StepUp, useKept } from './StepUp'
 import { useLoad } from './useLoad'
+import { useMicrosoft } from './useMicrosoft'
 import { Nudge } from './Nudge'
 import { dateFormat, dayText } from '../time'
 
@@ -112,6 +115,7 @@ export function DataSources() {
                       <Environment env={s.environment} />
                       <span>{s.classification}</span>
                       {!s.enabled && <StatusBadge tone="neutral">Disabled</StatusBadge>}
+                      {needsMicrosoft(s.auth_modes, me.microsoft) && <StatusBadge tone="danger">Needs a Microsoft account</StatusBadge>}
                       <span>{s.owners.map((o) => s.people?.[o] ?? 'Unknown').join(', ')}</span>
                     </div>
                   </li>
@@ -281,6 +285,7 @@ type FormProps = {
 }
 
 export function DataSourceForm({ draft, isNew, edit, failed, slugTouched, touchSlug }: FormProps) {
+  const microsoft = useMicrosoft()
   const [choosingOwner, setChoosingOwner] = useState(false)
   const groups = useLoad(() => getJSON<{ groups: { id: string; name: string }[] }>('/api/admin/groups').then((r) => r.groups))
   const set = (patch: Partial<DataSourceDraft>) => edit({ ...draft, ...patch })
@@ -355,7 +360,7 @@ export function DataSourceForm({ draft, isNew, edit, failed, slugTouched, touchS
       <h2>Signing in</h2>
       <fieldset className="checks" data-tour="data-source-auth-modes">
         <legend>Ways to sign in</legend>
-        {authModesFor[draft.type].map((m) => (
+        {authModesFor[draft.type].filter((m) => m !== 'entra_token' || microsoft || draft.auth_modes.includes(m)).map((m) => (
           <Checkbox
             key={m}
             label={authModeNames[m]}
@@ -564,6 +569,7 @@ function shownValue(v: unknown): string {
 }
 
 function DataSourceDetails({ source: s, canEdit }: { source: DataSource; canEdit: boolean }) {
+  const microsoft = useMicrosoft()
   const settings = configFields[s.type].filter((f) => {
     const v = s.config[f.key]
     return v !== undefined && v !== '' && v !== false && !(Array.isArray(v) && v.length === 0)
@@ -572,6 +578,11 @@ function DataSourceDetails({ source: s, canEdit }: { source: DataSource; canEdit
   return (
     <>
       {s.description && <p className="page__hint">{s.description}</p>}
+      {needsMicrosoft(s.auth_modes, microsoft) && (
+        <p className="notice" data-tour="data-source-needs-microsoft">
+          Needs a Microsoft account. Nobody can attach this source, because it takes only Entra tokens and Microsoft sign-in is not set up here. Let it sign in with a service account to open it.
+        </p>
+      )}
       <p className="rows__meta">
         <span className="rows__source">{s.slug}</span>
         <span>{typeNames[s.type]}</span>
@@ -590,7 +601,7 @@ function DataSourceDetails({ source: s, canEdit }: { source: DataSource; canEdit
         <dt>Connects to</dt>
         <dd>{s.targets.map((t) => `${t.host}:${t.port}${t.proxied ? ' (through the egress proxy)' : ''}`).join(', ') || 'Nowhere yet'}</dd>
         <dt>Sign-in</dt>
-        <dd>{s.auth_modes.map((m) => authModeNames[m]).join(', ')}</dd>
+        <dd>{authModesText(s.auth_modes, microsoft)}</dd>
         {secrets.length > 0 && (
           <>
             <dt>Names in the secrets store</dt>

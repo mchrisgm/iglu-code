@@ -62,6 +62,9 @@ describe('identityWarning', () => {
     expect(identityWarning({ github: true, azure_devops: true })).toBe('')
     expect(identityWarning({ github: true, azure_devops: false })).toContain('on Azure DevOps.')
     expect(identityWarning({ github: false, azure_devops: false })).toContain('on GitHub or Azure DevOps.')
+    // Without Microsoft sign-in there is nothing at Azure DevOps to protect.
+    expect(identityWarning({ github: true, azure_devops: false }, false)).toBe('')
+    expect(identityWarning({ github: false, azure_devops: false }, false)).toContain('on GitHub.')
   })
 })
 

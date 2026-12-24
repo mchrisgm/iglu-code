@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anonymousWarning, bodyOf, bytesText, configBody, draftOf, reportBySource, reportPath, slugFrom, viaText, withClassification, withType, type DataAccessHolder, type DataAccessReportRow, type DataSource } from './dataSourceView'
+import { anonymousWarning, authModesText, bodyOf, bytesText, configBody, draftOf, needsMicrosoft, reportBySource, reportPath, slugFrom, viaText, withClassification, withType, type DataAccessHolder, type DataAccessReportRow, type DataSource } from './dataSourceView'
 
 const me = { id: 'u1', name: 'Carol Clark' }
 
@@ -99,6 +99,16 @@ describe('who has access', () => {
     expect(bytesText(undefined)).toBe('None')
     expect(bytesText(512)).toBe('512 B')
     expect(bytesText(1_500_000_000)).toBe('1.5 GB')
+  })
+})
+
+describe('Entra tokens without Microsoft sign-in', () => {
+  it('says that a source needs a Microsoft account only when it has no other way', () => {
+    expect(needsMicrosoft(['entra_token'], false)).toBe(true)
+    expect(needsMicrosoft(['entra_token', 'service'], false)).toBe(false)
+    expect(needsMicrosoft(['entra_token'], true)).toBe(false)
+    expect(authModesText(['entra_token', 'service'], false)).toMatch(/needs a Microsoft account, /)
+    expect(authModesText(['entra_token', 'service'], true)).not.toMatch(/needs/)
   })
 })
 

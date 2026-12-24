@@ -58,7 +58,7 @@ export function NewIglooData({ making, fixable, picks, onPicks, onFix, onAsked, 
     )
   const sources = loaded.data.sources
   const now = new Map(attachable(sources, []).map((a) => [a.slug, a]))
-  const shown = sources.filter((s) => now.has(s.slug) || askable(s).length > 0 || s.pending_request)
+  const shown = sources.filter((s) => now.has(s.slug) || askable(s).length > 0 || s.pending_request || s.needs_microsoft)
   if (shown.length === 0) return <p className="igloo-page__muted">No data sources are open to you. Your policies decide which you may use.</p>
   return (
     <>
@@ -104,6 +104,7 @@ export function NewIglooData({ making, fixable, picks, onPicks, onFix, onAsked, 
                       <Icon name={kindIcons[kind]} /> {cardFacts(s, option || undefined).join(' · ')}
                     </p>
                     {s.description && <p className="igloo-page__muted">{s.description}</p>}
+                    {s.needs_microsoft && <p className="igloo-page__muted">Needs a Microsoft account, so it can’t be attached here.</p>}
                     {a && mode && a.modes.length > 1 && (
                       <Select label={`Access to ${s.name}`} value={mode} onChange={(e) => onPicks({ ...picks, [s.slug]: e.target.value as Mode })}>
                         {a.modes.map((m) => (

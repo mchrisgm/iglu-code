@@ -8,6 +8,7 @@ import { Choice, mayCreateRepos, NewRepoFields, ProjectFields, providerName, use
 import { activityText, editProjectBody, protectionText, setupSummary, shownFields, stepText, type Project, type ProjectChoices, type ProjectDetail, type RepoRef } from './projectView'
 import './shell.css'
 import { useLoad } from './useLoad'
+import { useMicrosoft } from './useMicrosoft'
 import { dateFormat, timeZone } from '../time'
 
 
@@ -410,6 +411,7 @@ type Part = {
 }
 
 function Repos({ project: p, busy, run, onChanged }: Part & { onChanged: (p: ProjectDetail) => void }) {
+  const microsoft = useMicrosoft()
   const [adding, setAdding] = useState(false)
   const [making, setMaking] = useState(false)
   const [provider, setProvider] = useState<RepoRef['provider']>('github')
@@ -456,10 +458,12 @@ function Repos({ project: p, busy, run, onChanged }: Part & { onChanged: (p: Pro
       )}
       {adding && (
         <form className="page__form" onSubmit={add} aria-label="Add a repository">
-          <Select label="Provider" value={provider} onChange={(e) => setProvider(e.target.value as RepoRef['provider'])}>
-            <option value="github">GitHub</option>
-            <option value="azure_devops">Azure DevOps</option>
-          </Select>
+          {microsoft && (
+            <Select label="Provider" value={provider} onChange={(e) => setProvider(e.target.value as RepoRef['provider'])}>
+              <option value="github">GitHub</option>
+              <option value="azure_devops">Azure DevOps</option>
+            </Select>
+          )}
           <TextField
             label="Repository"
             placeholder={provider === 'github' ? 'firm/risk-lab' : 'firm/QuantResearch/risk-lab'}
