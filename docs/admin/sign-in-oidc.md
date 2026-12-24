@@ -78,9 +78,9 @@ A provider in **Link only** (`identity.link_only_providers`) has no button on th
 page. People who are signed in link their account there on their **Profile**. This is how a
 firm that signs in with Okta still reaches Azure DevOps with Microsoft accounts.
 
-An account there is no way in. Whoever loses their last account with a button is suspended,
-so Iglu lists the people who have no other way in, and asks, before a provider leaves the
-sign-in page. The company sign-in always stays on it.
+An account there is no way in. Before a provider leaves the sign-in page, Iglu lists the
+people who have no other way in and asks: if you go on, they are suspended and signed out until
+they can sign in again. The company sign-in always stays on the page.
 
 ## Roles and groups
 

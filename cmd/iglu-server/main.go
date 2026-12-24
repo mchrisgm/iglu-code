@@ -226,8 +226,7 @@ type config struct {
 	// dataAWS is Iglu's own AWS key for S3 sources' roles (spec §8.6).
 	dataAWS datasources.AWSKeys
 	// roleMap gives built-in roles to groups of Entra or the OpenID Connect
-	// provider at the first start
-	// (spec §4.1).
+	// provider at the first start (spec §4.1, extension spec §35.5).
 	roleMap []roles.RoleMapEntry
 	// bootstrapAdmins is the emergency admin list: Microsoft sign-in names
 	// and oidc:<sub> entries that hold the admin role whatever is stored

@@ -12574,7 +12574,8 @@ The nice-to-have findings of the audit (D-948 and D-949 have the others). These 
   keeps the old ones after it. The same goes for links of groups: people stay members through them, but no role comes that way.
 - **An account of a link-only provider is no way in** (migration 00924: `login_providers()`). Whoever has nothing else is suspended, as somebody with no account at all is.
   The company sign-in always counts as a way in and always has its button, whatever the two settings say, so an environment file with only `COMPANY_PROVIDER` works.
-- **Taking a provider off the page names who loses their only way in and asks.** It suspends nobody at that moment: their sessions end as usual, and putting it back undoes it.
+- **Taking a provider off the page names who loses their only way in and asks.** Confirming suspends them and ends their sessions, as when a provider refuses somebody. So whoever can sign in
+  again, there or elsewhere, is let in by doing it.
 
 ## D-955: The guarded change of the company sign-in (§35.4)
 
@@ -12582,7 +12583,8 @@ The nice-to-have findings of the audit (D-948 and D-949 have the others). These 
   the conditions are checked again when the change takes effect, also after an approval days later.
 - **Conditions**: people can sign in with the provider; the admin's own account there is linked, and is the one the last passed test was made with; that test showed `auth_time` and a refresh token that
   works; at least `MIN_ADMINS` people hold the admin role afterwards; and the admin can still change settings. A preview shows all of them at once. SCIM will count in place of the refresh token (§36).
-- **It ends the sessions of everybody who held a role before or holds one after**, whatever they signed in with. Everybody else stays signed in, and nobody is suspended by it.
+- **It ends the Microsoft and OpenID Connect sessions of everybody who held a role before or holds one after.** Their GitHub sessions never carry a role and go on, as does the break-glass account's.
+  Everybody else stays signed in, and nobody is suspended by it.
 - **It is changed alone among the rules it depends on**: the admin account rule cannot change in the same request, since the preview could not tell which of the two takes rights away.
 - **While OIDC is the company sign-in, only the break-glass account can set another issuer.** It disables every account at the old one, so no admin would be left to approve anything.
 - **The way back asks for nothing** (`iglu-admin company-provider`): whoever has a shell on the host can read the database anyway. It works in both directions, puts the provider on the sign-in page, is

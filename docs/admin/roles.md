@@ -23,7 +23,8 @@ Each entry is `role=group`, separated by commas.
 - `group` is the **object ID** of an Entra security group, from the group's overview
   page in the Entra admin centre. A group's name does not work. For a group of the
   [OpenID Connect provider](sign-in-oidc.md#a-new-installation-without-entra), write
-  `oidc:` and the group exactly as the provider sends it: `admin=oidc:iglu-admins`.
+  `oidc:` and the group exactly as the provider sends it: `admin=oidc:iglu-admins`. A name
+  with a comma in it does not fit here; give that role in Iglu.
 - A role can go to several groups, and a group can hold several roles: repeat the entry.
 
 Iglu refuses to start if an entry cannot be read, and says which one.
