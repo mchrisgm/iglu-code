@@ -12650,7 +12650,7 @@ The nice-to-have findings of the audit (D-948 and D-949 have the others). These 
 - **A leaver of a provider that is not the company sign-in loses that account only**, as D-951 has it for the 15-minute check. They are suspended if no other account of theirs has a button.
 - **Signing in with another account does not get around it.** Every sign-in asks the directory about the person, not only about the account.
 - **With SCIM off, only a sign-in with that provider lifts a suspension by the directory.** The provider then vouches for the person itself. A GitHub sign-in proves nothing about it.
-- **Records of people who are suspended by the directory are kept past `identity.scim_deleted_record_days`**, because the record is what keeps them out.
+- **Records of suspended people are kept past `identity.scim_deleted_record_days`**, because the record is what keeps them out.
 - **"SCIM reports a person as active" stops the deletion of igloos and personal secrets only.** The erasure of a person that a privacy officer orders goes ahead as before.
 - **`identity.scim_mass_alert` tells and never holds back**, as the specification says. It counts what the directory suspended in the last ten minutes, and one notice covers one such wave.
 
