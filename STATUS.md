@@ -4,12 +4,12 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** none. P0, P1 and P2 are closed; see the summary of each tier.
-**Next task:** none in the build order. What is left is under "Known gaps" and "Blockers", most of
-it to be tried on a real installation.
+**Next task:** the findings of the full audit, see "Full audit". The build order itself is done; what it left is under
+"Known gaps" and "Blockers", most of it to be tried on a real installation.
 
 ## Open pull requests
 
-None once [#419](https://github.com/mchrisgm/iglu-code/pull/419), the last row, is merged.
+- The must-fix findings of the full audit (branch `fix/audit-must-fix`).
 
 ## Merged pull requests
 
@@ -928,7 +928,7 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 | 19 | VM igloos (Linux) and Packer-built VM templates (part of [#305](https://github.com/mchrisgm/iglu-code/issues/305)) | §12.18, §12.7 | 8 | done ([#408](https://github.com/mchrisgm/iglu-code/pull/408)); D-911 to D-917. Network drives came with row 24 (D-943). The template's install, seal and first start were tried in QEMU, not on a real Proxmox |
 | 20 | GPU workspaces: inventory, shared, MIG and dedicated modes, placement, limits, use on graphs and in metering (rest of [#305](https://github.com/mchrisgm/iglu-code/issues/305), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.17 | 2, 5, 19 | done ([#410](https://github.com/mchrisgm/iglu-code/pull/410)); D-918 to D-924. Nobody can say how busy a slice is, so the rule for idle GPUs does not see one ([#409](https://github.com/mchrisgm/iglu-code/issues/409)). The templates' driver and PyTorch were tried in Debian; nothing was tried with a real card, a real `nvidia-smi` or a real Proxmox |
 | 21 | Windows workspaces and the browser desktop: Windows agent, `guacd` tunnel, recordings, licensing ([#321](https://github.com/mchrisgm/iglu-code/issues/321), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.18, §12.7 | 3, 19 | done ([#416](https://github.com/mchrisgm/iglu-code/pull/416)); D-925 to D-933. Several features stay for Linux igloos ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). The programs of the template, the agent and the naming of an igloo were tried on a real Windows Server 2025, the desktop with a real `guacd`. The template's build and first start on a real Proxmox were not ([#415](https://github.com/mchrisgm/iglu-code/issues/415)) |
-| 22 | Live collaboration: invites, watch and pair, the co-editing server, desktop sharing (rest of [#280](https://github.com/mchrisgm/iglu-code/issues/280), [#319](https://github.com/mchrisgm/iglu-code/issues/319) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.19 | 3, 6, 21 | in review ([#418](https://github.com/mchrisgm/iglu-code/pull/418)); D-934 to D-942, migration 00913. Tried with real code-server, JupyterLab, ttyd, `guacd` and collaboration server, in a container and not in an igloo on a real Proxmox. RStudio was not tried; that is [#417](https://github.com/mchrisgm/iglu-code/issues/417) |
+| 22 | Live collaboration: invites, watch and pair, the co-editing server, desktop sharing (rest of [#280](https://github.com/mchrisgm/iglu-code/issues/280), [#319](https://github.com/mchrisgm/iglu-code/issues/319) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.19 | 3, 6, 21 | done ([#418](https://github.com/mchrisgm/iglu-code/pull/418)); D-934 to D-942, migration 00913. Tried with real code-server, JupyterLab, ttyd, `guacd` and collaboration server, in a container and not in an igloo on a real Proxmox. RStudio was not tried; that is [#417](https://github.com/mchrisgm/iglu-code/issues/417) |
 | 23 | Ticketing (ServiceNow and Jira) and Report a problem ([#312](https://github.com/mchrisgm/iglu-code/issues/312)) | §13.5 | 7, 16 | done ([#413](https://github.com/mchrisgm/iglu-code/pull/413)); D-715 to D-721, migrations 00707 to 00710. Row 22 added the ninth kind of request, the collaboration invite. Tried against simulated tools that follow the makers' documentation, not with a real ServiceNow or Jira ([#411](https://github.com/mchrisgm/iglu-code/issues/411)) |
 | 24 | P2 close: audit, ship checklist, fixes and the tier summary | §31 to §33 | all | done ([#419](https://github.com/mchrisgm/iglu-code/pull/419)); D-943 to D-947, migrations 00914 and 00915. See "P2 tier summary" |
 
@@ -1001,6 +1001,19 @@ How it closed (row 24):
 
 The audit report and the ship checklist are kept with the project's files
 (`audits/p2-audit.md`, `audits/p2-ship-checklist.md`).
+
+## Full audit
+
+The whole repository was audited after the P2 close (2026-12-24): 60 findings, reported to the owner, who asked for all of them to be fixed in
+this order. The report is not in the repository, because it describes faults before they are fixed.
+
+| # | Row | Spec | State |
+|---|---|---|---|
+| 1 | Findings 1 to 17, must fix | §4, §5.3, §7.5, §8.4, §12.4, §13.4, §15.2, §15.3, §19.4, §21, §24.2 | in review, branch `fix/audit-must-fix`; D-948, migration 00916 |
+| 2 | Findings 18 to 47, should fix | many | next |
+| 3 | Findings 48 to 60, nice to have | many | after 2 |
+
+After it, Iglu without Entra is built from its own specification.
 
 ## Known gaps
 
