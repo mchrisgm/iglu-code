@@ -382,6 +382,9 @@ func (s *Service) endStep(ctx context.Context, r store.IglooSetup, ig Igloo, res
 	var over bool
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		if err := q.KeepIgloo(ctx, ig.ID); err != nil {
+			return err
+		}
 		if _, err := q.EndSetupStep(ctx, next); errors.Is(err, pgx.ErrNoRows) {
 			return nil // said before, or another step took its place
 		} else if err != nil {

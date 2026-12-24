@@ -237,6 +237,9 @@ func (s *Service) WithdrawOffer(ctx context.Context, o Offer, by audit.Event) er
 func (s *Service) closeOffer(ctx context.Context, o Offer, status, action string, by audit.Event) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		if err := q.KeepIgloo(ctx, o.TransferOffer.IglooID); err != nil {
+			return err
+		}
 		closed, err := q.CloseTransferOffer(ctx, store.CloseTransferOfferParams{ID: o.TransferOffer.ID, Status: status, Now: s.stamp()})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoOffer
