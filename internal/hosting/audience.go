@@ -3,6 +3,7 @@ package hosting
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 
@@ -33,7 +34,7 @@ func (s *Service) checkAudience(ctx context.Context, owner string, l Limits, exp
 	if users == nil || groups == nil {
 		return Audience{}, refuse("audience", "The audience names someone Iglu does not know.")
 	}
-	q := store.New(s.pool)
+	q := store.New(store.Route(s.pool)) // in the caller's transaction, see locked
 	if n, err := q.CountActiveUsersIn(ctx, users); err != nil || int(n) != len(users) {
 		return Audience{}, firstErr(err, refuse("audience", "The audience names someone who does not use Iglu or is suspended."))
 	}
@@ -74,6 +75,23 @@ func (s *Service) checkAudience(ctx context.Context, owner string, l Limits, exp
 	return out, err
 }
 
+// crossing is the refusal of an audience that reaches across a barrier.
+type crossing struct {
+	error
+	owner, other string
+}
+
+func (c *crossing) Unwrap() error { return c.error }
+
+// crossed records the attempt when err is a crossing. The transaction that
+// refused it is over by then: it would have taken the record with it.
+func (s *Service) crossed(ctx context.Context, err error) {
+	var c *crossing
+	if errors.As(err, &c) && s.Blocked != nil {
+		s.Blocked(ctx, c.owner, c.other, barriers.SiteShare)
+	}
+}
+
 // barredAdditions refuses an audience that newly names someone across an
 // information barrier from the owner (spec §5.9). Those old already names
 // stay: MayView refuses them, and taking them out would end the site's
@@ -93,10 +111,7 @@ func (s *Service) barredAdditions(ctx context.Context, owner string, old store.S
 			return err
 		}
 		if barred {
-			if s.Blocked != nil {
-				s.Blocked(ctx, owner, u, barriers.SiteShare)
-			}
-			return refuse("audience", "The audience names someone you cannot share with.")
+			return &crossing{refuse("audience", "The audience names someone you cannot share with."), owner, u}
 		}
 	}
 	return nil

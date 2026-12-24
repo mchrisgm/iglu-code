@@ -230,7 +230,7 @@ func (s *Service) view(r store.Site, max string) Site {
 func (s *Service) Create(ctx context.Context, by audit.Actor, iglooID pgtype.UUID, d Draft) (Site, error) {
 	var out Site
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := store.New(tx)
+		ctx, q := store.WithTx(ctx, tx), store.New(tx) // see locked
 		ig, err := q.IglooByID(ctx, iglooID)
 		if err != nil {
 			return err
@@ -270,6 +270,7 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, iglooID pgtype.UUI
 		return s.record(ctx, tx, by, "site.create", created, map[string]any{"name": created.Name, "type": created.Type, "igloo": ig.ID.String(),
 			"port": created.Port.Int32, "folder": created.Folder.String, "exposure": created.Exposure, "expires_at": created.ExpiresAt})
 	})
+	s.crossed(ctx, err)
 	if err == nil {
 		s.Touch()
 	}
@@ -318,7 +319,7 @@ func initialState(igloo, typ string) string {
 // Update changes a site: its owner's edit, or an admin's narrowing.
 func (s *Service) Update(ctx context.Context, by audit.Actor, id string, d Draft) (Site, error) {
 	var out Site
-	err := s.locked(ctx, id, func(q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) error {
+	err := s.locked(ctx, id, func(ctx context.Context, q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) error {
 		row, err := s.check(ctx, q, ig, l, old, d)
 		if err != nil {
 			return err
@@ -356,6 +357,7 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, d Draft
 		out = s.view(updated, l.MaxExposure)
 		return s.record(ctx, tx, by, action, updated, details)
 	})
+	s.crossed(ctx, err)
 	if err == nil {
 		s.Touch()
 	}
@@ -365,7 +367,7 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, d Draft
 // Pause takes a site offline until its owner resumes it; Resume undoes it.
 func (s *Service) Pause(ctx context.Context, by audit.Actor, id string, paused bool) (Site, error) {
 	var out Site
-	err := s.locked(ctx, id, func(q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) error {
+	err := s.locked(ctx, id, func(ctx context.Context, q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) error {
 		if old.State == "suspended" {
 			return refuse("suspended", "This site is suspended. %s", old.StateReason)
 		}
@@ -393,7 +395,7 @@ func (s *Service) Pause(ctx context.Context, by audit.Actor, id string, paused b
 // Revoke ends a site for good: its name is held on cooldown so old
 // bookmarks cannot reach someone else's site (spec §24.4).
 func (s *Service) Revoke(ctx context.Context, by audit.Actor, id, reason string) error {
-	err := s.locked(ctx, id, func(q *store.Queries, tx pgx.Tx, old store.Site, _ store.Igloo, _ Limits) error {
+	err := s.locked(ctx, id, func(ctx context.Context, q *store.Queries, tx pgx.Tx, old store.Site, _ store.Igloo, _ Limits) error {
 		return s.end(ctx, q, tx, by, old, "revoked", reason, "site.revoke")
 	})
 	if err == nil {
@@ -432,14 +434,17 @@ func (s *Service) end(ctx context.Context, q *store.Queries, tx pgx.Tx, by audit
 	return s.record(ctx, tx, by, action, ended, map[string]any{"name": old.Name, "reason": reason, "cooldown_days": days})
 }
 
-// locked runs fn on a site that has not ended, with the site row locked.
-func (s *Service) locked(ctx context.Context, id string, fn func(q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) error) error {
+// locked runs fn on a site that has not ended, with the site row locked. fn
+// must do all its reads with the ctx it gets, which carries the transaction:
+// a read on a second connection could wait for the changes that wait for this
+// one, once they hold the whole pool.
+func (s *Service) locked(ctx context.Context, id string, fn func(ctx context.Context, q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) error) error {
 	var uid pgtype.UUID
 	if uid.Scan(id) != nil {
 		return ErrNotFound
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := store.New(tx)
+		ctx, q := store.WithTx(ctx, tx), store.New(tx)
 		old, err := q.SiteByIDForUpdate(ctx, uid)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && old.EndedAt.Valid {
 			return ErrNotFound
@@ -455,7 +460,7 @@ func (s *Service) locked(ctx context.Context, id string, fn func(q *store.Querie
 		if err != nil {
 			return err
 		}
-		return fn(q, tx, old, ig, l)
+		return fn(ctx, q, tx, old, ig, l)
 	})
 }
 

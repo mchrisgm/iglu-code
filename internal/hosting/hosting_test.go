@@ -603,3 +603,38 @@ func TestAPrivateSiteMayIncludeProjectCollaborators(t *testing.T) {
 		t.Error("someone no longer in the project still opens the site")
 	}
 }
+
+// Every change of a site reads its owner's rules while it holds the site. On
+// connections of their own, some 20 at once would use up the pool: each waits
+// for the site or for a connection, and none gets on.
+func TestManyChangesOfOneSiteAtOnceAllFinish(t *testing.T) {
+	f := newFixture(t)
+	db := store.New(store.Route(f.pool))
+	f.svc.DataCap = func(ctx context.Context, ig store.Igloo) (string, string, error) {
+		_, err := db.DataAttachmentsOf(ctx, ig.ID)
+		return "", "", err
+	}
+	f.groups[f.owner] = []GroupRef{{ID: f.row(t, `INSERT INTO groups (name) VALUES ('Risk') RETURNING id::text`), Name: "Risk"}}
+	f.groups[f.other] = f.groups[f.owner]
+	d := Draft{Name: "myriskapp", Type: "live_port", Port: 8501, Exposure: "iglu_users", Audience: Audience{Users: []string{f.other}}}
+	site, err := f.svc.Create(t.Context(), alice, f.igloo, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	errs := make(chan error, 40)
+	for i := range cap(errs) {
+		go func() {
+			change := d
+			change.Port += i
+			_, err := f.svc.Update(ctx, alice, site.ID.String(), change)
+			errs <- err
+		}()
+	}
+	for range cap(errs) {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+}

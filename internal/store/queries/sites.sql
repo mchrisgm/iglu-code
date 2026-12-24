@@ -207,11 +207,16 @@ SELECT * FROM site_versions WHERE site_id = @site_id AND number = @number;
 DELETE FROM site_versions v WHERE v.site_id = @site_id AND v.number <> @live
   AND v.number NOT IN (SELECT number FROM site_versions WHERE site_id = @site_id ORDER BY number DESC LIMIT @keep);
 
+-- name: MissingSiteBlobs :one
+-- Whether the site lacks any of these files (hex SHA-256).
+SELECT EXISTS (SELECT 1 FROM unnest(@sha256::text[]) h
+  WHERE NOT EXISTS (SELECT 1 FROM site_blobs b WHERE b.site_id = @site_id AND b.sha256 = decode(h, 'hex')));
+
 -- name: PruneSiteBlobs :exec
--- Drops the files no kept version names.
-DELETE FROM site_blobs b WHERE b.site_id = @site_id AND NOT EXISTS (
+-- Drops the files no kept version names, and all those of an ended site.
+DELETE FROM site_blobs b USING sites s WHERE s.id = b.site_id AND b.site_id = @site_id AND (s.ended_at IS NOT NULL OR NOT EXISTS (
   SELECT 1 FROM site_versions v, jsonb_array_elements(v.manifest) m
-  WHERE v.site_id = b.site_id AND m->>'sha256' = encode(b.sha256, 'hex'));
+  WHERE v.site_id = b.site_id AND m->>'sha256' = encode(b.sha256, 'hex')));
 
 -- name: DeleteSiteBlobs :exec
 DELETE FROM site_blobs WHERE site_id = @site_id;
