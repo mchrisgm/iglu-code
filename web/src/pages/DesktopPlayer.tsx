@@ -4,6 +4,9 @@ import { ApiError, getBlob } from '../api/client'
 import { Button, ErrorState, Skeleton } from '../components'
 import { clock, reasonHeader, type DesktopRecording } from './commandAuditView'
 
+/** How far apart the places of the slider are, in milliseconds. */
+const step = 1000
+
 type State = 'loading' | 'playing' | 'paused' | { failed: string }
 
 /** Plays one recorded desktop session (spec §12.18). Loading it is a read, and audited with the reason. */
@@ -72,7 +75,7 @@ export function DesktopPlayer({ recording: { id, igloo_name }, reason }: { recor
     const it = player.current
     if (!it) return
     if (it.isPlaying()) it.pause()
-    else if (position >= length) seek(0, () => it.play())
+    else if (position > length - step) seek(0, () => it.play()) // the slider's last place is up to a step before the end
     else it.play()
   }
 
@@ -92,7 +95,7 @@ export function DesktopPlayer({ recording: { id, igloo_name }, reason }: { recor
             aria-valuetext={`${clock(position)} of ${clock(length)}`}
             min={0}
             max={length}
-            step={1000}
+            step={step}
             value={Math.min(position, length)}
             onChange={(e) => seek(Number(e.target.value))}
           />
