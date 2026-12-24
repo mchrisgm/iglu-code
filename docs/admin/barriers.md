@@ -16,6 +16,10 @@ were added to, groups linked to their Entra groups or GitHub teams, and every
 group above those. A group can be on only one side of a barrier, and a group a
 barrier names cannot be deleted until it is taken out of the barrier.
 
+Nobody can step off a side by unlinking a sign-in account. An admin unlinks a
+Microsoft account, and a GitHub account whose teams put the person on a side, with
+**Unlink…** under Admin → Users.
+
 Barriers are listed and made with `GET/POST /api/admin/barriers`, read and
 changed with `GET/PATCH /api/admin/barriers/{id}`. Creating or changing one is a
 governed change (see [change approval](change-approval.md)) and keeps a version

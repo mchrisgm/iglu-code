@@ -18,7 +18,7 @@ export const linkReason: Record<ProviderID, string> = {
 
 const linkErrors: Record<string, string> = {
   taken: 'That account already belongs to someone else in Iglu, so it wasn’t linked. Contact IT if it’s yours.',
-  already: 'You already have an account from that provider linked. Unlink it first to link a different one.',
+  already: 'You already have an account from that provider linked. Unlink it first to link a different one. Only an admin can unlink a Microsoft account.',
   denied: 'That account doesn’t have access to Iglu, so it wasn’t linked. Contact IT if you need it.',
 }
 

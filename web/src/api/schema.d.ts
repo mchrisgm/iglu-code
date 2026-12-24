@@ -2908,7 +2908,10 @@ export interface paths {
          * Unlink one of the signed-in person's accounts.
          * @description A person holds at most one account of each provider, so the provider
          *     names the account. Sessions signed in with it end. Refused with 409
-         *     when no other valid account would remain.
+         *     `last_identity` when no other valid account would remain, and with
+         *     409 `needs_admin` for a Microsoft account, and for a GitHub account
+         *     whose teams put the person on a side of an information barrier: an
+         *     admin unlinks those.
          */
         delete: operations["unlinkIdentity"];
         options?: never;
@@ -8931,6 +8934,29 @@ export interface paths {
          */
         post: operations["mergeUser"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/identities/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unlink one of a person's sign-in accounts.
+         * @description Needs `users.merge` for the person's part of the organisation, and a
+         *     recent sign-in. Sessions signed in with the account end. 409
+         *     `last_identity` when no other valid account would remain,
+         *     `min_admins` when too few admins would, and `conflict` for yourself.
+         */
+        delete: operations["unlinkUserIdentity"];
         options?: never;
         head?: never;
         patch?: never;
@@ -35280,6 +35306,31 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    unlinkUserIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+                provider: components["schemas"]["ProviderID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     signOutUser: {

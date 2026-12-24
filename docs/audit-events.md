@@ -52,7 +52,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `break_glass.enable` | user | `iglu-admin breakglass enable` switches it on. No actor. | `host`, `until` |
 | `break_glass.disable` | user | `iglu-admin breakglass disable` switches it off. No actor. | `host` |
 | `identity.link` | user | Someone links another sign-in account. | `provider` |
-| `identity.unlink` | user | Someone unlinks one. | `provider` |
+| `identity.unlink` | user | Someone unlinks one, or an admin takes one off them. | `provider` |
 | `identity.ado_push_link` | user | Someone lets Iglu push to Azure DevOps for them (`success`), or the account they chose is refused (`denied`). | `reason` when refused |
 | `identity.ado_push_unlink` | user | Someone takes that back. | |
 | `user.suspend` | user | An admin suspends a person by hand. | |

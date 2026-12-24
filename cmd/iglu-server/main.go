@@ -779,6 +779,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return days
 	}
 	sessions := identity.New(pool, cfg.keys, func() (time.Duration, time.Duration) { return sessionTimeouts(config) })
+	sessions.KeepAdmins = access.KeepAdmins
 	// A session that holds a role is an admin session, with stricter limits.
 	sessions.Limits = func(ctx context.Context, userID string, provider identity.Provider) (time.Duration, time.Duration, error) {
 		lifetime, idle := sessionTimeouts(config)

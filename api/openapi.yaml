@@ -4380,7 +4380,10 @@ paths:
       description: |
         A person holds at most one account of each provider, so the provider
         names the account. Sessions signed in with it end. Refused with 409
-        when no other valid account would remain.
+        `last_identity` when no other valid account would remain, and with
+        409 `needs_admin` for a Microsoft account, and for a GitHub account
+        whose teams put the person on a side of an information barrier: an
+        admin unlinks those.
       tags: [me]
       parameters:
         - name: id
@@ -15280,6 +15283,39 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/identities/{provider}:
+    delete:
+      operationId: unlinkUserIdentity
+      summary: Unlink one of a person's sign-in accounts.
+      description: |
+        Needs `users.merge` for the person's part of the organisation, and a
+        recent sign-in. Sessions signed in with the account end. 409
+        `last_identity` when no other valid account would remain,
+        `min_admins` when too few admins would, and `conflict` for yourself.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: provider
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ProviderID"
+      responses:
+        "204":
+          description: Unlinked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/admin/users/{user}/signout:
     post:

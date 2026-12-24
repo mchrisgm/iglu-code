@@ -319,10 +319,11 @@ ids of their own that are not listed.
 | Tutorial Editor | `tutorial-add-step`, `tutorial-delete-confirm`, `tutorial-delete`, `tutorial-duplicate`, `tutorial-form`, `tutorial-history`, `tutorial-preview`, `tutorial-save` |
 | Tutorial Library | `tutorials-list`, `tutorials-new` |
 | Tutorial Player | `tutorial-answer`, `tutorial-back`, `tutorial-done`, `tutorial-exit`, `tutorial-next`, `tutorial-panel`, `tutorial-pause`, `tutorial-practice-status`, `tutorial-practice`, `tutorial-quiz`, `tutorial-result`, `tutorial-resume`, `tutorial-retry`, `tutorial-skip`, `tutorial-take-back` |
+| Unlink Account | `unlink-account-choice`, `unlink-account-submit` |
 | Upgrades | `upgrades-next`, `upgrades-now`, `upgrades-past` |
 | Usage | `usage-breakdown`, `usage-budget`, `usage-export`, `usage-filters`, `usage-igloos`, `usage-months`, `usage-rows`, `usage-tabs`, `usage-total` |
 | User Definitions | `users-build-saved` |
-| Users | `users-invitations`, `users-list`, `users-merge`, `users-saved-igloos`, `users-search` |
+| Users | `users-invitations`, `users-list`, `users-merge`, `users-saved-igloos`, `users-search`, `users-unlink` |
 | Workspace Logs | `live-workspace-logs` |
 | use Leave Guard | `leave-unsaved` |
 <!-- targets:end -->
