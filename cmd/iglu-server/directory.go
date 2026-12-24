@@ -67,7 +67,7 @@ func (d companyDirectory) Find(ctx context.Context, inviter, email string) (pend
 	case company == identity.OIDC:
 		return d.scim.Find(ctx, inviter, email)
 	case d.microsoft == nil:
-		return pending.Found{}, false, errors.New("Microsoft sign-in is not set up")
+		return pending.Found{}, false, errors.New("no Entra to look in: Microsoft sign-in is not set up")
 	}
 	return d.microsoft.Find(ctx, inviter, email)
 }
