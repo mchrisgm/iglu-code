@@ -40,7 +40,7 @@ func (q *Queries) DeletePersonalSecret(ctx context.Context, arg DeletePersonalSe
 
 const deletePersonalSecretsOfLongSuspended = `-- name: DeletePersonalSecretsOfLongSuspended :many
 DELETE FROM personal_secrets p USING users u
-WHERE u.id = p.user_id AND u.status = 'suspended' AND u.suspended_at < $1
+WHERE u.id = p.user_id AND u.status = 'suspended' AND u.suspended_at < $1 AND NOT directory_vouches(u.id)
   AND NOT EXISTS (SELECT 1 FROM igloos i WHERE i.owner_id = u.id AND i.legal_hold)
 RETURNING p.user_id, p.name
 `

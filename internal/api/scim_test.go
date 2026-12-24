@@ -189,6 +189,59 @@ func TestWhereGroupsComeFromIsGuarded(t *testing.T) {
 	refused("back to the claims, which may name nobody", fromClaim, "Only 0 people", carol)
 }
 
+// Extension spec §36.6: only people of the directory may sign in, and nobody
+// locks themselves out with it.
+func TestTheDirectoryCanDecideWhoSignsIn(t *testing.T) {
+	s, pool := authServer(t)
+	change := func(who *http.Cookie, pairs ...string) *httptest.ResponseRecorder {
+		var changes []string
+		for i := 0; i < len(pairs); i += 2 {
+			changes = append(changes, `{"key":"identity.`+pairs[i]+`","value":`+pairs[i+1]+`}`)
+		}
+		return send(s, http.MethodPatch, "/api/admin/settings", `{"changes":[`+strings.Join(changes, ",")+`]}`, who)
+	}
+	refused := func(when, want string, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if rec.Code != http.StatusConflict || !strings.Contains(decode[Error](t, rec).Message, want) {
+			t.Errorf("%s = %d %s, want 409 with %q", when, rec.Code, rec.Body, want)
+		}
+	}
+	carol := signIn(t, s, "microsoft", "carol")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO role_assignments (role_id, principal_type, principal_id) SELECT id, 'oidc_group', 'iglu-admin' FROM roles WHERE name = 'admin'`); err != nil {
+		t.Fatal(err)
+	}
+	refused("while SCIM is off", "needs SCIM turned on", change(carol, "scim_required", "true"))
+	letIn(t, s, carol)
+	oidcCompany(t, s, pool)
+	carol, dave := signIn(t, s, "oidc", "carol"), signIn(t, s, "oidc", "dave")
+	refused("without a record of oneself", "no active record of you", change(carol, "scim_required", "true"))
+	pushed(t, s, "Users", `{"userName":"carol@firm.example","externalId":"mock-sub-carol","active":true}`)
+	if got := decode[ScimDirectory](t, call(s, http.MethodGet, scimDirectory, carol)); got.WithoutRecord != 2 { // Dave, and Carol's Microsoft account, another person
+		t.Errorf("%d people without a record, want 2", got.WithoutRecord)
+	}
+	if rec := change(carol, "scim_required", "true"); rec.Code != http.StatusOK {
+		t.Fatalf("turning it on = %d %s", rec.Code, rec.Body)
+	}
+	if err := s.scim.Tend(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(s, http.MethodGet, "/api/me", dave); rec.Code != http.StatusUnauthorized {
+		t.Errorf("somebody without a record = %d, want their session ended", rec.Code)
+	}
+	if rec := call(s, http.MethodGet, "/api/me", carol); rec.Code != http.StatusOK {
+		t.Errorf("somebody with a record = %d", rec.Code)
+	}
+	if n := count(t, pool, "audit_events WHERE action = 'scim.sessions.end'"); n != 1 {
+		t.Errorf("%d audit entries of the sessions, want 1", n)
+	}
+	refused("SCIM off meanwhile", "needs SCIM turned on", change(carol, "scim_enabled", "false"))
+	refused("both off, with nothing else to notice leavers by", "notices leavers only by a refresh token", change(carol, "scim_required", "false", "scim_enabled", "false"))
+	testSignIn(t, s, carol, "carol") // which finds a refresh token
+	if rec := change(carol, "scim_required", "false", "scim_enabled", "false"); rec.Code != http.StatusOK {
+		t.Errorf("both off = %d %s", rec.Code, rec.Body)
+	}
+}
+
 // §34.6: the directory belongs to a provider, so it goes with it.
 func TestAnotherIssuerEmptiesTheDirectory(t *testing.T) {
 	s, pool := authServer(t)

@@ -12,11 +12,20 @@ import (
 )
 
 // Found is a member account the firm's directory holds for an email.
-type Found struct{ OID, Name, Department string }
+type Found struct {
+	// OID is the Entra object ID, or SCIMRecord of the record.
+	OID, Name, Department string
+	// Known says that the person uses Iglu already.
+	Known bool
+}
 
-// Directory finds a member account by email (spec §4.2): by user principal
-// name, primary mail or any of its proxy addresses. A guest account is
-// never found.
+// SCIMRecord is a record of the SCIM directory as an invitation keeps it, in
+// the place of an Entra object ID (extension spec §36.6).
+func SCIMRecord(id string) string { return "scim:" + id }
+
+// Directory finds a member account by email (spec §4.2): in Entra by user
+// principal name, primary mail or any of its proxy addresses, where a guest
+// account is never found, or an active record of the SCIM directory.
 type Directory interface {
 	// Find looks email up as inviter, or as Iglu where the app is allowed
 	// to read the directory itself. ok is false when nobody has it.
@@ -57,7 +66,7 @@ func (s *Service) Look(ctx context.Context, dir Directory, id, inviter, email st
 	if err != nil {
 		return Found{}, "", fmt.Errorf("pending: lookup: %w", err)
 	}
-	if user.Valid {
+	if user.Valid || f.Known {
 		return Found{}, "", ErrSignedIn
 	}
 	var other pgtype.UUID

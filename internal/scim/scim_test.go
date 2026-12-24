@@ -70,13 +70,14 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f := &fixture{t: t, pool: pool, now: time.Now().UTC().Truncate(time.Second), from: "203.0.113.7", secret: "the-token", set: values{
-		"identity.scim_match": "external_id", "identity.scim_silent_hours": 72, "identity.scim_deleted_record_days": 30}}
+		"identity.scim_match": "external_id", "identity.scim_silent_hours": 72, "identity.scim_deleted_record_days": 30,
+		"identity.scim_mass_alert": 10, "identity.scim_required": false}}
 	f.Service = New(pool, audit.New(pool, keys), f.set)
 	f.Issuer, f.Base = func() string { return issuer }, "https://iglu.firm.example"
 	f.Now = func() time.Time { return f.now }
 	f.ClientIP = func(context.Context) netip.Addr { return netip.MustParseAddr(f.from) }
 	f.people = identity.New(pool, keys, func() (time.Duration, time.Duration) { return 12 * time.Hour, time.Hour })
-	f.people.SignedIn = f.SignedIn
+	f.people.SignedIn, f.people.Admit = f.SignedIn, f.Admit
 	f.setting("identity.scim_enabled", true)
 	f.setting("identity.company_provider", "oidc")
 	f.setting("identity.oidc_groups_source", "scim")

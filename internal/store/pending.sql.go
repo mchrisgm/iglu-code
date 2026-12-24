@@ -303,12 +303,13 @@ func (q *Queries) MarkPendingLapsed(ctx context.Context, arg MarkPendingLapsedPa
 
 const openPendingByEmail = `-- name: OpenPendingByEmail :one
 SELECT id FROM pending_users
-WHERE status = 'pending' AND resolved_oid IS NULL AND email_normalised = ANY($1::text[])
+WHERE status = 'pending' AND (resolved_oid IS NULL OR (resolved_oid LIKE 'scim:%') <> (company_provider() = 'oidc')) AND email_normalised = ANY($1::text[])
 ORDER BY created_at LIMIT 1 FOR UPDATE
 `
 
 // An open, email-only record for one of these addresses: a record the
-// directory tied to another account is never claimed by email.
+// directory tied to another account is never claimed by email, unless that
+// account is at a provider that is no longer the company sign-in.
 func (q *Queries) OpenPendingByEmail(ctx context.Context, emails []string) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, openPendingByEmail, emails)
 	var id pgtype.UUID
@@ -331,7 +332,7 @@ const openPendingByOID = `-- name: OpenPendingByOID :one
 SELECT id FROM pending_users WHERE status = 'pending' AND resolved_oid = $1 FOR UPDATE
 `
 
-// The open record the directory lookup tied to this Entra account.
+// The open record the directory lookup tied to this Entra account, or SCIM record.
 func (q *Queries) OpenPendingByOID(ctx context.Context, oid pgtype.Text) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, openPendingByOID, oid)
 	var id pgtype.UUID
@@ -595,7 +596,7 @@ func (q *Queries) PendingRoles(ctx context.Context, ids []pgtype.UUID) ([]Pendin
 
 const pendingToLookUp = `-- name: PendingToLookUp :many
 SELECT id, email_normalised, coalesce(invited_by::text, '')::text AS invited_by FROM pending_users
-WHERE status = 'pending' AND resolved_oid IS NULL AND (last_lookup_at IS NULL OR last_lookup_at < $1)
+WHERE status = 'pending' AND (resolved_oid IS NULL OR (resolved_oid LIKE 'scim:%') <> (company_provider() = 'oidc')) AND (last_lookup_at IS NULL OR last_lookup_at < $1)
 ORDER BY last_lookup_at NULLS FIRST
 LIMIT $2
 `
@@ -612,7 +613,7 @@ type PendingToLookUpRow struct {
 }
 
 // Open records the directory has not found yet, least recently looked up
-// first.
+// first. An account at a provider that is no longer the company sign-in is none.
 func (q *Queries) PendingToLookUp(ctx context.Context, arg PendingToLookUpParams) ([]PendingToLookUpRow, error) {
 	rows, err := q.db.Query(ctx, pendingToLookUp, arg.Before, arg.Max)
 	if err != nil {

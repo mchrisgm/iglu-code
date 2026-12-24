@@ -2,7 +2,7 @@
 
 Iglu notices a leaver by itself. You remove the person where you always do, in Entra, in the
 firm's OpenID Connect provider or in your GitHub organisation, and Iglu follows within about 15
-minutes.
+minutes. If that provider [sends its people by SCIM](scim.md), it takes seconds.
 
 ## What Iglu does
 
@@ -14,6 +14,7 @@ person's last sign-in, whether it still vouches for the account.
 | The account at the [company sign-in](roles.md#who-a-role-reaches) is disabled or deleted, or its sign-in sessions are revoked (the provider answers `invalid_grant`) | Disables that account in Iglu, **suspends the user** and ends all their sessions, even if they also have another account. |
 | The same at Microsoft or the OpenID Connect provider while it is not the company sign-in | Disables that account and ends the sessions that signed in with it. If the person has no other valid account with a button on the sign-in page, they are suspended. |
 | The person is no longer an active member of any organisation in `identity.github_orgs`, or withdrew the GitHub App's access | Disables the GitHub account in Iglu and ends the sessions that signed in with it. If it was their only valid account, the user is suspended. |
+| With [SCIM](scim.md#when-somebody-leaves): the provider says that the person is not active, or deletes them | At once the same as if their account there were refused. It does not wait for the 15 minutes. |
 | The provider cannot be reached, or answers with an error | Nothing. Iglu tries again 15 minutes later. An outage never suspends anyone. |
 
 A suspended user has no sessions and cannot sign in. Each change is in Iglu's log as
@@ -22,17 +23,20 @@ login, the user ID and whether the user was suspended.
 
 ## Coming back
 
-The provider decides. When a person can sign in there again (the
+The provider decides. Somebody whom SCIM suspended comes back when the provider has them as
+active again. In every other case, when a person can sign in there again (the
 account was re-enabled, they rejoined the organisation, or they only had their
 password reset), their next sign-in to Iglu turns the account back on and lifts the
 suspension. Nobody has to do anything in Iglu.
 
-Two exceptions:
+Three exceptions:
 
 - A user whose company account is still refused stays suspended, even if they sign
   in with another one. The company sign-in has the last word on whether someone is at the firm.
 - A user suspended by a person stays suspended until a person reinstates them
   ([Suspending by hand](#suspending-by-hand)).
+- A user whom the SCIM directory has as gone stays suspended, whichever account they sign in
+  with. If SCIM is turned off meanwhile, their next sign-in with that provider lifts it.
 
 ## Suspending by hand
 
@@ -41,14 +45,15 @@ a person out without waiting for the provider.
 
 Open **Admin → Users**, signed in with your company account. Search for the person by name or
 sign-in name, or set **Status** to **Suspended** to see who is suspended and whether
-a person or a sign-in provider did it.
+a person, a sign-in provider or the SCIM directory did it.
 
 ![The Users list](../screenshots/users-desktop.png)
 
 - **Suspend** ends all the person's sessions and refuses their sign-ins. Iglu asks
   you to confirm.
 - **Reinstate** lets them sign in again. If the company sign-in refuses their account at
-  that moment, they stay suspended for that reason, and come back by signing in with it.
+  that moment, they stay suspended for that reason, and come back by signing in with it. The same
+  goes for somebody whom the SCIM directory has as gone, until it has them as active again.
 - **Sign out everywhere** ends all their sessions, and the sign-ins of their computers with
   the [iglu command](command-line.md). They can sign in again.
 
@@ -65,8 +70,8 @@ The same through the API: `GET /api/admin/users?q=name&status=suspended`, and
   with the admin role ([Roles](roles.md#the-minimum-number-of-admins)).
 - Suspending someone a provider already suspended keeps them out even when the
   provider vouches for them again.
-- Someone only a provider suspended cannot be reinstated by hand. They come back by
-  signing in.
+- Someone only a provider or the SCIM directory suspended cannot be reinstated by hand. They
+  come back as described above.
 
 Each one is in Iglu's log with who did it; they become audit events with the audit
 log.
@@ -117,7 +122,8 @@ The API: `POST /api/admin/users/{id}/merge` with `{"into": "<id of the person ke
 A suspended person's igloos are saved and stopped at the next check, within minutes, and
 deleted after `identity.suspended_delete_days` (14 by default) unless they are on legal hold. An
 igloo with jobs is also kept while another igloo of the same person is on hold. Reinstating the
-person before then keeps them.
+person before then keeps them. While the SCIM directory has somebody as active, their igloos are not
+deleted, whatever else suspended them.
 
 If a colleague needs the work, [transfer the igloo](transfers.md) to them before it is deleted. The leaver
 need not be there. The colleague has to accept it. An admin can also

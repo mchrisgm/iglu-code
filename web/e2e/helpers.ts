@@ -84,7 +84,7 @@ export async function settled(page: Page) {
   })
 }
 
-export async function signInAs(page: Page, provider: 'Microsoft' | 'GitHub', person: string) {
+export async function signInAs(page: Page, provider: 'Microsoft' | 'GitHub' | 'Firm ID', person: string) {
   await page.goto('/sign-in')
   await page.getByRole('link', { name: `Sign in with ${provider}` }).click()
   await expect(page.getByRole('heading', { name: 'Choose who to sign in as' })).toBeVisible()

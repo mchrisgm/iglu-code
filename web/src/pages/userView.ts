@@ -18,6 +18,7 @@ export function usersPath(q: string, status: string): string {
 export function standing(user: AdminUser): string {
   if (user.status !== 'suspended') return ''
   if (user.suspended_by === 'merged') return `Merged into ${user.merged_into || 'someone else'}`
+  if (user.suspended_by === 'directory') return 'Suspended by the SCIM directory'
   return user.suspended_by === 'provider' ? 'Suspended by a sign-in provider' : 'Suspended by a person'
 }
 

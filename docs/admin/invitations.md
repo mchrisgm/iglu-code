@@ -61,6 +61,9 @@ only when every row passes; the rows stay on screen afterwards until you choose
 
 ## The directory lookup
 
+This is how it works with Microsoft as the [company sign-in](sign-in-oidc.md#make-it-the-company-sign-in).
+[With another provider](#with-another-provider) Iglu looks elsewhere.
+
 When you save, Iglu looks the email up in Entra (by sign-in name, mail and proxy
 addresses) with your own sign-in, which needs the delegated `User.ReadBasic.All`
 permission on the app registration. To look people up as Iglu instead, grant the
@@ -73,6 +76,23 @@ application permission `User.Read.All` and turn on
   claims it only for a member account of the firm's tenant whose sign-in name or
   primary mail is that email, in one of `identity.allowed_email_domains`.
 - **Lookup failed**: Iglu could not ask; it tries again daily.
+
+### With another provider
+
+With an OpenID Connect provider as the company sign-in, Iglu looks in the directory that it
+[sends by SCIM](scim.md), by user name and email address, and only for addresses in
+`identity.allowed_email_domains`. Set that list: without it Iglu looks up nobody.
+
+- **Found in directory**: the invitation is tied to that person's record, and only the account of
+  that record claims it.
+- **Not found yet**: Iglu looks again daily. Meanwhile a sign-in with that provider claims it if its
+  record has that address, or if the provider marks the address as verified (`email_verified`), in one
+  of those domains.
+
+Without SCIM every invitation stays **Not found yet** and is claimed by the verified address.
+Invitations from before a change of the company sign-in are looked up again at the new one.
+
+### Contractors
 
 GitHub-only people (contractors) are matched on the GitHub login you enter, together
 with the usual organisation membership check. Matching on a GitHub account's verified

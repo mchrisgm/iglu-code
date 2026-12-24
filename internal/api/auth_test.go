@@ -121,7 +121,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	}
 	directory := scim.New(pool, log, config)
 	directory.Issuer = func() string { return cmp.Or(issuer(), mock.MockIssuer) }
-	directory.Base, directory.ClientIP, sessions.SignedIn = origin, ClientIP, directory.SignedIn
+	directory.Base, directory.ClientIP, sessions.SignedIn, sessions.Admit = origin, ClientIP, directory.SignedIn, directory.Admit
 	return New(Config{
 		Alerts:            watch,
 		SCIM:              directory,

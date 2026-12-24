@@ -775,3 +775,21 @@ func TestTheGroupsListCountsPendingMembers(t *testing.T) {
 		t.Errorf("counts %v", got)
 	}
 }
+
+// Extension spec §36.6: the message names the provider that the person signs in with.
+func TestAnInvitationNamesTheFirmsOwnProvider(t *testing.T) {
+	s, pool := authServer(t)
+	oidcCompany(t, s, pool)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO role_assignments (role_id, principal_type, principal_id) SELECT id, 'oidc_group', 'iglu-admin' FROM roles WHERE name = 'admin'`); err != nil {
+		t.Fatal(err)
+	}
+	carol := signIn(t, s, "oidc", "carol")
+	rec := send(s, http.MethodPost, "/api/admin/pending-users", `{"email":"sam@firm.example"}`, carol)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("the invitation = %d %s", rec.Code, rec.Body)
+	}
+	got := decode[PendingUser](t, call(s, http.MethodGet, "/api/admin/pending-users/"+decode[PendingUser](t, rec).Id.String(), carol))
+	if want := "Sign in with your firm " + s.providerName("oidc") + " account, sam@firm.example."; !strings.Contains(deref(got.InviteMessage), want) || strings.Contains(*got.InviteMessage, "Microsoft") {
+		t.Errorf("the message = %q, want %q in it", deref(got.InviteMessage), want)
+	}
+}

@@ -1,4 +1,5 @@
-import type { Browser, Page } from '@playwright/test'
+import { createHash, randomBytes } from 'node:crypto'
+import type { Browser, Locator, Page } from '@playwright/test'
 import { expect, igluAdmin, overflow, scan, settled, signInAs, skipFirstRun, test } from './helpers'
 
 // Sign-in with the firm's own OpenID Connect provider (extension spec §34). It
@@ -7,10 +8,12 @@ test.describe.configure({ mode: 'serial' })
 
 const settings = '/admin/settings/identity_sessions'
 
-const shot = async (page: Page, name: string) => {
+const shot = async (page: Page, name: string, of?: Locator) => {
   if (process.env.IGLU_SCREENSHOTS !== '1') return
+  await of?.scrollIntoViewIfNeeded()
   await page.screenshot({ path: `../docs/screenshots/${name}-desktop.png` })
   await page.setViewportSize({ width: 360, height: 740 })
+  await of?.scrollIntoViewIfNeeded()
   await page.screenshot({ path: `../docs/screenshots/${name}-phone-360.png` })
   await page.setViewportSize({ width: 1280, height: 800 })
 }
@@ -54,8 +57,8 @@ const asCarol = async (page: Page) => {
 const asNew = async (page: Page) => {
   expect(igluAdmin(['company-provider', 'microsoft'])).toContain('microsoft is')
   await asCarol(page)
-  const keys = ['login_providers', 'oidc_issuer', 'oidc_name', 'oidc_groups_source', 'scim_enabled']
-  expect(await change(page, { changes: keys.map((k) => ({ key: `identity.${k}`, reset: true })), disable_oidc_accounts: true })).toBe(200)
+  const keys = ['login_providers', 'oidc_issuer', 'oidc_name', 'oidc_groups_source', 'scim_enabled', 'scim_required']
+  expect(await change(page, { changes: keys.map((k) => ({ key: `identity.${k}`, reset: true })), disable_oidc_accounts: true, suspend_left_out: true })).toBe(200)
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -232,6 +235,55 @@ test('the provider pushes its people and groups with a token an admin made', asy
   await expect(page.getByRole('alert')).toContainText('Iglu does not take this token.')
 })
 
+test('whoever leaves at the provider is out of Iglu at once, and comes back with it', async ({ page, browser }) => {
+  test.slow()
+  await asCarol(page)
+  await page.evaluate(() => fetch('/api/me/identities/oidc', { method: 'DELETE' })) // left by an earlier run
+  expect(await change(page, { changes: [{ key: 'identity.scim_enabled', value: true }] })).toBe(200)
+  const token = `iglu_scim_${randomBytes(32).toString('hex')}`
+  const made = await page.evaluate(
+    (sha256) =>
+      fetch('/api/admin/scim/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ label: 'Leavers', sha256, days: 30, addresses: [] }) }).then((r) => r.status),
+    createHash('sha256').update(token).digest('hex'),
+  )
+  expect(made).toBe(201)
+  const send = async (what: string) => {
+    await page.goto('/mock/scim')
+    await page.getByLabel('SCIM token').fill(token)
+    await page.getByRole('button', { name: what }).click()
+    await expect(page.getByText(/^Sent\. It took/)).toBeVisible()
+  }
+  await send('Send everybody')
+  const wes = await browserAt(browser, '10.90.34.10')
+  await signInAs(wes, 'Firm ID', 'Wes Wong')
+  await expect(wes.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+
+  await send('Somebody leaves')
+  await wes.goto('/profile')
+  await expect(wes.getByRole('link', { name: 'Sign in with Firm ID' })).toBeVisible()
+  await signInAs(wes, 'Firm ID', 'Wes Wong')
+  await expect(wes.getByRole('alert')).toContainText('Your account doesn’t have access to Iglu.')
+  await page.goto('/admin/users')
+  await page.getByRole('searchbox', { name: 'Search' }).fill('wes@firm.example')
+  await page.getByRole('combobox', { name: 'Status' }).selectOption('suspended')
+  const left = page.getByRole('listitem').filter({ hasText: 'Suspended by the SCIM directory' })
+  await expect(left).toContainText('Wes Wong')
+  await expect(left).toContainText('They come back when it has them as active again.')
+  await expect(left.getByRole('button', { name: /^Reinstate/ })).toHaveCount(0) // an admin cannot overrule the directory
+  await sound(page)
+  await shot(page, 'scim-leaver', left)
+
+  // An admin whom the provider has not sent cannot keep out everybody else like her.
+  await page.goto(settings)
+  const panel = page.getByRole('region', { name: 'SCIM directory' })
+  await expect(panel).toContainText('who could not sign in with “Let in only people of the SCIM directory” on')
+  expect(await change(page, { changes: [{ key: 'identity.scim_required', value: true }] })).toBe(409)
+
+  await send('Send everybody')
+  await signInAs(wes, 'Firm ID', 'Wes Wong')
+  await expect(wes.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+})
+
 test('the firm makes it the company sign-in once every condition is met', async ({ page, browser }) => {
   test.slow()
   const link = async (at: Page, person: string) => {
@@ -246,6 +298,15 @@ test('the firm makes it the company sign-in once every condition is met', async 
   await expect(lucy.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
   await asCarol(page)
   for (const at of [page, lucy]) await at.evaluate(() => fetch('/api/me/identities/oidc', { method: 'DELETE' })) // left by a run that stopped half way
+  // Without SCIM nobody tells Iglu who the managers are, so a rule that names only them has nobody.
+  expect(await change(page, { changes: [{ key: 'identity.scim_enabled', value: false }] })).toBe(200)
+  await page.evaluate(() =>
+    fetch('/api/admin/policies', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Managers sign off', description: '', kind: 'grant', fields: { 'features.download_approval': { approvers: ['line_manager'] } } }),
+    }),
+  )
   await page.goto(settings)
   const panel = page.getByRole('region', { name: 'Company sign-in' })
   const conditions = panel.getByRole('list', { name: 'Conditions' })
@@ -276,6 +337,8 @@ test('the firm makes it the company sign-in once every condition is met', async 
 
   await panel.getByText('What the change would do').click()
   await expect(panel.getByRole('list', { name: 'People who lose roles' })).toContainText('Erin Evans')
+  const managers = panel.getByRole('list', { name: 'Rules that need a line manager' })
+  await expect(managers).toContainText('Download approval in the policy Managers sign off')
   await sound(page)
   await panel.scrollIntoViewIfNeeded()
   await shot(page, 'company-sign-in')
@@ -296,6 +359,10 @@ test('the firm makes it the company sign-in once every condition is met', async 
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
   await page.goto(settings)
   await expect(panel.getByRole('button', { name: 'Make Microsoft the company sign-in' })).toBeEnabled()
+  await expect(panel).toContainText('since Firm ID does not send its people by SCIM')
+  await expect(managers).toBeVisible()
+  await sound(page)
+  await shot(page, 'company-sign-in-managers', managers)
 
   // The way back from the host, when nobody can.
   expect(igluAdmin(['company-provider', 'microsoft'])).toContain('microsoft is now the company sign-in. Admin sessions ended: 1.')

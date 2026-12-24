@@ -92,36 +92,40 @@ func (s *Service) KeepAdmins(ctx context.Context, tx pgx.Tx, change func() error
 }
 
 // Reinstate lets a person suspended by hand back in (spec §4). Someone a
-// sign-in provider stopped vouching for comes back by signing in, also when
-// they were suspended by hand as well: refused then says that the company
-// sign-in still keeps them out.
-func (s *Service) Reinstate(ctx context.Context, userID string) (refused bool, err error) {
+// sign-in provider stopped vouching for comes back by signing in, and someone
+// the SCIM directory says has left when it has them again, also when they were
+// suspended by hand as well: still then says which of the two keeps them out,
+// "provider" or "directory".
+func (s *Service) Reinstate(ctx context.Context, userID string) (still string, err error) {
 	var id pgtype.UUID
 	if id.Scan(userID) != nil {
-		return false, errNoPerson
+		return "", errNoPerson
 	}
 	q := store.New(s.pool)
-	refused, err = q.ReinstateUserByHand(ctx, id)
+	still, err = q.ReinstateUserByHand(ctx, id)
 	if err == nil {
-		return refused, nil
+		return still, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return false, fmt.Errorf("roles: reinstate: %w", err)
+		return "", fmt.Errorf("roles: reinstate: %w", err)
 	}
 	if err := wasMerged(ctx, q, id); !errors.Is(err, errNoPerson) {
-		return false, err
+		return "", err
 	}
 	person, err := q.PersonForAccess(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, errNoPerson
+		return "", errNoPerson
 	}
 	if err != nil {
-		return false, fmt.Errorf("roles: reinstate: %w", err)
+		return "", fmt.Errorf("roles: reinstate: %w", err)
 	}
-	if person.Status != "active" {
-		return false, &Problem{"conflict", "Their sign-in provider stopped vouching for them, so Iglu suspended them. They come back when they can sign in with it again."}
+	switch {
+	case person.Status == "active":
+		return "", nil
+	case person.SuspendedReason == "directory":
+		return "", &Problem{"conflict", "The identity provider says by SCIM that they left, so Iglu suspended them. They come back when it has them as active again."}
 	}
-	return false, nil
+	return "", &Problem{"conflict", "Their sign-in provider stopped vouching for them, so Iglu suspended them. They come back when they can sign in with it again."}
 }
 
 // ResourceOf is the part of the organisation a person belongs to, for a

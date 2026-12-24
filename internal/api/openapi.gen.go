@@ -270,14 +270,17 @@ func (e AdminUserStatus) Valid() bool {
 
 // Defines values for AdminUserSuspendedBy.
 const (
-	AdminUserSuspendedByMerged   AdminUserSuspendedBy = "merged"
-	AdminUserSuspendedByPerson   AdminUserSuspendedBy = "person"
-	AdminUserSuspendedByProvider AdminUserSuspendedBy = "provider"
+	AdminUserSuspendedByDirectory AdminUserSuspendedBy = "directory"
+	AdminUserSuspendedByMerged    AdminUserSuspendedBy = "merged"
+	AdminUserSuspendedByPerson    AdminUserSuspendedBy = "person"
+	AdminUserSuspendedByProvider  AdminUserSuspendedBy = "provider"
 )
 
 // Valid indicates whether the value is a known member of the AdminUserSuspendedBy enum.
 func (e AdminUserSuspendedBy) Valid() bool {
 	switch e {
+	case AdminUserSuspendedByDirectory:
+		return true
 	case AdminUserSuspendedByMerged:
 		return true
 	case AdminUserSuspendedByPerson:
@@ -8218,6 +8221,7 @@ func (e ChangeMockPullJSONBodyDo) Valid() bool {
 // Defines values for ChangeMockDirectoryJSONBodyDo.
 const (
 	Joiner ChangeMockDirectoryJSONBodyDo = "joiner"
+	Leaver ChangeMockDirectoryJSONBodyDo = "leaver"
 	Load   ChangeMockDirectoryJSONBodyDo = "load"
 	Mover  ChangeMockDirectoryJSONBodyDo = "mover"
 	Rename ChangeMockDirectoryJSONBodyDo = "rename"
@@ -8227,6 +8231,8 @@ const (
 func (e ChangeMockDirectoryJSONBodyDo) Valid() bool {
 	switch e {
 	case Joiner:
+		return true
+	case Leaver:
 		return true
 	case Load:
 		return true
@@ -8851,6 +8857,7 @@ type AdminUser struct {
 
 	// SuspendedBy For someone suspended: `person` when it was done by hand,
 	// `provider` when a sign-in provider stopped vouching for them,
+	// `directory` when the firm's SCIM directory says that they left,
 	// `merged` when they were merged into someone else.
 	SuspendedBy *AdminUserSuspendedBy `json:"suspended_by,omitempty"`
 }
@@ -8860,6 +8867,7 @@ type AdminUserStatus string
 
 // AdminUserSuspendedBy For someone suspended: `person` when it was done by hand,
 // `provider` when a sign-in provider stopped vouching for them,
+// `directory` when the firm's SCIM directory says that they left,
 // `merged` when they were merged into someone else.
 type AdminUserSuspendedBy string
 
@@ -10364,8 +10372,14 @@ type CompanySignIn struct {
 	Conditions []CompanyCondition `json:"conditions"`
 
 	// Links Group links that bring roles now and would bring only membership.
-	Links []CompanyLink   `json:"links"`
-	Other OfferedProvider `json:"other"`
+	Links []CompanyLink `json:"links"`
+
+	// ManagerRules The first 50 rules that name only the line manager, while SCIM is
+	// off. An OpenID Connect provider alone does not tell Iglu who
+	// somebody's manager is, so with it as the company sign-in nobody can
+	// approve or review what they cover.
+	ManagerRules []string        `json:"manager_rules"`
+	Other        OfferedProvider `json:"other"`
 
 	// People Everyone who would lose roles, by name.
 	People []RoleLoss `json:"people"`
@@ -16005,6 +16019,9 @@ type ScimDirectory struct {
 
 	// TokensMax How many can be good at one time.
 	TokensMax int `json:"tokens_max"`
+
+	// WithoutRecord How many people can sign in to Iglu and have no active record: `identity.scim_required` would keep them out.
+	WithoutRecord int64 `json:"without_record"`
 }
 
 // ScimGroup defines model for ScimGroup.
@@ -22990,7 +23007,7 @@ type ChangeMockPullJSONBodyDo string
 
 // ChangeMockDirectoryJSONBody defines body for ChangeMockDirectory for application/json ContentType.
 type ChangeMockDirectoryJSONBody struct {
-	// Do `load`: everybody but the joiner, and the groups. `joiner`: Sam Singh joins the analysts. `mover`: Dave Diaz moves to research. `rename`: the group Analysts gets another name.
+	// Do `load`: everybody but the joiner, and the groups. `joiner`: Sam Singh joins the analysts. `mover`: Dave Diaz moves to research. `leaver`: Wes Wong is no longer active. `rename`: the group Analysts gets another name.
 	Do    ChangeMockDirectoryJSONBodyDo `json:"do"`
 	Token string                        `json:"token"`
 }

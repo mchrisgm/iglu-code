@@ -21,10 +21,11 @@ type SCIM struct {
 	sent int
 }
 
-// The people of the simulated changes: who joins, and who moves.
+// The people of the simulated changes: who joins, who moves and who leaves.
 const (
 	joiner = "sam"
 	mover  = "dave"
+	leaver = "wes"
 	// renamed is the group that gets another name.
 	renamed, newName = "Analysts", "Research analysts"
 )
@@ -102,24 +103,28 @@ func (d *SCIM) put(ctx context.Context, kind, externalID string, body map[string
 func (d *SCIM) person(ctx context.Context, p person) (string, error) {
 	const enterprise = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"
 	given, family, _ := strings.Cut(p.name, " ")
+	works := map[string]any{"department": p.department, "costCenter": p.costCentre}
+	if p.manager != "" {
+		works["manager"] = map[string]string{"value": "mock-sub-" + p.manager}
+	}
 	return d.put(ctx, "Users", "mock-sub-"+p.code, map[string]any{
 		"schemas":  []string{"urn:ietf:params:scim:schemas:core:2.0:User", enterprise},
 		"userName": p.microsoft, "displayName": p.name, "active": true, "title": p.title,
 		"name":     map[string]string{"givenName": given, "familyName": family},
 		"emails":   []map[string]any{{"value": p.microsoft, "type": "work", "primary": true}},
-		enterprise: map[string]string{"department": p.department, "costCenter": p.costCentre},
+		enterprise: works,
 	})
 }
 
-func (d *SCIM) patchGroup(ctx context.Context, name string, operation map[string]any) error {
-	id, err := d.find(ctx, "Groups", "mock-group-"+name)
+func (d *SCIM) patch(ctx context.Context, kind, externalID string, operation map[string]any) error {
+	id, err := d.find(ctx, kind, externalID)
 	if err != nil {
 		return err
 	}
 	if id == "" {
 		return &SCIMRefusal{http.StatusNotFound, "The directory was never sent. Send everybody first."}
 	}
-	_, err = d.ask(ctx, http.MethodPatch, "Groups/"+id, map[string]any{
+	_, err = d.ask(ctx, http.MethodPatch, kind+"/"+id, map[string]any{
 		"schemas": []string{"urn:ietf:params:scim:api:messages:2.0:PatchOp"}, "Operations": []map[string]any{operation},
 	})
 	return err
@@ -127,7 +132,7 @@ func (d *SCIM) patchGroup(ctx context.Context, name string, operation map[string
 
 func (d *SCIM) join(ctx context.Context, id string, groups ...string) error {
 	for _, name := range groups {
-		if err := d.patchGroup(ctx, name, map[string]any{"op": "add", "path": "members", "value": []map[string]string{{"value": id}}}); err != nil {
+		if err := d.patch(ctx, "Groups", "mock-group-"+name, map[string]any{"op": "add", "path": "members", "value": []map[string]string{{"value": id}}}); err != nil {
 			return err
 		}
 	}
@@ -165,7 +170,7 @@ func (d *SCIM) load(ctx context.Context) error {
 
 // Do makes one change in the directory and says how many requests it took.
 // load sends everybody but the joiner, with the groups as they were before any
-// change; joiner, mover and rename are what happens in a firm.
+// change; joiner, mover, leaver and rename are what happens in a firm.
 func (d *SCIM) Do(ctx context.Context, what string) (int, error) {
 	d.sent = 0
 	err := d.change(ctx, what)
@@ -194,14 +199,16 @@ func (d *SCIM) change(ctx context.Context, what string) error {
 		return nil
 	case "mover":
 		p := person(mover)
-		p.department, p.title, p.costCentre = "Research", "Analyst", "CC-100"
+		p.department, p.title, p.costCentre, p.manager = "Research", "Analyst", "CC-100", "maya"
 		id, err := d.person(ctx, p)
 		if err != nil {
 			return err
 		}
 		return d.join(ctx, id, renamed)
+	case "leaver": // as Okta says it: the person stays, and is no longer active
+		return d.patch(ctx, "Users", "mock-sub-"+leaver, map[string]any{"op": "replace", "value": map[string]bool{"active": false}})
 	case "rename":
-		return d.patchGroup(ctx, renamed, map[string]any{"op": "replace", "value": map[string]string{"displayName": newName}})
+		return d.patch(ctx, "Groups", "mock-group-"+renamed, map[string]any{"op": "replace", "value": map[string]string{"displayName": newName}})
 	}
 	return fmt.Errorf("mock: the directory knows no change %q", what)
 }

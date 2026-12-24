@@ -117,13 +117,21 @@ what is missing:
 
 - people can sign in with the provider;
 - your own account there is linked, and Test sign-in passed with it;
-- the provider says when people signed in, and its refresh token works;
+- the provider says when people signed in, and its refresh token works. In place of the refresh token, it
+  can [send its people by SCIM](scim.md), you among them;
 - at least `MIN_ADMINS` people would hold the admin role, and you could still change settings.
 
 **What the change would do** lists the people who lose roles, the role assignments and group
-links that stop counting, and the people who have no account at the provider yet.
+links that stop counting, and the people who have no account at the provider yet. Without
+SCIM it also lists the download, data and review rules that name only the line manager. A sign-in
+does not say who somebody's manager is, so nobody could act on them. Turn on SCIM, or name
+somebody else in them too.
 
 ![What is done and what the change would do](../screenshots/company-sign-in-desktop.png)
+
+Afterwards the same place goes on naming those rules, until SCIM is on or somebody else can act on them.
+
+![Rules that nobody can act on without SCIM](../screenshots/company-sign-in-managers-desktop.png)
 
 **Make … the company sign-in** needs a sign-in from the last few minutes, and a second
 approver where change approval is on. Iglu checks everything again when it takes effect, tells
@@ -172,13 +180,13 @@ To start with one person instead, put their `sub` on the emergency admin list:
 3. Give the admin role to a group or to two people, take the variable out, and restart.
 
 **Admin → Setup** marks sign-in as done once **Test sign-in** has passed and shown a refresh token
-that works.
+that works, or once the provider sends its people by [SCIM](scim.md).
 
 ## What the test tells you
 
 | It says | What to do |
 |---|---|
-| No refresh token | Allow refresh tokens or `offline_access` for the application, and ask for that scope. Without one, Iglu does not notice when somebody leaves |
+| No refresh token | Allow refresh tokens or `offline_access` for the application, and ask for that scope. Without one, Iglu does not notice when somebody leaves, unless the provider [sends its people by SCIM](scim.md) |
 | The refresh token did not work | See the reason next to it. Some providers need the refresh token grant switched on apart |
 | It did not sign you in again | The provider sent no `auth_time` from now, so people who use it cannot confirm it is them before a change by an admin. Look for a setting about `max_age`, or send `auth_time` in the ID token |
 | The group list may be cut short | Send fewer groups, as above |
@@ -214,6 +222,8 @@ page say when its signing keys cannot be read.
 
 ## Good to know
 
+- With [SCIM](scim.md) from the same provider, leavers are out within seconds, a renamed group keeps
+  its roles, and managers are known.
 - An account here opens no repositories: people link Microsoft for Azure DevOps and GitHub for
   GitHub on their profile.
 - `make demo` has a made-up provider with everybody who also has a Microsoft account. Its picker

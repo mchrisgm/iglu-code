@@ -805,7 +805,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	auditLog.Broken = alertBrokenChain(access, notices)
 	// What the firm's identity provider pushes over SCIM (extension spec §36).
 	firmDirectory := newDirectory(cfg, pool, config, auditLog, notices, access)
-	sessions.SignedIn = firmDirectory.SignedIn
+	sessions.SignedIn, sessions.Admit = firmDirectory.SignedIn, firmDirectory.Admit
 	go monitor.OnLeader(ctx, "scim-directory", time.Minute, nil, firmDirectory.Tend)
 	encryption, err := checkEncryption(ctx, cfg, pool, config.Decode, auditLog)
 	if err != nil {
@@ -815,7 +815,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// the sign-in's own transaction; one who signed in before their start
 	// date gets their groups and roles when it comes (spec §4.2).
 	invites := pending.New(pool)
-	invites.Settings = config
+	invites.Settings, invites.RecordOf = config, firmDirectory.Claims
 	sessions.Claim = invites.ClaimHook(auditLog)
 	go monitor.OnLeader(ctx, "invitation-starts", time.Hour, nil, func(ctx context.Context) error {
 		if _, err := invites.ApplyDue(ctx, auditLog); err != nil {
@@ -1371,7 +1371,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	// Invitations not found in the directory yet are looked up again daily
 	// (spec §4.2).
-	directory := inviteDirectory(cfg.mock, microsoftDirectory, entraTokens{sessions, refreshers}, config)
+	directory := inviteDirectory(cfg.mock, microsoftDirectory, entraTokens{sessions, refreshers}, config, firmDirectory)
 	// Started once privacySvc.DeleteIgloo is set, which it reads.
 	go monitor.OnLeader(ctx, "privacy-erasures", 5*time.Minute, nil, privacySvc.FinishErasures)
 	go monitor.OnLeader(ctx, "invitation-lookups", time.Hour, nil, func(ctx context.Context) error {

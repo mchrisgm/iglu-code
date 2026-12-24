@@ -998,21 +998,23 @@ func (q *Queries) ReinstateUser(ctx context.Context, id pgtype.UUID) error {
 
 const reinstateUserByHand = `-- name: ReinstateUserByHand :one
 UPDATE users u
-SET status = CASE WHEN r.refused THEN 'suspended' ELSE 'active' END,
-    suspended_reason = CASE WHEN r.refused THEN 'provider' END,
-    suspended_at = CASE WHEN r.refused THEN u.suspended_at END
-FROM (SELECT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = $1 AND i.provider = (SELECT company_provider()) AND i.status = 'disabled') AS refused) r
+SET status = CASE WHEN r.by <> '' THEN 'suspended' ELSE 'active' END,
+    suspended_reason = NULLIF(r.by, ''),
+    suspended_at = CASE WHEN r.by <> '' THEN u.suspended_at END
+FROM (SELECT CASE WHEN directory_refuses($1) THEN 'directory'
+                  WHEN EXISTS (SELECT 1 FROM identities i WHERE i.user_id = $1 AND i.provider = company_provider() AND i.status = 'disabled') THEN 'provider'
+                  ELSE '' END AS by) r
 WHERE u.id = $1 AND u.suspended_reason = 'manual'
-RETURNING r.refused
+RETURNING r.by::text AS still_by
 `
 
-// While the company sign-in refuses their account, taking back a suspension
-// by hand leaves the provider's: signing in there lifts that one.
-func (q *Queries) ReinstateUserByHand(ctx context.Context, id pgtype.UUID) (bool, error) {
+// While the company sign-in refuses their account, or the SCIM directory says
+// that they left, taking back a suspension by hand leaves that one.
+func (q *Queries) ReinstateUserByHand(ctx context.Context, id pgtype.UUID) (string, error) {
 	row := q.db.QueryRow(ctx, reinstateUserByHand, id)
-	var refused bool
-	err := row.Scan(&refused)
-	return refused, err
+	var still_by string
+	err := row.Scan(&still_by)
+	return still_by, err
 }
 
 const renewSession = `-- name: RenewSession :execrows
@@ -1153,10 +1155,10 @@ UPDATE users u
 SET department = NULLIF(COALESCE(NULLIF(r.department, ''), $1::text), ''),
     job_title = NULLIF(COALESCE(NULLIF(r.job_title, ''), $2::text), ''),
     cost_centre = NULLIF(COALESCE(NULLIF(r.cost_centre, ''), $3::text), ''),
-    manager_user_id = (
+    manager_user_id = CASE WHEN r.id IS NOT NULL THEN NULLIF(scim_manager(r.manager), u.id) ELSE (
         SELECT m.user_id FROM identities m
         WHERE m.provider = $4 AND m.subject = $5::text AND m.user_id <> u.id
-    )
+    ) END
 FROM identities i
 LEFT JOIN scim_people r ON i.provider = 'oidc' AND r.subject = i.subject AND r.active AND r.deleted_at IS NULL AND scim_on()
 WHERE i.provider = $4 AND i.subject = $6 AND u.id = i.user_id AND i.provider = company_provider()

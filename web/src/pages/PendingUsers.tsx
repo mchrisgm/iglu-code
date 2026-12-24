@@ -356,7 +356,7 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
               <dt>Roles</dt>
               <dd>{invite.roles.length === 0 ? 'None' : invite.roles.map((r) => `${r.role_name} (${scopeText(r.scope, names)})`).join('; ')}</dd>
               <dt>Sign-in</dt>
-              <dd>{invite.github_login ? `GitHub as ${invite.github_login}` : 'Microsoft'}</dd>
+              <dd>{invite.github_login ? `GitHub as ${invite.github_login}` : 'Their firm account'}</dd>
               <dt>Starts</dt>
               <dd>{invite.active_from ? dayText(invite.active_from) : 'At their first sign-in'}</dd>
               <dt>Ends</dt>

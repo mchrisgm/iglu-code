@@ -63,9 +63,9 @@ WHERE id = @id AND status = 'pending';
 
 -- name: PendingToLookUp :many
 -- Open records the directory has not found yet, least recently looked up
--- first.
+-- first. An account at a provider that is no longer the company sign-in is none.
 SELECT id, email_normalised, coalesce(invited_by::text, '')::text AS invited_by FROM pending_users
-WHERE status = 'pending' AND resolved_oid IS NULL AND (last_lookup_at IS NULL OR last_lookup_at < @before)
+WHERE status = 'pending' AND (resolved_oid IS NULL OR (resolved_oid LIKE 'scim:%') <> (company_provider() = 'oidc')) AND (last_lookup_at IS NULL OR last_lookup_at < @before)
 ORDER BY last_lookup_at NULLS FIRST
 LIMIT @max;
 
@@ -82,14 +82,15 @@ SELECT EXISTS (SELECT 1 FROM users WHERE lower(email) = @email::text AND merged_
 SELECT EXISTS (SELECT 1 FROM pending_users WHERE status = 'pending' AND resolved_oid = @oid AND id IS DISTINCT FROM sqlc.narg(other)::uuid) AS taken;
 
 -- name: OpenPendingByOID :one
--- The open record the directory lookup tied to this Entra account.
+-- The open record the directory lookup tied to this Entra account, or SCIM record.
 SELECT id FROM pending_users WHERE status = 'pending' AND resolved_oid = @oid FOR UPDATE;
 
 -- name: OpenPendingByEmail :one
 -- An open, email-only record for one of these addresses: a record the
--- directory tied to another account is never claimed by email.
+-- directory tied to another account is never claimed by email, unless that
+-- account is at a provider that is no longer the company sign-in.
 SELECT id FROM pending_users
-WHERE status = 'pending' AND resolved_oid IS NULL AND email_normalised = ANY(@emails::text[])
+WHERE status = 'pending' AND (resolved_oid IS NULL OR (resolved_oid LIKE 'scim:%') <> (company_provider() = 'oidc')) AND email_normalised = ANY(@emails::text[])
 ORDER BY created_at LIMIT 1 FOR UPDATE;
 
 -- name: OpenPendingByGitHub :one

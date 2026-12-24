@@ -1655,6 +1655,13 @@ type RuntimeRolloutIgloo struct {
 	At          pgtype.Timestamptz
 }
 
+type ScimAccount struct {
+	PersonID pgtype.UUID
+	UserID   pgtype.UUID
+	Subject  string
+	Here     bool
+}
+
 type ScimAccountGroup struct {
 	PersonID pgtype.UUID
 	Subject  pgtype.Text

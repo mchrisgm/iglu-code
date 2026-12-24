@@ -7,9 +7,11 @@ provider, and it is not needed for it.
 
 | | With SCIM | Without it |
 |---|---|---|
+| Somebody leaves | Out of Iglu within seconds | Out within 15 minutes |
 | Groups | As soon as they change | At each sign-in, and every 15 minutes |
 | A group gets another name | It keeps its roles and links | It is another group, unless the provider sends IDs |
 | Department, title, cost centre | As soon as they change | From claims, where the provider has them |
+| Who somebody's manager is | Known, so that managers can approve and review | Not known |
 
 A record that arrives is not an account. People get one at their first sign-in, as always.
 
@@ -61,6 +63,41 @@ If none of them is possible, leave SCIM off. Everything else goes on as before.
 | Passwords | Off. Iglu drops them unread |
 | Import from Iglu | Off. Iglu takes people from the provider, not the other way |
 
+## When somebody leaves
+
+As soon as the provider says that a person is not active, or deletes them, Iglu suspends that
+person: every session of theirs ends, their jobs stop, and their igloos are saved and stopped.
+Nothing is deleted for `identity.suspended_delete_days` (14), so a mistake can be undone. **Admin
+→ Users** shows them as **Suspended by the SCIM directory**. The full list of what happens is in
+[When someone leaves](offboarding.md).
+
+- **Making them active again at the provider lets them back in.** It lifts only what SCIM did: whoever an
+  admin suspended by hand stays out until an admin reinstates them.
+- **An admin cannot let them back in** while the provider says that they left.
+- **The 15-minute check goes on beside it.** Either of the two can suspend a person, and neither
+  lifts what the other did.
+- While this provider is not the company sign-in, a leaver loses only that way in. If they have no other,
+  they are suspended.
+- **Many at once are suspended all the same.** When more than 10 people leave within 10 minutes
+  (`identity.scim_mass_alert`), whoever manages settings gets a critical notice. The same goes for
+  a leaver after whom fewer than `MIN_ADMINS` admins are left.
+
+![Somebody the directory suspended, in Users](../screenshots/scim-leaver-desktop.png)
+
+## Let in only people the provider has sent
+
+With **Let in only people of the SCIM directory** (`identity.scim_required`), nobody signs in whom
+the provider has not sent as active, whichever button they use. Everybody else is signed out within
+a minute. **In Iglu, but not sent** under **SCIM directory** shows beforehand how many people
+that is. You can turn it on once the directory has you, and SCIM stays on for as long as this does.
+The [break-glass account](break-glass.md) still gets in.
+
+## Invite people before their first day
+
+While this provider is the company sign-in, an [invitation](invitations.md) finds its person in the
+directory, by user name or email address. Assign new people to the application before you invite
+them.
+
 ## Take groups from SCIM
 
 Until you say so, groups still come from the sign-in. To move over:
@@ -86,8 +123,9 @@ The first match holds for good, so a new person who gets the user name of somebo
 does not get their account. An account whose record the provider deleted takes the new record
 at the next sign-in.
 
-Department, job title, cost centre and kind of worker come from the record from then on. A
-field that the provider does not send stays as the claims say.
+Department, job title, cost centre, kind of worker and manager come from the record from then
+on. A field that the provider does not send stays as it was. The manager may be sent as
+Iglu's ID of the person, their external ID or their user name, and counts once both have an account.
 
 ## What Iglu keeps
 
@@ -105,7 +143,8 @@ Iglu has, and the last ten things it refused. Whoever manages settings gets a no
 
 - when nothing has arrived for 72 hours (`identity.scim_silent_hours`). Nobody loses access
   for it;
-- 30 days before a token ends.
+- 30 days before a token ends;
+- when many people leave at once, or one of the last admins does.
 
 To replace a token, make the second one, enter it at the provider, and revoke the first.
 Two can be good at the same time.
@@ -144,4 +183,4 @@ Iglu was built to the published SCIM documents of Okta and JumpCloud and to RFC 
 
 In `make demo`, turn the setting on, make a token, and choose **Open the simulated provider**
 (`/mock/scim`). It sends the demo firm's people and groups with your token. Then somebody can
-join, move to another team, or a group can get another name.
+join, move to another team or leave, or a group can get another name.

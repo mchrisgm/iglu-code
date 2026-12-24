@@ -50,6 +50,12 @@ func (s *Server) GetCompanySignIn(ctx context.Context, _ GetCompanySignInRequest
 		WithoutAccount: append([]string{}, does.Without[:min(len(does.Without), shown)]...), WithoutAccountTotal: len(does.Without),
 		Admins: does.Admins, AdminsNeeded: does.Needed,
 	}
+	out.ManagerRules = []string{}
+	if s.scim != nil {
+		if out.ManagerRules, err = s.scim.WithoutManagers(ctx); err != nil {
+			return nil, err
+		}
+	}
 	for i, a := range does.Stops {
 		if out.Assignments[i], err = assignment(a); err != nil {
 			return nil, err
@@ -121,8 +127,17 @@ func (s *Server) tryCompany(ctx context.Context, me identity.Session, to identit
 			"Run Test sign-in with your own account there. A test with settings that have changed since does not count.")
 		check(CompanyConditionIdSaysWhen, found != nil && found.SignedInAgain, "It says when people signed in.",
 			"The test has to show that it says when people signed in (auth_time). Without that, nobody could confirm an admin change.")
-		check(CompanyConditionIdRefreshes, found != nil && found.Refreshed, "Its refresh token works, so Iglu notices when someone leaves.",
-			"The test has to show a refresh token that works. Without one, Iglu would not notice when someone leaves the firm.")
+		notices, how := found != nil && found.Refreshed, "Its refresh token works, so Iglu notices when someone leaves."
+		if !notices && s.scim != nil { // extension spec §34.3
+			if notices, err = s.scim.Watches(ctx); err == nil && notices {
+				notices, err = s.scim.Has(ctx, me.UserID)
+			}
+			if err != nil {
+				return does, nil, err
+			}
+			how = "It tells Iglu by SCIM when someone leaves, and has you as active."
+		}
+		check(CompanyConditionIdRefreshes, notices, how, "The test has to show a refresh token that works, or the provider has to send its people by SCIM, you among them. Without either, Iglu would not notice when someone leaves the firm.")
 	}
 	check(CompanyConditionIdAdmins, does.Admins >= does.Needed, fmt.Sprintf("%d %s hold the admin role, and at least %d must.", does.Admins, plural(does.Admins, "person would", "people would"), does.Needed),
 		fmt.Sprintf("Only %d %s hold the admin role, and at least %d must (MIN_ADMINS). Give it to a group of %s, or have more admins link their account there.", does.Admins, plural(does.Admins, "person would", "people would"), does.Needed, name))
@@ -241,4 +256,45 @@ func (s *Server) groupsRefused(ctx context.Context, me identity.Session, changes
 		return "With groups from there you could no longer change the settings, because your role comes from a group." + first, nil
 	}
 	return "", nil
+}
+
+const requiredKey = "identity.scim_required"
+
+// directoryRefused explains why changed may not leave the SCIM directory
+// deciding who signs in (extension spec §36.6): not without it, not when the
+// person who makes the change would be kept out, and not together with another
+// provider, whose directory is empty at first. Nor may SCIM go while nothing
+// else would tell Iglu of a leaver.
+func (s *Server) directoryRefused(ctx context.Context, me identity.Session, changed map[string]json.RawMessage) (string, error) {
+	if s.scim == nil || changed[requiredKey] == nil && changed["identity.scim_enabled"] == nil && changed["identity.oidc_issuer"] == nil {
+		return "", nil
+	}
+	after := s.decodeAfter(changed)
+	var required, on, was bool
+	var issuer, next string
+	var company identity.Provider
+	if err := errors.Join(after(requiredKey, &required), after("identity.scim_enabled", &on), s.settings.Decode("identity.scim_enabled", &was), after("identity.company_provider", &company),
+		s.settings.Decode("identity.oidc_issuer", &issuer), after("identity.oidc_issuer", &next)); err != nil {
+		return "", err
+	}
+	if !required {
+		if company == identity.OIDC && was && !on { // §34.3
+			if found, err := s.lastTest(ctx, after); err != nil || found == nil || !found.Refreshed {
+				return "Without SCIM, Iglu notices leavers only by a refresh token, and Test sign-in has not found one that works with the settings as they are. Run it again first.", err
+			}
+		}
+		return "", nil
+	}
+	const first = " Turn off Let in only people of the SCIM directory first."
+	switch {
+	case next != issuer:
+		return "The SCIM directory is emptied for another issuer, and then nobody could sign in." + first, nil
+	case !on:
+		return "Only people of the SCIM directory can sign in, which needs SCIM turned on." + first, nil
+	}
+	has, err := s.scim.Has(ctx, me.UserID)
+	if err != nil || has {
+		return "", err
+	}
+	return "The SCIM directory has no active record of you, so you could not sign in again yourself. Turn SCIM on, have the identity provider send you, and sign in with it once more. Then turn this on.", nil
 }

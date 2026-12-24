@@ -16,6 +16,7 @@ const directory: ScimDirectory = {
   people: 3,
   inactive: 0,
   bound: 1,
+  without_record: 0,
   groups: 2,
   errors: [],
   tokens: [good],

@@ -588,6 +588,38 @@ Match people by. How Iglu knows whose account a SCIM record is. external_id: the
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `identity.scim_required`
+
+Let in only people of the SCIM directory. Only people whom the identity provider has sent by SCIM, and has as active, can sign in, whichever button they use. Everybody else is signed out within a minute, on their computers too. The break-glass account still gets in. You can turn it on once the directory has you.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | SCIM directory |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.scim_mass_alert`
+
+Warn when more people leave than. When SCIM suspends more people than this within 10 minutes, the people who manage Iglu's settings get a critical notice. The people are suspended all the same. If it was a mistake, make them active again at the provider, and Iglu lets them back in.
+
+| | |
+|---|---|
+| Type | int, min 1, max 10000, in people |
+| Default | `10` |
+| Subcategory | SCIM directory |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `identity.scim_silent_hours`
 
 Warn when SCIM is silent for. Hours without a request from the provider after which Iglu warns the people who manage its settings. Nobody is suspended for silence.
@@ -606,7 +638,7 @@ Warn when SCIM is silent for. Hours without a request from the provider after wh
 
 ### `identity.scim_deleted_record_days`
 
-Keep deleted SCIM records for. Days that Iglu keeps the record of a person whom the provider deleted, so that a mistake can be undone.
+Keep deleted SCIM records for. Days that Iglu keeps the record of a person whom the provider deleted, so that a mistake can be undone. While Iglu still has the suspended person, it keeps their record too, or signing in again would undo the suspension.
 
 | | |
 |---|---|
@@ -622,7 +654,7 @@ Keep deleted SCIM records for. Days that Iglu keeps the record of a person whom 
 
 ### `identity.allowed_email_domains`
 
-Firm email domains. The firm's verified email domains, such as firm.example. A person set up by email before their first sign-in is matched to a Microsoft account by its email only in these domains. With none listed, only a directory match counts.
+Firm email domains. The firm's verified email domains, such as firm.example. A person set up by email before their first sign-in is matched to an account of the company sign-in by its email only in these domains. With none listed, only a match in Entra counts.
 
 | | |
 |---|---|

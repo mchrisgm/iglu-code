@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -32,9 +34,9 @@ func (s *Service) settle(ctx context.Context, c *change, people []pgtype.UUID) e
 	return s.align(ctx, c, people)
 }
 
-// align binds records to the accounts they are of, and gives those accounts
-// what the records say: the place in the firm, and the groups while they come
-// from here. It does so for these people, or for everybody when people is nil,
+// align binds records to the accounts they are of, suspends or lets back in
+// their people, and gives those accounts what the records say: the place in the
+// firm, and the groups while they come from here. It does so for these people, or for everybody when people is nil,
 // and writes only what differs.
 func (s *Service) align(ctx context.Context, c *change, people []pgtype.UUID) error {
 	rule, err := s.match()
@@ -51,6 +53,9 @@ func (s *Service) align(ctx context.Context, c *change, people []pgtype.UUID) er
 		for _, b := range bound {
 			c.did("scim.person.bind", "scim_person", b.ID, map[string]any{"user_id": b.UserID.String()})
 		}
+	}
+	if err := s.leavers(ctx, c, people); err != nil {
+		return err
 	}
 	if err := c.ApplySCIMAttributes(ctx, people); err != nil {
 		return err
@@ -146,6 +151,45 @@ func (s *Service) SignedIn(ctx context.Context, p identity.Profile) error {
 	})
 }
 
+// Claims returns the active record of somebody who signs in, for the invitation
+// it claims, and the addresses it has; "" when there is none (§36.6). It
+// implements pending.Service.RecordOf.
+func (s *Service) Claims(ctx context.Context, tx pgx.Tx, p identity.Profile) (string, []string, error) {
+	if on, err := s.Enabled(); err != nil || !on {
+		return "", nil, err
+	}
+	r, found, err := s.find(ctx, store.New(tx), p)
+	if err != nil {
+		return "", nil, fmt.Errorf("scim: %w", err)
+	}
+	if !found || !r.Active {
+		return "", nil, nil
+	}
+	return r.ID.String(), []string{r.UserName, r.Email}, nil
+}
+
+// Find looks somebody up by email for an invitation (§36.6): an active person
+// whose user name or mailbox it is, in one of the firm's domains. It implements
+// pending.Directory; who asks makes no difference.
+func (s *Service) Find(ctx context.Context, _, email string) (pending.Found, bool, error) {
+	var domains []string
+	if err := s.settings.Decode("identity.allowed_email_domains", &domains); err != nil {
+		return pending.Found{}, false, fmt.Errorf("scim: %w", err)
+	}
+	email = strings.ToLower(email)
+	if _, domain, _ := strings.Cut(email, "@"); !slices.Contains(domains, domain) {
+		return pending.Found{}, false, nil
+	}
+	r, err := store.New(s.pool).SCIMRecordByEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pending.Found{}, false, nil
+	}
+	if err != nil {
+		return pending.Found{}, false, fmt.Errorf("scim: %w", err)
+	}
+	return pending.Found{OID: pending.SCIMRecord(r.ID.String()), Name: r.Name, Department: r.Department, Known: r.Known}, true, nil
+}
+
 // Record is what the directory says of somebody, for a test sign-in.
 type Record struct {
 	UserName string
@@ -205,9 +249,10 @@ type Health struct {
 	// while a token is good.
 	Silent bool
 	// People are the active ones, Inactive the others; Bound is how many of
-	// both are known by their account in Iglu.
-	People, Inactive, Bound, Groups int64
-	Errors                          []Trouble
+	// both are known by their account in Iglu, and WithoutRecord how many
+	// people can sign in who have no active record.
+	People, Inactive, Bound, WithoutRecord, Groups int64
+	Errors                                         []Trouble
 }
 
 // Trouble is something the provider was refused.
@@ -230,6 +275,9 @@ func (s *Service) Health(ctx context.Context) (Health, error) {
 	}
 	if _, h.Silent, err = s.silent(row); err != nil {
 		return Health{}, err
+	}
+	if h.WithoutRecord, err = q.PeopleWithoutSCIM(ctx); err != nil {
+		return Health{}, fmt.Errorf("scim: health: %w", err)
 	}
 	rows, err := q.ListSCIMErrors(ctx)
 	if err != nil {
@@ -263,8 +311,8 @@ func (s *Service) silent(row store.SCIMHealthRow) (since time.Time, too bool, er
 const settingsPage = "/admin/settings/identity_sessions"
 
 // Tend does what no request does; run it every minute. It
-// brings accounts in line after a setting changed or an account came, forgets
-// the records the provider deleted long ago, and warns the admins.
+// brings accounts in line after a setting changed or an account came, signs out
+// people without a record while one is needed, forgets the records the provider deleted long ago, and warns the admins.
 func (s *Service) Tend(ctx context.Context) error {
 	var days int
 	if err := s.settings.Decode("identity.scim_deleted_record_days", &days); err != nil {
@@ -274,10 +322,19 @@ func (s *Service) Tend(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	required, err := s.required()
+	if err != nil {
+		return err
+	}
 	now := s.Now()
 	err = s.write(ctx, token{}, func(c *change) error {
 		if on {
 			if err := s.align(ctx, c, nil); err != nil {
+				return err
+			}
+		}
+		if on && required {
+			if err := s.signOut(ctx, c); err != nil {
 				return err
 			}
 		}

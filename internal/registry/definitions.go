@@ -304,6 +304,24 @@ var globalSettings = []Definition{
 		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
+		Key:   "identity.scim_required",
+		Label: "Let in only people of the SCIM directory",
+		Help: "Only people whom the identity provider has sent by SCIM, and has as active, can sign in, whichever button they use. Everybody else is signed out within a minute, on their computers too. " +
+			"The break-glass account still gets in. You can turn it on once the directory has you.",
+		Type: TypeBool, Default: false, FourEyes: &yes,
+		Category: "identity_sessions", Subcategory: "SCIM directory", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "identity.scim_mass_alert",
+		Label: "Warn when more people leave than",
+		Help: "When SCIM suspends more people than this within 10 minutes, the people who manage Iglu's settings get a critical notice. The people are suspended all the same. " +
+			"If it was a mistake, make them active again at the provider, and Iglu lets them back in.",
+		Type: TypeInt, Default: 10, Min: new(1.0), Max: new(10000.0), Unit: "people",
+		Category: "identity_sessions", Subcategory: "SCIM directory", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:   "identity.scim_silent_hours",
 		Label: "Warn when SCIM is silent for",
 		Help:  "Hours without a request from the provider after which Iglu warns the people who manage its settings. Nobody is suspended for silence.",
@@ -314,7 +332,7 @@ var globalSettings = []Definition{
 	{
 		Key:   "identity.scim_deleted_record_days",
 		Label: "Keep deleted SCIM records for",
-		Help:  "Days that Iglu keeps the record of a person whom the provider deleted, so that a mistake can be undone.",
+		Help:  "Days that Iglu keeps the record of a person whom the provider deleted, so that a mistake can be undone. While Iglu still has the suspended person, it keeps their record too, or signing in again would undo the suspension.",
 		Type:  TypeInt, Default: 30, Min: new(1.0), Max: new(365.0), Unit: "days",
 		Category: "identity_sessions", Subcategory: "SCIM directory", Scopes: []Scope{ScopeGlobal},
 		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
@@ -323,7 +341,7 @@ var globalSettings = []Definition{
 		Key:   "identity.allowed_email_domains",
 		Label: "Firm email domains",
 		Help: "The firm's verified email domains, such as firm.example. A person set up by email before their first sign-in is " +
-			"matched to a Microsoft account by its email only in these domains. With none listed, only a directory match counts.",
+			"matched to an account of the company sign-in by its email only in these domains. With none listed, only a match in Entra counts.",
 		Type: TypeList, Elem: TypeString, Pattern: `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`,
 		Default:  []string{},
 		Category: "identity_sessions", Subcategory: "Pre-provisioning", Scopes: []Scope{ScopeGlobal},

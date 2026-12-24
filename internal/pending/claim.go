@@ -21,7 +21,7 @@ import (
 // transaction (spec §4.2).
 func (s *Service) ClaimHook(log *audit.Log) func(ctx context.Context, tx pgx.Tx, userID string, p identity.Profile) error {
 	return func(ctx context.Context, tx pgx.Tx, userID string, p identity.Profile) error {
-		id, method, err := s.match(ctx, store.New(tx), p)
+		id, method, err := s.match(ctx, tx, p)
 		if err != nil || id == "" {
 			return err
 		}
@@ -46,8 +46,12 @@ func (s *Service) ClaimHook(log *audit.Log) func(ctx context.Context, tx pgx.Tx,
 // account (not a guest) of the firm's tenant, a sign-in name or primary
 // mail in the firm's domains on an email-only invitation; or the GitHub
 // login the admin entered (the organisation check already passed); or,
-// only when allowed, a verified GitHub email in the firm's domains.
-func (s *Service) match(ctx context.Context, q *store.Queries, p identity.Profile) (id, method string, err error) {
+// only when allowed, a verified GitHub email in the firm's domains. With
+// OpenID Connect it is the SCIM record the lookup found, or an address in the
+// firm's domains: of the person's record, or without one the address that the
+// token marks as verified (extension spec §36.6).
+func (s *Service) match(ctx context.Context, tx pgx.Tx, p identity.Profile) (id, method string, err error) {
+	q := store.New(tx)
 	var domains []string
 	var githubEmail bool
 	if s.Settings != nil {
@@ -77,6 +81,23 @@ func (s *Service) match(ctx context.Context, q *store.Queries, p identity.Profil
 			if emails := inDomains(domains, d.PrincipalName, d.Mail); len(emails) > 0 {
 				_, err = try(MatchEmail, func() (pgtype.UUID, error) { return q.OpenPendingByEmail(ctx, emails) })
 			}
+		}
+	case identity.OIDC:
+		addresses := []string{p.Email} // empty unless verified
+		if s.RecordOf != nil {
+			record, of, err := s.RecordOf(ctx, tx, p)
+			if err != nil {
+				return "", "", fmt.Errorf("pending: claim: %w", err)
+			}
+			if record != "" {
+				if ok, err = try(MatchOID, func() (pgtype.UUID, error) { return q.OpenPendingByOID(ctx, text(SCIMRecord(record))) }); ok || err != nil {
+					return id, method, err
+				}
+				addresses = of
+			}
+		}
+		if emails := inDomains(domains, addresses...); len(emails) > 0 {
+			_, err = try(MatchEmail, func() (pgtype.UUID, error) { return q.OpenPendingByEmail(ctx, emails) })
 		}
 	case identity.GitHub:
 		if ok, err = try(MatchGitHubLogin, func() (pgtype.UUID, error) { return q.OpenPendingByGitHub(ctx, text(strings.ToLower(p.Login))) }); ok || err != nil {

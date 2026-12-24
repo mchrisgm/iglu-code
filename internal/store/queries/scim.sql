@@ -104,7 +104,84 @@ WITH gone AS (DELETE FROM scim_group_members WHERE person_id = @id)
 UPDATE scim_people SET deleted_at = @now, changed_at = @now WHERE id = @id;
 
 -- name: PurgeSCIMPeople :execrows
-DELETE FROM scim_people WHERE deleted_at < @before;
+-- The record of somebody it keeps out stays, or their next sign-in would undo that.
+DELETE FROM scim_people p WHERE p.deleted_at < @before
+  AND NOT EXISTS (SELECT 1 FROM identities i JOIN users u ON u.id = i.user_id
+                  WHERE i.provider = 'oidc' AND i.subject = p.subject AND u.status = 'suspended');
+
+-- name: SCIMLeavers :many
+-- The people who can still sign in and whom the directory keeps out.
+SELECT u.id FROM users u
+WHERE u.status = 'active' AND u.id IN (SELECT a.user_id FROM scim_accounts a WHERE NOT a.here
+    AND (sqlc.narg(people)::uuid[] IS NULL OR a.person_id = ANY(sqlc.narg(people)::uuid[])))
+  AND directory_refuses(u.id)
+ORDER BY u.id FOR NO KEY UPDATE;
+
+-- name: SuspendSCIMLeavers :exec
+-- Their jobs end now, on whichever server runs them; changes of users.status
+-- see to their igloos the same way.
+WITH gone AS (UPDATE users SET status = 'suspended', suspended_reason = 'directory', suspended_at = @now WHERE id = ANY(@ids::uuid[]) RETURNING id)
+SELECT pg_notify('iglu_changes', 'worker:jobs') FROM gone LIMIT 1;
+
+-- name: EndSCIMSessions :exec
+-- Those of the people it suspended, and those that others the directory says
+-- have left began with this provider.
+DELETE FROM sessions s
+WHERE s.user_id = ANY(@suspended::uuid[])
+   OR s.auth_provider = 'oidc' AND s.user_id IN (SELECT a.user_id FROM scim_accounts a WHERE NOT a.here
+        AND (sqlc.narg(people)::uuid[] IS NULL OR a.person_id = ANY(sqlc.narg(people)::uuid[])));
+
+-- name: ReinstateSCIMPeople :many
+-- Lifts what the directory did to people it says are here, and nothing else.
+-- Where the provider itself refuses the account they sign in with, its own
+-- suspension takes the place of this one: a sign-in there lifts that.
+UPDATE users u
+SET status = CASE WHEN r.refused THEN 'suspended' ELSE 'active' END,
+    suspended_reason = CASE WHEN r.refused THEN 'provider' END,
+    suspended_at = CASE WHEN r.refused THEN u.suspended_at END
+FROM (SELECT a.user_id, bool_or(i.provider = company_provider() AND i.status = 'disabled')
+             OR NOT bool_or(i.status = 'active' AND i.provider = ANY(login_providers())) AS refused
+      FROM scim_accounts a JOIN identities i ON i.user_id = a.user_id
+      WHERE a.here AND (sqlc.narg(people)::uuid[] IS NULL OR a.person_id = ANY(sqlc.narg(people)::uuid[]))
+      GROUP BY a.user_id) r
+WHERE u.id = r.user_id AND u.suspended_reason = 'directory'
+RETURNING u.id, (u.status = 'active')::boolean AS back;
+
+-- name: SCIMSuspendedSince :one
+-- How many people the directory has suspended since then.
+SELECT count(*) FROM users WHERE suspended_reason = 'directory' AND suspended_at > @since;
+
+-- name: DirectorySays :one
+-- What the directory says of somebody, whatever account they sign in with.
+SELECT directory_vouches(@who::uuid)::boolean AS vouches, directory_refuses(@who::uuid)::boolean AS refuses;
+
+-- name: SCIMAccountLeft :one
+-- Whether the provider deleted the record this account belonged to, or says
+-- that its person left.
+SELECT EXISTS (SELECT 1 FROM scim_people WHERE subject = @subject::text AND (deleted_at IS NOT NULL OR NOT active));
+
+-- name: PeopleWithoutSCIM :one
+-- How many people can sign in now and could not once an active record is
+-- needed (identity.scim_required).
+SELECT count(*) FROM users u
+WHERE u.status = 'active' AND NOT directory_vouches(u.id)
+  AND EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.status = 'active' AND i.provider = ANY(login_providers()));
+
+-- name: EndSessionsWithoutSCIM :execrows
+-- Signs out everybody without an active record, on their computers too.
+-- Break-glass is no provider, and stays.
+WITH tokens AS (UPDATE cli_tokens t SET revoked_at = @now WHERE t.revoked_at IS NULL AND NOT directory_vouches(t.user_id)
+    AND NOT EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = t.user_id))
+DELETE FROM sessions s WHERE s.auth_provider <> 'breakglass' AND NOT directory_vouches(s.user_id);
+
+-- name: SCIMRecordByEmail :one
+-- The active person with this address, for an invitation, and whether they use
+-- Iglu already. A user name that is the address counts before a mailbox.
+SELECT p.id, (CASE WHEN p.display_name <> '' THEN p.display_name ELSE p.user_name END)::text AS name, p.department,
+       EXISTS (SELECT 1 FROM identities i WHERE i.provider = 'oidc' AND i.subject = p.subject)::boolean AS known
+FROM scim_people p
+WHERE scim_on() AND p.deleted_at IS NULL AND p.active AND (lower(p.user_name) = @email::text OR lower(p.email) = @email::text)
+ORDER BY (lower(p.user_name) = @email::text) DESC, p.created_at LIMIT 1;
 
 -- name: SCIMGroup :one
 SELECT * FROM scim_groups WHERE id = $1;
@@ -199,15 +276,17 @@ RETURNING (SELECT i.user_id FROM identities i WHERE i.provider = 'oidc' AND i.su
 
 -- name: ApplySCIMAttributes :exec
 -- What the records say of their people's place in the firm, where they say
--- anything (as SetDirectory). Only people whose values differ are written.
+-- anything, and who manages them (as SetDirectory). Only people whose values
+-- differ are written.
 UPDATE users u
 SET department = COALESCE(NULLIF(p.department, ''), u.department), job_title = COALESCE(NULLIF(p.job_title, ''), u.job_title),
-    cost_centre = COALESCE(NULLIF(p.cost_centre, ''), u.cost_centre)
+    cost_centre = COALESCE(NULLIF(p.cost_centre, ''), u.cost_centre), manager_user_id = NULLIF(m.manager, u.id)
 FROM scim_people p JOIN identities i ON i.provider = 'oidc' AND i.subject = p.subject AND i.status = 'active'
+CROSS JOIN LATERAL (SELECT scim_manager(p.manager) AS manager) m
 WHERE u.id = i.user_id AND company_provider() = 'oidc' AND scim_on() AND p.active AND p.deleted_at IS NULL
   AND (sqlc.narg(people)::uuid[] IS NULL OR p.id = ANY(sqlc.narg(people)::uuid[]))
   AND (p.department <> '' AND p.department IS DISTINCT FROM u.department OR p.job_title <> '' AND p.job_title IS DISTINCT FROM u.job_title
-    OR p.cost_centre <> '' AND p.cost_centre IS DISTINCT FROM u.cost_centre);
+    OR p.cost_centre <> '' AND p.cost_centre IS DISTINCT FROM u.cost_centre OR NULLIF(m.manager, u.id) IS DISTINCT FROM u.manager_user_id);
 
 -- name: SCIMGroupsStale :one
 -- Whether external_groups says something else than the directory, about these
@@ -239,3 +318,21 @@ SELECT oidc_groups_source()::text;
 
 -- name: DropOIDCGroups :exec
 DELETE FROM external_groups WHERE provider = 'oidc';
+
+-- name: RulesOfManagers :many
+-- What nobody could approve or review while Iglu does not know people's
+-- managers (extension spec §36.7): download approval that names only the line
+-- manager, data access that needs the manager too, and reviews by managers.
+SELECT 'Download approval for everyone'::text AS rule FROM settings
+WHERE key = 'features.download_approval' AND value_json->'approvers' = '["line_manager"]'
+UNION ALL
+SELECT 'Download approval in the policy ' || name FROM policies
+WHERE fields #> '{features.download_approval,approvers}' = '["line_manager"]'
+UNION ALL
+SELECT 'Data access in the policy ' || name FROM policies
+WHERE jsonb_path_exists(fields, '$."data.data_access"[*].requires_approval ? (@ == "owner_and_manager")')
+   OR jsonb_path_exists(fields, '$."data.data_access_restrict"[*].force_approval ? (@ == "owner_and_manager")')
+UNION ALL
+SELECT 'The access review ' || name FROM access_review_campaigns WHERE reviewer_rule = 'managers' AND status = 'scheduled'
+ORDER BY 1
+LIMIT 50;

@@ -61,11 +61,12 @@ changes nothing and records nothing, except a refused sign-in.
 | `scim.person.create`, `scim.person.change`, `scim.person.delete` | scim_person | The provider adds, changes or deletes a person's record. Nobody is the actor. A request that changes nothing is not recorded. | `token` (ID), `token_label`, `from` (address); `active` and `restored` when it was made; `fields` that changed, without their values |
 | `scim.person.bind` | scim_person | A record turned out to be that of a person in Iglu, whose groups and department come from it afterwards. | `user_id`, and the token when a request brought it about |
 | `scim.group.create`, `scim.group.change`, `scim.group.delete` | scim_group | The provider adds, changes or deletes a group, or changes who is in it. | The token's three as above, `name`; `added`, `removed` and `name_before`, and `added_people` and `removed_people`, the records' IDs |
+| `scim.sessions.end` | sign_in_provider | **Let in only people of the SCIM directory** is on, and people whom the directory does not have as active were signed out. Nobody is the actor. | `sessions_ended` |
 | `scim.directory.delete` | sign_in_provider | An admin sets another issuer: the records and tokens of the last provider are deleted. | `issuer`, the new one, and `records`, how many |
 | `identity.ado_push_link` | user | Someone lets Iglu push to Azure DevOps for them (`success`), or the account they chose is refused (`denied`). | `reason` when refused |
 | `identity.ado_push_unlink` | user | Someone takes that back. | |
-| `user.suspend` | user | An admin suspends a person by hand, or takes off the sign-in page the last provider the person can sign in with. | `reason` in the second case |
-| `user.reinstate` | user | An admin lets them back in. | |
+| `user.suspend` | user | An admin suspends a person by hand, or takes off the sign-in page the last provider the person can sign in with; or the SCIM directory says that they left. | `reason` in the second case, and `directory` in the third, with the token's three as for `scim.person.change` |
+| `user.reinstate` | user | An admin lets them back in, or the SCIM directory has somebody as active again whom it had suspended. | `reason` `directory` in the second case, with the token's three; `still_refused_by` when something else still keeps them out |
 | `user.merge` | user | An admin merges this person into another ([When someone leaves](admin/offboarding.md#merging-two-records-of-one-person)). | `into`, `renamed_igloos` (`old → new`) |
 | `user.sessions.revoke` | user | An admin signs a person out everywhere. | |
 | `access.check` | user | An admin asks Check access about a person. | `permission`, `target_user_id`, `allowed` |

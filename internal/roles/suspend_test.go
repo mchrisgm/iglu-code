@@ -40,8 +40,8 @@ func TestSuspendAndReinstateByHand(t *testing.T) {
 	}
 
 	for range 2 {
-		if refused, err := f.Reinstate(ctx, jane); err != nil || refused {
-			t.Fatalf("Reinstate: %v, %v", refused, err)
+		if still, err := f.Reinstate(ctx, jane); err != nil || still != "" {
+			t.Fatalf("Reinstate: %v, %v", still, err)
 		}
 		if status, reason := f.standing(t, jane); status != "active" || reason != "" {
 			t.Fatalf("jane is %s (%s), want active", status, reason)
@@ -65,12 +65,22 @@ func TestSuspendAndReinstateByHand(t *testing.T) {
 	// Taking that back leaves the provider's word: while Microsoft refuses
 	// the account, neither GitHub nor an SSH key lets them in.
 	exec(t, f.pool, "UPDATE identities SET status = 'disabled' WHERE user_id = $1::uuid AND provider = 'microsoft'", dave)
-	if refused, err := f.Reinstate(ctx, dave); err != nil || !refused {
-		t.Errorf("reinstating someone Microsoft refuses = %v, %v; want them told so", refused, err)
+	if still, err := f.Reinstate(ctx, dave); err != nil || still != "provider" {
+		t.Errorf("reinstating someone Microsoft refuses = %q, %v; want them told so", still, err)
 	}
 	if status, reason := f.standing(t, dave); status != "suspended" || reason != "provider" {
 		t.Errorf("dave is %s (%s), want suspended by the provider again", status, reason)
 	}
+	// The same for somebody the SCIM directory says has left (extension spec §36.4).
+	exec(t, f.pool, `INSERT INTO settings (key, value_json) VALUES ('identity.scim_enabled', 'true'), ('identity.company_provider', '"oidc"')`)
+	exec(t, f.pool, "INSERT INTO identities (provider, subject, user_id, login) VALUES ('oidc', 'https://idp sub-jane', $1::uuid, 'jane')", jane)
+	exec(t, f.pool, "INSERT INTO scim_people (subject, user_name, active, created_at, changed_at) VALUES ('https://idp sub-jane', 'jane', false, now(), now())")
+	exec(t, f.pool, "UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE id = $1::uuid", jane)
+	if still, err := f.Reinstate(ctx, jane); err != nil || still != "directory" {
+		t.Errorf("reinstating someone the directory keeps out = %q, %v; want them told so", still, err)
+	}
+	wantProblem(t, "reinstating someone the directory suspended", reinstate(jane), "conflict", "SCIM")
+	exec(t, f.pool, `DELETE FROM settings WHERE key IN ('identity.scim_enabled', 'identity.company_provider')`)
 
 	const nobody = "7b0c7a52-93f4-4d53-8b0c-4e2f6d1a9c11"
 	wantProblem(t, "suspending yourself", f.Suspend(ctx, carol, carol), "conflict", "yourself")
