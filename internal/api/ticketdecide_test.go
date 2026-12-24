@@ -255,7 +255,8 @@ func TestWhatRulesOutAnApproverRulesThemOutInTickets(t *testing.T) {
 
 	change := one(t, pool, `INSERT INTO change_requests (author_id, author_provider, kind, operation, method, path, status, mode, reason, expires_at, body)
 		VALUES ($1, 'microsoft', 'role_assignment', 'CreateRoleAssignment', 'POST', '/api/admin/role-assignments', 'pending', 'four_eyes', 'Why', now() + interval '1 day',
-			jsonb_build_object('principal_type', 'user', 'principal_id', $2::text, 'role', 'helpdesk')) RETURNING id::text`, bob, pete)
+			jsonb_build_object('principal_type', 'user', 'principal_id', $2::text, 'role_id', (SELECT id FROM roles WHERE name = 'helpdesk'), 'scope', '{"type":"global"}'::jsonb)) RETURNING id::text`, bob, pete)
+	run(t, pool, `INSERT INTO role_assignments (role_id, principal_type, principal_id) SELECT id, 'user', $1 FROM roles WHERE name = 'admin'`, bob)
 	run(t, pool, `UPDATE barriers SET enabled = false`)
 	err = s.DecideByTicket(t.Context(), ticketing.Decision{Kind: ticketing.ChangeRequest, ID: change, Approve: true, UserID: pete, Name: "Pete Park", Ticket: "CHG1", Parties: []string{bob}})
 	if !errors.As(err, &p) || p.Code != "own_change" {
