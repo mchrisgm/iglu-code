@@ -393,6 +393,57 @@ func TestAnOfferIsDeclinedOrWithdrawnOnce(t *testing.T) {
 	}
 }
 
+// A deletion locks the igloo and then its offer. Whatever ends the offer beside
+// it waits for the igloo first, so neither of the two fails in a deadlock.
+func TestOffersEndBesideADeletion(t *testing.T) {
+	f := newFixture(t, 20000, 20099)
+	for name, c := range map[string]struct {
+		end  func(context.Context, Offer) error
+		want error
+	}{
+		"in time": {end: func(ctx context.Context, _ Offer) error { return f.EndOffers(ctx) }},
+		"by hand": {end: func(ctx context.Context, o Offer) error { return f.WithdrawOffer(ctx, o, as(f.owner)) }, want: ErrNoOffer},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			id := f.igloo(t, strings.ReplaceAll(name, " ", "-"), "stopped", 0, 0)
+			f.Notices = notify.New(f.pool)
+			o, err := f.OfferTransfer(ctx, f.get(t, id), f.takes(t, id, f.person(t, name)), "", as(f.owner))
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.exec(t, `UPDATE transfer_offers SET expires_at = $1 WHERE igloo_id = $2`, f.Now(), id)
+			deletion, err := f.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = deletion.Rollback(context.WithoutCancel(ctx)) }()
+			if _, err := deletion.Exec(ctx, `SELECT 1 FROM igloos WHERE id = $1 FOR UPDATE`, id); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- c.end(ctx, o) }()
+			for waiting, until := false, time.Now().Add(10*time.Second); !waiting; time.Sleep(10 * time.Millisecond) {
+				if time.Now().After(until) {
+					t.Fatal("it does not wait for the igloo")
+				}
+				if err := f.pool.QueryRow(ctx, `SELECT count(*) > 0 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := deletion.Exec(ctx, `DELETE FROM igloos WHERE id = $1`, id); err != nil {
+				t.Errorf("the deletion = %v", err)
+			}
+			if err := deletion.Commit(ctx); err != nil {
+				t.Errorf("the deletion = %v", err)
+			}
+			if err := <-done; !errors.Is(err, c.want) {
+				t.Errorf("ending the offer = %v, want %v", err, c.want)
+			}
+		})
+	}
+}
+
 func TestOffersEnd(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)

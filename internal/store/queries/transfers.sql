@@ -33,11 +33,17 @@ UPDATE transfer_offers SET problem = @problem WHERE id = @id AND status = 'open'
 -- Offers past their time, to or by someone who is no longer active, or about
 -- an igloo that is no longer the person's it was offered for. An igloo on its
 -- way to its new owner is left to arrive.
+-- The igloo is locked before the offer, as in KeepIgloo.
+WITH due AS MATERIALIZED (
+    SELECT o.id, i.name AS igloo_name, t.display_name AS to_name
+    FROM transfer_offers o JOIN igloos i ON i.id = o.igloo_id JOIN users t ON t.id = o.to_user_id JOIN users b ON b.id = o.offered_by
+    WHERE o.status = 'open' AND i.status <> 'saving'
+      AND (o.expires_at <= @now OR t.status <> 'active' OR b.status <> 'active' OR i.owner_id <> o.from_user_id)
+    ORDER BY i.id FOR KEY SHARE OF i
+)
 UPDATE transfer_offers o SET status = 'expired', decided_at = @now, problem = ''
-FROM igloos i, users t, users b
-WHERE o.status = 'open' AND i.id = o.igloo_id AND t.id = o.to_user_id AND b.id = o.offered_by AND i.status <> 'saving'
-  AND (o.expires_at <= @now OR t.status <> 'active' OR b.status <> 'active' OR i.owner_id <> o.from_user_id)
-RETURNING o.id, o.igloo_id, o.from_user_id, o.to_user_id, o.offered_by, i.name AS igloo_name, t.display_name AS to_name;
+FROM due WHERE o.id = due.id AND o.status = 'open'
+RETURNING o.id, o.igloo_id, o.from_user_id, o.to_user_id, o.offered_by, due.igloo_name, due.to_name;
 
 -- name: PurgeTransferOffers :execrows
 -- The audit log keeps what became of an offer.

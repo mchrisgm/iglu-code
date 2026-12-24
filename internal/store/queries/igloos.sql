@@ -325,6 +325,13 @@ UPDATE idempotency_keys SET status = @status, body = @body WHERE user_id = @user
 -- name: ForgetIdempotencyKey :exec
 DELETE FROM idempotency_keys WHERE user_id = @user_id AND key = @key;
 
+-- name: KeepIgloo :exec
+-- Keeps an igloo's record until the transaction ends. A deletion locks the
+-- igloo and then what hangs on it, so a transaction that changes something of
+-- an igloo and then writes an event of it starts here: the other way round, the
+-- two wait for each other and one of them fails.
+SELECT FROM igloos WHERE id = @id FOR KEY SHARE;
+
 -- name: DeleteIgloo :execrows
 -- Removes an igloo's record once its container is gone (spec §12.6). Its
 -- events go with it; the audit log keeps the deletion.

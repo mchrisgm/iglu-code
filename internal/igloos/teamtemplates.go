@@ -694,6 +694,11 @@ func (s *Service) publishVersion(ctx context.Context, tx pgx.Tx, x store.Templat
 	} else if err != nil {
 		return err
 	}
+	if x.IglooID.Valid {
+		if err := q.KeepIgloo(ctx, x.IglooID); err != nil {
+			return err
+		}
+	}
 	if n, err := q.MovePublish(ctx, store.MovePublishParams{ID: x.ID, Status: "published"}); err != nil || n == 0 {
 		return errors.Join(err, errPublishEnded)
 	}
