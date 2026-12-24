@@ -73,7 +73,8 @@ The provider accounts a user signs in with. One user can have one of each provid
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | `provider` | `text` | no | `microsoft`, `github` or `oidc`. |
-| `subject` | `text` | no | The provider's permanent id: the Entra object id or the numeric GitHub user id. |
+| `subject` | `text` | no | The provider's permanent id: the Entra object id, the numeric GitHub user id, or for `oidc` the issuer and its `sub` with a space between them. |
+| `issuer` | `text` | no | The issuer of an `oidc` account, read back from `subject` by the database (migration `00923`); empty for the others. |
 | `user_id` | `uuid` | no | Foreign key to `users`, deleted with the user. |
 | `login` | `text` | no | The current sign-in name, refreshed on each sign-in. For display only. |
 | `status` | `text` | no | `active`, or `disabled` once its provider no longer vouches for it. A verified sign-in with the account makes it `active` again. |
@@ -86,6 +87,21 @@ The provider accounts a user signs in with. One user can have one of each provid
 Primary key `(provider, subject)`, so an account belongs to one user only. Unique index
 on `(user_id, provider)`, so a user has at most one account of each provider. Index on
 `user_id`.
+
+### `sign_in_tests`
+
+Created by migration `00923`. The last test sign-in at the OpenID Connect provider,
+one row at most. The button on the sign-in page can be switched on only while the
+last test passed with the settings in force.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `provider` | `text` | no | Primary key; always `oidc`. |
+| `settings_hash` | `text` | no | SHA-256 of the provider's settings that the test ran with. |
+| `passed` | `boolean` | no | |
+| `report_json` | `jsonb` | no | What the provider sent: subject, sign-in name, verified e-mail, groups, and whether a refresh token and `auth_time` arrived. Never a token. |
+| `tested_by` | `uuid` | no | Foreign key to `users`, deleted with the user. |
+| `tested_at` | `timestamptz` | no | |
 
 ### `external_groups`
 
@@ -2799,6 +2815,7 @@ Sign-in accounts.
 | `token_checked_at` | `timestamp with time zone` | yes |  |
 | `access_token` | `bytea` | yes |  |
 | `access_expires_at` | `timestamp with time zone` | yes |  |
+| `issuer` | `text` | no | `generated: CASE WHEN (provider = 'oidc'::text) THEN split_part(subject, ' '::text, 1) ELSE ''::text END` |
 
 - `PRIMARY KEY (provider, subject)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
@@ -4160,6 +4177,22 @@ Telling failed sign-ins and new places.
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 - Index `sign_in_events_at`: `(at)`
 - Index `sign_in_events_user`: `(user_id, at)`
+
+### Table `sign_in_tests`
+
+The last test of the OpenID Connect sign-in.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `provider` | `text` | no |  |
+| `settings_hash` | `text` | no |  |
+| `passed` | `boolean` | no |  |
+| `report_json` | `jsonb` | no |  |
+| `tested_by` | `uuid` | no |  |
+| `tested_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (provider)`
+- `FOREIGN KEY (tested_by) REFERENCES users(id) ON DELETE CASCADE`
 
 ### Table `site_blobs`
 

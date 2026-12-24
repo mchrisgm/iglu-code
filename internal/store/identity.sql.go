@@ -63,6 +63,18 @@ func (q *Queries) AddExternalGroups(ctx context.Context, arg AddExternalGroupsPa
 	return err
 }
 
+const countOIDCAccountsElsewhere = `-- name: CountOIDCAccountsElsewhere :one
+SELECT count(*) FROM identities WHERE provider = 'oidc' AND status = 'active' AND issuer <> $1::text
+`
+
+// The accounts in use at another OIDC provider than this one.
+func (q *Queries) CountOIDCAccountsElsewhere(ctx context.Context, issuer string) (int64, error) {
+	row := q.db.QueryRow(ctx, countOIDCAccountsElsewhere, issuer)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createIdentity = `-- name: CreateIdentity :exec
 INSERT INTO identities (provider, subject, user_id, login, linked_at)
 VALUES ($1, $2, $3, $4, $5)
@@ -292,6 +304,33 @@ func (q *Queries) DisableIdentity(ctx context.Context, arg DisableIdentityParams
 	return err
 }
 
+const disableOIDCAccountsElsewhere = `-- name: DisableOIDCAccountsElsewhere :one
+WITH gone AS (
+    UPDATE identities SET status = 'disabled', refresh_token = NULL, access_token = NULL, access_expires_at = NULL, token_checked_at = now()
+    WHERE provider = 'oidc' AND status = 'active' AND issuer <> $1::text
+    RETURNING subject, user_id
+), no_groups AS (
+    DELETE FROM external_groups e USING gone WHERE e.provider = 'oidc' AND e.subject = gone.subject
+), signed_out AS (
+    DELETE FROM sessions s USING gone WHERE s.auth_provider = 'oidc' AND s.user_id = gone.user_id
+), no_command AS (
+    UPDATE cli_tokens t SET revoked_at = now() FROM gone
+    WHERE t.user_id = gone.user_id AND t.revoked_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = gone.user_id AND i.provider <> 'oidc' AND i.status = 'active')
+)
+SELECT count(*) FROM gone
+`
+
+// The firm moved to the OIDC provider @issuer, so nobody vouches for the
+// accounts at the one before (extension spec §34.6). Someone left with no
+// account to sign in with loses the iglu command's sign-ins too.
+func (q *Queries) DisableOIDCAccountsElsewhere(ctx context.Context, issuer string) (int64, error) {
+	row := q.db.QueryRow(ctx, disableOIDCAccountsElsewhere, issuer)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const enableIdentity = `-- name: EnableIdentity :exec
 UPDATE identities SET status = 'active' WHERE provider = $1 AND subject = $2
 `
@@ -423,6 +462,33 @@ func (q *Queries) GetSession(ctx context.Context, idHash []byte) (GetSessionRow,
 		&i.Email,
 		&i.UserStatus,
 		&i.Company,
+	)
+	return i, err
+}
+
+const getSignInTest = `-- name: GetSignInTest :one
+SELECT t.settings_hash, t.passed, t.report_json, t.tested_at, u.display_name AS tested_by
+FROM sign_in_tests t JOIN users u ON u.id = t.tested_by
+WHERE t.provider = 'oidc'
+`
+
+type GetSignInTestRow struct {
+	SettingsHash string
+	Passed       bool
+	ReportJson   []byte
+	TestedAt     pgtype.Timestamptz
+	TestedBy     string
+}
+
+func (q *Queries) GetSignInTest(ctx context.Context) (GetSignInTestRow, error) {
+	row := q.db.QueryRow(ctx, getSignInTest)
+	var i GetSignInTestRow
+	err := row.Scan(
+		&i.SettingsHash,
+		&i.Passed,
+		&i.ReportJson,
+		&i.TestedAt,
+		&i.TestedBy,
 	)
 	return i, err
 }
@@ -957,6 +1023,32 @@ func (q *Queries) RenewedSession(ctx context.Context, idHash []byte) ([]byte, er
 	var id_hash []byte
 	err := row.Scan(&id_hash)
 	return id_hash, err
+}
+
+const saveSignInTest = `-- name: SaveSignInTest :exec
+INSERT INTO sign_in_tests (provider, settings_hash, passed, report_json, tested_by, tested_at)
+VALUES ('oidc', $1, $2, $3, $4, $5)
+ON CONFLICT (provider) DO UPDATE SET settings_hash = EXCLUDED.settings_hash, passed = EXCLUDED.passed, report_json = EXCLUDED.report_json,
+    tested_by = EXCLUDED.tested_by, tested_at = EXCLUDED.tested_at
+`
+
+type SaveSignInTestParams struct {
+	SettingsHash string
+	Passed       bool
+	ReportJson   []byte
+	TestedBy     pgtype.UUID
+	TestedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) SaveSignInTest(ctx context.Context, arg SaveSignInTestParams) error {
+	_, err := q.db.Exec(ctx, saveSignInTest,
+		arg.SettingsHash,
+		arg.Passed,
+		arg.ReportJson,
+		arg.TestedBy,
+		arg.TestedAt,
+	)
+	return err
 }
 
 const setADOPushLink = `-- name: SetADOPushLink :exec

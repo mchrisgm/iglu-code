@@ -71,7 +71,8 @@ const touchEvery = time.Minute
 type Profile struct {
 	Provider Provider
 	// Subject is the provider's permanent id for the account: the Entra object
-	// id or the numeric GitHub user id. Never a name, which can be changed.
+	// id, the numeric GitHub user id or OIDCSubject. Never a name, which can
+	// be changed.
 	Subject     string
 	Login       string
 	DisplayName string
@@ -92,6 +93,12 @@ type Profile struct {
 	// the provider, which single sign-on can leave hours in the past. Zero
 	// when the provider did not say.
 	AuthenticatedAt time.Time
+
+	// What only Test sign-in shows (spec §34.5). GroupsCut: the list of
+	// groups looks shorter than the truth. RefreshLasts: how long the refresh
+	// token does, zero when the provider did not say.
+	GroupsCut    bool
+	RefreshLasts time.Duration
 }
 
 // ExternalGroup is a group an account holds at its provider: an Entra
@@ -154,6 +161,11 @@ type Refreshed struct {
 	AccessExpiry time.Time
 	// Groups is every group the account holds; meaningful without an error.
 	Groups []ExternalGroup
+	// GroupsUnknown: the provider said nothing about groups this time, so
+	// the stored ones stay (spec §34.2).
+	GroupsUnknown bool
+	// Subject, when set, is whose account the answer is about.
+	Subject string
 	// Directory is nil when the provider has no directory; meaningful
 	// without an error.
 	Directory *Directory
@@ -544,8 +556,16 @@ func (s *Service) Link(ctx context.Context, userID string, p Profile) error {
 			return err
 		}
 		for _, h := range held {
-			if h.Provider == string(p.Provider) {
+			if h.Provider != string(p.Provider) {
+				continue
+			}
+			// The account they had at the OIDC provider before this one
+			// gives way (extension spec §34.6).
+			if p.Provider != OIDC || h.Status == "active" || issuerOf(h.Subject) == issuerOf(p.Subject) {
 				return ErrProviderLinked
+			}
+			if err := q.DeleteIdentity(ctx, store.DeleteIdentityParams{UserID: id, Provider: h.Provider}); err != nil {
+				return err
 			}
 		}
 		if err := q.CreateIdentity(ctx, store.CreateIdentityParams{

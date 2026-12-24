@@ -124,6 +124,7 @@ var Tables = map[string]Table{
 	"setting_ceilings":         {actorOnly, "Setting ceilings", "Admins", withObject},
 	"settings":                 {actorOnly + "; values listed below can name people", "Settings", "Admins", withObject},
 	"sign_in_events":           {"user id of who signed in (none for a failure), provider, address range (/16 or /32), country", "Telling failed sign-ins and new places", "Sign-ins", "90 days"},
+	"sign_in_tests":            {"user id of the admin who tested, with the subject, sign-in name, e-mail and groups that the provider sent", "The last test of the OpenID Connect sign-in", "The provider", "Until the next test"},
 	"site_blobs":               {"linked to a site, so its owner", "Published snapshot files", "The site's owner", "Until the site is deleted"},
 	"site_names":               {actorOnly, "Web names", "Owners, admins", "hosting.name_cooldown_days after release"},
 	"site_request_hours":       {"linked to a site, so its owner", "Hourly request counts", "The hosting edge", "privacy.retention_edge_logs_days"},

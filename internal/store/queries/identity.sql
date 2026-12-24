@@ -160,6 +160,40 @@ UPDATE identities SET token_checked_at = $3 WHERE provider = $1 AND subject = $2
 UPDATE identities SET status = 'disabled', refresh_token = NULL, access_token = NULL, access_expires_at = NULL, token_checked_at = $3
 WHERE provider = $1 AND subject = $2;
 
+-- name: CountOIDCAccountsElsewhere :one
+-- The accounts in use at another OIDC provider than this one.
+SELECT count(*) FROM identities WHERE provider = 'oidc' AND status = 'active' AND issuer <> @issuer::text;
+
+-- name: DisableOIDCAccountsElsewhere :one
+-- The firm moved to the OIDC provider @issuer, so nobody vouches for the
+-- accounts at the one before (extension spec §34.6). Someone left with no
+-- account to sign in with loses the iglu command's sign-ins too.
+WITH gone AS (
+    UPDATE identities SET status = 'disabled', refresh_token = NULL, access_token = NULL, access_expires_at = NULL, token_checked_at = now()
+    WHERE provider = 'oidc' AND status = 'active' AND issuer <> @issuer::text
+    RETURNING subject, user_id
+), no_groups AS (
+    DELETE FROM external_groups e USING gone WHERE e.provider = 'oidc' AND e.subject = gone.subject
+), signed_out AS (
+    DELETE FROM sessions s USING gone WHERE s.auth_provider = 'oidc' AND s.user_id = gone.user_id
+), no_command AS (
+    UPDATE cli_tokens t SET revoked_at = now() FROM gone
+    WHERE t.user_id = gone.user_id AND t.revoked_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = gone.user_id AND i.provider <> 'oidc' AND i.status = 'active')
+)
+SELECT count(*) FROM gone;
+
+-- name: SaveSignInTest :exec
+INSERT INTO sign_in_tests (provider, settings_hash, passed, report_json, tested_by, tested_at)
+VALUES ('oidc', @settings_hash, @passed, @report_json, @tested_by, @tested_at)
+ON CONFLICT (provider) DO UPDATE SET settings_hash = EXCLUDED.settings_hash, passed = EXCLUDED.passed, report_json = EXCLUDED.report_json,
+    tested_by = EXCLUDED.tested_by, tested_at = EXCLUDED.tested_at;
+
+-- name: GetSignInTest :one
+SELECT t.settings_hash, t.passed, t.report_json, t.tested_at, u.display_name AS tested_by
+FROM sign_in_tests t JOIN users u ON u.id = t.tested_by
+WHERE t.provider = 'oidc';
+
 -- name: EnableIdentity :exec
 UPDATE identities SET status = 'active' WHERE provider = $1 AND subject = $2;
 
