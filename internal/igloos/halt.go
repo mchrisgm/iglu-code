@@ -181,6 +181,12 @@ func (s *Service) cutNetwork(ctx context.Context, id string, by audit.Event) err
 	if err != nil || !ig.Vmid.Valid || ig.Node == "" {
 		return err
 	}
+	return s.sever(ctx, ig)
+}
+
+// sever puts the cut firewall on the igloo's container and ends its open
+// connections.
+func (s *Service) sever(ctx context.Context, ig Igloo) error {
 	if _, err := network.Apply(ctx, s.pve, ig.Node, int(ig.Vmid.Int32), network.Cut(network.Config{Internal: s.Internal, Servers: s.Servers}, ig.ID)); err != nil {
 		return fmt.Errorf("the firewall was not cut: %w", err)
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -35,7 +36,7 @@ func (s *Service) RecoverIgloo(ctx context.Context, id string, by audit.Event) (
 	var to placement
 	var b *Backup
 	var from string
-	a := &action{name: "recover", from: recoverable, to: "moving", detail: "Recovering on another node", details: map[string]any{}, chosen: &to}
+	a := &action{name: "recover", from: recoverable, to: "moving", detail: "Recovering on another node", details: map[string]any{}, chosen: &to, limit: longTask + time.Hour}
 	a.check = func(ctx context.Context, ig Igloo) error {
 		if !ig.Vmid.Valid || ig.Node == "" {
 			return &Refusal{"no_container", "This igloo has no container to recover."}
@@ -156,7 +157,8 @@ func (s *Service) restoreHere(ctx context.Context, ig Igloo, b Backup) error {
 	if err := s.noteWork(ctx, ig.ID, WorkUnknown); err != nil {
 		return err
 	}
-	err := s.task(ctx, func() (string, error) {
+	// Proxmox replaces the disk from the start, so Iglu waits it out.
+	err := s.telling(ctx, ig, "Restoring a backup", func() (string, error) {
 		return s.pve.Restore(ctx, proxmox.RestoreRequest{Node: ig.Node, VMID: int(ig.Vmid.Int32), Volid: b.Volid, Storage: storage, Force: true})
 	})
 	if err != nil {

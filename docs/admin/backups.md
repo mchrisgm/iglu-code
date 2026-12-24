@@ -57,9 +57,12 @@ a backup under **Backups**:
 - **Restore** replaces the igloo's disk with the backup. The save points on the disk go,
   and the dialog names them first. The igloo then starts and enrols again with a new
   agent token, because the agent's old credentials are not in the backup or no longer work. Refused
-  while the igloo has forensic save points or is on legal hold. Restoring an igloo that
+  while the igloo has forensic save points, is on legal hold or is cut off from the
+  network. Restoring an igloo that
   is not running starts it, so it is refused, not queued, while there is no capacity for
-  it in the team's quota or the cluster.
+  it in the team's quota or the cluster. Iglu waits up to four hours for a large disk. If the
+  restore fails, the igloo ends in error: its card then has **Backups**, to try again with
+  this backup or another.
 - **Restore as a new igloo** makes a separate igloo from the backup, owned by the same
   person, with the same template version, settings and languages. Only the owner may, and
   it is checked as a new igloo: quotas, capacity and the template version (a blocked

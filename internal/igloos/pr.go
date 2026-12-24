@@ -399,7 +399,7 @@ func (s *Service) cleanUp(ctx context.Context, ig Igloo, p PR) error {
 		body := was + ", so " + ig.Name + " was saved and stopped. It is deleted after " + due.Format("2 January 2006 at 15:04 UTC") + " unless you keep it."
 		return s.aboutPR(ctx, ig, p, "closed", ig.Name+"'s pull request was "+p.State, body)
 	}
-	if s.Now().Before(due) || ig.LegalHold || !slices.Contains(deletable, ig.Status) {
+	if s.Now().Before(due) || ig.LegalHold || ig.NetworkCutAt.Valid || !slices.Contains(deletable, ig.Status) {
 		return nil
 	}
 	e := by()
@@ -429,7 +429,10 @@ func (s *Service) cleanUp(ctx context.Context, ig Igloo, p PR) error {
 		if err == nil {
 			_, err = duePR(ig)
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return kept(ctx, q, ig)
 	}
 	_, err := s.act(ctx, ig.ID.String(), e, a)
 	switch {

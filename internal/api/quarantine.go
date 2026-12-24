@@ -291,6 +291,9 @@ func (s *Server) SetLegalHold(ctx context.Context, request SetLegalHoldRequestOb
 	if errors.Is(err, igloos.ErrNotFound) {
 		return SetLegalHold404JSONResponse{Error: "not_found", Message: "There is no igloo with that id."}, nil
 	}
+	if errors.As(err, new(*igloos.Busy)) {
+		return SetLegalHold409JSONResponse{Error: "busy", Message: "This igloo is being deleted, so it can't be kept."}, nil
+	}
 	if err != nil {
 		return nil, err
 	}

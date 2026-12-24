@@ -203,10 +203,15 @@ func (s *Service) retryable(ctx context.Context, ig Igloo) error {
 	if err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(points, func(p SavePoint) bool { return p.Name == BaseSnapshot }) {
-		return &Refusal{"never_built", "This igloo never finished building, so it can only be deleted."}
+	if slices.ContainsFunc(points, func(p SavePoint) bool { return p.Name == BaseSnapshot }) {
+		return nil
 	}
-	return nil
+	if backups, err := s.Backups(ctx, ig); err != nil {
+		return err
+	} else if len(backups) > 0 { // a restore replaced its disk and did not end well
+		return &Refusal{"needs_backup", "This igloo's disk is not complete, so it cannot start. Restore one of its backups."}
+	}
+	return &Refusal{"never_built", "This igloo never finished building, so it can only be deleted."}
 }
 
 func (s *Service) startWork(ctx context.Context, ig Igloo) error { return s.start(ctx, ig, false) }

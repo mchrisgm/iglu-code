@@ -10,6 +10,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 func (f *fixture) exec(t *testing.T, sql string, args ...any) {
@@ -347,6 +348,26 @@ func TestAnIdleIglooIsWarnedThenSavedAndStopped(t *testing.T) {
 	// Idle is not a rule against starting it again.
 	if _, err := f.Start(ctx, id.String(), audit.Event{Actor: audit.Actor{UserID: f.owner}}); err != nil {
 		t.Errorf("starting it again: %v", err)
+	}
+}
+
+func TestAnIglooOpenedAgainDuringAPassIsNotStoppedForBeingIdle(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"igloos.idle_stop_minutes": 30}',
+		last_active_at = now() - interval '31 minutes', status_at = now() - interval '2 hours' WHERE id = $1`, id)
+	listed, err := store.New(f.pool).ReconcileTargets(ctx, id)
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("%d targets, %v", len(listed), err)
+	}
+	f.exec(t, `UPDATE igloos SET last_active_at = now() WHERE id = $1`, id)
+	if err := r.one(ctx, listed[0]); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if status, reason := f.statusOf(t, id); status != "running" {
+		t.Errorf("an igloo somebody just opened is %s (%s)", status, reason)
 	}
 }
 

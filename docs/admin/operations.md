@@ -61,6 +61,8 @@ After a stop:
   igloo's connections from the node's table, so a session opened before the cut stops
   too. Without `iglu-hostd` on the node, new connections are refused but open ones
   last until they end. Open editor and terminal windows close within 30 seconds.
+- **A cut igloo gets no secrets** and its owner can't delete it or go back to a save point
+  or backup, so nothing in it is lost while you look. Secrets it already has stay.
 - **A network cut lasts** until you press **Restore network** on the stop, with a reason
   (`ops.emergency_stop_restore`). The reconciler puts each igloo's normal firewall back
   within a minute.
@@ -108,6 +110,9 @@ Quarantine a person's igloos**. A reason is required. In order, Iglu:
 3. takes a `forensic-<time>` save point while it runs, and, if you ticked the box,
    stops it and takes a second one;
 4. puts it on legal hold and marks it **Quarantined**.
+
+From the first step on, nobody can delete the igloo, reset it or go back to a save point
+or backup.
 
 An igloo in the middle of something else (starting, saving, moving and so on) is cut off
 at once and then waited for, up to ten minutes. If it has still not settled, the

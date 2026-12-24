@@ -188,13 +188,15 @@ func (s *Service) unawaited(ctx context.Context, ig Igloo) error {
 	return &Refusal{"in_use", "Another igloo is waiting to be made from this one or from one of its backups."}
 }
 
-// keptByHold refuses, under the igloo's row lock, what a legal hold or a
-// resume waiting for capacity has overtaken.
+// keptByHold refuses, under the igloo's row lock, what a legal hold, a
+// network cut or a resume waiting for capacity has overtaken.
 func keptByHold(ctx context.Context, q *store.Queries, ig Igloo) error {
-	if ig, err := q.IglooByID(ctx, ig.ID); err != nil || !ig.LegalHold && !ig.WaitAction.Valid {
+	if ig, err := q.IglooByID(ctx, ig.ID); err != nil {
 		return err
+	} else if ig.WaitAction.Valid {
+		return &Refusal{"kept", "This igloo is about to resume."}
 	}
-	return &Refusal{"kept", "This igloo is on legal hold or about to resume."}
+	return kept(ctx, q, ig)
 }
 
 // shed removes the container of an igloo that is its archive: the one it was

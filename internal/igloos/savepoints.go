@@ -123,16 +123,13 @@ func (s *Service) Snapshot(ctx context.Context, id, note string, keep int, by au
 func (s *Service) DeleteSavePoint(ctx context.Context, id, name string, by audit.Event) (Igloo, error) {
 	return s.act(ctx, id, by, &action{
 		name: "save_point.delete", from: savable, to: "saving", detail: "Deleting a save point",
-		details: map[string]any{"save_point": name},
+		details: map[string]any{"save_point": name}, still: kept,
 		check: func(ctx context.Context, ig Igloo) error {
 			if _, err := s.find(ctx, ig, name); err != nil {
 				return err
 			}
 			if k := kindOf(name); k != "save" && k != "auto" {
 				return &Refusal{"kept", "Iglu keeps this save point: only named save points and autosaves can be deleted."}
-			}
-			if ig.LegalHold {
-				return &Refusal{"kept", "This igloo is on legal hold, so its save points are kept."}
 			}
 			return nil
 		},
@@ -186,7 +183,7 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 	var programs bool
 	a := &action{
 		name: verb, from: savable, to: "restoring", detail: "Restoring " + name,
-		details: map[string]any{"save_point": name},
+		details: map[string]any{"save_point": name}, still: kept,
 	}
 	if now.Status == "saved" {
 		a.from, a.done = []string{"saved"}, "running" // the CAS refuses if it moved meanwhile
@@ -210,7 +207,7 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 			return err
 		}
 		for _, l := range later {
-			if kindOf(l) == "forensic" || kindOf(l) == "other" || ig.LegalHold {
+			if kindOf(l) == "forensic" || kindOf(l) == "other" {
 				return &Refusal{"kept", "Restoring " + name + " would delete " + l + ", which Iglu keeps."}
 			}
 		}

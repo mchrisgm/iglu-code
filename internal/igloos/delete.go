@@ -27,10 +27,8 @@ func (s *Service) Delete(ctx context.Context, id string, by audit.Event) (Igloo,
 func (s *Service) deletion() *action {
 	return &action{
 		name: "delete", from: deletable, to: "deleting", detail: "Deleting",
+		still: kept,
 		check: func(ctx context.Context, ig Igloo) error {
-			if ig.LegalHold {
-				return &Refusal{"kept", "This igloo is on legal hold, so it can't be deleted."}
-			}
 			if awaited, err := s.awaited(ctx, ig); err != nil || !awaited {
 				return err
 			}

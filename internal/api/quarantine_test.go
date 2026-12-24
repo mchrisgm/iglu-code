@@ -83,3 +83,16 @@ func TestHelpdeskQuarantinesSecurityReleasesAndTheHoldNeedsASecondAdmin(t *testi
 		t.Errorf("release twice = %d", rec.Code)
 	}
 }
+
+func TestAnIglooBeingDeletedCannotBePutOnHold(t *testing.T) {
+	s, pool := changeServer(t)
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	harry := signIn(t, s, "microsoft", "harry")
+	var id string
+	if err := pool.QueryRow(t.Context(), `INSERT INTO igloos (owner_id, name, status) SELECT id, 'going', 'deleting' FROM users WHERE display_name LIKE 'Harry%' RETURNING id::text`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPut, "/api/admin/igloos/"+id+"/legal-hold", `{"reason":"Case 7"}`, harry); rec.Code != http.StatusConflict {
+		t.Errorf("hold = %d %s", rec.Code, rec.Body)
+	}
+}

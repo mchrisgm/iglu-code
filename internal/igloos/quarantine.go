@@ -415,16 +415,32 @@ func (s *Service) containerRuns(ctx context.Context, ig Igloo) (bool, error) {
 	}), nil
 }
 
+// kept refuses, under the igloo's row lock, what would remove its disk or its
+// save points while they are to be kept: on legal hold, or cut off from the
+// network, which is a quarantine's first step where its hold is the last.
+func kept(ctx context.Context, q *store.Queries, ig Igloo) error {
+	ig, err := q.IglooByID(ctx, ig.ID)
+	switch {
+	case err != nil:
+		return err
+	case ig.LegalHold:
+		return &Refusal{"kept", "This igloo is on legal hold, so its disk and save points are kept as they are."}
+	case ig.NetworkCutAt.Valid:
+		return &Refusal{"kept", "IT has cut this igloo off from the network, so its disk and save points are kept as they are."}
+	}
+	return nil
+}
+
 // Destroy deletes a quarantined igloo once its legal hold is removed (spec
 // §15.2). It is Delete from quarantined.
 func (s *Service) Destroy(ctx context.Context, id string, by audit.Event) (Igloo, error) {
 	return s.act(ctx, id, by, &action{
 		name: "destroy", from: []string{"quarantined"}, to: "deleting", detail: "Destroying",
-		check: func(_ context.Context, ig Igloo) error {
-			if ig.LegalHold {
-				return &Refusal{"kept", "Remove the legal hold first. That needs a second admin's approval."}
+		still: func(ctx context.Context, q *store.Queries, ig Igloo) error {
+			if now, err := q.IglooByID(ctx, ig.ID); err != nil || !now.LegalHold {
+				return err
 			}
-			return nil
+			return &Refusal{"kept", "Remove the legal hold first. That needs a second admin's approval."}
 		},
 		work: s.deleteWork,
 	})
@@ -432,7 +448,7 @@ func (s *Service) Destroy(ctx context.Context, id string, by audit.Event) (Igloo
 
 // SetLegalHold sets or removes an igloo's legal hold (spec §12.8), which
 // keeps it and its save points from deletion and pruning. It reports
-// whether anything changed.
+// whether anything changed. An igloo already being deleted cannot be kept.
 func (s *Service) SetLegalHold(ctx context.Context, id string, on bool, reason string, by audit.Event) (bool, error) {
 	ig, err := s.Get(ctx, id)
 	if err != nil {
@@ -440,7 +456,13 @@ func (s *Service) SetLegalHold(ctx context.Context, id string, on bool, reason s
 	}
 	changed := false
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		n, err := store.New(tx).SetLegalHold(ctx, store.SetLegalHoldParams{ID: ig.ID, LegalHold: on})
+		q := store.New(tx)
+		if status, err := q.LockIglooStatus(ctx, ig.ID); err != nil {
+			return err
+		} else if on && status == "deleting" {
+			return &Busy{Status: status}
+		}
+		n, err := q.SetLegalHold(ctx, store.SetLegalHoldParams{ID: ig.ID, LegalHold: on})
 		if err != nil || n == 0 {
 			return err
 		}

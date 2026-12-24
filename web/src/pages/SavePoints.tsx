@@ -20,8 +20,8 @@ type BackupPending = { backup: IglooBackup; verb: 'restore'; discards: string[] 
 
 /**
  * An igloo's save points, newest first, to restore (resume, for a saved
- * igloo), reset to base, or delete (spec §12.6, §12.8). Restoring and
- * deleting are confirmed first, naming what is lost.
+ * igloo), reset to base, or delete (spec §12.6, §12.8), and its backups
+ * (§15.3). Restoring and deleting are confirmed first, naming what is lost.
  */
 export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { igloo: Igloo; /** Go straight to resetting to base, with its confirmation. */ reset?: boolean; onClose: () => void; onChanged: (i: Igloo) => void; onCreated: () => void }) {
   const [points, setPoints] = useState<SavePoint[]>()
@@ -35,6 +35,8 @@ export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { ig
   const [problem, setProblem] = useState('')
   const [send] = useState(sendOnce)
   const resuming = igloo.status === 'saved'
+  // Of an igloo in error only a backup can be put back.
+  const broken = igloo.status === 'error'
 
   const load = () => {
     setFailed(false)
@@ -43,7 +45,9 @@ export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { ig
       () => setFailed(true),
     )
   }
-  useEffect(load, [igloo.id])
+  useEffect(() => {
+    if (!broken) load()
+  }, [igloo.id])
   useEffect(() => {
     getJSON<Backups>(`/api/igloos/${igloo.id}/backups`).then(setBackups, () => setBackups({ backups: [], schedule: 'off' }))
   }, [igloo.id])
@@ -117,7 +121,7 @@ export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { ig
               : resuming
                 ? 'Resume from this save point?'
                 : 'Restore this save point?'
-            : `Save points of ${igloo.name}`
+            : `${broken ? 'Backups' : 'Save points'} of ${igloo.name}`
       }
       footer={
         backing ? (
@@ -190,49 +194,53 @@ export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { ig
         </>
       ) : (
         <>
-          <p className="notice">
-            {keepsPrograms(igloo)
-              ? 'Finish work keeps your files, installed tools and running programs. Any other save point keeps files and tools only.'
-              : 'A save point keeps files and installed tools, not running programs.'}{' '}
-            One taken while the igloo runs holds the files as they were at that moment, like after a power cut.
-          </p>
-          {!points ? (
-            failed ? (
-              <ErrorState title="Can’t load the save points" onRetry={load}>
-                Check your connection and try again.
-              </ErrorState>
-            ) : (
-              <Skeleton label="Loading save points" />
-            )
-          ) : (
-            <ul className="rows" aria-label="Save points" data-tour="save-point-list">
-              {savePointRows(points).map((p) => (
-                <li key={p.name} className="rows__split">
-                  <div>
-                    <span className="rows__title">{p.note || (p.taken_at ? when(new Date(p.taken_at)) : savePointKind(p.kind))}</span>
-                    <span className="rows__meta">
-                      <span>{p.programs ? 'Saved with programs running' : savePointKind(p.kind)}</span>
-                      {p.taken_at && <span>{when(new Date(p.taken_at))}</span>}
-                      <span>{p.name}</span>
-                    </span>
-                  </div>
-                  <div className="save-point__actions">
-                    {(p.kind === 'base' || deletable(p.kind)) && (
-                      <Button onClick={() => pickRestore(p)} aria-label={`${resuming ? 'Resume from' : p.kind === 'base' ? 'Reset to' : 'Restore'} ${p.name}`}>
-                        {resuming ? 'Resume from here' : p.kind === 'base' ? 'Reset' : 'Restore'}
-                      </Button>
-                    )}
-                    {deletable(p.kind) && (
-                      <Button variant="ghost" onClick={() => setPending({ point: p, verb: 'delete' })} aria-label={`Delete ${p.name}`}>
-                        Delete
-                      </Button>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
+          {!broken && (
+            <>
+              <p className="notice">
+                {keepsPrograms(igloo)
+                  ? 'Finish work keeps your files, installed tools and running programs. Any other save point keeps files and tools only.'
+                  : 'A save point keeps files and installed tools, not running programs.'}{' '}
+                One taken while the igloo runs holds the files as they were at that moment, like after a power cut.
+              </p>
+              {!points ? (
+                failed ? (
+                  <ErrorState title="Can’t load the save points" onRetry={load}>
+                    Check your connection and try again.
+                  </ErrorState>
+                ) : (
+                  <Skeleton label="Loading save points" />
+                )
+              ) : (
+                <ul className="rows" aria-label="Save points" data-tour="save-point-list">
+                  {savePointRows(points).map((p) => (
+                    <li key={p.name} className="rows__split">
+                      <div>
+                        <span className="rows__title">{p.note || (p.taken_at ? when(new Date(p.taken_at)) : savePointKind(p.kind))}</span>
+                        <span className="rows__meta">
+                          <span>{p.programs ? 'Saved with programs running' : savePointKind(p.kind)}</span>
+                          {p.taken_at && <span>{when(new Date(p.taken_at))}</span>}
+                          <span>{p.name}</span>
+                        </span>
+                      </div>
+                      <div className="save-point__actions">
+                        {(p.kind === 'base' || deletable(p.kind)) && (
+                          <Button onClick={() => pickRestore(p)} aria-label={`${resuming ? 'Resume from' : p.kind === 'base' ? 'Reset to' : 'Restore'} ${p.name}`}>
+                            {resuming ? 'Resume from here' : p.kind === 'base' ? 'Reset' : 'Restore'}
+                          </Button>
+                        )}
+                        {deletable(p.kind) && (
+                          <Button variant="ghost" onClick={() => setPending({ point: p, verb: 'delete' })} aria-label={`Delete ${p.name}`}>
+                            Delete
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <h3>Backups</h3>
+            </>
           )}
-          <h3>Backups</h3>
           {!backups ? (
             <Skeleton label="Loading backups" />
           ) : (

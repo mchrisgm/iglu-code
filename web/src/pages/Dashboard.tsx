@@ -581,6 +581,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, o
             Save points
           </Button>
         )}
+        {can.retry && !igloo.practice && (
+          <Button variant="ghost" onClick={() => setPoints(true)} data-tour="igloo-backups">
+            Backups
+          </Button>
+        )}
         {(igloo.status === 'running' || can.savePoints || can.remove) && (
           <details className="igloo__apps" data-tour="igloo-more">
             <summary className="btn btn--ghost" aria-label={`More actions for ${igloo.name}`}>

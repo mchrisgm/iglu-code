@@ -227,7 +227,7 @@ UPDATE templates SET build_id = @build_id, enrol_key_hash = @enrol_key_hash
 WHERE id = @id AND version = @version;
 
 -- name: ReconcileTargets :many
--- Running igloos, for the reconcile loop (spec §12.5).
+-- Running igloos, for the reconcile loop (spec §12.5): all, or one as it is now.
 SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent_control_sealed, i.settings_json, i.settings_hash,
        i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
        i.name, i.template_id, i.template_version, i.apps_json,
@@ -237,6 +237,7 @@ SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
+  AND (sqlc.narg(id)::uuid IS NULL OR i.id = sqlc.narg(id))
 ORDER BY i.id;
 
 -- name: IglooDataFilesHash :one
@@ -335,9 +336,9 @@ SELECT blocked_at FROM templates WHERE id = @template_id AND version = @version 
 
 -- name: IgloosOfLongSuspended :many
 -- Igloos whose owners have been suspended since before @before, which may be
--- deleted (spec §4): not on legal hold, not busy.
+-- deleted (spec §4): not on legal hold, not cut off from the network, not busy.
 SELECT i.id FROM igloos i JOIN users u ON u.id = i.owner_id
-WHERE u.status = 'suspended' AND u.suspended_at < @before AND NOT i.legal_hold
+WHERE u.status = 'suspended' AND u.suspended_at < @before AND NOT i.legal_hold AND i.network_cut_at IS NULL
   AND i.status IN ('queued', 'running', 'stopped', 'saved', 'archived', 'error')
 ORDER BY i.id;
 

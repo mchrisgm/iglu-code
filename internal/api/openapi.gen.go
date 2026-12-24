@@ -63130,6 +63130,20 @@ func (response SetLegalHold404JSONResponse) VisitSetLegalHoldResponse(w http.Res
 	return err
 }
 
+type SetLegalHold409JSONResponse Error
+
+func (response SetLegalHold409JSONResponse) VisitSetLegalHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type QuarantineIglooRequestObject struct {
 	Igloo openapi_types.UUID `json:"igloo"`
 	Body  *QuarantineIglooJSONRequestBody
