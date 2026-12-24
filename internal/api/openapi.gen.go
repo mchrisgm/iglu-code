@@ -13677,7 +13677,8 @@ type Me struct {
 	Approvals int `json:"approvals"`
 
 	// AuthProvider How the session signed in. `breakglass` is the break-glass account (spec §4).
-	AuthProvider SessionProvider `json:"auth_provider"`
+	AuthProvider    SessionProvider `json:"auth_provider"`
+	CompanyProvider ProviderID      `json:"company_provider"`
 
 	// DataRequests How many open data requests (spec §8.4) wait for this person's
 	// decision or are theirs, which opens the Requests page.
@@ -13705,13 +13706,13 @@ type Me struct {
 	Jobs *bool `json:"jobs,omitempty"`
 
 	// OwnsGroups Whether this session owns an Iglu group, which opens the Groups
-	// screens without an admin role (counted in Microsoft sessions only,
-	// like roles). For showing screens only: every route checks again.
+	// screens without an admin role (counted in company sign-in sessions
+	// only, like roles). For showing screens only: every route checks again.
 	OwnsGroups bool `json:"owns_groups"`
 
 	// Permissions The admin permissions this session holds, for the whole
 	// organisation or a part of it, sorted. Empty for most people and
-	// for every session not signed in with Microsoft. For showing and
+	// for every session not signed in with the company sign-in. For showing and
 	// hiding screens only: every route checks again.
 	Permissions []string `json:"permissions"`
 

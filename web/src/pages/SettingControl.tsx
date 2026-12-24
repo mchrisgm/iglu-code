@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { getJSON, type AdminUser, type Group, type Role } from '../api/client'
+import { getJSON, type AdminUser, type Group, type Me, type Role } from '../api/client'
 import { Button, Checkbox, Select, TextField } from '../components'
 import type { DLPPattern } from './downloadsView'
 import { PersonPicker } from './PersonPicker'
@@ -287,10 +287,10 @@ function ApproverPicker({ def, input, problem, onInput }: Props<string>) {
   )
 }
 
-/** Active people by their Microsoft sign-in name, which is what an approver rule holds. */
+/** Active people by their sign-in name at the company sign-in, which is what an approver rule holds. */
 const signInNames = (q: string) =>
-  getJSON<{ users: AdminUser[] }>(usersPath(q, 'active')).then(({ users }) =>
-    users.flatMap((u) => u.accounts.filter((a) => a.provider === 'microsoft').map((a) => ({ id: a.login, name: `${u.name} (${a.login})` }))),
+  Promise.all([getJSON<{ users: AdminUser[] }>(usersPath(q, 'active')), getJSON<Me>('/api/me')]).then(([{ users }, me]) =>
+    users.flatMap((u) => u.accounts.filter((a) => a.provider === me.company_provider).map((a) => ({ id: a.login, name: `${u.name} (${a.login})` }))),
   )
 
 /** The patterns a scan looks for, ticked from the firm's library (spec §16.1). */

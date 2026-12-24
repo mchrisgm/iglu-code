@@ -16236,19 +16236,20 @@ export interface components {
             display_name: string;
             email?: string;
             auth_provider: components["schemas"]["SessionProvider"];
+            company_provider: components["schemas"]["ProviderID"];
             /** @description The accounts this person can sign in with, oldest link first. */
             identities: components["schemas"]["Identity"][];
             /**
              * @description The admin permissions this session holds, for the whole
              *     organisation or a part of it, sorted. Empty for most people and
-             *     for every session not signed in with Microsoft. For showing and
+             *     for every session not signed in with the company sign-in. For showing and
              *     hiding screens only: every route checks again.
              */
             permissions: string[];
             /**
              * @description Whether this session owns an Iglu group, which opens the Groups
-             *     screens without an admin role (counted in Microsoft sessions only,
-             *     like roles). For showing screens only: every route checks again.
+             *     screens without an admin role (counted in company sign-in sessions
+             *     only, like roles). For showing screens only: every route checks again.
              */
             owns_groups: boolean;
             /**

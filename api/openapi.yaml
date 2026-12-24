@@ -27157,7 +27157,7 @@ components:
           default: yaml
     Me:
       type: object
-      required: [id, display_name, auth_provider, identities, permissions, owns_groups, emergency_changes, review_items, approvals]
+      required: [id, display_name, auth_provider, company_provider, identities, permissions, owns_groups, emergency_changes, review_items, approvals]
       properties:
         id:
           type: string
@@ -27168,6 +27168,10 @@ components:
           type: string
         auth_provider:
           $ref: "#/components/schemas/SessionProvider"
+        # The company sign-in (`identity.company_provider`): only its sessions
+        # and those of the break-glass account can hold admin permissions.
+        company_provider:
+          $ref: "#/components/schemas/ProviderID"
         identities:
           type: array
           description: The accounts this person can sign in with, oldest link first.
@@ -27178,7 +27182,7 @@ components:
           description: |
             The admin permissions this session holds, for the whole
             organisation or a part of it, sorted. Empty for most people and
-            for every session not signed in with Microsoft. For showing and
+            for every session not signed in with the company sign-in. For showing and
             hiding screens only: every route checks again.
           items:
             type: string
@@ -27186,8 +27190,8 @@ components:
           type: boolean
           description: |
             Whether this session owns an Iglu group, which opens the Groups
-            screens without an admin role (counted in Microsoft sessions only,
-            like roles). For showing screens only: every route checks again.
+            screens without an admin role (counted in company sign-in sessions
+            only, like roles). For showing screens only: every route checks again.
         emergency_changes:
           type: boolean
           description: |

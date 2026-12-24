@@ -382,7 +382,11 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if !ok {
 		return GetMe401JSONResponse{ErrorJSONResponse{Error: "unauthenticated", Message: "Sign in to continue."}}, nil
 	}
-	me := Me{DisplayName: session.DisplayName, AuthProvider: SessionProvider(session.AuthProvider), InsecureDev: &s.insecureDev}
+	company, err := s.identity.Company(ctx)
+	if err != nil {
+		return nil, err
+	}
+	me := Me{DisplayName: session.DisplayName, AuthProvider: SessionProvider(session.AuthProvider), CompanyProvider: ProviderID(company), InsecureDev: &s.insecureDev}
 	if err := me.Id.UnmarshalText([]byte(session.UserID)); err != nil {
 		return nil, err
 	}
