@@ -74,6 +74,9 @@ const (
 	// discoveryLasts is how long the discovery document counts: an address
 	// in it can move.
 	discoveryLasts = 24 * time.Hour
+	// discoveryRests is how long a failure to read it counts. People who
+	// sign in wait for each other, and one wait can take the client's 10 s.
+	discoveryRests = 10 * time.Second
 	// subjectMax and groupMax bound a sub (OpenID Connect Core §2) and a
 	// group's name (spec §35.3).
 	subjectMax, groupMax = 255, 256
@@ -105,6 +108,12 @@ type Provider struct {
 
 	mu    sync.Mutex
 	found *discovered
+	// The last failure to read a discovery document.
+	failed struct {
+		issuer string
+		at     time.Time
+		err    error
+	}
 }
 
 // discovered is a provider as its discovery document describes it.
@@ -162,7 +171,12 @@ func (p *Provider) discover(ctx context.Context, issuer string) (*discovered, er
 	if held != nil && time.Since(held.at) < discoveryLasts {
 		return held, nil
 	}
-	found, err := p.fetch(ctx, issuer)
+	err := p.failed.err
+	var found *discovered
+	if err == nil || p.failed.issuer != issuer || time.Since(p.failed.at) >= discoveryRests {
+		found, err = p.fetch(ctx, issuer)
+		p.failed.issuer, p.failed.at, p.failed.err = issuer, time.Now(), err
+	}
 	if err != nil {
 		if held != nil {
 			return held, nil // the addresses known until now may still work
@@ -177,6 +191,9 @@ func (p *Provider) fetch(ctx context.Context, issuer string) (*discovered, error
 	if !https(issuer) {
 		return nil, problem("issuer", "The issuer must be an https address.")
 	}
+	// The answer is for everybody, so one browser that leaves must not spoil
+	// it. The key set outlives this request as well.
+	ctx = context.WithoutCancel(ctx)
 	var doc struct {
 		oidc.ProviderConfig
 		AuthMethods []string `json:"token_endpoint_auth_methods_supported"`
@@ -195,8 +212,7 @@ func (p *Provider) fetch(ctx context.Context, issuer string) (*discovered, error
 	if len(doc.AuthMethods) > 0 && !slices.Contains(doc.AuthMethods, "client_secret_basic") {
 		style = oauth2.AuthStyleInParams
 	}
-	// The key set outlives this request, so it must not hold its context.
-	provider := doc.NewProvider(oidc.ClientContext(context.WithoutCancel(ctx), p.client))
+	provider := doc.NewProvider(oidc.ClientContext(ctx, p.client))
 	return &discovered{issuer: issuer, at: time.Now(), jwksURL: doc.JWKSURL, Provider: provider,
 		endpoint: oauth2.Endpoint{AuthURL: doc.AuthURL, TokenURL: doc.TokenURL, AuthStyle: style}}, nil
 }

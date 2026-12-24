@@ -403,6 +403,31 @@ func TestDiscoveryIsCheckedBeforeItIsUsed(t *testing.T) {
 	}
 }
 
+func TestAProviderThatIsDownIsNotAskedForEachSignIn(t *testing.T) {
+	f := newFake(t)
+	p := f.provider()
+	gone, leave := context.WithCancel(context.Background())
+	leave()
+	if _, err := p.discover(gone, p.settings().Issuer); err != nil {
+		t.Errorf("for a browser that left: %v", err)
+	}
+	p = f.provider()
+	right := f.doc["issuer"]
+	f.doc["issuer"] = "https://another.example"
+	refusedWith(t, p.Ready(context.Background()), "issuer")
+	f.doc["issuer"] = right
+	refusedWith(t, p.Ready(context.Background()), "issuer") // the answer from before
+	p.failed.at = p.failed.at.Add(-discoveryRests)
+	if err := p.Ready(context.Background()); err != nil {
+		t.Errorf("once it is back: %v", err)
+	}
+	p.found.at = p.found.at.Add(-discoveryLasts)
+	f.Close()
+	if got := p.AuthURL("state", secret); got == TryAgain {
+		t.Error("the addresses that Iglu knew are not used while the document cannot be read")
+	}
+}
+
 func TestReadyNeedsTheSigningKeysWithoutLeavingTheHost(t *testing.T) {
 	f := newFake(t)
 	if err := f.provider().Ready(context.Background()); err != nil {
