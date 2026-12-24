@@ -127,18 +127,13 @@ func (s *Server) ownConsole(ctx context.Context, session identity.Session, send 
 // request's session again into *session, and returns live.ErrLost when it
 // has ended.
 func (s *Server) liveSession(ctx context.Context, session *identity.Session) func(context.Context) error {
-	x := ctx.Value(exchangeKey{}).(exchange)
 	first := true
 	return func(ctx context.Context) error {
 		if first {
 			first = false
 			return nil
 		}
-		c, err := x.r.Cookie(sessionCookie)
-		if err != nil {
-			return live.ErrLost
-		}
-		fresh, err := s.identity.Session(ctx, c.Value)
+		fresh, err := s.identity.SessionByKey(ctx, session.Key)
 		if errors.Is(err, identity.ErrNoSession) {
 			return live.ErrLost
 		}

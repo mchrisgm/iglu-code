@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/ownpage"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -47,6 +48,7 @@ type hijacker struct {
 	edge *Edge
 	key  string
 	site pgtype.UUID
+	used func()
 }
 
 func (h *hijacker) Hijack() (net.Conn, *bufio.ReadWriter, error) {
@@ -60,15 +62,26 @@ func (h *hijacker) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 		return nil, nil, err
 	}
 	forget := h.edge.watch(h.key, h.site, func() { _ = conn.Close() })
-	return &closing{Conn: conn, done: forget, sent: &h.sent}, rw, nil
+	return &closing{Conn: conn, done: forget, sent: &h.sent, used: h.used}, rw, nil
 }
 
-// closing takes a connection off the list when it closes, and counts what is
-// sent over it.
+// closing takes a connection off the list when it closes, counts what is sent
+// over it, and hears what the viewer sends.
 type closing struct {
 	net.Conn
 	done func()
 	sent *atomic.Int64
+
+	frames ownpage.Frames
+	used   func()
+}
+
+func (c *closing) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if n > 0 && c.frames.Feed(b[:n]) {
+		c.used()
+	}
+	return n, err
 }
 
 func (c *closing) Write(b []byte) (int, error) {

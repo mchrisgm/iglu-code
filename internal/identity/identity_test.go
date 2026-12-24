@@ -217,6 +217,33 @@ func TestSessionEndsAfterTheIdleTimeout(t *testing.T) {
 	}
 }
 
+// Iglu's own checks of an open page or connection are not use (spec §4.1).
+func TestOnlyUseKeepsASessionFromTheIdleTimeout(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	s, err := f.Session(ctx, f.signIn(t, alice))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := func(during time.Duration) error {
+		for until := f.now.Add(during); f.now.Before(until); {
+			f.now = f.now.Add(time.Minute)
+			if _, err := f.SessionByKey(ctx, s.Key); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for range 2 {
+		if err := errors.Join(checked(idle-time.Minute), f.Used(ctx, s.Key)); err != nil {
+			t.Fatalf("in use at %v: %v", f.now.Sub(start), err)
+		}
+	}
+	if err := checked(idle + time.Minute); !errors.Is(err, ErrNoSession) {
+		t.Errorf("only checked for %v: err = %v, want ErrNoSession", idle+time.Minute, err)
+	}
+}
+
 func TestSessionEndsAtTheAbsoluteLifetimeEvenWhenActive(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

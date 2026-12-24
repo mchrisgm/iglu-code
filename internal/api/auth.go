@@ -117,7 +117,11 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 			ctx = audit.WithSource(context.WithValue(ctx, sessionKey{}, session), "cli")
 			noteLogUser(ctx, session.UserID)
 		} else if c, err := r.Cookie(sessionCookie); err == nil && s.identity != nil {
-			session, err := s.identity.Session(ctx, c.Value)
+			read := s.identity.Session
+			if background(r) {
+				read = s.identity.Look
+			}
+			session, err := read(ctx, c.Value)
 			switch {
 			case err == nil:
 				ctx = context.WithValue(ctx, sessionKey{}, session)
@@ -141,6 +145,13 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 		}
 		return next(ctx, w, r, request)
 	}
+}
+
+// background says that a page asks this by itself, with nobody at it, so it
+// does not put off the idle timeout (spec §4.1): web/src/api/client.ts marks
+// such requests, and an open connection reconnects without being asked to.
+func background(r *http.Request) bool {
+	return r.Header.Get("Iglu-Background") != "" || r.Header.Get("Upgrade") != "" || r.Header.Get("Accept") == "text/event-stream"
 }
 
 // sameOrigin reports whether a request that changes something was sent by a

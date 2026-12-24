@@ -300,40 +300,59 @@ func (s *Service) SignIn(ctx context.Context, p Profile, c Client) (string, erro
 	return token, nil
 }
 
-// Session returns the live session a cookie token names, or ErrNoSession. A
-// session ends at its absolute lifetime, after the idle timeout, or when its
-// user is suspended; an ended session is deleted.
+// Session returns the live session a cookie token names, or ErrNoSession, and
+// counts as use of it. A session ends at its absolute lifetime, after the idle
+// timeout, or when its user is suspended; an ended session is deleted.
 func (s *Service) Session(ctx context.Context, token string) (Session, error) {
+	session, seen, err := s.session(ctx, hash(token))
+	if err == nil && s.now().Sub(seen) >= touchEvery {
+		err = s.Used(ctx, session.Key)
+	}
+	return session, err
+}
+
+// Look is Session for what a page asks with nobody at it: it is no use.
+func (s *Service) Look(ctx context.Context, token string) (Session, error) {
 	return s.SessionByKey(ctx, hash(token))
 }
 
-// SessionByKey is Session for the session whose Key is id: the workspace
-// host checks again, without the cookie, that the session it came from still
-// lasts (spec §20).
+// SessionByKey is Look for the session whose Key is id: the workspace host
+// checks again, without the cookie, that the session it came from still lasts
+// (spec §20).
 func (s *Service) SessionByKey(ctx context.Context, id []byte) (Session, error) {
+	session, _, err := s.session(ctx, id)
+	return session, err
+}
+
+// Used puts off the idle timeout of the session whose Key is id: its person
+// did something where no request says so, as in an open workspace.
+func (s *Service) Used(ctx context.Context, id []byte) error {
+	if err := store.New(s.pool).TouchSession(ctx, store.TouchSessionParams{IDHash: id, LastSeenAt: timestamp(s.now())}); err != nil {
+		return fmt.Errorf("identity: session: %w", err)
+	}
+	return nil
+}
+
+// session reads the session whose Key is id, and when it was last used.
+func (s *Service) session(ctx context.Context, id []byte) (Session, time.Time, error) {
 	q := store.New(s.pool)
 	row, err := q.GetSession(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Session{}, ErrNoSession
+		return Session{}, time.Time{}, ErrNoSession
 	}
 	if err != nil {
-		return Session{}, fmt.Errorf("identity: session: %w", err)
+		return Session{}, time.Time{}, fmt.Errorf("identity: session: %w", err)
 	}
 	now := s.now()
 	lifetime, idle, err := s.limits(ctx, row.UserID.String(), Provider(row.AuthProvider))
 	if err != nil {
-		return Session{}, err
+		return Session{}, time.Time{}, err
 	}
 	if !now.Before(ends(row.CreatedAt.Time, row.ExpiresAt.Time, lifetime)) || now.Sub(row.LastSeenAt.Time) > idle || row.UserStatus != "active" {
 		if err := q.DeleteSession(ctx, id); err != nil {
-			return Session{}, fmt.Errorf("identity: end session: %w", err)
+			return Session{}, time.Time{}, fmt.Errorf("identity: end session: %w", err)
 		}
-		return Session{}, ErrNoSession
-	}
-	if now.Sub(row.LastSeenAt.Time) >= touchEvery {
-		if err := q.TouchSession(ctx, store.TouchSessionParams{IDHash: id, LastSeenAt: timestamp(now)}); err != nil {
-			return Session{}, fmt.Errorf("identity: session: %w", err)
-		}
+		return Session{}, time.Time{}, ErrNoSession
 	}
 	authenticated := row.AuthenticatedAt.Time // the zero time when the column is NULL
 	if Provider(row.AuthProvider) == BreakGlass {
@@ -349,7 +368,7 @@ func (s *Service) SessionByKey(ctx context.Context, id []byte) (Session, error) 
 		AuthProvider:    Provider(row.AuthProvider),
 		SignedInAt:      row.CreatedAt.Time,
 		AuthenticatedAt: authenticated,
-	}, nil
+	}, row.LastSeenAt.Time, nil
 }
 
 func earlier(a, b time.Time) time.Time {

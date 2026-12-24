@@ -94,13 +94,13 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case ownpage.Upgrades(r):
 		// A WebSocket counts once someone sends more than heartbeats on it.
 		ctx := context.WithoutCancel(r.Context())
-		w = hijackWatch{ResponseWriter: w, active: func() { s.touch(ctx, ig) }, still: func() bool {
+		w = hijackWatch{ResponseWriter: w, active: func() { s.touch(ctx, ig, v.session) }, still: func() bool {
 			return s.stillOpen(ctx, key, v.Visitor)
 		}, every: s.liveRecheck, changed: s.changed.Heard, open: func(c *watched) func() {
 			return s.opened(c, OpenSession{IglooID: ig.ID.String(), App: app, UserID: v.ID, User: v.Name, Role: v.Role, Since: s.Now()})
 		}}
 	case !polls(rest):
-		s.touch(r.Context(), ig)
+		s.touch(r.Context(), ig, v.session)
 	}
 	if !ownpage.Upgrades(r) {
 		// An answer can stream for hours, so it is re-checked like a socket.
@@ -353,7 +353,7 @@ func (s *Service) check(ctx context.Context, key []byte) (*visit, error) {
 	if !ok {
 		return nil, pgx.ErrNoRows
 	}
-	v.App, v.ended = row.App, row.EndedAt.Valid
+	v.App, v.ended, v.session = row.App, row.EndedAt.Valid, row.SessionHash
 	return &v, nil
 }
 

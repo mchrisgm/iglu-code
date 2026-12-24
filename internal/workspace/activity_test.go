@@ -18,8 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -40,33 +38,6 @@ func wsFrame(opcode byte, payload int) []byte {
 	}
 	b = append(b, 1, 2, 3, 4)
 	return append(b, make([]byte, payload)...)
-}
-
-func TestOnlyDataFramesBeyondHeartbeatsCountAsActivity(t *testing.T) {
-	for _, c := range []struct {
-		name   string
-		stream []byte
-		want   bool
-	}{
-		{"a keystroke", wsFrame(2, 80), true},
-		{"text", wsFrame(1, 40), true},
-		{"a ping", wsFrame(9, 4), false},
-		{"a pong", wsFrame(10, 4), false},
-		{"an app keep-alive", wsFrame(2, 13), false},
-		{"a close", wsFrame(8, 2), false},
-		{"pings, then a large message", append(append(wsFrame(9, 0), wsFrame(2, 13)...), wsFrame(2, 70000)...), true},
-		{"a message of 300 bytes", wsFrame(2, 300), true},
-	} {
-		var whole, bytewise frames
-		got := whole.feed(c.stream)
-		one := false
-		for _, b := range c.stream {
-			one = bytewise.feed([]byte{b}) || one
-		}
-		if got != c.want || one != c.want {
-			t.Errorf("%s: whole %v, byte by byte %v, want %v", c.name, got, one, c.want)
-		}
-	}
 }
 
 // enter signs session into its igloo's workspace and returns the cookie.
@@ -124,6 +95,9 @@ func TestRequestsMarkTheIglooActiveAtMostOnceAMinute(t *testing.T) {
 	get("/static/app.js")
 	if got := f.lastActive(t, id); !got.Equal(f.clock) {
 		t.Errorf("later: last active %v, want %v", got, f.clock)
+	}
+	if n := f.sessions.uses(); n != 2 { // as often as the igloo
+		t.Errorf("the session was in use %d times, want 2", n)
 	}
 }
 
@@ -210,6 +184,9 @@ func TestWebSocketMessagesMarkTheIglooActiveButHeartbeatsDoNot(t *testing.T) {
 	if got := f.lastActive(t, id); !got.Equal(before) {
 		t.Errorf("heartbeats counted: %v", got)
 	}
+	if n := f.sessions.uses(); n != 0 {
+		t.Errorf("heartbeats were %d uses of the session", n)
+	}
 	_, _ = conn.Write(wsFrame(2, 200))
 	deadline := time.Now().Add(3 * time.Second)
 	for f.lastActive(t, id).Equal(before) && time.Now().Before(deadline) {
@@ -217,6 +194,9 @@ func TestWebSocketMessagesMarkTheIglooActiveButHeartbeatsDoNot(t *testing.T) {
 	}
 	if got := f.lastActive(t, id); !got.Equal(f.clock) {
 		t.Errorf("after a message: last active %v, want %v", got, f.clock)
+	}
+	if n := f.sessions.uses(); n != 1 {
+		t.Errorf("a message was %d uses of the session", n)
 	}
 }
 
@@ -484,7 +464,7 @@ func TestQuarantineOrANetworkCutClosesTheWorkspace(t *testing.T) {
 func TestTheSweepForgetsOldActivity(t *testing.T) {
 	now := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
 	s := New(nil, nil, Config{})
-	old, fresh := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, pgtype.UUID{Bytes: [16]byte{2}, Valid: true}
+	old, fresh := use{session: "a"}, use{session: "b"}
 	s.active[old], s.active[fresh] = now.Add(-activeEvery), now.Add(-activeEvery/2)
 	s.sweep(now)
 	if _, ok := s.active[old]; ok || len(s.active) != 1 {

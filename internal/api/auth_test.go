@@ -380,6 +380,41 @@ func TestMeRequiresASession(t *testing.T) {
 	}
 }
 
+// What a page asks by itself, with nobody at it, is not use of the session.
+func TestABackgroundRequestIsNotUse(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	used := func(header, value string) bool {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), `UPDATE sessions SET last_seen_at = now() - interval '5 minutes'`); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+		req.AddCookie(alice)
+		if header != "" {
+			req.Header.Set(header, value)
+		}
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s = %d", header, value, rec.Code)
+		}
+		var yes bool
+		if err := pool.QueryRow(t.Context(), `SELECT last_seen_at > now() - interval '1 minute' FROM sessions`).Scan(&yes); err != nil {
+			t.Fatal(err)
+		}
+		return yes
+	}
+	if !used("", "") {
+		t.Error("a person's request is not use")
+	}
+	for header, value := range map[string]string{"Iglu-Background": "1", "Accept": "text/event-stream", "Upgrade": "websocket"} {
+		if used(header, value) {
+			t.Errorf("a request with %s: %s is use", header, value)
+		}
+	}
+}
+
 func TestLogoutEndsTheSessionAndClearsTheCookie(t *testing.T) {
 	s, _ := authServer(t)
 	session := signIn(t, s, "microsoft", "alice")

@@ -24,6 +24,35 @@ describe('tagging changes from an editor deep link', () => {
   })
 })
 
+describe('marking what the page asks with nobody at it', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('sends Iglu-Background on reads a minute after the last input, never on changes', async () => {
+    vi.useFakeTimers()
+    const fetch = vi.fn().mockImplementation(async () => ok())
+    vi.stubGlobal('fetch', fetch)
+    vi.stubGlobal('window', new EventTarget())
+    vi.resetModules()
+    const { getJSON, postJSON } = await import('./client')
+    const marked = async (send: () => Promise<unknown>) => {
+      await send()
+      return ((fetch.mock.lastCall?.[1]?.headers ?? {}) as Record<string, string>)['Iglu-Background'] === '1'
+    }
+    const poll = () => getJSON('/api/freezes')
+    window.dispatchEvent(new Event('keydown'))
+    vi.advanceTimersByTime(60_000)
+    expect(await marked(poll)).toBe(false)
+    vi.advanceTimersByTime(60_000)
+    expect(await marked(poll)).toBe(true)
+    expect(await marked(() => postJSON('/api/igloos/x/stop'))).toBe(false)
+    window.dispatchEvent(new Event('pointerdown'))
+    expect(await marked(poll)).toBe(false)
+  })
+})
+
 describe('sending a request once', () => {
   afterEach(() => vi.unstubAllGlobals())
 

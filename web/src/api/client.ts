@@ -63,8 +63,25 @@ export function tagSource(from: string): () => void {
 /** Heard on the window when the server answers that the session has ended, so the frame can say it once for every page. */
 export const sessionEnded = 'iglu:session-ended'
 
+/** When the person last did something on this page. Opening it counts. */
+let used = Date.now()
+if (typeof window !== 'undefined') {
+  for (const what of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchmove', 'focus']) window.addEventListener(what, () => (used = Date.now()), { capture: true, passive: true })
+}
+
+/**
+ * Longer than the pages' slowest timer, so that something they do in a minute
+ * goes along with its next request.
+ */
+const nobody = 65_000
+
 const fetched = (path: string, init?: RequestInit) => {
-  const tagged = source && init?.method && init.method !== 'GET' ? { ...init, headers: { ...(init.headers as Record<string, string> | undefined), 'Iglu-Source': source } } : init
+  const own: Record<string, string> = {}
+  const changes = init?.method && init.method !== 'GET'
+  if (source && changes) own['Iglu-Source'] = source
+  // What the page asks by itself does not keep the session from its idle timeout (spec §4.1).
+  if (!changes && Date.now() - used > nobody) own['Iglu-Background'] = '1'
+  const tagged = Object.keys(own).length ? { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...own } } : init
   return fetch(path, tagged).catch(() => {
     throw new ApiError(0)
   })
