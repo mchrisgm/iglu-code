@@ -174,7 +174,8 @@ Bob and Kim, Alice's hosted sites and projects, package mirrors and egress sets,
 `team_lead` role (Maya's) and `data_steward`, a data-handling tutorial that opens trades
 PROD, Bob's progress through it all, a status page with an incident and planned
 maintenance, a simulated ServiceNow and Jira whose [tickets](docs/admin/ticketing.md#trying-it) you can
-decide at `/mock/tickets`, and a bundle in [deploy/demo](deploy/demo/README.md) to try the import
+decide at `/mock/tickets`, an identity provider that [sends its people by SCIM](docs/admin/scim.md#trying-it) from
+`/mock/scim`, and a bundle in [deploy/demo](deploy/demo/README.md) to try the import
 wizard with. The running igloos send a few made-up requests through the egress proxy, so
 the live console and their Network tabs have something to show. All of this is written
 once: after that it is yours to change, and what you delete stays deleted. To start

@@ -25,7 +25,7 @@ A group's page then has **Edit** for the same things, **Link a group** and **Del
 
 - **Link a group** ties it to an Entra group (by object ID), a GitHub team (by its
   number) or a group of the [OpenID Connect provider](sign-in-oidc.md#roles-and-groups) (exactly
-  as the provider sends it). Whoever is in that group is a member here for as long as they are in it.
+  as the provider sends it, or chosen in the list when it [sends its groups by SCIM](scim.md)). Whoever is in that group is a member here for as long as they are in it.
   **Unlink**, beside a link, ends those memberships at once.
 - **Delete** takes the group away with its memberships and links. A group with groups below
   it, or one that holds a role, cannot be deleted until those are moved or taken away.
