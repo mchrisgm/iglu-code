@@ -16115,11 +16115,25 @@ export interface components {
         ImportResult: {
             /** Format: uuid */
             id: string;
-            applied: {
-                path: string;
-                /** @enum {string} */
-                action: "create" | "update" | "delete" | "keep_both" | "skip";
-            }[];
+            applied: components["schemas"]["ImportStep"][];
+        };
+        /** @description One object an import applied or passed over. */
+        ImportStep: {
+            path: string;
+            /** @description The object's own name. */
+            name?: string;
+            /** @enum {string} */
+            action: "create" | "update" | "delete" | "keep_both" | "skip";
+            /** @description The fields it sets, for whoever approves the import. A long value is cut and a sensitive one is not shown. */
+            changes?: components["schemas"]["ImportFieldChange"][];
+        };
+        ImportFieldChange: {
+            /** @description The field's dotted path in the file. */
+            field: string;
+            /** @description The value now. Missing for a field that is not set. */
+            from?: unknown;
+            /** @description The value the import gives it. Missing when it takes the field away. */
+            to?: unknown;
         };
         /** @description What a dry run of a configuration import found (spec §13.4). */
         ImportValidation: {

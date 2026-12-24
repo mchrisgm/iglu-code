@@ -70,7 +70,8 @@ Rejecting needs a comment for the author.
   of theirs under it, or adding them). Iglu enforces this on the server.
 - **Conflicting requests go stale.** When a change to an object applies, the other
   open requests on that object are marked "stale, rebase needed". A request also goes
-  stale when Iglu would now refuse it, or when its author's account is no longer
+  stale when Iglu would now refuse it, when a configuration import would no longer do
+  exactly what it shows, or when its author's account is no longer
   active. The author withdraws a stale request and proposes the change again.
 - The author's eligible roles count as switched on when their change is approved:
   they proposed it with the role active, and approval can take longer than an

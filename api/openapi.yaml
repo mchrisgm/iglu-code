@@ -26949,14 +26949,36 @@ components:
         applied:
           type: array
           items:
-            type: object
-            required: [path, action]
-            properties:
-              path:
-                type: string
-              action:
-                type: string
-                enum: [create, update, delete, keep_both, skip]
+            $ref: "#/components/schemas/ImportStep"
+    ImportStep:
+      type: object
+      required: [path, action]
+      description: One object an import applied or passed over.
+      properties:
+        path:
+          type: string
+        name:
+          type: string
+          description: The object's own name.
+        action:
+          type: string
+          enum: [create, update, delete, keep_both, skip]
+        changes:
+          type: array
+          description: The fields it sets, for whoever approves the import. A long value is cut and a sensitive one is not shown.
+          items:
+            $ref: "#/components/schemas/ImportFieldChange"
+    ImportFieldChange:
+      type: object
+      required: [field]
+      properties:
+        field:
+          type: string
+          description: The field's dotted path in the file.
+        from:
+          description: The value now. Missing for a field that is not set.
+        to:
+          description: The value the import gives it. Missing when it takes the field away.
     ImportValidation:
       type: object
       required: [signature, manifest, problems, warnings, objects, mappings, redacted]

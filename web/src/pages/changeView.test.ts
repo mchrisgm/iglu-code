@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeTitle, diffOf, queueFrom, queuesFor, reach, shown, type ChangeImpact } from './changeView'
+import { changeTitle, diffOf, importOf, queueFrom, queuesFor, reach, shown, type ChangeImpact } from './changeView'
 
 const none = { count: 0, names: [] }
 
@@ -38,6 +38,14 @@ describe('change requests', () => {
       { path: 'name', from: undefined, to: 'New' },
       { path: 'owner.name', from: undefined, to: 'Frank' },
     ])
+  })
+
+  it('reads an import object by object, with who stands in for whom', () => {
+    const step = { path: 'policies/trading', name: 'Trading', action: 'update', changes: [{ field: 'fields.igloos.max_igloos', from: 9, to: 3 }] }
+    const standIn = { type: 'user', ref: 'zoe@old.example', replacement: 'frank@polarcapital.example' }
+    expect(importOf({ operation: 'importConfig', body: { strategy: 'overwrite', mappings: [standIn] }, after: { id: 'x', applied: [step] } })).toEqual({ steps: [step], standIns: [standIn] })
+    expect(importOf({ operation: 'importConfig', body: undefined, after: undefined })).toEqual({ steps: [], standIns: [] })
+    expect(importOf({ operation: 'changePolicy', body: {}, after: {} })).toBeUndefined()
   })
 
   it('shows values as words', () => {

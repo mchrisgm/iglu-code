@@ -193,7 +193,7 @@ ids of their own that are not listed.
 | CABundles | `bundle-certificates`, `bundle-edit`, `bundle-form`, `bundle-pem`, `bundle-save`, `bundles-list`, `bundles-new` |
 | Capacity | `capacity-cancel`, `capacity-forecast`, `capacity-gauges`, `capacity-history`, `capacity-idle`, `capacity-promote`, `capacity-queue`, `capacity-range`, `capacity-top` |
 | Change Reason Prompt | `change-emergency`, `change-number`, `change-reason-send`, `change-reason` |
-| Change Requests | `change-actions`, `change-approve`, `change-confirm`, `change-diff`, `change-facts`, `change-impact`, `change-review`, `changes-list`, `changes-tabs` |
+| Change Requests | `change-actions`, `change-approve`, `change-confirm`, `change-diff`, `change-facts`, `change-impact`, `change-review`, `change-stand-ins`, `changes-list`, `changes-tabs` |
 | Check Access | `check-access-answer`, `check-access-form` |
 | Clone Repo | `igloo-clone` |
 | Cluster | `cluster-drain-progress`, `cluster-drain`, `cluster-labels-save`, `cluster-labels`, `cluster-nodes`, `cluster-orphans`, `cluster-recover-all`, `cluster-recover-progress`, `cluster-recover`, `cluster-return` |

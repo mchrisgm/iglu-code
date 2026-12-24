@@ -3030,27 +3030,27 @@ func (e ImportRequestStrategy) Valid() bool {
 	}
 }
 
-// Defines values for ImportResultAppliedAction.
+// Defines values for ImportStepAction.
 const (
-	ImportResultAppliedActionCreate   ImportResultAppliedAction = "create"
-	ImportResultAppliedActionDelete   ImportResultAppliedAction = "delete"
-	ImportResultAppliedActionKeepBoth ImportResultAppliedAction = "keep_both"
-	ImportResultAppliedActionSkip     ImportResultAppliedAction = "skip"
-	ImportResultAppliedActionUpdate   ImportResultAppliedAction = "update"
+	ImportStepActionCreate   ImportStepAction = "create"
+	ImportStepActionDelete   ImportStepAction = "delete"
+	ImportStepActionKeepBoth ImportStepAction = "keep_both"
+	ImportStepActionSkip     ImportStepAction = "skip"
+	ImportStepActionUpdate   ImportStepAction = "update"
 )
 
-// Valid indicates whether the value is a known member of the ImportResultAppliedAction enum.
-func (e ImportResultAppliedAction) Valid() bool {
+// Valid indicates whether the value is a known member of the ImportStepAction enum.
+func (e ImportStepAction) Valid() bool {
 	switch e {
-	case ImportResultAppliedActionCreate:
+	case ImportStepActionCreate:
 		return true
-	case ImportResultAppliedActionDelete:
+	case ImportStepActionDelete:
 		return true
-	case ImportResultAppliedActionKeepBoth:
+	case ImportStepActionKeepBoth:
 		return true
-	case ImportResultAppliedActionSkip:
+	case ImportStepActionSkip:
 		return true
-	case ImportResultAppliedActionUpdate:
+	case ImportStepActionUpdate:
 		return true
 	default:
 		return false
@@ -12919,6 +12919,18 @@ type ImpactNames struct {
 	Names []string `json:"names"`
 }
 
+// ImportFieldChange defines model for ImportFieldChange.
+type ImportFieldChange struct {
+	// Field The field's dotted path in the file.
+	Field string `json:"field"`
+
+	// From The value now. Missing for a field that is not set.
+	From any `json:"from,omitempty"`
+
+	// To The value the import gives it. Missing when it takes the field away.
+	To any `json:"to,omitempty"`
+}
+
 // ImportIglooExport defines model for ImportIglooExport.
 type ImportIglooExport struct {
 	// DiskGb The disk to give the igloo of a `found` file, which must hold the disk in the file. Left out, it is the owner's default.
@@ -12975,15 +12987,24 @@ type ImportRequestStrategy string
 
 // ImportResult defines model for ImportResult.
 type ImportResult struct {
-	Applied []struct {
-		Action ImportResultAppliedAction `json:"action"`
-		Path   string                    `json:"path"`
-	} `json:"applied"`
-	Id openapi_types.UUID `json:"id"`
+	Applied []ImportStep       `json:"applied"`
+	Id      openapi_types.UUID `json:"id"`
 }
 
-// ImportResultAppliedAction defines model for ImportResult.Applied.Action.
-type ImportResultAppliedAction string
+// ImportStep One object an import applied or passed over.
+type ImportStep struct {
+	Action ImportStepAction `json:"action"`
+
+	// Changes The fields it sets, for whoever approves the import. A long value is cut and a sensitive one is not shown.
+	Changes *[]ImportFieldChange `json:"changes,omitempty"`
+
+	// Name The object's own name.
+	Name *string `json:"name,omitempty"`
+	Path string  `json:"path"`
+}
+
+// ImportStepAction defines model for ImportStep.Action.
+type ImportStepAction string
 
 // ImportValidation What a dry run of a configuration import found (spec §13.4).
 type ImportValidation struct {

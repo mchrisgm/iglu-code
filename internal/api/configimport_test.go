@@ -131,6 +131,17 @@ func TestAnImportIsOneChangeRequestThatPutsTheBundleBack(t *testing.T) {
 	if gs, _ := s.groups.List(ctx); slices.ContainsFunc(gs, func(g groups.Group) bool { return g.Name == "Desk" }) {
 		t.Fatal("the group came back before approval")
 	}
+	// The approver sees each object by name, with the values that change.
+	seen := decode[ChangeRequest](t, send(s, http.MethodGet, "/api/admin/change-requests/"+cr.Id.String(), "", lucy))
+	after, _ := json.Marshal(seen.After)
+	for _, want := range []string{
+		`{"action":"update","changes":[{"field":"fields.igloos.max_igloos","from":9,"to":3}],"name":"Trading","path":"policies/trading"}`,
+		`"name":"Desk","path":"groups/desk"`, `{"field":"policies","to":["trading"]}`,
+	} {
+		if !strings.Contains(string(after), want) {
+			t.Errorf("what the approver sees lacks %s:\n%s", want, after)
+		}
+	}
 
 	if rec := send(s, http.MethodPost, "/api/admin/change-requests/"+cr.Id.String()+"/approve", `{}`, lucy); rec.Code != http.StatusOK {
 		t.Fatalf("approve = %d %s", rec.Code, rec.Body)
@@ -185,6 +196,52 @@ func TestAnImportIsOneChangeRequestThatPutsTheBundleBack(t *testing.T) {
 	}
 	if p, err := s.policies.Get(ctx, trading.ID); err != nil || string(p.Fields["igloos.max_igloos"]) != "5" {
 		t.Fatalf("Iglu's own policy = %+v, %v", p.Fields, err)
+	}
+}
+
+func TestAChangeRequestNeverShowsAnImportsFilledInValues(t *testing.T) {
+	got := string(maskSensitive([]byte(`{"import_id":"x","strategy":"overwrite","values":{"alerts.webhook_url":"https://hooks.example/token"}}`)))
+	if want := `{"import_id":"x","strategy":"overwrite","values":{"alerts.webhook_url":"masked"}}`; got != want {
+		t.Errorf("body = %s, want %s", got, want)
+	}
+}
+
+func TestAnImportThatWouldDoSomethingElseByNowIsStale(t *testing.T) {
+	s, _ := changeServer(t)
+	carol, lucy := signIn(t, s, "microsoft", "carol"), signIn(t, s, "microsoft", "lucy")
+	ctx := t.Context()
+	limit := func(n string) policies.Draft {
+		return policies.Draft{Name: "Trading", Kind: policies.Grant, Fields: map[string]json.RawMessage{"igloos.max_igloos": json.RawMessage(n)}}
+	}
+	trading, err := s.policies.Create(ctx, limit("3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["policies"]}`, carol).Body.Bytes()
+	change := func(n string) {
+		t.Helper()
+		if trading, err = s.policies.Change(ctx, trading.ID, trading.Version, limit(n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	change("9")
+	for name, meanwhile := range map[string]func(){
+		"a value it changes moved": func() { change("7") },
+		"one more object to delete": func() {
+			if _, err := s.policies.Create(ctx, policies.Draft{Name: "Made since", Kind: policies.Grant}); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+		cr := decode[proposed](t, propose(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite","mirror":true}`, "Put it back", carol)).ChangeRequest
+		meanwhile()
+		if rec := send(s, http.MethodPost, "/api/admin/change-requests/"+cr.Id.String()+"/approve", `{}`, lucy); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "stale" {
+			t.Errorf("%s: approve = %d %s, want 409 stale", name, rec.Code, rec.Body)
+		}
+		if p, err := s.policies.Get(ctx, trading.ID); err != nil || string(p.Fields["igloos.max_igloos"]) == "3" {
+			t.Errorf("%s: the import applied all the same: %s, %v", name, p.Fields, err)
+		}
 	}
 }
 

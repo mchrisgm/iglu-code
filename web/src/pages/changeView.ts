@@ -43,6 +43,7 @@ const titles: Record<string, string> = {
   changeCatalogSecret: 'Change a secret in the catalogue',
   deleteCatalogSecret: 'Remove a secret from the catalogue',
   setTemplateStatus: 'Set a template version’s status',
+  importConfig: 'Import configuration',
 }
 
 /** What a request does, in words: "Change a policy". An operation added later reads from its name. */
@@ -73,6 +74,22 @@ export function diffOf(before: unknown, after: unknown): DiffRow[] {
   }
   walk(before, after, '')
   return rows
+}
+
+export type ImportStep = components['schemas']['ImportStep']
+export type StandIn = { ref: string; replacement: string }
+
+const stepWords: Record<ImportStep['action'], string> = { create: 'Create', update: 'Change', delete: 'Delete', keep_both: 'Add beside the one here', skip: 'Leave as it is' }
+
+/** What an import does with one object, in words. */
+export const stepWord = (step: ImportStep): string => stepWords[step.action]
+
+/** What an import does object by object, and who or what stands in for a reference it cannot find; nothing for any other change. */
+export function importOf(cr: Pick<ChangeRequest, 'operation' | 'body' | 'after'>): { steps: ImportStep[]; standIns: StandIn[] } | undefined {
+  if (cr.operation !== 'importConfig') return undefined
+  const { applied } = (cr.after ?? {}) as { applied?: ImportStep[] }
+  const { mappings } = (cr.body ?? {}) as { mappings?: StandIn[] }
+  return { steps: applied ?? [], standIns: mappings ?? [] }
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
