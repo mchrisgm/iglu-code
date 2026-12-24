@@ -5,7 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 )
@@ -111,5 +115,74 @@ func TestDiskMBReadsTheSizeOfAProxmoxDiskEntry(t *testing.T) {
 		if _, ok := diskMB(entry); ok {
 			t.Errorf("diskMB(%q) read a size", entry)
 		}
+	}
+}
+
+// An edit that makes a running igloo bigger takes the new size at once, so it
+// needs the room a start would (spec §5.8, §12.9); a disk needs it always.
+func TestAnEditGrowsAnIglooOnlyWhereThereIsRoom(t *testing.T) {
+	ctx := t.Context()
+	f := newFixture(t, 20000, 20099)
+	id := f.igloo(t, "risk", "running", 20001, 0)
+	sized := func(cores, disk int) map[string]json.RawMessage {
+		return map[string]json.RawMessage{"igloos.cores": json.RawMessage(strconv.Itoa(cores)),
+			"igloos.memory_mb": json.RawMessage(`1024`), "igloos.disk_gb": json.RawMessage(strconv.Itoa(disk))}
+	}
+	fresh := func(status string) {
+		t.Helper()
+		f.exec(t, `UPDATE igloos SET status = $2, node = 'pve1', settings_json = '{"igloos.cores": 1, "igloos.memory_mb": 1024, "igloos.disk_gb": 10}' WHERE id = $1`, id, status)
+	}
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	edit := func(status string, cores, disk int) (string, string) {
+		t.Helper()
+		fresh(status)
+		_, _, err := f.EditSettings(ctx, id.String(), by, sized(cores, disk), "")
+		if no := (*Refusal)(nil); errors.As(err, &no) {
+			return no.Code, no.Message
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return "", ""
+	}
+
+	// The team's pool: 1 core and 10 GB, both taken by this igloo.
+	var team pgtype.UUID
+	if err := f.pool.QueryRow(ctx, `WITH g AS (INSERT INTO groups (name) VALUES ('Technology') RETURNING id), i AS (UPDATE igloos SET billing_group_id = (SELECT id FROM g))
+		INSERT INTO group_quotas (group_id, running_cores, total_disk_gb) SELECT id, 1, 10 FROM g RETURNING group_id`).Scan(&team); err != nil {
+		t.Fatal(err)
+	}
+	if code, why := edit("running", 16, 10); code != "no_capacity" || !strings.Contains(why, "Technology is using 1 of 1 cores") {
+		t.Errorf("16 cores of a pool of 1 = %q %q", code, why)
+	}
+	for _, status := range []string{"running", "stopped"} {
+		if code, why := edit(status, 1, 400); code != "no_capacity" || !strings.Contains(why, "Technology is using 10 of 10 GB of disk") {
+			t.Errorf("%s, 400 GB of a pool of 10 = %q %q", status, code, why)
+		}
+	}
+	if code, why := edit("stopped", 16, 10); code != "" {
+		t.Errorf("a stopped igloo asks at its next start, but %q %q", code, why)
+	}
+	f.exec(t, `UPDATE group_quotas SET running_cores = 4, total_disk_gb = 20`)
+	if code, why := edit("running", 4, 20); code != "" {
+		t.Errorf("exactly the pool = %q %q", code, why)
+	}
+
+	// The cluster: two nodes of 4 cores, of which igloos may take 12 each; what
+	// it grows by must fit on its own.
+	f.exec(t, `DELETE FROM group_quotas`)
+	f.exec(t, `INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen)
+		VALUES ('pve1', true, 4, 65536, 100, 0, now(), now()), ('pve2', true, 4, 65536, 100, 0, now(), now())`)
+	if code, why := edit("running", 13, 10); code != "no_capacity" || !strings.Contains(why, "no room for 12 more cores") {
+		t.Errorf("13 cores on a node of 12 = %q %q", code, why)
+	}
+	if code, why := edit("stopped", 1, 180); code != "no_capacity" || !strings.Contains(why, "10 of 170 GB of disk") {
+		t.Errorf("180 GB of 170 = %q %q", code, why)
+	}
+	if code, why := edit("running", 12, 170); code != "" {
+		t.Errorf("exactly the node and the disk ceiling = %q %q", code, why)
+	}
+	f.exec(t, `UPDATE igloos SET practice = true, practice_tutorial = 'first-igloo'`)
+	if code, _ := edit("running", 9, 10); code != "practice_full" {
+		t.Errorf("9 cores of a practice pool of 8 = %q", code)
 	}
 }

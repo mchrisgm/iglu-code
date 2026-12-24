@@ -8,6 +8,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -90,6 +91,15 @@ func (s *Service) EditSettings(ctx context.Context, id string, by audit.Event, s
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		// The row first, then the quotas and nodes, as an action locks them.
+		if status, err := q.LockIglooStatus(ctx, ig.ID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		} else if status != ig.Status {
+			return &Busy{Status: "changing"}
+		}
+		if err := s.roomToGrow(ctx, q, ig, group.Valid, raw); err != nil {
+			return err
+		}
 		edited, err := q.EditIglooSettings(ctx, store.EditIglooSettingsParams{ID: ig.ID, SettingsJson: raw, Was: ig.SettingsJson})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return &Busy{Status: "changing"} // moved or edited meanwhile
@@ -114,6 +124,50 @@ func (s *Service) EditSettings(ctx context.Context, id string, by audit.Event, s
 		return Igloo{}, nil, err
 	}
 	return ig, restart, nil
+}
+
+// roomToGrow refuses settings that make an igloo bigger than its team's pools
+// or the cluster have room for now (spec §5.8, §12.9). A running igloo takes
+// its new cores and memory at once: they count from the edit on, and its
+// restart does not ask for them. A stopped one asks at its next start. One that
+// moves to another team is held to that team's pools by moveBilling.
+func (s *Service) roomToGrow(ctx context.Context, q *store.Queries, ig Igloo, moves bool, settings []byte) error {
+	was, now := needOf(ig.SettingsJson, true), needOf(settings, true)
+	n := need{diskGB: max(0, now.diskGB-was.diskGB)}
+	if ig.Status == "running" {
+		n.cores, n.memoryMB = max(0, now.cores-was.cores), max(0, now.memoryMB-was.memoryMB)
+	}
+	if n.cores+n.memoryMB+n.diskGB == 0 {
+		return nil
+	}
+	if ig.Practice {
+		if ig.Status != "running" {
+			return nil
+		}
+		return s.admitPractice(ctx, q, ig.ID, now)
+	}
+	var err error
+	if n.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
+		return err
+	}
+	n.stays = true
+	team := ig.BillingGroupID
+	if moves {
+		team = pgtype.UUID{}
+	}
+	w, _, err := s.admit(ctx, q, ig.ID, ig.OwnerID, team, n)
+	if w == nil || err != nil {
+		return err
+	}
+	why := w.reason
+	if _, after, ok := strings.Cut(why, ": "); ok { // what it would wait for
+		why = after
+	}
+	why = "There is no room for this size now: " + why
+	if n.cores+n.memoryMB > 0 {
+		why += " Stop the igloo first, and it starts at the new size once there is room."
+	}
+	return &Refusal{Code: "no_capacity", Message: why}
 }
 
 // moveBilling bills a stopped or saved igloo to another group, whose pooled

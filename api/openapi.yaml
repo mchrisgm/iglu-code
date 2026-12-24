@@ -1766,7 +1766,9 @@ paths:
         igloo's next start (size, docker, packages and the like) when it is
         running; a stopped or saved igloo takes every change at its next
         start, and the others reach a running igloo within a reconcile pass.
-        A disk grows but never shrinks (409 `disk_shrink`); an igloo in
+        A disk grows but never shrinks (409 `disk_shrink`). A bigger disk, or
+        more cores or memory while it runs, needs room in its team's quota
+        and the cluster (409 `no_capacity`, spec §5.8, §12.9). An igloo in
         another status answers 409 `busy`. Audited as `igloo.settings` with
         each change before and after.
       tags: [igloos]
