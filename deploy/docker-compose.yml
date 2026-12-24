@@ -25,7 +25,7 @@ services:
 
   # The demo market-data database (spec §29.3): fictional prices and trades
   # for the data tutorials, read in practice igloos only. Iglu reads it as
-  # the `reader` role, whose password goes in Key Vault as
+  # the `reader` role, whose password goes in the secrets store as
   # demo-market-data-reader. Nothing in it is real, so it needs no backup.
   demo-market-data:
     image: postgres:18

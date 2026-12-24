@@ -401,7 +401,7 @@ function Files({ id }: { id: string }) {
   return (
     <section aria-label="Files this profile writes" data-tour="profile-files">
       <h2>Files this profile writes</h2>
-      <p className="page__hint">Exactly what an igloo with only this profile gets. Secrets show as ********; the igloo gets them from the vault.</p>
+      <p className="page__hint">Exactly what an igloo with only this profile gets. Secrets show as ********; the igloo gets them from the secrets store.</p>
       {loaded.status === 'loading' && <Skeleton label="Loading the files" lines={6} />}
       {loaded.status === 'error' && (
         <ErrorState title="Unable to load the files" onRetry={loaded.retry}>

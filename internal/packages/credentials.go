@@ -53,7 +53,7 @@ func (p plan) npmNeeds() []Registry {
 }
 
 // CredentialNeeds are the registries the profiles use whose credentials
-// reach an igloo, so the caller knows which Key Vault secrets to read.
+// reach an igloo, so the caller knows which secrets in the store to read.
 func CredentialNeeds(profiles []Profile, registries []Registry) []Registry {
 	p := newPlan(profiles, registries)
 	return append(append(append(p.netrcNeeds(), p.npmNeeds()...), p.primaryNeeds("gradle", "cargo", "maven")...), append(p.authed("nuget"), p.authed("apt")...)...)

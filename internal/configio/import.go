@@ -79,7 +79,7 @@ type FieldChange struct {
 // Mapping is an external reference Iglu cannot find: a person by UPN, an
 // Entra group ("microsoft"), a GitHub team ("github") or a group of the OpenID
 // Connect provider ("oidc"), for which the admin
-// chooses a replacement on import; or a Key Vault secret ("key_vault") or
+// chooses a replacement on import; or a secret in the secrets store ("key_vault") or
 // Proxmox storage ("storage") name nothing here uses yet, which is kept as
 // written unless the admin replaces it.
 type Mapping struct {
@@ -580,7 +580,7 @@ var NamesOnly = []string{"key_vault", "storage"}
 // storageSettings hold the name of a Proxmox storage.
 var storageSettings = []string{"cluster.pve_storage", "backup.storage", "saving.archive_storage", "igloos.export_storage"}
 
-// MapNames gives every Key Vault secret and Proxmox storage name an
+// MapNames gives every secret and Proxmox storage name an
 // object's file holds to replace, and writes back what it answers.
 func MapNames(value any, replace func(kind, name string) string) {
 	secret := func(name *string) {
@@ -614,7 +614,7 @@ func MapNames(value any, replace func(kind, name string) string) {
 	}
 }
 
-// namesHere are the Key Vault and storage names this Iglu's configuration
+// namesHere are the secret and storage names this Iglu's configuration
 // uses now.
 func (e *Exporter) namesHere(ctx context.Context) (map[reference]bool, error) {
 	files, err := e.files(ctx, Selection{Settings: []string{"all"}, Kinds: []string{"secrets", "package_registries", "data_sources", "ticket_integrations"}}, "", nil)

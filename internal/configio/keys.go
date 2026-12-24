@@ -30,14 +30,14 @@ type Key struct {
 }
 
 // Keys holds Iglu's config-signing keys. With `configio.signing_key_ref` set
-// the key is read from Key Vault; otherwise Iglu makes one and keeps it in its
+// the key is read from the secrets store; otherwise Iglu makes one and keeps it in its
 // database, sealed with the server's keyring.
 type Keys struct {
 	pool *pgxpool.Pool
 	ring *keyring.Keyring
-	// Ref returns the Key Vault secret holding the key, or "" for none.
+	// Ref returns the secret in the secrets store holding the key, or "" for none.
 	Ref func() string
-	// Vault reads it; nil when Iglu has no Key Vault.
+	// Vault reads it; nil when Iglu has no secrets store.
 	Vault secrets.Vault
 }
 
@@ -97,10 +97,10 @@ func (k *Keys) create(ctx context.Context, q *store.Queries) error {
 	return q.InsertSigningKey(ctx, store.InsertSigningKeyParams{ID: KeyID(public), PublicKey: public, PrivateKeySealed: sealed})
 }
 
-// fromVault reads the key from Key Vault: the 32-byte seed in base64.
+// fromVault reads the key from the secrets store: the 32-byte seed in base64.
 func (k *Keys) fromVault(ctx context.Context, ref string) (Key, error) {
 	if k.Vault == nil {
-		return Key{}, errors.New("configio: configio.signing_key_ref is set but Iglu has no Key Vault (AZURE_KEYVAULT_URL)")
+		return Key{}, fmt.Errorf("configio: signing key %q: %w", ref, secrets.ErrNoVault)
 	}
 	value, err := k.Vault.Secret(ctx, ref)
 	if err != nil {

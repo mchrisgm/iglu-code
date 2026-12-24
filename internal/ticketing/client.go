@@ -8,10 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 )
 
 const (
@@ -108,14 +111,15 @@ func (s *Service) send(ctx context.Context, c Connection, r request, out any) er
 
 func (s *Service) secret(ctx context.Context, name string) (string, error) {
 	if s.Secrets == nil {
-		return "", &Fault{Message: "Iglu has no Key Vault, which holds the secret of this connection.", Down: true}
+		return "", &Fault{Message: secrets.Explain(name, secrets.ErrNoVault), Down: true}
 	}
 	secret, err := s.Secrets(ctx, name)
 	if err != nil {
-		return "", &Fault{Message: "Key Vault did not give the secret " + name + ": " + err.Error(), Down: true}
+		slog.WarnContext(ctx, "a ticketing connection's secret was not read", "event", "ticketing.secret_failed", "secret", name, "error", err.Error())
+		return "", &Fault{Message: secrets.Explain(name, err), Down: true}
 	}
 	if secret = strings.TrimSpace(secret); secret == "" {
-		return "", &Fault{Message: "The secret " + name + " in Key Vault is empty.", Down: true}
+		return "", &Fault{Message: secrets.Explain(name, secrets.ErrNoSecret), Down: true}
 	}
 	return secret, nil
 }

@@ -993,7 +993,7 @@ func (r *Reconciler) agentConfig(ctx context.Context, t store.ReconcileTargetsRo
 // secrets delivers the igloo's secrets again when what it may have is no
 // longer what it was given: a policy or catalogue change took one away or
 // let one in, or a personal secret was added, rotated or deleted (spec
-// §12.10). Vault values are not compared, so a rotation in Key Vault waits
+// §12.10). Vault values are not compared, so a rotation in the secrets store waits
 // for the next start or Refresh secrets. A cut igloo is given none.
 func (r *Reconciler) secrets(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) error {
 	if r.svc.Secrets == nil || t.NetworkCut {

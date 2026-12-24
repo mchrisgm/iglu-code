@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strings"
@@ -177,7 +178,7 @@ func (b *Broker) now() time.Time {
 	return time.Now()
 }
 
-// service reads the source's service account from Key Vault: the read
+// service reads the source's service account from the secrets store: the read
 // reference in read mode, the read-write one (or the read one when there is
 // none) in read_write mode. The vault value is a JSON object with username
 // and password, access_key_id and secret_access_key, or token; any other
@@ -196,14 +197,15 @@ func (b *Broker) vaultValue(ctx context.Context, src Source, mode string, c *Iss
 		ref = src.Secrets.ReadWrite
 	}
 	if ref == "" || b.Vault == nil {
-		return &Problem{Code: "not_available", Message: src.Name + " has no service account in Key Vault. Ask its owner to set one."}
+		return &Problem{Code: "not_available", Message: src.Name + " has no service account in the secrets store. Ask its owner to set one."}
 	}
 	value, err := b.Vault.Secret(ctx, ref)
-	if errors.Is(err, secrets.ErrNoSecret) {
-		return &Problem{Code: "not_available", Message: src.Name + "'s service account is missing from Key Vault. Ask its owner to check it."}
-	}
 	if err != nil {
-		return fmt.Errorf("datasources: broker: key vault: %w", err)
+		slog.WarnContext(ctx, "a data source's service account was not read", "event", "data.secret_failed", "source", src.Slug, "error", err.Error())
+		if errors.Is(err, secrets.ErrNoSecret) {
+			return &Problem{Code: "not_available", Message: src.Name + "'s service account is missing from the secrets store. Ask its owner to check it."}
+		}
+		return &Problem{Code: "not_available", Message: "The secrets store did not give Iglu " + src.Name + "'s service account. Try again in a few minutes."}
 	}
 	var v struct {
 		Username        string `json:"username"`

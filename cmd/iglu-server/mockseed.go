@@ -141,7 +141,7 @@ var mockAIProviders = []struct {
 		Enabled: true, DataTermsURL: "https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features"}},
 }
 
-// mockVault is mock mode's Key Vault (spec §30), holding the values of the
+// mockVault is mock mode's secrets store (spec §30), holding the values of the
 // seed catalogue below. Not secrets: they are published here.
 //
 //nolint:gosec // G101: mock mode's published fake values

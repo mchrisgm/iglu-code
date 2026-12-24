@@ -27,7 +27,7 @@ var (
 	Classifications = []string{"public", "internal", "confidential", "restricted"}
 )
 
-// SecretRefs names the Key Vault secrets of a service account (§8.2): one
+// SecretRefs names the secrets in the secrets store of a service account (§8.2): one
 // for read and, optionally, a separate one for read-write.
 type SecretRefs struct {
 	Read      string `json:"read,omitempty"`
@@ -306,9 +306,9 @@ func (c *Catalog) check(ctx context.Context, d Draft) (store.InsertDataSourcePar
 	needsSecret := slices.Contains(p.AuthModesAllowed, "service") && p.Type != "nfs" && (p.Type != "s3" || cfg.RoleARN == "")
 	switch {
 	case refs.Read != "" && !secretName.MatchString(refs.Read), refs.ReadWrite != "" && !secretName.MatchString(refs.ReadWrite):
-		return p, invalid("secrets", "Give Key Vault secret names: letters, digits and dashes.")
+		return p, invalid("secrets", "Give the names of secrets in the secrets store: letters, digits and dashes.")
 	case needsSecret && refs.Read == "":
-		return p, invalid("secrets", "Name the Key Vault secret of the service account, so Iglu can connect for people.")
+		return p, invalid("secrets", "Name the secret in the secrets store that holds the service account, so Iglu can connect for people.")
 	case !slices.Contains(p.AuthModesAllowed, "service"):
 		refs = SecretRefs{}
 	}

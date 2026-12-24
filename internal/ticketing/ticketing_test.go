@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
 )
@@ -31,7 +32,7 @@ func newService(t *testing.T) (*Service, *Fake, *pgxpool.Pool) {
 	s := New(pool, "https://iglu.firm.example", fake)
 	s.Secrets = func(_ context.Context, name string) (string, error) {
 		if name != "ticketing-secret" {
-			return "", errors.New("no such secret")
+			return "", secrets.ErrNoSecret
 		}
 		return testSecret, nil
 	}
@@ -218,7 +219,7 @@ func TestWhatATicketingToolRefusesIsSaidPlainly(t *testing.T) {
 	if _, err := s.CreateConnection(ctx, "servicenow-basic", ServiceNow, d); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Test(ctx, "servicenow-basic"); !isDown(err) || !strings.Contains(err.Error(), "Key Vault") {
+	if _, err := s.Test(ctx, "servicenow-basic"); !isDown(err) || !strings.Contains(err.Error(), "no secret missing") {
 		t.Errorf("no secret: %v", err)
 	}
 }

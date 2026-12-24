@@ -8,13 +8,13 @@ import { dateFormat } from '../time'
 
 const actionWords = { create: 'Create', update: 'Update', unchanged: 'Unchanged', delete: 'Delete' } as const
 const appliedWords = { create: 'created', update: 'updated', delete: 'deleted', keep_both: 'kept beside', skip: 'passed over' } as const
-const mappingWords = { user: 'Person', microsoft: 'Entra group', github: 'GitHub team', oidc: 'OpenID Connect group', key_vault: 'Key Vault secret', storage: 'Proxmox storage' } as const
+const mappingWords = { user: 'Person', microsoft: 'Entra group', github: 'GitHub team', oidc: 'OpenID Connect group', key_vault: 'Name in the secrets store', storage: 'Proxmox storage' } as const
 const mappingHelp = {
   user: 'Someone who has signed in, by sign-in name.',
   microsoft: 'The group’s id.',
   github: 'The group’s id.',
   oidc: 'The group, exactly as the provider sends it in tokens.',
-  key_vault: 'Nothing here uses this name yet. Change it if this Iglu’s vault names it differently.',
+  key_vault: 'Nothing here uses this name yet. Change it if this Iglu’s secrets store names it differently.',
   storage: 'Nothing here uses this name yet. Change it if this cluster names its storage differently.',
 } as const
 

@@ -323,7 +323,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"PauseRuntimeRollout":  "settings.manage",
 	"ResumeRuntimeRollout": "settings.manage",
 
-	// Registries hold addresses and Key Vault secret names, never secrets.
+	// Registries hold addresses and the names of secrets, never secrets.
 	"ListPackageRegistries": "policies.read",
 	"GetPackageRegistry":    "policies.read",
 	"CreatePackageRegistry": "catalog.registries.manage",
@@ -342,7 +342,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ChangeCatalogSecret":   "catalog.secrets.manage",
 	"DeleteCatalogSecret":   "catalog.secrets.manage",
 
-	// Data sources hold addresses and Key Vault secret names, never secrets;
+	// Data sources hold addresses and the names of secrets, never secrets;
 	// policy editors name them in data access rules (spec §8.3).
 	"ListDataSources":          "policies.read",
 	"GetDataSource":            "policies.read",

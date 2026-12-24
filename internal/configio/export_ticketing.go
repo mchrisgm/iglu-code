@@ -7,7 +7,7 @@ import (
 )
 
 // TicketIntegrationFile is a connection to a ticketing tool (spec §13.5), its
-// secrets by their names in Key Vault only.
+// secrets by their names in the secrets store only.
 type TicketIntegrationFile struct {
 	ID               string   `json:"id" yaml:"id"`
 	Provider         string   `json:"provider" yaml:"provider"`

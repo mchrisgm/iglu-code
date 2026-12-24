@@ -133,7 +133,7 @@ type caBundleFile struct {
 	Notes string `json:"notes,omitempty" yaml:"notes,omitempty"`
 }
 
-// secretFile is a catalogue entry: the Key Vault secret's name, never its value.
+// secretFile is a catalogue entry: the name in the secrets store, never its value.
 type secretFile struct {
 	ID             string `json:"id" yaml:"id"`
 	Name           string `json:"name" yaml:"name"`
@@ -145,7 +145,7 @@ type secretFile struct {
 }
 
 // dataSourceFile is a data source (spec §8.1): people by UPN, its steward
-// and barrier side by group slug, its service account by Key Vault secret name only.
+// and barrier side by group slug, its service account by its secret's name only.
 type dataSourceFile struct {
 	Slug           string         `json:"slug" yaml:"slug"`
 	Name           string         `json:"name" yaml:"name"`
