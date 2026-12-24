@@ -12443,12 +12443,15 @@ failed first.
 - **People do not unlink their own Microsoft account** (§4, §5.9, amends D-032). Whoever had linked GitHub as well could drop Microsoft and,
   with it, their side of an information barrier and the check that ends a leaver's access. The same holds for a GitHub account whose teams
   give a side. An admin with `users.merge` unlinks either for somebody else, on the person's page under Admin → Users, and never the
-  last way in of one of the last admins. The Azure DevOps push link stays the person's own.
+  last way in of one of the last admins. The person still ends the Azure DevOps push link themselves; it
+  also goes with the Microsoft account it pushes as.
 - **GitHub's access token is on the account's row, sealed** (§4, amends D-034; migration 00916). GitHub ends the old token as soon as anybody
   refreshes, so with two servers each kept a token that the other had ended. Microsoft's tokens stay in memory, since a refresh does not
   end them. Every use asks whether the account is still linked. An unlink, a sign-in, a disabled account and `rotate-keys` empty it.
+  While servers of the release before still run beside new ones, theirs can end the token on the row. The next refresh, within 15 minutes, replaces it.
 - **Evidence stays whole** (§15.2). Nothing deletes, archives, rolls back or restores over an igloo that is cut off or on legal hold, also when the
-  hold comes while the action waits. A hold on an igloo that is already being deleted is refused, because it would keep nothing. A cut igloo gets no secrets.
+  hold comes while the action waits. A hold on an igloo that is already being deleted is refused, because it would keep nothing. A cut igloo loses no save
+  point to pruning or **Finish** either, gets no secrets, not even for a moment, and nothing goes live from it on a hosted site.
 - **A restore in place takes as long as the copy does** (§15.3), and an igloo whose restore failed offers its backups again.
 - **The nightly job keeps whom a manual erasure would refuse** (§21.1): both ask the same question.
 - **A restriction never opens a list where empty means all** (§5.3): `source.repo_allow_patterns` and the file types of `features.download_approval`. Two restrictions that share nothing

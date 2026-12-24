@@ -1222,7 +1222,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 ### Security
 
 - Turning downloads or `sudo` off reaches an igloo also when another of its settings fails.
-- A quarantined or held igloo cannot be deleted, archived, restored or rolled back by an action that began before, and gets neither its network nor its secrets back.
+- A quarantined or held igloo cannot be deleted, archived, restored or rolled back by an action that began before, and gets neither its network nor its secrets back. It
+  also keeps every save point, and publishes no new version of a hosted site.
+- Unlinking a Microsoft account also ends its link for pushing to Azure DevOps, and the tokens for data sources that Iglu still held for it.
+- An igloo whose trust store could not be rebuilt after a certificate was withdrawn tries again until it is.
 - The nightly deletion of leavers waits for the same legal holds and exports as an erasure by hand.
 - Two policies that limit repositories or file types and share no entry allow nothing now. They had allowed everything.
 - An action whose reason held a certain invisible character went ahead without an audit event.
