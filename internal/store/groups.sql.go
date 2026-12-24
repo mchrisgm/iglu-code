@@ -169,8 +169,9 @@ func (q *Queries) DeleteGroupParents(ctx context.Context, groupID pgtype.UUID) e
 const findUsersByNames = `-- name: FindUsersByNames :many
 SELECT DISTINCT n.name::text AS name, u.id, u.display_name, u.status
 FROM unnest($1::text[]) AS n(name)
-JOIN users u ON lower(u.email) = n.name
-    OR EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND lower(i.login) = n.name)
+JOIN users w ON lower(w.email) = n.name
+    OR EXISTS (SELECT 1 FROM identities i WHERE i.user_id = w.id AND lower(i.login) = n.name)
+JOIN users u ON u.id = coalesce(w.merged_into, w.id)
 `
 
 type FindUsersByNamesRow struct {
@@ -181,7 +182,8 @@ type FindUsersByNamesRow struct {
 }
 
 // The people whose email, or whose login at any sign-in provider, is one of
-// the names. The names are lower case.
+// the names. The names are lower case. An account that was merged into
+// another finds the one that was kept.
 func (q *Queries) FindUsersByNames(ctx context.Context, names []string) ([]FindUsersByNamesRow, error) {
 	rows, err := q.db.Query(ctx, findUsersByNames, names)
 	if err != nil {
