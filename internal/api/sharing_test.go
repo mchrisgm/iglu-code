@@ -395,7 +395,7 @@ func TestSupportAccessToAWorkspaceNeedsASecondAdmin(t *testing.T) {
 		t.Fatalf("for the approver = %v, %v", may, err)
 	}
 	github := asCarol // where roles do not count
-	github.AuthProvider = identity.GitHub
+	github.AuthProvider, github.Company = identity.GitHub, false
 	if may, err := s.SupportsWorkspace(t.Context(), github, igloo); err != nil || may {
 		t.Fatalf("signed in without roles = %v, %v", may, err)
 	}
