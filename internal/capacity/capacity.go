@@ -70,6 +70,11 @@ func (s *Service) Sample(ctx context.Context, read Resources, storage string, no
 	p := store.InsertCapacitySampleParams{At: at}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		// Whoever creates or starts an igloo locks the nodes in this order too.
+		// Taking them as Proxmox lists them could end in a deadlock.
+		if _, err := q.LockCapacityNodes(ctx); err != nil {
+			return err
+		}
 		for _, n := range nodes {
 			online := n.Status == "online"
 			d := disks[n.Node]

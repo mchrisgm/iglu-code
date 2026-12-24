@@ -1,6 +1,7 @@
 package capacity
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -82,5 +83,55 @@ func TestAForecastWarnsWhenTheTrendReachesTheLimitWithinTwoWeeks(t *testing.T) {
 	}
 	if got := forecast(points[:3], l, now); got != nil {
 		t.Errorf("three points make a trend: %+v", got)
+	}
+}
+
+// Somebody who creates or starts an igloo locks the nodes by name. Proxmox
+// lists them in any order, and the sampler must not take them in that one.
+func TestTheSamplerTakesTheNodesInTheOrderAdmissionDoes(t *testing.T) {
+	ctx := t.Context()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	read := func(_ context.Context, kind string) ([]proxmox.Resource, error) {
+		if kind != "node" {
+			return nil, nil
+		}
+		return []proxmox.Resource{{Node: "pve2", Status: "online"}, {Node: "pve1", Status: "online"}}, nil
+	}
+	now := time.Now()
+	if err := New(pool).Sample(ctx, read, "local-zfs", now); err != nil {
+		t.Fatal(err)
+	}
+	admission, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = admission.Rollback(ctx) }()
+	lock := func(node string) error {
+		_, err := admission.Exec(ctx, "SELECT FROM capacity_nodes WHERE node = $1 FOR UPDATE", node)
+		return err
+	}
+	if err := lock("pve1"); err != nil {
+		t.Fatal(err)
+	}
+	sampled := make(chan error, 1)
+	go func() { sampled <- New(pool).Sample(ctx, read, "local-zfs", now.Add(time.Minute)) }()
+	for waiting := false; !waiting; time.Sleep(10 * time.Millisecond) {
+		if err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')").Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := lock("pve2"); err != nil {
+		t.Errorf("admission, while the sampler waits for it: %v", err)
+	}
+	_ = admission.Rollback(ctx)
+	if err := <-sampled; err != nil {
+		t.Errorf("the sampler: %v", err)
 	}
 }
