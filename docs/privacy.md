@@ -71,7 +71,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `group_quotas` | a user id: who made or changed it | Pooled team quotas | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `groups` | welcome messages may name people | Groups and onboarding | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `idempotency_keys` | user id, request body | Safe retries | The person's client | A day |
-| `identities` | user id, provider login, refresh token (encrypted) | Sign-in accounts | Entra ID, GitHub | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `identities` | user id, provider login, provider tokens (encrypted) | Sign-in accounts | Entra ID, GitHub | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_definitions` | owner id, settings, jobs | Saved igloo configurations | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_events` | linked to an igloo, so its owner | Igloo lifecycle history | Iglu | Until the igloo is deleted |
 | `igloo_exports` | user ids of the owner and the admin, the admin's reason, the igloo's name and settings | Full exports of igloos on the export storage | Admins | Until an admin deletes the export; it stops the owner's erasure |
