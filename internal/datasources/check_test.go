@@ -18,6 +18,35 @@ func (h held) For(context.Context, string) (map[string]entitlements.Field, error
 		{Layer: entitlements.LayerGrant, Policy: "Data", Value: []byte(h)}}}}, nil
 }
 
+// A short grant of less adds to what a person holds and takes nothing away.
+func TestALaterGrantLeavesTheEarlierOneInForce(t *testing.T) {
+	ctx := t.Context()
+	pool, person := accessDB(t)
+	olga, rita := person("olga", ""), person("rita", "")
+	catalog := NewCatalog(pool, func() []netip.Prefix { return nil })
+	src, err := catalog.Create(ctx, "trades", Draft{Name: "Trades", Type: "postgres", Environment: "uat", Classification: "confidential", OwnerCanGrant: true,
+		Owners: []string{olga}, Config: Config{Host: "trades.db.firm.example", Database: "t"}, AuthModes: []string{"user_password"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &Checker{Catalog: catalog, Access: NewAccess(pool), Decode: func(string, any) error { return errors.New("unset") }, Fields: held(`[]`)}
+	for _, d := range []OwnerGrantDraft{{UserID: rita, Mode: "read_write", Days: 90, Reason: "Desk"}, {UserID: rita, Mode: "read", Days: 7, Reason: "Close"}} {
+		if _, err := c.Access.Grant(ctx, olga, src, d, Guardrails{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ch, err := c.For(ctx, rita, "", "base", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, use, no, err := c.Choose(ctx, ch, "trades", "read_write"); err != nil || no != nil || use.Grant.Mode != "read_write" {
+		t.Errorf("read-write with both grants: %+v %+v %v", use, no, err)
+	}
+	if g, ok := Strongest(ch.Grants["trades"]); !ok || g.Mode != "read_write" || len(ch.Grants["trades"]) != 2 {
+		t.Errorf("held %+v, the strongest %+v", ch.Grants["trades"], g)
+	}
+}
+
 func TestMaxSiteExposureSeesTheIgloosSites(t *testing.T) {
 	ctx := context.Background()
 	pool, person := accessDB(t)

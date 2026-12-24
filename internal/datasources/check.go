@@ -32,7 +32,7 @@ type Checker struct {
 type View struct {
 	Sources []Source
 	Options map[string][]Option
-	Grants  map[string]Grant // in force and still usable, by slug
+	Grants  map[string][]Grant // in force and still usable, by slug, oldest first
 	// Barred are the sources an information barrier keeps the person from,
 	// whatever Options say.
 	Barred map[string]bool
@@ -83,7 +83,7 @@ func (c *Checker) View(ctx context.Context, userID string) (View, error) {
 	if err != nil {
 		return v, err
 	}
-	v.Grants = map[string]Grant{}
+	v.Grants = map[string][]Grant{}
 	// A grant a request for a discoverable source gave stands on its own: it
 	// stays when a policy later covers the source or it stops being listed.
 	limits, err := LimitsOf(fields["data.data_access_restrict"])
@@ -99,7 +99,7 @@ func (c *Checker) View(ctx context.Context, userID string) (View, error) {
 	for _, src := range v.Sources {
 		for _, g := range grants {
 			if g.Source == src.Slug && src.Enabled && !v.Barred[src.Slug] && Usable(g, src, v.Options[src.Slug]) {
-				v.Grants[src.Slug] = g
+				v.Grants[src.Slug] = append(v.Grants[src.Slug], g)
 			}
 		}
 	}
@@ -237,7 +237,7 @@ func practiceView(v *View, practice bool, g Guardrails) {
 			opts[DemoSource] = []Option{o}
 		}
 	}
-	v.Options, v.Grants = opts, map[string]Grant{}
+	v.Options, v.Grants = opts, map[string][]Grant{}
 }
 
 // Choose checks one source for the igloo, counting the owner's other igloos
@@ -260,11 +260,7 @@ func (c *Checker) Choose(ctx context.Context, ch Check, slug, mode string) (Sour
 	if ig.Attached, err = c.Access.AttachedElsewhere(ctx, src, ch.Owner, igloo); err != nil {
 		return src, Use{}, nil, err
 	}
-	var grants []Grant
-	if g, ok := ch.Grants[slug]; ok {
-		grants = append(grants, g)
-	}
-	use, no := Choose(src, mode, ch.Options[slug], grants, GuardrailsFrom(c.Decode), ig)
+	use, no := Choose(src, mode, ch.Options[slug], ch.Grants[slug], GuardrailsFrom(c.Decode), ig)
 	return src, use, no, nil
 }
 

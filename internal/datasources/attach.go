@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -16,9 +17,20 @@ import (
 // or through a grant (spec §8.3, §8.4).
 type Use struct {
 	Mode, AuthMode string
-	Subpaths       []string // the drive paths the rule or grant names; none is the whole share
+	Subpaths       []string // the drive paths the rule or grants name; none is the whole share
 	Rule           *Origin  // the rule, when the use stands on one
-	Grant          *Grant   // the grant, when the use stands on one
+	Grant          *Grant   // the grant, or the oldest of several, when the use stands on one
+}
+
+// Strongest is the grant that lets a person do most with a source and, of those,
+// the one that lasts longest. ok is false when there is none.
+func Strongest(grants []Grant) (g Grant, ok bool) {
+	for i, x := range grants {
+		if d := modeRank[x.Mode] - modeRank[g.Mode]; i == 0 || d > 0 || d == 0 && x.ExpiresAt.After(g.ExpiresAt) {
+			g = x
+		}
+	}
+	return g, len(grants) > 0
 }
 
 // Refusal says why an igloo may not use a source: not_entitled, barred by an
@@ -32,7 +44,8 @@ type Refusal struct {
 // Choose picks how a person may use src at mode in ig: the most permissive
 // rule needing no approval whose conditions ig meets, else a grant in force
 // that a rule still stands behind (or an owner's grant), with the conditions
-// of the rules it was asked under.
+// of the rules it was asked under. Further grants with the same sign-in that ig
+// meets as well add their folders to it.
 func Choose(src Source, mode string, opts []Option, grants []Grant, g Guardrails, ig Igloo) (Use, *Refusal) {
 	var unmet []string
 	for _, o := range opts {
@@ -48,17 +61,32 @@ func Choose(src Source, mode string, opts []Option, grants []Grant, g Guardrails
 			unmet = u
 		}
 	}
+	var held *Use
 	for i, gr := range grants {
 		if gr.Source != src.Slug || modeRank[gr.Mode] < modeRank[mode] || !Usable(gr, src, opts) {
 			continue
 		}
 		u := append(notInMachine(ig, src, gr.AuthMode, gr.Subpaths), grantUnmet(src, gr, opts, g, ig)...)
-		if len(u) == 0 {
-			return Use{Mode: mode, AuthMode: gr.AuthMode, Subpaths: gr.Subpaths, Grant: &grants[i]}, nil
+		switch {
+		case len(u) > 0:
+			if unmet == nil {
+				unmet = u
+			}
+		case held == nil:
+			held = &Use{Mode: mode, AuthMode: gr.AuthMode, Subpaths: slices.Clone(gr.Subpaths), Grant: &grants[i]}
+		case gr.AuthMode != held.AuthMode || len(held.Subpaths) == 0:
+		case len(gr.Subpaths) == 0:
+			held.Subpaths = nil // the whole share
+		default:
+			for _, p := range gr.Subpaths {
+				if !slices.Contains(held.Subpaths, p) {
+					held.Subpaths = append(held.Subpaths, p)
+				}
+			}
 		}
-		if unmet == nil {
-			unmet = u
-		}
+	}
+	if held != nil {
+		return *held, nil
 	}
 	if unmet != nil {
 		return Use{}, &Refusal{Code: "blocked", Unmet: unmet}

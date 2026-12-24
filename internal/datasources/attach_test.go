@@ -42,3 +42,27 @@ func TestAnIglooUsesTheBestRuleItMeetsOrAGrant(t *testing.T) {
 		t.Errorf("an owner grant on prod %+v %v", u, p)
 	}
 }
+
+// Two grants of a drive open the folders of both (spec §8.5).
+func TestGrantsOfADriveJoinTheirFolders(t *testing.T) {
+	src := Source{ID: "s1", Slug: "files", Type: "smb", Environment: "uat", Enabled: true, OwnerCanGrant: true}
+	grant := func(id, mode, auth string, folders ...string) Grant {
+		return Grant{ID: id, Source: "files", Mode: mode, AuthMode: auth, Subpaths: folders}
+	}
+	for name, c := range map[string]struct {
+		mode   string
+		grants []Grant
+		id     string
+		want   []string
+	}{
+		"both folders":              {"read", []Grant{grant("a", "read", "service", "Research"), grant("b", "read", "service", "Trading", "Research")}, "a", []string{"Research", "Trading"}},
+		"one is the whole share":    {"read", []Grant{grant("a", "read", "service", "Research"), grant("b", "read", "service")}, "a", nil},
+		"writing only where it may": {"read_write", []Grant{grant("a", "read", "service", "Research"), grant("b", "read_write", "service", "Trading")}, "b", []string{"Trading"}},
+		"another way to sign in":    {"read", []Grant{grant("a", "read", "service", "Research"), grant("b", "read", "user_password", "Trading")}, "a", []string{"Research"}},
+	} {
+		u, no := Choose(src, c.mode, nil, c.grants, Guardrails{}, Igloo{NetworkMode: "none"})
+		if no != nil || u.Grant.ID != c.id || !slices.Equal(u.Subpaths, c.want) {
+			t.Errorf("%s: %+v %+v, want %s with %q", name, u, no, c.id, c.want)
+		}
+	}
+}
