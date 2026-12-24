@@ -4,7 +4,7 @@ import { getJSON, type AuthProviders } from '../api/client'
 import { ButtonLink, EmptyState, ErrorState, Icon, Logo, Skeleton } from '../components'
 import { InsecureBar } from './InsecureBar'
 import './sign-in.css'
-import { policyReference, signInErrorMessage } from './signInErrors'
+import { signInErrorMessage, signInReference } from './signInErrors'
 import { useLoad } from './useLoad'
 
 /** The frame shared by the sign-in page and the mock person picker. */
@@ -23,9 +23,11 @@ export function SignInFrame({ children }: { children: ReactNode }) {
 
 export function SignIn() {
   const [params] = useSearchParams()
-  const error = signInErrorMessage(params.get('error'))
-  const reference = params.get('error') === 'policy' ? policyReference(params.get('ref')) : undefined
+  const code = params.get('error')
   const providers = useLoad(() => getJSON<AuthProviders>('/auth/providers'))
+  const firm = providers.status === 'ready' ? providers.data.providers.find((p) => p.id === 'oidc')?.name : undefined
+  const error = signInErrorMessage(code, params.get('provider') === 'oidc' || code === 'provider_down' ? firm : undefined)
+  const reference = signInReference(params.get('ref'))
 
   return (
     <SignInFrame>
@@ -41,6 +43,11 @@ export function SignIn() {
                 Reference for IT: <code>{reference}</code>
               </span>
             )}
+            {code === 'not_fresh' && (
+              <a className="signin__reference" href="/">
+                Back to Iglu
+              </a>
+            )}
           </span>
         </p>
       )}
@@ -51,7 +58,7 @@ export function SignIn() {
         </ErrorState>
       )}
       {providers.status === 'ready' && providers.data.providers.length === 0 && (
-        <EmptyState title="Sign-in isn’t set up yet">An administrator needs to turn on Microsoft or GitHub sign-in.</EmptyState>
+        <EmptyState title="Sign-in isn’t set up yet">An administrator needs to turn on Microsoft, GitHub or OpenID Connect sign-in.</EmptyState>
       )}
       {providers.status === 'ready' && providers.data.providers.length > 0 && (
         <>

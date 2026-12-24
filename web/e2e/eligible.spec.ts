@@ -92,7 +92,7 @@ test('an old sign-in is renewed before a role is activated, and the reason is ke
   // The mock always signs in fresh, so the server's refusal of an old sign-in is played once.
   await page.route('**/api/me/role-activations', (route) =>
     route.request().method() === 'POST'
-      ? route.fulfill({ status: 403, json: { error: 'step_up_required', message: "Sign in again to confirm it's you, then try again.", details: { sign_in: '/auth/login/microsoft?fresh=true' } } })
+      ? route.fulfill({ status: 403, json: { error: 'step_up_required', message: "Sign in again to confirm it's you, then try again.", details: { sign_in: '/auth/login/company?fresh=true' } } })
       : route.fallback(),
   )
   await page.getByRole('button', { name: 'Activate role' }).click()

@@ -252,7 +252,7 @@ test('an old sign-in is renewed and the unsaved changes come back', async ({ pag
   // The mock always signs in fresh, so the server's refusal of an old sign-in is played once.
   await page.route('**/api/admin/settings', (route) =>
     route.request().method() === 'PATCH'
-      ? route.fulfill({ status: 403, json: { error: 'step_up_required', message: "Sign in again to confirm it's you, then try again.", details: { sign_in: '/auth/login/microsoft?fresh=true' } } })
+      ? route.fulfill({ status: 403, json: { error: 'step_up_required', message: "Sign in again to confirm it's you, then try again.", details: { sign_in: '/auth/login/company?fresh=true' } } })
       : route.fallback(),
   )
   await unsaved.getByRole('button', { name: 'Review changes' }).click()

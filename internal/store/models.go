@@ -962,6 +962,7 @@ type Identity struct {
 	TokenCheckedAt  pgtype.Timestamptz
 	AccessToken     []byte
 	AccessExpiresAt pgtype.Timestamptz
+	Issuer          string
 }
 
 type Igloo struct {
@@ -1773,6 +1774,15 @@ type SignInEvent struct {
 	Outcome  string
 	Network  string
 	Country  string
+}
+
+type SignInTest struct {
+	Provider     string
+	SettingsHash string
+	Passed       bool
+	ReportJson   []byte
+	TestedBy     pgtype.UUID
+	TestedAt     pgtype.Timestamptz
 }
 
 type Site struct {

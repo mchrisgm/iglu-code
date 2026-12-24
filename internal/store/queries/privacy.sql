@@ -242,6 +242,7 @@ SELECT (json_build_object(
       FROM data_credentials dc JOIN data_sources d ON d.id = dc.source_id WHERE dc.user_id = @user_id),
   'data_credentials_issued', (SELECT coalesce(json_agg(json_build_object('source', d.name, 'purpose', di.purpose, 'issued_at', di.issued_at) ORDER BY di.issued_at), '[]')
       FROM data_credential_issues di JOIN data_sources d ON d.id = di.source_id WHERE di.user_id = @user_id),
+  'sign_in_test', (SELECT json_build_object('report', t.report_json, 'tested_at', t.tested_at) FROM sign_in_tests t WHERE t.tested_by = @user_id),
   'azure_devops_link', (SELECT json_build_object('subject', l.subject, 'linked_at', l.linked_at) FROM ado_push_links l WHERE l.user_id = @user_id),
   'saved_configurations', (SELECT coalesce(json_agg(json_build_object('name', x.name, 'kind', x.kind, 'description', x.description, 'settings', x.settings, 'saved_at', x.at) ORDER BY x.at), '[]')
       FROM (SELECT d.name, 'igloo' AS kind, d.description, d.settings_json AS settings, d.created_at AS at FROM igloo_definitions d WHERE d.owner_id = @user_id

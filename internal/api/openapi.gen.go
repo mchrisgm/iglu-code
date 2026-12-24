@@ -4126,6 +4126,7 @@ func (e ProjectSetupVisibility) Valid() bool {
 const (
 	ProviderIDGithub    ProviderID = "github"
 	ProviderIDMicrosoft ProviderID = "microsoft"
+	ProviderIDOidc      ProviderID = "oidc"
 )
 
 // Valid indicates whether the value is a known member of the ProviderID enum.
@@ -4134,6 +4135,8 @@ func (e ProviderID) Valid() bool {
 	case ProviderIDGithub:
 		return true
 	case ProviderIDMicrosoft:
+		return true
+	case ProviderIDOidc:
 		return true
 	default:
 		return false
@@ -4796,6 +4799,7 @@ const (
 	SessionProviderBreakglass SessionProvider = "breakglass"
 	SessionProviderGithub     SessionProvider = "github"
 	SessionProviderMicrosoft  SessionProvider = "microsoft"
+	SessionProviderOidc       SessionProvider = "oidc"
 )
 
 // Valid indicates whether the value is a known member of the SessionProvider enum.
@@ -4806,6 +4810,8 @@ func (e SessionProvider) Valid() bool {
 	case SessionProviderGithub:
 		return true
 	case SessionProviderMicrosoft:
+		return true
+	case SessionProviderOidc:
 		return true
 	default:
 		return false
@@ -8340,6 +8346,30 @@ func (e ExportUsageParamsScope) Valid() bool {
 	}
 }
 
+// Defines values for StartLoginParamsProvider.
+const (
+	StartLoginParamsProviderCompany   StartLoginParamsProvider = "company"
+	StartLoginParamsProviderGithub    StartLoginParamsProvider = "github"
+	StartLoginParamsProviderMicrosoft StartLoginParamsProvider = "microsoft"
+	StartLoginParamsProviderOidc      StartLoginParamsProvider = "oidc"
+)
+
+// Valid indicates whether the value is a known member of the StartLoginParamsProvider enum.
+func (e StartLoginParamsProvider) Valid() bool {
+	switch e {
+	case StartLoginParamsProviderCompany:
+		return true
+	case StartLoginParamsProviderGithub:
+		return true
+	case StartLoginParamsProviderMicrosoft:
+		return true
+	case StartLoginParamsProviderOidc:
+		return true
+	default:
+		return false
+	}
+}
+
 // AIProvider An AI assistant igloos may reach (spec §12.11).
 type AIProvider struct {
 	// DataTermsUrl The provider's data terms, shown when people choose it; empty when none.
@@ -9238,6 +9268,7 @@ type AuthProviders struct {
 	// Mock True when every external system is simulated (spec §30).
 	Mock      bool `json:"mock"`
 	Providers []struct {
+		// Id `oidc` is the firm's own OpenID Connect provider.
 		Id ProviderID `json:"id"`
 
 		// Name The name to show on the button.
@@ -12030,7 +12061,9 @@ type GroupImportRowStatus string
 // while they do.
 type GroupLink struct {
 	// Name For display. Empty when none was given.
-	Name     string     `json:"name"`
+	Name string `json:"name"`
+
+	// Provider `oidc` is the firm's own OpenID Connect provider.
 	Provider ProviderID `json:"provider"`
 
 	// Ref The Entra group's object ID or the GitHub team's numeric ID.
@@ -12226,7 +12259,9 @@ type Identity struct {
 	LinkedAt time.Time `json:"linked_at"`
 
 	// Login The account's sign-in name at its last sign-in. For display only.
-	Login    string     `json:"login"`
+	Login string `json:"login"`
+
+	// Provider `oidc` is the firm's own OpenID Connect provider.
 	Provider ProviderID `json:"provider"`
 }
 
@@ -13677,8 +13712,10 @@ type Me struct {
 	Approvals int `json:"approvals"`
 
 	// AuthProvider How the session signed in. `breakglass` is the break-glass account (spec §4).
-	AuthProvider    SessionProvider `json:"auth_provider"`
-	CompanyProvider ProviderID      `json:"company_provider"`
+	AuthProvider SessionProvider `json:"auth_provider"`
+
+	// CompanyProvider `oidc` is the firm's own OpenID Connect provider.
+	CompanyProvider ProviderID `json:"company_provider"`
 
 	// DataRequests How many open data requests (spec §8.4) wait for this person's
 	// decision or are theirs, which opens the Requests page.
@@ -13704,6 +13741,9 @@ type Me struct {
 	// Jobs Whether this person may run jobs in their igloos (spec §23.2), or
 	// has some, which shows the My jobs page.
 	Jobs *bool `json:"jobs,omitempty"`
+
+	// OidcName What people here call the OpenID Connect sign-in (`identity.oidc_name`).
+	OidcName string `json:"oidc_name"`
 
 	// OwnsGroups Whether this session owns an Iglu group, which opens the Groups
 	// screens without an admin role (counted in company sign-in sessions
@@ -14844,7 +14884,7 @@ type ProjectSetup struct {
 // ProjectSetupVisibility defines model for ProjectSetup.Visibility.
 type ProjectSetupVisibility string
 
-// ProviderID defines model for ProviderID.
+// ProviderID `oidc` is the firm's own OpenID Connect provider.
 type ProviderID string
 
 // ProvisionedIgloo defines model for ProvisionedIgloo.
@@ -15847,6 +15887,7 @@ type ServerUpgradeState string
 
 // SessionInfo defines model for SessionInfo.
 type SessionInfo struct {
+	// AuthProvider `oidc` is the firm's own OpenID Connect provider.
 	AuthProvider ProviderID `json:"auth_provider"`
 
 	// Current True for the session that made this request.
@@ -16197,6 +16238,72 @@ type SharedViewLevel string
 
 // SharedViewState defines model for SharedView.State.
 type SharedViewState string
+
+// SignInFindings defines model for SignInFindings.
+type SignInFindings struct {
+	// AuthenticatedAt The provider's `auth_time`; absent when it sent none.
+	AuthenticatedAt *time.Time `json:"authenticated_at,omitempty"`
+	CostCentre      *string    `json:"cost_centre,omitempty"`
+	Department      *string    `json:"department,omitempty"`
+
+	// Email Only an address that the provider says is verified.
+	Email *string `json:"email,omitempty"`
+
+	// Groups The first 50 groups.
+	Groups []string `json:"groups"`
+
+	// GroupsCut Whether the provider seems to have left groups out.
+	GroupsCut   bool    `json:"groups_cut"`
+	GroupsTotal int     `json:"groups_total"`
+	JobTitle    *string `json:"job_title,omitempty"`
+	Login       *string `json:"login,omitempty"`
+
+	// Problem Why the sign-in did not work, in Iglu's words.
+	Problem *string `json:"problem,omitempty"`
+
+	// RefreshLastsSeconds How long the refresh token lasts
+	RefreshLastsSeconds *int64  `json:"refresh_lasts_seconds,omitempty"`
+	RefreshProblem      *string `json:"refresh_problem,omitempty"`
+
+	// RefreshToken Whether a refresh token arrived.
+	RefreshToken bool `json:"refresh_token"`
+
+	// Refreshed Whether it worked at once, as the check every 15 minutes needs.
+	Refreshed bool `json:"refreshed"`
+
+	// SignedInAgain Whether that time is from this test, as admin actions need.
+	SignedInAgain bool `json:"signed_in_again"`
+
+	// Subject The person's permanent ID at the provider (`sub`).
+	Subject *string `json:"subject,omitempty"`
+}
+
+// SignInTest defines model for SignInTest.
+type SignInTest struct {
+	// CallbackUrl The redirect address to register at the provider.
+	CallbackUrl string `json:"callback_url"`
+
+	// Last What the provider sent in the last test. Never a token.
+	Last *SignInTestReport `json:"last,omitempty"`
+
+	// Missing What still has to be set before a test can run, as setting keys and names of environment variables.
+	Missing []string `json:"missing"`
+
+	// On Whether people can sign in with it now.
+	On bool `json:"on"`
+}
+
+// SignInTestReport What the provider sent in the last test. Never a token.
+type SignInTestReport struct {
+	// Current Whether it ran with the settings that are in force now.
+	Current bool           `json:"current"`
+	Found   SignInFindings `json:"found"`
+
+	// Passed Whether the sign-in worked. The other findings can still need attention.
+	Passed   bool      `json:"passed"`
+	TestedAt time.Time `json:"tested_at"`
+	TestedBy string    `json:"tested_by"`
+}
 
 // Site defines model for Site.
 type Site struct {
@@ -17878,7 +17985,7 @@ type PendingID = openapi_types.UUID
 // ProblemReportId defines model for ProblemReportId.
 type ProblemReportId = openapi_types.UUID
 
-// Provider defines model for Provider.
+// Provider `oidc` is the firm's own OpenID Connect provider.
 type Provider = ProviderID
 
 // ReleaseVersion defines model for ReleaseVersion.
@@ -19426,7 +19533,9 @@ type AddGroupLinkJSONBody struct {
 	BarrierOverrideReason *string `json:"barrier_override_reason,omitempty"`
 
 	// Name For display. Empty when none was given.
-	Name     string     `json:"name"`
+	Name string `json:"name"`
+
+	// Provider `oidc` is the firm's own OpenID Connect provider.
 	Provider ProviderID `json:"provider"`
 
 	// Ref The Entra group's object ID or the GitHub team's numeric ID.
@@ -21479,6 +21588,13 @@ type ListSettingsParams struct {
 // ChangeSettingsJSONBody defines body for ChangeSettings for application/json ContentType.
 type ChangeSettingsJSONBody struct {
 	Changes []SettingChange `json:"changes"`
+
+	// DisableOidcAccounts Confirms that a new `identity.oidc_issuer` is a different
+	// provider. The accounts at the one before are then
+	// disabled and signed out, since the same ID can be another
+	// person there. Without it, such a change is refused with
+	// 409 `other_provider` while anybody has such an account.
+	DisableOidcAccounts *bool `json:"disable_oidc_accounts,omitempty"`
 }
 
 // ChangeSettingsParams defines parameters for ChangeSettings.
@@ -22826,9 +22942,13 @@ type FinishLoginParams struct {
 type StartLoginParams struct {
 	// Fresh Ask the provider to make the person enter their credentials again
 	// instead of letting single sign-on answer. Used for step-up before
-	// admin actions. A provider that cannot do this signs in as usual.
+	// admin actions. A provider that cannot do this signs in as usual;
+	// OpenID Connect that brings back no recent `auth_time` is refused.
 	Fresh *bool `form:"fresh,omitempty" json:"fresh,omitempty"`
 }
+
+// StartLoginParamsProvider defines parameters for StartLogin.
+type StartLoginParamsProvider string
 
 // GetReadyzParams defines parameters for GetReadyz.
 type GetReadyzParams struct {
@@ -24368,6 +24488,12 @@ type ServerInterface interface {
 	// TestWebZone Test the web zone's DNS and TLS.
 	// (POST /api/admin/setup/web-zone-test)
 	TestWebZone(w http.ResponseWriter, r *http.Request)
+	// GetSignInTest Whether OpenID Connect sign-in is set up, and what its last test found.
+	// (GET /api/admin/sign-in-test)
+	GetSignInTest(w http.ResponseWriter, r *http.Request)
+	// StartSignInTest Test OpenID Connect sign-in with the settings in force.
+	// (POST /api/admin/sign-in-test)
+	StartSignInTest(w http.ResponseWriter, r *http.Request)
 	// ListSiteNames Names reserved by admins, still redirecting after a rename, or on cooldown.
 	// (GET /api/admin/site-names)
 	ListSiteNames(w http.ResponseWriter, r *http.Request)
@@ -25291,7 +25417,7 @@ type ServerInterface interface {
 	FinishLogin(w http.ResponseWriter, r *http.Request, provider Provider, params FinishLoginParams)
 	// StartLogin Start signing in. Sends the browser to the provider.
 	// (GET /auth/login/{provider})
-	StartLogin(w http.ResponseWriter, r *http.Request, provider Provider, params StartLoginParams)
+	StartLogin(w http.ResponseWriter, r *http.Request, provider StartLoginParamsProvider, params StartLoginParams)
 	// Logout End the current session.
 	// (POST /auth/logout)
 	Logout(w http.ResponseWriter, r *http.Request)
@@ -38524,6 +38650,34 @@ func (siw *ServerInterfaceWrapper) TestWebZone(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetSignInTest operation middleware
+func (siw *ServerInterfaceWrapper) GetSignInTest(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSignInTest(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartSignInTest operation middleware
+func (siw *ServerInterfaceWrapper) StartSignInTest(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartSignInTest(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSiteNames operation middleware
 func (siw *ServerInterfaceWrapper) ListSiteNames(w http.ResponseWriter, r *http.Request) {
 
@@ -47799,7 +47953,7 @@ func (siw *ServerInterfaceWrapper) StartLogin(w http.ResponseWriter, r *http.Req
 	_ = err
 
 	// ------------- Path parameter "provider" -------------
-	var provider Provider
+	var provider StartLoginParamsProvider
 
 	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -48502,6 +48656,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-backups", wrapper.GetConfigBackups)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-git", wrapper.GetConfigGit)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/config-git/propose", wrapper.ProposeConfigFromGit)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/sign-in-test", wrapper.GetSignInTest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/sign-in-test", wrapper.StartSignInTest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/setup", wrapper.GetSetup)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/setup/steps/{step}", wrapper.SetSetupStep)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/setup/web-zone-test", wrapper.TestWebZone)
@@ -72665,6 +72821,20 @@ func (response ChangeSettings403JSONResponse) VisitChangeSettingsResponse(w http
 	return err
 }
 
+type ChangeSettings409JSONResponse Error
+
+func (response ChangeSettings409JSONResponse) VisitChangeSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ChangeSettings422JSONResponse Error
 
 func (response ChangeSettings422JSONResponse) VisitChangeSettingsResponse(w http.ResponseWriter) error {
@@ -73291,6 +73461,148 @@ func (response TestWebZone403JSONResponse) VisitTestWebZoneResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignInTestRequestObject struct {
+}
+
+type GetSignInTestResponseObject interface {
+	VisitGetSignInTestResponse(w http.ResponseWriter) error
+}
+
+type GetSignInTest200JSONResponse SignInTest
+
+func (response GetSignInTest200JSONResponse) VisitGetSignInTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignInTest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetSignInTest401JSONResponse) VisitGetSignInTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignInTest403JSONResponse Error
+
+func (response GetSignInTest403JSONResponse) VisitGetSignInTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSignInTestRequestObject struct {
+}
+
+type StartSignInTestResponseObject interface {
+	VisitStartSignInTestResponse(w http.ResponseWriter) error
+}
+
+type StartSignInTest200JSONResponse struct {
+	Location string `json:"location"`
+}
+
+func (response StartSignInTest200JSONResponse) VisitStartSignInTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSignInTest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response StartSignInTest401JSONResponse) VisitStartSignInTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSignInTest403JSONResponse Error
+
+func (response StartSignInTest403JSONResponse) VisitStartSignInTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSignInTest409JSONResponse Error
+
+func (response StartSignInTest409JSONResponse) VisitStartSignInTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSignInTest429JSONResponse Error
+
+func (response StartSignInTest429JSONResponse) VisitStartSignInTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSignInTest502JSONResponse Error
+
+func (response StartSignInTest502JSONResponse) VisitStartSignInTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -94074,7 +94386,7 @@ func (response FinishLogin302Response) VisitFinishLoginResponse(w http.ResponseW
 }
 
 type StartLoginRequestObject struct {
-	Provider Provider `json:"provider"`
+	Provider StartLoginParamsProvider `json:"provider"`
 	Params   StartLoginParams
 }
 
@@ -95709,6 +96021,12 @@ type StrictServerInterface interface {
 	// TestWebZone Test the web zone's DNS and TLS.
 	// (POST /api/admin/setup/web-zone-test)
 	TestWebZone(ctx context.Context, request TestWebZoneRequestObject) (TestWebZoneResponseObject, error)
+	// GetSignInTest Whether OpenID Connect sign-in is set up, and what its last test found.
+	// (GET /api/admin/sign-in-test)
+	GetSignInTest(ctx context.Context, request GetSignInTestRequestObject) (GetSignInTestResponseObject, error)
+	// StartSignInTest Test OpenID Connect sign-in with the settings in force.
+	// (POST /api/admin/sign-in-test)
+	StartSignInTest(ctx context.Context, request StartSignInTestRequestObject) (StartSignInTestResponseObject, error)
 	// ListSiteNames Names reserved by admins, still redirecting after a rename, or on cooldown.
 	// (GET /api/admin/site-names)
 	ListSiteNames(ctx context.Context, request ListSiteNamesRequestObject) (ListSiteNamesResponseObject, error)
@@ -105358,6 +105676,54 @@ func (sh *strictHandler) TestWebZone(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetSignInTest operation middleware
+func (sh *strictHandler) GetSignInTest(w http.ResponseWriter, r *http.Request) {
+	var request GetSignInTestRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSignInTest(ctx, request.(GetSignInTestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSignInTest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSignInTestResponseObject); ok {
+		if err := validResponse.VisitGetSignInTestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartSignInTest operation middleware
+func (sh *strictHandler) StartSignInTest(w http.ResponseWriter, r *http.Request) {
+	var request StartSignInTestRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartSignInTest(ctx, request.(StartSignInTestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartSignInTest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartSignInTestResponseObject); ok {
+		if err := validResponse.VisitStartSignInTestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListSiteNames operation middleware
 func (sh *strictHandler) ListSiteNames(w http.ResponseWriter, r *http.Request) {
 	var request ListSiteNamesRequestObject
@@ -113891,7 +114257,7 @@ func (sh *strictHandler) FinishLogin(w http.ResponseWriter, r *http.Request, pro
 }
 
 // StartLogin operation middleware
-func (sh *strictHandler) StartLogin(w http.ResponseWriter, r *http.Request, provider Provider, params StartLoginParams) {
+func (sh *strictHandler) StartLogin(w http.ResponseWriter, r *http.Request, provider StartLoginParamsProvider, params StartLoginParams) {
 	var request StartLoginRequestObject
 
 	request.Provider = provider

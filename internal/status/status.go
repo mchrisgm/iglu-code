@@ -119,7 +119,7 @@ type rule struct {
 // the database. Workers are named as cmd/iglu-server registers them, which a
 // test there checks: a name nobody registers would never degrade anything.
 var components = []rule{
-	{id: "sign-in", name: "Sign-in", outage: []string{"entra"}, degraded: []string{"sessions", "entitlements"}, systems: []string{"entra", "graph"}},
+	{id: "sign-in", name: "Sign-in", outage: []string{"entra", "oidc"}, degraded: []string{"sessions", "entitlements"}, systems: []string{"entra", "graph", "oidc"}},
 	{id: "workspaces", name: "Workspaces", outage: []string{"proxmox"}, degraded: []string{"provisioner", "reconciler"}, systems: []string{"proxmox"}, nodes: true},
 	{id: "hosting", name: "Hosting", outage: []string{"proxmox"}, degraded: []string{"reconciler", "site-lifecycle", "site-health"}, systems: []string{"proxmox"}, nodes: true},
 	// The reconciler checks and delivers each igloo's data sources.

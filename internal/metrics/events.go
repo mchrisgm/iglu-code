@@ -126,6 +126,7 @@ func events() []prometheus.Collector {
 // then the others whose failures §33 wants counted.
 const (
 	Entra       = "entra"
+	OIDC        = "oidc" // the firm's OpenID Connect provider
 	Graph       = "graph"
 	GitHub      = "github"
 	AzureDevOps = "ado"
@@ -215,7 +216,7 @@ series:
 // error rates out from it (spec §19.6).
 func External() (errors, requests map[string]float64) {
 	errors, requests = map[string]float64{}, map[string]float64{}
-	for _, system := range []string{Entra, Graph, GitHub, AzureDevOps, Proxmox, KeyVault} {
+	for _, system := range []string{Entra, OIDC, Graph, GitHub, AzureDevOps, Proxmox, KeyVault} {
 		errors[system] = Sum(externalErrors, "system", system)
 		requests[system] = Sum(externalDuration, "system", system)
 	}

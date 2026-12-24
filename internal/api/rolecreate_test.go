@@ -111,7 +111,7 @@ func TestAChangeNeedsASignInInsideTheStepUpWindow(t *testing.T) {
 		got := decode[Error](t, rec)
 		if rec.Code != http.StatusForbidden || got.Error != "step_up_required" ||
 			got.Message != "Sign in again to confirm it's you, then try again." ||
-			got.Details == nil || (*got.Details)["sign_in"] != "/auth/login/microsoft?fresh=true" {
+			got.Details == nil || (*got.Details)["sign_in"] != "/auth/login/company?fresh=true" {
 			t.Errorf("%s = %d %+v, want 403 step_up_required", why, rec.Code, got)
 		}
 	}

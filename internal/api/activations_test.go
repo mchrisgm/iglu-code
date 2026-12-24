@@ -86,7 +86,7 @@ func TestSomeoneActivatesAnEligibleRoleForAFewHours(t *testing.T) {
 	}
 	rec = send(s, http.MethodPost, path, `{`+id+`,"reason":"On call"}`, alice)
 	if got := decode[Error](t, rec); rec.Code != http.StatusForbidden || got.Error != "step_up_required" ||
-		got.Details == nil || (*got.Details)["sign_in"] != "/auth/login/microsoft?fresh=true" {
+		got.Details == nil || (*got.Details)["sign_in"] != "/auth/login/company?fresh=true" {
 		t.Errorf("with an old sign-in = %d %s", rec.Code, rec.Body)
 	}
 	if n := count(t, pool, "role_activations"); n != 0 || holds() {

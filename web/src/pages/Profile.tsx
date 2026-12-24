@@ -439,7 +439,9 @@ function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNot
 
   // The company account shows who works here, so an admin unlinks that one.
   const canUnlink = (identity: Identity) => identity.provider !== me.company_provider && me.identities.some((other) => other.provider !== identity.provider && other.active)
-  const offered = providers.status === 'ready' ? providers.data.providers.filter((p) => !me.identities.some((i) => i.provider === p.id)) : []
+  const enabled = providers.status === 'ready' ? providers.data.providers : []
+  const isOffered = (id: ProviderID) => enabled.some((p) => p.id === id)
+  const offered = enabled.filter((p) => !me.identities.some((i) => i.provider === p.id))
   return (
     <section aria-labelledby="accounts-heading" data-tour="profile-accounts">
       <h2 id="accounts-heading">Linked accounts</h2>
@@ -473,6 +475,12 @@ function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNot
             {canUnlink(identity) && (
               <Button onClick={() => setUnlinking(identity)} data-tour={`unlink-${identity.provider}-button`}>
                 Unlink {providerName[identity.provider]}
+              </Button>
+            )}
+            {/* The firm changed to another provider: the account there takes this one's place. */}
+            {identity.provider === 'oidc' && !identity.active && isOffered('oidc') && (
+              <Button onClick={() => link('oidc')} loading={linking === 'oidc'} data-tour="link-oidc-button">
+                Link {providerName.oidc} again
               </Button>
             )}
           </li>

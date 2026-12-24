@@ -21,6 +21,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/openid"
 	"github.com/mchrisgm/iglu-code/internal/servers"
 )
 
@@ -40,11 +41,26 @@ const (
 	loginRatePerMinute = 20
 )
 
-// providerNames are the button labels, in display order.
-var providerNames = []struct {
-	id   identity.Provider
-	name string
-}{{identity.Microsoft, "Microsoft"}, {identity.GitHub, "GitHub"}}
+// signInProviders are the providers in display order.
+var signInProviders = []identity.Provider{identity.Microsoft, identity.OIDC, identity.GitHub}
+
+// providerName is what people call a sign-in provider. The firm names its own
+// OpenID Connect provider (identity.oidc_name).
+func (s *Server) providerName(id identity.Provider) string {
+	switch id {
+	case identity.Microsoft:
+		return "Microsoft"
+	case identity.GitHub:
+		return "GitHub"
+	}
+	name := "Company account"
+	if s.settings != nil {
+		if err := s.settings.Decode("identity.oidc_name", &name); err != nil {
+			slog.Error("cannot read identity.oidc_name", "event", "settings.read_failed", "error", err.Error())
+		}
+	}
+	return name
+}
 
 // exchange is the HTTP request and response of the call a strict handler is
 // serving. Strict handlers see only typed request objects; the few that set
@@ -183,6 +199,10 @@ func (s *Server) provider(id identity.Provider) (identity.Authenticator, bool) {
 	if !configured || (s.allowed != nil && !slices.Contains(s.allowed(), id)) {
 		return nil, false
 	}
+	// OpenID Connect is set up while Iglu runs.
+	if live, ok := p.(interface{ Configured() bool }); ok && !live.Configured() {
+		return nil, false
+	}
 	return p, true
 }
 
@@ -193,12 +213,12 @@ func (s *Server) GetAuthProviders(context.Context, GetAuthProvidersRequestObject
 		Id   ProviderID `json:"id"`
 		Name string     `json:"name"`
 	}{}
-	for _, p := range providerNames {
-		if _, enabled := s.provider(p.id); enabled {
+	for _, id := range signInProviders {
+		if _, enabled := s.provider(id); enabled {
 			out.Providers = append(out.Providers, struct {
 				Id   ProviderID `json:"id"`
 				Name string     `json:"name"`
-			}{ProviderID(p.id), p.name})
+			}{ProviderID(id), s.providerName(id)})
 		}
 	}
 	return GetAuthProviders200JSONResponse(out), nil
@@ -207,15 +227,28 @@ func (s *Server) GetAuthProviders(context.Context, GetAuthProvidersRequestObject
 // loginState is the state parameter for a login secret. Only a browser
 // holding the secret's cookie can come back with a state that matches, and
 // seeing the state in an address does not reveal the secret.
-func loginState(secret string) string {
-	sum := sha256.Sum256([]byte("iglu login state:" + secret))
+func loginState(secret string) string { return stateFor("login", secret) }
+
+// freshState is loginState for a trip to the OpenID Connect provider that has
+// to bring back a new sign-in, or nothing (extension spec §34.4).
+func freshState(secret string) string { return stateFor("fresh", secret) }
+
+func stateFor(trip, secret string) string {
+	sum := sha256.Sum256([]byte("iglu " + trip + " state:" + secret))
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
 // StartLogin sends the browser to the provider with a fresh random secret
 // in a cookie and the state derived from it in the address (spec §4).
 func (s *Server) StartLogin(ctx context.Context, request StartLoginRequestObject) (StartLoginResponseObject, error) {
-	provider, enabled := s.provider(identity.Provider(request.Provider))
+	id := identity.Provider(request.Provider)
+	if request.Provider == StartLoginParamsProviderCompany && s.identity != nil {
+		var err error
+		if id, err = s.identity.Company(ctx); err != nil {
+			return nil, err
+		}
+	}
+	provider, enabled := s.provider(id)
 	if !enabled {
 		return StartLogin404JSONResponse{providerNotEnabled}, nil
 	}
@@ -227,9 +260,13 @@ func (s *Server) StartLogin(ctx context.Context, request StartLoginRequestObject
 		return StartLogin429JSONResponse(tooManySignIns), nil
 	}
 	var location string
-	if again, can := provider.(identity.Reauthenticator); can && request.Params.Fresh != nil && *request.Params.Fresh {
+	again, can := provider.(identity.Reauthenticator)
+	switch fresh := can && deref(request.Params.Fresh); {
+	case fresh && id == identity.OIDC:
+		location = again.FreshAuthURL(freshState(secret), secret)
+	case fresh:
 		location = again.FreshAuthURL(loginState(secret), secret)
-	} else {
+	default:
 		location = provider.AuthURL(loginState(secret), secret)
 	}
 	return StartLogin302Response{Headers: StartLogin302ResponseHeaders{Location: &location}}, nil
@@ -288,7 +325,12 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 		}
 		s.record(ctx, audit.Event{Actor: audit.Actor{Provider: string(request.Provider)}, Action: "auth.login", Outcome: outcome,
 			Details: map[string]any{"reason": code}})
-		return redirect("/sign-in?error=" + code)
+		location := "/sign-in?error=" + code
+		if request.Provider == ProviderIDOidc {
+			// The page says who refused, and IT finds the reason in the logs.
+			location += "&provider=oidc&ref=" + RequestID(ctx)
+		}
+		return redirect(location)
 	}
 
 	// The state is single-use: whatever happens next, this sign-in is over.
@@ -298,7 +340,12 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	provider, enabled := s.provider(identity.Provider(request.Provider))
 	state, code := deref(request.Params.State), deref(request.Params.Code)
 	matches := func(want string) bool { return subtle.ConstantTimeCompare([]byte(want), []byte(state)) == 1 }
+	var fresh bool
 	switch session, signedIn := currentSession(ctx); {
+	case signedIn && request.Provider == ProviderIDOidc && s.identity != nil && sent != nil && sent.Value != "" && matches(testState(session.UserID, sent.Value)):
+		// Started by StartSignInTest: it signs nobody in, and works before
+		// people can sign in with the provider.
+		return s.finishSignInTest(ctx, request, session, sent.Value)
 	case !enabled || s.identity == nil:
 		return fail("sign_in_failed", "provider not enabled")
 	case sent == nil || sent.Value == "":
@@ -306,8 +353,12 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	case signedIn && matches(linkState(session.UserID, sent.Value)):
 		// Started by StartLink in this person's session: link, don't sign in.
 		return s.finishLink(ctx, request, provider, session, sent.Value)
+	case request.Provider == ProviderIDOidc && matches(freshState(sent.Value)):
+		fresh = true
 	case !matches(loginState(sent.Value)):
 		return fail("sign_in_failed", "state does not match")
+	}
+	switch {
 	case request.Params.Error != nil:
 		// Checked after the state, so only the browser that started this
 		// sign-in can be shown the policy page.
@@ -318,7 +369,11 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 			}
 			return fail(code, "conditional access policy, correlation ID "+ref)
 		}
-		return fail("sign_in_failed", "provider returned an error")
+		reason := "provider returned an error"
+		if request.Provider == ProviderIDOidc {
+			reason += ": " + openid.KnownCode(*request.Params.Error)
+		}
+		return fail("sign_in_failed", reason)
 	case code == "":
 		return fail("sign_in_failed", "no code")
 	}
@@ -331,6 +386,11 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	}
 	if err != nil {
 		return fail("sign_in_failed", "code exchange failed: "+err.Error())
+	}
+	if fresh && time.Since(profile.AuthenticatedAt) > s.stepUpWindow() {
+		// Never the time the token was issued: that proves nothing about the
+		// person (extension spec §34.4).
+		return fail("not_fresh", "the provider sent no auth_time from the last few minutes")
 	}
 	// The same person confirming who they are keeps what they have open.
 	from, _ := currentSession(ctx)
@@ -386,7 +446,8 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if err != nil {
 		return nil, err
 	}
-	me := Me{DisplayName: session.DisplayName, AuthProvider: SessionProvider(session.AuthProvider), CompanyProvider: ProviderID(company), InsecureDev: &s.insecureDev}
+	me := Me{DisplayName: session.DisplayName, AuthProvider: SessionProvider(session.AuthProvider), CompanyProvider: ProviderID(company),
+		OidcName: s.providerName(identity.OIDC), InsecureDev: &s.insecureDev}
 	if err := me.Id.UnmarshalText([]byte(session.UserID)); err != nil {
 		return nil, err
 	}

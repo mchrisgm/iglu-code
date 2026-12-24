@@ -250,7 +250,7 @@ ids of their own that are not listed.
 | Live Drawer Parts | `live-close-tunnel`, `live-drawer-data`, `live-drawer-sessions`, `live-drawer-sites`, `live-revoke-site` |
 | Live Logs | `live-logs-controls`, `live-logs` |
 | Merge User | `merge-user-people`, `merge-user-search`, `merge-user-submit` |
-| Mock Sign In | `mock-people` |
+| Mock Sign In | `mock-people`, `mock-switches` |
 | Mock Tickets | `mock-ticket` |
 | Month So Far | `dashboard-budget`, `dashboard-usage` |
 | My Crossings | `profile-crossing-ask`, `profile-crossing-send`, `profile-crossings` |
@@ -270,7 +270,7 @@ ids of their own that are not listed.
 | Pick Banner | `pick-bar` |
 | Policies | `policies-list`, `policies-new`, `policy-edit`, `policy-form`, `policy-save` |
 | Problems | `my-problems`, `problem-close`, `problem-page`, `problems-list`, `problems-tabs` |
-| Profile | `activate-role-confirm`, `confirm-unlink-button`, `profile-account`, `profile-accounts`, `profile-eligible-roles`, `profile-export-button`, `profile-export`, `profile-import-igloo`, `profile-my-data-link`, `profile-my-data`, `profile-permissions`, `profile-sessions`, `refresh-groups-button`, `sign-out-others-button` |
+| Profile | `activate-role-confirm`, `confirm-unlink-button`, `link-oidc-button`, `profile-account`, `profile-accounts`, `profile-eligible-roles`, `profile-export-button`, `profile-export`, `profile-import-igloo`, `profile-my-data-link`, `profile-my-data`, `profile-permissions`, `profile-sessions`, `refresh-groups-button`, `sign-out-others-button` |
 | Project Fields | `new-igloo-project-create`, `new-igloo-project`, `project-default-branch`, `project-existing-repos`, `project-name-preview`, `project-new-repo` |
 | Projects | `project-activity`, `project-add-member`, `project-add-repo`, `project-archive`, `project-change-owner`, `project-create-repo-save`, `project-create-repo`, `project-create`, `project-crossing`, `project-edit-save`, `project-edit`, `project-export`, `project-form`, `project-igloos`, `project-list`, `project-members`, `project-new-igloo`, `project-new`, `project-repos`, `project-retry`, `project-setup`, `project-start-from` |
 | Pull Request | `igloo-pr-delete`, `igloo-pr-discard`, `igloo-pr-keep`, `igloo-pr-kept`, `igloo-pr-notice`, `igloo-pr-update`, `igloo-pr` |
@@ -295,13 +295,14 @@ ids of their own that are not listed.
 | Secrets | `secret-edit`, `secret-facts`, `secret-form`, `secret-save`, `secrets-list`, `secrets-new` |
 | Session Page | `session-apps`, `session-join`, `session-leave`, `session-page`, `session-people` |
 | Settings | `settings-catalogues`, `settings-categories`, `settings-ceiling`, `settings-environment`, `settings-history`, `settings-list`, `settings-search`, `settings-unsaved` |
-| Settings Edit | `settings-save` |
+| Settings Edit | `settings-other-provider`, `settings-save` |
 | Setup Panel | `igloo-setup-retry`, `igloo-setup` |
 | Setup Wizard | `setup-demo-data`, `setup-progress` |
 | Shared Page | `shared-igloos`, `shared-list`, `shared-sessions` |
 | Shared Viewer | `shared-commits`, `shared-file`, `shared-show`, `shared-tree`, `shared-viewer`, `shared-waiting`, `support-actions`, `support-end`, `support-open-workspace` |
 | Sharing | `igloo-share-form`, `igloo-share`, `igloo-sharing` |
 | Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `jobs-link`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `repos-link`, `requests-link`, `reviews-link`, `session-ended`, `setup-card`, `shared-link`, `sign-out-button`, `status-dot`, `status-incident-banner`, `team-templates-link`, `usage-link`, `user-menu` |
+| Sign In Test | `sign-in-test-found`, `sign-in-test-start`, `sign-in-test` |
 | Site Not Found | `site-not-found` |
 | Site Page | `site-actions`, `site-address`, `site-ask-publish`, `site-logs`, `site-page`, `site-publish`, `site-qr`, `site-requests`, `site-traffic`, `site-versions`, `site-viewers`, `site-waiting` |
 | Ssh Keys | `profile-ssh-keys`, `ssh-keys-confirm-remove`, `ssh-keys-connect`, `ssh-keys-expiry`, `ssh-keys-label`, `ssh-keys-locked`, `ssh-keys-new`, `ssh-keys-public-key`, `ssh-keys-remove`, `ssh-keys-save` |

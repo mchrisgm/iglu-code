@@ -104,7 +104,7 @@ test('finance sets rates that start later, and takes them back', async ({ page }
   // The first try needs a sign-in from the last few minutes; what was typed is there again after it.
   await page.route(
     '**/api/admin/usage-rates',
-    (route) => route.fulfill({ status: 403, json: { error: 'step_up_required', message: "Sign in again to confirm it's you, then try again.", details: { sign_in: '/auth/login/microsoft?fresh=true' } } }),
+    (route) => route.fulfill({ status: 403, json: { error: 'step_up_required', message: "Sign in again to confirm it's you, then try again.", details: { sign_in: '/auth/login/company?fresh=true' } } }),
     { times: 1 },
   )
   await dialog.getByRole('button', { name: 'Set rates' }).click()

@@ -35,7 +35,7 @@ export function StepUp({ open, onClose, draft, version }: { open: boolean; onClo
           <Button onClick={onClose}>Cancel</Button>
           <ButtonLink
             variant="primary"
-            href="/auth/login/microsoft?fresh=true"
+            href="/auth/login/company?fresh=true"
             data-tour="step-up-sign-in"
             onClick={() => {
               stepUp.remember(sessionStorage, pathname, draft, undefined, version)

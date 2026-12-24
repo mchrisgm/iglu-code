@@ -110,6 +110,10 @@ func (s *Service) refreshAccount(ctx context.Context, q *store.Queries, provider
 
 	did.Checked++
 	got, refreshErr := refresher.Refresh(ctx, string(token))
+	if refreshErr == nil && got.Subject != "" && got.Subject != row.Subject {
+		// Nothing it says is about this person.
+		got, refreshErr = Refreshed{}, errors.New("identity: the provider answered with another account")
+	}
 	next := got.RefreshToken
 	if got.AccessToken != "" {
 		// Also beside an error: the trade ended the one held until now.
@@ -135,8 +139,10 @@ func (s *Service) refreshAccount(ctx context.Context, q *store.Queries, provider
 	} else {
 		// Only a full answer replaces the groups and attributes: an
 		// outage must not look like leaving every group.
-		if err := setGroups(ctx, q, provider, row.Subject, got.Groups); err != nil {
-			return err
+		if !got.GroupsUnknown {
+			if err := setGroups(ctx, q, provider, row.Subject, got.Groups); err != nil {
+				return err
+			}
 		}
 		if err := setDirectory(ctx, q, provider, row.Subject, got.Directory); err != nil {
 			return err

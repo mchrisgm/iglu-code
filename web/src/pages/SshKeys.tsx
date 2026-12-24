@@ -142,7 +142,7 @@ function Connect({ gateway: g }: { gateway?: Gateway }) {
   )
 }
 
-function Snippet({ name, text }: { name: string; text: string }) {
+export function Snippet({ name, text }: { name: string; text: string }) {
   const [said, setSaid] = useState('')
   const copy = () =>
     navigator.clipboard.writeText(text).then(
