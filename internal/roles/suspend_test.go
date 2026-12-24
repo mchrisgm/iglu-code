@@ -80,6 +80,16 @@ func TestSuspendAndReinstateByHand(t *testing.T) {
 		t.Errorf("reinstating someone the directory keeps out = %q, %v; want them told so", still, err)
 	}
 	wantProblem(t, "reinstating someone the directory suspended", reinstate(jane), "conflict", "SCIM")
+	// A provider that the firm has left refuses nobody: no sign-in there could lift it.
+	exec(t, f.pool, `INSERT INTO settings (key, value_json) VALUES ('identity.oidc_issuer', '"https://idp"')`)
+	exec(t, f.pool, "INSERT INTO identities (provider, subject, user_id, login, status) VALUES ('oidc', 'https://idp sub-dave', $1::uuid, 'dave', 'disabled')", dave)
+	for issuer, want := range map[string]string{`"https://idp"`: "provider", `"https://new"`: ""} {
+		exec(t, f.pool, "UPDATE settings SET value_json = $1::jsonb WHERE key = 'identity.oidc_issuer'", issuer)
+		exec(t, f.pool, "UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE id = $1::uuid", dave)
+		if still, err := f.Reinstate(ctx, dave); err != nil || still != want {
+			t.Errorf("reinstating someone refused at https://idp, with %s set = %q, %v; want %q", issuer, still, err, want)
+		}
+	}
 	exec(t, f.pool, `DELETE FROM settings WHERE key IN ('identity.scim_enabled', 'identity.company_provider')`)
 
 	const nobody = "7b0c7a52-93f4-4d53-8b0c-4e2f6d1a9c11"

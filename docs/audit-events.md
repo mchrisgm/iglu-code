@@ -55,6 +55,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `identity.unlink` | user | Someone unlinks one, or an admin takes one off them. | `provider` |
 | `identity.test_sign_in` | sign_in_provider | An admin tests sign-in with the firm's [OpenID Connect provider](admin/sign-in-oidc.md) (`success`), or the test fails (`failure`). | `issuer`, `login` the provider sent, `problem`, `refreshed`, `signed_in_again` |
 | `identity.oidc_accounts_disable` | sign_in_provider | An admin sets another issuer and confirms that it is another provider: the accounts at the last one are disabled. | `issuer`, the new one, and `accounts`, how many |
+| `identity.oidc_tokens_forget` | sign_in_provider | An admin sets another client ID and confirms it: everybody else who signed in with the last one is signed out. | `accounts`, how many |
 | `identity.company_change` | sign_in_provider | Another provider becomes the [company sign-in](admin/sign-in-oidc.md#make-it-the-company-sign-in): an admin changes it in Settings, or somebody runs `iglu-admin company-provider` (no actor). | `from`, `sessions_ended`, `assignments_stopped`, `people_lost_roles`, and `host` for the command |
 | `scim.token.create` | scim_token | An admin makes a [SCIM](admin/scim.md) token for the firm's identity provider. | `label`, `addresses`, `expires_at` |
 | `scim.token.revoke` | scim_token | An admin ends one. | `label` |

@@ -16039,6 +16039,14 @@ paths:
                     disabled and signed out, since the same ID can be another
                     person there. Without it, such a change is refused with
                     409 `other_provider` while anybody has such an account.
+                sign_out_everyone:
+                  type: boolean
+                  default: false
+                  description: |
+                    Confirms that a new `identity.oidc_client_id` signs
+                    everybody out who signed in with the one before, except the
+                    person who sends this. Without it, such a change is refused
+                    with 409 `signs_out` while anybody has.
                 suspend_left_out:
                   type: boolean
                   default: false

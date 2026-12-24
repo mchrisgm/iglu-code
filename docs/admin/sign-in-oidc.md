@@ -221,6 +221,18 @@ provider. Confirming disables the accounts at the old one and ends the sessions 
 command sign-ins that rest on them. Nobody is suspended for it: whoever also has Microsoft or
 GitHub keeps that, and links the new account on their profile. Test again afterwards.
 
+## Changing the client ID
+
+A provider gives its refresh tokens to one client ID, and refuses them to another one with the
+same answer as for somebody who left. So when you set another client ID, for example of a new
+application at the same provider, Iglu asks you to confirm that everybody else is signed out.
+They sign in again, and nobody is suspended. You stay signed in, so that you can put a wrong
+ID right. Test again afterwards.
+
+Check first that the new application sends the same `sub` for the same person. With some
+providers it depends on the application. Then every account is a new one to Iglu, as with
+another provider.
+
 ## When sign-in fails
 
 People see that the provider refused them, or cannot be reached, and a **reference**. It is the

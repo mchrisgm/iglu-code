@@ -185,6 +185,22 @@ WITH gone AS (
 )
 SELECT count(*) FROM gone;
 
+-- name: CountOIDCTokens :one
+SELECT count(*) FROM identities WHERE provider = 'oidc' AND refresh_token IS NOT NULL;
+
+-- name: ForgetOIDCTokens :exec
+-- The provider refuses a refresh token to any client but the one it was made
+-- for, and Iglu would take that for a leaver. So everybody signs in once more:
+-- all but @by, who can then still put a wrong client ID right.
+WITH gone AS (
+    UPDATE identities SET refresh_token = NULL, access_token = NULL, access_expires_at = NULL
+    WHERE provider = 'oidc' AND refresh_token IS NOT NULL
+    RETURNING user_id
+), signed_out AS (
+    DELETE FROM sessions s USING gone WHERE s.auth_provider = 'oidc' AND s.user_id = gone.user_id AND s.user_id <> @by::uuid
+)
+UPDATE cli_tokens t SET revoked_at = now() FROM gone WHERE t.user_id = gone.user_id AND t.revoked_at IS NULL;
+
 -- name: PeopleLeftOut :many
 -- The active people who can sign in now and could not with only @providers on
 -- the sign-in page (extension spec §35.4). Break-glass has its own way in.
@@ -234,13 +250,15 @@ SELECT merged_into FROM users WHERE id = $1;
 
 -- name: ReinstateUserByHand :one
 -- While the company sign-in refuses their account, or the SCIM directory says
--- that they left, taking back a suspension by hand leaves that one.
+-- that they left, taking back a suspension by hand leaves that one. An OIDC
+-- provider that the firm has left refuses nobody any more.
 UPDATE users u
 SET status = CASE WHEN r.by <> '' THEN 'suspended' ELSE 'active' END,
     suspended_reason = NULLIF(r.by, ''),
     suspended_at = CASE WHEN r.by <> '' THEN u.suspended_at END
 FROM (SELECT CASE WHEN directory_refuses($1) THEN 'directory'
-                  WHEN EXISTS (SELECT 1 FROM identities i WHERE i.user_id = $1 AND i.provider = company_provider() AND i.status = 'disabled') THEN 'provider'
+                  WHEN EXISTS (SELECT 1 FROM identities i WHERE i.user_id = $1 AND i.provider = company_provider() AND i.status = 'disabled'
+                                 AND (i.provider <> 'oidc' OR i.issuer = COALESCE((SELECT value_json #>> '{}' FROM settings WHERE key = 'identity.oidc_issuer'), i.issuer))) THEN 'provider'
                   ELSE '' END AS by) r
 WHERE u.id = $1 AND u.suspended_reason = 'manual'
 RETURNING r.by::text AS still_by;

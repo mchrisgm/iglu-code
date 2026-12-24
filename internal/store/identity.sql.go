@@ -75,6 +75,17 @@ func (q *Queries) CountOIDCAccountsElsewhere(ctx context.Context, issuer string)
 	return count, err
 }
 
+const countOIDCTokens = `-- name: CountOIDCTokens :one
+SELECT count(*) FROM identities WHERE provider = 'oidc' AND refresh_token IS NOT NULL
+`
+
+func (q *Queries) CountOIDCTokens(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countOIDCTokens)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createIdentity = `-- name: CreateIdentity :exec
 INSERT INTO identities (provider, subject, user_id, login, linked_at)
 VALUES ($1, $2, $3, $4, $5)
@@ -377,6 +388,25 @@ func (q *Queries) ExternalGroupsOf(ctx context.Context, arg ExternalGroupsOfPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const forgetOIDCTokens = `-- name: ForgetOIDCTokens :exec
+WITH gone AS (
+    UPDATE identities SET refresh_token = NULL, access_token = NULL, access_expires_at = NULL
+    WHERE provider = 'oidc' AND refresh_token IS NOT NULL
+    RETURNING user_id
+), signed_out AS (
+    DELETE FROM sessions s USING gone WHERE s.auth_provider = 'oidc' AND s.user_id = gone.user_id AND s.user_id <> $1::uuid
+)
+UPDATE cli_tokens t SET revoked_at = now() FROM gone WHERE t.user_id = gone.user_id AND t.revoked_at IS NULL
+`
+
+// The provider refuses a refresh token to any client but the one it was made
+// for, and Iglu would take that for a leaver. So everybody signs in once more:
+// all but @by, who can then still put a wrong client ID right.
+func (q *Queries) ForgetOIDCTokens(ctx context.Context, by pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, forgetOIDCTokens, by)
+	return err
 }
 
 const getADOPushLink = `-- name: GetADOPushLink :one
@@ -1002,14 +1032,16 @@ SET status = CASE WHEN r.by <> '' THEN 'suspended' ELSE 'active' END,
     suspended_reason = NULLIF(r.by, ''),
     suspended_at = CASE WHEN r.by <> '' THEN u.suspended_at END
 FROM (SELECT CASE WHEN directory_refuses($1) THEN 'directory'
-                  WHEN EXISTS (SELECT 1 FROM identities i WHERE i.user_id = $1 AND i.provider = company_provider() AND i.status = 'disabled') THEN 'provider'
+                  WHEN EXISTS (SELECT 1 FROM identities i WHERE i.user_id = $1 AND i.provider = company_provider() AND i.status = 'disabled'
+                                 AND (i.provider <> 'oidc' OR i.issuer = COALESCE((SELECT value_json #>> '{}' FROM settings WHERE key = 'identity.oidc_issuer'), i.issuer))) THEN 'provider'
                   ELSE '' END AS by) r
 WHERE u.id = $1 AND u.suspended_reason = 'manual'
 RETURNING r.by::text AS still_by
 `
 
 // While the company sign-in refuses their account, or the SCIM directory says
-// that they left, taking back a suspension by hand leaves that one.
+// that they left, taking back a suspension by hand leaves that one. An OIDC
+// provider that the firm has left refuses nobody any more.
 func (q *Queries) ReinstateUserByHand(ctx context.Context, id pgtype.UUID) (string, error) {
 	row := q.db.QueryRow(ctx, reinstateUserByHand, id)
 	var still_by string

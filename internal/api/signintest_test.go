@@ -205,6 +205,41 @@ func TestAnotherIssuerDisablesTheAccountsOfTheLast(t *testing.T) {
 	}
 }
 
+// A provider refuses a refresh token to another client ID with the words it
+// has for a leaver, so nobody's may be left when the client ID changes.
+func TestAnotherClientIDSuspendsNobody(t *testing.T) {
+	s, pool := authServer(t)
+	oidcOn(t, s, pool)
+	carol, alice := signIn(t, s, "microsoft", "carol"), signIn(t, s, "oidc", "alice")
+	const changes = `"changes":[{"key":"identity.oidc_client_id","value":"iglu-2"}]`
+	rec := send(s, http.MethodPatch, "/api/admin/settings", `{`+changes+`}`, carol)
+	if got := decode[Error](t, rec); rec.Code != http.StatusConflict || got.Error != "signs_out" || !strings.Contains(got.Message, "1 person has") {
+		t.Fatalf("another client ID = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPatch, "/api/admin/settings", `{`+changes+`,"sign_out_everyone":true}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("another client ID, confirmed = %d %s", rec.Code, rec.Body)
+	}
+	if n := count(t, pool, "identities WHERE provider = 'oidc' AND refresh_token IS NOT NULL"); n != 0 {
+		t.Errorf("%d refresh tokens of the client before are left", n)
+	}
+	for who, want := range map[*http.Cookie]int{alice: http.StatusUnauthorized, carol: http.StatusOK} {
+		if rec := call(s, http.MethodGet, "/api/me", who); rec.Code != want {
+			t.Errorf("a session after it = %d, want %d", rec.Code, want)
+		}
+	}
+	if n := count(t, pool, "audit_events WHERE action = 'identity.oidc_tokens_forget' AND details_json->>'accounts' = '1'"); n != 1 {
+		t.Errorf("%d audit entries, want 1", n)
+	}
+	// Whoever changes it stays, to put a wrong one right.
+	alice = signIn(t, s, "oidc", "alice")
+	if err := s.identity.ForgetOIDCTokens(t.Context(), me(t, s, alice).Id.String()); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(s, http.MethodGet, "/api/me", alice); rec.Code != http.StatusOK {
+		t.Errorf("the session of who changed it = %d", rec.Code)
+	}
+}
+
 // §34.4: signing in again at the OIDC provider proves something only with an
 // auth_time from the last minutes.
 func TestAFreshOIDCSignInNeedsAuthTime(t *testing.T) {

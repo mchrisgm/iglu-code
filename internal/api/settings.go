@@ -66,7 +66,7 @@ func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsReque
 	if err != nil {
 		return nil, err
 	}
-	confirm, err := s.applySettings(ctx, me.UserID, changes, confirmed{otherProvider: deref(request.Body.DisableOidcAccounts), leftOut: deref(request.Body.SuspendLeftOut)})
+	confirm, err := s.applySettings(ctx, me.UserID, changes, confirmed{otherProvider: deref(request.Body.DisableOidcAccounts), leftOut: deref(request.Body.SuspendLeftOut), signedOut: deref(request.Body.SignOutEveryone)})
 	if invalid, ok := errors.AsType[*settings.Invalid](err); ok {
 		r := refusals["invalid"]
 		r.body.Message = "Some of these changes cannot be made. Nothing was changed."

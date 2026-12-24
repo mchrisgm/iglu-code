@@ -12723,3 +12723,19 @@ The nice-to-have findings of the audit (D-948 and D-949 have the others). These 
 - **They say what differs and leave the rest to the main guide**: three providers need a longer lifetime for refresh tokens, PingOne ends them with the session unless told otherwise, OneLogin
   refuses the scope `offline_access`, authentik signs with the client secret unless it is given a key, and Okta, JumpCloud and OneLogin need a second application for SCIM.
 - **OneLogin gets a template to paste**, because its own one uses the names of SCIM 1.0.
+
+## D-970: What the audit of the tier found (§34 to §37)
+
+Two readers who had not written it read the code of the whole tier. What they found is fixed, each with a test:
+
+- **Another client ID has everybody sign in again**, after a confirmation. A refresh token belongs to the client it was given to, and the provider refuses it to another with `invalid_grant`, which
+  means a leaver to Iglu (§34.3): the 15-minute check would have suspended the whole firm. The admin who changes it stays signed in, since a wrong client ID would otherwise lock everybody out.
+- **Groups follow a new source at once.** D-959 said that nobody keeps the directory's groups when they come from the claims again. Only the trial did that; the change itself left them until each
+  person's next check, or for ever where a provider sends no groups claim.
+- **The break-glass account can change where groups come from.** The trial counted it as somebody whose roles come from a group. It can also send `identity.scim_required` again unchanged, as an import of settings does.
+- **An OpenID Connect provider that the firm has left refuses nobody.** Reinstating somebody by hand left them suspended for an account at the last issuer, and no sign-in could lift that. Signing in
+  with another account still does not reinstate them, because the last provider may have refused them for having left: a person has to decide it.
+- **A secrets store that hangs is remembered from when it failed**, not from before the ten seconds that the failure took (D-965).
+- **The directory's lock comes first** in every transaction that changes it together with accounts or settings, so that a change of provider and a push cannot wait for each other.
+
+One finding did not hold: the job of every minute looks up managers one by one, and takes 45 ms for 2,000 people.
