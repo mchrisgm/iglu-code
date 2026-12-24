@@ -158,7 +158,8 @@ func (v *KVStore) signedIn(ctx context.Context, refused string) (string, error) 
 		}
 	}
 	if err != nil {
-		v.failure, v.tried, v.retryAt = err, secretID, now.Add(wait)
+		// From now, not from before the call: a store that hangs takes longer than wait to fail.
+		v.failure, v.tried, v.retryAt = err, secretID, v.now().Add(wait)
 		if !now.Before(v.renewAt) { // else the token still serves the secrets it may read
 			v.token = ""
 		}

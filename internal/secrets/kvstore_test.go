@@ -217,6 +217,31 @@ func TestAKVStoreThatIsDownIsNotAMissingSecret(t *testing.T) {
 	}
 }
 
+// Many igloos start at once and wait for one answer: the first waits the whole
+// time for a store that hangs, and the others must not each do so after it.
+func TestAKVStoreThatHangsIsNotAskedByEveryoneInTurn(t *testing.T) {
+	var asked int
+	var now *time.Time
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		asked++
+		*now = now.Add(kvTimeout)
+		panic(http.ErrAbortHandler)
+	}))
+	defer srv.Close()
+	v, now, _ := newKV(t, &fakeKV{}, func(c *KVConfig) {
+		c.Address = srv.URL
+		write(t, c.CAFile, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})))
+	})
+	for range 3 {
+		if _, err := v.Secret(t.Context(), "a"); err == nil || errors.Is(err, ErrNoSecret) {
+			t.Fatalf("a store that hangs = %v", err)
+		}
+	}
+	if asked != 1 {
+		t.Errorf("asked %d times", asked)
+	}
+}
+
 func TestAKVStoresTokenGoesToNoOtherAddress(t *testing.T) {
 	var asked int
 	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked++ }))
