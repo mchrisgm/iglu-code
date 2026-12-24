@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -52,7 +51,7 @@ func (s *Service) LinkPush(ctx context.Context, userID, subject, refreshToken st
 		if err != nil {
 			return err
 		}
-		s.forgetAccess(userID, adoPush)
+		s.forgetPush(subject)
 		return q.SetADOPushLink(ctx, store.SetADOPushLinkParams{UserID: id, Subject: subject, RefreshToken: sealed, Manage: manage})
 	})
 }
@@ -91,7 +90,6 @@ func (s *Service) UnlinkPush(ctx context.Context, userID string) error {
 	if err != nil {
 		return err
 	}
-	s.forgetAccess(userID, adoPush)
 	n, err := store.New(s.pool).DeleteADOPushLink(ctx, id)
 	if err == nil && n == 0 {
 		return ErrNotLinked
@@ -103,19 +101,25 @@ func (s *Service) UnlinkPush(ctx context.Context, userID string) error {
 // ErrNoToken means they have not linked the push app, or Microsoft no
 // longer honours the link (which is then forgotten, so they link again).
 func (s *Service) PushToken(ctx context.Context, app PushApp, userID string) (string, error) {
-	// Asked first, because another server may have forgotten the link.
-	if _, _, linked, err := s.PushLinked(ctx, userID); err != nil || !linked {
-		return "", cmp.Or(err, ErrNoToken)
-	}
-	if held := s.heldInMemory(userID + "/" + adoPush); held.AccessToken != "" {
-		return held.AccessToken, nil
-	}
 	id, err := userUUID(userID)
 	if err != nil {
 		return "", err
 	}
+	// Asked first, because another server may have forgotten the link, or
+	// linked another account.
+	link, err := store.New(s.pool).GetADOPushLink(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNoToken
+	}
+	if err != nil {
+		return "", err
+	}
+	if held := s.heldInMemory(adoPush + "/" + link.Subject); held.AccessToken != "" {
+		return held.AccessToken, nil
+	}
 	var got Refreshed
 	revoked := false
+	subject := ""
 	err = s.inTx(ctx, "push token", func(q *store.Queries) error {
 		row, err := q.GetADOPushLink(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -124,7 +128,8 @@ func (s *Service) PushToken(ctx context.Context, app PushApp, userID string) (st
 		if err != nil {
 			return err
 		}
-		rt, err := s.keys.Open(row.RefreshToken, pushContext(row.Subject))
+		subject = row.Subject
+		rt, err := s.keys.Open(row.RefreshToken, pushContext(subject))
 		if err != nil {
 			return fmt.Errorf("open the push token: %w", err)
 		}
@@ -154,12 +159,13 @@ func (s *Service) PushToken(ctx context.Context, app PushApp, userID string) (st
 	case revoked:
 		return "", ErrNoToken
 	}
-	s.holdAccess(userID+"/"+adoPush, got)
+	s.holdAccess(adoPush+"/"+subject, got)
 	return got.AccessToken, nil
 }
 
-func (s *Service) forgetAccess(userID string, provider Provider) {
+// forgetPush drops an account's push token: a new consent may allow more.
+func (s *Service) forgetPush(subject string) {
 	s.accessMu.Lock()
 	defer s.accessMu.Unlock()
-	delete(s.access, userID+"/"+string(provider))
+	delete(s.access, adoPush+"/"+subject)
 }

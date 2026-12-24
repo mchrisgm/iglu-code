@@ -517,6 +517,11 @@ func (s *Service) Unlink(ctx context.Context, userID string, provider Provider) 
 		if err := q.DeleteIdentity(ctx, store.DeleteIdentityParams{UserID: id, Provider: string(provider)}); err != nil {
 			return err
 		}
+		if provider == Microsoft { // the push link acts as this account
+			if _, err := q.DeleteADOPushLink(ctx, id); err != nil {
+				return err
+			}
+		}
 		_, err = q.DeleteSessionsByProvider(ctx, store.DeleteSessionsByProviderParams{UserID: id, AuthProvider: string(provider)})
 		return err
 	}

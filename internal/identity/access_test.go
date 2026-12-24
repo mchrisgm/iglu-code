@@ -135,8 +135,17 @@ func TestNothingActsAsAnAccountUnlinkedOnAnotherServer(t *testing.T) {
 	_, ghSession := a.aliceWithBoth(t)
 	user := a.userOf(t, ghSession)
 	b := New(a.pool, a.keys, a.timeouts)
-	providers := map[Provider]Refresher{Microsoft: &tokenProvider{}}
+	providers := map[Provider]Refresher{Microsoft: &resourceProvider{}}
 	if got, err := a.AccessToken(ctx, providers, user, Microsoft); err != nil || got == "" {
+		t.Fatalf("%q, %v", got, err)
+	}
+	if got, _, err := a.ResourceToken(ctx, providers, user, "sql"); err != nil || got == "" {
+		t.Fatalf("%q, %v", got, err)
+	}
+	if err := a.LinkPush(ctx, user, alice.Subject, "rt-0", true); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.PushToken(ctx, &pushApp{}, user); err != nil || got == "" {
 		t.Fatalf("%q, %v", got, err)
 	}
 	if err := b.Unlink(ctx, user, Microsoft); err != nil {
@@ -144,6 +153,30 @@ func TestNothingActsAsAnAccountUnlinkedOnAnotherServer(t *testing.T) {
 	}
 	if got, err := a.AccessToken(ctx, providers, user, Microsoft); !errors.Is(err, ErrNoToken) {
 		t.Errorf("Microsoft after the unlink: %q, %v", got, err)
+	}
+	if got, _, err := a.ResourceToken(ctx, providers, user, "sql"); !errors.Is(err, ErrNoToken) {
+		t.Errorf("a data source's token after the unlink: %q, %v", got, err)
+	}
+	if got, err := a.PushToken(ctx, &pushApp{}, user); !errors.Is(err, ErrNoToken) {
+		t.Errorf("Azure DevOps after the unlink: %q, %v", got, err)
+	}
+
+	// Another account linked since is asked for its own token, not lent the old one's.
+	if _, err := a.pool.Exec(ctx, `INSERT INTO identities (provider, subject, user_id, login, linked_at) VALUES ('microsoft', 'oid-new', $1, 'new', now())`, user); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := a.ResourceToken(ctx, providers, user, "sql"); !errors.Is(err, ErrNoToken) {
+		t.Errorf("a data source's token for the new account: %q, %v", got, err)
+	}
+	if err := a.LinkPush(ctx, user, "oid-new", "rt-new", true); err != nil {
+		t.Fatal(err)
+	}
+	app := &pushApp{}
+	if got, err := b.PushToken(ctx, app, user); err != nil || app.asked != "rt-new" {
+		t.Errorf("Azure DevOps for the new account: %q, %v, asked with %q", got, err, app.asked)
+	}
+	if got, err := a.PushToken(ctx, app, user); err != nil || app.n != 2 {
+		t.Errorf("the first server lent the old account's token: %q, %v", got, err)
 	}
 }
 

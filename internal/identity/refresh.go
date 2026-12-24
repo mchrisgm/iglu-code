@@ -243,7 +243,7 @@ func (s *Service) RefreshNow(ctx context.Context, providers map[Provider]Refresh
 
 // refreshUnless is RefreshNow, but asks nothing when enough, called with the
 // account locked, says that is no longer needed.
-func (s *Service) refreshUnless(ctx context.Context, providers map[Provider]Refresher, userID string, provider Provider, enough func(q *store.Queries) bool) error {
+func (s *Service) refreshUnless(ctx context.Context, providers map[Provider]Refresher, userID string, provider Provider, enough func(ctx context.Context, q *store.Queries) (bool, error)) error {
 	var user pgtype.UUID
 	if err := user.Scan(userID); err != nil {
 		return ErrNoToken
@@ -258,8 +258,13 @@ func (s *Service) refreshUnless(ctx context.Context, providers map[Provider]Refr
 			did.Skipped++
 			return nil
 		}
-		if err != nil || enough != nil && enough(q) {
+		if err != nil {
 			return err
+		}
+		if enough != nil {
+			if done, err := enough(ctx, q); err != nil || done {
+				return err
+			}
 		}
 		return s.refreshAccount(ctx, q, providers, store.NextDueTokenRow(row), s.now(), &did)
 	})
@@ -358,9 +363,10 @@ func (s *Service) AccessToken(ctx context.Context, providers map[Provider]Refres
 	// Whoever waited for the account finds the token another call just got,
 	// and must not end it with a refresh of its own.
 	var held string
-	err := s.refreshUnless(ctx, providers, userID, provider, func(q *store.Queries) bool {
-		held, _ = s.heldAccess(ctx, q, user, provider)
-		return held != ""
+	err := s.refreshUnless(ctx, providers, userID, provider, func(ctx context.Context, q *store.Queries) (bool, error) {
+		var err error
+		held, err = s.heldAccess(ctx, q, user, provider)
+		return held != "", err
 	})
 	if held == "" && err == nil {
 		held, err = s.heldAccess(ctx, store.New(s.pool), user, provider)
@@ -385,19 +391,27 @@ type ResourceRedeemer interface {
 // person has no active Microsoft account here, or the provider cannot
 // redeem for a resource; other errors are Microsoft's refusal.
 func (s *Service) ResourceToken(ctx context.Context, providers map[Provider]Refresher, userID, scope string) (string, time.Time, error) {
-	key := userID + "/" + string(Microsoft) + "/" + scope
-	if held := s.heldInMemory(key); held.AccessToken != "" {
-		return held.AccessToken, held.AccessExpiry, nil
-	}
 	redeemer, ok := providers[Microsoft].(ResourceRedeemer)
 	var user pgtype.UUID
 	if !ok || user.Scan(userID) != nil {
 		return "", time.Time{}, ErrNoToken
 	}
+	// Asked first, because the account may be unlinked, or another linked, since.
+	account, err := store.New(s.pool).AccessTokenOfUser(ctx, store.AccessTokenOfUserParams{UserID: user, Provider: string(Microsoft)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", time.Time{}, ErrNoToken
+	}
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	key := func(subject string) string { return string(Microsoft) + "/" + subject + "/" + scope }
+	if held := s.heldInMemory(key(account.Subject)); held.AccessToken != "" {
+		return held.AccessToken, held.AccessExpiry, nil
+	}
 	var got Refreshed
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
-	err := s.inTx(ctx, "redeem a resource token", func(q *store.Queries) error {
+	err = s.inTx(ctx, "redeem a resource token", func(q *store.Queries) error {
 		row, err := q.TokenOfUser(ctx, store.TokenOfUserParams{UserID: user, Provider: string(Microsoft)})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoToken
@@ -405,6 +419,7 @@ func (s *Service) ResourceToken(ctx context.Context, providers map[Provider]Refr
 		if err != nil {
 			return err
 		}
+		account.Subject = row.Subject
 		bound := tokenContext(Microsoft, row.Subject)
 		token, err := s.keys.Open(row.RefreshToken, bound)
 		if err != nil {
@@ -425,6 +440,6 @@ func (s *Service) ResourceToken(ctx context.Context, providers map[Provider]Refr
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	s.holdAccess(key, got)
+	s.holdAccess(key(account.Subject), got)
 	return got.AccessToken, got.AccessExpiry, nil
 }
