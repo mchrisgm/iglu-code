@@ -1,6 +1,7 @@
 # Contributing to Iglu
 
-Iglu is built from one specification, `Iglu-build-prompt.md`, tier by tier. Read
+Iglu is built from one specification, `Iglu-build-prompt.md`, tier by tier, and its
+extension [docs/spec-without-entra.md](docs/spec-without-entra.md). Read
 [STATUS.md](STATUS.md) first: it shows the current tier, what is in review and what
 comes next. By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 Security problems go through [SECURITY.md](SECURITY.md), never a public issue.

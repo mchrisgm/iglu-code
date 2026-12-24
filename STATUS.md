@@ -1,14 +1,15 @@
 # Status
 
 The working log for the Iglu build. Read this first in every session. The specification
-is `Iglu-build-prompt.md`; section numbers below refer to it.
+is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 are in
+[docs/spec-without-entra.md](docs/spec-without-entra.md), which extends it.
 
-**Current tier:** none. P0, P1 and P2 are closed; see the summary of each tier.
-**Next task:** Iglu without Entra, from its own specification (see "Full audit"). The build order itself is done; what it left is under "Known gaps" and "Blockers", most of it to be tried on a real installation.
+**Current tier:** P3, Iglu with Entra optional. P0, P1, P2 and the full audit are closed.
+**Next task:** P3 row 1; see "P3 order of work".
 
 ## Open pull requests
 
-- [#423](https://github.com/mchrisgm/iglu-code/pull/423) The agent and `iglu-hostd` answer an update before they end (branch `fix/answer-before-leaving`).
+- The specification and the plan of P3 (branch `docs/p3-plan`).
 
 ## Merged pull requests
 
@@ -265,6 +266,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#420](https://github.com/mchrisgm/iglu-code/pull/420) The must-fix findings of the full audit (D-948).
 - [#421](https://github.com/mchrisgm/iglu-code/pull/421) The should-fix findings of the full audit (D-949).
 - [#422](https://github.com/mchrisgm/iglu-code/pull/422) The nice-to-have findings of the full audit (D-950).
+- [#423](https://github.com/mchrisgm/iglu-code/pull/423) The agent and `iglu-hostd` answer an update before they end.
 
 ## P0 order of work
 
@@ -1014,9 +1016,28 @@ this order. The report is not in the repository, because it describes faults bef
 | 1 | Findings 1 to 17, must fix | §4, §5.3, §7.5, §8.4, §12.4, §13.4, §15.2, §15.3, §19.4, §21, §24.2 | merged, [#420](https://github.com/mchrisgm/iglu-code/pull/420); D-948, migration 00916 |
 | 2 | Findings 18 to 47, should fix | §4, §5, §8.4, §10.1, §12, §13, §15, §16, §19.5, §21, §24 | merged, [#421](https://github.com/mchrisgm/iglu-code/pull/421); D-949, migrations 00917 to 00921 |
 | 3 | Findings 48 to 60, nice to have | §4.1, §5.9, §6, §12, §13.4, §24.2, §29 | merged, [#422](https://github.com/mchrisgm/iglu-code/pull/422); D-950 |
-| 4 | What the checks on `main` found afterwards: an update's answer that was sometimes lost | §15.4 | in review, [#423](https://github.com/mchrisgm/iglu-code/pull/423) |
+| 4 | What the checks on `main` found afterwards: an update's answer that was sometimes lost | §15.4 | merged, [#423](https://github.com/mchrisgm/iglu-code/pull/423) |
 
-After it, Iglu without Entra is built from its own specification.
+After it, Iglu without Entra is built from its own specification: see the next section.
+
+## P3 order of work
+
+Iglu with Entra optional: a firm can sign its people in with any OIDC provider, get its people, groups and
+leavers by SCIM, and keep its secrets in HashiCorp Vault or OpenBao. The specification is
+[docs/spec-without-entra.md](docs/spec-without-entra.md), §34 to §43. One row is one branch and one pull request,
+as in P2. Rows 1 to 5 go in order. An installation that signs in with Microsoft behaves as before after every row.
+
+| # | Row | Spec | Needs | State |
+|---|---|---|---|---|
+| 1 | The company sign-in: `identity.company_provider` in place of the fixed rule for Microsoft, with no change in behaviour | §35.1 | none | next |
+| 2 | OIDC sign-in, the 15-minute check, the fresh sign-in for admin actions, Test sign-in, changing the provider; the mock provider | §34 | 1 | |
+| 3 | OIDC groups in links and roles, link-only providers, the guarded switch and its way back, a new installation without Entra | §35.2 to §35.5 | 2 | |
+| 4 | SCIM: the endpoint, tokens, people, groups, health; the mock directory | §36.1 to §36.3, §36.5, §36.8 | 3 | |
+| 5 | SCIM: leavers, invitations, the manager, `identity.scim_required` | §36.4, §36.6 | 4 | |
+| 6 | HashiCorp Vault and OpenBao as the secrets store | §37 | none | |
+| 7 | Iglu with no Microsoft at all, a setup guide per provider, `make test-idp` against authentik and OpenBao, the tier close | §38, §41 | 5, 6 | |
+
+Next free numbers: migration 00922, decision D-951.
 
 ## Known gaps
 
