@@ -209,6 +209,10 @@ the source, mode, auth mode and purpose, never the value.
 | `entra_token` | A Microsoft access token for the source's resource that acts as the person, valid up to an hour. Azure SQL, Azure storage and Databricks use their standard scopes; Snowflake and APIs use `token_scope`. Iglu's app registration needs delegated permission (and consent) for each resource. |
 | `anonymous` | Nothing. |
 
+`entra_token` needs [Microsoft sign-in](sign-in-microsoft.md). Where that is not set up, the source
+editor does not offer it for new sources, and a source that has no other way in shows **Needs a
+Microsoft account** and cannot be attached. Sources that allow several ways go on with the others.
+
 Inside the igloo, people use the helpers the templates ship:
 
 ```sh

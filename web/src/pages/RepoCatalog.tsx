@@ -34,6 +34,7 @@ import './shell.css'
 import { StepUp, useKept } from './StepUp'
 import { PersonPicker } from './PersonPicker'
 import { useLoad } from './useLoad'
+import { NoAzureDevOps, useMicrosoft } from './useMicrosoft'
 
 const manage = 'catalog.projects.manage'
 
@@ -507,12 +508,14 @@ const visibilityText = { private: 'Private', internal: 'Internal' }
 type Protections = { profiles: BranchProtection[]; identities: Identities }
 const loadProtections = () => getJSON<Protections>('/api/admin/branch-protection-profiles')
 
-const IdentityNotice = ({ text }: { text: string }) =>
-  text ? (
+function IdentityNotice({ has }: { has: Identities }) {
+  const text = identityWarning(has, useMicrosoft())
+  return text ? (
     <p className="notice" role="status" data-tour="branch-protection-identity">
       {text} <Link to="/admin/settings/source_control">Open the source control settings</Link>
     </p>
   ) : null
+}
 
 /** The branch protection a location's new repositories get, with a warning where Iglu cannot apply it. */
 function ProtectionSelect({ draft, edit, error }: { draft: LocationDraft; edit: (patch: Partial<LocationDraft>) => void; error?: string }) {
@@ -539,8 +542,19 @@ function ProtectionSelect({ draft, edit, error }: { draft: LocationDraft; edit: 
           </option>
         ))}
       </Select>
-      {chosen && has && <IdentityNotice text={identityWarning(has)} />}
+      {chosen && has && <IdentityNotice has={has} />}
     </>
+  )
+}
+
+/** Where a location is. Azure DevOps is offered only with Microsoft sign-in, or where it is chosen already. */
+function LocationProvider({ value, onChange }: { value: LocationDraft['provider']; onChange: (provider: LocationDraft['provider']) => void }) {
+  const microsoft = useMicrosoft()
+  return (
+    <Select label="Provider" value={value} onChange={(e) => onChange(e.target.value as LocationDraft['provider'])}>
+      <option value="github">GitHub</option>
+      {(microsoft || value === 'azure_devops') && <option value="azure_devops">Azure DevOps</option>}
+    </Select>
   )
 }
 
@@ -553,6 +567,7 @@ const locations: Catalogue<RepoLocation, LocationDraft> = {
   noun: 'repository location',
   tour: 'repo-location',
   hint: 'Where new repositories are made: a GitHub organisation, or an Azure DevOps organisation and project. Policies choose which locations a group may use.',
+  notice: () => <NoAzureDevOps />,
   empty: 'Add the organisation where project repositories should live.',
   draft: locationDraft,
   body: locationBody,
@@ -567,10 +582,7 @@ const locations: Catalogue<RepoLocation, LocationDraft> = {
         onChange={(e) => edit({ description: e.target.value })}
         error={failed('description')}
       />
-      <Select label="Provider" value={draft.provider} onChange={(e) => edit({ provider: e.target.value as LocationDraft['provider'] })}>
-        <option value="github">GitHub</option>
-        <option value="azure_devops">Azure DevOps</option>
-      </Select>
+      <LocationProvider value={draft.provider} onChange={(provider) => edit({ provider })} />
       <TextField label="Organisation" value={draft.org} spellCheck={false} onChange={(e) => edit({ org: e.target.value })} error={failed('org')} required />
       {draft.provider === 'azure_devops' ? (
         <TextField label="Azure DevOps project" value={draft.ado_project} onChange={(e) => edit({ ado_project: e.target.value })} error={failed('ado_project')} required />
@@ -810,7 +822,7 @@ const protections: Catalogue<BranchProtection, ProtectionDraft> = {
   empty: 'Create a profile, then choose it on a repository location.',
   namedBy: 'Repository locations',
   deleting: 'Repository locations that name it must choose another first. Branches already protected keep their rules.',
-  notice: (answer) => <IdentityNotice text={identityWarning(answer.identities as Identities)} />,
+  notice: (answer) => <IdentityNotice has={answer.identities as Identities} />,
   draft: protectionDraft,
   body: protectionBody,
   meta: protectionRules,

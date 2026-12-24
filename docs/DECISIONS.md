@@ -12688,3 +12688,55 @@ The nice-to-have findings of the audit (D-948 and D-949 have the others). These 
 - **An entry without text in the field `value` counts as missing**, and the log says why. Guessing another field could hand an igloo the wrong value.
 - **The name in the API and in bundles stays `keyvault_secret_name`**, and the mapping kind stays `key_vault`, so that scripts and old bundles keep working. Only the words on the screens change.
 - **Its requests are counted as the external system `vault`**, beside `keyvault`, and either one failing shows as **Data access** on the status page.
+
+## D-966: What "no Microsoft" means (§38)
+
+- **It is one fact, worked out at the start**: Microsoft sign-in lacks its tenant, its client or its secret. No setting turns it on or off, because Azure DevOps and Entra tokens
+  cannot work without those three, whatever a setting says.
+- **The pages leave out what cannot work, and the server still takes it.** An Azure DevOps location or a source with `entra_token` can be saved and imported, so that a bundle of a firm with
+  Microsoft goes in whole, and works once Microsoft is set up. Until then nobody is offered it, and attaching such a source is refused with the reason.
+- **People see the sources they are allowed but cannot use**, marked, in place of a source that is missing without a word.
+- **Microsoft's hosts leave the defaults of the egress proxy** at the same time. An igloo with access to an allowlist could otherwise send data to any Azure DevOps organisation that the firm
+  does not have.
+- **`/readyz` checks only the providers that are set up**, so a firm without Entra has no check that fails for ever.
+
+## D-967: Trying Iglu without Microsoft (§41.1)
+
+- **`IGLU_DEMO=oidc` moves the demo's people to the simulated OpenID Connect provider**, in place of a second set of made-up people. The same names stand in the guide and the tests.
+- **The browser tests start a second server for it**, on a database of its own, after the main run. One server cannot be a firm with Microsoft and one without.
+- **A demo makes its own database when it is missing.** Before, `make demo-fresh` worked only after somebody had made it by hand.
+
+## D-968: Tests against a real authentik and OpenBao (§41.2)
+
+- **`make test-idp` is a Go test behind the build tag `idp`**, so `go test ./...` never needs the containers. The test sets both products up through their own APIs, as the guide for authentik
+  says, and signs in as a browser would.
+- **TLS ends in the test**, in front of Iglu, authentik and OpenBao, as the firm's reverse proxy does. Iglu takes no plain address for any of them, and the test does not
+  weaken that.
+- **The 15-minute check is not waited for**: the test puts the time of the last check back by 16 minutes, and the real job, which runs every minute, does the rest.
+- **It runs every night and on pull requests that touch sign-in, SCIM or secrets**, but is not a check that `main` requires, because it depends on two registries of images.
+- **The versions are pinned.** authentik changed the claim `email_verified` and its base URL within a year, so a new version is a change to try, not one to receive.
+
+## D-969: Guides for each provider (§32)
+
+- **Only authentik was tried.** The guides for Okta, PingOne, JumpCloud, OneLogin and Keycloak follow their documentation of December 2026, say so at the top, and send the admin to **Test
+  sign-in** before anybody else can use the button.
+- **They say what differs and leave the rest to the main guide**: three providers need a longer lifetime for refresh tokens, PingOne ends them with the session unless told otherwise, OneLogin
+  refuses the scope `offline_access`, authentik signs with the client secret unless it is given a key, and Okta, JumpCloud and OneLogin need a second application for SCIM.
+- **OneLogin gets a template to paste**, because its own one uses the names of SCIM 1.0.
+
+## D-970: What the audit of the tier found (§34 to §37)
+
+Two readers who had not written it read the code of the whole tier. What they found is fixed, each with a test:
+
+- **Another client ID has everybody sign in again**, after a confirmation. A refresh token belongs to the client it was given to, and the provider refuses it to another with `invalid_grant`, which
+  means a leaver to Iglu (§34.3): the 15-minute check would have suspended the whole firm. The admin who changes it stays signed in, since a wrong client ID would otherwise lock everybody out.
+  The old tokens are kept and asked with after a day, not dropped: without one, nobody would ever notice that somebody left who has an SSH key or signs in with GitHub.
+- **Groups follow a new source at once.** D-959 said that nobody keeps the directory's groups when they come from the claims again. Only the trial did that; the change itself left them until each
+  person's next check, or for ever where a provider sends no groups claim.
+- **The break-glass account can change where groups come from.** The trial counted it as somebody whose roles come from a group. It can also send `identity.scim_required` again unchanged, as an import of settings does.
+- **An OpenID Connect provider that the firm has left refuses nobody.** Reinstating somebody by hand left them suspended for an account at the last issuer, and no sign-in could lift that. Signing in
+  with another account still does not reinstate them, because the last provider may have refused them for having left: a person has to decide it.
+- **A secrets store that hangs is remembered from when it failed**, not from before the ten seconds that the failure took (D-965).
+- **The directory's lock comes first** in every transaction that changes it together with accounts or settings, so that a change of provider and a push cannot wait for each other.
+
+One finding did not hold: the job of every minute looks up managers one by one, and takes 45 ms for 2,000 people.

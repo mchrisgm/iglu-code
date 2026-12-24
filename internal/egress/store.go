@@ -47,8 +47,9 @@ var providerHosts = map[string][]string{
 
 // Lookup finds the igloo behind a source address and builds its rules from
 // its stored settings, its owner's entitlements, its attached data (none
-// when data is nil) and the global settings.
-func Lookup(q *store.Queries, global Settings, ents Entitlements, data DataHosts) func(ctx context.Context, src netip.Addr) (Igloo, error) {
+// when data is nil) and the global settings. Without Microsoft sign-in its
+// hosts and Azure DevOps's are not among the defaults.
+func Lookup(q *store.Queries, global Settings, ents Entitlements, data DataHosts, noMicrosoft bool) func(ctx context.Context, src netip.Addr) (Igloo, error) {
 	return func(ctx context.Context, src netip.Addr) (Igloo, error) {
 		row, err := q.EgressIgloo(ctx, src)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -57,12 +58,15 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements, data DataHosts
 		if err != nil {
 			return Igloo{}, fmt.Errorf("egress: igloo by address: %w", err)
 		}
-		ig := Igloo{ID: row.ID.String(), Owner: row.OwnerID.String(), Rules: Rules{Mode: "none"}}
+		ig := Igloo{ID: row.ID.String(), Owner: row.OwnerID.String(), Rules: Rules{Mode: "none", NoMicrosoft: noMicrosoft}}
 		var stored map[string]json.RawMessage
 		if err := json.Unmarshal(row.SettingsJson, &stored); err != nil {
 			return Igloo{}, fmt.Errorf("egress: settings of %s: %w", ig.ID, err)
 		}
 		for _, p := range row.ScmProviders {
+			if noMicrosoft && p == source.AzureDevOps {
+				continue
+			}
 			ig.Rules.SCM = append(ig.Rules.SCM, providerHosts[p]...)
 		}
 		var sets, profiles, chosenAI, entitledAI []string

@@ -1,14 +1,20 @@
 package egress
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/source"
+)
 
 var registries = []string{"pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "marketplace.visualstudio.com"}
 
 func TestRulesFollowTheNetworkMode(t *testing.T) {
-	none := Rules{Mode: "none", SCM: SCMHosts} // an igloo with repositories at both
+	none := Rules{Mode: "none", SCM: slices.Concat(providerHosts[source.GitHub], providerHosts[source.AzureDevOps])}
 	blank := Rules{Mode: "none"}
 	allow := Rules{Mode: "allowlist", Domains: []string{"docs.python.org", "*.example.com", "git.example.org:8443"}}
 	open := Rules{Mode: "open", Blocklist: []string{"*.pastebin.com"}, Registries: registries}
+	noMicrosoft := Rules{Mode: "allowlist", NoMicrosoft: true}
 	for _, c := range []struct {
 		name  string
 		rules Rules
@@ -29,6 +35,9 @@ func TestRulesFollowTheNetworkMode(t *testing.T) {
 		{"allowlist: not the wildcard's apex", allow, "example.com", 443, false},
 		{"allowlist: not a lookalike", allow, "badexample.com", 443, false},
 		{"allowlist: the mandatory defaults", allow, "login.microsoftonline.com", 443, true},
+		{"allowlist without Microsoft: not its sign-in", noMicrosoft, "login.microsoftonline.com", 443, false},
+		{"allowlist without Microsoft: not Azure DevOps", noMicrosoft, "dev.azure.com", 443, false},
+		{"allowlist without Microsoft: GitHub", noMicrosoft, "github.com", 443, true},
 		{"allowlist: the Debian security mirror over plain HTTP", allow, "security.debian.org", 80, true},
 		{"allowlist: an unlisted domain", allow, "pypi.org", 443, false},
 		{"allowlist: a listed domain on another port", allow, "docs.python.org", 8443, false},

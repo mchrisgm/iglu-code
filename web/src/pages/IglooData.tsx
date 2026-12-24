@@ -147,6 +147,11 @@ function DataBody({ id, kind, data, reload, running, justAttached, setJustAttach
           }}
         />
       )}
+      {data.sources?.some((s) => s.needs_microsoft) && (
+        <p className="igloo-page__muted" data-tour="igloo-data-needs-microsoft">
+          Needs a Microsoft account, so it can’t be attached here: {data.sources.filter((s) => s.needs_microsoft).map((s) => s.name).join(', ')}.
+        </p>
+      )}
       {data.sources && <AskList sources={data.sources.filter((s) => askable(s).length > 0)} onAsk={setAsking} />}
       {asked && (
         <p className="notice" role="status">

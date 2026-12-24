@@ -77,7 +77,7 @@ func (s *Server) tryCompany(ctx context.Context, me identity.Session, to identit
 	var mine roles.Permissions
 	does, err := s.roles.TryCompanySwitch(ctx, func(in context.Context) (err error) {
 		if err = s.settings.Apply(in, me.UserID, changes); err == nil {
-			mine, err = s.roles.Effective(in, me.UserID, me.AuthProvider != identity.BreakGlass)
+			mine, err = s.roles.Effective(in, me.UserID, true)
 		}
 		return err
 	})
@@ -235,11 +235,14 @@ func (s *Server) groupsRefused(ctx context.Context, me identity.Session, changes
 	}
 	var mine roles.Permissions
 	does, err := s.roles.TryCompanySwitch(ctx, func(in context.Context) (err error) {
-		if err = s.settings.Apply(in, me.UserID, changes); err == nil {
+		if err = s.scim.Lock(in); err == nil {
+			err = s.settings.Apply(in, me.UserID, changes)
+		}
+		if err == nil {
 			err = s.scim.Regroup(in, next)
 		}
 		if err == nil {
-			mine, err = s.roles.Effective(in, me.UserID, me.AuthProvider != identity.BreakGlass)
+			mine, err = s.roles.Effective(in, me.UserID, true)
 		}
 		return err
 	})
@@ -270,10 +273,10 @@ func (s *Server) directoryRefused(ctx context.Context, me identity.Session, chan
 		return "", nil
 	}
 	after := s.decodeAfter(changed)
-	var required, on, was bool
+	var already, required, on, was bool
 	var issuer, next string
 	var company identity.Provider
-	if err := errors.Join(after(requiredKey, &required), after("identity.scim_enabled", &on), s.settings.Decode("identity.scim_enabled", &was), after("identity.company_provider", &company),
+	if err := errors.Join(s.settings.Decode(requiredKey, &already), after(requiredKey, &required), after("identity.scim_enabled", &on), s.settings.Decode("identity.scim_enabled", &was), after("identity.company_provider", &company),
 		s.settings.Decode("identity.oidc_issuer", &issuer), after("identity.oidc_issuer", &next)); err != nil {
 		return "", err
 	}
@@ -291,6 +294,8 @@ func (s *Server) directoryRefused(ctx context.Context, me identity.Session, chan
 		return "The SCIM directory is emptied for another issuer, and then nobody could sign in." + first, nil
 	case !on:
 		return "Only people of the SCIM directory can sign in, which needs SCIM turned on." + first, nil
+	case already && was: // so this keeps nobody out who is in now
+		return "", nil
 	}
 	has, err := s.scim.Has(ctx, me.UserID)
 	if err != nil || has {

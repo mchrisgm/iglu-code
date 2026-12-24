@@ -392,9 +392,19 @@ func (s *Service) warn(ctx context.Context, now time.Time) error {
 	return errors.Join(errs...)
 }
 
+// Lock keeps every other writer of the directory out until the caller's
+// transaction ends (store.WithTx). One that does more than Regroup or Forget
+// takes it first, as everything else that writes the directory does.
+func (s *Service) Lock(ctx context.Context) error {
+	if err := store.New(s.pool).LockSCIM(ctx, lockKey); err != nil {
+		return fmt.Errorf("scim: %w", err)
+	}
+	return nil
+}
+
 // Regroup gives every account the groups that source says, in the caller's
-// transaction (store.WithTx). It serves to try a change of where groups come
-// from: what the next tokens will say is not known, so those count as none.
+// transaction (store.WithTx), when where groups come from changes: what the
+// next tokens will say is not known, so those count as none.
 func (s *Service) Regroup(ctx context.Context, source string) error {
 	q := store.New(s.pool)
 	err := q.LockSCIM(ctx, lockKey)

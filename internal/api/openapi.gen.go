@@ -13899,6 +13899,10 @@ type Me struct {
 	// has some, which shows the My jobs page.
 	Jobs *bool `json:"jobs,omitempty"`
 
+	// Microsoft Whether Microsoft sign-in is set up here. Without it nobody can use
+	// Azure DevOps, or a data source with an Entra token.
+	Microsoft bool `json:"microsoft"`
+
 	// OidcName What people here call the OpenID Connect sign-in (`identity.oidc_name`).
 	OidcName string `json:"oidc_name"`
 
@@ -13994,6 +13998,10 @@ type MyDataSource struct {
 	Environment    string     `json:"environment"`
 	Grant          *DataGrant `json:"grant,omitempty"`
 	Name           string     `json:"name"`
+
+	// NeedsMicrosoft Whether the person's rules open it only with an Entra token while
+	// Microsoft sign-in is not set up here, so that it cannot be attached.
+	NeedsMicrosoft bool `json:"needs_microsoft"`
 
 	// Options Empty for a source the person may only see.
 	Options        []DataOption        `json:"options"`
@@ -21930,6 +21938,13 @@ type ChangeSettingsJSONBody struct {
 	// person there. Without it, such a change is refused with
 	// 409 `other_provider` while anybody has such an account.
 	DisableOidcAccounts *bool `json:"disable_oidc_accounts,omitempty"`
+
+	// SignOutEveryone Confirms that a new `identity.oidc_client_id` signs
+	// everybody out who signed in with the one before, except the
+	// person who sends this, and suspends whoever has not signed
+	// in again within a day until they do. Without it, such a
+	// change is refused with 409 `signs_out` while anybody has.
+	SignOutEveryone *bool `json:"sign_out_everyone,omitempty"`
 
 	// SuspendLeftOut Confirms that people may lose their only way in when a
 	// provider leaves `identity.login_providers`. They are then

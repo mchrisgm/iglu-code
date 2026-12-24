@@ -55,6 +55,10 @@ If none of them is possible, leave SCIM off. Everything else goes on as before.
 
 ### At the provider
 
+Where to find this at [Okta](sign-in-okta.md#4-scim), [PingOne](sign-in-pingone.md#4-scim),
+[JumpCloud](sign-in-jumpcloud.md#4-scim), [OneLogin](sign-in-onelogin.md#4-scim) and
+[authentik](sign-in-authentik.md#3-scim) is in their guides. In short:
+
 | Choice | Value |
 |---|---|
 | Version | SCIM 2.0 |
@@ -177,7 +181,8 @@ token too. `/Users` and `/Groups` take GET, POST, PUT, PATCH and DELETE. A list 
 endpoint, no sorting and no `ETag`.
 
 Iglu was built to the published SCIM documents of Okta and JumpCloud and to RFC 7643 and
-7644. It has not been tried with a real tenant of either.
+7644. Its own checks run it against a real authentik. It has not been tried with a real tenant of
+the others.
 
 ## Trying it
 

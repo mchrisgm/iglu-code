@@ -161,6 +161,7 @@ who hold an admin permission, signed in with their company account, can open it.
 |---|---|
 | [Sign in with Microsoft](admin/sign-in-microsoft.md) | The Entra app registration, conditional access, Azure DevOps |
 | [Sign in with OpenID Connect](admin/sign-in-oidc.md) | Okta, authentik or another provider of the firm's own, claims, Test sign-in, making it the company sign-in, no Entra at all |
+| [Okta](admin/sign-in-okta.md), [PingOne](admin/sign-in-pingone.md), [JumpCloud](admin/sign-in-jumpcloud.md), [OneLogin](admin/sign-in-onelogin.md), [authentik](admin/sign-in-authentik.md), [Keycloak](admin/sign-in-keycloak.md) | What to choose at each of these for sign-in and SCIM |
 | [People and groups by SCIM](admin/scim.md) | Letting that provider push its people and groups to Iglu, tokens, what it needs to reach |
 | [Sign in with GitHub](admin/sign-in-github.md) | The GitHub App and its permissions |
 | [Groups](admin/groups.md) | Members, links, owners, pooled quotas |

@@ -207,7 +207,7 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
           <Select label="Give it to" value={draft.kind} onChange={(e) => set({ kind: e.target.value as Draft['kind'], groupId: '', groupName: undefined })} data-tour="assignment-kind">
             <option value="user">A person</option>
             <option value="iglu_group">An Iglu group</option>
-            <option value="entra_group">An Entra group</option>
+            {(me.microsoft || draft.kind === 'entra_group') && <option value="entra_group">An Entra group</option>}
             <option value="oidc_group">An OpenID Connect group</option>
           </Select>
           {idle && (

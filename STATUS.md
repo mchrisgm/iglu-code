@@ -4,12 +4,12 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 are in
 [docs/spec-without-entra.md](docs/spec-without-entra.md), which extends it.
 
-**Current tier:** P3, Iglu with Entra optional. P0, P1, P2 and the full audit are closed.
-**Next task:** P3 row 7; see "P3 order of work".
+**Current tier:** none. P0, P1, P2, the full audit and P3 (Iglu with Entra optional) are closed.
+**Next task:** none is planned. What waits for real systems is under "Known gaps" and "Blockers".
 
 ## Open pull requests
 
-- P3 row 6, HashiCorp Vault and OpenBao as the secrets store (branch `feat/p3-37-vault`, D-965).
+- [#433](https://github.com/mchrisgm/iglu-code/pull/433) P3 row 7: Iglu with no Microsoft at all, the tests against real servers and the close of P3 (§38, §41).
 
 ## Merged pull requests
 
@@ -273,6 +273,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 - [#428](https://github.com/mchrisgm/iglu-code/pull/428) P3 row 3: roles and groups from that provider, the guarded switch of the company sign-in, and a new installation without Entra (§35.2 to §35.5).
 - [#430](https://github.com/mchrisgm/iglu-code/pull/430) P3 row 4: people and groups by SCIM (§36.1 to §36.3, §36.5, §36.8).
 - [#431](https://github.com/mchrisgm/iglu-code/pull/431) P3 row 5: leavers, managers and invitations by SCIM (§36.4, §36.6, §36.7).
+- [#432](https://github.com/mchrisgm/iglu-code/pull/432) P3 row 6: HashiCorp Vault and OpenBao as the secrets store (§37).
 - [#427](https://github.com/mchrisgm/iglu-code/pull/427) A desktop recording plays again from its end.
 - [#429](https://github.com/mchrisgm/iglu-code/pull/429) An igloo is locked before what hangs on it, so that deleting one cannot block the end of its transfer offer.
 
@@ -1042,10 +1043,59 @@ as in P2. Rows 1 to 5 go in order. An installation that signs in with Microsoft 
 | 3 | OIDC groups in links and roles, link-only providers, the guarded switch and its way back, a new installation without Entra | §35.2 to §35.5 | 2 | merged, [#428](https://github.com/mchrisgm/iglu-code/pull/428) |
 | 4 | SCIM: the endpoint, tokens, people, groups, health; the mock directory | §36.1 to §36.3, §36.5, §36.8 | 3 | merged, [#430](https://github.com/mchrisgm/iglu-code/pull/430) |
 | 5 | SCIM: leavers, invitations, the manager, `identity.scim_required` | §36.4, §36.6 | 4 | merged, [#431](https://github.com/mchrisgm/iglu-code/pull/431) |
-| 6 | HashiCorp Vault and OpenBao as the secrets store | §37 | none | in review |
-| 7 | Iglu with no Microsoft at all, a setup guide per provider, `make test-idp` against authentik and OpenBao, the tier close | §38, §41 | 5, 6 | next |
+| 6 | HashiCorp Vault and OpenBao as the secrets store | §37 | none | merged, [#432](https://github.com/mchrisgm/iglu-code/pull/432) |
+| 7 | Iglu with no Microsoft at all, a setup guide per provider, `make test-idp` against authentik and OpenBao, the tier close | §38, §41 | 5, 6 | in review, [#433](https://github.com/mchrisgm/iglu-code/pull/433); D-966 to D-970 |
 
-Next free numbers: migration 00927, decision D-966.
+Next free numbers: migration 00927, decision D-971.
+
+## P3 tier summary
+
+P3 (Iglu with Entra optional) closed on 2026-12-24, one day after P2, in seven pull requests (#425, #426, #428,
+#430 to #433) with migrations 00922 to 00926 and decisions D-951 to D-970. Everything §42 lists is built and
+works end to end in mock mode, with Microsoft (`make demo`) and without (`make demo-oidc`):
+
+- **Sign-in** with any OpenID Connect provider, checked every 15 minutes and freshly for admin actions, with a
+  **Test sign-in** before anybody can use it (§34).
+- **The company sign-in** is a setting: it says whose sessions carry admin rights and who works at the firm. Changing it is
+  guarded, shows who would lose what, and can be undone from the host (§35).
+- **SCIM**: people, groups, leavers, managers and invitations from the provider's directory (§36).
+- **Secrets** from HashiCorp Vault or OpenBao in place of Azure Key Vault (§37).
+- **No Microsoft at all**: Iglu offers nothing that would need it, and there is a setup guide for each of six providers (§38, §32).
+
+The acceptance criteria of §41.3 and what holds them:
+
+| # | Held by |
+|---|---|
+| 1 | The whole suite with Microsoft; `TestMicrosoftIsTheCompanySignInUntilTheSettingSaysOtherwise` |
+| 2 | `no-microsoft.spec.ts`, which opens every admin page of a server with no such value; `make test-idp` sets up the same from nothing |
+| 3 | `TestExchangeRefusesATokenThatDoesNotCheckOut`, `TestATestSignInCannotBecomeASignIn` |
+| 4 | `TestRolesFollowTheCompanySignIn`, `TestOnlyASessionOfTheCompanySignInIsAnAdminSession`, `TestAnAccountThatCanOnlyBeLinkedIsNoWayIn` |
+| 5 | `TestAFreshOIDCSignInNeedsAuthTime` |
+| 6 | `TestOnlyInvalidGrantRevokesAnAccount`, `TestLosingTheCompanyAccountSuspendsWhateverTheProvider`, `TestAProviderOutageChangesNothingButKeepsANewToken` |
+| 7 | `TestTheDirectorySuspendsALeaverAtOnce`, `TestNeitherSignalUndoesTheOther`; 0.2 seconds with a real authentik |
+| 8 | `TestARenamedGroupKeepsItsRoleAndLink`, `TestGroupsCountForTheAccountOfTheRecord` |
+| 9 | `TestARecordIsBoundForGood` |
+| 10 | `TestSwitchingTheCompanySignInIsGuarded`, `TestSwitchingTheCompanySignIn`, `TestCompanyProviderIsTheWayBack` |
+| 11 | `TestTheRequestsInOktasGuide`, `TestJumpCloudsActivationTwice` |
+| 12 | `TestLoadConfigTakesOneSecretsStore`, `TestAKVStoreReadsTheFieldValue`; `make test-idp` reads one from a real OpenBao |
+| 13 | `no-microsoft.spec.ts`, `TestWithoutMicrosoftNobodyGetsAnEntraToken` |
+| 14 | `TestABundleFromBeforeTheCompanySignInSettingStillImports`; also tried with a bundle that the server from before P3 exported |
+
+How it closed (row 7):
+
+- **Real servers.** `make test-idp` starts authentik and OpenBao and goes through a firm's first days with them: sign-in with
+  a role from a group, a forced sign-in, a secret, Test sign-in, the 15-minute check, SCIM and a leaver. It runs every night (D-968).
+- **Audit.** Two readers read what the tier added and reported seven findings. One did not hold, and the other six are fixed with a test each
+  (D-970). The largest: another client ID at the same provider would have suspended the whole firm within 15 minutes.
+- **Quality bar.** golangci-lint is clean, 107 Go packages pass with `-race`, 748 Vitest and 546 Playwright tests pass
+  (9 skipped by design) and 5 more on a server without Microsoft, and `govulncheck` and `npm audit` find nothing.
+- **Ship checklist.** Passed for code quality, dependency audits, migrations (all five have a Down), secrets,
+  environment variables, accessibility scans and documentation. The first script is 187 kB (gzip), 2 kB more than at the P2 close.
+- **Not tried for real.** Okta, PingOne, JumpCloud, OneLogin and Keycloak: their guides follow their documentation. Nor
+  has a move from Entra to another provider been tried at a real firm.
+
+The audit report and the ship checklist are kept with the project's files
+(`audits/p3-audit.md`, `audits/p3-ship-checklist.md`).
 
 ## Known gaps
 
@@ -1108,6 +1158,8 @@ What finished rows leave, with the decision or issue. What Iglu does not offer a
 - What P2 added, on a real Proxmox: virtual machines, graphics cards, Windows templates
   ([#415](https://github.com/mchrisgm/iglu-code/issues/415)), live collaboration ([#417](https://github.com/mchrisgm/iglu-code/issues/417)), SMB drives inside a virtual machine, the archive,
   exports and restore drills; and ServiceNow and Jira ([#411](https://github.com/mchrisgm/iglu-code/issues/411)).
+- What P3 added, with any provider but authentik (D-969). Google Workspace is left for
+  later: it says when somebody signed in only when asked in its own way, and sends SCIM to few applications (§43).
 
 ## Blockers
 

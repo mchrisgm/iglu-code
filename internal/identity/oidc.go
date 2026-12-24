@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -48,6 +49,34 @@ func (s *Service) DisableOIDCAccountsElsewhere(ctx context.Context, issuer strin
 		return 0, fmt.Errorf("identity: disable oidc accounts: %w", err)
 	}
 	return n, nil
+}
+
+// OIDCTokens counts the accounts whose provider Iglu asks every 15 minutes.
+func (s *Service) OIDCTokens(ctx context.Context) (int64, error) {
+	n, err := store.New(store.Route(s.pool)).CountOIDCTokens(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("identity: oidc tokens: %w", err)
+	}
+	return n, nil
+}
+
+// newClientGrace is how long people have to sign in again after the client ID
+// changed, before the provider is asked about them with the token it gave to
+// the client before. It refuses that one, which suspends them.
+const newClientGrace = 24 * time.Hour
+
+// AnotherOIDCClient signs out everybody but by whom the provider was asked
+// about for the client ID before, in the transaction ctx carries.
+func (s *Service) AnotherOIDCClient(ctx context.Context, by string) error {
+	var id pgtype.UUID
+	err := id.Scan(by)
+	if err == nil {
+		err = store.New(store.Route(s.pool)).AnotherOIDCClient(ctx, store.AnotherOIDCClientParams{By: id, Until: timestamp(s.now().Add(newClientGrace))})
+	}
+	if err != nil {
+		return fmt.Errorf("identity: another oidc client: %w", err)
+	}
+	return nil
 }
 
 // SignInTest is the last test sign-in at the OIDC provider (extension spec §34.5).

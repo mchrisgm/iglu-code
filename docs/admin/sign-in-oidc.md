@@ -10,6 +10,17 @@ sign-in**, which is Microsoft until you [make this provider the company
 sign-in](#make-it-the-company-sign-in). A firm that has no Microsoft Entra starts with it:
 see [A new installation without Entra](#a-new-installation-without-entra).
 
+What to choose at the provider itself is in a guide for each:
+
+| Provider | People and groups by [SCIM](scim.md) | How far Iglu was tried with it |
+|---|---|---|
+| [authentik](sign-in-authentik.md) | Yes | Iglu's own checks run against a real one |
+| [Okta](sign-in-okta.md) | Yes | Built to its documentation |
+| [PingOne](sign-in-pingone.md) | Yes | Built to its documentation |
+| [JumpCloud](sign-in-jumpcloud.md) | Yes | Built to its documentation |
+| [OneLogin](sign-in-onelogin.md) | Yes | Built to its documentation |
+| [Keycloak](sign-in-keycloak.md) | No: it does not send them | Built to its documentation |
+
 ## What you need
 
 - The address people open Iglu at, over HTTPS, for example `https://iglu.firm.example`.
@@ -179,6 +190,17 @@ To start with one person instead, put their `sub` on the emergency admin list:
 2. Set `IGLU_BOOTSTRAP_ADMIN_UPNS=oidc:<subject ID>`, letter for letter, and restart.
 3. Give the admin role to a group or to two people, take the variable out, and restart.
 
+Nothing in Iglu then calls Microsoft, and igloos no longer reach Microsoft's hosts by themselves
+([Igloo network](network.md)). Three things stay away, because only Microsoft offers them:
+
+- **Azure DevOps** repositories. GitHub works as always.
+- **Data sources that take only an Entra token** ([Data sources](data-sources.md)).
+- **Azure Key Vault**, unless you give Iglu an Entra service identity for it. [HashiCorp Vault or
+  OpenBao](secrets.md#hashicorp-vault-or-openbao) does the same.
+
+To have Azure DevOps or Entra tokens later, set Microsoft up as a [link-only
+provider](#leave-a-provider-off-the-sign-in-page). To see Iglu this way first, run `make demo-oidc`.
+
 **Admin → Setup** marks sign-in as done once **Test sign-in** has passed and shown a refresh token
 that works, or once the provider sends its people by [SCIM](scim.md).
 
@@ -198,6 +220,22 @@ the issuer that is set, a new one is refused until an admin confirms that it is 
 provider. Confirming disables the accounts at the old one and ends the sessions and `iglu`
 command sign-ins that rest on them. Nobody is suspended for it: whoever also has Microsoft or
 GitHub keeps that, and links the new account on their profile. Test again afterwards.
+
+## Changing the client ID
+
+A provider gives its refresh tokens to one client ID, and refuses them to another one with the
+same answer as for somebody who left. So when you set another client ID, for example of a new
+application at the same provider, Iglu asks you to confirm that everybody else is signed out.
+You stay signed in, so that you can put a wrong ID right. Test again afterwards.
+
+People then have a day to sign in again, and so do you. Iglu does not notice leavers of that
+day by itself, except through [SCIM](scim.md). Whoever has not signed in by then counts as gone:
+they are suspended, with their jobs and sites, until they sign in. So do this at the start of
+a working day, and not before a weekend.
+
+Check first that the new application sends the same `sub` for the same person. With some
+providers it depends on the application. Then every account is a new one to Iglu, as with
+another provider.
 
 ## When sign-in fails
 

@@ -251,7 +251,7 @@ func option(s Source, r Rule, limits []Limit, g Guardrails) (Option, bool) {
 	if r.MaxGrantDays == 0 {
 		r.MaxGrantDays = 90
 	}
-	if r.AuthMode == "" {
+	if r.AuthMode == "" && len(s.AuthModes) > 0 {
 		r.AuthMode = s.AuthModes[0]
 		if slices.Contains(s.AuthModes, "service") {
 			r.AuthMode = "service"

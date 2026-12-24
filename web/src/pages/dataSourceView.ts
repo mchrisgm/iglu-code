@@ -160,6 +160,13 @@ export const authModeNames: Record<DataAuthMode, string> = {
   anonymous: 'No sign-in',
 }
 
+/** The ways a source may sign in, in words. An Entra token is nothing anybody can get without Microsoft sign-in (extension spec §38.2). */
+export const authModesText = (modes: DataAuthMode[], microsoft: boolean) =>
+  modes.map((m) => (m === 'entra_token' && !microsoft ? `${authModeNames[m]}: needs a Microsoft account` : authModeNames[m])).join(', ')
+
+/** Whether nobody can use a source here, since it takes Entra tokens only. */
+export const needsMicrosoft = (modes: DataAuthMode[], microsoft: boolean) => !microsoft && modes.every((m) => m === 'entra_token')
+
 /** The warning under the sign-in ways (spec §8.2), or null without "No sign-in". */
 export function anonymousWarning(modes: DataAuthMode[]): string | null {
   return modes.includes('anonymous')

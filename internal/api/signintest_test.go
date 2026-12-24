@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -203,6 +204,73 @@ func TestAnotherIssuerDisablesTheAccountsOfTheLast(t *testing.T) {
 	if rec := send(s, http.MethodPatch, "/api/admin/settings", `{"changes":[{"key":"identity.oidc_issuer","value":"https://sign-in.firm.example"}]}`, carol); rec.Code != http.StatusOK {
 		t.Errorf("a third issuer = %d %s", rec.Code, rec.Body)
 	}
+}
+
+// A provider refuses a refresh token to another client ID with the words it
+// has for a leaver. So people sign in again when the client ID changes, and
+// only who has not done that within a day counts as one.
+func TestAnotherClientIDSuspendsNobodyWhoComesBack(t *testing.T) {
+	s, pool := authServer(t)
+	oidcOn(t, s, pool)
+	carol, alice, maya := signIn(t, s, "microsoft", "carol"), signIn(t, s, "oidc", "alice"), signIn(t, s, "oidc", "maya")
+	mayaID := me(t, s, maya).Id.String()
+	const changes = `"changes":[{"key":"identity.oidc_client_id","value":"iglu-2"}]`
+	rec := send(s, http.MethodPatch, "/api/admin/settings", `{`+changes+`}`, carol)
+	if got := decode[Error](t, rec); rec.Code != http.StatusConflict || got.Error != "signs_out" || !strings.Contains(got.Message, "2 people have") {
+		t.Fatalf("another client ID = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPatch, "/api/admin/settings", `{`+changes+`,"sign_out_everyone":true}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("another client ID, confirmed = %d %s", rec.Code, rec.Body)
+	}
+	for who, want := range map[*http.Cookie]int{alice: http.StatusUnauthorized, maya: http.StatusUnauthorized, carol: http.StatusOK} {
+		if rec := call(s, http.MethodGet, "/api/me", who); rec.Code != want {
+			t.Errorf("a session after it = %d, want %d", rec.Code, want)
+		}
+	}
+	if n := count(t, pool, "audit_events WHERE action = 'identity.oidc_client_change' AND details_json->>'accounts' = '2'"); n != 1 {
+		t.Errorf("%d audit entries, want 1", n)
+	}
+
+	// The provider refuses every token of the client before.
+	refuses := map[identity.Provider]identity.Refresher{identity.OIDC: leftFirm{}}
+	later := func(by string, revoked int) {
+		t.Helper()
+		exec(t, pool, "UPDATE identities SET token_checked_at = token_checked_at - interval '"+by+"' WHERE provider = 'oidc'")
+		if got, err := s.identity.RefreshDue(t.Context(), refuses, 15*time.Minute); err != nil || got.Revoked != revoked {
+			t.Errorf("%s later: %+v (%v), want %d refused", by, got, err, revoked)
+		}
+	}
+	later("16 minutes", 0)
+	if err := s.identity.RefreshNow(t.Context(), refuses, mayaID, identity.OIDC); !errors.Is(err, identity.ErrNoToken) {
+		t.Errorf("Maya is asked about by hand: %v, want ErrNoToken", err)
+	}
+	if n := count(t, pool, "identities WHERE provider = 'oidc' AND token_checked_at > now() + interval '23 hours'"); n != 2 {
+		t.Fatalf("%d accounts wait for a day, want 2", n)
+	}
+	later("23 hours 55 minutes", 0)
+	alice = signIn(t, s, "oidc", "alice")
+	later("10 minutes", 1)
+	if n := count(t, pool, "users WHERE status = 'suspended' AND suspended_reason = 'provider' AND id = '"+mayaID+"'"); n != 1 {
+		t.Error("Maya never came back and is not suspended")
+	}
+	if rec := call(s, http.MethodGet, "/api/me", alice); rec.Code != http.StatusOK {
+		t.Errorf("Alice's new session = %d", rec.Code)
+	}
+
+	// Whoever changes it stays, to put a wrong one right.
+	if err := s.identity.AnotherOIDCClient(t.Context(), me(t, s, alice).Id.String()); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(s, http.MethodGet, "/api/me", alice); rec.Code != http.StatusOK {
+		t.Errorf("the session of who changed it = %d", rec.Code)
+	}
+}
+
+// leftFirm is a provider that vouches for nobody any more.
+type leftFirm struct{}
+
+func (leftFirm) Refresh(context.Context, string) (identity.Refreshed, error) {
+	return identity.Refreshed{}, identity.ErrRevoked
 }
 
 // §34.4: signing in again at the OIDC provider proves something only with an

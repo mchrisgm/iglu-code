@@ -308,6 +308,9 @@ type Config struct {
 	Mock bool
 	// InsecureDev is true with IGLU_ALLOW_INSECURE_DEV=1; every page says so (spec §31).
 	InsecureDev bool
+	// NoMicrosoft is true when Microsoft sign-in is not set up, which Azure
+	// DevOps and Entra tokens for data sources need (extension spec §38).
+	NoMicrosoft bool
 }
 
 // Server serves every route in api/openapi.yaml.
@@ -412,6 +415,7 @@ type Server struct {
 	allowed        func() []identity.Provider
 	mock           bool
 	insecureDev    bool
+	noMicrosoft    bool
 	// webZoneProbe tests the web zone's DNS and TLS (setup wizard); nil is the real lookup.
 	webZoneProbe func(ctx context.Context, zone string) (ok bool, message string)
 	// webhookSecret and mockPulls are Config's; lookups holds a place for each
@@ -529,6 +533,7 @@ func New(cfg Config) *Server {
 		allowed:        cfg.AllowedProviders,
 		mock:           cfg.Mock,
 		insecureDev:    cfg.InsecureDev,
+		noMicrosoft:    cfg.NoMicrosoft,
 		webhookSecret:  cfg.WebhookSecret,
 		mockPulls:      cfg.MockPulls,
 		mockTickets:    cfg.MockTickets,
@@ -560,7 +565,7 @@ func New(cfg Config) *Server {
 	}
 	s.handler = s.chain(s.mux)
 	if s.dataAccess != nil {
-		s.dataCheck = &datasources.Checker{Catalog: s.dataSources, Access: s.dataAccess, Fields: s.entitlements, Decode: s.settings.Decode}
+		s.dataCheck = &datasources.Checker{Catalog: s.dataSources, Access: s.dataAccess, Fields: s.entitlements, Decode: s.settings.Decode, NoMicrosoft: cfg.NoMicrosoft}
 		if s.learning != nil {
 			s.dataCheck.Passed = s.learning.PassedNow(s.entitlements)
 		}

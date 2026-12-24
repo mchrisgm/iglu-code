@@ -77,6 +77,16 @@ func TestALaterSignInReplacesTheTokenAndOneWithoutKeepsIt(t *testing.T) {
 	if got := f.storedToken(t, alice); got != "refresh-two" {
 		t.Fatalf("a sign-in with no token changed it to %q", got)
 	}
+	// Unless it waits because it is another client's (AnotherOIDCClient).
+	ctx := context.Background()
+	if _, err := f.pool.Exec(ctx, "UPDATE identities SET token_checked_at = now() + interval '1 day'"); err != nil {
+		t.Fatal(err)
+	}
+	f.signIn(t, alice)
+	var left int
+	if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM identities WHERE refresh_token IS NOT NULL").Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d tokens of the client before are left (%v)", left, err)
+	}
 }
 
 func TestLinkStoresTheRefreshToken(t *testing.T) {

@@ -193,10 +193,11 @@ export function protectionRules(p: ProtectionBody): string[] {
   ]
 }
 
-/** What an admin must know when Iglu cannot protect branches somewhere: such repositories are left open (spec §10.1). */
-export function identityWarning(has: Identities): string {
-  if (has.github && has.azure_devops) return ''
-  const where = !has.github && !has.azure_devops ? 'GitHub or Azure DevOps' : has.github ? 'Azure DevOps' : 'GitHub'
+/** What an admin must know when Iglu cannot protect branches somewhere: such repositories are left open (spec §10.1). Without Microsoft there are none on Azure DevOps. */
+export function identityWarning(has: Identities, microsoft = true): string {
+  const azureDevOps = has.azure_devops || !microsoft
+  if (has.github && azureDevOps) return ''
+  const where = !has.github && !azureDevOps ? 'GitHub or Azure DevOps' : has.github ? 'Azure DevOps' : 'GitHub'
   return `Iglu has no identity to protect branches with on ${where}. New repositories there are made without protection, with a warning on the project.`
 }
 

@@ -16836,6 +16836,11 @@ export interface components {
             company_provider: components["schemas"]["ProviderID"];
             /** @description What people here call the OpenID Connect sign-in (`identity.oidc_name`). */
             oidc_name: string;
+            /**
+             * @description Whether Microsoft sign-in is set up here. Without it nobody can use
+             *     Azure DevOps, or a data source with an Entra token.
+             */
+            microsoft: boolean;
             /** @description The accounts this person can sign in with, oldest link first. */
             identities: components["schemas"]["Identity"][];
             /**
@@ -19079,6 +19084,11 @@ export interface components {
             owners: components["schemas"]["PersonRef"][];
             tags: string[];
             docs_url: string;
+            /**
+             * @description Whether the person's rules open it only with an Entra token while
+             *     Microsoft sign-in is not set up here, so that it cannot be attached.
+             */
+            needs_microsoft: boolean;
             /** @description Empty for a source the person may only see. */
             options: components["schemas"]["DataOption"][];
             grant?: components["schemas"]["DataGrant"];
@@ -36742,6 +36752,15 @@ export interface operations {
                      * @default false
                      */
                     disable_oidc_accounts?: boolean;
+                    /**
+                     * @description Confirms that a new `identity.oidc_client_id` signs
+                     *     everybody out who signed in with the one before, except the
+                     *     person who sends this, and suspends whoever has not signed
+                     *     in again within a day until they do. Without it, such a
+                     *     change is refused with 409 `signs_out` while anybody has.
+                     * @default false
+                     */
+                    sign_out_everyone?: boolean;
                     /**
                      * @description Confirms that people may lose their only way in when a
                      *     provider leaves `identity.login_providers`. They are then

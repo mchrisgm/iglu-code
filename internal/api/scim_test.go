@@ -3,12 +3,16 @@ package api
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/settings"
 )
 
 const (
@@ -187,6 +191,29 @@ func TestWhereGroupsComeFromIsGuarded(t *testing.T) {
 		t.Errorf("%d groups of the claims are left (%v)", claims, err)
 	}
 	refused("back to the claims, which may name nobody", fromClaim, "Only 0 people", carol)
+
+	// With a role of her own the admin may go back, and so may the break-glass
+	// account. Nobody keeps a group of the directory until their next check.
+	if _, err := pool.Exec(ctx, `INSERT INTO role_assignments (role_id, principal_type, principal_id) SELECT r.id, 'user', i.user_id::text FROM roles r, identities i
+		WHERE r.name = 'admin' AND i.provider = 'oidc' AND i.login LIKE 'carol@%'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.identity.SetUpBreakGlass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	glass := identity.Session{AuthProvider: identity.BreakGlass}
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM users WHERE display_name = $1`, identity.BreakGlassName).Scan(&glass.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if why, err := s.groupsRefused(ctx, glass, []settings.Change{{Key: sourceKey, Value: json.RawMessage(`"claim"`)}}); why != "" || err != nil {
+		t.Errorf("groups from the claims, by the break-glass account: %q %v", why, err)
+	}
+	if rec := change(fromClaim, carol); rec.Code != http.StatusOK {
+		t.Fatalf("groups from the claims again = %d %s", rec.Code, rec.Body)
+	}
+	if n := count(t, pool, "external_groups WHERE provider = 'oidc'"); n != 0 {
+		t.Errorf("%d groups of the directory are left", n)
+	}
 }
 
 // Extension spec §36.6: only people of the directory may sign in, and nobody
@@ -235,6 +262,10 @@ func TestTheDirectoryCanDecideWhoSignsIn(t *testing.T) {
 		t.Errorf("%d audit entries of the sessions, want 1", n)
 	}
 	refused("SCIM off meanwhile", "needs SCIM turned on", change(carol, "scim_enabled", "false"))
+	// The break-glass account has no record, and may import settings that keep it on.
+	if why, err := s.directoryRefused(t.Context(), identity.Session{AuthProvider: identity.BreakGlass}, map[string]json.RawMessage{requiredKey: json.RawMessage("true")}); why != "" || err != nil {
+		t.Errorf("sent again by the break-glass account: %q %v", why, err)
+	}
 	refused("both off, with nothing else to notice leavers by", "notices leavers only by a refresh token", change(carol, "scim_required", "false", "scim_enabled", "false"))
 	testSignIn(t, s, carol, "carol") // which finds a refresh token
 	if rec := change(carol, "scim_required", "false", "scim_enabled", "false"); rec.Code != http.StatusOK {

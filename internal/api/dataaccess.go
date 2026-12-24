@@ -73,11 +73,12 @@ func (s *Server) ListMyDataSources(ctx context.Context, _ ListMyDataSourcesReque
 			}
 		}
 		g, granted := datasources.Strongest(v.Grants[src.Slug])
-		if !src.Enabled || (len(opts) == 0 && !granted && !src.Discoverable) {
+		needsMicrosoft := v.NeedsMicrosoft[src.Slug]
+		if !src.Enabled || (len(opts) == 0 && !granted && !needsMicrosoft && !src.Discoverable) {
 			continue
 		}
 		row := MyDataSource{Slug: src.Slug, Name: src.Name, Description: src.Description, Type: DataSourceType(src.Type), Environment: src.Environment,
-			Classification: src.Classification, Owners: people(src.Owners, names), Tags: src.Tags, DocsUrl: src.DocsURL, Options: []DataOption{}}
+			Classification: src.Classification, Owners: people(src.Owners, names), Tags: src.Tags, DocsUrl: src.DocsURL, Options: []DataOption{}, NeedsMicrosoft: needsMicrosoft}
 		for _, o := range opts {
 			if len(o.Subpaths) == 0 { // then it opens these
 				o.Subpaths = src.Config.SubpathsAllowed

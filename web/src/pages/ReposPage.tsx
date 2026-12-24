@@ -9,6 +9,7 @@ import { providerName, useRepos, type PickedRepo } from './Repositories'
 import { forkNote, type PickedPR, type Pull } from './prView'
 import { filterRepos } from './reposView'
 import { useLoad } from './useLoad'
+import { useMicrosoft } from './useMicrosoft'
 import './igloo-page.css'
 
 type Repo = components['schemas']['Repo']
@@ -17,6 +18,7 @@ const providers = ['azure_devops', 'github'] as const
 /** Repos (spec §29): what you may clone, by provider, to open in a new igloo or clone into a running one, and their open pull requests (§11.2). */
 export function ReposPage() {
   const { list, refresh, refreshing } = useRepos()
+  const microsoft = useMicrosoft()
   const [provider, setProvider] = useState<(typeof providers)[number]>('github')
   const [q, setQ] = useState('')
   const [pushOnly, setPushOnly] = useState(false)
@@ -35,13 +37,15 @@ export function ReposPage() {
           Refresh
         </Button>
       </div>
-      <div className="segmented" role="group" aria-label="Provider" data-tour="repos-providers">
-        {providers.map((p) => (
-          <button key={p} type="button" aria-pressed={provider === p} onClick={() => setProvider(p)}>
-            {providerName[p]}
-          </button>
-        ))}
-      </div>
+      {microsoft && (
+        <div className="segmented" role="group" aria-label="Provider" data-tour="repos-providers">
+          {providers.map((p) => (
+            <button key={p} type="button" aria-pressed={provider === p} onClick={() => setProvider(p)}>
+              {providerName[p]}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="filters" role="search" aria-label="Filter repositories">
         <TextField label="Search" type="search" value={q} onChange={(e) => setQ(e.target.value)} data-tour="repos-search" />
         <Checkbox label="Only ones I can push to" checked={pushOnly} onChange={(e) => setPushOnly(e.target.checked)} />

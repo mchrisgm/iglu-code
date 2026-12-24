@@ -86,11 +86,12 @@ type ReviewProps = {
 }
 
 /** What a save does to people beyond the settings, once an admin has said so (extension spec §34.6, §35.4). */
-export type Confirmed = { disable_oidc_accounts?: true; suspend_left_out?: true }
+export type Confirmed = { disable_oidc_accounts?: true; suspend_left_out?: true; sign_out_everyone?: true }
 
 const confirmations: Record<string, { flag: Confirmed; button: string }> = {
   other_provider: { flag: { disable_oidc_accounts: true }, button: 'Confirm the new provider and save' },
   only_way_in: { flag: { suspend_left_out: true }, button: 'Suspend them and save' },
+  signs_out: { flag: { sign_out_everyone: true }, button: 'Sign everybody out and save' },
 }
 
 /** Every unsaved change as one list, before it is sent as one request (spec §5.7). */

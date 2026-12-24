@@ -26,6 +26,9 @@ type Checker struct {
 	// Passed lists the tutorials whose pass still counts for a person, for
 	// require_tutorials (spec §29.3); none pass when it is nil.
 	Passed func(ctx context.Context, userID string) ([]string, error)
+	// NoMicrosoft says that Microsoft sign-in is not set up here, so no
+	// source can be used with an Entra token (extension spec §38.2).
+	NoMicrosoft bool
 }
 
 // View is what a person's rules give them over the catalogue (§8.3).
@@ -36,7 +39,13 @@ type View struct {
 	// Barred are the sources an information barrier keeps the person from,
 	// whatever Options say.
 	Barred map[string]bool
+	// NeedsMicrosoft are the sources the person's rules or grants open only
+	// with an Entra token, which nobody can get here.
+	NeedsMicrosoft map[string]bool
 }
+
+// NeedsMicrosoft is what a person reads about such a source.
+const NeedsMicrosoft = "Needs a Microsoft account, and Microsoft sign-in is not set up in Iglu"
 
 // Check is a View with one igloo's settings as conditions.
 type Check struct {
@@ -63,8 +72,22 @@ func (c *Checker) ViewOf(ctx context.Context, fields map[string]entitlements.Fie
 		return v, err
 	}
 	v.Options = Options(v.Sources, rules, limits, GuardrailsFrom(c.Decode))
+	if c.NoMicrosoft {
+		all := v.Options
+		for i, s := range v.Sources {
+			v.Sources[i].AuthModes = slices.DeleteFunc(slices.Clone(s.AuthModes), isEntra)
+		}
+		v.Options, v.NeedsMicrosoft = Options(v.Sources, rules, limits, GuardrailsFrom(c.Decode)), map[string]bool{}
+		for slug, had := range all {
+			if len(had) > 0 && len(v.Options[slug]) == 0 {
+				v.NeedsMicrosoft[slug] = true
+			}
+		}
+	}
 	return v, nil
 }
+
+func isEntra(authMode string) bool { return authMode == "entra_token" }
 
 // View works out userID's data options and grants now.
 func (c *Checker) View(ctx context.Context, userID string) (View, error) {
@@ -98,9 +121,16 @@ func (c *Checker) View(ctx context.Context, userID string) (View, error) {
 	}
 	for _, src := range v.Sources {
 		for _, g := range grants {
-			if g.Source == src.Slug && src.Enabled && !v.Barred[src.Slug] && Usable(g, src, v.Options[src.Slug]) {
+			switch {
+			case g.Source != src.Slug || !src.Enabled || v.Barred[src.Slug]:
+			case c.NoMicrosoft && isEntra(g.AuthMode):
+				v.NeedsMicrosoft[src.Slug] = true
+			case Usable(g, src, v.Options[src.Slug]):
 				v.Grants[src.Slug] = append(v.Grants[src.Slug], g)
 			}
+		}
+		if len(v.Options[src.Slug])+len(v.Grants[src.Slug]) > 0 { // there is another way
+			delete(v.NeedsMicrosoft, src.Slug)
 		}
 	}
 	return v, nil
@@ -250,6 +280,9 @@ func (c *Checker) Choose(ctx context.Context, ch Check, slug, mode string) (Sour
 	src := ch.Sources[i]
 	if ch.Barred[slug] {
 		return src, Use{}, &Refusal{Code: "barred"}, nil
+	}
+	if ch.NeedsMicrosoft[slug] {
+		return src, Use{}, &Refusal{Code: "blocked", Unmet: []string{NeedsMicrosoft}}, nil
 	}
 	ig := ch.Igloo
 	igloo := ch.IglooID

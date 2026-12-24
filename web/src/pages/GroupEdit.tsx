@@ -5,6 +5,7 @@ import { FindPerson } from './GiveRole'
 import { linkName, reasonOK } from './groupView'
 import { OidcGroupField } from './OidcGroup'
 import { StepUp } from './StepUp'
+import { useMicrosoft } from './useMicrosoft'
 
 /** Sending one change to a group: busy, why it was refused, and whether a barrier or a sign-in stands in the way. */
 function useSend() {
@@ -173,7 +174,8 @@ const linkFields = {
 
 /** Linking a group to a provider's group, whose members then count here (spec §5.1). */
 export function LinkGroup({ group, canOverride, onClose, onLinked }: { group: GroupDetail; canOverride: boolean; onClose: () => void; onLinked: (link: GroupLink) => void }) {
-  const [provider, setProvider] = useState<GroupLink['provider']>('microsoft')
+  const microsoft = useMicrosoft()
+  const [provider, setProvider] = useState<GroupLink['provider']>(microsoft ? 'microsoft' : 'oidc')
   const [ref, setRef] = useState('')
   const [name, setName] = useState('')
   const [chosen, setChosen] = useState(false) // from the SCIM directory, which knows its name
@@ -210,7 +212,7 @@ export function LinkGroup({ group, canOverride, onClose, onLinked }: { group: Gr
           setName('')
           setChosen(false)
         }}>
-        <option value="microsoft">An Entra group</option>
+        {microsoft && <option value="microsoft">An Entra group</option>}
         <option value="github">A GitHub team</option>
         <option value="oidc">An OpenID Connect group</option>
       </Select>

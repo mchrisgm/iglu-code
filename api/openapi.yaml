@@ -16039,6 +16039,15 @@ paths:
                     disabled and signed out, since the same ID can be another
                     person there. Without it, such a change is refused with
                     409 `other_provider` while anybody has such an account.
+                sign_out_everyone:
+                  type: boolean
+                  default: false
+                  description: |
+                    Confirms that a new `identity.oidc_client_id` signs
+                    everybody out who signed in with the one before, except the
+                    person who sends this, and suspends whoever has not signed
+                    in again within a day until they do. Without it, such a
+                    change is refused with 409 `signs_out` while anybody has.
                 suspend_left_out:
                   type: boolean
                   default: false
@@ -28110,7 +28119,7 @@ components:
           default: yaml
     Me:
       type: object
-      required: [id, display_name, auth_provider, company_provider, oidc_name, identities, permissions, owns_groups, emergency_changes, review_items, approvals]
+      required: [id, display_name, auth_provider, company_provider, oidc_name, microsoft, identities, permissions, owns_groups, emergency_changes, review_items, approvals]
       properties:
         id:
           type: string
@@ -28128,6 +28137,11 @@ components:
         oidc_name:
           type: string
           description: What people here call the OpenID Connect sign-in (`identity.oidc_name`).
+        microsoft:
+          type: boolean
+          description: |
+            Whether Microsoft sign-in is set up here. Without it nobody can use
+            Azure DevOps, or a data source with an Entra token.
         identities:
           type: array
           description: The accounts this person can sign in with, oldest link first.
@@ -31398,7 +31412,7 @@ components:
         name: {type: string}
     MyDataSource:
       type: object
-      required: [slug, name, description, type, environment, classification, owners, tags, docs_url, options]
+      required: [slug, name, description, type, environment, classification, owners, tags, docs_url, options, needs_microsoft]
       properties:
         slug: {type: string}
         name: {type: string}
@@ -31409,6 +31423,11 @@ components:
         owners: {type: array, items: {$ref: "#/components/schemas/PersonRef"}}
         tags: {type: array, items: {type: string}}
         docs_url: {type: string}
+        needs_microsoft:
+          type: boolean
+          description: |
+            Whether the person's rules open it only with an Entra token while
+            Microsoft sign-in is not set up here, so that it cannot be attached.
         options:
           type: array
           description: Empty for a source the person may only see.

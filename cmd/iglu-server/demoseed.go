@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -795,6 +796,61 @@ func seedDemoFresh(ctx context.Context, pool *pgxpool.Pool) error {
 		if err := store.New(pool).SaveSetupStep(ctx, store.SaveSetupStepParams{Step: step, Entry: entry}); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// demoOIDC is IGLU_DEMO=oidc: the lean data of a firm that signs in with its
+// own OpenID Connect provider and has nothing from Microsoft (extension spec
+// §41.1).
+const demoOIDC = "oidc"
+
+// seedDemoOIDC moves the people and groups of the lean data from the mock Entra
+// tenant to the mock OpenID Connect provider at issuer, once.
+func seedDemoOIDC(ctx context.Context, pool *pgxpool.Pool, issuer string) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		first, err := store.New(tx).MarkImported(ctx, "demo_oidc")
+		if err != nil || first == 0 {
+			return err
+		}
+		for _, q := range []struct {
+			sql  string
+			args []any
+		}{
+			{`UPDATE identities SET provider = 'oidc', subject = $1 || replace(subject, 'mock-oid-', ' mock-sub-') WHERE provider = 'microsoft'`, []any{issuer}},
+			{`UPDATE group_external_links SET provider = 'oidc', group_ref = display_name WHERE provider = 'microsoft'`, nil},
+			{`DELETE FROM repo_locations WHERE provider = 'azure_devops'`, nil},
+		} {
+			if _, err := tx.Exec(ctx, q.sql, q.args...); err != nil {
+				return fmt.Errorf("demo without Microsoft: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
+// demoDatabase makes the database of a demo that has one of its own.
+func demoDatabase(ctx context.Context, databaseURL string) error {
+	cfg, err := pgx.ParseConfig(databaseURL)
+	if err != nil {
+		return fmt.Errorf("demo: IGLU_DATABASE_URL: %w", err)
+	}
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err == nil {
+		return conn.Close(ctx)
+	}
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) || pg.Code != "3D000" {
+		return nil // store.Open waits for the server, and says what is wrong
+	}
+	name := cfg.Database
+	cfg.Database = "postgres"
+	if conn, err = pgx.ConnectConfig(ctx, cfg); err != nil {
+		return fmt.Errorf("demo: database %s does not exist: %w", name, err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	if _, err := conn.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
+		return fmt.Errorf("demo: making database %s: %w", name, err)
 	}
 	return nil
 }

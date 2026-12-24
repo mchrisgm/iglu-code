@@ -5,6 +5,7 @@ import { Button, EmptyState, ErrorState, Select, Skeleton, TextField } from '../
 import { formField, newProjectBody, previewBody, shownFields, reposPath, starterFits, type ProjectChoices, type ProjectDetail, type ProjectDraft, type RepoRef } from './projectView'
 import './shell.css'
 import { useLoad } from './useLoad'
+import { useMicrosoft } from './useMicrosoft'
 
 type NamePreview = components['schemas']['NamePreview']
 type Repo = components['schemas']['Repo']
@@ -267,6 +268,7 @@ function NameCheck({ preview }: { preview: NamePreview }) {
 }
 
 function RepoPicker({ picked, onChange }: { picked: RepoRef[]; onChange: (r: RepoRef[]) => void }) {
+  const microsoft = useMicrosoft()
   const fresh = useRef(false)
   const loaded = useLoad(() => getJSON<{ repos: Repo[] }>(reposPath(fresh.current)))
   const refresh = (
@@ -293,7 +295,7 @@ function RepoPicker({ picked, onChange }: { picked: RepoRef[]; onChange: (r: Rep
   if (loaded.data.repos.length === 0)
     return (
       <>
-        <EmptyState title="No repositories you can reach">Sign in with GitHub or Microsoft on your Profile page to see yours.</EmptyState>
+        <EmptyState title="No repositories you can reach">{microsoft ? 'Sign in with GitHub or Microsoft on your Profile page to see yours.' : 'Sign in with GitHub on your Profile page to see yours.'}</EmptyState>
         {refresh}
       </>
     )

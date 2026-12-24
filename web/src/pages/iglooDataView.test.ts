@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { askable, attachable, askBody, cardFacts, modeStrength, waitsForRestart, contextLines, ruleLines, kindOf, lockedBy, modeText, neverIn, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource, testLine, mountLine } from './iglooDataView'
 
 const source = (slug: string, more: Partial<MySource> = {}): MySource => ({
-  slug, name: slug, description: '', type: 'postgres', environment: 'uat', classification: 'internal', owners: [], tags: [], docs_url: '', options: [], ...more,
+  slug, name: slug, description: '', type: 'postgres', environment: 'uat', classification: 'internal', owners: [], tags: [], docs_url: '', options: [], needs_microsoft: false, ...more,
 })
 const option = (mode: 'read' | 'read_write', requires_approval: 'none' | 'owner' = 'none') => ({
   mode, auth_mode: 'service' as const, requires_approval, max_grant_days: 0, auto_attach: false, subpaths: [], rule: { policy: 'Dev', version: 1 }, applied: [], conditions: [],
