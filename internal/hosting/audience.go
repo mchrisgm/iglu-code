@@ -3,7 +3,6 @@ package hosting
 import (
 	"context"
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -12,9 +11,6 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
-
-// envName is an environment variable a managed process may be given.
-var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 
 // everyone is the built-in group; sharing it says nothing about a person.
 const everyone = "Everyone"

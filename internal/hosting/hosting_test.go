@@ -117,6 +117,9 @@ func TestCreateFollowsTheIgloosRules(t *testing.T) {
 		{"folder outside work", Draft{Name: "myapp", Type: "static_live", Folder: "/etc"}, "folder"},
 		{"folder escaping work", Draft{Name: "myapp", Type: "static_live", Folder: "/home/dev/work/../.ssh"}, "folder"},
 		{"process as a shell line", Draft{Name: "myapp", Type: "live_port", Port: 8501, Process: &Process{}}, "process"},
+		{"a program the agent refuses", Draft{Name: "myapp", Type: "live_port", Port: 8501, Process: &Process{Argv: []string{"-S", "sh"}}}, "process"},
+		{"lines in the folder", Draft{Name: "myapp", Type: "live_port", Port: 8501, Process: &Process{Argv: []string{"a"}, Workdir: "/home/dev/work/x\nExecStartPre=+/bin/id"}}, "process"},
+		{"folder of the process outside work", Draft{Name: "myapp", Type: "live_port", Port: 8501, Process: &Process{Argv: []string{"a"}, Workdir: "/etc"}}, "process"},
 		{"csp source not allowed", Draft{Name: "myapp", Type: "static_live", Folder: "site", CSPSources: []string{"evil.example"}}, "csp"},
 		{"end past the share's longest", Draft{Name: "myapp", Type: "live_port", Port: 8501, Exposure: "iglu_users", ExpiresAt: new(f.now.AddDate(0, 0, 31))}, "expiry"},
 	} {
@@ -124,7 +127,8 @@ func TestCreateFollowsTheIgloosRules(t *testing.T) {
 			t.Errorf("%s: %v, want %s", c.name, err, c.want)
 		}
 	}
-	a, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myriskapp", Type: "live_port", Port: 8501, Exposure: "iglu_users"})
+	a, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myriskapp", Type: "live_port", Port: 8501, Exposure: "iglu_users",
+		Process: &Process{Argv: []string{"python3", "app.py", "--prefix", ""}}})
 	if err != nil {
 		t.Fatal(err)
 	}

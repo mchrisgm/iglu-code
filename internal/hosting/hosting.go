@@ -4,6 +4,7 @@
 package hosting
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -612,28 +613,12 @@ func free(rows []store.SitePortsOfIglooRow, base int32, of func(store.SitePortsO
 
 // checkProcess checks a managed process's start command (spec §24.2).
 func checkProcess(p *Process) error {
-	if len(p.Argv) == 0 || len(p.Argv) > 64 || strings.TrimSpace(p.Argv[0]) == "" {
-		return refuse("process", "Give the start command as a program and its arguments.")
-	}
-	for _, a := range p.Argv {
-		if len(a) > 1024 || strings.ContainsRune(a, 0) {
-			return refuse("process", "A start command argument is too long or holds a NUL character.")
-		}
-	}
 	if p.Workdir != "" {
-		w := path.Clean(p.Workdir)
-		if w != workRoot && !strings.HasPrefix(w, workRoot+"/") {
-			return refuse("process", "Run the process in a folder inside %s.", workRoot)
-		}
-		p.Workdir = w
+		p.Workdir = path.Clean(p.Workdir)
 	}
-	if len(p.Env) > 64 {
-		return refuse("process", "A process takes at most 64 environment variables.")
-	}
-	for k, v := range p.Env {
-		if !envName.MatchString(k) || len(v) > 4096 || strings.ContainsRune(v, 0) {
-			return refuse("process", "%q is not an environment variable Iglu can set.", k)
-		}
+	// The agent refuses what this refuses, and then serves none of the sites.
+	if err := agentapi.CheckJobCommand(p.Argv, cmp.Or(p.Workdir, workRoot), p.Env); err != nil {
+		return refuse("process", "Iglu cannot run this start command: %s.", err)
 	}
 	return nil
 }

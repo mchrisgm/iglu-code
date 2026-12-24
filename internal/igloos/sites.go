@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/netip"
 	"slices"
 
@@ -48,14 +49,16 @@ func sitesRequest(sites []store.Site) agentapi.SitesRequest {
 }
 
 // applySites has the agent serve the igloo's sites (spec §24.1, §24.2).
-// Whether each answers is the edge's health check's to say (§24.6).
+// Whether each answers is the edge's health check's to say (§24.6). A list the
+// agent refuses keeps neither the igloo from starting nor the rest of its
+// settings from being applied; the reconciler sends it again.
 func (s *Service) applySites(ctx context.Context, id pgtype.UUID, agent Agent) error {
 	sites, err := store.New(s.pool).SitesOfIgloo(ctx, id)
 	if err != nil {
 		return err
 	}
 	if _, err := agent.ApplySites(ctx, sitesRequest(sites)); err != nil {
-		return fmt.Errorf("agent: sites: %w", err)
+		slog.WarnContext(ctx, "the hosted sites were not applied", "event", "igloo.sites_failed", "igloo_id", id.String(), "error", err.Error())
 	}
 	return nil
 }

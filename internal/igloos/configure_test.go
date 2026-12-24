@@ -81,6 +81,7 @@ type dialled struct {
 	apps     []agentapi.AppsRequest
 	appsDown string // an app that will not start
 	sites    []agentapi.SitesRequest
+	sitesErr error
 	own      own
 	setups   []agentapi.SetupStep
 	setupErr error
@@ -111,6 +112,9 @@ func (d *dialled) SSHSession(ctx context.Context, req agentapi.SSHSession) (agen
 
 func (d *dialled) ApplySites(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error) {
 	d.sites = append(d.sites, req)
+	if d.sitesErr != nil {
+		return agentapi.SitesApplied{}, d.sitesErr
+	}
 	return agentapi.Fake{}.ApplySites(ctx, req)
 }
 
