@@ -278,11 +278,11 @@ Company sign-in. The one provider that says who works at the firm. Admin roles a
 
 ### `identity.login_providers`
 
-Sign-in providers. Which providers people may sign in with. A provider is offered only if it is listed here and has been configured.
+Sign-in providers. Which providers people may sign in with. A provider is offered only if it is listed here and has been configured. OpenID Connect (oidc) can be added once Test sign-in has passed with its settings below.
 
 | | |
 |---|---|
-| Type | list of enum (microsoft, github) |
+| Type | list of enum (microsoft, github, oidc) |
 | Default | `["microsoft","github"]` |
 | Subcategory | Login providers |
 | Scopes | global |
@@ -376,6 +376,169 @@ GitHub organisations. The firm's GitHub organisations. Only an active member of 
 | Sensitive | no |
 | Since | 0.1.0 |
 | First-start value from | the `GITHUB_ORGS` environment variable |
+
+### `identity.oidc_name`
+
+OpenID Connect name. What people call the firm's own sign-in, such as Okta. The sign-in page then says Sign in with Okta.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"Company account"` |
+| Subcategory | OpenID Connect |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `OIDC_NAME` environment variable |
+
+### `identity.oidc_issuer`
+
+OpenID Connect issuer. The issuer address of the firm's OpenID Connect provider, exactly as its discovery document writes it, such as https://firm.okta.com. Two providers can use the same ID for different people, so while people have accounts at one issuer, changing it to another needs a confirmation and disables those accounts. Leave empty to keep it off.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | OpenID Connect |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `OIDC_ISSUER` environment variable |
+
+### `identity.oidc_client_id`
+
+OpenID Connect client ID. The client ID of Iglu's application at that provider. Its client secret is set in the environment as IGLU_OIDC_CLIENT_SECRET.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | OpenID Connect |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `OIDC_CLIENT_ID` environment variable |
+
+### `identity.oidc_scopes`
+
+OpenID Connect scopes. What Iglu asks the provider for. openid is always asked for. offline_access brings the refresh token with which Iglu checks every 15 minutes that the account still exists; some providers give one without it and refuse the name. Add a scope such as groups if the provider sends its groups only then.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `["openid","profile","email","offline_access"]` |
+| Subcategory | OpenID Connect |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.oidc_login_claim`
+
+Sign-in name claim. The claim with the person's sign-in name. It must come from a field that people cannot edit themselves: the admin account rule and invitations go by it.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"preferred_username"` |
+| Subcategory | OpenID Connect |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.oidc_groups_source`
+
+Groups come from. claim takes people's groups from the token at every sign-in and check; none takes no groups from this provider.
+
+| | |
+|---|---|
+| Type | enum (none, claim) |
+| Default | `"claim"` |
+| Subcategory | OpenID Connect |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.oidc_groups_claim`
+
+Groups claim. The claim with the groups, as a list of names or IDs. Iglu compares them exactly, so a group renamed at the provider is a new group.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"groups"` |
+| Subcategory | OpenID Connect |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.oidc_department_claim`
+
+Department claim. The claim with the person's department, for usage reports. Empty takes none.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | OpenID Connect |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.oidc_job_title_claim`
+
+Job title claim. The claim with the person's job title. Empty takes none.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | OpenID Connect |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.oidc_cost_centre_claim`
+
+Cost centre claim. The claim with the person's cost centre, which usage is charged to. Empty takes none.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | OpenID Connect |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
 
 ### `identity.allowed_email_domains`
 
