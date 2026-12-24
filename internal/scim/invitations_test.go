@@ -103,4 +103,11 @@ func TestInvitationsGoByTheDirectory(t *testing.T) {
 	claimed(fay, "", "")
 	f.setting("identity.company_provider", "oidc")
 	claimed(fay, signIn(token("sub-fay-2", "fay@firm.example")), pending.MatchEmail)
+
+	// With SCIM off, what it sent before finds nobody.
+	f.person("sub-gus", "gus@firm.example")
+	f.setting("identity.scim_enabled", false)
+	if p, err := invites.Get(t.Context(), invite("gus@firm.example")); err != nil || p.LookupResult != pending.LookupNotFound {
+		t.Errorf("with SCIM off the lookup found %+v (%v)", p, err)
+	}
 }
