@@ -25,6 +25,7 @@ in the `Makefile`, and Docker with Compose (`make test` starts Postgres with it)
 ```sh
 make lint test audit   # exactly what CI runs
 make build             # static binaries in ./bin
+make test-idp          # after work on sign-in, SCIM or secrets: a real authentik and OpenBao
 ```
 
 ## Branches and commits

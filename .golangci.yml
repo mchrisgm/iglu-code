@@ -1,5 +1,8 @@
 version: "2"
 
+run:
+  build-tags: [idp] # internal/idptest, which only `make test-idp` runs
+
 linters:
   default: standard
   enable:

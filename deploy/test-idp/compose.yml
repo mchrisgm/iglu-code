@@ -1,0 +1,59 @@
+# authentik and OpenBao for `make test-idp`: a real identity provider and a real
+# secrets store on loopback, with throwaway data. The passwords below are for
+# this test only. authentik follows its own Compose file for this version
+# (https://docs.goauthentik.io/install-config/install/docker-compose/).
+name: iglu-test-idp
+
+x-authentik: &authentik
+  image: ghcr.io/goauthentik/server:2026.11.1
+  shm_size: 512mb
+  environment:
+    AUTHENTIK_SECRET_KEY: iglu-test-only-iglu-test-only-iglu-test-only-iglu-test-only
+    AUTHENTIK_POSTGRESQL__HOST: authentik-db
+    AUTHENTIK_POSTGRESQL__NAME: authentik
+    AUTHENTIK_POSTGRESQL__USER: authentik
+    AUTHENTIK_POSTGRESQL__PASSWORD: iglu-test-only
+    # The test serves authentik here over https, since Iglu takes no other issuer.
+    AUTHENTIK_WEB__BASE_URL: https://127.0.0.1:9444
+    AUTHENTIK_BOOTSTRAP_PASSWORD: iglu-test-only
+    AUTHENTIK_BOOTSTRAP_TOKEN: iglu-test-only
+    AUTHENTIK_BOOTSTRAP_EMAIL: akadmin@firm.example
+    # Its default is IPv6, which not every machine has.
+    AUTHENTIK_LISTEN__HTTP: 0.0.0.0:9000
+    AUTHENTIK_LISTEN__HTTPS: 0.0.0.0:9443
+    AUTHENTIK_LISTEN__METRICS: 0.0.0.0:9300
+    AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
+    AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+  depends_on:
+    authentik-db:
+      condition: service_healthy
+
+services:
+  authentik-db:
+    image: docker.io/library/postgres:16-alpine
+    environment:
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: iglu-test-only
+      POSTGRES_DB: authentik
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U authentik -d authentik"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  authentik-server:
+    <<: *authentik
+    command: server
+    ports: ["127.0.0.1:9000:9000"]
+
+  # It sends the SCIM requests, to Iglu on this machine.
+  authentik-worker:
+    <<: *authentik
+    command: worker
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  openbao:
+    image: quay.io/openbao/openbao:2.7.4
+    command: server -dev -dev-root-token-id=iglu-test-only -dev-listen-address=0.0.0.0:8200
+    ports: ["127.0.0.1:8200:8200"]

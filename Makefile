@@ -13,7 +13,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 TEST_DB_DEFAULT := postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable
 export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 
-.PHONY: build programs lint test test-go test-web audit generate db-up db-down web-deps web-build demo demo-fresh demo-oidc clients-deps clients
+.PHONY: build programs lint test test-go test-web test-idp audit generate db-up db-down web-deps web-build demo demo-fresh demo-oidc clients-deps clients
 
 build: web-build programs ## Static binaries in ./bin, with the web app embedded
 
@@ -145,6 +145,12 @@ clients: clients-deps ## Build the editor integrations templates install (spec Â
 	npm --prefix $(JUPYTERLAB_IGLU) ci
 	python3 -m build --wheel --outdir bin/clients $(JUPYTERLAB_IGLU)
 	cd bin/clients && R CMD build ../../clients/igluaddin && mv igluaddin_*.tar.gz igluaddin.tar.gz
+
+# Slower than `make test`, so it runs apart: nightly, and on pull requests that touch sign-in, SCIM or secrets.
+TEST_IDP := docker compose -f deploy/test-idp/compose.yml
+test-idp: db-up build ## Sign-in, SCIM and secrets against a real authentik and OpenBao; Iglu runs on port 8787
+	trap '$(TEST_IDP) down --volumes' EXIT; $(TEST_IDP) up -d --wait && \
+		go test -tags idp -count=1 -timeout 15m -v ./internal/idptest || { $(TEST_IDP) logs --tail 50; exit 1; }
 
 audit: web-deps clients-deps ## Known vulnerabilities: reachable ones in Go, any in the npm tree
 	@# Build govulncheck with this module's Go, or it cannot load our packages.
