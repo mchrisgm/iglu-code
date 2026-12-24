@@ -16,7 +16,8 @@ takes that host from empty to the first sign-in and puts it behind the firm's re
   [web zone](hosting.md) in internal DNS only.
 - **TLS certificates** for those names. Iglu speaks plain HTTP to the reverse proxy.
 - **An app registration** in [Microsoft Entra](sign-in-microsoft.md), a
-  [GitHub App](sign-in-github.md), or both.
+  [GitHub App](sign-in-github.md), or both. People can also sign in with another
+  [OpenID Connect provider](sign-in-oidc.md).
 - **An encryption key**, made with `openssl rand -base64 32` and kept in the firm's vault.
   Read [Key custody](platform-backups.md#key-custody) first: without it the stored secrets
   cannot be read again.

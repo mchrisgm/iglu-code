@@ -979,7 +979,7 @@ and the two REST calls. A real sign-in needs a GitHub App.
   admin-class action", and looking at a list is not an action. The 15-minute idle
   limit of admin sessions (D-044) covers the unattended screen for reads.
 - **The answer** is 403 `step_up_required` with `details.sign_in`, the path that
-  starts a fresh Microsoft sign-in (`/auth/login/microsoft?fresh=true`). The request
+  starts a fresh Microsoft sign-in (`/auth/login/microsoft?fresh=true`; the company sign-in since D-952). The request
   is not replayed for the person: the screens (row 10d4) keep what was typed and
   offer the sign-in.
 - **The window** is the setting `identity.step_up_window`, 10 minutes by default,
@@ -12532,3 +12532,37 @@ The nice-to-have findings of the audit (D-948 and D-949 have the others). These 
 - **A role given to a group counts only for the kind of group the company sign-in has**: `entra_group` with Microsoft, `oidc_group` with OIDC. The others stay stored.
 - **What another provider's directory says is ignored** (§35.1): department, cost centre and manager have one source.
 - **A test counts the queries that name Microsoft**, so that a new one asks for the company sign-in unless it is about Entra groups.
+
+## D-952: Sign-in with any OpenID Connect provider (§34)
+
+- **An account is the pair of issuer and `sub`** (§34.1; migration 00923). `identities.subject` holds both with a space between them, which no issuer has, and the column `issuer` is
+  read back from it by the database. So the key of the table, sessions, groups and the refresh stay as they were.
+- **The provider's settings are read at each use**, and nothing needs a restart. The discovery document counts for 24 hours. A failure to read it counts for ten seconds, and the
+  addresses known until then stay in use.
+- **Signatures**: RS, ES and PS with 256, 384 or 512 bits, and EdDSA. Never HS or `none`, whatever the discovery document offers. A redirect to another host is refused,
+  and Iglu reads at most 1 MB of any answer.
+- **The client's secret goes in the header** (`client_secret_basic`), or in the form where the provider lists methods without that one.
+- **The userinfo address is asked only when a claim that Iglu is set to read is not in the ID token**, and must answer about the same `sub`. An e-mail address from the ID token
+  is not made verified by it.
+- **Groups**: at sign-in a missing claim means no groups. At the 15-minute check it means that the provider did not say, and the stored ones stay (§34.2).
+- **What people read never repeats the provider's words**, but for the error codes of the standards. The page names the provider and a request ID, with which IT finds the
+  reason in the log.
+- **`/readyz` asks for the provider's keys only while `oidc` is a sign-in provider**, so a provider somebody is still setting up cannot turn Iglu red.
+- **A fresh sign-in has its own `state`** (§34.4), so the callback knows that it must bring an `auth_time` from the step-up window. Without one nobody is signed in, and the
+  session they had goes on. The time a token was issued never counts.
+- **Step-up goes to the company sign-in**: the address is `/auth/login/company?fresh=true`, which amends D-047's `/auth/login/microsoft`.
+
+## D-953: Test sign-in, and moving to another provider (§34.5, §34.6)
+
+- **The test comes back to the same callback address**, since that is the one the provider knows, with a `state` that holds only in the session of the admin who began it. It makes no
+  account and no session. Iglu uses the refresh token once and forgets it. Only the last report is kept, without a token.
+- **A test counts for the settings it ran with**: a hash of the issuer, client ID, scopes and claims. The name on the button is not in it, and neither is the client's secret: a
+  wrong one makes every sign-in fail, and a hash of a secret does not belong in the database.
+- **What must pass is the sign-in itself.** A missing refresh token, `auth_time` or group is a warning with what to do about it, because a firm may use the provider for people
+  who need none of them. The company sign-in will need more (§35.4).
+- **Values from the environment need no test** at the first start (§35.5): no admin exists yet who could make one.
+- **The test needs `settings.manage`, but no step-up and no second approver**: it changes nothing, and the admin signs in for it anyway.
+- **Another issuer asks for a confirmation while accounts of the last one are in use.** Confirming disables those in the same transaction and ends their sessions. Nobody is
+  suspended for it: whoever has another account keeps it, and somebody with none links or is invited again. Their computers signed in with the `iglu` command are signed out.
+- **Emptying the issuer asks nothing**, and disables nothing: nobody can sign in with the provider then, and setting the same issuer again brings everybody back.
+- **An account of the issuer before gives way** when the person links their account at the new one.

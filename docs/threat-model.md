@@ -32,7 +32,7 @@ flowchart LR
         pve["Proxmox API and iglu-hostd"]
     end
     subgraph E["Systems Iglu uses: trusted for their own data"]
-        idp["Entra ID, GitHub, Azure DevOps, Key Vault, databases"]
+        idp["Entra ID, the firm's OpenID Connect provider, GitHub, Azure DevOps, Key Vault, databases"]
     end
     internet["The internet: hostile"]
     browser -->|"1"| proxy --> iglu
@@ -49,8 +49,8 @@ flowchart LR
    reach a separate listener that does very little.
 3. **Iglu to the cluster.** Iglu holds a token limited to its own pool, and a client
    certificate for `iglu-hostd`, which does a fixed list of things.
-4. **Iglu to the firm's systems.** Iglu trusts Entra and GitHub about who someone is and which
-   groups they are in, and Key Vault for secrets.
+4. **Iglu to the firm's systems.** Iglu trusts Entra, the firm's OpenID Connect provider and
+   GitHub about who someone is and which groups they are in, and Key Vault for secrets.
 5. **Igloo to everything else.** Closed, apart from what policy opens.
 
 ## Who might attack
@@ -72,9 +72,13 @@ tenant. Each of those can do everything Iglu can.
 
 ### Getting in as someone else
 
-- **Sign-in** is OpenID Connect with PKCE against one Entra tenant, or GitHub limited to one
-  organisation. Accounts are never matched by e-mail or name: invitations are claimed by Entra
-  object ID, by a strict tenant and verified-domain rule, or by a GitHub login an admin typed.
+- **Sign-in** is OpenID Connect with PKCE against one Entra tenant or one provider of the firm's
+  own, or GitHub limited to one organisation. Accounts are never matched by e-mail or name:
+  invitations are claimed by Entra object ID, by a strict tenant and verified-domain rule, or by a
+  GitHub login an admin typed.
+- **The firm's own provider** is trusted for what it signs with its published keys, about its own
+  issuer and Iglu's client only. An account is its issuer and `sub`, so another provider that uses
+  the same `sub` opens nothing, and changing the issuer cuts the old accounts off.
 - **Sessions** are `HttpOnly`, `Secure` cookies for the main host only, and end after an idle
   time and a lifetime. Iglu keeps asking the provider whether the account still exists, and
   ends the sessions of people who were disabled.
@@ -231,6 +235,7 @@ A test checks that the tests named here exist.
 |---|---|---|
 | Secrets come from the environment or Key Vault; stored tokens are sealed and their key can be changed | `internal/keyring`, `internal/secrets` | `TestSignInStoresTheRefreshTokenSealed`, `TestRotateKeysSealsEverythingTheOldKeySealed`, `TestEveryBinaryColumnIsRotatedOrIsNotSealed` |
 | Security headers on every answer, and a limit on request bodies | `internal/api/middleware.go` | `TestEveryResponseCarriesTheSecurityHeaders`, `TestBodyLimitRejectsMoreThanOneMegabyte` |
+| An ID token counts only with the right signature, issuer, client and nonce, and never signed with the client secret or not at all; a test sign-in signs nobody in | `internal/openid`, `internal/api/signintest.go` | `TestExchangeRefusesATokenThatDoesNotCheckOut`, `TestDiscoveryIsCheckedBeforeItIsUsed`, `TestATestSignInCannotBecomeASignIn`, `TestAFreshOIDCSignInNeedsAuthTime` |
 | `X-Forwarded-For` counts only from a listed proxy | `internal/api/clientip.go` | `TestClientIP`, `TestServerLimitsByTheForwardedClientBehindATrustedProxy` |
 | Text people write becomes HTML through an allowlist; pictures are encoded again | `internal/status/markdown.go`, `internal/learning/images.go` | `TestMarkdownIsSanitised`, `TestAnUploadIsDrawnAgain`, `TestTutorialImagesAreUploadedCheckedAndServedSafely` |
 | Archives are checked entry by entry | `internal/projects/archive.go`, `internal/agent/work.go`, `internal/configio/bundle.go`, `internal/downloads/inspect.go` | `TestRestoreRefusesUnsafeArchives`, `TestInitRepoRefusesStartersThatLeadOutside`, `TestChecksReachIntoNestedArchivesAndOfficeFiles` |

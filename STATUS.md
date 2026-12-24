@@ -5,11 +5,11 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 [docs/spec-without-entra.md](docs/spec-without-entra.md), which extends it.
 
 **Current tier:** P3, Iglu with Entra optional. P0, P1, P2 and the full audit are closed.
-**Next task:** P3 row 2; see "P3 order of work".
+**Next task:** P3 row 3; see "P3 order of work".
 
 ## Open pull requests
 
-- P3 row 1, the company sign-in (branch `feat/p3-35-company-sign-in`, D-951).
+- P3 row 2, sign-in with any OpenID Connect provider (branch `feat/p3-34-oidc-sign-in`, D-952, D-953, migration 00923).
 
 ## Merged pull requests
 
@@ -1031,14 +1031,14 @@ as in P2. Rows 1 to 5 go in order. An installation that signs in with Microsoft 
 | # | Row | Spec | Needs | State |
 |---|---|---|---|---|
 | 1 | The company sign-in: `identity.company_provider` in place of the fixed rule for Microsoft, with no change in behaviour | §35.1 | none | in review |
-| 2 | OIDC sign-in, the 15-minute check, the fresh sign-in for admin actions, Test sign-in, changing the provider; the mock provider | §34 | 1 | next |
-| 3 | OIDC groups in links and roles, link-only providers, the guarded switch and its way back, a new installation without Entra | §35.2 to §35.5 | 2 | |
+| 2 | OIDC sign-in, the 15-minute check, the fresh sign-in for admin actions, Test sign-in, changing the provider; the mock provider | §34 | 1 | in review |
+| 3 | OIDC groups in links and roles, link-only providers, the guarded switch and its way back, a new installation without Entra | §35.2 to §35.5 | 2 | next |
 | 4 | SCIM: the endpoint, tokens, people, groups, health; the mock directory | §36.1 to §36.3, §36.5, §36.8 | 3 | |
 | 5 | SCIM: leavers, invitations, the manager, `identity.scim_required` | §36.4, §36.6 | 4 | |
 | 6 | HashiCorp Vault and OpenBao as the secrets store | §37 | none | |
 | 7 | Iglu with no Microsoft at all, a setup guide per provider, `make test-idp` against authentik and OpenBao, the tier close | §38, §41 | 5, 6 | |
 
-Next free numbers: migration 00923, decision D-952.
+Next free numbers: migration 00924, decision D-954.
 
 ## Known gaps
 
