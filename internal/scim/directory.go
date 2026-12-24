@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -147,6 +149,45 @@ func (s *Service) SignedIn(ctx context.Context, p identity.Profile) error {
 		}
 		return groupsOf(ctx, c.Queries, []string{p.Subject}) // none: nobody sent this person
 	})
+}
+
+// Claims returns the active record of somebody who signs in, for the invitation
+// it claims, and the addresses it has; "" when there is none (§36.6). It
+// implements pending.Service.RecordOf.
+func (s *Service) Claims(ctx context.Context, tx pgx.Tx, p identity.Profile) (string, []string, error) {
+	if on, err := s.Enabled(); err != nil || !on {
+		return "", nil, err
+	}
+	r, found, err := s.find(ctx, store.New(tx), p)
+	if err != nil {
+		return "", nil, fmt.Errorf("scim: %w", err)
+	}
+	if !found || !r.Active {
+		return "", nil, nil
+	}
+	return r.ID.String(), []string{r.UserName, r.Email}, nil
+}
+
+// Find looks somebody up by email for an invitation (§36.6): an active person
+// whose user name or mailbox it is, in one of the firm's domains. It implements
+// pending.Directory; who asks makes no difference.
+func (s *Service) Find(ctx context.Context, _, email string) (pending.Found, bool, error) {
+	var domains []string
+	if err := s.settings.Decode("identity.allowed_email_domains", &domains); err != nil {
+		return pending.Found{}, false, fmt.Errorf("scim: %w", err)
+	}
+	email = strings.ToLower(email)
+	if _, domain, _ := strings.Cut(email, "@"); !slices.Contains(domains, domain) {
+		return pending.Found{}, false, nil
+	}
+	r, err := store.New(s.pool).SCIMRecordByEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pending.Found{}, false, nil
+	}
+	if err != nil {
+		return pending.Found{}, false, fmt.Errorf("scim: %w", err)
+	}
+	return pending.Found{OID: pending.SCIMRecord(r.ID.String()), Name: r.Name, Department: r.Department, Known: r.Known}, true, nil
 }
 
 // Record is what the directory says of somebody, for a test sign-in.

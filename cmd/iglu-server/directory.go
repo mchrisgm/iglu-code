@@ -3,12 +3,14 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entra"
+	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/pending"
@@ -48,17 +50,39 @@ func (d graphDirectory) Find(ctx context.Context, inviter, email string) (pendin
 	return pending.Found{OID: u.ObjectID, Name: u.Name, Department: u.Department}, ok, err
 }
 
-// inviteDirectory is where invited people are looked up: the mock firm, or
-// Entra when Microsoft sign-in is on. Nil otherwise: every lookup then
-// reports failed, and nobody is matched by oid.
-func inviteDirectory(mockMode bool, microsoft *entra.Provider, tokens entraTokens, config *settings.Service) pending.Directory {
+// companyDirectory looks invited people up where the company sign-in has them:
+// in Entra, or in what the OpenID Connect provider pushed over SCIM, which has
+// nobody while SCIM is off (extension spec §36.6).
+type companyDirectory struct {
+	company   func(context.Context) (identity.Provider, error)
+	microsoft pending.Directory // nil when Microsoft sign-in is not set up
+	scim      *scim.Service
+}
+
+func (d companyDirectory) Find(ctx context.Context, inviter, email string) (pending.Found, bool, error) {
+	company, err := d.company(ctx)
+	switch {
+	case err != nil:
+		return pending.Found{}, false, err
+	case company == identity.OIDC:
+		return d.scim.Find(ctx, inviter, email)
+	case d.microsoft == nil:
+		return pending.Found{}, false, errors.New("Microsoft sign-in is not set up")
+	}
+	return d.microsoft.Find(ctx, inviter, email)
+}
+
+// inviteDirectory is where invited people are looked up. Without Microsoft
+// sign-in every lookup in Entra reports failed, and nobody is matched by oid.
+func inviteDirectory(mockMode bool, microsoft *entra.Provider, tokens entraTokens, config *settings.Service, firm *scim.Service) pending.Directory {
+	d := companyDirectory{company: tokens.sessions.Company, scim: firm}
 	switch {
 	case mockMode:
-		return mock.Directory{}
+		d.microsoft = mock.Directory{}
 	case microsoft != nil:
-		return graphDirectory{microsoft: microsoft, tokens: tokens, settings: config}
+		d.microsoft = graphDirectory{microsoft: microsoft, tokens: tokens, settings: config}
 	}
-	return nil
+	return d
 }
 
 // newDirectory is the directory that the OpenID Connect provider pushes over

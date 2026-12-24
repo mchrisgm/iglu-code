@@ -815,7 +815,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// the sign-in's own transaction; one who signed in before their start
 	// date gets their groups and roles when it comes (spec §4.2).
 	invites := pending.New(pool)
-	invites.Settings = config
+	invites.Settings, invites.RecordOf = config, firmDirectory.Claims
 	sessions.Claim = invites.ClaimHook(auditLog)
 	go monitor.OnLeader(ctx, "invitation-starts", time.Hour, nil, func(ctx context.Context) error {
 		if _, err := invites.ApplyDue(ctx, auditLog); err != nil {
@@ -1371,7 +1371,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	// Invitations not found in the directory yet are looked up again daily
 	// (spec §4.2).
-	directory := inviteDirectory(cfg.mock, microsoftDirectory, entraTokens{sessions, refreshers}, config)
+	directory := inviteDirectory(cfg.mock, microsoftDirectory, entraTokens{sessions, refreshers}, config, firmDirectory)
 	// Started once privacySvc.DeleteIgloo is set, which it reads.
 	go monitor.OnLeader(ctx, "privacy-erasures", 5*time.Minute, nil, privacySvc.FinishErasures)
 	go monitor.OnLeader(ctx, "invitation-lookups", time.Hour, nil, func(ctx context.Context) error {

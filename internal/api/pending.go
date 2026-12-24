@@ -291,7 +291,10 @@ func (s *Server) GetPendingUser(ctx context.Context, request GetPendingUserReque
 	}
 	out := pendingRow(p, covered)
 	if p.Status == pending.Pending {
-		message := s.inviteMessage(p)
+		message, err := s.inviteMessage(ctx, p)
+		if err != nil {
+			return nil, err
+		}
 		connected, err := s.tickets.Connected(ctx)
 		if err != nil {
 			return nil, err
@@ -303,12 +306,16 @@ func (s *Server) GetPendingUser(ctx context.Context, request GetPendingUserReque
 
 // inviteMessage is the note for a person invited before their first sign-in
 // (spec §4.2): where Iglu is, how to sign in, and the welcome note.
-func (s *Server) inviteMessage(p pending.Person) string {
+func (s *Server) inviteMessage(ctx context.Context, p pending.Person) (string, error) {
+	company, err := s.identity.Company(ctx)
+	if err != nil {
+		return "", err
+	}
 	text := "Hello,\n\nYou have been set up on Iglu, the firm's development environment: " + s.baseURL + "\n\n"
 	if p.GitHubLogin != "" {
 		text += "Sign in with GitHub as " + p.GitHubLogin + "."
 	} else {
-		text += "Sign in with your firm Microsoft account, " + p.Email + "."
+		text += "Sign in with your firm " + s.providerName(company) + " account, " + p.Email + "."
 	}
 	if p.ActiveFrom != nil {
 		text += "\nYour access starts on " + p.ActiveFrom.Format("2 January 2006") + "."
@@ -316,7 +323,7 @@ func (s *Server) inviteMessage(p pending.Person) string {
 	if p.WelcomeNote != "" {
 		text += "\n\n" + p.WelcomeNote
 	}
-	return text
+	return text, nil
 }
 
 // MessagePendingUserTicket adds an open invitation's message to a ticket that
@@ -335,7 +342,11 @@ func (s *Server) MessagePendingUserTicket(ctx context.Context, request MessagePe
 	if err != nil {
 		return nil, err
 	}
-	ticket, in, err := s.tickets.CommentOn(ctx, request.Body.Number, s.inviteMessage(p))
+	message, err := s.inviteMessage(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	ticket, in, err := s.tickets.CommentOn(ctx, request.Body.Number, message)
 	if r, ok := ticketRefusal(err); ok {
 		return r, nil
 	}

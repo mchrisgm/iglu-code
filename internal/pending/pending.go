@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -102,6 +103,9 @@ type Service struct {
 	Settings interface {
 		Decode(key string, into any) error
 	}
+	// RecordOf returns the active SCIM record of somebody who signs in with
+	// OpenID Connect, or "", and the addresses it has; nil knows none.
+	RecordOf func(ctx context.Context, tx pgx.Tx, p identity.Profile) (id string, addresses []string, err error)
 }
 
 // New returns a Service on pool.

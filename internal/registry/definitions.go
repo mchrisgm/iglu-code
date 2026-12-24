@@ -341,7 +341,7 @@ var globalSettings = []Definition{
 		Key:   "identity.allowed_email_domains",
 		Label: "Firm email domains",
 		Help: "The firm's verified email domains, such as firm.example. A person set up by email before their first sign-in is " +
-			"matched to a Microsoft account by its email only in these domains. With none listed, only a directory match counts.",
+			"matched to an account of the company sign-in by its email only in these domains. With none listed, only a match in Entra counts.",
 		Type: TypeList, Elem: TypeString, Pattern: `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`,
 		Default:  []string{},
 		Category: "identity_sessions", Subcategory: "Pre-provisioning", Scopes: []Scope{ScopeGlobal},

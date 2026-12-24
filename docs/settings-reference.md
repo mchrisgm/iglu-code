@@ -654,7 +654,7 @@ Keep deleted SCIM records for. Days that Iglu keeps the record of a person whom 
 
 ### `identity.allowed_email_domains`
 
-Firm email domains. The firm's verified email domains, such as firm.example. A person set up by email before their first sign-in is matched to a Microsoft account by its email only in these domains. With none listed, only a directory match counts.
+Firm email domains. The firm's verified email domains, such as firm.example. A person set up by email before their first sign-in is matched to an account of the company sign-in by its email only in these domains. With none listed, only a match in Entra counts.
 
 | | |
 |---|---|

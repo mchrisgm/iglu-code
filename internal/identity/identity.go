@@ -77,7 +77,7 @@ type Profile struct {
 	Subject     string
 	Login       string
 	DisplayName string
-	Email       string // may be empty
+	Email       string // may be empty; with OIDC it is one the provider verified
 	// VerifiedEmails are the addresses the provider says the person has
 	// verified (GitHub only; may be empty). Only invitations use them, and
 	// only when an admin allows it (spec §4.2).
