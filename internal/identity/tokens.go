@@ -27,7 +27,7 @@ func (s *Service) remember(ctx context.Context, q *store.Queries, p Profile) err
 		return err
 	}
 	if p.RefreshToken == "" {
-		return nil
+		return q.DropTokenOfAnotherClient(ctx, store.DropTokenOfAnotherClientParams{Provider: string(p.Provider), Subject: p.Subject})
 	}
 	sealed, err := s.keys.Seal([]byte(p.RefreshToken), tokenContext(p.Provider, p.Subject))
 	if err != nil {

@@ -60,16 +60,21 @@ func (s *Service) OIDCTokens(ctx context.Context) (int64, error) {
 	return n, nil
 }
 
-// ForgetOIDCTokens drops the refresh tokens that another client ID cannot use,
-// and signs out everybody who had one but by, in the transaction ctx carries.
-func (s *Service) ForgetOIDCTokens(ctx context.Context, by string) error {
+// newClientGrace is how long people have to sign in again after the client ID
+// changed, before the provider is asked about them with the token it gave to
+// the client before. It refuses that one, which suspends them.
+const newClientGrace = 24 * time.Hour
+
+// AnotherOIDCClient signs out everybody but by whom the provider was asked
+// about for the client ID before, in the transaction ctx carries.
+func (s *Service) AnotherOIDCClient(ctx context.Context, by string) error {
 	var id pgtype.UUID
 	err := id.Scan(by)
 	if err == nil {
-		err = store.New(store.Route(s.pool)).ForgetOIDCTokens(ctx, id)
+		err = store.New(store.Route(s.pool)).AnotherOIDCClient(ctx, store.AnotherOIDCClientParams{By: id, Until: timestamp(s.now().Add(newClientGrace))})
 	}
 	if err != nil {
-		return fmt.Errorf("identity: forget oidc tokens: %w", err)
+		return fmt.Errorf("identity: another oidc client: %w", err)
 	}
 	return nil
 }

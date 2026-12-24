@@ -226,8 +226,12 @@ GitHub keeps that, and links the new account on their profile. Test again afterw
 A provider gives its refresh tokens to one client ID, and refuses them to another one with the
 same answer as for somebody who left. So when you set another client ID, for example of a new
 application at the same provider, Iglu asks you to confirm that everybody else is signed out.
-They sign in again, and nobody is suspended. You stay signed in, so that you can put a wrong
-ID right. Test again afterwards.
+You stay signed in, so that you can put a wrong ID right. Test again afterwards.
+
+People then have a day to sign in again, and so do you. Iglu does not notice leavers of that
+day by itself, except through [SCIM](scim.md). Whoever has not signed in by then counts as gone:
+they are suspended, with their jobs and sites, until they sign in. So do this at the start of
+a working day, and not before a weekend.
 
 Check first that the new application sends the same `sub` for the same person. With some
 providers it depends on the application. Then every account is a new one to Iglu, as with

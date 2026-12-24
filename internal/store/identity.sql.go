@@ -63,6 +63,31 @@ func (q *Queries) AddExternalGroups(ctx context.Context, arg AddExternalGroupsPa
 	return err
 }
 
+const anotherOIDCClient = `-- name: AnotherOIDCClient :exec
+WITH before AS (
+    UPDATE identities SET token_checked_at = $1
+    WHERE provider = 'oidc' AND refresh_token IS NOT NULL
+    RETURNING user_id
+), signed_out AS (
+    DELETE FROM sessions s USING before WHERE s.user_id = before.user_id AND s.user_id <> $2::uuid
+)
+UPDATE cli_tokens t SET revoked_at = now() FROM before WHERE t.user_id = before.user_id AND t.revoked_at IS NULL
+`
+
+type AnotherOIDCClientParams struct {
+	Until pgtype.Timestamptz
+	By    pgtype.UUID
+}
+
+// The provider refuses a refresh token to any client but the one it was made
+// for, as it does a leaver's. So everybody signs in once more, which brings a
+// new token, and those of the client before are not asked with until @until.
+// Only @by stays signed in, who can then still put a wrong client ID right.
+func (q *Queries) AnotherOIDCClient(ctx context.Context, arg AnotherOIDCClientParams) error {
+	_, err := q.db.Exec(ctx, anotherOIDCClient, arg.Until, arg.By)
+	return err
+}
+
 const countOIDCAccountsElsewhere = `-- name: CountOIDCAccountsElsewhere :one
 SELECT count(*) FROM identities WHERE provider = 'oidc' AND status = 'active' AND issuer <> $1::text
 `
@@ -342,6 +367,22 @@ func (q *Queries) DisableOIDCAccountsElsewhere(ctx context.Context, issuer strin
 	return count, err
 }
 
+const dropTokenOfAnotherClient = `-- name: DropTokenOfAnotherClient :exec
+UPDATE identities SET refresh_token = NULL
+WHERE provider = $1 AND subject = $2 AND token_checked_at > now() + interval '1 hour'
+`
+
+type DropTokenOfAnotherClientParams struct {
+	Provider string
+	Subject  string
+}
+
+// Somebody signed in again and the provider sent no new refresh token.
+func (q *Queries) DropTokenOfAnotherClient(ctx context.Context, arg DropTokenOfAnotherClientParams) error {
+	_, err := q.db.Exec(ctx, dropTokenOfAnotherClient, arg.Provider, arg.Subject)
+	return err
+}
+
 const enableIdentity = `-- name: EnableIdentity :exec
 UPDATE identities SET status = 'active' WHERE provider = $1 AND subject = $2
 `
@@ -388,25 +429,6 @@ func (q *Queries) ExternalGroupsOf(ctx context.Context, arg ExternalGroupsOfPara
 		return nil, err
 	}
 	return items, nil
-}
-
-const forgetOIDCTokens = `-- name: ForgetOIDCTokens :exec
-WITH gone AS (
-    UPDATE identities SET refresh_token = NULL, access_token = NULL, access_expires_at = NULL
-    WHERE provider = 'oidc' AND refresh_token IS NOT NULL
-    RETURNING user_id
-), signed_out AS (
-    DELETE FROM sessions s USING gone WHERE s.auth_provider = 'oidc' AND s.user_id = gone.user_id AND s.user_id <> $1::uuid
-)
-UPDATE cli_tokens t SET revoked_at = now() FROM gone WHERE t.user_id = gone.user_id AND t.revoked_at IS NULL
-`
-
-// The provider refuses a refresh token to any client but the one it was made
-// for, and Iglu would take that for a leaver. So everybody signs in once more:
-// all but @by, who can then still put a wrong client ID right.
-func (q *Queries) ForgetOIDCTokens(ctx context.Context, by pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, forgetOIDCTokens, by)
-	return err
 }
 
 const getADOPushLink = `-- name: GetADOPushLink :one
@@ -1302,6 +1324,7 @@ SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token
 FROM identities i
 JOIN users u ON u.id = i.user_id
 WHERE i.user_id = $1 AND i.provider = $2 AND i.status = 'active' AND u.status = 'active'
+  AND (i.token_checked_at IS NULL OR i.token_checked_at <= now() + interval '1 hour')
 FOR NO KEY UPDATE OF u, i
 `
 
@@ -1319,7 +1342,9 @@ type TokenOfUserRow struct {
 }
 
 // One person's active account at a provider, locked as NextDueToken locks
-// it, but waiting for a server that is checking it now.
+// it, but waiting for a server that is checking it now. One whose check was
+// put off for a day (AnotherOIDCClient) is not asked now either; the hour
+// is for servers whose clocks differ.
 func (q *Queries) TokenOfUser(ctx context.Context, arg TokenOfUserParams) (TokenOfUserRow, error) {
 	row := q.db.QueryRow(ctx, tokenOfUser, arg.UserID, arg.Provider)
 	var i TokenOfUserRow

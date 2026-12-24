@@ -12730,6 +12730,7 @@ Two readers who had not written it read the code of the whole tier. What they fo
 
 - **Another client ID has everybody sign in again**, after a confirmation. A refresh token belongs to the client it was given to, and the provider refuses it to another with `invalid_grant`, which
   means a leaver to Iglu (§34.3): the 15-minute check would have suspended the whole firm. The admin who changes it stays signed in, since a wrong client ID would otherwise lock everybody out.
+  The old tokens are kept and asked with after a day, not dropped: without one, nobody would ever notice that somebody left who has an SSH key or signs in with GitHub.
 - **Groups follow a new source at once.** D-959 said that nobody keeps the directory's groups when they come from the claims again. Only the trial did that; the change itself left them until each
   person's next check, or for ever where a provider sends no groups claim.
 - **The break-glass account can change where groups come from.** The trial counted it as somebody whose roles come from a group. It can also send `identity.scim_required` again unchanged, as an import of settings does.

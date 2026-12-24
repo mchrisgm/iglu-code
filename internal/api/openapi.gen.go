@@ -21941,8 +21941,9 @@ type ChangeSettingsJSONBody struct {
 
 	// SignOutEveryone Confirms that a new `identity.oidc_client_id` signs
 	// everybody out who signed in with the one before, except the
-	// person who sends this. Without it, such a change is refused
-	// with 409 `signs_out` while anybody has.
+	// person who sends this, and suspends whoever has not signed
+	// in again within a day until they do. Without it, such a
+	// change is refused with 409 `signs_out` while anybody has.
 	SignOutEveryone *bool `json:"sign_out_everyone,omitempty"`
 
 	// SuspendLeftOut Confirms that people may lose their only way in when a

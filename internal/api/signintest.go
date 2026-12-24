@@ -306,7 +306,7 @@ func otherProvider(accounts, records int64, directory bool) string {
 // applySettings stores changes, and in the same transaction does what follows
 // for people. The accounts at the OpenID Connect provider before a new issuer
 // are disabled and its SCIM directory goes (extension spec §34.6), another client
-// ID has everybody sign in again, groups follow a new source of them (§36.5), whoever cannot sign in with the
+// ID has everybody sign in again (§34.3), groups follow a new source of them (§36.5), whoever cannot sign in with the
 // providers left on the sign-in page is suspended, and another company sign-in
 // ends every admin session (§35.4). Unless sure says so already, it changes
 // nothing and returns what the sender has to confirm.
@@ -354,7 +354,7 @@ func (s *Server) applySettings(ctx context.Context, by string, changes []setting
 		s.settings.Decode(sourceKey, &groupsNow), after(sourceKey, &groups)); err != nil {
 		return nil, err
 	}
-	var tokens int64 // of the client ID before
+	var tokens int64 // made for the client ID before
 	if client != clientNow && client != "" && accounts == 0 {
 		var err error
 		if tokens, err = s.identity.OIDCTokens(ctx); err != nil {
@@ -363,7 +363,7 @@ func (s *Server) applySettings(ctx context.Context, by string, changes []setting
 	}
 	if tokens > 0 && !sure.signedOut {
 		return &refused{status: http.StatusConflict, body: Error{Error: "signs_out", Message: fmt.Sprintf("%d %s signed in with the client ID set now, and what Iglu checks them with every 15 minutes works with that one only. "+
-			"If you go on, everybody but you is signed out, of the iglu command too, and signs in again.", tokens, plural(int(tokens), "person has", "people have"))},
+			"If you go on, they are signed out, of the iglu command too, and only you stay signed in. Whoever has not signed in again within a day, you too, is suspended until they do.", tokens, plural(int(tokens), "person has", "people have"))},
 			details: map[string]any{"accounts": tokens}}, nil
 	}
 	regroup := groups != groupsNow && s.scim != nil
@@ -395,7 +395,7 @@ func (s *Server) applySettings(ctx context.Context, by string, changes []setting
 			err = apply(in)
 		}
 		if err == nil && tokens > 0 {
-			err = s.identity.ForgetOIDCTokens(in, by)
+			err = s.identity.AnotherOIDCClient(in, by)
 		}
 		if err == nil && regroup {
 			err = s.scim.Regroup(in, groups)
@@ -433,7 +433,7 @@ func (s *Server) applySettings(ctx context.Context, by string, changes []setting
 			Details: map[string]any{"issuer": issuer, "accounts": accounts}})
 	}
 	if tokens > 0 {
-		s.record(ctx, audit.Event{Action: "identity.oidc_tokens_forget", TargetType: "sign_in_provider", TargetID: string(identity.OIDC), Outcome: audit.Success,
+		s.record(ctx, audit.Event{Action: "identity.oidc_client_change", TargetType: "sign_in_provider", TargetID: string(identity.OIDC), Outcome: audit.Success,
 			Details: map[string]any{"accounts": tokens}})
 	}
 	if directory {

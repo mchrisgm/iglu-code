@@ -147,11 +147,14 @@ FOR NO KEY UPDATE OF u, i SKIP LOCKED;
 
 -- name: TokenOfUser :one
 -- One person's active account at a provider, locked as NextDueToken locks
--- it, but waiting for a server that is checking it now.
+-- it, but waiting for a server that is checking it now. One whose check was
+-- put off for a day (AnotherOIDCClient) is not asked now either; the hour
+-- is for servers whose clocks differ.
 SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token
 FROM identities i
 JOIN users u ON u.id = i.user_id
 WHERE i.user_id = $1 AND i.provider = $2 AND i.status = 'active' AND u.status = 'active'
+  AND (i.token_checked_at IS NULL OR i.token_checked_at <= now() + interval '1 hour')
 FOR NO KEY UPDATE OF u, i;
 
 -- name: MarkTokenChecked :exec
@@ -188,18 +191,24 @@ SELECT count(*) FROM gone;
 -- name: CountOIDCTokens :one
 SELECT count(*) FROM identities WHERE provider = 'oidc' AND refresh_token IS NOT NULL;
 
--- name: ForgetOIDCTokens :exec
+-- name: AnotherOIDCClient :exec
 -- The provider refuses a refresh token to any client but the one it was made
--- for, and Iglu would take that for a leaver. So everybody signs in once more:
--- all but @by, who can then still put a wrong client ID right.
-WITH gone AS (
-    UPDATE identities SET refresh_token = NULL, access_token = NULL, access_expires_at = NULL
+-- for, as it does a leaver's. So everybody signs in once more, which brings a
+-- new token, and those of the client before are not asked with until @until.
+-- Only @by stays signed in, who can then still put a wrong client ID right.
+WITH before AS (
+    UPDATE identities SET token_checked_at = @until
     WHERE provider = 'oidc' AND refresh_token IS NOT NULL
     RETURNING user_id
 ), signed_out AS (
-    DELETE FROM sessions s USING gone WHERE s.auth_provider = 'oidc' AND s.user_id = gone.user_id AND s.user_id <> @by::uuid
+    DELETE FROM sessions s USING before WHERE s.user_id = before.user_id AND s.user_id <> @by::uuid
 )
-UPDATE cli_tokens t SET revoked_at = now() FROM gone WHERE t.user_id = gone.user_id AND t.revoked_at IS NULL;
+UPDATE cli_tokens t SET revoked_at = now() FROM before WHERE t.user_id = before.user_id AND t.revoked_at IS NULL;
+
+-- name: DropTokenOfAnotherClient :exec
+-- Somebody signed in again and the provider sent no new refresh token.
+UPDATE identities SET refresh_token = NULL
+WHERE provider = $1 AND subject = $2 AND token_checked_at > now() + interval '1 hour';
 
 -- name: PeopleLeftOut :many
 -- The active people who can sign in now and could not with only @providers on
