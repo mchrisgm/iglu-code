@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -213,16 +215,48 @@ func entryOf(address string) string {
 	return net.JoinHostPort(host, port) // brackets an IPv6 address
 }
 
-// AuditDenied logs a refusal and records it as an egress.deny audit event.
+// maxDenied is how many different refusals of one igloo are audited a minute.
+const maxDenied = 20
+
+// AuditDenied logs a refusal and records it as an egress.deny audit event:
+// the first a minute of each igloo, destination and reason, and at most
+// maxDenied of an igloo. All audited actions share one queue, which a program
+// that retries in a loop would fill. The connection log counts every refusal.
 func AuditDenied(log *audit.Log) func(ctx context.Context, ig Igloo, host string, port int, reason string) {
+	type refusal struct {
+		host   string
+		port   int
+		reason string
+	}
+	var mu sync.Mutex
+	var minute time.Time
+	seen := map[string]map[refusal]bool{} // by igloo, for this minute
+	first := func(igloo string, r refusal) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if now := log.Now().Truncate(time.Minute); !now.Equal(minute) {
+			minute = now
+			clear(seen)
+		}
+		if seen[igloo] == nil {
+			seen[igloo] = map[refusal]bool{}
+		}
+		if seen[igloo][r] || len(seen[igloo]) >= maxDenied {
+			return false
+		}
+		seen[igloo][r] = true
+		return true
+	}
 	return func(ctx context.Context, ig Igloo, host string, port int, reason string) {
+		if !first(ig.ID, refusal{host, port, reason}) {
+			return
+		}
 		slog.Warn("egress denied", "event", "egress.denied", "igloo_id", ig.ID, "user_id", ig.Owner, "host", host, "port", port, "reason", reason)
 		e := audit.Event{Action: "egress.deny", TargetType: "igloo", TargetID: ig.ID, Outcome: audit.Denied,
 			Details: map[string]any{"user_id": ig.Owner, "host": host, "port": port, "reason": reason}}
 		if ig.ID == "" {
 			e.TargetType = "network"
 		}
-		// shortcut: one audit row per refusal, written before the answer; a client retrying in a loop writes as fast as it retries; rate-limit them if that floods the log.
 		if err := log.Write(context.WithoutCancel(ctx), e); err != nil {
 			slog.Error("egress: audit a refusal", "event", "egress.audit_failed", "err", err)
 		}

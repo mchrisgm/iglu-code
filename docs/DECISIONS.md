@@ -3896,7 +3896,8 @@ with §18 (P2), which is what it serves.
   server's own outbound proxy.
 - **Every refusal is logged and audited** as `egress.deny` with the igloo, the
   owner's user id, host, port and reason. One row per refusal is written before the
-  answer; aggregation in 2c bounds a client that retries in a loop.
+  answer; aggregation in 2c bounds a client that retries in a loop. *Amended by
+  D-948: one row a minute for the same destination and reason.*
 - **A decision is taken when a connection opens.** A tunnel that is already open
   keeps running after the igloo's settings change; 2c tracks connections per igloo
   and can end them then.
