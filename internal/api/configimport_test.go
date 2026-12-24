@@ -1,8 +1,11 @@
 package api
 
 import (
+	"archive/zip"
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -941,5 +944,140 @@ func TestAnImportSetsAndClearsStatusOverrides(t *testing.T) {
 	got, err := s.statusStore.Overrides(ctx)
 	if err != nil || len(got) != 1 || got[0].Component != "egress" || got[0].State != status.Degraded || got[0].Message != "Planned" {
 		t.Fatalf("overrides = %+v, %v (%s)", got, err, rec.Body)
+	}
+}
+
+// A bundle as Iglu wrote it before there was a company sign-in setting still
+// imports, and changes nothing it does not name (extension §41.3, 14).
+func TestABundleFromBeforeTheCompanySignInSettingStillImports(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	signIn(t, s, "microsoft", "erin")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO external_groups (provider, subject, group_id, name)
+		SELECT provider, subject, '00000000-0000-4000-8000-000000000202', 'Analysts' FROM identities JOIN users u ON u.id = user_id WHERE u.display_name LIKE 'Erin %'`); err != nil {
+		t.Fatal(err)
+	}
+	bundle := &bytes.Buffer{}
+	w := zip.NewWriter(bundle)
+	sums := ""
+	for name, body := range map[string]string{ //nolint:gosec // G101: names of secrets, no values
+		"settings/02-identity-and-sessions.yaml": `category: identity_sessions
+name: Identity & sessions
+settings:
+  identity.allowed_email_domains: []
+  identity.directory_app_lookup: false
+  identity.entra_client_id: ""
+  identity.entra_push_client_id: ""
+  identity.entra_tenant_id: ""
+  identity.github_client_id: ""
+  identity.github_orgs: []
+  identity.login_providers:
+    - microsoft
+    - github
+  identity.match_github_by_email: false
+  identity.pending_expiry_days: 90
+  identity.session_idle_timeout: 30m
+  identity.session_lifetime: 6h
+  identity.step_up_window: 10m
+  identity.suspended_delete_days: 14
+ceilings: {}
+`,
+		"groups/analysts.yaml": `slug: analysts
+name: Analysts
+owners:
+  - carol@firm.example
+parents: []
+external_links:
+  - provider: microsoft
+    ref: 00000000-0000-4000-8000-000000000202
+    name: Analysts
+policies: []
+quotas: {}
+`,
+		"role-assignments/viewer.yaml": `role: viewer
+assignments:
+  - entra_group: 00000000-0000-4000-8000-000000000202
+    scope:
+      type: global
+    reason: Imported from ROLE_MAP at first start
+`,
+		"secrets/market-data.yaml": `id: market-data
+name: Market data API key
+keyvault_secret_name: market-data-api-key
+env_var: MARKET_DATA_KEY
+classification: restricted
+`,
+		"data-sources/risk-azure-sql.yaml": `slug: risk-azure-sql
+name: Risk (Azure SQL)
+type: mssql
+environment: prod
+classification: confidential
+owners:
+  - carol@firm.example
+config:
+  azure_sql: true
+  database: Risk
+  encrypt: Strict
+  host: risk.database.windows.net
+  port: 1433
+auth_modes:
+  - entra_token
+discoverable: true
+enabled: true
+`,
+	} {
+		sums += fmt.Sprintf("  - path: %s\n    sha256: %x\n", name, sha256.Sum256([]byte(body)))
+		if f, err := w.Create(name); err != nil {
+			t.Fatal(err)
+		} else if _, err := f.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := w.Create("manifest.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = fmt.Fprintf(f, `iglu_version: v0.0.0-20261224162013-e363758f4c16
+schema_version: 1
+exported_at: 2026-12-24T21:14:15Z
+exporter:
+  name: Carol Clark
+  upn: carol@firm.example
+selection:
+  settings:
+    - identity_sessions
+  kinds:
+    - groups
+    - role_assignments
+    - secrets
+    - data_sources
+format: yaml
+counts:
+  settings: 1
+files:
+%s`, sums)
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle.Bytes(), carol))
+	if len(v.Problems) != 0 || v.Id == nil {
+		t.Fatalf("validation = %+v", v)
+	}
+	if rec := propose(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite","accept_untrusted":true}`, "From last week", carol); rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	var company, life string
+	if err := errors.Join(s.settings.Decode("identity.company_provider", &company), s.settings.Decode("identity.session_lifetime", &life)); err != nil || company != "microsoft" || life != "6h" {
+		t.Errorf("company sign-in %q, session lifetime %q, %v", company, life, err)
+	}
+	var got string
+	if err := pool.QueryRow(t.Context(), `SELECT concat_ws(' ',
+		(SELECT provider || ':' || group_ref FROM group_external_links l JOIN groups g ON g.id = l.group_id WHERE g.name = 'Analysts'),
+		(SELECT principal_type FROM role_assignments a JOIN roles r ON r.id = a.role_id WHERE lower(r.name) = 'viewer' AND principal_id LIKE '%0202'),
+		(SELECT keyvault_secret_name FROM secrets_catalog WHERE id = 'market-data'),
+		(SELECT auth_modes_allowed[1] FROM data_sources WHERE name = 'Risk (Azure SQL)'))`).Scan(&got); err != nil ||
+		got != "microsoft:00000000-0000-4000-8000-000000000202 entra_group market-data-api-key entra_token" {
+		t.Errorf("imported %q, %v", got, err)
 	}
 }
