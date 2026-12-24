@@ -1106,6 +1106,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- The igloo agent and `iglu-hostd` answer Iglu before they end to start their new version. Sometimes the connection broke first, and
+  the update of a node that had worked was recorded as failed.
 - An igloo no longer ends in error because Proxmox did not answer for a moment while it worked.
 - A page keeps what it shows, and what you typed, when a refresh gets no answer. Live figures connect again however long the
   server was away.

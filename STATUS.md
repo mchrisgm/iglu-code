@@ -4,12 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** none. P0, P1 and P2 are closed; see the summary of each tier.
-**Next task:** Iglu without Entra, from its own specification, once the last findings of the full audit are merged (see
-"Full audit"). The build order itself is done; what it left is under "Known gaps" and "Blockers", most of it to be tried on a real installation.
+**Next task:** Iglu without Entra, from its own specification (see "Full audit"). The build order itself is done; what it left is under "Known gaps" and "Blockers", most of it to be tried on a real installation.
 
 ## Open pull requests
 
-- [#422](https://github.com/mchrisgm/iglu-code/pull/422) The nice-to-have findings of the full audit (branch `fix/audit-nice-to-have`).
+- [#423](https://github.com/mchrisgm/iglu-code/pull/423) The agent and `iglu-hostd` answer an update before they end (branch `fix/answer-before-leaving`).
 
 ## Merged pull requests
 
@@ -265,6 +264,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#419](https://github.com/mchrisgm/iglu-code/pull/419) P2 row 24: the audit, its fixes and the end of the tier.
 - [#420](https://github.com/mchrisgm/iglu-code/pull/420) The must-fix findings of the full audit (D-948).
 - [#421](https://github.com/mchrisgm/iglu-code/pull/421) The should-fix findings of the full audit (D-949).
+- [#422](https://github.com/mchrisgm/iglu-code/pull/422) The nice-to-have findings of the full audit (D-950).
 
 ## P0 order of work
 
@@ -1013,7 +1013,8 @@ this order. The report is not in the repository, because it describes faults bef
 |---|---|---|---|
 | 1 | Findings 1 to 17, must fix | §4, §5.3, §7.5, §8.4, §12.4, §13.4, §15.2, §15.3, §19.4, §21, §24.2 | merged, [#420](https://github.com/mchrisgm/iglu-code/pull/420); D-948, migration 00916 |
 | 2 | Findings 18 to 47, should fix | §4, §5, §8.4, §10.1, §12, §13, §15, §16, §19.5, §21, §24 | merged, [#421](https://github.com/mchrisgm/iglu-code/pull/421); D-949, migrations 00917 to 00921 |
-| 3 | Findings 48 to 60, nice to have | §4.1, §5.9, §6, §12, §13.4, §24.2, §29 | in review, [#422](https://github.com/mchrisgm/iglu-code/pull/422); D-950 |
+| 3 | Findings 48 to 60, nice to have | §4.1, §5.9, §6, §12, §13.4, §24.2, §29 | merged, [#422](https://github.com/mchrisgm/iglu-code/pull/422); D-950 |
+| 4 | What the checks on `main` found afterwards: an update's answer that was sometimes lost | §15.4 | in review, [#423](https://github.com/mchrisgm/iglu-code/pull/423) |
 
 After it, Iglu without Entra is built from its own specification.
 
