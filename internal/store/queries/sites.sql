@@ -36,7 +36,9 @@ WHERE id = @id AND ended_at IS NULL
 RETURNING *;
 
 -- name: SetSiteState :one
-UPDATE sites SET state = @state, state_reason = @state_reason, health_failures = @health_failures, updated_at = now()
+-- A site that is suspended while it is paused remembers the pause.
+UPDATE sites SET state = @state, state_reason = @state_reason, health_failures = @health_failures, updated_at = now(),
+    was_paused = @state = 'suspended' AND (state = 'paused' OR was_paused)
 WHERE id = @id AND ended_at IS NULL
 RETURNING *;
 
@@ -161,6 +163,11 @@ SELECT * FROM sites WHERE name = @name AND ended_at IS NULL;
 
 -- name: CountActiveUsersIn :one
 SELECT count(*) FROM users WHERE id = ANY(@ids::uuid[]) AND status = 'active';
+
+-- name: PresentAudience :many
+-- Those of the people and groups a site names who are active and still there.
+SELECT u.id::text FROM users u WHERE u.id = ANY(@users::uuid[]) AND u.status = 'active'
+UNION ALL SELECT g.id::text FROM groups g WHERE g.id = ANY(@groups::uuid[]);
 
 -- name: CountGroupsIn :one
 SELECT count(*) FROM groups WHERE id = ANY(@ids::uuid[]);

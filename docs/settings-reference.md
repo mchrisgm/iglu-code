@@ -1173,12 +1173,12 @@ Docker. Whether containers may run inside the igloo (nesting on the hypervisor).
 
 ### `features.snapshots`
 
-Save points. Whether the person may take and restore save points of their igloo.
+Save points. Whether the person may take save points of their igloo and go back to them. How many they may keep is a setting of its own.
 
 | | |
 |---|---|
 | Type | bool |
-| Default | `false` |
+| Default | `true` |
 | Subcategory | Workspace features |
 | Scopes | global, policy, user_override, igloo |
 | Policy merge | or |
@@ -1195,7 +1195,7 @@ Reset. Whether the person may reset their igloo to its template.
 | | |
 |---|---|
 | Type | bool |
-| Default | `false` |
+| Default | `true` |
 | Subcategory | Workspace features |
 | Scopes | global, policy, user_override, igloo |
 | Policy merge | or |

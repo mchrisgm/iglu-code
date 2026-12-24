@@ -77,8 +77,10 @@ type Service struct {
 	// all: their own, one they have support access to, or one they are a guest
 	// in (spec §12.19).
 	May func(ctx context.Context, session identity.Session, ig store.Igloo) (workspace.Visitor, bool, error)
-	// Session reads a session again by its key.
+	// Session reads a session again by its key, and Used hears that its person
+	// did something.
 	Session func(ctx context.Context, key []byte) (identity.Session, error)
+	Used    func(ctx context.Context, key []byte) error
 	// CheckFile holds a file on its way out to the download rules (spec §16.1).
 	CheckFile func(ctx context.Context, owner, name string, body io.Reader) (downloads.Passed, error)
 	// Settings are guacd's address, and the folder that Iglu shares with it or
@@ -350,6 +352,21 @@ type session struct {
 	pictures, last   atomic.Int64 // how many were shown, and guacd's time of the last
 }
 
+// worked hears that the person did something, and at most once a minute says
+// that their session is in use.
+func (x *session) worked(ctx context.Context, key []byte) func() {
+	var last time.Time
+	return func() {
+		x.held.Worked()
+		if now := x.Now(); now.Sub(last) >= time.Minute {
+			last = now
+			if err := x.Used(ctx, key); err != nil {
+				slog.ErrorContext(ctx, "somebody's activity was not recorded", "event", "desktop.activity_failed", "igloo_id", x.ig.ID.String(), "error", err.Error())
+			}
+		}
+	}
+}
+
 // dial opens the desktop, or a guest's view of the one that is open.
 func (x *session) dial(ctx context.Context, v Visitor, address string) (*guac.Conn, error) {
 	if x.may.guest() {
@@ -412,7 +429,7 @@ func (x *session) run(ctx context.Context, v Visitor, address string, b page) er
 		case <-ctx.Done():
 		}
 	})
-	rules := guac.Rules{Copy: x.may.copy, Paste: x.may.paste, Joined: x.may.guest(), Watch: x.may.watch, Worked: x.held.Worked, Drawn: x.saw}
+	rules := guac.Rules{Copy: x.may.copy, Paste: x.may.paste, Joined: x.may.guest(), Watch: x.may.watch, Worked: x.worked(ctx, v.Session.Key), Drawn: x.saw}
 	opened := []string{guac.Notice, "opened", x.ig.Name}
 	for _, may := range []struct {
 		what string

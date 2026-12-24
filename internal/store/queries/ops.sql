@@ -42,6 +42,29 @@ WHERE stop_id = @stop_id AND igloo_id = @igloo_id AND status = 'pending';
 -- name: FinishStop :exec
 UPDATE ops_stops SET finished_at = now() WHERE id = @id AND finished_at IS NULL;
 
+-- name: LockCuttingStops :exec
+-- One restore at a time, so that two stops holding the same igloo cannot each
+-- leave it to the other.
+SELECT id FROM ops_stops WHERE mode = 'network_cut' AND restored_at IS NULL ORDER BY id FOR UPDATE;
+
+-- name: LetGoOfNetwork :exec
+UPDATE ops_stops SET restored_at = coalesce(restored_at, now()) WHERE id = @id;
+
+-- name: RestoreStopNetwork :many
+-- Ends the network cut of the igloos a stop reached; the reconciler puts the
+-- baseline back. It answers with every one that was cut: those that another
+-- stop or a quarantine holds stay so.
+WITH back AS (
+    UPDATE igloos SET network_cut_at = NULL
+    WHERE id IN (SELECT igloo_id FROM ops_stop_items WHERE stop_id = @stop_id)
+      AND network_cut_at IS NOT NULL AND status <> 'quarantined' AND NOT cut_by_stop(id)
+    RETURNING id
+)
+SELECT i.id, i.name, (i.status = 'quarantined')::boolean AS quarantined, EXISTS (SELECT 1 FROM back WHERE back.id = i.id)::boolean AS restored
+FROM igloos i JOIN ops_stop_items o ON o.igloo_id = i.id
+WHERE o.stop_id = @stop_id AND i.network_cut_at IS NOT NULL
+ORDER BY i.name, i.id;
+
 -- name: Stops :many
 -- The newest emergency stops with their counts.
 SELECT s.id, s.scope, s.targets, s.mode, s.reason, s.created_by, s.created_at, s.finished_at,

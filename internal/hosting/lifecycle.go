@@ -87,11 +87,16 @@ func (s *Service) tend(ctx context.Context, q *store.Queries, tx pgx.Tx, old sto
 		if held != "" || strings.HasPrefix(old.StateReason, byAdmin) {
 			return nil, nil
 		}
-		row, err := q.SetSiteState(ctx, store.SetSiteStateParams{ID: old.ID, State: resumed(ig, old)})
+		state, reason := resumed(ig, old)
+		row, err := q.SetSiteState(ctx, store.SetSiteStateParams{ID: old.ID, State: state, StateReason: reason})
 		if err != nil {
 			return nil, err
 		}
-		return []Notice{{Kind: NoticeChanged, Title: old.Name + " is back online", Body: "What kept it suspended no longer applies.", Link: link}},
+		title, body := old.Name+" is back online", "What kept it suspended no longer applies."
+		if state == "paused" {
+			title, body = old.Name+" is no longer suspended", body+" You had paused it, so it stays offline until you resume it."
+		}
+		return []Notice{{Kind: NoticeChanged, Title: title, Body: body, Link: link}},
 			s.record(ctx, tx, lifecycle, "site.unsuspend", row, nil)
 	}
 	if held != "" {
@@ -143,14 +148,24 @@ func (s *Service) narrowed(ctx context.Context, old store.Site, l Limits, now ti
 	}
 	var a Audience
 	_ = json.Unmarshal(row.AudienceJson, &a) // written by check
-	aud, err := s.checkAudience(ctx, old.OwnerID.String(), l, row.Exposure, a)
+	// Someone suspended or a group that was deleted lets nobody in, so it is
+	// no reason to end the sharing. They stay named: a person can come back.
+	ids, err := store.New(store.Route(s.pool)).PresentAudience(ctx, store.PresentAudienceParams{Users: uuids(a.Users), Groups: uuids(a.Groups)})
+	if err != nil {
+		return "", row, err
+	}
+	gone := func(id string) bool { return !slices.Contains(ids, id) }
+	aud, err := s.checkAudience(ctx, old.OwnerID.String(), l, row.Exposure,
+		Audience{Users: slices.DeleteFunc(slices.Clone(a.Users), gone), Groups: slices.DeleteFunc(slices.Clone(a.Groups), gone)})
 	var no *Refusal
 	switch {
 	case errors.As(err, &no):
 		row.Exposure, aud = "private", Audience{Users: []string{}, Groups: []string{}}
-		why = append(why, "its audience is no longer one your policies allow, so only you can open it")
+		why = append(why, fmt.Sprintf("your policies let you share with %s only and it names someone else, so only you can open it", audienceWords[l.Audience]))
 	case err != nil:
 		return "", row, err
+	case row.Exposure == "iglu_users":
+		aud = a
 	}
 	row.AudienceJson, _ = json.Marshal(aud)
 	if latest := l.latestEnd(row.Exposure, now); !latest.IsZero() && (!row.ExpiresAt.Valid || row.ExpiresAt.Time.After(latest)) {
@@ -171,13 +186,18 @@ func (s *Service) narrowed(ctx context.Context, old store.Site, l Limits, now ti
 	return "Changed because " + strings.Join(why, ", ") + ".", row, nil
 }
 
-// resumed is the state a site comes back to.
-func resumed(ig store.Igloo, old store.Site) string {
-	if old.Type == "static_snapshot" && old.LiveVersion.Valid {
-		return "live"
+// resumed is the state a site comes back to, and its reason.
+func resumed(ig store.Igloo, old store.Site) (state, reason string) {
+	switch {
+	case old.WasPaused:
+		return "paused", pausedReason
+	case old.Type == "static_snapshot" && old.LiveVersion.Valid:
+		return "live", ""
 	}
-	return initialState(ig.Status, old.Type)
+	return initialState(ig.Status, old.Type), ""
 }
+
+const pausedReason = "Paused by its owner."
 
 // EndIgloo revokes an igloo's sites before it is deleted, so their names go
 // on cooldown (spec §24.6).

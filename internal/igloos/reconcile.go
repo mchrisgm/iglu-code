@@ -53,8 +53,15 @@ type Reconciler struct {
 	svc     *Service
 	network network.Config
 	ents    Entitlements
-	// rollouts is the active patch rollouts, read once per pass.
+	// rollouts is the active patch rollouts, read once per pass. due is the
+	// igloos that a pass left in order and that a patch has not reached;
+	// patches installs in them.
 	rollouts rolloutPlan
+	due      struct {
+		mu  sync.Mutex
+		ids []pgtype.UUID
+	}
+	patches beside
 	// notes says what is new about template versions, read once per pass.
 	notes   func(template, version string) TemplateNote
 	notices *notify.Service
@@ -299,6 +306,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 			return err
 		}
 		r.services = services{at: map[netip.Addr]bool{}}
+		r.due.ids = nil
 		r.readMounts(ctx, targets)
 		work := make(chan store.ReconcileTargetsRow)
 		var wg sync.WaitGroup
@@ -316,6 +324,9 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		}
 		close(work)
 		wg.Wait()
+		if due := r.due.ids; len(due) > 0 {
+			_ = r.patches.run(ctx, func(ctx context.Context) error { r.patchAll(ctx, due); return nil })
+		}
 		r.driveUpkeep(ctx, r.svc.Now())
 		r.countFlows(ctx, targets, r.svc.Now())
 		if r.Data != nil {
@@ -419,13 +430,9 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 		r.services.failed() // its data addresses are not gathered this pass
 		return err          // the rest waits for the next pass, once it is running again
 	}
-	ents, err := r.ents.For(ctx, t.OwnerID.String())
+	ents, err := r.entsOf(ctx, t)
 	if err != nil {
 		return err
-	}
-	ents = entitlements.ForKind(ents, t.WorkspaceKind)
-	if t.Practice {
-		ents = PracticeEntitlements(ents)
 	}
 	if parked, err := r.gpuHours(ctx, t, ents); err != nil || parked {
 		return err
@@ -463,8 +470,25 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 	if err := r.restartNeeded(ctx, t, settings, have); err != nil {
 		return err
 	}
-	// Last: installing a language patch may take 20 minutes (spec §12.22).
-	return r.svc.patch(ctx, r.rollouts, t.ID, ents, settings)
+	if r.rollouts.reaches(t.ID) {
+		r.due.mu.Lock()
+		r.due.ids = append(r.due.ids, t.ID)
+		r.due.mu.Unlock()
+	}
+	return nil
+}
+
+// entsOf is what an igloo's owner may do, as it holds for that igloo.
+func (r *Reconciler) entsOf(ctx context.Context, t store.ReconcileTargetsRow) (map[string]entitlements.Field, error) {
+	ents, err := r.ents.For(ctx, t.OwnerID.String())
+	if err != nil {
+		return nil, err
+	}
+	ents = entitlements.ForKind(ents, t.WorkspaceKind)
+	if t.Practice {
+		ents = PracticeEntitlements(ents)
+	}
+	return ents, nil
 }
 
 // resolver points the container at the igloo resolver (spec §7.4). Proxmox

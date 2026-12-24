@@ -72,7 +72,7 @@ func (s *Server) ListMyDataSources(ctx context.Context, _ ListMyDataSourcesReque
 				}
 			}
 		}
-		g, granted := v.Grants[src.Slug]
+		g, granted := datasources.Strongest(v.Grants[src.Slug])
 		if !src.Enabled || (len(opts) == 0 && !granted && !src.Discoverable) {
 			continue
 		}

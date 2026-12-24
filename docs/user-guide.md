@@ -345,7 +345,8 @@ works on it.
   doing: open the new repository in an igloo and follow its README. It is the "Run a sample" step
   of Getting started.
 - **New repository**, on the project's page, makes another repository for a project that
-  exists, with the same choices. Finish any setup that is still waiting first.
+  exists, with the same choices. Finish any setup that is still waiting first: that of a
+  main branch your firm protects waits for the repository's first commit.
 - **Branch protection.** Your firm may protect the main branch of new repositories. It starts
   after the first commit, and from then on changes go in by pull request if the firm asks for that.
   The project page says so, and warns when the branch could not be protected.

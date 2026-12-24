@@ -55,9 +55,11 @@ var ErrNotFound = errors.New("workspace: no such running igloo")
 // path workspaces, so there is nowhere safe to open a workspace.
 var ErrNoOrigin = errors.New("workspace: no workspace origin is set")
 
-// Sessions checks again that a main-origin session lasts.
+// Sessions checks again that a main-origin session lasts, and hears when its
+// person does something.
 type Sessions interface {
 	SessionByKey(ctx context.Context, key []byte) (identity.Session, error)
+	Used(ctx context.Context, key []byte) error
 }
 
 // Config says where workspaces live.
@@ -115,10 +117,10 @@ type Service struct {
 	// liveRecheck is how often an open WebSocket is checked again, so signing
 	// out or halting the igloo closes the socket within that time.
 	liveRecheck time.Duration
-	active      map[pgtype.UUID]time.Time // when each igloo's activity was last written
-	sockets     map[*watched]OpenSession  // open WebSockets, for the live console
-	changed     workers.Bell              // rung by Recheck
-	people      *http.Transport           // to people's own editors and terminals
+	active      map[use]time.Time        // when each was last written
+	sockets     map[*watched]OpenSession // open WebSockets, for the live console
+	changed     workers.Bell             // rung by Recheck
+	people      *http.Transport          // to people's own editors and terminals
 }
 
 // The roles of a Visitor.
@@ -205,10 +207,17 @@ func (s *Service) opened(c *watched, o OpenSession) func() {
 // visit is a workspace cookie checked within the last recheck interval.
 type visit struct {
 	Visitor
+	session []byte // the Key of the main session it came from
 	iglooID pgtype.UUID
 	as      Guest // what a guest may do; nothing for others
 	ended   bool  // the igloo stopped since, so the cookie only shows that it did
 	checked time.Time
+}
+
+// use is an igloo and the Key of the session somebody works in it with.
+type use struct {
+	igloo   pgtype.UUID
+	session string
 }
 
 // ErrNoApp means the igloo does not run the app asked for.
@@ -266,7 +275,7 @@ func OwnApps(ig store.Igloo) bool {
 
 // New returns a Service proxying to each igloo's apps.
 func New(pool *pgxpool.Pool, sessions Sessions, cfg Config) *Service {
-	s := &Service{pool: pool, sessions: sessions, cfg: cfg, Now: time.Now, known: map[string]*visit{}, liveRecheck: socketRecheck, active: map[pgtype.UUID]time.Time{}, sockets: map[*watched]OpenSession{}}
+	s := &Service{pool: pool, sessions: sessions, cfg: cfg, Now: time.Now, known: map[string]*visit{}, liveRecheck: socketRecheck, active: map[use]time.Time{}, sockets: map[*watched]OpenSession{}}
 	s.Upstream = s.proxy
 	s.people = s.peopleTransport()
 	return s

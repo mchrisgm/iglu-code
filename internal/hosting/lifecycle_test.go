@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -306,6 +307,105 @@ func TestAnEmergencyStopSuspendsSitesUntilItIsLifted(t *testing.T) {
 	}
 	if s := mustSite(t, f, site.ID.String()); s.State != "live" {
 		t.Errorf("after the stop is lifted: %s", s.State)
+	}
+}
+
+// A site its owner paused comes back paused, whatever took it down meanwhile.
+func TestAPausedSiteStaysPausedAfterASuspension(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	notes := f.told(t)
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "report", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := site.ID.String()
+	if _, err := f.svc.Pause(ctx, alice, id, true); err != nil {
+		t.Fatal(err)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	igloo := func(status string) {
+		t.Helper()
+		if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = $2 WHERE id = $1`, f.igloo, status); err != nil {
+			t.Fatal(err)
+		}
+		must(f.svc.Tend(ctx))
+	}
+	is := func(when, state string) {
+		t.Helper()
+		if s := mustSite(t, f, id); s.State != state || state == "paused" && s.StateReason != "Paused by its owner." {
+			t.Errorf("%s: %s (%s), want %s", when, s.State, s.StateReason, state)
+		}
+	}
+	igloo("quarantined")
+	is("in a quarantined igloo", "suspended")
+	*notes = nil
+	igloo("running")
+	is("after the quarantine", "paused")
+	if len(*notes) != 1 || strings.Contains((*notes)[0].Title, "online") {
+		t.Errorf("told %v", *notes)
+	}
+
+	must(f.svc.Suspend(ctx, alice, id, "looks off", true))
+	must(f.svc.Suspend(ctx, alice, id, "still looks off", true)) // a new reason
+	is("suspended by an admin", "suspended")
+	must(f.svc.Suspend(ctx, alice, id, "", false))
+	is("after an admin's suspension", "paused")
+
+	if _, err := f.svc.Pause(ctx, alice, id, false); err != nil {
+		t.Fatal(err)
+	}
+	is("resumed by its owner", "starting")
+	igloo("quarantined")
+	igloo("running")
+	is("after a later quarantine", "starting")
+}
+
+// Someone who leaves, or a group that is deleted, does not end a site's
+// sharing with the others.
+func TestAViewerWhoLeavesDoesNotEndASitesSharing(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	notes := f.told(t)
+	quant := f.row(t, `INSERT INTO groups (name) VALUES ('Quant') RETURNING id::text`)
+	gone := f.row(t, `INSERT INTO groups (name) VALUES ('Gone') RETURNING id::text`)
+	carol := f.row(t, `INSERT INTO users (display_name) VALUES ('Carol') RETURNING id::text`)
+	both := []GroupRef{{ID: quant, Name: "Quant"}, {ID: gone, Name: "Gone"}}
+	f.groups[f.owner], f.groups[f.other], f.groups[carol] = both, both, both
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "dashboard", Type: "live_port", Port: 8501, Exposure: "iglu_users",
+		Audience: Audience{Users: []string{f.other, carol}, Groups: []string{quant, gone}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := string(mustSite(t, f, site.ID.String()).AudienceJson)
+
+	if _, err := f.pool.Exec(ctx, `UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE id = $1`, carol); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `DELETE FROM groups WHERE id = $1`, gone); err != nil {
+		t.Fatal(err)
+	}
+	left := both[:1]
+	f.groups[f.owner], f.groups[f.other], f.groups[carol] = left, left, nil
+	if err := f.svc.Tend(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s := mustSite(t, f, site.ID.String()); s.Exposure != "iglu_users" || string(s.AudienceJson) != before || len(*notes) != 0 {
+		t.Errorf("after Carol and a group left: %s %s, told %v; want %s unchanged", s.Exposure, s.AudienceJson, *notes, before)
+	}
+
+	// Bob no longer shares a group with the owner: the policies do not allow him.
+	f.groups[f.other] = nil
+	if err := f.svc.Tend(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s := mustSite(t, f, site.ID.String()); s.Exposure != "private" || len(*notes) != 1 || !strings.Contains((*notes)[0].Body, "let you share with") {
+		t.Errorf("after Bob left the owner's group: %s, told %v", s.Exposure, *notes)
 	}
 }
 

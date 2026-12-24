@@ -25,6 +25,7 @@ type BackupPending = { backup: IglooBackup; verb: 'restore'; discards: string[] 
  */
 export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { igloo: Igloo; /** Go straight to resetting to base, with its confirmation. */ reset?: boolean; onClose: () => void; onChanged: (i: Igloo) => void; onCreated: () => void }) {
   const [points, setPoints] = useState<SavePoint[]>()
+  const [may, setMay] = useState({ restore: true, reset: true })
   const [backups, setBackups] = useState<Backups>()
   const [backing, setBacking] = useState<BackupPending>()
   const [newName, setNewName] = useState(restoredName(igloo.name))
@@ -40,8 +41,11 @@ export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { ig
 
   const load = () => {
     setFailed(false)
-    getJSON<{ save_points: SavePoint[] }>(`/api/igloos/${igloo.id}/save-points`).then(
-      ({ save_points }) => setPoints(save_points),
+    getJSON<{ save_points: SavePoint[]; may_restore: boolean; may_reset: boolean }>(`/api/igloos/${igloo.id}/save-points`).then(
+      ({ save_points, may_restore, may_reset }) => {
+        setMay({ restore: may_restore, reset: may_reset })
+        setPoints(save_points)
+      },
       () => setFailed(true),
     )
   }
@@ -202,6 +206,7 @@ export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { ig
                   : 'A save point keeps files and installed tools, not running programs.'}{' '}
                 One taken while the igloo runs holds the files as they were at that moment, like after a power cut.
               </p>
+              {!may.restore && <p className="page__hint">Save points are off for this igloo, in its settings or by its owner’s policies, so you can’t go back to one.</p>}
               {!points ? (
                 failed ? (
                   <ErrorState title="Can’t load the save points" onRetry={load}>
@@ -223,7 +228,7 @@ export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { ig
                         </span>
                       </div>
                       <div className="save-point__actions">
-                        {(p.kind === 'base' || deletable(p.kind)) && (
+                        {(p.kind === 'base' ? may.reset : may.restore && deletable(p.kind)) && (
                           <Button onClick={() => pickRestore(p)} aria-label={`${resuming ? 'Resume from' : p.kind === 'base' ? 'Reset to' : 'Restore'} ${p.name}`}>
                             {resuming ? 'Resume from here' : p.kind === 'base' ? 'Reset' : 'Restore'}
                           </Button>

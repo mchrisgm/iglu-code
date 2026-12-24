@@ -92,6 +92,16 @@ func TestAListOrACSVFileIsPreviewedThenAdded(t *testing.T) {
 		t.Errorf("csv without a header = %q (%v)", show(rows), err)
 	}
 
+	// An account that was merged into someone's is them, by its own address or by theirs.
+	if _, err := pool.Exec(ctx, `INSERT INTO users (display_name, email, status, suspended_reason, suspended_at, merged_into) VALUES
+		('Dan before', 'dan@old.example', 'suspended', 'merged', now(), $1), ('Ann before', 'ann.archer@firm.example', 'suspended', 'merged', now(), $2)`, dan, ann); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err = s.Import(ctx, g.ID, olga, "list", "dan@old.example ann.archer@firm.example", nil, false)
+	if err != nil || !slices.Equal(show(rows), []string{"dan@old.example ok Dan", "ann.archer@firm.example already_member Ann"}) {
+		t.Errorf("merged accounts = %q (%v)", show(rows), err)
+	}
+
 	// What is refused.
 	all, err := s.List(ctx)
 	if err != nil {

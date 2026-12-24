@@ -262,6 +262,11 @@ func TestAClosedPullRequestsIglooIsStoppedAndLaterDeleted(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET legal_hold = false WHERE id = $1", id); err != nil {
 		t.Fatal(err)
 	}
+	f.job(t, id)
+	other := f.igloo(t, "other", "stopped", 0, 0)
+	f.exec(t, "UPDATE igloos SET legal_hold = true WHERE id = $1", other) // which keeps this one's jobs
+	tend("running")
+	f.exec(t, "UPDATE igloos SET legal_hold = false WHERE id = $1", other)
 	lookup = errors.New("the provider is down") // a merge is for good, so nobody asks
 	tend("gone")
 

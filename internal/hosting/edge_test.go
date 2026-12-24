@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,6 +34,11 @@ func (k keys) SessionByKey(_ context.Context, key []byte) (identity.Session, err
 		return identity.Session{UserID: user}, nil
 	}
 	return identity.Session{}, identity.ErrNoSession
+}
+
+func (k keys) Used(_ context.Context, key []byte) error {
+	k["used "+string(key)] = "yes"
+	return nil
 }
 
 // upstream is a site's app that remembers what reached it and answers with
@@ -143,6 +149,13 @@ func TestTheEdgeLetsInOnlyTheAudience(t *testing.T) {
 	if w.Code != http.StatusOK || w.Body.String() != "hello" {
 		t.Fatalf("the audience: %d %s", w.Code, w.Body.String())
 	}
+	// A link the viewer opens is use of their session, what the page loads is not.
+	if sessions["used bob-session"] != "" {
+		t.Error("a request nobody made by hand was use of the session")
+	}
+	if do(http.MethodGet, "https://myapp.apps.firm.internal/page", bob, "Sec-Fetch-User", "?1"); sessions["used bob-session"] == "" {
+		t.Error("opening a page was not use of the session")
+	}
 	if app.got.Header.Get("X-Iglu-Viewer") != "" || strings.Contains(app.got.Header.Get("Cookie"), "__Host-iglu") {
 		t.Errorf("Iglu's headers reached the site: %v", app.got.Header)
 	}
@@ -162,6 +175,24 @@ func TestTheEdgeLetsInOnlyTheAudience(t *testing.T) {
 	}
 	if w := do(http.MethodGet, "https://myapp.apps.firm.internal/", bob); w.Code != http.StatusOK || app.got.Header.Get("X-Iglu-Viewer") != "upn=; name=Bob" {
 		t.Errorf("pass identity: %d %q", w.Code, app.got.Header.Get("X-Iglu-Viewer"))
+	}
+	// Another site's page is the same site to the browser, which sends Bob's
+	// cookie along: it may load this one, not change anything as Bob.
+	for name, c := range map[string]struct {
+		method  string
+		headers []string
+		want    int
+	}{
+		"a sibling's page reads":   {http.MethodGet, []string{"Sec-Fetch-Site", "same-site"}, http.StatusOK},
+		"a sibling's page changes": {http.MethodPost, []string{"Origin", "https://evil.apps.firm.internal", "Sec-Fetch-Site", "same-site"}, http.StatusForbidden},
+		"says nothing of itself":   {http.MethodDelete, nil, http.StatusForbidden},
+		"its own page":             {http.MethodPost, []string{"Origin", "https://myapp.apps.firm.internal"}, http.StatusOK},
+		"its own page, no Origin":  {http.MethodPost, []string{"Origin", "null", "Sec-Fetch-Site", "same-origin"}, http.StatusOK},
+	} {
+		app.got = nil
+		if w := do(c.method, "https://myapp.apps.firm.internal/transfer", bob, c.headers...); w.Code != c.want || (app.got != nil) != (c.want == http.StatusOK) {
+			t.Errorf("%s: %d, reached the site: %v", name, w.Code, app.got != nil)
+		}
 	}
 	// A WebSocket from another origin is refused.
 	if w := do(http.MethodGet, "https://myapp.apps.firm.internal/ws", bob, "Connection", "Upgrade", "Upgrade", "websocket", "Origin", "https://evil.example"); w.Code != http.StatusForbidden {
@@ -309,6 +340,50 @@ func TestHaltingAnIglooClosesItsSitesWebSockets(t *testing.T) {
 	e.ServeHTTP(w, r)
 	if w.Code != http.StatusServiceUnavailable {
 		t.Errorf("a request after a network cut: %d", w.Code)
+	}
+}
+
+// hearing is keys that also says when a session was used.
+type hearing struct {
+	keys
+	heard chan string
+}
+
+func (h hearing) Used(_ context.Context, key []byte) error {
+	h.heard <- string(key)
+	return nil
+}
+
+// Spec §4.1: somebody who works in a hosted app for hours does so over its
+// socket, and an app's own heartbeats are nobody's work.
+func TestWorkOverASitesSocketIsUseOfTheSession(t *testing.T) {
+	f := newFixture(t)
+	backend, out := net.Pipe()
+	defer func() { _ = out.Close() }()
+	heard := make(chan string, 4)
+	e := &Edge{Sites: f.svc, Sessions: hearing{heard: heard}, Now: func() time.Time { return f.now }}
+	v := &seen{session: []byte("alice-session")}
+	c := &closing{Conn: backend, done: func() {}, sent: new(atomic.Int64), used: func() { e.used(t.Context(), v) }}
+	send := func(payload byte) {
+		go func() {
+			_, _ = out.Write(append([]byte{0x82, 0x80 | payload, 1, 2, 3, 4}, make([]byte, payload)...))
+		}()
+		if _, err := io.ReadFull(c, make([]byte, int(payload)+6)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send(13)
+	if len(heard) != 0 {
+		t.Error("a heartbeat was use of the session")
+	}
+	send(80)
+	send(80)
+	if len(heard) != 1 {
+		t.Errorf("typing in the app was use of the session %d times, want once a minute", len(heard))
+	}
+	f.now = f.now.Add(time.Minute)
+	if send(80); len(heard) != 2 {
+		t.Errorf("typing a minute later: %d uses, want 2", len(heard))
 	}
 }
 

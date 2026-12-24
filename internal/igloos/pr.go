@@ -2,6 +2,7 @@ package igloos
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -402,6 +403,9 @@ func (s *Service) cleanUp(ctx context.Context, ig Igloo, p PR) error {
 	if s.Now().Before(due) || ig.LegalHold || ig.NetworkCutAt.Valid || !slices.Contains(deletable, ig.Status) {
 		return nil
 	}
+	if held, err := store.New(s.pool).JobsOnHold(ctx, ig.ID); err != nil || held {
+		return err
+	}
 	e := by()
 	e.Details["reason"] = "its pull request was " + p.State
 	a := s.deletion()
@@ -432,7 +436,7 @@ func (s *Service) cleanUp(ctx context.Context, ig Igloo, p PR) error {
 		if err != nil {
 			return err
 		}
-		return kept(ctx, q, ig)
+		return cmp.Or(kept(ctx, q, ig), keptJobs(ctx, q, ig))
 	}
 	_, err := s.act(ctx, ig.ID.String(), e, a)
 	switch {

@@ -38,6 +38,8 @@ type spot struct {
 	// node must reach: holder, where the archive was made, or any node when
 	// the storage is shared.
 	archive, holder string
+	// stays: it runs on current, and what it asks for more must be there.
+	stays bool
 }
 
 // placement is the node an igloo goes to and why, for its events.
@@ -97,6 +99,8 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 	for _, nd := range nodes {
 		reason := ""
 		switch {
+		case n.stays && nd.Node != there:
+			continue
 		case !nd.LastSeen.Valid || now.Sub(nd.LastSeen.Time) > offlineAfter || !nd.Online:
 			reason = "offline"
 		case nd.State != "active":
@@ -132,6 +136,9 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 		fits = append(fits, fit{nd, max(cores/max(coreLimit, 1), memMB/max(memLimit, 1))})
 	}
 	if len(fits) == 0 {
+		if roomless > 0 && n.stays {
+			return p, fmt.Sprintf("Waiting for capacity: its server has no room for %d more cores and %d GB more memory.", n.cores, (n.memoryMB+1023)/1024)
+		}
 		if roomless > 0 {
 			return p, fmt.Sprintf("Waiting for capacity: no node has room for %d cores and %d GB of memory.", n.cores, (n.memoryMB+1023)/1024)
 		}

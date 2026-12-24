@@ -58,7 +58,7 @@ func TestADesktopOpensForItsOwnerAndPlaysForAnAuditor(t *testing.T) {
 	s.desktops.May = func(_ context.Context, session identity.Session, ig store.Igloo) (workspace.Visitor, bool, error) {
 		return workspace.Visitor{Role: workspace.Owner, Runs: true}, session.UserID == ig.OwnerID.String(), nil
 	}
-	s.desktops.Session = s.identity.SessionByKey
+	s.desktops.Session, s.desktops.Used = s.identity.SessionByKey, s.identity.Used
 	s.desktops.Settings = func() (string, string, error) { return ln.Addr().String(), folder, nil }
 	srv := httptest.NewServer(s)
 	defer srv.Close()

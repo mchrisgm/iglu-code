@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -22,6 +23,82 @@ type oneSample struct{ agentapi.Fake }
 
 func (oneSample) StatsStream(_ context.Context, fn func(agentapi.StatsSample) error) error {
 	return fn(agentapi.StatsSample{CPU: 0.25, Cores: 2, Memory: 1 << 30})
+}
+
+// endless is the mock agent with streams that end only with their reader.
+type endless struct {
+	agentapi.Fake
+	open chan struct{}
+}
+
+func (e endless) StatsStream(ctx context.Context, fn func(agentapi.StatsSample) error) error {
+	return e.until(ctx, fn(agentapi.StatsSample{Cores: 2}))
+}
+
+func (e endless) LogStream(ctx context.Context, unit string, _ time.Time, _ bool, fn func(agentapi.LogLine) error) error {
+	return e.until(ctx, fn(agentapi.LogLine{Unit: unit, Msg: "listening"}))
+}
+
+func (e endless) until(ctx context.Context, err error) error {
+	if err == nil {
+		e.open <- struct{}{}
+		<-ctx.Done()
+	}
+	return ctx.Err()
+}
+
+// Spec §4.1, §5.2: who loses their session or the right to look at an igloo
+// sees no more of it, also in what they had opened.
+func TestAStreamFromAnIglooEndsWithTheRightToIt(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	keys, err := keyring.Parse("test:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	signIn(t, s, "microsoft", "bob")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, keys, 20000, 29999)
+	agent := endless{open: make(chan struct{}, 1)}
+	s.igloos.Dial = func(netip.AddrPort, string, string) igloos.Agent { return agent }
+	var id string
+	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status, ip)
+		SELECT id, 'bobs', 'running', '10.77.0.9' FROM users WHERE display_name = 'Bob Brown' RETURNING id::text`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := keys.Seal([]byte("control"), []byte("igloos.agent_control_sealed:"+id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE igloos SET agent_control_sealed = $2 WHERE id = $1", id, sealed); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct{ person, method, path, body, lose string }{
+		"signed out, statistics": {"jane", http.MethodGet, "/stats", "",
+			"DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE display_name LIKE 'Jane %')"},
+		"lost the role, logs": {"harry", http.MethodPost, "/workspace-logs", `{"unit":"code-server","reason":"Owner reports the editor crashing"}`,
+			"DELETE FROM role_assignments"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bell := make(chan struct{}, 1)
+			s.accessChanged = func() <-chan struct{} { return bell }
+			who := signIn(t, s, "microsoft", c.person)
+			done := make(chan int, 1)
+			go func() { done <- send(s, c.method, "/api/admin/igloos/"+id+c.path, c.body, who).Code }()
+			<-agent.open
+			if _, err := pool.Exec(ctx, c.lose); err != nil {
+				t.Fatal(err)
+			}
+			bell <- struct{}{}
+			select {
+			case code := <-done:
+				if code != http.StatusOK {
+					t.Errorf("the stream answered %d", code)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the stream goes on")
+			}
+		})
+	}
 }
 
 func TestTheDrawerReadsStatsAndProcessesFromTheAgent(t *testing.T) {

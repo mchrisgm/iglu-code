@@ -95,11 +95,11 @@ func (s *Server) ImportConfig(ctx context.Context, request ImportConfigRequestOb
 	if v.Signature.Status != "trusted" && (p.AcceptUntrusted == nil || !*p.AcceptUntrusted) {
 		return importInvalid("This bundle is not signed by this Iglu. Confirm that you trust where it came from to import it."), nil
 	}
-	ids, err := s.export.IDs(ctx)
+	ids, err := s.export.IDs(ctx, v)
 	if err != nil {
 		return nil, err
 	}
-	im := &importer{s: s, ctx: ctx, rp: replay{session: session, trial: rp.trial, later: rp.later}, strategy: string(p.Strategy), mirror: p.Mirror != nil && *p.Mirror,
+	im := &importer{s: s, ctx: ctx, rp: replay{session: session, trial: rp.trial, later: rp.later, stops: rp.stops}, strategy: string(p.Strategy), mirror: p.Mirror != nil && *p.Mirror,
 		diffs: map[string]configio.ObjectDiff{}, values: map[string]any{}, ids: ids, renamed: map[string]map[string]string{},
 		people: map[string]string{}, links: map[string]string{}, members: v.Manifest.Selection.GroupMembers}
 	if p.Values != nil {

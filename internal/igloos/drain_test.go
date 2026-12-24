@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 )
 
@@ -64,6 +67,107 @@ func TestADrainMovesRunningIgloosAfterTheNoticeThenRestsTheNode(t *testing.T) {
 	}
 	if ig, _ := f.Get(ctx, id.String()); ig.Status != "running" || ig.Node != "pve2" {
 		t.Errorf("with no node to go to: %s on %q", ig.Status, ig.Node)
+	}
+}
+
+// migrating is a Proxmox that something happens beside when a move starts.
+type migrating struct {
+	proxmox.API
+	during func(context.Context) error
+}
+
+func (m migrating) Migrate(ctx context.Context, r proxmox.MigrateRequest) (string, error) {
+	if err := m.during(ctx); err != nil {
+		return "", err
+	}
+	return m.API.Migrate(ctx, r)
+}
+
+// A local disk is copied as a whole, which can take hours. Proxmox finishes
+// that whether or not Iglu still waits.
+func TestAMoveHasTheTimeToCopyAWholeDisk(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20100, 20199)
+	id := f.built(t, &dialled{})
+	f.fake.AddNode("pve2", 32, 128)
+	f.fake.ShareStorage()
+	f.Settings = settingsMap{"cluster.pve_storage": "local-zfs"}
+	f.exec(t, `INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen, storage_ids, shared_storage_ids)
+		VALUES ('pve-mock', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}'),
+		       ('pve2', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}')`)
+	var given []time.Duration
+	f.pve = migrating{API: f.pve, during: func(ctx context.Context) error {
+		until, _ := ctx.Deadline()
+		given = append(given, time.Until(until))
+		return nil
+	}}
+	if _, err := f.MoveOff(ctx, id.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	// A start moves it first when its node takes nothing.
+	f.exec(t, `UPDATE capacity_nodes SET state = 'draining' WHERE node = 'pve2'`)
+	for _, act := range []func(context.Context, string, audit.Event) (Igloo, error){f.Stop, f.Start} {
+		if _, err := act(ctx, id.String(), audit.Event{}); err != nil {
+			t.Fatal(err)
+		}
+		f.actions.Wait()
+	}
+	if len(given) != 2 || slices.Min(given) < longTask {
+		t.Errorf("the moves had %v, want two of at least %s", given, longTask)
+	}
+}
+
+// One igloo that cannot leave does not keep the others.
+func TestADrainPassesOverAnIglooThatCannotMove(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20100, 20199)
+	id := f.built(t, &dialled{})
+	f.fake.AddNode("pve2", 32, 128)
+	f.fake.ShareStorage()
+	f.Settings = settingsMap{"cluster.pve_storage": "local-zfs"}
+	f.exec(t, `INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen, storage_ids, shared_storage_ids, state, drain_at)
+		VALUES ('pve-mock', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}', 'draining', now()),
+		       ('pve2', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}', 'active', NULL)`)
+	big := f.igloo(t, "big", "stopped", 20199, 24*time.Hour)
+	f.exec(t, `UPDATE igloos SET node = 'pve-mock', created_at = now() - interval '1 day', settings_json = '{"igloos.cores": 64, "igloos.memory_mb": 262144, "igloos.disk_gb": 10}' WHERE id = $1`, big)
+	if err := f.DrainNodes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if ig := f.get(t, id); ig.Node != "pve2" {
+		t.Errorf("the small igloo is on %s", ig.Node)
+	}
+	var note string
+	if err := f.pool.QueryRow(ctx, `SELECT drain_note FROM capacity_nodes WHERE node = 'pve-mock'`).Scan(&note); err != nil || !strings.HasPrefix(note, "big: ") {
+		t.Errorf("note %q, %v", note, err)
+	}
+}
+
+// Nor does a quarantined one whose move starts and then fails, which leaves it as it was.
+func TestADrainTriesAQuarantinedIglooAfterTheOthers(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20100, 20199)
+	id := f.built(t, &dialled{})
+	f.fake.AddNode("pve2", 32, 128)
+	f.fake.ShareStorage()
+	f.Settings = settingsMap{"cluster.pve_storage": "local-zfs"}
+	f.exec(t, `INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen, storage_ids, shared_storage_ids, state, drain_at)
+		VALUES ('pve-mock', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}', 'draining', now()),
+		       ('pve2', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}', 'active', NULL)`)
+	held := f.igloo(t, "held", "quarantined", 20199, 24*time.Hour)
+	f.exec(t, `UPDATE igloos SET node = 'pve-mock', created_at = now() - interval '1 day', settings_json = '{"igloos.cores": 1, "igloos.memory_mb": 1024, "igloos.disk_gb": 10}' WHERE id = $1`, held)
+	for range 2 {
+		if err := f.DrainNodes(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f.actions.Wait()
+	}
+	if ig := f.get(t, id); ig.Node != "pve2" {
+		t.Errorf("the other igloo is on %s", ig.Node)
+	}
+	if ig := f.get(t, held); ig.Status != "quarantined" {
+		t.Errorf("the quarantined one is %s", ig.Status)
 	}
 }
 

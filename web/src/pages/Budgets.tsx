@@ -289,6 +289,7 @@ function Decide({ topUp, budget, decision, onClose, onDone }: { topUp: BudgetTop
 function SetBudget({ budget: b, kept, onClose, onDone }: { budget: GroupBudget; kept?: BudgetWork; onClose: () => void; onDone: (said: string) => void }) {
   const [amount, setAmount] = useState(kept?.first ?? (b.amount === undefined ? '' : String(b.amount)))
   const [alerts, setAlerts] = useState(kept?.second ?? b.alert_thresholds.join(', '))
+  const version = kept?.version ?? b.version // as they saw it before signing in again, so that somebody else's change is not undone
   const change = useChange(() => onDone('Budget saved.'), onClose)
   const parsed = parseMoney(amount)
   const levels = parseThresholds(alerts)
@@ -296,7 +297,7 @@ function SetBudget({ budget: b, kept, onClose, onDone }: { budget: GroupBudget; 
   const ready = !wrong && levels !== undefined && (parsed !== null || b.amount !== undefined)
   const save = (e: FormEvent) => {
     e.preventDefault()
-    if (ready) change.run(() => sendJSON('PUT', `/api/admin/budgets/${b.group.id}`, { version: b.version, amount: parsed ?? undefined, alert_thresholds: levels }))
+    if (ready) change.run(() => sendJSON('PUT', `/api/admin/budgets/${b.group.id}`, { version, amount: parsed ?? undefined, alert_thresholds: levels }))
   }
   return (
     <Dialog
@@ -336,7 +337,7 @@ function SetBudget({ budget: b, kept, onClose, onDone }: { budget: GroupBudget; 
           </p>
         )}
       </form>
-      <StepUp open={change.askSignIn} onClose={change.closeSignIn} draft={{ doing: 'set', first: amount, second: alerts } satisfies BudgetWork} />
+      <StepUp open={change.askSignIn} onClose={change.closeSignIn} draft={{ doing: 'set', first: amount, second: alerts, version } satisfies BudgetWork} />
     </Dialog>
   )
 }

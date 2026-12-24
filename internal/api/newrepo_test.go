@@ -512,8 +512,21 @@ func TestANewRepositoryForAnExistingProject(t *testing.T) {
 	}
 	// A project has one setup record: the first must finish before another.
 	expect("an unfinished setup", `{"location":"ds","name":"ds-second"}`, alice, http.StatusConflict, "setup_unfinished")
-	if _, err := pool.Exec(t.Context(), `UPDATE project_setups SET team_step = 'done', commit_step = 'done', problem = ''`); err != nil {
+	// Nor may another take its place while its branch is to be protected.
+	s.protections = projects.NewProtections(pool)
+	if _, err := s.protections.Create(t.Context(), projects.Protection{ID: "main", Name: "Main", RequirePullRequests: true, MinReviewers: 1}); err != nil {
 		t.Fatal(err)
+	}
+	for _, c := range []struct{ what, set, want string }{
+		{"no branch to protect yet", `protection_profile_id = 'main', protect_step = 'pending'`, "setup_unfinished"},
+		{"a branch left open", `protect_step = 'skipped', protect_problem = 'Nobody here may protect it.'`, "setup_unfinished"},
+		{"a profile that is gone", `protection_profile_id = 'gone'`, "name_taken"},
+		{"a protected branch", `protection_profile_id = 'main', protect_step = 'done', protect_problem = ''`, "name_taken"},
+	} {
+		if _, err := pool.Exec(t.Context(), `UPDATE project_setups SET team_step = 'done', commit_step = 'done', problem = '', `+c.set); err != nil {
+			t.Fatal(err)
+		}
+		expect(c.what, body, alice, http.StatusConflict, c.want)
 	}
 	// A taken name leaves the project as it was.
 	if taken := expect("a taken name", body, alice, http.StatusConflict, "name_taken"); !strings.Contains(string(taken), `"suggestion":"ds-risk-lab-2"`) {

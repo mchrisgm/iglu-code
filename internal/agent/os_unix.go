@@ -95,17 +95,23 @@ func runGroup(ctx context.Context, dir string, argv []string, cred *syscall.Cred
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv is built in this file from checked requests
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + rootPath, "HOME=" + devHome, "USER=dev", "LOGNAME=dev", "SHELL=/bin/bash", "LANG=C.UTF-8"}
+	var out outputTail
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := runAs(cmd, cred)
+	return out, err
+}
+
+// runAs runs cmd as cred in a process group of its own, all of which is
+// killed when the command's context ends.
+func runAs(cmd *exec.Cmd, cred *syscall.Credential) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: cred, Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	// A program it left running keeps the output open; that is not waited for.
 	cmd.WaitDelay = 2 * time.Second
-	var out outputTail
-	cmd.Stdout, cmd.Stderr = &out, &out
-	err := cmd.Run()
-	if errors.Is(err, exec.ErrWaitDelay) {
-		err = nil
+	if err := cmd.Run(); !errors.Is(err, exec.ErrWaitDelay) {
+		return err
 	}
-	return out, err
+	return nil
 }
 
 // StopDev ends every program of the dev user, and Docker with its containers,
@@ -138,7 +144,6 @@ func DefaultGit() Git {
 		}
 		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv is built by clone from a checked request
 		cmd.Env, cmd.Dir = env, work
-		cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid)}}
 		var out bytes.Buffer
 		both := io.Writer(&out)
 		if watch != nil {
@@ -146,7 +151,7 @@ func DefaultGit() Git {
 		}
 		// One writer for both, so exec writes to it from one goroutine.
 		cmd.Stdout, cmd.Stderr = both, both
-		err = cmd.Run()
+		err = runAs(cmd, &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid)}) // a repository's filters are dev's programs
 		return out.Bytes(), err
 	}}
 }

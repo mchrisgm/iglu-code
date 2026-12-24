@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendFile, sendJSON, type Me } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, TextArea, TextField } from '../components'
 import { idFrom } from './egressSetView'
@@ -30,9 +30,8 @@ import {
   type RuleDraft,
   type TemplateDraft,
 } from './repoCatalogView'
-import { stepUp } from './roleDraft'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { PersonPicker } from './PersonPicker'
 import { useLoad } from './useLoad'
 
@@ -164,8 +163,7 @@ function CatalogueEditor<T extends Item, D extends { id: string; name: string }>
 }) {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
-  const [kept] = useState(() => keptCatalogDraft(stepUp.take(sessionStorage, pathname), c.draft()))
+  const [kept, version] = useKept((draft) => keptCatalogDraft(draft, c.draft()), item?.version)
   const canEdit = me.permissions.includes(manage)
   const [draft, setDraft] = useState<D | undefined>(() => kept ?? (item ? undefined : c.draft()))
   const [idTouched, setIdTouched] = useState(false)
@@ -190,7 +188,7 @@ function CatalogueEditor<T extends Item, D extends { id: string; name: string }>
     const request = item
       ? sendJSON<T>('PUT', `${c.api}/${encodeURIComponent(item.id)}`, {
           ...c.body(draft),
-          version: item.version,
+          version,
         })
       : sendJSON<T>('POST', c.api, { ...c.body(draft), id: draft.id })
     request.then((saved) => {
@@ -314,7 +312,7 @@ function CatalogueEditor<T extends Item, D extends { id: string; name: string }>
           <p>{c.deleting ?? 'Policies that name it must stop first. Projects and repositories already made keep their names and settings.'}</p>
         </Dialog>
       )}
-      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} version={version} />
     </main>
   )
 }

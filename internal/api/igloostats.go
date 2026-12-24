@@ -37,7 +37,7 @@ func (s *Server) StreamIglooStats(ctx context.Context, request StreamIglooStatsR
 	x.w.WriteHeader(http.StatusOK)
 	_ = rc.Flush()
 	enc := json.NewEncoder(x.w)
-	streamCtx, cancel := context.WithTimeout(ctx, workspaceLogsFor)
+	streamCtx, cancel := s.watched(ctx, s.mayStill(request.Id.String(), "ops.live.view"))
 	defer cancel()
 	err = s.igloos.Stats(streamCtx, ig, func(sample agentapi.StatsSample) error {
 		_ = rc.SetWriteDeadline(time.Now().Add(10 * time.Second)) // not every writer has deadlines

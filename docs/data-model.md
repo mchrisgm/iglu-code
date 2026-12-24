@@ -2190,7 +2190,7 @@ A data source sign-in kept for one session only.
 | `updated_at` | `timestamp with time zone` | no | `now()` |
 
 - `PRIMARY KEY (user_id, source_id)`
-- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON DELETE CASCADE`
+- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON UPDATE CASCADE ON DELETE CASCADE`
 - `FOREIGN KEY (source_id) REFERENCES data_sources(id) ON DELETE CASCADE`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 - Index `data_session_credentials_session`: `(session_hash)`
@@ -3347,6 +3347,7 @@ Emergency stops.
 | `created_at` | `timestamp with time zone` | no | `now()` |
 | `finished_at` | `timestamp with time zone` | yes |  |
 | `server_id` | `uuid` | yes |  |
+| `restored_at` | `timestamp with time zone` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
@@ -4067,6 +4068,7 @@ Signed-in sessions.
 | `last_seen_at` | `timestamp with time zone` | no |  |
 | `expires_at` | `timestamp with time zone` | no |  |
 | `authenticated_at` | `timestamp with time zone` | yes |  |
+| `was` | `bytea[]` | no | `'{}'::bytea[]` |
 
 - `PRIMARY KEY (id_hash)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
@@ -4235,7 +4237,7 @@ Signed-in site visits.
 | `expires_at` | `timestamp with time zone` | no |  |
 
 - `PRIMARY KEY (hash)`
-- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON DELETE CASCADE`
+- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON UPDATE CASCADE ON DELETE CASCADE`
 - `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 - Index `site_sessions_expires_at`: `(expires_at)`
@@ -4256,7 +4258,7 @@ Site sign-in tickets.
 | `expires_at` | `timestamp with time zone` | no |  |
 
 - `PRIMARY KEY (hash)`
-- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON DELETE CASCADE`
+- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON UPDATE CASCADE ON DELETE CASCADE`
 - `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 
@@ -4331,6 +4333,7 @@ Hosted sites.
 | `include_collaborators` | `boolean` | no | `false` |
 | `index_file` | `text` | no | `'index.html'::text` |
 | `spa_fallback` | `boolean` | no | `true` |
+| `was_paused` | `boolean` | no | `false` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
@@ -5079,7 +5082,7 @@ Open workspace sessions.
 
 - `PRIMARY KEY (hash)`
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
-- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON DELETE CASCADE`
+- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON UPDATE CASCADE ON DELETE CASCADE`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 - Index `workspace_sessions_expires_at`: `(expires_at)`
 
@@ -5099,5 +5102,5 @@ Workspace sign-in tickets.
 
 - `PRIMARY KEY (hash)`
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
-- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON DELETE CASCADE`
+- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON UPDATE CASCADE ON DELETE CASCADE`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`

@@ -32,12 +32,12 @@ func (q *Queries) ClaimPurgeRun(ctx context.Context, arg ClaimPurgeRunParams) (i
 }
 
 const deletePerson = `-- name: DeletePerson :execrows
-DELETE FROM users WHERE id = $1
+DELETE FROM users WHERE id = $1 OR merged_into = $1
 `
 
 // Deleting the user cascades to their identities, sessions, memberships,
 // notifications and data key; the audit rows keep the id and show a former
-// user.
+// user. The accounts merged into theirs are the same person.
 func (q *Queries) DeletePerson(ctx context.Context, userID pgtype.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, deletePerson, userID)
 	if err != nil {
@@ -194,7 +194,8 @@ func (q *Queries) ExpirePrivacyExports(ctx context.Context, now pgtype.Timestamp
 
 const expiredPeople = `-- name: ExpiredPeople :many
 SELECT u.id, (u.status = 'suspended')::bool AS suspended FROM users u
-WHERE NOT EXISTS (SELECT 1 FROM igloos i WHERE i.owner_id = u.id)
+WHERE u.merged_into IS NULL
+  AND NOT EXISTS (SELECT 1 FROM igloos i WHERE i.owner_id = u.id)
   AND NOT EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = u.id)
   AND NOT EXISTS (SELECT 1 FROM group_owners o WHERE o.user_id = u.id)
   AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.owner_id = u.id)
@@ -224,7 +225,8 @@ type ExpiredPeopleRow struct {
 // or roles of their own) whose last sign-in, site visit and creation are all
 // before @inactive_before, or a person suspended before @suspended_before
 // whose igloos are gone. Never a break-glass account, a group or project owner, or
-// anyone with an igloo on legal hold or an open alert about them.
+// anyone with an igloo on legal hold or an open alert about them. An account
+// merged into another goes when that one does: it names a person who is still here.
 func (q *Queries) ExpiredPeople(ctx context.Context, arg ExpiredPeopleParams) ([]ExpiredPeopleRow, error) {
 	rows, err := q.db.Query(ctx, expiredPeople, arg.SuspendedBefore, arg.InactiveBefore, arg.MaxRows)
 	if err != nil {

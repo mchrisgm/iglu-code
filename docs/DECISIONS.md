@@ -12469,3 +12469,39 @@ failed first.
   some 20 changes at once had used up the pool while each waited for one more connection.
 - **Audit details are kept as Postgres writes them** (§21): a NUL becomes the replacement character, and a number is hashed the way `jsonb` returns it. Before, the first lost the
   event and the second made the chain read as broken.
+
+
+## D-949: Second part of the full audit: what changed a rule
+
+The should-fix findings of the audit (D-948 has the first part). Each has a test that failed first. These changed what Iglu does.
+
+- **No approver gains from what they approve** (§4.1, §13.1). Iglu compares the approver's rights before and after the change, in the change's own
+  transaction, instead of knowing each kind of change that can give somebody more.
+- **What counts as use of a session** (§4.1). A read that a page makes by itself does not: the web app marks it when nobody has touched the page for a minute, and
+  an event stream or socket that connects again is no use either. Work in an editor or a desktop, and following a link or changing something in a hosted site, counts, at most once a
+  minute. Before, an open tab kept a session alive for its whole lifetime.
+- **Signing in again renews the session** (§4.1, amends D-045). The person's cookie changes and the old one is nobody's, but what they have open stays open:
+  editors, desktops, sites and data passwords kept for the session. `sessions.was` (migration 00921) holds the last 20 keys that the session had, only for a
+  server that has one in an open connection; a cookie is never looked up there. Somebody else signing in in the same browser still ends all of it.
+- **Work kept across a sign-in is saved against the version it was made from** (§13.1), so it cannot undo what somebody else saved meanwhile.
+- **An edit that makes a running igloo bigger is refused when there is no room** (§5.8, §12.9), in the team's pool or the cluster, because the new size counts from the edit on. A
+  stopped one may be made bigger, and waits for room at its start. A bigger disk is always checked.
+- **A move has the time of a restore** (§15.3), four hours, and an igloo in error is followed to the node Proxmox has it on. A drain and **Recover all** pass over an igloo
+  that cannot go, and a failed recovery is tried again after ten minutes.
+- **Patch installs run beside the reconcile pass** (§12.22), so a slow one delays nobody else.
+- **Only a site's own page may change it** (§24.4). A request that another site's page sent is refused, as for workspaces.
+- **Grants for one data source add up** (§8.4): the widest mode counts, and grants with the same sign-in open the folders of each.
+- **A stop holds its igloos' cut until it is restored itself** (§15.1; migration 00918). Restoring one stop, or releasing a quarantine, leaves an igloo cut that something else holds.
+- **A legal hold on an owner's igloo keeps all their igloos that have jobs** (§12.8, §23), because the history of those jobs goes with the igloo.
+- **"Save points" and "Reset" work, and start as on** (§5.4, §12.6; migration 00919). Nothing had read them, so nobody can have meant an "off" that was stored: the migration
+  drops it. A policy that wants them off sets them again.
+- **Taking back a suspension by hand leaves the provider's in place** (§4). Whom Microsoft refuses comes back by signing in with Microsoft.
+- **The streams of an igloo's logs and statistics end with the reader's right to them** (§5.2, §19.5), asked again each minute and when access changes.
+- **A bundle's object is matched by its name first, then by its slug** (§13.4), because two names can share a slug and get a number.
+- **A barrier's stops are kept although the change is undone** (§5.9): they are written after the rollback. Looking at a change request is no attempt.
+- **One person's download requests are bounded** (§16.2): 20 that wait, with files of five times the largest request, and three copies at once on a server.
+- **A site's audience may name somebody who is gone** (§24.3, keeps D-334 for what the policies refuse). A suspended person or a deleted group lets nobody in, and no longer makes the
+  site private for the others. They stay named, since a person can come back.
+- **A site its owner paused comes back paused** from a suspension (§24.6; migration 00920).
+- **A merged account stays until the person it was merged into goes** (§21.1), so that the audit log keeps the name. An erasure takes both.
+- **A second repository waits until the first one's branch is protected** (§10.1, amends D-810), or its protection's profile is gone, as the project keeps one record.

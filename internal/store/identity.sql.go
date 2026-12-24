@@ -306,6 +306,40 @@ func (q *Queries) EnableIdentity(ctx context.Context, arg EnableIdentityParams) 
 	return err
 }
 
+const externalGroupsOf = `-- name: ExternalGroupsOf :many
+SELECT group_id, name FROM external_groups WHERE provider = $1 AND subject = $2
+`
+
+type ExternalGroupsOfParams struct {
+	Provider string
+	Subject  string
+}
+
+type ExternalGroupsOfRow struct {
+	GroupID string
+	Name    string
+}
+
+func (q *Queries) ExternalGroupsOf(ctx context.Context, arg ExternalGroupsOfParams) ([]ExternalGroupsOfRow, error) {
+	rows, err := q.db.Query(ctx, externalGroupsOf, arg.Provider, arg.Subject)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExternalGroupsOfRow
+	for rows.Next() {
+		var i ExternalGroupsOfRow
+		if err := rows.Scan(&i.GroupID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getADOPushLink = `-- name: GetADOPushLink :one
 SELECT user_id, subject, refresh_token, linked_at, manage FROM ado_push_links WHERE user_id = $1
 `
@@ -853,16 +887,73 @@ func (q *Queries) ReinstateUser(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
-const reinstateUserByHand = `-- name: ReinstateUserByHand :execrows
-UPDATE users SET status = 'active', suspended_reason = NULL, suspended_at = NULL WHERE id = $1 AND suspended_reason = 'manual'
+const reinstateUserByHand = `-- name: ReinstateUserByHand :one
+UPDATE users u
+SET status = CASE WHEN r.refused THEN 'suspended' ELSE 'active' END,
+    suspended_reason = CASE WHEN r.refused THEN 'provider' END,
+    suspended_at = CASE WHEN r.refused THEN u.suspended_at END
+FROM (SELECT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = $1 AND i.provider = 'microsoft' AND i.status = 'disabled') AS refused) r
+WHERE u.id = $1 AND u.suspended_reason = 'manual'
+RETURNING r.refused
 `
 
-func (q *Queries) ReinstateUserByHand(ctx context.Context, id pgtype.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, reinstateUserByHand, id)
+// While Microsoft refuses their account, taking back a suspension by hand
+// leaves the provider's: signing in with Microsoft lifts that one.
+func (q *Queries) ReinstateUserByHand(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, reinstateUserByHand, id)
+	var refused bool
+	err := row.Scan(&refused)
+	return refused, err
+}
+
+const renewSession = `-- name: RenewSession :execrows
+UPDATE sessions SET id_hash = $1, was = (ARRAY[id_hash] || was)[1:20], auth_provider = $2, ip = $3, user_agent = $4,
+    created_at = $5, last_seen_at = $5, expires_at = $6, authenticated_at = $7
+WHERE id_hash = $8 AND user_id = $9
+`
+
+type RenewSessionParams struct {
+	IDHash          []byte
+	AuthProvider    string
+	Ip              *netip.Addr
+	UserAgent       string
+	CreatedAt       pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+	AuthenticatedAt pgtype.Timestamptz
+	Renews          []byte
+	UserID          pgtype.UUID
+}
+
+// The person of session @renews signed in again from it: what they opened
+// with it stays theirs, and its old cookie is nobody's.
+func (q *Queries) RenewSession(ctx context.Context, arg RenewSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renewSession,
+		arg.IDHash,
+		arg.AuthProvider,
+		arg.Ip,
+		arg.UserAgent,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+		arg.AuthenticatedAt,
+		arg.Renews,
+		arg.UserID,
+	)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const renewedSession = `-- name: RenewedSession :one
+SELECT id_hash FROM sessions WHERE $1::bytea = ANY(was)
+`
+
+// The hash that a session renewed since @id_hash has now.
+func (q *Queries) RenewedSession(ctx context.Context, idHash []byte) ([]byte, error) {
+	row := q.db.QueryRow(ctx, renewedSession, idHash)
+	var id_hash []byte
+	err := row.Scan(&id_hash)
+	return id_hash, err
 }
 
 const setADOPushLink = `-- name: SetADOPushLink :exec
@@ -1054,7 +1145,7 @@ func (q *Queries) TokenOfUser(ctx context.Context, arg TokenOfUserParams) (Token
 	return i, err
 }
 
-const touchSession = `-- name: TouchSession :exec
+const touchSession = `-- name: TouchSession :execrows
 UPDATE sessions SET last_seen_at = $2 WHERE id_hash = $1
 `
 
@@ -1063,9 +1154,12 @@ type TouchSessionParams struct {
 	LastSeenAt pgtype.Timestamptz
 }
 
-func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) error {
-	_, err := q.db.Exec(ctx, touchSession, arg.IDHash, arg.LastSeenAt)
-	return err
+func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, touchSession, arg.IDHash, arg.LastSeenAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const userMergedInto = `-- name: UserMergedInto :one

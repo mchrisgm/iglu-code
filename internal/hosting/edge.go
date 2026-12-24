@@ -22,12 +22,15 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
+	"github.com/mchrisgm/iglu-code/internal/ownpage"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// Sessions checks again that a main-origin session lasts.
+// Sessions checks again that a main-origin session lasts, and hears when its
+// person does something.
 type Sessions interface {
 	SessionByKey(ctx context.Context, key []byte) (identity.Session, error)
+	Used(ctx context.Context, key []byte) error
 }
 
 // Edge is Iglu's edge router for hosted sites (spec §24.1): Host header to
@@ -72,6 +75,7 @@ type seen struct {
 	gen        int64
 	checked    time.Time
 	updated    time.Time // the site as it was checked
+	used       time.Time // when its holder's session last heard of them; Edge.mu guards it
 }
 
 // rebuildEvery catches a change whose notice was lost.
@@ -157,7 +161,7 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	v, key, ok := e.visitor(r, site, t.gen)
 	if !ok {
-		if isUpgrade(r) || r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if ownpage.Upgrades(r) || r.Method != http.MethodGet && r.Method != http.MethodHead {
 			render(w, http.StatusNotFound, pageNotFound, e.data(""))
 			return
 		}
@@ -266,6 +270,13 @@ func (e *Edge) serve(w http.ResponseWriter, r *http.Request, site store.Site, v 
 // proxy passes the request on with the edge's header rules and counts it.
 func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v *seen, key string, next http.Handler) {
 	ctx := r.Context()
+	if !ownpage.Asks(r, e.Sites.origin(site.Name, e.Sites.zone())) {
+		render(w, http.StatusForbidden, pageNotFound, e.data(""))
+		return
+	}
+	if r.Header.Get("Sec-Fetch-User") == "?1" || r.Method != http.MethodGet && r.Method != http.MethodHead {
+		e.used(ctx, v)
+	}
 	start := e.now()
 	h := w.Header()
 	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -279,12 +290,8 @@ func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v 
 	}
 	rec := &recorder{ResponseWriter: w, status: http.StatusOK, site: site, base: e.BaseURL, own: h.Clone()}
 	var out http.ResponseWriter = rec
-	if isUpgrade(r) {
-		if r.Header.Get("Origin") != e.Sites.origin(site.Name, e.Sites.zone()) {
-			render(w, http.StatusForbidden, pageNotFound, e.data(""))
-			return
-		}
-		out = &hijacker{recorder: rec, edge: e, key: key, site: site.ID}
+	if ownpage.Upgrades(r) {
+		out = &hijacker{recorder: rec, edge: e, key: key, site: site.ID, used: func() { e.used(context.WithoutCancel(ctx), v) }}
 	} else {
 		// An answer can stream for hours, so it is re-checked like a socket.
 		cut, cancel := context.WithCancel(ctx)
@@ -516,6 +523,27 @@ func (e *Edge) visitor(r *http.Request, site store.Site, gen int64) (*seen, stri
 	return v, key, true
 }
 
+// used says, at most once a minute, that somebody works in a site with the
+// session they opened it from (spec §4.1): they followed a link or typed an
+// address, changed something, or sent more than heartbeats over a socket.
+//
+// shortcut: a page that sends such things by itself keeps the session too, up to its lifetime; tell its scripts from a person if a site's owner makes use of that.
+func (e *Edge) used(ctx context.Context, v *seen) {
+	now := e.now()
+	e.mu.Lock()
+	due := now.Sub(v.used) >= time.Minute
+	if due {
+		v.used = now
+	}
+	e.mu.Unlock()
+	if !due {
+		return
+	}
+	if err := e.Sessions.Used(ctx, v.session); err != nil {
+		slog.ErrorContext(ctx, "a viewer's activity was not recorded", "event", "hosting.activity_failed", "error", err.Error())
+	}
+}
+
 // check looks a site cookie up, asks the session store whether its session
 // lasts and the site whether its holder may still open it.
 func (e *Edge) check(ctx context.Context, key []byte, gen int64) (*seen, error) {
@@ -556,20 +584,6 @@ func (e *Edge) sweep(now time.Time) {
 
 func (e *Edge) data(name string) map[string]string {
 	return map[string]string{"Name": name, "Iglu": e.BaseURL}
-}
-
-func isUpgrade(r *http.Request) bool {
-	if r.Header.Get("Upgrade") == "" {
-		return false
-	}
-	for _, v := range r.Header.Values("Connection") {
-		for _, part := range strings.Split(v, ",") {
-			if strings.EqualFold(strings.TrimSpace(part), "upgrade") {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func truncate(s string, n int) string {

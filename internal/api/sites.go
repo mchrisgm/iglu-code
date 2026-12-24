@@ -645,7 +645,10 @@ func (s *Server) StreamSiteLogs(ctx context.Context, request StreamSiteLogsReque
 	if ig.Status != "running" {
 		return StreamSiteLogs409JSONResponse{Error: "not_running", Message: "Start the igloo to read the site's logs."}, nil
 	}
-	s.streamUnit(ctx, ig, "iglu-site-"+site.ID.String(), time.Time{})
+	s.streamUnit(ctx, ig, "iglu-site-"+site.ID.String(), time.Time{}, func(ctx context.Context) (bool, error) {
+		_, _, _, ok, err := s.ownSite(ctx, request.Site.String())
+		return ok, err
+	})
 	return nil, nil
 }
 

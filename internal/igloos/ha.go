@@ -68,7 +68,7 @@ func (s *Service) SyncHA(ctx context.Context) error {
 	keep := map[int]bool{}
 	for _, ig := range igs {
 		vmid := int(ig.Vmid)
-		if !on || ig.Gpu {
+		if !on || ig.Gpu || ig.Status == "error" {
 			continue
 		}
 		keep[vmid] = true
@@ -95,9 +95,9 @@ func (s *Service) SyncHA(ctx context.Context) error {
 	return nil
 }
 
-// followMoves records the node of each settled igloo whose container
-// Proxmox now lists elsewhere, such as after an HA recovery, and resettles a
-// running one there. An igloo without network drives needs none of Iglu's
+// followMoves records the node of each settled igloo, or one in error, whose
+// container Proxmox now lists elsewhere, such as after an HA recovery or a move
+// Iglu did not see the end of, and resettles a running one there. An igloo without network drives needs none of Iglu's
 // start steps: its agent reconnects and the firewall moves with the container.
 func (s *Service) followMoves(ctx context.Context, q *store.Queries, igs []store.HAIgloosRow) error {
 	guests, err := s.pve.Resources(ctx, "vm")
@@ -110,7 +110,7 @@ func (s *Service) followMoves(ctx context.Context, q *store.Queries, igs []store
 	}
 	for _, ig := range igs {
 		node := at[int(ig.Vmid)]
-		if node == "" || node == ig.Node || !slices.Contains(haSteady, ig.Status) {
+		if node == "" || node == ig.Node || ig.Status != "error" && !slices.Contains(haSteady, ig.Status) {
 			continue
 		}
 		var why string

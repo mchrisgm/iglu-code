@@ -205,6 +205,15 @@ func (q *Queries) InsertStopItem(ctx context.Context, arg InsertStopItemParams) 
 	return err
 }
 
+const letGoOfNetwork = `-- name: LetGoOfNetwork :exec
+UPDATE ops_stops SET restored_at = coalesce(restored_at, now()) WHERE id = $1
+`
+
+func (q *Queries) LetGoOfNetwork(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, letGoOfNetwork, id)
+	return err
+}
+
 const liftFreeze = `-- name: LiftFreeze :execrows
 UPDATE ops_freezes SET lifted_at = now(), lifted_by = $1
 WHERE id = $2 AND lifted_at IS NULL
@@ -221,6 +230,17 @@ func (q *Queries) LiftFreeze(ctx context.Context, arg LiftFreezeParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const lockCuttingStops = `-- name: LockCuttingStops :exec
+SELECT id FROM ops_stops WHERE mode = 'network_cut' AND restored_at IS NULL ORDER BY id FOR UPDATE
+`
+
+// One restore at a time, so that two stops holding the same igloo cannot each
+// leave it to the other.
+func (q *Queries) LockCuttingStops(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockCuttingStops)
+	return err
 }
 
 const openFreezes = `-- name: OpenFreezes :many
@@ -292,6 +312,54 @@ func (q *Queries) PendingStopItems(ctx context.Context, stopID pgtype.UUID) ([]p
 			return nil, err
 		}
 		items = append(items, igloo_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const restoreStopNetwork = `-- name: RestoreStopNetwork :many
+WITH back AS (
+    UPDATE igloos SET network_cut_at = NULL
+    WHERE id IN (SELECT igloo_id FROM ops_stop_items WHERE stop_id = $1)
+      AND network_cut_at IS NOT NULL AND status <> 'quarantined' AND NOT cut_by_stop(id)
+    RETURNING id
+)
+SELECT i.id, i.name, (i.status = 'quarantined')::boolean AS quarantined, EXISTS (SELECT 1 FROM back WHERE back.id = i.id)::boolean AS restored
+FROM igloos i JOIN ops_stop_items o ON o.igloo_id = i.id
+WHERE o.stop_id = $1 AND i.network_cut_at IS NOT NULL
+ORDER BY i.name, i.id
+`
+
+type RestoreStopNetworkRow struct {
+	ID          pgtype.UUID
+	Name        string
+	Quarantined bool
+	Restored    bool
+}
+
+// Ends the network cut of the igloos a stop reached; the reconciler puts the
+// baseline back. It answers with every one that was cut: those that another
+// stop or a quarantine holds stay so.
+func (q *Queries) RestoreStopNetwork(ctx context.Context, stopID pgtype.UUID) ([]RestoreStopNetworkRow, error) {
+	rows, err := q.db.Query(ctx, restoreStopNetwork, stopID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RestoreStopNetworkRow
+	for rows.Next() {
+		var i RestoreStopNetworkRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Quarantined,
+			&i.Restored,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

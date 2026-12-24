@@ -33,7 +33,7 @@ type importer struct {
 	values   map[string]any                 // redacted settings' values, by key
 
 	ids     map[string]map[string]string // kind → slug → id, as Iglu has them
-	renamed map[string]map[string]string // kind → a bundle slug kept beside Iglu's → its new slug
+	renamed map[string]map[string]string // kind → a catalogue entry's id kept beside Iglu's → its new id
 	people  map[string]string            // lower-case UPN → replacement UPN; "" leaves it out
 	links   map[string]string            // provider + "\x00" + ref → replacement; "" leaves it out
 	members bool                         // the bundle carries groups' members
@@ -124,13 +124,8 @@ func (im *importer) decide(path string) ImportStepAction {
 	return ""
 }
 
-// id resolves a bundle's slug to Iglu's id, following a renamed copy.
-func (im *importer) id(kind, slug string) string {
-	if to, ok := im.renamed[kind][slug]; ok {
-		slug = to
-	}
-	return im.ids[kind][slug]
-}
+// id resolves a bundle's slug to Iglu's id.
+func (im *importer) id(kind, slug string) string { return im.ids[kind][slug] }
 
 // person maps a UPN to a user id; false when the mapping leaves it out.
 func (im *importer) person(upn string) (string, bool) {
@@ -252,16 +247,6 @@ func sameValue(a, b any) bool {
 	return err == nil && err2 == nil && bytes.Equal(x, y)
 }
 
-// copyName is the name of a bundle's object kept beside Iglu's, and its
-// slug in the bundle's terms.
-func (im *importer) copyName(kind, slug, name, suffix string) string {
-	if im.renamed[kind] == nil {
-		im.renamed[kind] = map[string]string{}
-	}
-	im.renamed[kind][slug] = configio.Slug(name + suffix)
-	return name + suffix
-}
-
 func (im *importer) policies(objects []configio.Object) error {
 	for _, o := range objects {
 		f := o.Value.(*configio.PolicyFile)
@@ -291,13 +276,13 @@ func (im *importer) policies(objects []configio.Object) error {
 			}
 		default:
 			if action == ImportStepActionKeepBoth {
-				draft.Name = im.copyName("policies", f.Slug, f.Name, " (imported)")
+				draft.Name = f.Name + " (imported)"
 			}
 			rec, err := im.call(o.Path, "CreatePolicy", http.MethodPost, "/api/admin/policies", draft)
 			if err != nil {
 				return err
 			}
-			im.ids["policies"][configio.Slug(draft.Name)] = madeID(rec)
+			im.ids["policies"][f.Slug] = madeID(rec)
 		}
 		im.note(o.Path, action)
 	}
@@ -344,13 +329,13 @@ func (im *importer) roles(objects []configio.Object) error {
 		default:
 			name := f.Name
 			if action == ImportStepActionKeepBoth {
-				name = im.copyName("roles", f.Slug, f.Name, "_imported")
+				name = f.Name + "_imported"
 			}
 			rec, err := im.call(o.Path, "CreateRole", http.MethodPost, "/api/admin/roles", RoleDraft{Name: name, Description: &f.Description, Permissions: &f.Permissions})
 			if err != nil {
 				return err
 			}
-			im.ids["roles"][configio.Slug(name)] = madeID(rec)
+			im.ids["roles"][f.Slug] = madeID(rec)
 		}
 		im.note(o.Path, action)
 		done = append(done, o)
@@ -435,14 +420,14 @@ func (im *importer) groups(objects []configio.Object) error {
 		default:
 			name := f.Name
 			if action == ImportStepActionKeepBoth {
-				name = im.copyName("groups", f.Slug, f.Name, " (imported)")
+				name = f.Name + " (imported)"
 			}
 			rec, err := im.call(o.Path, "CreateGroup", http.MethodPost, "/api/admin/groups", GroupDraft{Name: name, Description: &f.Description,
 				CostCentre: &f.CostCentre, Owners: *uuidsOf(owners), Onboarding: onboardingOf(f.Onboarding)})
 			if err != nil {
 				return err
 			}
-			im.ids["groups"][configio.Slug(name)] = madeID(rec)
+			im.ids["groups"][f.Slug] = madeID(rec)
 		}
 		im.note(o.Path, action)
 		done = append(done, pending{o, action})

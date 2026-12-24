@@ -12,7 +12,7 @@ func TestTheDemoSourceIsForPracticeIgloosOnly(t *testing.T) {
 	view := func() View {
 		return View{Sources: sources,
 			Options: map[string][]Option{DemoSource: {{Rule: Rule{Source: DemoSource, Mode: "read_write"}}}, "trades": {{Rule: Rule{Source: "trades", Mode: "read"}}}},
-			Grants:  map[string]Grant{"trades": {Source: "trades", Mode: "read"}}}
+			Grants:  map[string][]Grant{"trades": {{Source: "trades", Mode: "read"}}}}
 	}
 
 	normal := view()

@@ -173,11 +173,58 @@ type Service struct {
 	work        sync.WaitGroup
 	packing     chan struct{}
 	beat, limit time.Duration
+
+	mu sync.Mutex
+	// staging counts the requests whose files are being copied here, by person.
+	staging map[string]int
+}
+
+// What one person's requests may keep in the staging store, which holds
+// everybody's downloads, exports and sites.
+const (
+	maxWaiting = 20 // requests without a decision
+	maxHeld    = 5  // times the largest request the person's rules allow, in bytes
+	maxStaging = 3  // requests whose files are being copied at once, on each server
+)
+
+// roomFor says why the person has no room for another request, or for one more
+// of size bytes: nil when there is.
+func (s *Service) roomFor(ctx context.Context, q *store.Queries, person string, rules Rules, size int64) error {
+	held, err := q.HeldDownloads(ctx, store.HeldDownloadsParams{RequesterID: pgUUID(person), Now: pgtype.Timestamptz{Time: s.Now(), Valid: true}})
+	switch most := maxHeld * int64(max(rules.MaxFileMB, 1)) << 20 * agentapi.MaxStagedFiles; {
+	case err != nil:
+		return fmt.Errorf("downloads: the person's requests: %w", err)
+	case held.Waiting >= maxWaiting:
+		return tooMany(fmt.Sprintf("%d of your requests wait for a decision already. Ask again when some of them are decided.", held.Waiting))
+	case held.Bytes >= most || held.Bytes+size > most:
+		return tooMany(fmt.Sprintf("Iglu keeps at most %d MB of files for one person, and your earlier requests hold %d MB. Download what is ready first; rejected files go after 7 days.", most>>20, held.Bytes>>20))
+	}
+	return nil
+}
+
+func tooMany(message string) *Problem { return &Problem{Code: "too_many", Message: message} }
+
+// startStaging counts one more request whose files are copied here, until the
+// returned func is called.
+func (s *Service) startStaging(person string) (func(), error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.staging[person] >= maxStaging {
+		return nil, tooMany(fmt.Sprintf("Iglu is still copying the files of %d of your requests. Ask again when they are done.", maxStaging))
+	}
+	s.staging[person]++
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.staging[person]--; s.staging[person] == 0 {
+			delete(s.staging, person)
+		}
+	}, nil
 }
 
 // New returns a Service staging files in dir.
 func New(pool *pgxpool.Pool, dir string, ttl func() time.Duration) *Service {
-	return &Service{pool: store.Route(pool), Dir: dir, TTL: ttl, Now: time.Now, Patterns: NewPatterns(pool), packing: make(chan struct{}, 2),
+	return &Service{pool: store.Route(pool), Dir: dir, TTL: ttl, Now: time.Now, Patterns: NewPatterns(pool), packing: make(chan struct{}, 2), staging: map[string]int{},
 		ExportMax: func() int64 { return 10 << 30 }}
 }
 
@@ -216,6 +263,16 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 	}
 	if level == "on" || ask.Site != nil {
 		rules.AllowedExtensions = nil // only a download under approval asks for listed types (spec §16.1)
+	}
+	if ask.Site == nil {
+		if err := s.roomFor(ctx, store.New(s.pool), ask.RequesterID, rules, 0); err != nil {
+			return Request{}, err
+		}
+		done, err := s.startStaging(ask.RequesterID)
+		if err != nil {
+			return Request{}, err
+		}
+		defer done()
 	}
 	id := uuid.New()
 	dir := filepath.Join(s.Dir, id.String())
@@ -268,6 +325,13 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 				return err
 			}
 			if err := q.ReplaceSiteRequests(ctx, store.ReplaceSiteRequestsParams{SiteID: pgUUID(site.ID), Now: pgtype.Timestamptz{Time: s.Now(), Valid: true}}); err != nil {
+				return err
+			}
+		} else {
+			if err := q.LockDownloadsOf(ctx, ask.RequesterID); err != nil {
+				return err
+			}
+			if err := s.roomFor(ctx, q, ask.RequesterID, rules, total); err != nil {
 				return err
 			}
 		}

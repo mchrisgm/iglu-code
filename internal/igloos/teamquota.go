@@ -452,6 +452,9 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 			return &wait{reason: fmt.Sprintf("Waiting for capacity: the cluster has %d of %d %s committed%s.", r.used, r.limit, r.unit, why)}, placement{}, nil
 		}
 	}
+	if n.stays && n.cores+n.memoryMB == 0 {
+		return nil, placement{}, nil // only its disk grows, where it is
+	}
 	loads, err := s.loadsOf(ctx, q, nodes, committed)
 	if err != nil {
 		return nil, placement{}, err

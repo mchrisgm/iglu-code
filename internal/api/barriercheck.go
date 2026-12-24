@@ -30,6 +30,10 @@ func (s *Server) barrierStop(ctx context.Context, session identity.Session, othe
 // stopped records an attempt a barrier stopped, which an anomaly rule
 // counts (spec §17.2), and audits it (spec §5.9).
 func (s *Server) stopped(ctx context.Context, session identity.Session, stop *barriers.Stop, other, purpose string, details map[string]any) error {
+	if rp, ok := ctx.Value(replayKey{}).(replay); ok && rp.stops != nil {
+		*rp.stops = append(*rp.stops, func(ctx context.Context) error { return s.stopped(ctx, session, stop, other, purpose, details) })
+		return nil
+	}
 	if err := s.barriers.Stopped(ctx, stop, session.UserID, other, purpose); err != nil {
 		return err
 	}

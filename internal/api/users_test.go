@@ -86,6 +86,18 @@ func TestHelpdeskSuspendsReinstatesAndSignsAPersonOut(t *testing.T) {
 	if code := do(jane, daveID, "reinstate"); code != http.StatusConflict {
 		t.Errorf("reinstating someone a provider refused = %d, want 409", code)
 	}
+	// Suspended by hand as well, they lose only that, and the admin reads why
+	// they still cannot sign in.
+	if _, err := pool.Exec(context.Background(), "UPDATE users SET suspended_reason = 'manual' WHERE id = $1::uuid", daveID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(), "UPDATE identities SET status = 'disabled' WHERE user_id = $1::uuid AND provider = 'microsoft'", daveID); err != nil {
+		t.Fatal(err)
+	}
+	rec = send(s, http.MethodPost, "/api/admin/users/"+daveID+"/reinstate", "", jane)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "signing in with Microsoft") {
+		t.Errorf("reinstating someone Microsoft refuses = %d %s", rec.Code, rec.Body)
+	}
 }
 
 func TestARoleForPartOfTheOrganisationReachesOnlyItsPeople(t *testing.T) {

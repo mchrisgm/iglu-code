@@ -190,11 +190,13 @@ WHERE node = @node AND state = 'draining';
 
 -- name: IgloosOnNode :many
 -- The igloos a drain must move off @node: saved and stopped first, then the
--- running ones, oldest first.
-SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status, i.workspace_kind, (i.gpu_json <> '{}')::boolean AS has_gpu
+-- running ones. Those that may have failed to move come last, the one tried
+-- longest ago first.
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status, i.workspace_kind, (i.gpu_json <> '{}')::boolean AS has_gpu,
+    i.status_at, i.error
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.node = @node AND i.status NOT IN ('archived', 'deleting') AND NOT (i.status = 'quarantined' AND i.vmid IS NULL)
-ORDER BY i.status = 'running', i.created_at, i.id;
+ORDER BY i.status IN ('error', 'quarantined'), i.status = 'running', i.status_at, i.id;
 
 -- name: IglooHasDrives :one
 -- Whether an igloo has network drives attached that only nodes with
@@ -219,10 +221,11 @@ UPDATE capacity_nodes SET recover_at = NULL, drain_note = '' WHERE node = @node;
 -- Igloos with a container on the cluster, for Proxmox HA (spec §15.3,
 -- D-252): the same set a backup job may name. gpu: it was given a GPU of its
 -- node, without which it would not start on another, so Proxmox must not try.
+-- Those in error are only followed to the node their container is on.
 SELECT id, vmid::int AS vmid, node, status, (gpu_json <> '{}')::boolean AS gpu
 FROM igloos
 WHERE vmid IS NOT NULL AND node <> ''
-  AND status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving')
+  AND status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving', 'error')
 ORDER BY vmid;
 
 -- name: FollowIglooNode :execrows

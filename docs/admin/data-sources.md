@@ -95,6 +95,9 @@ An approved request becomes a grant that ends after the days asked. It also stop
 counting as soon as no policy rule would let the person ask for it again, so
 removing a policy removes the access it gave.
 
+Several grants for one source add up: the widest mode counts, and grants with the same
+sign-in open the folders of each. A later one never takes away what an earlier one gave.
+
 ## Who has access, and direct grants
 
 `GET /api/data-sources/{slug}/access` lists everyone who may use a source now and

@@ -223,7 +223,7 @@ func (s *Server) leftBehind(ctx context.Context, session identity.Session, ig ig
 			return nil, err
 		}
 		for _, src := range v.Sources {
-			_, granted := v.Grants[src.Slug]
+			granted := len(v.Grants[src.Slug]) > 0
 			found[src.Slug] = src.Enabled && !v.Barred[src.Slug] && (granted || len(v.Options[src.Slug]) > 0 || src.Discoverable)
 		}
 	}

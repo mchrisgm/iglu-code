@@ -3,8 +3,8 @@ package workspace
 import (
 	"bufio"
 	"context"
-	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"mime"
@@ -17,78 +17,17 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/ownpage"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // activeEvery is how often an igloo's last_active_at is written at most.
 const activeEvery = time.Minute
 
-// heartbeatBytes is the largest WebSocket message taken for a heartbeat.
-//
-// shortcut: a size rule, not the app's protocol. VS Code's keep-alive and
-// acknowledgement messages are 13-byte headers with no body (a little more
-// when compressed), while a keystroke or a command is a message of tens of
-// bytes at least. Decode the messages per app if an app's heartbeats grow.
-const heartbeatBytes = 24
-
-// frames follows the client-to-server half of a WebSocket stream (RFC 6455
-// §5.2) and notes data frames larger than a heartbeat. Pings, pongs, closes
-// and heartbeats are not someone working (spec §20).
-type frames struct {
-	head [14]byte
-	n    int    // header bytes read so far
-	need int    // header length, once the second byte is in
-	skip uint64 // payload bytes still to pass over
-}
-
-// feed reads the next bytes of the stream and says whether a frame that
-// counts as activity began in them.
-func (f *frames) feed(p []byte) (active bool) {
-	for len(p) > 0 {
-		if f.skip > 0 {
-			k := min(uint64(len(p)), f.skip)
-			f.skip -= k
-			p = p[k:]
-			continue
-		}
-		f.head[f.n] = p[0]
-		f.n++
-		p = p[1:]
-		if f.n == 2 {
-			f.need = 2
-			switch f.head[1] & 0x7f {
-			case 126:
-				f.need += 2
-			case 127:
-				f.need += 8
-			}
-			if f.head[1]&0x80 != 0 {
-				f.need += 4 // the mask
-			}
-		}
-		if f.n < 2 || f.n < f.need {
-			continue
-		}
-		length := uint64(f.head[1] & 0x7f)
-		switch length {
-		case 126:
-			length = uint64(binary.BigEndian.Uint16(f.head[2:4]))
-		case 127:
-			length = binary.BigEndian.Uint64(f.head[2:10])
-		}
-		// Opcodes 0-2 carry data; 8 and up are control frames.
-		if f.head[0]&0x0f < 8 && length > heartbeatBytes {
-			active = true
-		}
-		f.skip, f.n, f.need = length, 0, 0
-	}
-	return active
-}
-
-// watched is the browser's side of a proxied WebSocket, read through frames.
+// watched is the browser's side of a proxied WebSocket, read through its frames.
 type watched struct {
 	net.Conn
-	frames frames
+	frames ownpage.Frames
 	active func()
 	closed chan struct{}
 	once   sync.Once
@@ -134,7 +73,7 @@ func (c *watched) WriteTo(w io.Writer) (int64, error) {
 
 func (c *watched) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
-	if n > 0 && c.frames.feed(p[:n]) {
+	if n > 0 && c.frames.Feed(p[:n]) {
 		c.active()
 	}
 	return n, err
@@ -167,18 +106,18 @@ func (w hijackWatch) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 
 func (w hijackWatch) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-// touch records that someone used ig's workspace now, at most once a
-// minute per igloo from this instance.
-func (s *Service) touch(ctx context.Context, ig store.Igloo) {
-	now := s.Now()
+// touch records that someone used ig's workspace now, and with it the session
+// they came from, at most once a minute for both from this instance.
+func (s *Service) touch(ctx context.Context, ig store.Igloo, session []byte) {
+	now, key := s.Now(), use{ig.ID, string(session)}
 	s.mu.Lock()
-	if last, ok := s.active[ig.ID]; ok && now.Sub(last) < activeEvery {
+	if last, ok := s.active[key]; ok && now.Sub(last) < activeEvery {
 		s.mu.Unlock()
 		return
 	}
-	s.active[ig.ID] = now
+	s.active[key] = now
 	s.mu.Unlock()
-	if err := store.New(s.pool).MarkIglooUsed(ctx, store.MarkIglooUsedParams{ID: ig.ID, At: at(now)}); err != nil {
+	if err := errors.Join(store.New(s.pool).MarkIglooUsed(ctx, store.MarkIglooUsedParams{ID: ig.ID, At: at(now)}), s.sessions.Used(ctx, session)); err != nil {
 		slog.ErrorContext(ctx, "an igloo's activity was not recorded", "event", "workspace.activity_failed", "igloo_id", ig.ID.String(), "error", err.Error())
 	}
 }

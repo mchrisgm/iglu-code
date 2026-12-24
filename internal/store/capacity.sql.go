@@ -441,7 +441,7 @@ const hAIgloos = `-- name: HAIgloos :many
 SELECT id, vmid::int AS vmid, node, status, (gpu_json <> '{}')::boolean AS gpu
 FROM igloos
 WHERE vmid IS NOT NULL AND node <> ''
-  AND status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving')
+  AND status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving', 'error')
 ORDER BY vmid
 `
 
@@ -456,6 +456,7 @@ type HAIgloosRow struct {
 // Igloos with a container on the cluster, for Proxmox HA (spec §15.3,
 // D-252): the same set a backup job may name. gpu: it was given a GPU of its
 // node, without which it would not start on another, so Proxmox must not try.
+// Those in error are only followed to the node their container is on.
 func (q *Queries) HAIgloos(ctx context.Context) ([]HAIgloosRow, error) {
 	rows, err := q.db.Query(ctx, hAIgloos)
 	if err != nil {
@@ -550,10 +551,11 @@ func (q *Queries) IglooHasDrives(ctx context.Context, id pgtype.UUID) (bool, err
 }
 
 const igloosOnNode = `-- name: IgloosOnNode :many
-SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status, i.workspace_kind, (i.gpu_json <> '{}')::boolean AS has_gpu
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status, i.workspace_kind, (i.gpu_json <> '{}')::boolean AS has_gpu,
+    i.status_at, i.error
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.node = $1 AND i.status NOT IN ('archived', 'deleting') AND NOT (i.status = 'quarantined' AND i.vmid IS NULL)
-ORDER BY i.status = 'running', i.created_at, i.id
+ORDER BY i.status IN ('error', 'quarantined'), i.status = 'running', i.status_at, i.id
 `
 
 type IgloosOnNodeRow struct {
@@ -564,10 +566,13 @@ type IgloosOnNodeRow struct {
 	Status        string
 	WorkspaceKind string
 	HasGpu        bool
+	StatusAt      pgtype.Timestamptz
+	Error         string
 }
 
 // The igloos a drain must move off @node: saved and stopped first, then the
-// running ones, oldest first.
+// running ones. Those that may have failed to move come last, the one tried
+// longest ago first.
 func (q *Queries) IgloosOnNode(ctx context.Context, node string) ([]IgloosOnNodeRow, error) {
 	rows, err := q.db.Query(ctx, igloosOnNode, node)
 	if err != nil {
@@ -585,6 +590,8 @@ func (q *Queries) IgloosOnNode(ctx context.Context, node string) ([]IgloosOnNode
 			&i.Status,
 			&i.WorkspaceKind,
 			&i.HasGpu,
+			&i.StatusAt,
+			&i.Error,
 		); err != nil {
 			return nil, err
 		}

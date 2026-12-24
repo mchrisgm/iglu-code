@@ -9,7 +9,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
-- [#420](https://github.com/mchrisgm/iglu-code/pull/420) The must-fix findings of the full audit (branch `fix/audit-must-fix`).
+- [#421](https://github.com/mchrisgm/iglu-code/pull/421) The should-fix findings of the full audit (branch `fix/audit-should-fix`).
 
 ## Merged pull requests
 
@@ -263,6 +263,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#412](https://github.com/mchrisgm/iglu-code/pull/412) The encryption checks' tests and simulated nodes use one clock.
 - [#418](https://github.com/mchrisgm/iglu-code/pull/418) P2 row 22: live collaboration (§12.19).
 - [#419](https://github.com/mchrisgm/iglu-code/pull/419) P2 row 24: the audit, its fixes and the end of the tier.
+- [#420](https://github.com/mchrisgm/iglu-code/pull/420) The must-fix findings of the full audit (D-948).
 
 ## P0 order of work
 
@@ -1009,9 +1010,9 @@ this order. The report is not in the repository, because it describes faults bef
 
 | # | Row | Spec | State |
 |---|---|---|---|
-| 1 | Findings 1 to 17, must fix | §4, §5.3, §7.5, §8.4, §12.4, §13.4, §15.2, §15.3, §19.4, §21, §24.2 | in review, [#420](https://github.com/mchrisgm/iglu-code/pull/420); D-948, migration 00916 |
-| 2 | Findings 18 to 47, should fix | many | next |
-| 3 | Findings 48 to 60, nice to have | many | after 2 |
+| 1 | Findings 1 to 17, must fix | §4, §5.3, §7.5, §8.4, §12.4, §13.4, §15.2, §15.3, §19.4, §21, §24.2 | merged, [#420](https://github.com/mchrisgm/iglu-code/pull/420); D-948, migration 00916 |
+| 2 | Findings 18 to 47, should fix | §4, §5, §8.4, §10.1, §12, §13, §15, §16, §19.5, §21, §24 | in review, [#421](https://github.com/mchrisgm/iglu-code/pull/421); D-949, migrations 00917 to 00921 |
+| 3 | Findings 48 to 60, nice to have | many | next |
 
 After it, Iglu without Entra is built from its own specification.
 

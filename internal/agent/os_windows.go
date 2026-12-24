@@ -689,7 +689,10 @@ func WindowsGit(w *Windows) Git {
 			both = io.MultiWriter(&out, watch)
 		}
 		cmd.Stdout, cmd.Stderr = both, both // one writer for both, as in DefaultGit
-		err = cmd.Run()
+		cmd.WaitDelay = 2 * time.Second     // a program it left running keeps the output open; that is not waited for
+		if err = cmd.Run(); errors.Is(err, exec.ErrWaitDelay) {
+			err = nil
+		}
 		return []byte(out.String()), err
 	}}
 }

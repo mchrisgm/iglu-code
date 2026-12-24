@@ -1266,6 +1266,24 @@ func (e CopyPointWhy) Valid() bool {
 	}
 }
 
+// Defines values for CutIglooHeldBy.
+const (
+	CutIglooHeldByQuarantine CutIglooHeldBy = "quarantine"
+	CutIglooHeldByStop       CutIglooHeldBy = "stop"
+)
+
+// Valid indicates whether the value is a known member of the CutIglooHeldBy enum.
+func (e CutIglooHeldBy) Valid() bool {
+	switch e {
+	case CutIglooHeldByQuarantine:
+		return true
+	case CutIglooHeldByStop:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DataAccessHolderMode.
 const (
 	DataAccessHolderModeRead      DataAccessHolderMode = "read"
@@ -10294,6 +10312,16 @@ type CostEstimate struct {
 	HoursPerDay int     `json:"hours_per_day"`
 	Monthly     float64 `json:"monthly"`
 }
+
+// CutIgloo An igloo that a restored emergency stop leaves cut off the network, and what holds it.
+type CutIgloo struct {
+	HeldBy CutIglooHeldBy     `json:"held_by"`
+	Id     openapi_types.UUID `json:"id"`
+	Name   string             `json:"name"`
+}
+
+// CutIglooHeldBy defines model for CutIgloo.HeldBy.
+type CutIglooHeldBy string
 
 // DLPPattern A named regular expression of the DLP library that download approval scans text with (spec §16.1).
 type DLPPattern struct {
@@ -58646,7 +58674,8 @@ type RestoreEmergencyStopNetworkResponseObject interface {
 }
 
 type RestoreEmergencyStopNetwork200JSONResponse struct {
-	Restored int `json:"restored"`
+	Restored int        `json:"restored"`
+	StillCut []CutIgloo `json:"still_cut"`
 }
 
 func (response RestoreEmergencyStopNetwork200JSONResponse) VisitRestoreEmergencyStopNetworkResponse(w http.ResponseWriter) error {
@@ -76977,6 +77006,22 @@ type ReinstateUserResponseObject interface {
 	VisitReinstateUserResponse(w http.ResponseWriter) error
 }
 
+type ReinstateUser200JSONResponse struct {
+	Message string `json:"message"`
+}
+
+func (response ReinstateUser200JSONResponse) VisitReinstateUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReinstateUser204Response struct {
 }
 
@@ -83868,6 +83913,8 @@ type ListSavePointsResponseObject interface {
 }
 
 type ListSavePoints200JSONResponse struct {
+	MayReset   bool        `json:"may_reset"`
+	MayRestore bool        `json:"may_restore"`
 	SavePoints []SavePoint `json:"save_points"`
 }
 

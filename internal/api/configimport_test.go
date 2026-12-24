@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -242,6 +245,89 @@ func TestAnImportThatWouldDoSomethingElseByNowIsStale(t *testing.T) {
 		if p, err := s.policies.Get(ctx, trading.ID); err != nil || string(p.Fields["igloos.max_igloos"]) == "3" {
 			t.Errorf("%s: the import applied all the same: %s, %v", name, p.Fields, err)
 		}
+	}
+}
+
+// "C#" and "C++" both give the slug "c".
+func TestAnImportTellsApartNamesThatShareASlug(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	signIn(t, s, "microsoft", "pete")
+	ctx := t.Context()
+	ids := map[string]string{}
+	policy := func(name, value string) {
+		t.Helper()
+		p, err := s.policies.Create(ctx, policies.Draft{Name: name, Kind: policies.Grant, Fields: map[string]json.RawMessage{"igloos.max_igloos": json.RawMessage(value)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[name] = p.ID
+	}
+	policy("Desk (EU)", "2")
+	policy("Desk EU", "50")
+	for name, policy := range map[string]string{"C#": "Desk (EU)", "C++": "Desk EU"} {
+		g, err := s.groups.Create(ctx, groups.Draft{Name: name, Owners: []string{userID(t, pool, "Carol Clark")}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.policies.Attach(ctx, g.ID, ids[policy]); err != nil {
+			t.Fatal(err)
+		}
+		ids[name] = g.ID
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, ids["C++"], userID(t, pool, "Pete Park")); err != nil {
+		t.Fatal(err)
+	}
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["policies","groups"]}`, carol).Body.Bytes()
+	restore := func(want map[string]ImportValidationObjectsAction) {
+		t.Helper()
+		v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+		for _, o := range v.Objects {
+			if w, ok := want[o.Name]; ok && o.Action != w {
+				t.Errorf("%s %q = %s, want %s", o.Path, o.Name, o.Action, w)
+			}
+		}
+		if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite"}`, carol); rec.Code != http.StatusOK {
+			t.Fatalf("import = %d %s", rec.Code, rec.Body)
+		}
+	}
+	grants := func() map[string]string {
+		t.Helper()
+		rows, err := pool.Query(ctx, `SELECT g.name, p.name || ', ' || (SELECT count(*) FROM group_members m WHERE m.group_id = g.id) || ' members'
+			FROM groups g JOIN group_policies gp ON gp.group_id = g.id JOIN policies p ON p.id = gp.policy_id WHERE g.name LIKE 'C%'`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		var name, what string
+		if _, err := pgx.ForEachRow(rows, []any{&name, &what}, func() error { got[name] = what; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	// The first of each two went; the other one now has the slug it had.
+	if err := s.groups.Delete(ctx, ids["C#"]); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.policies.Delete(ctx, ids["Desk (EU)"]); err != nil {
+		t.Fatal(err)
+	}
+	restore(map[string]ImportValidationObjectsAction{"C#": "create", "Desk (EU)": "create", "C++": "unchanged", "Desk EU": "unchanged"})
+	if got, want := grants(), map[string]string{"C#": "Desk (EU), 0 members", "C++": "Desk EU, 1 members"}; !maps.Equal(got, want) {
+		t.Errorf("with one of each left: %v, want %v", got, want)
+	}
+
+	// None of the four is left.
+	if _, err := pool.Exec(ctx, `DELETE FROM groups WHERE name LIKE 'C%'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM policies WHERE name LIKE 'Desk%'`); err != nil {
+		t.Fatal(err)
+	}
+	restore(map[string]ImportValidationObjectsAction{"C#": "create", "Desk (EU)": "create", "C++": "create", "Desk EU": "create"})
+	if got, want := grants(), map[string]string{"C#": "Desk (EU), 0 members", "C++": "Desk EU, 0 members"}; !maps.Equal(got, want) {
+		t.Errorf("with none left: %v, want %v", got, want)
 	}
 }
 

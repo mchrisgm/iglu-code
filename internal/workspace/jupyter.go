@@ -19,6 +19,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/ownpage"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -126,7 +127,7 @@ func (s *Service) jupyterRefusal(r *http.Request, ig store.Igloo, v Visitor, p s
 		}
 	}
 	if strings.HasPrefix(p, jupyterRooms) {
-		return either(isUpgrade(r), elsewhere), nil // a room's id is only told for a file that may be seen
+		return either(ownpage.Upgrades(r), elsewhere), nil // a room's id is only told for a file that may be seen
 	}
 	for _, at := range []string{"/api/collaboration/fork", "/api/collaboration/undo_redo"} {
 		if _, ok := below(p, at); ok && !read {
@@ -136,7 +137,7 @@ func (s *Service) jupyterRefusal(r *http.Request, ig store.Igloo, v Visitor, p s
 	_, kernels := below(p, "/api/kernels")
 	_, sessions := below(p, "/api/sessions")
 	_, servers := below(p, "/lsp/ws")
-	if servers || kernels && isUpgrade(r) || (kernels || sessions) && !read {
+	if servers || kernels && ownpage.Upgrades(r) || (kernels || sessions) && !read {
 		return either(v.Runs, runs), nil
 	}
 	return either(read && slices.ContainsFunc(jupyterReads, func(at string) bool { _, ok := below(p, at); return ok }), elsewhere), nil
@@ -198,9 +199,9 @@ func (s *Service) guestJupyter(target *url.URL, ig store.Igloo, v Visitor) http.
 		case !v.Runs && r.Method == http.MethodGet && noKernels[r.URL.Path] != "":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, noKernels[r.URL.Path])
-		case isUpgrade(r) && r.URL.Path == jupyterEvents:
+		case ownpage.Upgrades(r) && r.URL.Path == jupyterEvents:
 			s.quiet(w, r)
-		case isUpgrade(r) && (v.Role == Watch || !v.Runs) && strings.HasPrefix(r.URL.Path, jupyterRooms):
+		case ownpage.Upgrades(r) && (v.Role == Watch || !v.Runs) && strings.HasPrefix(r.URL.Path, jupyterRooms):
 			s.guestRoom(w, r, target, v)
 		default:
 			s.reverse(target, ig, v).ServeHTTP(w, r)
@@ -257,7 +258,7 @@ func (s *Service) guestContents(res *http.Response, v Visitor) error {
 
 // quiet holds a WebSocket open and says nothing on it.
 func (s *Service) quiet(w http.ResponseWriter, r *http.Request) {
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true}) // ownPage checked its origin
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true}) // ownpage.Asks checked its origin
 	if err != nil {
 		return
 	}
@@ -285,7 +286,7 @@ func (s *Service) guestRoom(w http.ResponseWriter, r *http.Request, target *url.
 		return
 	}
 	defer func() { _ = room.CloseNow() }()
-	browser, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true}) // ownPage checked its origin
+	browser, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true}) // ownpage.Asks checked its origin
 	if err != nil {
 		return
 	}

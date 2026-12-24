@@ -101,7 +101,9 @@ a rule keep their names.
   address, with **Allow embedding**), `X-Content-Type-Options: nosniff`, a referrer
   policy and HSTS. Static sites get a strict content security policy that allows only
   the site itself and the sources in `hosting.static_csp_sources` the owner picked.
-- WebSocket upgrades from another origin are refused.
+- A WebSocket, and any request but `GET` and `HEAD`, is refused unless the site's own
+  page makes it. Another site's page can still load an address of this one as whoever is
+  looking, so an app must never change anything on a `GET`.
 - A site that is paused, suspended, ended, asleep, waking or not answering shows Iglu's
   own page saying so. With **Wake on request**, opening a sleeping site starts its igloo.
 
@@ -146,10 +148,11 @@ Once a minute Iglu checks every site against its igloo and its owner's settings
   revoked, or when its igloo is deleted. The owner is warned a day before the end.
 - A site is suspended while its igloo is quarantined, an emergency stop covers it
   (until its freeze is lifted), or its owner loses hosting, the
-  site's type, managed processes or the port, and comes back by itself once that ends.
-  A suspension an admin made is only lifted by an admin.
+  site's type, managed processes or the port, and comes back by itself once that ends:
+  paused, if its owner had paused it. A suspension an admin made is only lifted by an admin.
 - A site wider than the owner's settings now allow is narrowed (audience, end date, keep
-  awake, wake on request), and the owner is told.
+  awake, wake on request), and the owner is told. Somebody in its audience who is
+  suspended, or a group that was deleted, lets nobody in and narrows nothing.
 
 Health checks ask each live site's health path every `hosting.health_check_interval`.
 Three failures in a row mark it **down** and tell the owner once; a site whose igloo is

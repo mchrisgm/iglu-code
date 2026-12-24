@@ -27,6 +27,14 @@ func openTestPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
+// Postgres would compile each larger query anew, which takes longer than running it.
+func TestQueriesAreNotCompiled(t *testing.T) {
+	var jit string
+	if err := openTestPool(t).QueryRow(t.Context(), "SHOW jit").Scan(&jit); err != nil || jit != "off" {
+		t.Errorf("jit = %q, %v", jit, err)
+	}
+}
+
 // Background passes each hold a connection for their lock while they work
 // through others. They must not be able to use up the pool between them.
 func TestPassesThatBeginTogetherDoNotWaitForEachOther(t *testing.T) {

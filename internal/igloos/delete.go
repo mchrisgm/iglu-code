@@ -1,6 +1,7 @@
 package igloos
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
@@ -19,7 +20,7 @@ var deletable = []string{"queued", "running", "stopped", "saved", "archived", "e
 // its archive (spec §12.6, §12.8, §15.3). The container is renamed iglu-deleting-<short id> first, so one
 // left behind by a crash part way says what it was; the igloo then stays in
 // deleting until recovery puts it in error, and deleting it again finishes
-// the job. An igloo on legal hold is kept.
+// the job. An igloo on legal hold is kept, and so is one whose jobs are.
 func (s *Service) Delete(ctx context.Context, id string, by audit.Event) (Igloo, error) {
 	return s.act(ctx, id, by, s.deletion())
 }
@@ -27,7 +28,9 @@ func (s *Service) Delete(ctx context.Context, id string, by audit.Event) (Igloo,
 func (s *Service) deletion() *action {
 	return &action{
 		name: "delete", from: deletable, to: "deleting", detail: "Deleting",
-		still: kept,
+		still: func(ctx context.Context, q *store.Queries, ig Igloo) error {
+			return cmp.Or(kept(ctx, q, ig), keptJobs(ctx, q, ig))
+		},
 		check: func(ctx context.Context, ig Igloo) error {
 			if awaited, err := s.awaited(ctx, ig); err != nil || !awaited {
 				return err

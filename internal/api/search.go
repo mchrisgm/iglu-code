@@ -192,7 +192,7 @@ func (s *Server) searchAccess(ctx context.Context, session identity.Session) (se
 			return a, err
 		}
 		for _, src := range v.Sources {
-			if _, granted := v.Grants[src.Slug]; src.Enabled && (granted || len(v.Options[src.Slug]) > 0 || src.Discoverable) {
+			if src.Enabled && (len(v.Grants[src.Slug]) > 0 || len(v.Options[src.Slug]) > 0 || src.Discoverable) {
 				a.DataIDs = append(a.DataIDs, src.Slug)
 			}
 		}

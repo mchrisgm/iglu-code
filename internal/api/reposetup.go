@@ -512,7 +512,10 @@ func (s *Server) StreamIglooSetupLog(ctx context.Context, request StreamIglooSet
 	if ig.Status != "running" || v.Run == "" || v.Step != request.Step {
 		return refused{status: http.StatusConflict, body: Error{Error: "not_running", Message: "This step does not run now."}}, nil
 	}
-	s.streamUnit(ctx, ig, agentapi.JobUnit(v.Run), time.Time{})
+	s.streamUnit(ctx, ig, agentapi.JobUnit(v.Run), time.Time{}, func(ctx context.Context) (bool, error) {
+		_, _, no, err := s.setupIgloo(ctx, request.Id.String(), true)
+		return no == nil, err
+	})
 	return nil, nil
 }
 

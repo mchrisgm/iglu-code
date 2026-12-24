@@ -144,7 +144,8 @@ limits than an ordinary one:
 
 - it ends 4 hours after sign-in, however active it is. Change this with
   `admins.admin_session_hours` (1 to 24), or seed it with `ADMIN_SESSION_HOURS`;
-- it ends after 15 minutes without use.
+- it ends after 15 minutes without use. A page that is only open is no use of it: what
+  counts is what the person does in Iglu, an editor, a desktop or a hosted site.
 
 Where the general session lifetime or idle timeout is shorter, the shorter one
 applies. The limits follow the roles: a session becomes an admin session as soon as

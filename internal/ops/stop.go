@@ -362,38 +362,53 @@ func (s *Service) Run(ctx context.Context, id string, by audit.Event) error {
 	return nil
 }
 
-// RestoreNetwork ends the cut of every igloo a network_cut stop reached; the
-// reconciler puts each running one's baseline firewall back. It returns how
-// many were still cut. by is the admin's event, recorded as
-// ops.emergency_stop_restore with the reason.
-func (s *Service) RestoreNetwork(ctx context.Context, id, reason string, by audit.Event) (int, error) {
+// StillCut is an igloo that a restore leaves cut, because another "stop" or a
+// "quarantine" holds it.
+type StillCut struct{ IglooID, Name, Why string }
+
+// RestoreNetwork ends the cut of every igloo a network_cut stop reached that
+// nothing else holds; the reconciler puts each running one's baseline firewall
+// back. It returns how many that were and which stay cut. by is the admin's
+// event, recorded as ops.emergency_stop_restore with the reason.
+func (s *Service) RestoreNetwork(ctx context.Context, id, reason string, by audit.Event) (int, []StillCut, error) {
 	stop, err := s.StopByID(ctx, id)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if stop.Mode != igloos.NetworkCut {
-		return 0, ErrNotNetworkCut
+		return 0, nil, ErrNotNetworkCut
 	}
-	restored := 0
+	var sid pgtype.UUID
+	_ = sid.Scan(id) // StopByID read it
+	restored, held, still := 0, []string{}, []StillCut{}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		for _, it := range stop.Items {
-			var ig pgtype.UUID
-			_ = ig.Scan(it.IglooID)
-			n, err := q.RestoreIglooNetwork(ctx, ig)
-			if err != nil {
-				return err
+		if err := errors.Join(q.LockCuttingStops(ctx), q.LetGoOfNetwork(ctx, sid)); err != nil {
+			return err
+		}
+		rows, err := q.RestoreStopNetwork(ctx, sid)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			if r.Restored {
+				restored++
+				continue
 			}
-			restored += int(n)
+			x := StillCut{IglooID: r.ID.String(), Name: r.Name, Why: "stop"}
+			if r.Quarantined {
+				x.Why = "quarantine"
+			}
+			held, still = append(held, x.IglooID), append(still, x)
 		}
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "ops.emergency_stop_restore", "emergency_stop", id, audit.Success
-		by.Details = map[string]any{"reason": reason, "restored": restored}
+		by.Details = map[string]any{"reason": reason, "restored": restored, "still_cut": held}
 		return s.Audit.Record(ctx, tx, by)
 	})
 	if err != nil {
-		return 0, fmt.Errorf("ops: %w", err)
+		return 0, nil, fmt.Errorf("ops: %w", err)
 	}
-	return restored, nil
+	return restored, still, nil
 }
 
 // StalledAfter is how long a stop may go without an igloo ending before

@@ -1217,11 +1217,12 @@ const igloosOfLongSuspended = `-- name: IgloosOfLongSuspended :many
 SELECT i.id FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE u.status = 'suspended' AND u.suspended_at < $1 AND NOT i.legal_hold AND i.network_cut_at IS NULL
   AND i.status IN ('queued', 'running', 'stopped', 'saved', 'archived', 'error')
+  AND NOT EXISTS (SELECT 1 FROM jobs j JOIN igloos h ON h.owner_id = j.owner_id AND h.legal_hold WHERE j.igloo_id = i.id)
 ORDER BY i.id
 `
 
 // Igloos whose owners have been suspended since before @before, which may be
-// deleted (spec §4): not on legal hold, not cut off from the network, not busy.
+// deleted (spec §4): not on legal hold, nor their jobs, not cut off from the network, not busy.
 func (q *Queries) IgloosOfLongSuspended(ctx context.Context, before pgtype.Timestamptz) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, igloosOfLongSuspended, before)
 	if err != nil {
@@ -2349,12 +2350,13 @@ func (q *Queries) RegisterTemplate(ctx context.Context, arg RegisterTemplatePara
 
 const releaseIgloo = `-- name: ReleaseIgloo :execrows
 UPDATE igloos SET status = CASE WHEN archived_at IS NULL THEN 'saved' ELSE 'archived' END,
-    status_at = now(), saved_at = now(), status_detail = '', quarantine_json = '{}', network_cut_at = NULL
+    status_at = now(), saved_at = now(), status_detail = '', quarantine_json = '{}', network_cut_at = CASE WHEN cut_by_stop(id) THEN network_cut_at END
 WHERE id = $1 AND status = 'quarantined'
 `
 
 // Releases a quarantined igloo to saved, or to its archive when it has no
-// container (spec §15.2: never straight back to running). Its legal hold stays until it is removed.
+// container (spec §15.2: never straight back to running). Its legal hold stays until it is removed,
+// and its network cut while an emergency stop holds it.
 func (q *Queries) ReleaseIgloo(ctx context.Context, id pgtype.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, releaseIgloo, id)
 	if err != nil {
@@ -2376,19 +2378,6 @@ type ResealAgentControlParams struct {
 
 func (q *Queries) ResealAgentControl(ctx context.Context, arg ResealAgentControlParams) (int64, error) {
 	result, err := q.db.Exec(ctx, resealAgentControl, arg.ControlSealed, arg.ID, arg.Was)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const restoreIglooNetwork = `-- name: RestoreIglooNetwork :execrows
-UPDATE igloos SET network_cut_at = NULL WHERE id = $1 AND network_cut_at IS NOT NULL
-`
-
-// Ends a network cut; the reconciler puts the baseline back.
-func (q *Queries) RestoreIglooNetwork(ctx context.Context, id pgtype.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, restoreIglooNetwork, id)
 	if err != nil {
 		return 0, err
 	}

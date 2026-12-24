@@ -217,6 +217,33 @@ func TestSessionEndsAfterTheIdleTimeout(t *testing.T) {
 	}
 }
 
+// Iglu's own checks of an open page or connection are not use (spec §4.1).
+func TestOnlyUseKeepsASessionFromTheIdleTimeout(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	s, err := f.Session(ctx, f.signIn(t, alice))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := func(during time.Duration) error {
+		for until := f.now.Add(during); f.now.Before(until); {
+			f.now = f.now.Add(time.Minute)
+			if _, err := f.SessionByKey(ctx, s.Key); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for range 2 {
+		if err := errors.Join(checked(idle-time.Minute), f.Used(ctx, s.Key)); err != nil {
+			t.Fatalf("in use at %v: %v", f.now.Sub(start), err)
+		}
+	}
+	if err := checked(idle + time.Minute); !errors.Is(err, ErrNoSession) {
+		t.Errorf("only checked for %v: err = %v, want ErrNoSession", idle+time.Minute, err)
+	}
+}
+
 func TestSessionEndsAtTheAbsoluteLifetimeEvenWhenActive(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
@@ -242,6 +269,62 @@ func TestSuspendingAUserEndsTheirSessions(t *testing.T) {
 	}
 	if _, err := f.Session(ctx, token); !errors.Is(err, ErrNoSession) {
 		t.Errorf("suspended user's session: err = %v, want ErrNoSession", err)
+	}
+}
+
+// Signing in again from a session, as to confirm a change, gives it a new
+// cookie; who holds its key goes on in the new one.
+func TestSigningInAgainRenewsTheSession(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	first := f.signIn(t, alice)
+	was, err := f.Session(ctx, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := func(p Profile, key []byte) string {
+		t.Helper()
+		token, err := f.SignInFrom(ctx, p, laptop, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	var last string
+	for range 2 {
+		f.now = f.now.Add(idle - time.Minute)
+		is, _ := f.SessionByKey(ctx, was.Key)
+		last = again(alice, is.Key)
+	}
+	for what, by := range map[string]func(context.Context, string) (Session, error){"Session": f.Session, "Look": f.Look} {
+		if _, err := by(ctx, first); !errors.Is(err, ErrNoSession) {
+			t.Errorf("%s with the old cookie = %v, want no session", what, err)
+		}
+	}
+	fresh, err := f.Session(ctx, last)
+	if err != nil || !fresh.SignedInAt.Equal(f.now) {
+		t.Fatalf("the new cookie = %+v, %v", fresh, err)
+	}
+	f.now = f.now.Add(idle - time.Minute)
+	if err := f.Used(ctx, was.Key); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(2 * time.Minute)
+	if held, err := f.SessionByKey(ctx, was.Key); err != nil || !slices.Equal(held.Key, fresh.Key) {
+		t.Errorf("the key held since the first sign-in = %+v, %v; want the session it became, used a minute ago", held, err)
+	}
+
+	// Somebody else in the same browser gets a session of their own.
+	bob := Profile{Provider: Microsoft, Subject: "oid-bob", Login: "bob@firm.example", DisplayName: "Bob Brown"}
+	bobs, err := f.Session(ctx, again(bob, fresh.Key))
+	if err != nil || bobs.DisplayName != "Bob Brown" {
+		t.Errorf("Bob's session = %+v, %v", bobs, err)
+	}
+	if held, err := f.SessionByKey(ctx, was.Key); err != nil || held.UserID != fresh.UserID {
+		t.Errorf("Alice's session after Bob's sign-in = %+v, %v", held, err)
+	}
+	if n := f.count(t, "sessions"); n != 2 {
+		t.Errorf("%d sessions, want Alice's and Bob's", n)
 	}
 }
 

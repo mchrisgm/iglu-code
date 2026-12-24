@@ -89,6 +89,9 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	watched := user("Suspended under an open alert", "suspended", "100 days")
 	recent := user("Just suspended", "suspended", "10 days")
 	held := user("Held", "active", "400 days")
+	// The account that was merged into the member, whom the audit log still names.
+	merged := row(t, pool, `INSERT INTO users (display_name, status, suspended_reason, suspended_at, merged_into)
+		VALUES ('Old member, before', 'suspended', 'merged', now() - interval '100 days', $1) RETURNING id::text`, member)
 	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
 	row(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, group, member)
 	heldIgloo := row(t, pool, `INSERT INTO igloos (owner_id, name, status, legal_hold) VALUES ($1, 'kept', 'stopped', true) RETURNING id::text`, held)
@@ -149,7 +152,7 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	if r.Skipped[AuditLog] == "" || len(r.Skipped) != 1 {
 		t.Errorf("skipped = %v", r.Skipped)
 	}
-	for id, kept := range map[string]bool{oldViewer: false, gone: false, watched: true, newViewer: true, member: true, recent: true, held: true} {
+	for id, kept := range map[string]bool{oldViewer: false, gone: false, watched: true, newViewer: true, member: true, merged: true, recent: true, held: true} {
 		if got := count(t, pool, `SELECT count(*) FROM users WHERE id = $1`, id) == 1; got != kept {
 			t.Errorf("user %s kept = %v, want %v", id, got, kept)
 		}

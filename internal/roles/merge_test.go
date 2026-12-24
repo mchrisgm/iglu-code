@@ -117,7 +117,7 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 	if n := f.count(t, "SELECT count(*) FROM users WHERE id = $1 AND status = 'suspended' AND suspended_reason = 'merged' AND merged_into = $2", gone, kept); n != 1 {
 		t.Error("the merged user is not marked as merged into the one kept")
 	}
-	if err := f.Reinstate(ctx, gone); problemCode(err) != "conflict" {
+	if _, err := f.Reinstate(ctx, gone); problemCode(err) != "conflict" {
 		t.Errorf("reinstating a merged user = %v, want a conflict", err)
 	}
 	if err := f.Suspend(ctx, admin, gone); problemCode(err) != "conflict" {

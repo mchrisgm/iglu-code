@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type CABundle, type Me } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import {
@@ -24,9 +24,8 @@ import {
 } from './dataSourceView'
 import { FindPerson } from './GiveRole'
 import { ObjectTabs } from './History'
-import { stepUp } from './roleDraft'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
 import { dateFormat, dayText } from '../time'
@@ -162,9 +161,8 @@ function DataSourceView({ slug }: { slug: string }) {
 function DataSourceEditor({ source, onSaved }: { source?: DataSource; onSaved: () => void }) {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const mine = { id: me.id, name: me.display_name }
-  const [kept] = useState(() => stepUp.take(sessionStorage, pathname) as DataSourceDraft | undefined)
+  const [kept, version] = useKept((draft) => draft as DataSourceDraft | undefined, source?.version)
   const canEdit = me.permissions.includes(manage)
   const [draft, setDraft] = useState<DataSourceDraft | undefined>(() => kept ?? (source ? undefined : draftOf(undefined, mine)))
   const [slugTouched, setSlugTouched] = useState(false)
@@ -183,7 +181,7 @@ function DataSourceEditor({ source, onSaved }: { source?: DataSource; onSaved: (
     setError(undefined)
     const body = bodyOf(draft)
     const request = source
-      ? sendJSON<DataSource>('PUT', `/api/admin/data-sources/${source.slug}`, { ...body, version: source.version })
+      ? sendJSON<DataSource>('PUT', `/api/admin/data-sources/${source.slug}`, { ...body, version })
       : sendJSON<DataSource>('POST', '/api/admin/data-sources', { ...body, slug: draft.slug })
     request.then(
       (saved) => {
@@ -268,7 +266,7 @@ function DataSourceEditor({ source, onSaved }: { source?: DataSource; onSaved: (
           <p>Its grants, requests and attachments go with it, and igloos lose it at their next check. To stop its use for now, edit it and turn it off instead.</p>
         </Dialog>
       )}
-      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} version={version} />
     </main>
   )
 }

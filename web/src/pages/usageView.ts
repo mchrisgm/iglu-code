@@ -238,7 +238,7 @@ export function keptRates(v: unknown): RatesForm | undefined {
 }
 
 /** What was typed for a budget (its amount and alert levels) or a top-up (its amount and reason), put away in the same way. */
-export type BudgetWork = { doing: 'set' | 'ask'; first: string; second: string }
+export type BudgetWork = { doing: 'set' | 'ask'; first: string; second: string; /** The budget it was made from. */ version?: number }
 export const keptBudget = (v: unknown): BudgetWork | undefined => (texts(v, 'doing', 'first', 'second') && ['set', 'ask'].includes((v as BudgetWork).doing) ? (v as BudgetWork) : undefined)
 
 const asPrice = (typed: string) => {

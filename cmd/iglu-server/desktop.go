@@ -36,7 +36,7 @@ func newDesktops(ctx context.Context, cfg config, pool *pgxpool.Pool, decode atr
 	d.May = func(ctx context.Context, session identity.Session, ig store.Igloo) (workspace.Visitor, bool, error) {
 		return workspaces.Visits(ctx, session, ig, desktop.App)
 	}
-	d.Session, d.CheckFile = sessions.SessionByKey, files.CheckDirect
+	d.Session, d.Used, d.CheckFile = sessions.SessionByKey, sessions.Used, files.CheckDirect
 	practice := ""
 	if cfg.mock {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")

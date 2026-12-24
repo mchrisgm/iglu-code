@@ -32,6 +32,10 @@ SELECT * FROM jobs WHERE id = @id FOR UPDATE;
 -- igloos keeps them.
 DELETE FROM jobs j WHERE j.id = @id AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.owner_id = j.owner_id AND h.legal_hold);
 
+-- name: JobsOnHold :one
+-- Whether an igloo has jobs that a legal hold on any of its owner's igloos keeps.
+SELECT EXISTS (SELECT 1 FROM jobs j JOIN igloos h ON h.owner_id = j.owner_id AND h.legal_hold WHERE j.igloo_id = @igloo_id);
+
 -- name: JobsOfIgloo :many
 -- An igloo's jobs, each with the run that is going, or else its last.
 SELECT sqlc.embed(jobs), last.id AS last_id, coalesce(last.status, '') AS last_status, coalesce(last.reason, '') AS last_reason,

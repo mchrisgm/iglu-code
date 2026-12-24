@@ -27,6 +27,20 @@ import (
 type sessions struct {
 	mu   sync.Mutex
 	keys map[string]identity.Session
+	used int // how often one was said to be in use
+}
+
+func (m *sessions) Used(context.Context, []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.used++
+	return nil
+}
+
+func (m *sessions) uses() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.used
 }
 
 func (m *sessions) SessionByKey(_ context.Context, key []byte) (identity.Session, error) {

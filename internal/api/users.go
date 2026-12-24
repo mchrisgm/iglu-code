@@ -30,13 +30,20 @@ func (s *Server) SuspendUser(ctx context.Context, request SuspendUserRequestObje
 
 // ReinstateUser lets a person suspended by hand back in (spec §4).
 func (s *Server) ReinstateUser(ctx context.Context, request ReinstateUserRequestObject) (ReinstateUserResponseObject, error) {
-	if err := s.roles.Reinstate(ctx, request.User.String()); err != nil {
+	refused, err := s.roles.Reinstate(ctx, request.User.String())
+	if err != nil {
 		if r, ok := refusal(err); ok {
 			return r, nil
 		}
 		return nil, err
 	}
-	s.record(ctx, audit.Event{Action: "user.reinstate", TargetType: "user", TargetID: request.User.String(), Outcome: audit.Success})
+	e := audit.Event{Action: "user.reinstate", TargetType: "user", TargetID: request.User.String(), Outcome: audit.Success}
+	if refused {
+		e.Details = map[string]any{"still_refused_by": identity.Microsoft}
+		s.record(ctx, e)
+		return ReinstateUser200JSONResponse{Message: "Nobody at Iglu keeps them out any more, but Microsoft still refuses their account. They come back by signing in with Microsoft."}, nil
+	}
+	s.record(ctx, e)
 	return ReinstateUser204Response{}, nil
 }
 

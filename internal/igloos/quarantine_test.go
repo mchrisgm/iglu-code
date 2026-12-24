@@ -115,6 +115,50 @@ func TestQuarantineCutsClearsSnapshotsHoldsAndReleasesToSaved(t *testing.T) {
 	}
 }
 
+// onSnapshot runs something in the middle of a quarantine's steps.
+type onSnapshot struct {
+	proxmox.API
+	do func()
+}
+
+func (o onSnapshot) Snapshot(ctx context.Context, node string, vmid int, name, why string) (string, error) {
+	o.do()
+	return o.API.Snapshot(ctx, node, vmid, name, why)
+}
+
+// An emergency stop's network that is restored while a quarantine is at work
+// takes the cut from under it; and a quarantine that is released leaves cut
+// what a stop still holds (spec §15.1, §15.2).
+func TestAQuarantineAndAStopKeepEachOthersCut(t *testing.T) {
+	ctx := t.Context()
+	f := newFixture(t, 20000, 20099)
+	f.Internal = testNetwork.Internal
+	id, _, r := f.running(t, generous)
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	f.pve = onSnapshot{f.pve, func() {
+		f.exec(t, "UPDATE igloos SET network_cut_at = NULL WHERE id = $1", id)
+		if err := r.Pass(ctx); err != nil {
+			t.Error(err)
+		}
+	}}
+	ig, err := f.Quarantine(ctx, id.String(), "Beaconing", false, by)
+	if err != nil || ig.Status != "quarantined" || len(QuarantineOf(ig).Problems) != 0 {
+		t.Fatalf("quarantine = %s %+v %v", ig.Status, QuarantineOf(ig), err)
+	}
+	if rules, _ := f.fake.FirewallRules(ctx, proxmox.FakeNode, f.vmidOf(t, id)); len(rules) != 1 || rules[0].Dport != "8081" {
+		t.Errorf("a quarantined igloo's firewall is %+v", rules)
+	}
+	if now, _ := f.Get(ctx, id.String()); !now.NetworkCutAt.Valid {
+		t.Error("a quarantined igloo is not marked cut")
+	}
+
+	f.exec(t, `WITH s AS (INSERT INTO ops_stops (scope, mode, reason) VALUES ('all', 'network_cut', 'incident') RETURNING id)
+		INSERT INTO ops_stop_items (stop_id, igloo_id, status) SELECT s.id, $1, 'done' FROM s`, id)
+	if ig, err = f.Release(ctx, id.String(), "nothing found", by); err != nil || ig.Status != "saved" || !ig.NetworkCutAt.Valid {
+		t.Errorf("released to %s, cut %v, %v; the stop still holds it", ig.Status, ig.NetworkCutAt.Valid, err)
+	}
+}
+
 func TestQuarantineCanLeaveTheIglooOutOfTheLimitByDefault(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)

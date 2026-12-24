@@ -1,12 +1,11 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type CABundle, type Me, type PackageRegistry, type RegistryTest } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { idFrom } from './egressSetView'
 import { authTypes, bodyOf, draftOf, ecosystems, keptRegistry, type RegistryDraft } from './registryView'
-import { stepUp } from './roleDraft'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { useLoad } from './useLoad'
 import { ObjectTabs } from './History'
 import { Nudge } from './Nudge'
@@ -192,8 +191,7 @@ function RegistryView({ id }: { id: string }) {
 function RegistryEditor({ registry, bundles, onSaved }: { registry?: PackageRegistry; bundles: CABundle[]; onSaved: () => void }) {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
-  const [kept] = useState(() => keptRegistry(stepUp.take(sessionStorage, pathname)))
+  const [kept, version] = useKept(keptRegistry, registry?.version)
   const canEdit = me.permissions.includes(manage)
   const [draft, setDraft] = useState<RegistryDraft | undefined>(() => kept ?? (registry ? undefined : draftOf(undefined)))
   const [idTouched, setIdTouched] = useState(false)
@@ -211,7 +209,7 @@ function RegistryEditor({ registry, bundles, onSaved }: { registry?: PackageRegi
     setSaving(true)
     setError(undefined)
     const request = registry
-      ? sendJSON<PackageRegistry>('PUT', `/api/admin/package-registries/${registry.id}`, { ...bodyOf(draft), version: registry.version })
+      ? sendJSON<PackageRegistry>('PUT', `/api/admin/package-registries/${registry.id}`, { ...bodyOf(draft), version })
       : sendJSON<PackageRegistry>('POST', '/api/admin/package-registries', { ...bodyOf(draft), id: draft.id })
     request.then(
       (saved) => {
@@ -405,7 +403,7 @@ function RegistryEditor({ registry, bundles, onSaved }: { registry?: PackageRegi
           <p>Iglu refuses while a registry profile uses it. This cannot be undone.</p>
         </Dialog>
       )}
-      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} version={version} />
     </main>
   )
 }

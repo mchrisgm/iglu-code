@@ -597,7 +597,8 @@ export interface paths {
          *     person with their policies: the checks, naming rules, starters and
          *     retry of `POST /api/projects` with `new_repo`. The project's one setup
          *     record follows the newest repository, so 409 `setup_unfinished` while
-         *     the last one has a failed or waiting step. 409 `name_taken` with a
+         *     the last one has a failed or waiting step, the protection of its
+         *     default branch included. 409 `name_taken` with a
          *     `suggestion`; the project is left as it was.
          */
         post: operations["createProjectRepo"];
@@ -1131,8 +1132,9 @@ export interface paths {
          *     the record removed. If that breaks part way the igloo ends in `error`
          *     and deleting it again finishes the job. Its backups are removed
          *     before the container; one that cannot be removed fails the delete.
-         *     Refused with 409 `kept` on legal hold or while its network is cut (as
-         *     a quarantine begins), and `in_use` while a new igloo
+         *     Refused with 409 `kept` on legal hold, while its network is cut (as
+         *     a quarantine begins), or if it has jobs and another igloo of its
+         *     owner is on legal hold, and `in_use` while a new igloo
          *     is still to be built from one of its backups. Open to the owner and to holders of `igloos.delete_any`
          *     (with a fresh sign-in) for the owner's part of the organisation.
          */
@@ -1149,7 +1151,9 @@ export interface paths {
          *     igloo's next start (size, docker, packages and the like) when it is
          *     running; a stopped or saved igloo takes every change at its next
          *     start, and the others reach a running igloo within a reconcile pass.
-         *     A disk grows but never shrinks (409 `disk_shrink`); an igloo in
+         *     A disk grows but never shrinks (409 `disk_shrink`). A bigger disk, or
+         *     more cores or memory while it runs, needs room in its team's quota
+         *     and the cluster (409 `no_capacity`, spec §5.8, §12.9). An igloo in
          *     another status answers 409 `busy`. Audited as `igloo.settings` with
          *     each change before and after.
          */
@@ -1169,6 +1173,9 @@ export interface paths {
          *     to), named saves (`save-…`), autosaves (`auto-…`), forensic
          *     snapshots and any taken outside Iglu. A save point keeps the disk,
          *     not running programs. Open to whoever may see the igloo.
+         *     `may_restore` and `may_reset` say whether the owner's policies
+         *     (`features.snapshots`, `features.reset`) and the igloo's own settings
+         *     allow going back to a save point, and to `base`.
          */
         get: operations["listSavePoints"];
         put?: never;
@@ -1219,8 +1226,9 @@ export interface paths {
          *     back where it was. A snapshot of a running igloo is crash-consistent:
          *     files as they were at that moment, not running programs. Refused
          *     with 409 `save_points_full` when the igloo already keeps as many
-         *     named save points as the owner's `saving.save_points_max`. Who may,
-         *     and `Idempotency-Key`, as for start.
+         *     named save points as the owner's `saving.save_points_max`, and with 403
+         *     `save_points_off` while `features.snapshots` is off for its owner or
+         *     in its settings. Who may, and `Idempotency-Key`, as for start.
          */
         post: operations["snapshotIgloo"];
         delete?: never;
@@ -1580,7 +1588,9 @@ export interface paths {
          *     it ends `running`, refused as start is (409 `running_limit`,
          *     `owner_suspended`, `expired`, `template_blocked`). Refused with 409
          *     `kept` if a later snapshot is one Iglu keeps (forensic, or not
-         *     Iglu's), or the igloo is on legal hold or cut off from the network.
+         *     Iglu's), or the igloo is on legal hold or cut off from the network,
+         *     and with 403 `save_points_off` while `features.snapshots` is off for
+         *     its owner or in its settings (for `base`, as for reset).
          *     Reset behaves the same way. Who may, and
          *     `Idempotency-Key`, as for start.
          */
@@ -2159,8 +2169,9 @@ export interface paths {
         /**
          * Return an igloo to its base snapshot.
          * @description A restore of `base`, the igloo as first configured: every change and
-         *     every later save point goes. Confirmation and everything else as for
-         *     restore.
+         *     every later save point goes. Refused with 403 `reset_off` while
+         *     `features.reset` is off for its owner or in its settings. Confirmation
+         *     and everything else as for restore.
          */
         post: operations["resetIgloo"];
         delete?: never;
@@ -8902,7 +8913,8 @@ export interface paths {
          * @description Needs `users.suspend` for the person's part of the organisation, and
          *     a recent sign-in. Reinstating someone who is not suspended changes
          *     nothing. 409 `conflict` when a sign-in provider stopped vouching for
-         *     them: they come back by signing in.
+         *     them: they come back by signing in. When they were suspended by hand
+         *     as well, that ends, and 200 says that Microsoft still keeps them out.
          */
         post: operations["reinstateUser"];
         delete?: never;
@@ -10394,8 +10406,8 @@ export interface paths {
          *     change runs in its author's name, in the transaction that marks the
          *     request applied, so both happen or neither does.
          *
-         *     403 `own_change`: never the author, and never the person a role
-         *     assignment is for. 409 `decided`: it is no longer pending, or its
+         *     403 `own_change`: never the author, and never somebody the change gives
+         *     more rights, whichever way they reach them. 409 `decided`: it is no longer pending, or its
          *     seven days have passed. 409 `stale`: what it changes has changed
          *     since, or Iglu now refuses the change; `details.refusal` holds that
          *     answer. The author withdraws a stale request and proposes again.
@@ -10958,7 +10970,9 @@ export interface paths {
          * Give the igloos a network_cut stop reached their network back.
          * @description Needs `ops.emergency_stop` and a sign-in from the last few minutes.
          *     The reconciler puts each running igloo's normal firewall back within
-         *     a minute. 409 `not_network_cut` for a stop of another mode. Audited
+         *     a minute. An igloo that another network_cut stop reached stays cut
+         *     until that one is restored too, and a quarantined one until it is
+         *     released. 409 `not_network_cut` for a stop of another mode. Audited
          *     as `ops.emergency_stop_restore`.
          */
         post: operations["restoreEmergencyStopNetwork"];
@@ -19698,6 +19712,14 @@ export interface components {
             /** @description The phrase the preview gives. Required to create. */
             confirm?: string;
         };
+        /** @description An igloo that a restored emergency stop leaves cut off the network, and what holds it. */
+        CutIgloo: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            held_by: "stop" | "quarantine";
+        };
         EmergencyStop: {
             /** Format: uuid */
             id: string;
@@ -22272,6 +22294,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        may_restore: boolean;
+                        may_reset: boolean;
                         save_points: components["schemas"]["SavePoint"][];
                     };
                 };
@@ -35278,6 +35302,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description No longer suspended by hand, but Microsoft still refuses their account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                    };
+                };
+            };
             /** @description The person may sign in again. */
             204: {
                 headers: {
@@ -38316,7 +38351,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description How many igloos got their network back. */
+            /** @description How many igloos got their network back, and which stay cut. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -38324,6 +38359,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         restored: number;
+                        still_cut: components["schemas"]["CutIgloo"][];
                     };
                 };
             };

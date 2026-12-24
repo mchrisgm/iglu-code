@@ -449,7 +449,11 @@ func names[T any](of []T, name func(T) string) []string {
 // mcpSavePoints are the igloo's named save points, and whether another needs
 // one of them deleted.
 func (s *Server) mcpSavePoints(ctx context.Context, session identity.Session, ig mcpIgloo) (points []string, full bool, err error) {
-	keep, err := s.savePointsMax(ctx, session.UserID)
+	keep := 0
+	on, err := s.igloos.Get(ctx, ig.ID.String())
+	if err == nil {
+		keep, err = s.savePointsMax(ctx, on)
+	}
 	if err != nil || keep <= 0 {
 		return nil, false, err
 	}

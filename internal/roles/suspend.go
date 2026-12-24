@@ -92,34 +92,36 @@ func (s *Service) KeepAdmins(ctx context.Context, tx pgx.Tx, change func() error
 }
 
 // Reinstate lets a person suspended by hand back in (spec §4). Someone a
-// sign-in provider stopped vouching for comes back by signing in.
-func (s *Service) Reinstate(ctx context.Context, userID string) error {
+// sign-in provider stopped vouching for comes back by signing in, also when
+// they were suspended by hand as well: refused then says that Microsoft still
+// keeps them out.
+func (s *Service) Reinstate(ctx context.Context, userID string) (refused bool, err error) {
 	var id pgtype.UUID
 	if id.Scan(userID) != nil {
-		return errNoPerson
+		return false, errNoPerson
 	}
 	q := store.New(s.pool)
-	changed, err := q.ReinstateUserByHand(ctx, id)
-	if err != nil {
-		return fmt.Errorf("roles: reinstate: %w", err)
+	refused, err = q.ReinstateUserByHand(ctx, id)
+	if err == nil {
+		return refused, nil
 	}
-	if changed > 0 {
-		return nil
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return false, fmt.Errorf("roles: reinstate: %w", err)
 	}
 	if err := wasMerged(ctx, q, id); !errors.Is(err, errNoPerson) {
-		return err
+		return false, err
 	}
 	person, err := q.PersonForAccess(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return errNoPerson
+		return false, errNoPerson
 	}
 	if err != nil {
-		return fmt.Errorf("roles: reinstate: %w", err)
+		return false, fmt.Errorf("roles: reinstate: %w", err)
 	}
 	if person.Status != "active" {
-		return &Problem{"conflict", "Their sign-in provider stopped vouching for them, so Iglu suspended them. They come back when they can sign in with it again."}
+		return false, &Problem{"conflict", "Their sign-in provider stopped vouching for them, so Iglu suspended them. They come back when they can sign in with it again."}
 	}
-	return nil
+	return false, nil
 }
 
 // ResourceOf is the part of the organisation a person belongs to, for a

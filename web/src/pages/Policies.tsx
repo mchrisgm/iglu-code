@@ -1,12 +1,11 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me, type Policy, type SettingsRegistry } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { keptDraft, newDraft, type PolicyDraft } from './policyView'
 import { FieldList } from './FieldList'
-import { stepUp } from './roleDraft'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { useLoad } from './useLoad'
 import { ObjectTabs } from './History'
 
@@ -111,8 +110,7 @@ function PolicyView({ id }: { id: string }) {
 function PolicyEditor({ registry, policy, onSaved }: Loaded & { onSaved: () => void }) {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
-  const [kept] = useState(() => keptDraft(stepUp.take(sessionStorage, pathname), registry.settings))
+  const [kept, version] = useKept((draft) => keptDraft(draft, registry.settings), policy?.version)
   const canEdit = me.permissions.includes('policies.propose') && !policy?.builtin
   const [draft, setDraft] = useState<PolicyDraft | undefined>(() =>
     kept ?? (policy ? undefined : newDraft()),
@@ -133,7 +131,7 @@ function PolicyEditor({ registry, policy, onSaved }: Loaded & { onSaved: () => v
     setSaving(true)
     setError(undefined)
     const request = policy
-      ? sendJSON<Policy>('PUT', `/api/admin/policies/${policy.id}`, { ...draft, version: policy.version })
+      ? sendJSON<Policy>('PUT', `/api/admin/policies/${policy.id}`, { ...draft, version })
       : sendJSON<Policy>('POST', '/api/admin/policies', draft)
     request.then(
       (saved) => {
@@ -238,7 +236,7 @@ function PolicyEditor({ registry, policy, onSaved }: Loaded & { onSaved: () => v
           <p>It is on no group, so nobody loses anything. This cannot be undone.</p>
         </Dialog>
       )}
-      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} version={version} />
     </main>
   )
 }

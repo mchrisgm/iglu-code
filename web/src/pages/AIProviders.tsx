@@ -1,13 +1,12 @@
 import { useId, useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type AIProvider, type Me } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Skeleton, TextField } from '../components'
 import { bodyOf, draftOf, keptDraft, type AIProviderDraft } from './aiProviderView'
 import { idFrom } from './egressSetView'
 import { ObjectTabs } from './History'
-import { stepUp } from './roleDraft'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { useLoad } from './useLoad'
 
 const manage = 'settings.manage'
@@ -107,10 +106,9 @@ function ProviderView({ id }: { id: string }) {
 function ProviderEditor({ provider, onSaved }: { provider?: AIProvider; onSaved: () => void }) {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const domainsId = useId()
   const extensionsId = useId()
-  const [kept] = useState(() => keptDraft(stepUp.take(sessionStorage, pathname)))
+  const [kept, version] = useKept(keptDraft, provider?.version)
   const canEdit = me.permissions.includes(manage)
   const [draft, setDraft] = useState<AIProviderDraft | undefined>(() => kept ?? (provider ? undefined : draftOf(undefined)))
   const [idTouched, setIdTouched] = useState(false)
@@ -122,7 +120,7 @@ function ProviderEditor({ provider, onSaved }: { provider?: AIProvider; onSaved:
     setSaving(true)
     setError(undefined)
     const request = provider
-      ? sendJSON<AIProvider>('PATCH', `${path}/${encodeURIComponent(provider.id)}`, { ...bodyOf(draft), version: provider.version })
+      ? sendJSON<AIProvider>('PATCH', `${path}/${encodeURIComponent(provider.id)}`, { ...bodyOf(draft), version })
       : sendJSON<AIProvider>('POST', path, { ...bodyOf(draft), id: draft.id })
     request.then(
       (saved) => {
@@ -255,7 +253,7 @@ function ProviderEditor({ provider, onSaved }: { provider?: AIProvider; onSaved:
           </Button>
         </div>
       )}
-      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} version={version} />
     </main>
   )
 }

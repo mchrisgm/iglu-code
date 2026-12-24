@@ -149,6 +149,38 @@ test('an old sign-in is renewed and the person comes back to their work', async 
   await deleteRole(page, name)
 })
 
+test('what somebody else saved during the sign-in is not undone by the kept work', async ({ page }, testInfo) => {
+  const name = unique(testInfo.project.name, 'meanwhile')
+  await openNewRole(page)
+  await page.getByRole('textbox', { name: 'Name' }).fill(name)
+  await page.getByRole('button', { name: 'Create role' }).click()
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: 'Edit' }).click()
+  await page.getByRole('textbox', { name: 'Description' }).fill('Mine')
+  const role = `/api/admin/roles/${/roles\/([^/]+)\/edit$/.exec(page.url())![1]}`
+  await page.route(`**${role}`, (route) => route.fulfill({ status: 403, json: { error: 'step_up_required', message: 'Sign in again.', details: { sign_in: '/auth/login/microsoft?fresh=true' } } }))
+  await page.getByRole('button', { name: 'Save' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Sign in again to continue' })
+  await expect(dialog).toBeVisible()
+  await page.unroute(`**${role}`)
+  const saved = await page.evaluate(
+    async ([path, name]) =>
+      (await fetch(path, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: 1, name, description: 'Theirs', parents: [], permissions: [] }) })).status,
+    [role, name],
+  )
+  expect(saved).toBe(200)
+
+  await dialog.getByRole('link', { name: 'Sign in again' }).click()
+  await page.getByRole('link', { name: 'Carol Clark' }).click()
+  await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue('Mine')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('alert')).toContainText('changed')
+  await page.reload()
+  await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue('Theirs')
+  await page.goto(page.url().replace(/\/edit$/, ''))
+  await deleteRole(page, name)
+})
+
 test('someone who cannot change roles is offered no way to, and is told why the editor is closed', async ({ page }) => {
   await signInAs(page, 'Microsoft', 'Erin Evans') // auditor: reads roles
   await page.goto('/admin/roles')

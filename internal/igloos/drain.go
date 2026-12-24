@@ -36,7 +36,7 @@ var errRunningQuarantine = &Refusal{"kept", "It is quarantined and still running
 // no other node has a free GPU for it: then it waits for one, stopped.
 func (s *Service) MoveOff(ctx context.Context, id string, by audit.Event) (Igloo, error) {
 	var to placement
-	a := &action{name: "move_off", from: drainable, to: "moving", detail: "Moving to another node", chosen: &to}
+	a := &action{name: "move_off", from: drainable, to: "moving", detail: "Moving to another node", chosen: &to, limit: longTask + time.Hour}
 	a.check = func(ctx context.Context, ig Igloo) (err error) {
 		if ig.Status == "quarantined" {
 			// Moving it would mean stopping it: that is security's call.
@@ -165,7 +165,8 @@ func (s *Service) DrainNodes(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		left, busy, next, held := 0, false, "", ""
+		left, busy, held := 0, false, ""
+		var may []store.IgloosOnNodeRow
 		for _, ig := range igs {
 			if ig.Status == "quarantined" {
 				one, err := s.Get(ctx, ig.ID.String())
@@ -190,8 +191,8 @@ func (s *Service) DrainNodes(ctx context.Context) error {
 				left, busy = left+1, true
 			case slices.Contains(drainable, ig.Status):
 				left++
-				if next == "" && (ig.Status != "running" || !s.Now().Before(nd.DrainAt.Time)) {
-					next = ig.ID.String()
+				if ig.Status != "running" || !s.Now().Before(nd.DrainAt.Time) {
+					may = append(may, ig)
 				}
 			}
 		}
@@ -202,7 +203,7 @@ func (s *Service) DrainNodes(ctx context.Context) error {
 			slog.Info("a drained node is in maintenance", "event", "cluster.node_drained", "node", nd.Node)
 			continue
 		}
-		if busy || next == "" {
+		if busy || len(may) == 0 {
 			if held != "" {
 				if err := q.SetDrainNote(ctx, store.SetDrainNoteParams{Node: nd.Node, Note: clip(held, 500)}); err != nil {
 					return err
@@ -212,9 +213,13 @@ func (s *Service) DrainNodes(ctx context.Context) error {
 		}
 		by := audit.Event{Details: map[string]any{"drain": nd.Node}}
 		note := held
-		if _, err := s.MoveOff(ctx, next, by); err != nil {
-			note = err.Error()
-			slog.Warn("a draining node could not move an igloo", "event", "cluster.drain_blocked", "node", nd.Node, "igloo_id", next, "error", note)
+		for _, ig := range may { // a refused one is passed over for the next
+			_, err := s.MoveOff(ctx, ig.ID.String(), by)
+			if err == nil {
+				break
+			}
+			note = cmp.Or(note, ig.Name+": "+err.Error())
+			slog.Warn("a draining node could not move an igloo", "event", "cluster.drain_blocked", "node", nd.Node, "igloo_id", ig.ID.String(), "error", err.Error())
 		}
 		if err := q.SetDrainNote(ctx, store.SetDrainNoteParams{Node: nd.Node, Note: clip(note, 500)}); err != nil {
 			return err

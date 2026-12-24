@@ -102,6 +102,8 @@ type Exporter struct {
 	Entitlements *entitlements.Service
 	Version      string // Iglu's version, for the manifest
 	Now          func() time.Time
+
+	bundled map[string]map[string]string // kind → slug → name in the bundle compared with (see beside)
 }
 
 // Problem is a selection the exporter refuses.
@@ -344,7 +346,7 @@ func (e *Exporter) policyFiles(ctx context.Context, history bool, only string) (
 	for i, p := range list {
 		names[i] = p.Name
 	}
-	slugs := Slugs(names)
+	slugs := e.slugs("policies", names)
 	out := make([]file, 0, len(list))
 	for i, p := range list {
 		if only != "" && p.ID != only {
@@ -422,14 +424,54 @@ func Slug(name string) string {
 
 // Slugs gives each name its slug, adding -2, -3 … where two names share
 // one, in the order given.
-func Slugs(names []string) []string {
+func Slugs(names []string) []string { return slugsBeside(nil, names) }
+
+// slugs are the slugs of this Iglu's policies, groups or roles, beside those
+// of the bundle it is compared with, if any.
+func (e *Exporter) slugs(kind string, names []string) []string {
+	return slugsBeside(e.bundled[kind], names)
+}
+
+// beside is e as it is compared with a bundle: an object of this Iglu that
+// the bundle holds goes by the bundle's slug, and no other object does. A
+// slug depends on what else there was, so "c" may be "C#" in the bundle and
+// "C++" here.
+func (e *Exporter) beside(objects []object) *Exporter {
+	out := *e
+	out.bundled = map[string]map[string]string{"policies": {}, "groups": {}, "roles": {}}
+	for _, o := range objects {
+		if m := out.bundled[o.kind]; m != nil {
+			m[slugOf(o.path)] = nameOf(o)
+		}
+	}
+	return &out
+}
+
+// slugsBeside is Slugs beside a bundle's slug → name. An object with a name
+// from the bundle has its slug. A slug that its own name in the bundle gives
+// is no other object's; one that it does not give is an object renamed in
+// its file.
+func slugsBeside(bundled map[string]string, names []string) []string {
 	used := map[string]bool{}
 	out := make([]string, len(names))
+	for slug, name := range bundled {
+		i := slices.IndexFunc(names, func(n string) bool { return strings.EqualFold(n, name) })
+		if i >= 0 {
+			out[i] = slug
+		}
+		rest, own := strings.CutPrefix(slug, Slug(name))
+		used[slug] = i >= 0 || own && numbered.MatchString(rest)
+	}
 	for i, n := range names {
-		out[i] = next(used, n)
+		if out[i] == "" {
+			out[i] = next(used, n)
+		}
 	}
 	return out
 }
+
+// numbered is what next adds to a slug.
+var numbered = regexp.MustCompile(`^(-[0-9]+)?$`)
 
 // next is name's slug, with -2, -3 … when used holds it already; it adds it to used.
 func next(used map[string]bool, name string) string {

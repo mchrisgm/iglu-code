@@ -6,7 +6,10 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"net/url"
 	"os"
@@ -185,6 +188,77 @@ func TestSmallCleanRequestsApproveThemselvesAndOnModeOnlyWarns(t *testing.T) {
 	}
 	if rec := send(s, http.MethodPost, "/api/igloos/"+on+"/downloads", `{"paths":["config/.env"]}`, bob); rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("on mode still blocks types = %d", rec.Code)
+	}
+}
+
+func TestOnePersonCannotFillTheStagingStore(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	signIn(t, s, "microsoft", "dave")
+	id, staging := downloadIgloo(t, s, pool, "approval", approvalRules)
+	ctx, base := t.Context(), "/api/igloos/"+id+"/downloads"
+	sql := func(q string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sql(`UPDATE users SET manager_user_id = (SELECT id FROM users WHERE display_name LIKE 'Dave%') WHERE display_name = 'Bob Brown'`)
+	ask := func() *httptest.ResponseRecorder {
+		return send(s, http.MethodPost, base, `{"paths":["notes.md"],"justification":"x"}`, bob)
+	}
+	refused := func(why string) {
+		t.Helper()
+		before, _ := os.ReadDir(staging)
+		if rec := ask(); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "too_many" {
+			t.Errorf("%s = %d %s", why, rec.Code, rec.Body)
+		}
+		if after, _ := os.ReadDir(staging); len(after) != len(before) {
+			t.Errorf("%s left files: %d folders, then %d", why, len(before), len(after))
+		}
+	}
+
+	for i := range 20 {
+		if rec := ask(); rec.Code != http.StatusCreated {
+			t.Fatalf("request %d = %d %s", i, rec.Code, rec.Body)
+		}
+	}
+	refused("a 21st that waits")
+
+	// Decided ones do not wait, but their files stay: 5 of the largest
+	// requests the rules allow, 20 files of 50 MB each.
+	sql(`UPDATE download_requests SET status = 'rejected', decided_at = now(), total_bytes = $1`, int64(5*20*50<<20)/20)
+	refused("files past the limit")
+	sql(`UPDATE download_requests SET status = 'approved', uses_left = 0, link_expires_at = now() + interval '1 day'`)
+	if rec := ask(); rec.Code != http.StatusCreated {
+		t.Errorf("after the files were taken = %d %s", rec.Code, rec.Body)
+	}
+
+	// Requests whose files are still coming have no row yet.
+	bobID := userID(t, pool, "Bob Brown")
+	started, release := make(chan struct{}), make(chan struct{})
+	done := make(chan struct{})
+	for range 3 {
+		go func() {
+			defer func() { done <- struct{}{} }()
+			_, _ = s.downloads.Submit(ctx, downloads.Ask{IglooID: id, IglooName: "x", RequesterID: bobID, Settings: []byte(`{"features.file_download":"approval"}`),
+				Paths: []string{"notes.md"}, Justification: "x"}, func(context.Context, []string, int64) (io.ReadCloser, error) {
+				started <- struct{}{}
+				<-release
+				return nil, errors.New("gone")
+			})
+		}()
+	}
+	for range 3 {
+		<-started
+	}
+	refused("a fourth at once")
+	close(release)
+	for range 3 {
+		<-done
+	}
+	if rec := ask(); rec.Code != http.StatusCreated {
+		t.Errorf("after they ended = %d %s", rec.Code, rec.Body)
 	}
 }
 

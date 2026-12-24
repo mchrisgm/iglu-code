@@ -210,3 +210,16 @@ WHERE id = @id AND status = 'preparing';
 -- name: LostWorkExports :many
 -- Exports that no server is making any more.
 SELECT id FROM download_requests WHERE status = 'preparing' AND expires_at <= @now;
+
+-- name: LockDownloadsOf :exec
+-- One request of a person's is stored at a time, until the transaction ends.
+SELECT pg_advisory_xact_lock(hashtextextended('downloads:' || @requester_id::text, 0));
+
+-- name: HeldDownloads :one
+-- A person's download requests that wait, and the bytes of all whose files are
+-- kept: a rejected one's are, for 7 days. A site's request is replaced by the
+-- next, and an export of a work folder has a limit of its own.
+SELECT count(*) FILTER (WHERE status = 'pending') AS waiting, coalesce(sum(total_bytes), 0)::bigint AS bytes
+FROM download_requests
+WHERE requester_id = @requester_id AND kind = 'files' AND site_id IS NULL AND staged
+  AND (status IN ('pending', 'rejected') OR status = 'approved' AND uses_left > 0 AND link_expires_at > @now::timestamptz);

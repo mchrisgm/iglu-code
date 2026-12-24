@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -482,6 +483,33 @@ func TestAProposalShowsWhoAndWhatItReaches(t *testing.T) {
 	}
 }
 
+// A change that needs no approval only makes a version: nobody reads whom it
+// reaches, so that is not worked out (it takes seconds with many people).
+func TestAChangeWithoutApprovalDoesNotWorkOutItsReach(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	research, _ := twoGroups(t, pool)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`, research, userID(t, pool, "Carol Clark")); err != nil {
+		t.Fatal(err)
+	}
+	asked := 0
+	of := s.changes.Sources.Entitlements
+	s.changes.Sources.Entitlements = func(ctx context.Context, user string) (map[string]entitlements.Field, error) {
+		asked++
+		return of(ctx, user)
+	}
+	if rec := send(s, http.MethodPatch, "/api/admin/groups/"+research, `{"version":1,"description":"The research desk"}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("describing a group = %d %s", rec.Code, rec.Body)
+	}
+	if asked != 0 {
+		t.Errorf("describing a group worked out %d people's access", asked)
+	}
+	var kept int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM object_versions WHERE object_id = $1`, research).Scan(&kept); err != nil || kept == 0 {
+		t.Errorf("versions kept = %d, %v", kept, err)
+	}
+}
+
 func TestMeSaysWhoMayMakeEmergencyChanges(t *testing.T) {
 	s, _ := changeServer(t)
 	carol := signIn(t, s, "microsoft", "carol")
@@ -570,6 +598,55 @@ func TestNobodyApprovesTheirWayIntoAGroupWithARole(t *testing.T) {
 		path := "/api/admin/change-requests/" + decode[proposed](t, rec).ChangeRequest.Id.String() + "/approve"
 		if rec := send(s, http.MethodPost, path, `{}`, fiona); rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "own_change" {
 			t.Errorf("%s: the beneficiary approving = %d %s", name, rec.Code, rec.Body)
+		}
+	}
+}
+
+// And for changes that are about more than one assignment: a role the
+// approver holds that gains a permission, and an import.
+func TestNobodyApprovesAChangeThatGivesThemMore(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	// Alone, she needs no approval.
+	desk := decode[Role](t, send(s, http.MethodPost, "/api/admin/roles", `{"name":"desk","permissions":["groups.read"]}`, carol))
+	fiona := signIn(t, s, "microsoft", "fiona") // approver
+	lucy := signIn(t, s, "microsoft", "lucy")   // approver too
+	me := userID(t, pool, "Fiona Fox")
+	give := func(role, person, scope string) string {
+		t.Helper()
+		var id string
+		if err := pool.QueryRow(t.Context(), `INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json) VALUES ($1, 'user', $2, $3) RETURNING id::text`, role, person, scope).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	give(desk.Id.String(), me, `{"type":"global"}`)
+	admin := give(roleNamed(t, s, carol, "admin").Id.String(), me, `{"type":"global"}`)
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["roles","role_assignments"]}`, carol).Body.Bytes()
+	if _, err := pool.Exec(t.Context(), `DELETE FROM role_assignments WHERE id = $1`, admin); err != nil {
+		t.Fatal(err)
+	}
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+
+	for _, c := range []struct{ name, method, path, body string }{
+		{"a wider role", http.MethodPatch, "/api/admin/roles/" + desk.Id.String(), fmt.Sprintf(`{"version":%d,"permissions":["groups.read","roles.manage"]}`, desk.Version)},
+		{"an import", http.MethodPost, "/api/admin/import", `{"import_id":"` + v.Id.String() + `","strategy":"overwrite"}`},
+	} {
+		name := c.name
+		rec := propose(s, c.method, c.path, c.body, name, carol)
+		if rec.Code != http.StatusAccepted {
+			t.Errorf("%s: propose = %d %s", name, rec.Code, rec.Body)
+			continue
+		}
+		path := "/api/admin/change-requests/" + decode[proposed](t, rec).ChangeRequest.Id.String() + "/approve"
+		if rec := send(s, http.MethodPost, path, `{}`, fiona); rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "own_change" {
+			t.Errorf("%s: the beneficiary approving = %d %s", name, rec.Code, rec.Body)
+		}
+		if n := len(decode[Me](t, call(s, http.MethodGet, "/api/me", fiona)).Permissions); n > 12 {
+			t.Errorf("%s: Fiona has %d permissions", name, n)
+		}
+		if rec := send(s, http.MethodPost, path, `{}`, lucy); rec.Code != http.StatusOK {
+			t.Errorf("%s: somebody else approving = %d %s", name, rec.Code, rec.Body)
 		}
 	}
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest'
 import type { Role } from '../api/client'
-import { cannotInherit, changedDraft, graph, impactSentence, inherited, returnPath, stepUp } from './roleDraft'
+import { cannotInherit, changedDraft, graph, impactSentence, inherited, returnPath, savedAgainst, stepUp } from './roleDraft'
 
 const role = (name: string, own: string[], parents: Role[] = []): Role => {
   const effective = new Map<string, string[]>(own.map((p) => [p, [name]]))
@@ -97,6 +97,20 @@ test('remembers where to come back to after signing in again, once, and only ins
 
   kept.set('iglu.step-up', 'not json')
   expect(returnPath(storage)).toBeUndefined()
+})
+
+it('saves kept work against the version it was made from, until the page shows a newer one', () => {
+  const held = new Map<string, string>()
+  const storage = { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v), removeItem: (k: string) => void held.delete(k) }
+  stepUp.remember(storage, '/admin/policies/1', { name: 'x' }, undefined, 5)
+  const { draft: kept, version: from } = stepUp.takeWork(storage, '/admin/policies/1')
+  // Somebody else saved version 6 meanwhile: the server has to hear 5, and refuses.
+  expect(savedAgainst({ kept, from, shown: 6 }, 6)).toBe(5)
+  // Their own save after that loads 7, which the next one is made from.
+  expect(savedAgainst({ kept, from, shown: 6 }, 7)).toBe(7)
+  // Nothing was kept, or it was a page that kept no version.
+  expect(savedAgainst({ kept: undefined, from: undefined, shown: 6 }, 6)).toBe(6)
+  expect(savedAgainst({ kept, from: undefined, shown: 6 }, 6)).toBe(6)
 })
 
 describe('changedDraft', () => {

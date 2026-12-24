@@ -1,14 +1,13 @@
 import { useId, useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type CatalogSecret, type Me } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { idFrom } from './egressSetView'
 import { ObjectTabs } from './History'
 import { PersonPicker } from './PersonPicker'
-import { stepUp } from './roleDraft'
 import { bodyOf, classifications, draftOf, envVarFrom, keptSecret, type SecretDraft } from './secretView'
 import './shell.css'
-import { StepUp } from './StepUp'
+import { StepUp, useKept } from './StepUp'
 import { useLoad } from './useLoad'
 
 const manage = 'catalog.secrets.manage'
@@ -104,9 +103,8 @@ function SecretView({ id }: { id: string }) {
 function SecretEditor({ secret, onSaved }: { secret?: CatalogSecret; onSaved: () => void }) {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const descriptionId = useId()
-  const [kept] = useState(() => keptSecret(stepUp.take(sessionStorage, pathname)))
+  const [kept, version] = useKept(keptSecret, secret?.version)
   const canEdit = me.permissions.includes(manage)
   const [draft, setDraft] = useState<SecretDraft | undefined>(() => kept ?? (secret ? undefined : draftOf(undefined)))
   const [touched, setTouched] = useState({ id: false, env_var: false })
@@ -124,7 +122,7 @@ function SecretEditor({ secret, onSaved }: { secret?: CatalogSecret; onSaved: ()
     setSaving(true)
     setError(undefined)
     const request = secret
-      ? sendJSON<CatalogSecret>('PUT', `/api/admin/secrets/${secret.id}`, { ...bodyOf(draft), version: secret.version })
+      ? sendJSON<CatalogSecret>('PUT', `/api/admin/secrets/${secret.id}`, { ...bodyOf(draft), version })
       : sendJSON<CatalogSecret>('POST', '/api/admin/secrets', { ...bodyOf(draft), id: draft.id })
     request.then(
       (saved) => {
@@ -324,7 +322,7 @@ function SecretEditor({ secret, onSaved }: { secret?: CatalogSecret; onSaved: ()
           <p>Igloos stop getting {secret.env_var} the next time their secrets are delivered. A policy that names this secret then matches nothing. The Key Vault secret itself stays. This cannot be undone.</p>
         </Dialog>
       )}
-      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} version={version} />
     </main>
   )
 }

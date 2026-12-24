@@ -481,7 +481,7 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 					return err
 				}
 				if !restores && at.node != "" && at.node != ig.Node && ig.Vmid.Valid {
-					a.work = s.movingFirst(at.node, a.work)
+					a.work, a.limit = s.movingFirst(at.node, a.work), longTask+time.Hour
 				}
 			}
 		}

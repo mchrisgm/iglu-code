@@ -80,8 +80,9 @@ Both dialogs say how many there are. They stay deleted if the igloo is not hande
 
 ## What cannot be transferred
 
-A practice igloo, one in quarantine, one on [legal hold](operations.md), one cut off from the network by an
-emergency stop, one that is busy, and one that another igloo is waiting to be copied from.
+A practice igloo, one in quarantine, one on [legal hold](operations.md), one with jobs whose owner has another
+igloo on legal hold (their history would go), one cut off from the network by an emergency stop, one that is
+busy, and one that another igloo is waiting to be copied from.
 
 ## Records
 

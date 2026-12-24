@@ -115,7 +115,7 @@ func (d *Delivery) Askable(ctx context.Context, owner, iglooID string) ([]Source
 	}
 	var out []Source
 	for _, src := range v.Sources {
-		_, granted := v.Grants[src.Slug]
+		granted := len(v.Grants[src.Slug]) > 0
 		if !src.Enabled || v.Barred[src.Slug] || granted ||
 			!slices.ContainsFunc(v.Options[src.Slug], func(o Option) bool { return o.RequiresApproval != "none" }) ||
 			slices.ContainsFunc(mine, func(r Request) bool { return r.Source == src.Slug && r.Status == "pending" }) ||

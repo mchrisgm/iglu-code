@@ -216,7 +216,7 @@ func factsOf(ents map[string]entitlements.Field) learning.Facts {
 func dataSourcesOf(v datasources.View) []learning.DataSource {
 	var out []learning.DataSource
 	for _, src := range v.Sources {
-		if _, granted := v.Grants[src.Slug]; src.Enabled && (granted || len(v.Options[src.Slug]) > 0) {
+		if src.Enabled && (len(v.Grants[src.Slug]) > 0 || len(v.Options[src.Slug]) > 0) {
 			out = append(out, learning.DataSource{Slug: src.Slug, Classification: src.Classification, Environment: src.Environment, Type: src.Type, Tags: src.Tags})
 		}
 	}

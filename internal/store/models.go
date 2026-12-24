@@ -1298,6 +1298,7 @@ type OpsStop struct {
 	CreatedAt  pgtype.Timestamptz
 	FinishedAt pgtype.Timestamptz
 	ServerID   pgtype.UUID
+	RestoredAt pgtype.Timestamptz
 }
 
 type OpsStopItem struct {
@@ -1727,6 +1728,7 @@ type Session struct {
 	LastSeenAt      pgtype.Timestamptz
 	ExpiresAt       pgtype.Timestamptz
 	AuthenticatedAt pgtype.Timestamptz
+	Was             [][]byte
 }
 
 type Setting struct {
@@ -1804,6 +1806,7 @@ type Site struct {
 	IncludeCollaborators bool
 	IndexFile            string
 	SpaFallback          bool
+	WasPaused            bool
 }
 
 type SiteBlob struct {

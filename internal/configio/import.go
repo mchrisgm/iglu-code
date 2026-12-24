@@ -193,6 +193,7 @@ func (e *Exporter) Inspect(ctx context.Context, bundle []byte) (Validation, []Ob
 	if len(problems) > 0 {
 		return v, nil, nil
 	}
+	e = e.beside(objects)
 	if err := e.check(ctx, &v, objects); err != nil {
 		return v, nil, err
 	}
@@ -310,10 +311,15 @@ type TutorialFile = tutorialFile
 // TutorialImageFile is a bundle's tutorialImageFile.
 type TutorialImageFile = tutorialImageFile
 
-// IDs are the ids of the objects a bundle names by slug, by kind and slug
-// (policies, groups, roles), and people's ids by UPN in lower case.
-func (e *Exporter) IDs(ctx context.Context) (map[string]map[string]string, error) {
-	r, err := e.refs(ctx)
+// IDs are the ids of the objects the bundle checked in v names by slug, by
+// kind and slug (policies, groups, roles), and people's ids by UPN in lower
+// case.
+func (e *Exporter) IDs(ctx context.Context, v Validation) (map[string]map[string]string, error) {
+	objects := make([]object, len(v.Objects))
+	for i, o := range v.Objects {
+		objects[i] = object{kind: o.Kind, path: o.Path, generic: map[string]any{"name": o.Name}}
+	}
+	r, err := e.beside(objects).refs(ctx)
 	if err != nil {
 		return nil, err
 	}

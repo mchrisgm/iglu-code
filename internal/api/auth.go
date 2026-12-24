@@ -117,7 +117,11 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 			ctx = audit.WithSource(context.WithValue(ctx, sessionKey{}, session), "cli")
 			noteLogUser(ctx, session.UserID)
 		} else if c, err := r.Cookie(sessionCookie); err == nil && s.identity != nil {
-			session, err := s.identity.Session(ctx, c.Value)
+			read := s.identity.Session
+			if background(r) {
+				read = s.identity.Look
+			}
+			session, err := read(ctx, c.Value)
 			switch {
 			case err == nil:
 				ctx = context.WithValue(ctx, sessionKey{}, session)
@@ -141,6 +145,13 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 		}
 		return next(ctx, w, r, request)
 	}
+}
+
+// background says that a page asks this by itself, with nobody at it, so it
+// does not put off the idle timeout (spec §4.1): web/src/api/client.ts marks
+// such requests, and an open connection reconnects without being asked to.
+func background(r *http.Request) bool {
+	return r.Header.Get("Iglu-Background") != "" || r.Header.Get("Upgrade") != "" || r.Header.Get("Accept") == "text/event-stream"
 }
 
 // sameOrigin reports whether a request that changes something was sent by a
@@ -321,7 +332,9 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	if err != nil {
 		return fail("sign_in_failed", "code exchange failed: "+err.Error())
 	}
-	token, err := s.identity.SignIn(ctx, profile, identity.Client{IP: ClientIP(ctx), UserAgent: truncate(x.r.UserAgent(), 512)})
+	// The same person confirming who they are keeps what they have open.
+	from, _ := currentSession(ctx)
+	token, err := s.identity.SignInFrom(ctx, profile, identity.Client{IP: ClientIP(ctx), UserAgent: truncate(x.r.UserAgent(), 512)}, from.Key)
 	if errors.Is(err, identity.ErrDenied) {
 		return fail("access_denied", "user suspended or identity disabled")
 	}
@@ -329,8 +342,8 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 		slog.ErrorContext(ctx, "sign-in failed", "event", "auth.sign_in_failed", "error", err.Error())
 		return fail("sign_in_failed", "internal error")
 	}
-	// Signing in again replaces the browser's session, so the old one ends
-	// here instead of living on unseen until it times out.
+	// Somebody else signing in replaces the browser's session, so the old one
+	// ends here instead of living on unseen until it times out.
 	if old, err := x.r.Cookie(sessionCookie); err == nil {
 		if err := s.identity.SignOut(ctx, old.Value); err != nil {
 			slog.ErrorContext(ctx, "cannot end the replaced session", "event", "auth.session_end_failed", "error", err.Error())

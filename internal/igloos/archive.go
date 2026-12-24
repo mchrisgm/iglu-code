@@ -1,6 +1,7 @@
 package igloos
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -324,6 +325,9 @@ func (s *Service) ArchiveEnds(ctx context.Context, ig Igloo) (time.Time, bool, e
 	if err != nil || keep == 0 {
 		return time.Time{}, false, err
 	}
+	if held, err := store.New(s.pool).JobsOnHold(ctx, ig.ID); err != nil || held {
+		return time.Time{}, false, err
+	}
 	_, ends := s.archiveEnds(ig, keep)
 	return ends, true, nil
 }
@@ -422,6 +426,11 @@ func (s *Service) tendArchive(ctx context.Context, q *store.Queries, ig Igloo) e
 	if err != nil || keep == 0 {
 		return err
 	}
+	if held, err := q.JobsOnHold(ctx, ig.ID); err != nil {
+		return err
+	} else if held {
+		return s.warn(ctx, ig, "", "", "") // as with a hold of its own
+	}
 	due, ends := s.archiveEnds(ig, keep)
 	day := ends.UTC().Format("2 January 2006")
 	body := "Resume it before then to keep its files. Once its archive is deleted they cannot be brought back."
@@ -448,7 +457,7 @@ func (s *Service) tendArchive(ctx context.Context, q *store.Queries, ig Igloo) e
 		} else if now.ArchiveNotice != lastNotice(due) {
 			return &Refusal{"kept", "Its owner is to be warned again."} // a resume ended just now
 		}
-		return keptByHold(ctx, q, ig)
+		return cmp.Or(keptByHold(ctx, q, ig), keptJobs(ctx, q, ig))
 	}
 	_, err = s.act(ctx, ig.ID.String(), audit.Event{Details: map[string]any{"reason": fmt.Sprintf("its archive was kept for %d days", keep)}}, a)
 	return err

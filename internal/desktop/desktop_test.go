@@ -53,6 +53,7 @@ type fixture struct {
 	support  string            // who may open igloos that are not theirs
 	guest    workspace.Visitor // what Bob is in the igloo, if he is a guest
 	out      bool              // signed out
+	used     []string          // whose session was in use
 	events   []audit.Event
 }
 
@@ -152,6 +153,10 @@ func newFixture(t *testing.T) *fixture {
 			return identity.Session{}, identity.ErrNoSession
 		}
 		return identity.Session{UserID: string(key)}, nil
+	}
+	f.Used = func(_ context.Context, key []byte) error {
+		f.set(func() { f.used = append(f.used, string(key)) })
+		return nil
 	}
 	f.CheckFile = func(_ context.Context, _, name string, body io.Reader) (downloads.Passed, error) {
 		b, err := io.ReadAll(body)
@@ -534,6 +539,10 @@ func TestFilesGoThroughTheRulesAndDoNotStay(t *testing.T) {
 	<-done
 	if left := f.left(t, "drives"); len(left) > 0 {
 		t.Errorf("left on the drive: %q", left)
+	}
+	// Spec §4.1: working in the desktop is use of the session, said once a minute.
+	if want := []string{f.people["Alice"]}; !slices.Equal(f.used, want) {
+		t.Errorf("sessions in use: %q, want %q", f.used, want)
 	}
 }
 

@@ -377,7 +377,10 @@ func (s *Server) StreamJobRunLog(ctx context.Context, request StreamJobRunLogReq
 	if ig.Status != "running" {
 		return refused{status: http.StatusConflict, body: Error{Error: "not_running", Message: "Start the igloo to read the job's output."}}, nil
 	}
-	s.streamUnit(ctx, ig, agentapi.JobUnit(r.ID.String()), time.Time{})
+	s.streamUnit(ctx, ig, agentapi.JobUnit(r.ID.String()), time.Time{}, func(ctx context.Context) (bool, error) {
+		_, _, _, no, err := s.ownRun(ctx, request.Run.String())
+		return no == nil, err
+	})
 	return nil, nil
 }
 
