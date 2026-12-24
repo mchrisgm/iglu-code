@@ -44,7 +44,7 @@ export function CheckAccess() {
         <h1>Roles &amp; admins</h1>
       </div>
       <RolesTabs />
-      <p className="page__hint">Ask whether someone can do something, and read why. The answer is for a session of theirs signed in with Microsoft right now.</p>
+      <p className="page__hint">Ask whether someone can do something, and read why. The answer is for a session of theirs signed in with their company account right now.</p>
       {catalogue.status === 'loading' && <Skeleton label="Loading permissions" lines={4} />}
       {catalogue.status === 'error' &&
         (catalogue.error.status === 403 ? (

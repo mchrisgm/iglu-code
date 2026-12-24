@@ -2926,7 +2926,7 @@ export interface paths {
          * @description A person holds at most one account of each provider, so the provider
          *     names the account. Sessions signed in with it end. Refused with 409
          *     `last_identity` when no other valid account would remain, and with
-         *     409 `needs_admin` for a Microsoft account, and for a GitHub account
+         *     409 `needs_admin` for a company account, and for another account
          *     whose teams put the person on a side of an information barrier: an
          *     admin unlinks those.
          */
@@ -2979,7 +2979,7 @@ export interface paths {
          *     catalogue's order, each with every way it is held: the assigned role,
          *     the roles it is inherited through, who the role was given to and for
          *     which part of the organisation. Empty for someone with no role and
-         *     for a session not signed in with Microsoft, where roles never count.
+         *     for a session not of the company sign-in, where roles never count.
          *     `note` says so when the account has roles that are not in effect.
          */
         get: operations["listMyPermissions"];
@@ -3003,7 +3003,7 @@ export interface paths {
          * @description Eligible roles (just-in-time access): each counts only while its
          *     holder has activated it. Listed by role name, with the end of the
          *     running activation when there is one. Roles count only in a session
-         *     signed in with Microsoft and for an account inside the admin account
+         *     of the company sign-in and for an account inside the admin account
          *     rule, so anyone else gets an empty list.
          */
         get: operations["listMyEligibleRoles"];
@@ -3015,7 +3015,7 @@ export interface paths {
          *     itself after `hours`, or when its assignment ends if that is sooner.
          *     For a group's assignment each member activates for themselves.
          *
-         *     403 `forbidden`: the session is not signed in with Microsoft. 404:
+         *     403 `forbidden`: the session is not of the company sign-in. 404:
          *     the caller holds no eligible assignment with that id. 409 `active`:
          *     it is already active. 422: no reason, or more hours than `max_hours`.
          */
@@ -3125,7 +3125,7 @@ export interface paths {
         put?: never;
         /**
          * Register an SSH public key.
-         * @description A Microsoft session needs a recent sign-in (403 `step_up_required`),
+         * @description A session of the company sign-in needs a recent sign-in (403 `step_up_required`),
          *     because the key opens the person's igloos for as long as it lasts. 403 `not_entitled`
          *     without `sync.local_ide`; 422 `invalid` naming the field; 409
          *     `too_many` or `key_taken`.
@@ -3661,7 +3661,7 @@ export interface paths {
         };
         /**
          * Find a person to give a role to, or to check the access of.
-         * @description Needs `roles.read`. Up to 20 active people with a Microsoft account
+         * @description Needs `roles.read`. Up to 20 active people with a company account
          *     whose name or sign-in name contains `q`, by name. A `q` shorter than
          *     2 characters or longer than 100 finds nobody.
          */
@@ -4544,7 +4544,7 @@ export interface paths {
         };
         /**
          * The admin directory: everyone who holds a role, and how.
-         * @description Needs `roles.read`. Lists people who have signed in with Microsoft
+         * @description Needs `roles.read`. Lists people who have a company account
          *     and hold a role themselves, through a group or from the
          *     emergency admin list, by name. A just-in-time role is listed whether
          *     or not it is active.
@@ -8976,7 +8976,7 @@ export interface paths {
          *     a recent sign-in. Reinstating someone who is not suspended changes
          *     nothing. 409 `conflict` when a sign-in provider stopped vouching for
          *     them: they come back by signing in. When they were suspended by hand
-         *     as well, that ends, and 200 says that Microsoft still keeps them out.
+         *     as well, that ends, and 200 says that the company sign-in still keeps them out.
          */
         post: operations["reinstateUser"];
         delete?: never;
@@ -9069,8 +9069,8 @@ export interface paths {
         put?: never;
         /**
          * Can this person do this, and why?
-         * @description Needs `roles.read`. Answers for a session of the person signed in
-         *     with Microsoft right now, with the reason in words. With
+         * @description Needs `roles.read`. Answers for a session of the person at the
+         *     company sign-in right now, with the reason in words. With
          *     `target_user_id` the question is about an action on that person;
          *     without it, about the whole organisation, which a role limited to
          *     some cost centres does not cover. It changes nothing, so it does not
@@ -9801,7 +9801,7 @@ export interface paths {
          *     groups they own; a holder of `access_requests.decide` sees those
          *     whose two business days have passed, or whose requester no one
          *     else owns a group of (`escalated`). Never one's own. Owning groups
-         *     and roles count only in a session signed in with Microsoft.
+         *     and roles count only in a session of the company sign-in.
          */
         get: operations["listAccessRequestsToDecide"];
         put?: never;
@@ -9854,7 +9854,7 @@ export interface paths {
          *     never the caller's own access. Members through a linked Entra group
          *     or GitHub team come with the groups they review, for information
          *     (`subject_type` `external_member`). Owning groups and roles count
-         *     only in a session signed in with Microsoft.
+         *     only in a session of the company sign-in.
          */
         get: operations["listMyReviews"];
         put?: never;
@@ -16487,6 +16487,12 @@ export interface components {
             provider: components["schemas"]["ProviderID"];
             /** @description The account's sign-in name at its last sign-in. For display only. */
             login: string;
+            /**
+             * @description What the OpenID Connect provider calls the account (`sub`), which
+             *     never changes. The emergency admin list takes it after `oidc:`.
+             *     Absent for other providers.
+             */
+            subject?: string;
             /** Format: date-time */
             linked_at: string;
             /** @description False once the account can no longer sign in. */
@@ -16760,12 +16766,12 @@ export interface components {
             /** Format: uuid */
             user_id: string;
             name: string;
-            /** @description The sign-in name of their Microsoft account. */
+            /** @description The sign-in name of their company account. */
             login: string;
             /** @description The providers they can sign in with. */
             providers: components["schemas"]["ProviderID"][];
             roles: components["schemas"]["AdminRole"][];
-            /** @description Their live sessions signed in with Microsoft, the only ones roles count in. */
+            /** @description Their live sessions of the company sign-in, the only ones roles count in. */
             admin_sessions: number;
             /**
              * Format: date-time
@@ -17376,7 +17382,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
-            /** @description The sign-in name of their Microsoft account. */
+            /** @description The sign-in name of their company account. */
             login: string;
         };
         RoleImpact: {
@@ -27147,7 +27153,7 @@ export interface operations {
             query?: {
                 /** @description The user ID of the person who acted. */
                 actor?: string;
-                /** @description The Microsoft sign-in name of the person who acted, any case. */
+                /** @description The company sign-in name of the person who acted, any case. */
                 actor_upn?: string;
                 /** @description An action or the start of one, such as `group.` or `auth.login`. */
                 action?: string;
@@ -27412,7 +27418,7 @@ export interface operations {
                 format: "csv" | "json";
                 /** @description The user ID of the person who acted. */
                 actor?: string;
-                /** @description The Microsoft sign-in name of the person who acted, any case. */
+                /** @description The company sign-in name of the person who acted, any case. */
                 actor_upn?: string;
                 /** @description An action or the start of one, such as `group.` or `auth.login`. */
                 action?: string;
@@ -35541,7 +35547,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No longer suspended by hand, but Microsoft still refuses their account. */
+            /** @description No longer suspended by hand, but the company sign-in still refuses their account. */
             200: {
                 headers: {
                     [name: string]: unknown;

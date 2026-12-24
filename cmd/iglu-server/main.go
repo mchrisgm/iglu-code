@@ -225,11 +225,13 @@ type config struct {
 	pveTokenSecret string
 	// dataAWS is Iglu's own AWS key for S3 sources' roles (spec §8.6).
 	dataAWS datasources.AWSKeys
-	// roleMap gives built-in roles to Entra groups at the first start
+	// roleMap gives built-in roles to groups of Entra or the OpenID Connect
+	// provider at the first start
 	// (spec §4.1).
 	roleMap []roles.RoleMapEntry
 	// bootstrapAdmins is the emergency admin list: Microsoft sign-in names
-	// that hold the admin role whatever is stored (spec §4).
+	// and oidc:<sub> entries that hold the admin role whatever is stored
+	// (spec §4, extension spec §35.5).
 	bootstrapAdmins []string
 	// auditFile, when set, receives a JSONL copy of the audit log for a
 	// SIEM, renamed with its date each day (spec §21).
@@ -368,7 +370,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	}
 	entries, err := roles.ParseRoleMap(roleMap)
 	if err != nil {
-		problems = append(problems, "ROLE_MAP: "+err.Error()+" (use role=group pairs such as admin=<object ID of an Entra group>, separated by commas)")
+		problems = append(problems, "ROLE_MAP: "+err.Error()+" (use role=group pairs such as admin=<object ID of an Entra group> or admin=oidc:<group>, separated by commas)")
 	}
 	cfg.roleMap = entries
 	for _, upn := range strings.Split(getenv("IGLU_BOOTSTRAP_ADMIN_UPNS"), ",") {
@@ -1260,9 +1262,14 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	providers := map[identity.Provider]identity.Authenticator{}
 	allowedProviders := func() []identity.Provider {
 		var allowed []identity.Provider
-		if err := config.Decode("identity.login_providers", &allowed); err != nil {
-			// Fail closed: with the setting unreadable, nobody new signs in.
-			slog.Error("cannot read identity.login_providers", "event", "settings.read_failed", "error", err.Error())
+		var company identity.Provider
+		if err := errors.Join(config.Decode("identity.login_providers", &allowed), config.Decode("identity.company_provider", &company)); err != nil {
+			// Fail closed: with a setting unreadable, nobody new signs in.
+			slog.Error("cannot read the sign-in providers", "event", "settings.read_failed", "error", err.Error())
+			return nil
+		}
+		if !slices.Contains(allowed, company) { // COMPANY_PROVIDER alone at the first start
+			allowed = append(allowed, company)
 		}
 		return allowed
 	}

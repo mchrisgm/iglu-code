@@ -107,9 +107,12 @@ func (s *Server) tryCompany(ctx context.Context, me identity.Session, to identit
 	check(CompanyConditionIdOwnAccount, account.Subject != "", "Your own account there, "+account.Login+", is linked.",
 		"You have no account there. Link it on your Profile, so that you can sign in as an admin afterwards.")
 	if to == identity.OIDC {
-		found, err := s.testedWith(ctx, after, account)
+		found, err := s.lastTest(ctx, after)
 		if err != nil {
 			return does, nil, err
+		}
+		if _, sub := identity.SplitOIDCSubject(account.Subject); found != nil && (sub == "" || sub != deref(found.Subject)) {
+			found = nil
 		}
 		check(CompanyConditionIdTested, found != nil, "Test sign-in passed with your own account.",
 			"Run Test sign-in with your own account there. A test with settings that have changed since does not count.")
@@ -125,10 +128,10 @@ func (s *Server) tryCompany(ctx context.Context, me identity.Session, to identit
 	return does, conditions, nil
 }
 
-// testedWith returns what the last test sign-in found, when it passed with
-// the settings that after reads and the account given; nil otherwise.
-func (s *Server) testedWith(ctx context.Context, after func(string, any) error, account identity.Identity) (*SignInFindings, error) {
-	now, err := openid.Read(after)
+// lastTest returns what the last test sign-in found, when it passed with the
+// settings that decode reads; nil otherwise.
+func (s *Server) lastTest(ctx context.Context, decode func(string, any) error) (*SignInFindings, error) {
+	now, err := openid.Read(decode)
 	if err != nil {
 		return nil, err
 	}
@@ -139,9 +142,6 @@ func (s *Server) testedWith(ctx context.Context, after func(string, any) error, 
 	var found SignInFindings
 	if err := json.Unmarshal(last.Report, &found); err != nil {
 		return nil, fmt.Errorf("sign-in test: %w", err)
-	}
-	if _, sub := identity.SplitOIDCSubject(account.Subject); sub == "" || sub != deref(found.Subject) {
-		return nil, nil
 	}
 	return &found, nil
 }

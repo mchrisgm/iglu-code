@@ -43,7 +43,7 @@ export function profileNotice(params: URLSearchParams): { tone: 'ok' | 'error'; 
 }
 
 const pushErrors: Record<string, string> = {
-  other_account: 'You consented with a different Microsoft account, so pushing wasn’t allowed. Use the account you sign in to Iglu with.',
+  other_account: 'You consented with a different Microsoft account, so pushing wasn’t allowed. Use the one linked to your profile.',
   not_allowed: 'Your policies don’t let you push to Azure DevOps, so pushing wasn’t allowed.',
   denied: 'Consent was not given at Microsoft, so pushing wasn’t allowed.',
 }

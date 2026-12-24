@@ -76,6 +76,14 @@ FROM identities i
 JOIN users u ON u.id = i.user_id AND u.status = 'active'
 WHERE i.user_id = $1 AND i.provider = (SELECT company_provider()) AND i.status = 'active';
 
+-- name: EmergencyName :one
+-- What the emergency admin list calls an active user's active account at the
+-- company sign-in: oidc:<sub>, or a Microsoft sign-in name in lower case.
+SELECT (CASE WHEN i.provider = 'oidc' THEN 'oidc:' || substr(i.subject, length(i.issuer) + 2) ELSE lower(i.login) END)::text
+FROM identities i
+JOIN users u ON u.id = i.user_id AND u.status = 'active'
+WHERE i.user_id = $1 AND i.provider = (SELECT company_provider()) AND i.status = 'active';
+
 -- name: CreateRole :one
 INSERT INTO roles (name, description, permissions_json) VALUES ($1, $2, $3) RETURNING id;
 
@@ -218,14 +226,14 @@ WHERE (a.expires_at IS NULL OR a.expires_at > @at)
   )
 ORDER BY u.display_name, u.id, a.created_at, a.id;
 
--- name: ListPeopleByLogin :many
--- The active people whose active company account has one of the sign-in
--- names, given in lower case.
+-- name: ListPeopleOnEmergencyList :many
+-- The active people whose active company account is on the emergency admin
+-- list, by the names EmergencyName gives.
 SELECT u.id, u.display_name, i.login,
        ARRAY(SELECT p.provider FROM identities p WHERE p.user_id = u.id AND p.status = 'active' ORDER BY p.provider)::text[] AS providers
 FROM users u
 JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
-WHERE u.status = 'active' AND lower(i.login) = ANY(@logins::text[])
+WHERE u.status = 'active' AND (CASE WHEN i.provider = 'oidc' THEN 'oidc:' || substr(i.subject, length(i.issuer) + 2) ELSE lower(i.login) END) = ANY(@names::text[])
 ORDER BY u.display_name, u.id;
 
 -- name: PersonForAccess :one

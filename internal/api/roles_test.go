@@ -71,7 +71,7 @@ func TestAdminRoutesRefuseWhoeverLacksThePermission(t *testing.T) {
 		}
 		rec = call(s, http.MethodGet, path, hugo)
 		if got := decode[Error](t, rec); rec.Code != http.StatusForbidden ||
-			got.Message != "Denied: admin permissions count only in a session signed in with Microsoft." {
+			got.Message != "Denied: admin permissions count only in a session signed in with a company account." {
 			t.Errorf("GET %s in a GitHub session = %d %+v", path, rec.Code, got)
 		}
 	}

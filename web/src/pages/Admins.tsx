@@ -34,7 +34,7 @@ export function Admins() {
         <h1>Roles &amp; admins</h1>
       </div>
       <RolesTabs />
-      <p className="page__hint">Everyone who holds a role and has signed in with Microsoft, with how they hold it.</p>
+      <p className="page__hint">Everyone who holds a role and has signed in with their company account, with how they hold it.</p>
       {notice && (
         <p className="notice" role="status">
           {notice}
@@ -50,7 +50,7 @@ export function Admins() {
           </ErrorState>
         ))}
       {loaded.status === 'ready' && loaded.data.admins.length === 0 && (
-        <EmptyState title="Nobody holds a role yet">People appear here once they hold a role and have signed in with Microsoft.</EmptyState>
+        <EmptyState title="Nobody holds a role yet">People appear here once they hold a role and have signed in with their company account.</EmptyState>
       )}
       {loaded.status === 'ready' && loaded.data.admins.length > 0 && (
         <ul className="rows" aria-label="Admins" data-tour="admins-list">

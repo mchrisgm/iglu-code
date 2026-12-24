@@ -8673,7 +8673,7 @@ type AccessReviewItemSubjectType string
 
 // Admin defines model for Admin.
 type Admin struct {
-	// AdminSessions Their live sessions signed in with Microsoft, the only ones roles count in.
+	// AdminSessions Their live sessions of the company sign-in, the only ones roles count in.
 	AdminSessions int `json:"admin_sessions"`
 
 	// LastActiveAt When one of those sessions was last used. Left out when there is none.
@@ -8682,7 +8682,7 @@ type Admin struct {
 	// LastAdminActionAt The newest audit event they made with a role held that changed or exported something as an admin; absent when the log holds none.
 	LastAdminActionAt *time.Time `json:"last_admin_action_at,omitempty"`
 
-	// Login The sign-in name of their Microsoft account.
+	// Login The sign-in name of their company account.
 	Login string `json:"login"`
 	Name  string `json:"name"`
 
@@ -12357,6 +12357,11 @@ type Identity struct {
 
 	// Provider `oidc` is the firm's own OpenID Connect provider.
 	Provider ProviderID `json:"provider"`
+
+	// Subject What the OpenID Connect provider calls the account (`sub`), which
+	// never changes. The emergency admin list takes it after `oidc:`.
+	// Absent for other providers.
+	Subject *string `json:"subject,omitempty"`
 }
 
 // Igloo defines model for Igloo.
@@ -14699,7 +14704,7 @@ type PermissionInfo struct {
 type Person struct {
 	Id openapi_types.UUID `json:"id"`
 
-	// Login The sign-in name of their Microsoft account.
+	// Login The sign-in name of their company account.
 	Login string `json:"login"`
 	Name  string `json:"name"`
 }
@@ -18515,7 +18520,7 @@ type ListAuditEventsParams struct {
 	// Actor The user ID of the person who acted.
 	Actor *openapi_types.UUID `form:"actor,omitempty" json:"actor,omitempty"`
 
-	// ActorUpn The Microsoft sign-in name of the person who acted, any case.
+	// ActorUpn The company sign-in name of the person who acted, any case.
 	ActorUpn *string `form:"actor_upn,omitempty" json:"actor_upn,omitempty"`
 
 	// Action An action or the start of one, such as `group.` or `auth.login`.
@@ -18548,7 +18553,7 @@ type ExportAuditEventsParams struct {
 	// Actor The user ID of the person who acted.
 	Actor *openapi_types.UUID `form:"actor,omitempty" json:"actor,omitempty"`
 
-	// ActorUpn The Microsoft sign-in name of the person who acted, any case.
+	// ActorUpn The company sign-in name of the person who acted, any case.
 	ActorUpn *string `form:"actor_upn,omitempty" json:"actor_upn,omitempty"`
 
 	// Action An action or the start of one, such as `group.` or `auth.login`.

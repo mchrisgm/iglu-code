@@ -271,7 +271,7 @@ ids of their own that are not listed.
 | Pick Banner | `pick-bar` |
 | Policies | `policies-list`, `policies-new`, `policy-edit`, `policy-form`, `policy-save` |
 | Problems | `my-problems`, `problem-close`, `problem-page`, `problems-list`, `problems-tabs` |
-| Profile | `activate-role-confirm`, `confirm-unlink-button`, `link-oidc-button`, `profile-account`, `profile-accounts`, `profile-eligible-roles`, `profile-export-button`, `profile-export`, `profile-import-igloo`, `profile-my-data-link`, `profile-my-data`, `profile-permissions`, `profile-sessions`, `refresh-groups-button`, `sign-out-others-button` |
+| Profile | `account-subject`, `activate-role-confirm`, `confirm-unlink-button`, `link-oidc-button`, `profile-account`, `profile-accounts`, `profile-eligible-roles`, `profile-export-button`, `profile-export`, `profile-import-igloo`, `profile-my-data-link`, `profile-my-data`, `profile-permissions`, `profile-sessions`, `refresh-groups-button`, `sign-out-others-button` |
 | Project Fields | `new-igloo-project-create`, `new-igloo-project`, `project-default-branch`, `project-existing-repos`, `project-name-preview`, `project-new-repo` |
 | Projects | `project-activity`, `project-add-member`, `project-add-repo`, `project-archive`, `project-change-owner`, `project-create-repo-save`, `project-create-repo`, `project-create`, `project-crossing`, `project-edit-save`, `project-edit`, `project-export`, `project-form`, `project-igloos`, `project-list`, `project-members`, `project-new-igloo`, `project-new`, `project-repos`, `project-retry`, `project-setup`, `project-start-from` |
 | Pull Request | `igloo-pr-delete`, `igloo-pr-discard`, `igloo-pr-keep`, `igloo-pr-kept`, `igloo-pr-notice`, `igloo-pr-update`, `igloo-pr` |

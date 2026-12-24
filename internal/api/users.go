@@ -45,7 +45,8 @@ func (s *Server) ReinstateUser(ctx context.Context, request ReinstateUserRequest
 		}
 		e.Details = map[string]any{"still_refused_by": company}
 		s.record(ctx, e)
-		return ReinstateUser200JSONResponse{Message: "Nobody at Iglu keeps them out any more, but Microsoft still refuses their account. They come back by signing in with Microsoft."}, nil
+		name := s.providerName(company)
+		return ReinstateUser200JSONResponse{Message: "Nobody at Iglu keeps them out any more, but " + name + " still refuses their account. They come back by signing in with " + name + "."}, nil
 	}
 	s.record(ctx, e)
 	return ReinstateUser204Response{}, nil

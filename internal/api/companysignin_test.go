@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 )
 
@@ -127,4 +128,38 @@ func TestSwitchingTheCompanySignInIsGuarded(t *testing.T) {
 	if rec := change(toMicrosoft, carol); rec.Code != http.StatusOK {
 		t.Errorf("the way back = %d %s", rec.Code, rec.Body)
 	}
+}
+
+// Extension spec §35.5: a firm that starts without Microsoft finds its first
+// admin by subject ID, and setup is not over until the provider has been seen
+// to say when somebody leaves.
+func TestSetupWithOIDCAsTheCompanySignInNeedsATestThatShowsLeavers(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	oidcOn(t, s, pool)
+	if _, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('identity.company_provider', '"oidc"')`); err != nil {
+		t.Fatal(err)
+	}
+	carol := signIn(t, s, "oidc", "carol")
+	if got := me(t, s, carol); len(got.Identities) != 1 || deref(got.Identities[0].Subject) != "mock-sub-carol" || len(got.Permissions) != 0 {
+		t.Fatalf("on her first sign-in = %+v", got)
+	}
+	s.roles = roles.New(pool, "oidc:mock-sub-carol")
+	if got := me(t, s, carol); !slices.Contains(got.Permissions, "settings.manage") {
+		t.Fatalf("on the emergency list = %+v", got)
+	}
+	signIn(t, s, "microsoft", "dave")
+	signIn(t, s, "github", "hugo")
+	step := func(want string, state SetupWizardStepState) {
+		t.Helper()
+		got := setupStep(t, decode[SetupState](t, call(s, http.MethodGet, "/api/admin/setup", carol)), SetupWizardStepIdIdentity)
+		if got.State != state || !strings.Contains(got.Detail, want) {
+			t.Errorf("the identity step = %+v, want %s with %q", got, state, want)
+		}
+	}
+	step("Run Test sign-in", SetupWizardStepStateTodo)
+	testSignIn(t, s, carol, "carol+no-refresh")
+	step("no refresh token that works", SetupWizardStepStateTodo)
+	testSignIn(t, s, carol, "carol")
+	step("Signed in with", SetupWizardStepStateDone)
 }

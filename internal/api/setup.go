@@ -20,6 +20,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -145,6 +146,22 @@ func (s *Server) setupFact(ctx context.Context, id SetupWizardStepId, facts stor
 			return false, "No sign-in provider is set up.", nil
 		case len(missing) > 0:
 			return false, "No one has signed in with " + strings.Join(missing, " or ") + " yet. Sign out and in with it to test it.", nil
+		}
+		// Admin rights and leavers both rest on it (extension spec §35.5).
+		company, err := s.identity.Company(ctx)
+		if err != nil {
+			return false, "", err
+		}
+		if company == identity.OIDC {
+			found, err := s.lastTest(ctx, s.settings.Decode)
+			switch {
+			case err != nil:
+				return false, "", err
+			case found == nil:
+				return false, "Run Test sign-in for " + s.providerName(company) + ": none has passed with the settings as they are.", nil
+			case !found.Refreshed:
+				return false, "Test sign-in found no refresh token that works, so Iglu would not notice when someone leaves the firm. See what the test says to do.", nil
+			}
 		}
 		return true, "Signed in with " + strings.Join(ok, " and ") + ".", nil
 	case SetupWizardStepIdProxmox:

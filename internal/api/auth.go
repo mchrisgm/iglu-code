@@ -499,6 +499,10 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	me.Identities = make([]Identity, len(identities))
 	for i, id := range identities {
 		me.Identities[i] = Identity{Provider: ProviderID(id.Provider), Login: id.Login, LinkedAt: id.LinkedAt, Active: id.Active}
+		if id.Provider == identity.OIDC {
+			_, sub := identity.SplitOIDCSubject(id.Subject)
+			me.Identities[i].Subject = &sub
+		}
 	}
 	if session.Email != "" {
 		me.Email = &session.Email

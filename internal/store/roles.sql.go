@@ -360,6 +360,22 @@ func (q *Queries) EligibleForUser(ctx context.Context, arg EligibleForUserParams
 	return items, nil
 }
 
+const emergencyName = `-- name: EmergencyName :one
+SELECT (CASE WHEN i.provider = 'oidc' THEN 'oidc:' || substr(i.subject, length(i.issuer) + 2) ELSE lower(i.login) END)::text
+FROM identities i
+JOIN users u ON u.id = i.user_id AND u.status = 'active'
+WHERE i.user_id = $1 AND i.provider = (SELECT company_provider()) AND i.status = 'active'
+`
+
+// What the emergency admin list calls an active user's active account at the
+// company sign-in: oidc:<sub>, or a Microsoft sign-in name in lower case.
+func (q *Queries) EmergencyName(ctx context.Context, userID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, emergencyName, userID)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const endCompanySessions = `-- name: EndCompanySessions :execrows
 DELETE FROM sessions WHERE user_id = ANY($1::uuid[]) AND auth_provider IN ('microsoft', 'oidc')
 `
@@ -636,33 +652,33 @@ func (q *Queries) ListAssignments(ctx context.Context) ([]ListAssignmentsRow, er
 	return items, nil
 }
 
-const listPeopleByLogin = `-- name: ListPeopleByLogin :many
+const listPeopleOnEmergencyList = `-- name: ListPeopleOnEmergencyList :many
 SELECT u.id, u.display_name, i.login,
        ARRAY(SELECT p.provider FROM identities p WHERE p.user_id = u.id AND p.status = 'active' ORDER BY p.provider)::text[] AS providers
 FROM users u
 JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
-WHERE u.status = 'active' AND lower(i.login) = ANY($1::text[])
+WHERE u.status = 'active' AND (CASE WHEN i.provider = 'oidc' THEN 'oidc:' || substr(i.subject, length(i.issuer) + 2) ELSE lower(i.login) END) = ANY($1::text[])
 ORDER BY u.display_name, u.id
 `
 
-type ListPeopleByLoginRow struct {
+type ListPeopleOnEmergencyListRow struct {
 	ID          pgtype.UUID
 	DisplayName string
 	Login       string
 	Providers   []string
 }
 
-// The active people whose active company account has one of the sign-in
-// names, given in lower case.
-func (q *Queries) ListPeopleByLogin(ctx context.Context, logins []string) ([]ListPeopleByLoginRow, error) {
-	rows, err := q.db.Query(ctx, listPeopleByLogin, logins)
+// The active people whose active company account is on the emergency admin
+// list, by the names EmergencyName gives.
+func (q *Queries) ListPeopleOnEmergencyList(ctx context.Context, names []string) ([]ListPeopleOnEmergencyListRow, error) {
+	rows, err := q.db.Query(ctx, listPeopleOnEmergencyList, names)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListPeopleByLoginRow
+	var items []ListPeopleOnEmergencyListRow
 	for rows.Next() {
-		var i ListPeopleByLoginRow
+		var i ListPeopleOnEmergencyListRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.DisplayName,

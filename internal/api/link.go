@@ -105,7 +105,7 @@ func (s *Server) UnlinkIdentity(ctx context.Context, request UnlinkIdentityReque
 		return nil, err
 	}
 	if provider == company {
-		return UnlinkIdentity409JSONResponse{Error: needsAdmin, Message: "Your Microsoft account shows that you work here, so only an admin can unlink it."}, nil
+		return UnlinkIdentity409JSONResponse{Error: needsAdmin, Message: "Your company account shows that you work here, so only an admin can unlink it."}, nil
 	}
 	if s.barriers != nil {
 		if on, err := s.barriers.HasSideFrom(ctx, session.UserID, string(provider)); err != nil {

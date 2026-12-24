@@ -139,13 +139,22 @@ func TestWithoutACompanyAccountNoRoleCounts(t *testing.T) {
 func TestTheAccountRuleAndTheEmergencyListReadTheCompanySignInName(t *testing.T) {
 	pool := newPool(t)
 	mustSync(t, pool)
-	f := &authFixture{Service: New(pool, "sub-ann"), pool: pool}
-	f.companyIsOIDC(t)
+	f := &authFixture{Service: New(pool, " oidc:Sub-Ann", "sub-ben"), pool: pool}
 	ann, ben := f.user(t, "ann"), f.user(t, "ben")
-	f.account(t, ann, "oidc", "sub-ann")
+	f.account(t, ann, "oidc", "https://sign-in.firm.example Sub-Ann")
+	if got := f.effective(t, ann, true); len(got.Grants) != 0 {
+		t.Error("an oidc: entry counts while Microsoft is the company sign-in")
+	}
+	f.companyIsOIDC(t)
 	f.account(t, ben, "oidc", "sub-ben")
 	if d := f.effective(t, ann, true).Authorize("settings.manage", Resource{}); !d.Allowed {
 		t.Errorf("on the emergency list: %s", d.Why)
+	}
+	if admins, err := f.Admins(t.Context()); err != nil || len(admins) != 1 || admins[0].Name != "ann" {
+		t.Errorf("the admin directory = %+v (%v), want Ann", admins, err)
+	}
+	if got := f.effective(t, ben, true); len(got.Grants) != 0 {
+		t.Error("the emergency list matched a sign-in name, which is not what makes an OpenID Connect account")
 	}
 	f.assign(t, "admin", "user", ben, everywhere)
 	f.AccountRule = rule("^" + regexp.QuoteMeta("oid-ben") + "$") // their Microsoft name

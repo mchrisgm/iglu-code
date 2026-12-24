@@ -51,7 +51,7 @@ func TestCheckAccessExplainsAnAllowAndADeny(t *testing.T) {
 		{"a role for a group, for someone outside it", sam, outside, false,
 			"Denied: users.suspend is held only for 1 group, and this is outside them."},
 		{"suspended", gone, "", false, "Denied: this person is suspended and cannot sign in."},
-		{"no Microsoft account", hugo, "", false, "Denied: admin permissions count only in a session signed in with Microsoft."},
+		{"no Microsoft account", hugo, "", false, "Denied: admin permissions count only in a session signed in with a company account."},
 	} {
 		got, err := f.CheckAccess(ctx, c.user, "users.suspend", c.target)
 		if err != nil || got.Allowed != c.allowed || got.Why != c.why {
