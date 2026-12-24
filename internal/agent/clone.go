@@ -71,7 +71,7 @@ func (s *Server) clone(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			// Ours to remove: it did not exist before this request.
-			err = errors.Join(err, os.RemoveAll(dest))
+			err = errors.Join(err, s.removeClone(req.Dir))
 		}
 	}
 	if err != nil {
@@ -83,6 +83,16 @@ func (s *Server) clone(w http.ResponseWriter, r *http.Request) {
 	slog.Info("cloned", "dir", req.Dir)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(agentapi.Cloned{Dir: req.Dir, Head: head, Pins: s.clonedPins(req.Dir)})
+}
+
+// removeClone removes a half-made clone. It goes through the home, because
+// dev can swap the work folder for a link while git runs.
+func (s *Server) removeClone(dir string) error {
+	work, err := openBelow(filepath.Dir(s.Git.WorkDir), s.Git.WorkDir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(work.RemoveAll(dir), work.Close())
 }
 
 // checkout checks out the ref asked for, fetching it first when the clone
