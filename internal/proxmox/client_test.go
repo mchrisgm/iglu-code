@@ -229,6 +229,39 @@ func TestWaitFollowsATaskToItsEnd(t *testing.T) {
 	}
 }
 
+// A web service that restarts, or a node that does, does not end the tasks:
+// Wait looks past it, but not for ever.
+func TestWaitLooksPastAShortOutage(t *testing.T) {
+	var polls atomic.Int32
+	var backAt atomic.Int32
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if polls.Add(1) < backAt.Load() {
+			http.Error(w, "restarting", http.StatusBadGateway)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/status/current") {
+			_, _ = io.WriteString(w, `{"data":{"status":"running"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":{"status":"stopped","exitstatus":"OK"}}`)
+	})
+	backAt.Store(20)
+	if err := c.Wait(context.Background(), "UPID:pve1:1:1:1:vzdump:20001:iglu@pve!api:"); err != nil {
+		t.Errorf("a short outage: %v", err)
+	}
+	// The same while the HA manager works.
+	polls.Store(0)
+	if err := c.settle(context.Background(), "UPID:pve1:1:1:1:hastart:20001:iglu@pve!api:"); err != nil {
+		t.Errorf("a short outage while the HA manager works: %v", err)
+	}
+	c.outage = 20 * time.Millisecond
+	backAt.Store(1 << 30)
+	var pe *Error
+	if err := c.Wait(context.Background(), "UPID:pve1:1:1:1:vzdump:20001:iglu@pve!api:"); !errors.As(err, &pe) || pe.Kind != Unavailable || !strings.Contains(pe.Message, "Bad Gateway") {
+		t.Errorf("an outage that lasts: %v, want what Proxmox answered", err)
+	}
+}
+
 func TestAFailedTaskIsAnError(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"data":{"status":"stopped","exitstatus":"command 'lxc-start' failed: exit code 1"}}`)
