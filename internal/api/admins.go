@@ -9,7 +9,6 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
-	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
@@ -26,8 +25,12 @@ func (s *Server) ListAdmins(ctx context.Context, _ ListAdminsRequestObject) (Lis
 	for i, a := range admins {
 		people[i] = a.UserID
 	}
-	// Roles count only in a Microsoft session, so those are the admin sessions.
-	live, err := s.identity.LiveSessions(ctx, identity.Microsoft, people)
+	company, err := s.identity.Company(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// Roles count only in its sessions, so those are the admin sessions.
+	live, err := s.identity.LiveSessions(ctx, company, people)
 	if err != nil {
 		return nil, err
 	}

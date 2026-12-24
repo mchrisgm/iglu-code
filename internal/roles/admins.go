@@ -18,7 +18,7 @@ import (
 type Admin struct {
 	UserID string
 	Name   string
-	// Login is the sign-in name of their Microsoft account.
+	// Login is the sign-in name of their company account.
 	Login string
 	// Providers are the providers of their active accounts.
 	Providers []string
@@ -46,7 +46,7 @@ type AdminRole struct {
 
 // Admins lists everyone who holds a role that gives something, by name,
 // with each way they hold it. Like Effective, it knows only people who have
-// signed in with Microsoft: a member of an Entra group who never has is not
+// signed in with the company sign-in: a member of a group there who never has is not
 // in it.
 func (s *Service) Admins(ctx context.Context) ([]Admin, error) {
 	tx, err := s.pool.Begin(ctx) // one snapshot for roles and holders

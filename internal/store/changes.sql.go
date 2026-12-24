@@ -24,21 +24,21 @@ func (q *Queries) BootstrapEnded(ctx context.Context) (bool, error) {
 
 const changeAuthor = `-- name: ChangeAuthor :one
 SELECT u.display_name, u.status,
-       coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active' LIMIT 1), '')::text AS microsoft_login
+       coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active' LIMIT 1), '')::text AS company_login
 FROM users u WHERE u.id = $1
 `
 
 type ChangeAuthorRow struct {
-	DisplayName    string
-	Status         string
-	MicrosoftLogin string
+	DisplayName  string
+	Status       string
+	CompanyLogin string
 }
 
 // Who a request's author is now, for running it in their name.
 func (q *Queries) ChangeAuthor(ctx context.Context, id pgtype.UUID) (ChangeAuthorRow, error) {
 	row := q.db.QueryRow(ctx, changeAuthor, id)
 	var i ChangeAuthorRow
-	err := row.Scan(&i.DisplayName, &i.Status, &i.MicrosoftLogin)
+	err := row.Scan(&i.DisplayName, &i.Status, &i.CompanyLogin)
 	return i, err
 }
 

@@ -72,7 +72,7 @@ The provider accounts a user signs in with. One user can have one of each provid
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
-| `provider` | `text` | no | `microsoft` or `github`. |
+| `provider` | `text` | no | `microsoft`, `github` or `oidc`. |
 | `subject` | `text` | no | The provider's permanent id: the Entra object id or the numeric GitHub user id. |
 | `user_id` | `uuid` | no | Foreign key to `users`, deleted with the user. |
 | `login` | `text` | no | The current sign-in name, refreshed on each sign-in. For display only. |
@@ -113,7 +113,7 @@ SHA-256, so a copy of the table cannot be used to sign in.
 |---|---|---|---|
 | `id_hash` | `bytea` | no | Primary key. SHA-256 of the cookie token. |
 | `user_id` | `uuid` | no | Foreign key to `users`, deleted with the user. |
-| `auth_provider` | `text` | no | The provider this session signed in with: `microsoft`, `github` or `breakglass`. |
+| `auth_provider` | `text` | no | The provider this session signed in with: `microsoft`, `github`, `oidc` or `breakglass`. |
 | `ip` | `inet` | yes | The client address at sign-in. |
 | `user_agent` | `text` | no | The browser at sign-in. |
 | `created_at` | `timestamptz` | no | When the person signed in. |
@@ -163,7 +163,7 @@ One row per "this principal holds this role" (migration `00009`).
 |---|---|---|---|
 | `id` | `uuid` | no | Primary key, generated. |
 | `role_id` | `uuid` | no | Foreign key to `roles`; a role that is assigned cannot be deleted. |
-| `principal_type` | `text` | no | `user`, `iglu_group` or `entra_group`. |
+| `principal_type` | `text` | no | `user`, `iglu_group`, `entra_group` or `oidc_group`. |
 | `principal_id` | `text` | no | The user id, the Iglu group id, or the Entra group's object id. |
 | `scope_json` | `jsonb` | no | `{"type":"global"}` (the default), `{"type":"groups","group_ids":[…],"include_descendants":true}` or `{"type":"cost_centres","values":[…]}`. A scope Iglu does not understand covers nothing. |
 | `eligible` | `boolean` | no | An eligible assignment counts only while its holder has activated it. |
@@ -259,7 +259,7 @@ it, by a sign-in account that is switched on, is a member while they do.
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | `group_id` | `uuid` | no | Foreign key to `groups`, deleted with it. |
-| `provider` | `text` | no | `microsoft` or `github`. |
+| `provider` | `text` | no | `microsoft`, `github` or `oidc`. |
 | `group_ref` | `text` | no | The provider's permanent id, as in `external_groups.group_id`: the Entra object id or the GitHub team id. |
 | `display_name` | `text` | no | For display only. Empty when none was given. |
 
@@ -396,7 +396,7 @@ Retention deletes old rows only through `audit_purge(upto)` (migration `00023`),
 | `actor_display_enc` | `bytea` | yes | The actor's name, sealed with their data key. |
 | `actor_upn_hmac` | `bytea` | yes | HMAC-SHA-256 of the lower-case UPN, for lookups. |
 | `actor_roles` | `text[]` | no | The actor's roles at the time. |
-| `auth_provider` | `text` | no | `microsoft`, `github`, `breakglass` or empty. |
+| `auth_provider` | `text` | no | `microsoft`, `github`, `oidc`, `breakglass`, `cli` or empty. |
 | `session_id` | `text` | no | Empty when there was no session. |
 | `action` | `text` | no | Dotted, from `docs/audit-events.md`. |
 | `target_type`, `target_id` | `text` | no | Empty when there is no target. |

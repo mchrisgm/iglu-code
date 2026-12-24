@@ -82,7 +82,7 @@ func (s *Server) finishLink(ctx context.Context, request FinishLoginRequestObjec
 }
 
 // UnlinkIdentity removes one of the person's accounts (spec §4: allowed only
-// if another valid identity remains). The Microsoft account says who works at
+// if another valid identity remains). The company account says who works at
 // the firm and in which groups, and a GitHub team can put a person on a side
 // of an information barrier, so those are an admin's to remove (D-948).
 func (s *Server) UnlinkIdentity(ctx context.Context, request UnlinkIdentityRequestObject) (UnlinkIdentityResponseObject, error) {
@@ -92,7 +92,11 @@ func (s *Server) UnlinkIdentity(ctx context.Context, request UnlinkIdentityReque
 	}
 	provider := identity.Provider(request.Id)
 	const needsAdmin = "needs_admin"
-	if provider == identity.Microsoft {
+	company, err := s.identity.Company(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if provider == company {
 		return UnlinkIdentity409JSONResponse{Error: needsAdmin, Message: "Your Microsoft account shows that you work here, so only an admin can unlink it."}, nil
 	}
 	if s.barriers != nil {

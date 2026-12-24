@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -32,6 +34,25 @@ func TestQueriesAreNotCompiled(t *testing.T) {
 	var jit string
 	if err := openTestPool(t).QueryRow(t.Context(), "SHOW jit").Scan(&jit); err != nil || jit != "off" {
 		t.Errorf("jit = %q, %v", jit, err)
+	}
+}
+
+// Who works at the firm is what the company sign-in says, whichever provider
+// that is (spec §35.1). A query that names Microsoft is about Entra itself.
+func TestOnlyQueriesAboutEntraNameMicrosoft(t *testing.T) {
+	entra := map[string]int{"configio.sql": 1, "roles.sql": 2} // Entra groups that roles were given to
+	files, err := filepath.Glob("queries/*.sql")
+	if err != nil || len(files) == 0 {
+		t.Fatal(files, err)
+	}
+	for _, f := range files {
+		sql, err := os.ReadFile(f) //nolint:gosec // G304: a file of this package
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(string(sql), "'microsoft'"); n != entra[filepath.Base(f)] {
+			t.Errorf("%s names 'microsoft' %d times, want %d: use company_provider() for a rule about the firm's people", f, n, entra[filepath.Base(f)])
+		}
 	}
 }
 

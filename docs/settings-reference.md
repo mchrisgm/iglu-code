@@ -259,6 +259,23 @@ Guided samples. Whether the guided analyst and developer samples are offered as 
 
 ## Identity & sessions
 
+### `identity.company_provider`
+
+Company sign-in. The one provider that says who works at the firm. Admin roles and group ownership count only in its sessions, and losing the account there suspends the person. GitHub cannot be the company sign-in.
+
+| | |
+|---|---|
+| Type | enum (microsoft) |
+| Default | `"microsoft"` |
+| Subcategory | Login providers |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `COMPANY_PROVIDER` environment variable |
+
 ### `identity.login_providers`
 
 Sign-in providers. Which providers people may sign in with. A provider is offered only if it is listed here and has been configured.

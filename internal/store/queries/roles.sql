@@ -27,8 +27,8 @@ SELECT role_id, parent_role_id FROM role_parents ORDER BY role_id, parent_role_i
 
 -- name: AssignmentsForUser :many
 -- The assignments that count for an active user right now: their own, and
--- those of Entra groups their active Microsoft account holds. A GitHub team
--- never matches (spec §4.1). An eligible assignment counts only while this
+-- those of groups their active account at the company sign-in holds. A
+-- GitHub team never matches (spec §4.1, §35.1). An eligible assignment counts only while this
 -- person has it activated, or when as_activated asks what they could do with
 -- every eligible role switched on (an approved change of theirs, §13.1).
 SELECT a.id, a.role_id, a.principal_type, a.principal_id, a.scope_json
@@ -41,11 +41,11 @@ WHERE (NOT a.eligible OR @as_activated::bool OR EXISTS (
   AND (a.expires_at IS NULL OR a.expires_at > @at)
   AND (
     (a.principal_type = 'user' AND a.principal_id = u.id::text)
-    OR (a.principal_type = 'entra_group' AND EXISTS (
+    OR (a.principal_type = (SELECT company_group_type()) AND EXISTS (
         SELECT 1
         FROM identities i
         JOIN external_groups g ON g.provider = i.provider AND g.subject = i.subject
-        WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+        WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
           AND g.group_id = a.principal_id
     ))
     OR (a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT g::text FROM role_groups_of(u.id) AS g))
@@ -69,12 +69,12 @@ JOIN roles r ON r.id = a.role_id
 WHERE a.principal_type = 'entra_group' AND r.is_builtin AND NOT a.eligible
   AND a.expires_at IS NULL AND a.scope_json ->> 'type' = 'global';
 
--- name: MicrosoftLogin :one
--- The sign-in name (UPN) of an active user's active Microsoft account.
+-- name: CompanyLogin :one
+-- The sign-in name of an active user's active account at the company sign-in.
 SELECT i.login
 FROM identities i
 JOIN users u ON u.id = i.user_id AND u.status = 'active'
-WHERE i.user_id = $1 AND i.provider = 'microsoft' AND i.status = 'active';
+WHERE i.user_id = $1 AND i.provider = (SELECT company_provider()) AND i.status = 'active';
 
 -- name: CreateRole :one
 INSERT INTO roles (name, description, permissions_json) VALUES ($1, $2, $3) RETURNING id;
@@ -92,7 +92,7 @@ DELETE FROM roles WHERE id = $1 AND NOT is_builtin;
 
 -- name: ListAssignments :many
 -- Every assignment, oldest first. For a person, their name and the sign-in
--- name of their active Microsoft account come along; for an Iglu group, its name.
+-- name of their active company account come along; for an Iglu group, its name.
 SELECT a.id, a.role_id, r.name AS role_name, a.principal_type, a.principal_id, a.scope_json,
        a.eligible, a.max_activation_hours, a.expires_at, a.reason, a.created_by, a.created_at,
        coalesce(u.display_name, g.name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login
@@ -100,7 +100,7 @@ FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
 LEFT JOIN users u ON a.principal_type = 'user' AND u.id::text = a.principal_id
 LEFT JOIN groups g ON a.principal_type = 'iglu_group' AND g.id::text = a.principal_id
-LEFT JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+LEFT JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
 ORDER BY a.created_at, a.id;
 
 -- name: CreateAssignment :one
@@ -129,20 +129,20 @@ DELETE FROM role_assignments WHERE id = $1;
 -- name: RoleHolders :many
 -- The active people who can use one of the roles right now, for the whole
 -- organisation or (with @any_scope) for any part of it, with the sign-in name
--- of their Microsoft account, as they would be without the assignment
+-- of their company account, as they would be without the assignment
 -- @without (null: with every assignment). A person appears once per
 -- assignment.
 SELECT u.id, i.login, a.scope_json
 FROM role_assignments a
 JOIN users u ON u.status = 'active'
-JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
 WHERE a.role_id = ANY(@role_ids::uuid[]) AND a.id IS DISTINCT FROM @without::uuid
   AND NOT a.eligible
   AND (a.expires_at IS NULL OR a.expires_at > @at)
   AND (@any_scope::bool OR a.scope_json ->> 'type' = 'global')
   AND (
     (a.principal_type = 'user' AND a.principal_id = u.id::text)
-    OR (a.principal_type = 'entra_group' AND EXISTS (
+    OR (a.principal_type = (SELECT company_group_type()) AND EXISTS (
         SELECT 1 FROM external_groups g
         WHERE g.provider = i.provider AND g.subject = i.subject AND g.group_id = a.principal_id
     ))
@@ -150,13 +150,13 @@ WHERE a.role_id = ANY(@role_ids::uuid[]) AND a.id IS DISTINCT FROM @without::uui
   );
 
 -- name: FindPeople :many
--- Active people with an active Microsoft account whose name or sign-in name
+-- Active people with an active company account whose name or sign-in name
 -- contains @query, whatever its case. position() and not LIKE, so nothing in
 -- the query is a wildcard.
 -- shortcut: reads every user; move to a trigram index past some 50,000 users.
 SELECT u.id, u.display_name, i.login
 FROM users u
-JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
 WHERE u.status = 'active'
   AND (position(lower(@query::text) in lower(u.display_name)) > 0 OR position(lower(@query::text) in lower(i.login)) > 0)
 ORDER BY u.display_name, u.id
@@ -164,7 +164,7 @@ LIMIT 20;
 
 -- name: EligibleForUser :many
 -- The eligible assignments an active user can activate right now: their own,
--- and those of Entra groups their active Microsoft account holds, each with
+-- and those of groups their active company account holds, each with
 -- the end of this person's running activation, if there is one.
 SELECT a.id, a.role_id, r.name AS role_name, a.scope_json, a.max_activation_hours, a.expires_at,
        (SELECT max(x.expires_at) FROM role_activations x
@@ -176,11 +176,11 @@ WHERE a.eligible
   AND (a.expires_at IS NULL OR a.expires_at > @at)
   AND (
     (a.principal_type = 'user' AND a.principal_id = u.id::text)
-    OR (a.principal_type = 'entra_group' AND EXISTS (
+    OR (a.principal_type = (SELECT company_group_type()) AND EXISTS (
         SELECT 1
         FROM identities i
         JOIN external_groups g ON g.provider = i.provider AND g.subject = i.subject
-        WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+        WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
           AND g.group_id = a.principal_id
     ))
     OR (a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT g::text FROM role_groups_of(u.id) AS g))
@@ -192,9 +192,9 @@ INSERT INTO role_activations (assignment_id, user_id, reason, activated_at, expi
 VALUES ($1, $2, $3, $4, $5);
 
 -- name: ListRoleHolders :many
--- Every way an active person with an active Microsoft account holds a role
+-- Every way an active person with an active company account holds a role
 -- that has not ended, by the person's name: their own assignments and those
--- of Entra groups the account is in. An eligible one comes with the end of
+-- of groups the account is in. An eligible one comes with the end of
 -- the person's running activation, if there is one.
 -- shortcut: no paging; a firm has tens of admins. Page it past some 5,000 rows.
 SELECT u.id AS user_id, u.display_name, i.login, a.id, a.role_id, a.principal_type, a.principal_id,
@@ -204,11 +204,11 @@ SELECT u.id AS user_id, u.display_name, i.login, a.id, a.role_id, a.principal_ty
         WHERE x.assignment_id = a.id AND x.user_id = u.id AND x.activated_at <= @at AND x.expires_at > @at)::timestamptz AS active_until
 FROM role_assignments a
 JOIN users u ON u.status = 'active'
-JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
 WHERE (a.expires_at IS NULL OR a.expires_at > @at)
   AND (
     (a.principal_type = 'user' AND a.principal_id = u.id::text)
-    OR (a.principal_type = 'entra_group' AND EXISTS (
+    OR (a.principal_type = (SELECT company_group_type()) AND EXISTS (
         SELECT 1 FROM external_groups g
         WHERE g.provider = i.provider AND g.subject = i.subject AND g.group_id = a.principal_id
     ))
@@ -217,19 +217,19 @@ WHERE (a.expires_at IS NULL OR a.expires_at > @at)
 ORDER BY u.display_name, u.id, a.created_at, a.id;
 
 -- name: ListPeopleByLogin :many
--- The active people whose active Microsoft account has one of the sign-in
+-- The active people whose active company account has one of the sign-in
 -- names, given in lower case.
 SELECT u.id, u.display_name, i.login,
        ARRAY(SELECT p.provider FROM identities p WHERE p.user_id = u.id AND p.status = 'active' ORDER BY p.provider)::text[] AS providers
 FROM users u
-JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+JOIN identities i ON i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
 WHERE u.status = 'active' AND lower(i.login) = ANY(@logins::text[])
 ORDER BY u.display_name, u.id;
 
 -- name: PersonForAccess :one
 -- What an access check needs to know about a person.
 SELECT u.status, coalesce(u.cost_centre, '')::text AS cost_centre,
-       EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active') AS microsoft
+       EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active') AS company
 FROM users u WHERE u.id = $1;
 
 -- name: IgluGroupForRoles :one

@@ -22,8 +22,8 @@ type Viewer struct {
 	Active        bool
 }
 
-// member says whether the viewer signs in with a firm member's Microsoft
-// account (spec §24.3, firm). Entra names a guest's account with #EXT# in
+// member says whether the viewer signs in with a firm member's account at the
+// company sign-in (spec §24.3, firm; §35.1). Entra names a guest's account with #EXT# in
 // its user principal name.
 // shortcut: the #EXT# name is how Entra marks guests; reading the token's userType claim needs the optional claim configured (§4 pre-provisioning).
 func (v Viewer) member() bool {

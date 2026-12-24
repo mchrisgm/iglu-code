@@ -390,7 +390,7 @@ func (q *Queries) GetIdentity(ctx context.Context, arg GetIdentityParams) (GetId
 
 const getSession = `-- name: GetSession :one
 SELECT s.user_id, s.auth_provider, s.created_at, s.last_seen_at, s.expires_at, s.authenticated_at,
-       u.display_name, u.email, u.status AS user_status
+       u.display_name, u.email, u.status AS user_status, (s.auth_provider = company_provider())::boolean AS company
 FROM sessions s
 JOIN users u ON u.id = s.user_id
 WHERE s.id_hash = $1
@@ -406,6 +406,7 @@ type GetSessionRow struct {
 	DisplayName     string
 	Email           pgtype.Text
 	UserStatus      string
+	Company         bool
 }
 
 func (q *Queries) GetSession(ctx context.Context, idHash []byte) (GetSessionRow, error) {
@@ -421,6 +422,7 @@ func (q *Queries) GetSession(ctx context.Context, idHash []byte) (GetSessionRow,
 		&i.DisplayName,
 		&i.Email,
 		&i.UserStatus,
+		&i.Company,
 	)
 	return i, err
 }
@@ -845,9 +847,9 @@ WITH renamed AS (
 )
 UPDATE users
 SET last_login_at = $1,
-    display_name = CASE WHEN $2::text <> 'microsoft' AND EXISTS (SELECT 1 FROM identities m WHERE m.user_id = users.id AND m.provider = 'microsoft')
+    display_name = CASE WHEN $2::text <> (SELECT company_provider()) AND EXISTS (SELECT 1 FROM identities m WHERE m.user_id = users.id AND m.provider = (SELECT company_provider()))
         THEN users.display_name ELSE $3 END,
-    email = CASE WHEN $2::text <> 'microsoft' AND EXISTS (SELECT 1 FROM identities m WHERE m.user_id = users.id AND m.provider = 'microsoft')
+    email = CASE WHEN $2::text <> (SELECT company_provider()) AND EXISTS (SELECT 1 FROM identities m WHERE m.user_id = users.id AND m.provider = (SELECT company_provider()))
         THEN users.email ELSE $4 END
 WHERE id = $5
 `
@@ -863,8 +865,9 @@ type RecordLoginParams struct {
 }
 
 // The provider is the source of the name, e-mail and login, so each sign-in
-// refreshes them. A person with a Microsoft account keeps its name and
-// e-mail: audit records use them, and a GitHub profile is self-written.
+// refreshes them. A person with an account at the company sign-in keeps its
+// name and e-mail: audit records use them, and a GitHub profile is
+// self-written.
 func (q *Queries) RecordLogin(ctx context.Context, arg RecordLoginParams) error {
 	_, err := q.db.Exec(ctx, recordLogin,
 		arg.At,
@@ -892,13 +895,13 @@ UPDATE users u
 SET status = CASE WHEN r.refused THEN 'suspended' ELSE 'active' END,
     suspended_reason = CASE WHEN r.refused THEN 'provider' END,
     suspended_at = CASE WHEN r.refused THEN u.suspended_at END
-FROM (SELECT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = $1 AND i.provider = 'microsoft' AND i.status = 'disabled') AS refused) r
+FROM (SELECT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = $1 AND i.provider = (SELECT company_provider()) AND i.status = 'disabled') AS refused) r
 WHERE u.id = $1 AND u.suspended_reason = 'manual'
 RETURNING r.refused
 `
 
-// While Microsoft refuses their account, taking back a suspension by hand
-// leaves the provider's: signing in with Microsoft lifts that one.
+// While the company sign-in refuses their account, taking back a suspension
+// by hand leaves the provider's: signing in there lifts that one.
 func (q *Queries) ReinstateUserByHand(ctx context.Context, id pgtype.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, reinstateUserByHand, id)
 	var refused bool
@@ -1023,7 +1026,7 @@ SET department = NULLIF($1::text, ''),
         WHERE m.provider = $4 AND m.subject = $5::text AND m.user_id <> u.id
     )
 FROM identities i
-WHERE i.provider = $4 AND i.subject = $6 AND u.id = i.user_id
+WHERE i.provider = $4 AND i.subject = $6 AND u.id = i.user_id AND i.provider = company_provider()
 `
 
 type SetDirectoryParams struct {
@@ -1035,8 +1038,9 @@ type SetDirectoryParams struct {
 	Subject        string
 }
 
-// The manager is whoever holds the manager's account of the same provider;
-// NULL while nobody does, and nobody is their own manager.
+// Only the company sign-in says this (spec §35.1); what another provider says
+// changes nothing. The manager is whoever holds the manager's account of the
+// same provider; NULL while nobody does, and nobody is their own manager.
 func (q *Queries) SetDirectory(ctx context.Context, arg SetDirectoryParams) error {
 	_, err := q.db.Exec(ctx, setDirectory,
 		arg.Department,

@@ -93,7 +93,8 @@ linking an Entra group and nesting one group under another, and nobody can put
 themselves in a group that way. A group's owners and `groups.members.manage`
 staff groups that hold no role as before.
 
-Roles count only in a session that **signed in with Microsoft**. A person who signs in
+Roles count only in a session that signed in with the **company sign-in**, the provider
+that `identity.company_provider` names: Microsoft. A person who signs in
 with GitHub holds no role in that session, even if their Microsoft account has one.
 GitHub teams never give a role.
 

@@ -28,15 +28,17 @@ import (
 // Provider names a sign-in provider.
 type Provider string
 
-// The two providers of spec §4.
+// The providers of spec §4 and §34.
 const (
 	Microsoft Provider = "microsoft"
 	GitHub    Provider = "github"
+	// OIDC is the firm's own OpenID Connect provider.
+	OIDC Provider = "oidc"
 )
 
 // ErrDenied means the provider vouched for the person but Iglu does not let
-// them in: a person suspended the user, or Microsoft no longer vouches for
-// them and they came in with GitHub.
+// them in: a person suspended the user, or the company sign-in no longer
+// vouches for them and they came in with another provider.
 var ErrDenied = errors.New("identity: sign-in denied")
 
 // Linking and unlinking refuse with one of these.
@@ -176,6 +178,10 @@ type Session struct {
 	DisplayName  string
 	Email        string
 	AuthProvider Provider
+	// Company is true when AuthProvider is the company sign-in, as when the
+	// session was read (spec §35.1). Admin rights and what a group's owner may
+	// do count only there.
+	Company bool
 	// SignedInAt is when the session began.
 	SignedInAt time.Time
 	// AuthenticatedAt is when the person last entered their credentials at
@@ -192,9 +198,10 @@ type Service struct {
 	timeouts func() (lifetime, idle time.Duration)
 
 	// Limits, when set, gives the absolute lifetime and idle timeout of one
-	// person's sessions with one provider, in place of timeouts. The server
-	// uses it to hold admin sessions to stricter limits (spec §4.1).
-	Limits func(ctx context.Context, userID string, provider Provider) (lifetime, idle time.Duration, err error)
+	// person's sessions, in place of timeouts. admin says whether roles count
+	// in them, as Session.Admin does. The server uses it to hold admin
+	// sessions to stricter limits (spec §4.1).
+	Limits func(ctx context.Context, userID string, admin bool) (lifetime, idle time.Duration, err error)
 	now    func() time.Time
 
 	// Claim, when set, runs in the transaction that creates a new user, so
@@ -380,7 +387,7 @@ func (s *Service) session(ctx context.Context, id []byte) (Session, time.Time, e
 		return Session{}, time.Time{}, fmt.Errorf("identity: session: %w", err)
 	}
 	now := s.now()
-	lifetime, idle, err := s.limits(ctx, row.UserID.String(), Provider(row.AuthProvider))
+	lifetime, idle, err := s.limits(ctx, row.UserID.String(), row.Company || Provider(row.AuthProvider) == BreakGlass)
 	if err != nil {
 		return Session{}, time.Time{}, err
 	}
@@ -402,6 +409,7 @@ func (s *Service) session(ctx context.Context, id []byte) (Session, time.Time, e
 		DisplayName:     row.DisplayName,
 		Email:           row.Email.String,
 		AuthProvider:    Provider(row.AuthProvider),
+		Company:         row.Company,
 		SignedInAt:      row.CreatedAt.Time,
 		AuthenticatedAt: authenticated,
 	}, row.LastSeenAt.Time, nil
@@ -414,14 +422,28 @@ func earlier(a, b time.Time) time.Time {
 	return b
 }
 
+// Company is the company sign-in: the one provider that says who works at the
+// firm and whose accounts carry admin rights (spec §35.1).
+func (s *Service) Company(ctx context.Context) (Provider, error) {
+	return companyProvider(ctx, store.New(s.pool))
+}
+
+func companyProvider(ctx context.Context, q *store.Queries) (Provider, error) {
+	p, err := q.CompanyProvider(ctx)
+	if err != nil {
+		return "", fmt.Errorf("identity: company sign-in: %w", err)
+	}
+	return Provider(p), nil
+}
+
 // limits returns the absolute lifetime and idle timeout that hold for one
-// person's sessions with one provider.
-func (s *Service) limits(ctx context.Context, userID string, p Provider) (lifetime, idle time.Duration, err error) {
+// person's sessions, those in which roles count or the others.
+func (s *Service) limits(ctx context.Context, userID string, admin bool) (lifetime, idle time.Duration, err error) {
 	if s.Limits == nil {
 		lifetime, idle = s.timeouts()
 		return lifetime, idle, nil
 	}
-	if lifetime, idle, err = s.Limits(ctx, userID, p); err != nil {
+	if lifetime, idle, err = s.Limits(ctx, userID, admin); err != nil {
 		return 0, 0, fmt.Errorf("identity: session limits: %w", err)
 	}
 	return lifetime, idle, nil
@@ -465,7 +487,7 @@ func userUUID(userID string) (pgtype.UUID, error) {
 }
 
 func complete(p Profile) bool {
-	return (p.Provider == Microsoft || p.Provider == GitHub) && p.Subject != "" && p.Login != "" && p.DisplayName != ""
+	return (p.Provider == Microsoft || p.Provider == GitHub || p.Provider == OIDC) && p.Subject != "" && p.Login != "" && p.DisplayName != ""
 }
 
 // Identities lists the accounts linked to a user, oldest link first.
@@ -538,7 +560,7 @@ func (s *Service) Link(ctx context.Context, userID string, p Profile) error {
 // Unlink removes a user's account of one provider and ends the sessions that
 // signed in with it. It refuses when no other valid account would remain
 // (spec §4), so nobody can lock themselves out, and asks KeepAdmins, since
-// admin roles count only through a Microsoft account.
+// admin roles count only through an account at the company sign-in.
 func (s *Service) Unlink(ctx context.Context, userID string, provider Provider) error {
 	id, err := userUUID(userID)
 	if err != nil {
@@ -672,12 +694,19 @@ func (s *Service) endedCheck() func(ctx context.Context, userID, provider string
 	now := s.now()
 	type limit struct{ lifetime, idle time.Duration }
 	limits := map[string]limit{}
+	var company Provider
 	return func(ctx context.Context, userID, provider string, created, lastSeen, stored time.Time) (time.Time, bool, error) {
 		key := userID + " " + provider
 		l, ok := limits[key]
 		if !ok {
 			var err error
-			if l.lifetime, l.idle, err = s.limits(ctx, userID, Provider(provider)); err != nil {
+			if company == "" {
+				if company, err = s.Company(ctx); err != nil {
+					return time.Time{}, false, err
+				}
+			}
+			p := Provider(provider)
+			if l.lifetime, l.idle, err = s.limits(ctx, userID, p == company || p == BreakGlass); err != nil {
 				return time.Time{}, false, err
 			}
 			limits[key] = l

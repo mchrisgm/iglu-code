@@ -193,9 +193,9 @@ SELECT EXISTS (SELECT 1 FROM ops_stop_items i JOIN ops_freezes f ON f.stop_id = 
 SELECT EXISTS (SELECT 1 FROM project_members WHERE project_id = @project_id AND user_id = @user_id)::boolean;
 
 -- name: SiteViewer :one
--- A viewer's name, status and Microsoft sign-in name (spec §24.3, §24.6).
+-- A viewer's name, status and sign-in name at the company sign-in (spec §24.3, §24.6).
 SELECT u.display_name, u.status,
-    COALESCE((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+    COALESCE((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
         ORDER BY i.linked_at LIMIT 1), '')::text AS upn
 FROM users u WHERE u.id = @id;
 

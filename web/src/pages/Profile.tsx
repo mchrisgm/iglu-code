@@ -74,6 +74,8 @@ export function Profile() {
     // The result has been read; a reload or a shared link should not repeat it.
     if (result.notice || result.push || result.refreshed || result.activated) navigate('/profile', { replace: true })
   }, [result, navigate])
+  // Roles count only in a session of the company sign-in.
+  const companySession = me.auth_provider === me.company_provider
   return (
     <main className="page">
       <h1>Profile</h1>
@@ -91,10 +93,10 @@ export function Profile() {
           <dt>Signed in with</dt>
           <dd>{me.auth_provider === 'breakglass' ? 'The break-glass account' : providerName[me.auth_provider]}</dd>
         </dl>
-        {me.auth_provider === 'microsoft' && <RefreshGroups done={result.refreshed} />}
+        {companySession && <RefreshGroups done={result.refreshed} />}
       </section>
-      {me.auth_provider === 'microsoft' && <EligibleRoles activated={result.activated} />}
-      {me.auth_provider === 'microsoft' && <Permissions />}
+      {companySession && <EligibleRoles activated={result.activated} />}
+      {companySession && <Permissions />}
       <Access />
       <MySecrets />
       <DataCredentials />
@@ -136,8 +138,8 @@ export function Profile() {
 /**
  * "I just activated a role" (spec §4.1): roles held through a Microsoft Entra
  * group count once Iglu knows of the membership, which it checks every 15
- * minutes. This checks now. Roles count only in a Microsoft session, so only
- * such a session is offered it.
+ * minutes. This checks now. Roles count only in a session of the company
+ * sign-in, so only such a session is offered it.
  */
 function RefreshGroups({ done }: { done: boolean }) {
   const navigate = useNavigate()
@@ -201,8 +203,8 @@ function Until({ at }: { at: string }) {
  * What you can do in the admin area, as a tree: category, permission, and
  * the role each one comes from (spec §4.1, "Explanations"). Most people hold
  * nothing, so the section appears only for someone who does, or whose roles
- * the admin account rule switched off. Roles count only in a Microsoft
- * session, so only such a session asks.
+ * the admin account rule switched off. Roles count only in a session
+ * of the company sign-in, so only such a session asks.
  */
 function Permissions() {
   const list = useLoad(() => getJSON<MyPermissions>('/api/me/permissions'))
@@ -264,7 +266,7 @@ function Permissions() {
  * Roles you can activate (spec §4.1, eligible assignments): just-in-time
  * roles that are off until you need them. Most people have none, so the
  * section appears only for someone who does. Roles count only in a
- * Microsoft session, so only such a session asks.
+ * session of the company sign-in, so only such a session asks.
  */
 function EligibleRoles({ activated }: { activated: boolean }) {
   const { pathname } = useLocation()
@@ -435,8 +437,8 @@ function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNot
     )
   }
 
-  // The Microsoft account shows who works here, so an admin unlinks that one.
-  const canUnlink = (identity: Identity) => identity.provider !== 'microsoft' && me.identities.some((other) => other.provider !== identity.provider && other.active)
+  // The company account shows who works here, so an admin unlinks that one.
+  const canUnlink = (identity: Identity) => identity.provider !== me.company_provider && me.identities.some((other) => other.provider !== identity.provider && other.active)
   const offered = providers.status === 'ready' ? providers.data.providers.filter((p) => !me.identities.some((i) => i.provider === p.id)) : []
   return (
     <section aria-labelledby="accounts-heading" data-tour="profile-accounts">
@@ -465,7 +467,7 @@ function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNot
                 <span>
                   Linked <Time at={identity.linked_at}>{dateOnly.format(new Date(identity.linked_at))}</Time>
                 </span>
-                {identity.provider === 'microsoft' && me.identities.length > 1 && <span>Only an admin can unlink it</span>}
+                {identity.provider === me.company_provider && me.identities.length > 1 && <span>Only an admin can unlink it</span>}
               </div>
             </div>
             {canUnlink(identity) && (

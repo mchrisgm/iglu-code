@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
-	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 )
 
@@ -27,7 +26,7 @@ func (s *Server) GetLearningReport(ctx context.Context, request GetLearningRepor
 	if err != nil {
 		return nil, err
 	}
-	if session.AuthProvider == identity.Microsoft && s.groups != nil {
+	if session.Company && s.groups != nil {
 		owned, _, err := s.groups.OwnedBy(ctx, session.UserID)
 		if err != nil {
 			return nil, err

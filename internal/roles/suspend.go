@@ -93,8 +93,8 @@ func (s *Service) KeepAdmins(ctx context.Context, tx pgx.Tx, change func() error
 
 // Reinstate lets a person suspended by hand back in (spec §4). Someone a
 // sign-in provider stopped vouching for comes back by signing in, also when
-// they were suspended by hand as well: refused then says that Microsoft still
-// keeps them out.
+// they were suspended by hand as well: refused then says that the company
+// sign-in still keeps them out.
 func (s *Service) Reinstate(ctx context.Context, userID string) (refused bool, err error) {
 	var id pgtype.UUID
 	if id.Scan(userID) != nil {
@@ -184,9 +184,9 @@ func wasMerged(ctx context.Context, q *store.Queries, id pgtype.UUID) error {
 	return errNoPerson
 }
 
-// MicrosoftAccount reports whether a person can sign in with Microsoft,
+// CompanyAccount reports whether a person can use the company sign-in,
 // without which no session of theirs holds a role.
-func (s *Service) MicrosoftAccount(ctx context.Context, userID string) (bool, error) {
+func (s *Service) CompanyAccount(ctx context.Context, userID string) (bool, error) {
 	var id pgtype.UUID
 	if id.Scan(userID) != nil {
 		return false, &Problem{"not_found", "There is no such person."}
@@ -198,5 +198,5 @@ func (s *Service) MicrosoftAccount(ctx context.Context, userID string) (bool, er
 	if err != nil {
 		return false, fmt.Errorf("roles: person: %w", err)
 	}
-	return person.Microsoft, nil
+	return person.Company, nil
 }

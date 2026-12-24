@@ -23,12 +23,12 @@ import (
 type Service struct {
 	pool *store.DB
 	now  func() time.Time
-	// bootstrap is the emergency admin list: Microsoft sign-in names, in
+	// bootstrap is the emergency admin list: company sign-in names, in
 	// lower case.
 	bootstrap []string
 
 	// AccountRule reads the admin account rule, ADMIN_UPN_PATTERN (spec
-	// §4.1): a regular expression that a Microsoft sign-in name must match,
+	// §4.1): a regular expression that a company sign-in name must match,
 	// whatever its letter case, for the roles of that account to count. An
 	// empty rule lets every account through. Nil means no rule.
 	AccountRule func() (string, error)
@@ -48,7 +48,7 @@ type Service struct {
 }
 
 // New returns a Service. bootstrapAdmins is IGLU_BOOTSTRAP_ADMIN_UPNS, the
-// emergency list for first setup (spec §4): a person whose Microsoft sign-in
+// emergency list for first setup (spec §4): a person whose company sign-in
 // name is on it holds the admin role, whatever is stored, and every use is
 // logged as a warning.
 func New(pool *pgxpool.Pool, bootstrapAdmins ...string) *Service {
@@ -149,9 +149,9 @@ type Grant struct {
 // Permissions is everything a person holds in one session.
 type Permissions struct {
 	Grants []Grant
-	// microsoft is false for a session signed in with another provider, in
-	// which no role counts.
-	microsoft bool
+	// admin is false for a session signed in with another provider than the
+	// company sign-in, in which no role counts.
+	admin bool
 	// offRule is true when the person has assignments that the admin
 	// account rule switched off.
 	offRule bool
@@ -174,9 +174,9 @@ func (p Permissions) Names() []string {
 // assignments that count, of each assigned role's permissions and its
 // ancestors', tagged with the assignment's scope (spec §4.1). An assignment
 // counts when it has not expired, is not waiting for activation, and is the
-// user's own or belongs to an Entra group their active Microsoft account
-// holds. microsoft says whether roles count in the session: one signed in
-// with Microsoft or the break-glass account (identity.Session.Admin).
+// user's own or belongs to a group their active account at the company
+// sign-in holds. admin says whether roles count in the session: one signed in
+// there or with the break-glass account (identity.Session.Admin).
 // With an admin account rule set, the stored
 // assignments of an account that does not match it count for nothing.
 //
@@ -186,9 +186,9 @@ func (p Permissions) Names() []string {
 //
 // Under a context from AsActivated an eligible role counts whether or not
 // it is switched on.
-func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) (Permissions, error) {
-	held := Permissions{microsoft: microsoft}
-	if !microsoft {
+func (s *Service) Effective(ctx context.Context, userID string, admin bool) (Permissions, error) {
+	held := Permissions{admin: admin}
+	if !admin {
 		return held, nil
 	}
 	var id pgtype.UUID
@@ -201,9 +201,9 @@ func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) 
 	if err != nil {
 		return held, fmt.Errorf("roles: effective permissions: %w", err)
 	}
-	var login string // the Microsoft sign-in name, read only when it matters
+	var login string // the company sign-in name, read only when it matters
 	if len(s.bootstrap) > 0 || len(assignments) > 0 && s.AccountRule != nil {
-		if login, err = q.MicrosoftLogin(ctx, id); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if login, err = q.CompanyLogin(ctx, id); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return held, fmt.Errorf("roles: effective permissions: %w", err)
 		}
 	}
@@ -243,7 +243,7 @@ func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) 
 		}
 		give(a.RoleID.String(), Grant{AssignmentID: a.ID.String(), PrincipalType: a.PrincipalType, PrincipalID: a.PrincipalID, Scope: scope})
 	}
-	admin := func(principal string) {
+	giveAdmin := func(principal string) {
 		for key, r := range set {
 			if r.Builtin && r.Name == "admin" {
 				give(key, Grant{PrincipalType: principal, Scope: Scope{Type: ScopeGlobal}})
@@ -251,10 +251,10 @@ func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) 
 		}
 	}
 	if glass {
-		admin(PrincipalBreakGlass)
+		giveAdmin(PrincipalBreakGlass)
 	}
 	if listed {
-		admin(PrincipalBootstrap)
+		giveAdmin(PrincipalBootstrap)
 		slog.WarnContext(ctx, "IGLU_BOOTSTRAP_ADMIN_UPNS gave this person the admin role. The list is for first setup and emergencies: assign roles in Iglu, then remove it from the environment.", "event", "authz.bootstrap_admin",
 			"user_id", userID)
 	}
@@ -265,7 +265,7 @@ func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) 
 }
 
 // MatchesAccountRule says whether roles count for the account with this
-// Microsoft sign-in name. A rule that cannot be read or is not a regular
+// company sign-in name. A rule that cannot be read or is not a regular
 // expression matches nobody, which is the strict side.
 // MatchesAccountRule is whether roles given to the account signing in as
 // login count (spec §4.1, ADMIN_UPN_PATTERN).
@@ -352,7 +352,7 @@ func (p Permissions) OffRule() bool { return p.offRule }
 // Authorize says whether the permissions allow the action on the resource.
 // Routes ask this and never look at role names.
 func (p Permissions) Authorize(permission Permission, on Resource) Decision {
-	if !p.microsoft {
+	if !p.admin {
 		return Decision{Why: "Denied: admin permissions count only in a session signed in with Microsoft."}
 	}
 	var outside []string
@@ -381,8 +381,8 @@ const AdminIdle = 15 * time.Minute
 // SessionLimits returns the absolute lifetime and idle timeout for a session
 // of the user: the general ones, or for a session that holds any permission
 // the admin ones where those are tighter (spec §4.1, "Admin sessions").
-func (s *Service) SessionLimits(ctx context.Context, userID string, microsoft bool, lifetime, idle, adminLifetime time.Duration) (time.Duration, time.Duration, error) {
-	held, err := s.Effective(ctx, userID, microsoft)
+func (s *Service) SessionLimits(ctx context.Context, userID string, admin bool, lifetime, idle, adminLifetime time.Duration) (time.Duration, time.Duration, error) {
+	held, err := s.Effective(ctx, userID, admin)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -396,7 +396,7 @@ func (s *Service) SessionLimits(ctx context.Context, userID string, microsoft bo
 // for some cost centres or groups. A list route uses it to show only what its caller
 // may see.
 func (p Permissions) Reach(permission Permission) (everywhere bool, costCentres []string, groups []Scope) {
-	if !p.microsoft {
+	if !p.admin {
 		return false, nil, nil
 	}
 	for _, g := range p.Grants {

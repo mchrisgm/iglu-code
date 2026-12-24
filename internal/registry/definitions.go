@@ -83,6 +83,22 @@ var globalSettings = []Definition{
 		Since:       "0.1.0",
 	},
 	{
+		Key:         "identity.company_provider",
+		Label:       "Company sign-in",
+		Help:        "The one provider that says who works at the firm. Admin roles and group ownership count only in its sessions, and losing the account there suspends the person. GitHub cannot be the company sign-in.",
+		Type:        TypeEnum,
+		Allowed:     []string{"microsoft"},
+		Default:     "microsoft",
+		Category:    "identity_sessions",
+		Subcategory: "Login providers",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // it moves the source of every admin right
+		Since:       "0.1.0",
+		EnvSeed:     "COMPANY_PROVIDER",
+	},
+	{
 		Key:         "identity.login_providers",
 		Label:       "Sign-in providers",
 		Help:        "Which providers people may sign in with. A provider is offered only if it is listed here and has been configured.",

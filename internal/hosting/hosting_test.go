@@ -254,6 +254,18 @@ func TestAFirmSiteIsForMembersOfTheFirmOnly(t *testing.T) {
 			t.Errorf("%s: %v %v", c.who, got, err)
 		}
 	}
+	// Who works at the firm is what the company sign-in says (spec §35.1).
+	if _, err := f.pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('identity.company_provider', '"oidc"')`); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]bool{person("Ola", "oidc", "ola", "active"): true, person("Mia", "microsoft", "mia@firm.example", "active"): false} {
+		if got, err := f.svc.MayView(ctx, site.Site, id); err != nil || got != want {
+			t.Errorf("with another company sign-in: %v %v, want %v", got, err, want)
+		}
+	}
+	if _, err := f.pool.Exec(ctx, `DELETE FROM settings`); err != nil {
+		t.Fatal(err)
+	}
 	// The igloo's own limit still narrows it.
 	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"hosting.max_exposure": "private"}'`); err != nil {
 		t.Fatal(err)

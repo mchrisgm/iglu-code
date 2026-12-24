@@ -1422,12 +1422,12 @@ func (q *Queries) UpsertDataAttachment(ctx context.Context, arg UpsertDataAttach
 }
 
 const userPrincipalName = `-- name: UserPrincipalName :one
-SELECT coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' ORDER BY i.linked_at LIMIT 1),
+SELECT coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) ORDER BY i.linked_at LIMIT 1),
                 nullif(u.email, ''), u.id::text)::text AS upn
 FROM users u WHERE u.id = $1
 `
 
-// The name an S3 role session carries: the Microsoft sign-in name, else the
+// The name an S3 role session carries: the sign-in name at the company sign-in, else the
 // address, as UserPrincipalNames.
 func (q *Queries) UserPrincipalName(ctx context.Context, id pgtype.UUID) (string, error) {
 	row := q.db.QueryRow(ctx, userPrincipalName, id)

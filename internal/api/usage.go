@@ -75,7 +75,7 @@ func reaches(r metering.Reach) bool { return r.Everywhere || len(r.Groups)+len(r
 // what a role reaches.
 func (s *Server) usageReach(ctx context.Context, session identity.Session, scope string) (metering.Reach, []string, error) {
 	reach := map[string]metering.Reach{"mine": {User: session.UserID}}
-	if s.groups != nil && session.AuthProvider == identity.Microsoft { // as for every right of an owner
+	if s.groups != nil && session.Company { // as for every right of an owner
 		_, visible, err := s.groups.OwnedBy(ctx, session.UserID)
 		if err != nil {
 			return metering.Reach{}, nil, err

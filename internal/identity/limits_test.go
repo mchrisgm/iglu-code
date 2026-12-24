@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -15,11 +16,11 @@ const (
 // strictMicrosoft gives Microsoft sessions the admin limits, as the server
 // does for a person who holds roles, and records what it was asked.
 func (f *fixture) strictMicrosoft(asked *[]string) {
-	f.Limits = func(_ context.Context, userID string, p Provider) (time.Duration, time.Duration, error) {
+	f.Limits = func(_ context.Context, userID string, admin bool) (time.Duration, time.Duration, error) {
 		if asked != nil {
-			*asked = append(*asked, userID+" "+string(p))
+			*asked = append(*asked, fmt.Sprint(userID, " ", admin))
 		}
-		if p == Microsoft {
+		if admin {
 			return adminLifetime, adminIdle, nil
 		}
 		return lifetime, idle, nil
@@ -38,7 +39,7 @@ func TestASessionWithTighterLimitsEndsAfterItsOwnIdleTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("active session: %v", err)
 	}
-	if want := got.UserID + " microsoft"; len(asked) != 1 || asked[0] != want {
+	if want := got.UserID + " true"; len(asked) != 1 || asked[0] != want {
 		t.Errorf("limits asked for %q, want %q", asked, want)
 	}
 	f.now = f.now.Add(adminIdle + time.Second) // well inside the general 30 minutes
@@ -87,7 +88,7 @@ func TestASessionIsNotJudgedWhenItsLimitsCannotBeRead(t *testing.T) {
 	ctx := context.Background()
 	token := f.signIn(t, alice)
 	boom := errors.New("boom")
-	f.Limits = func(context.Context, string, Provider) (time.Duration, time.Duration, error) { return 0, 0, boom }
+	f.Limits = func(context.Context, string, bool) (time.Duration, time.Duration, error) { return 0, 0, boom }
 	if _, err := f.Session(ctx, token); !errors.Is(err, boom) {
 		t.Errorf("err = %v, want the limits error", err)
 	}

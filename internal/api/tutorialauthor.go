@@ -290,17 +290,14 @@ func (s *Server) PreviewTutorial(ctx context.Context, req PreviewTutorialRequest
 		if stop != nil {
 			return refused{status: 404, body: Error{Error: "not_found", Message: "There is no such person."}}, nil
 		}
-		microsoft, err := s.roles.MicrosoftAccount(ctx, u.String())
+		company, err := s.roles.CompanyAccount(ctx, u.String())
 		if r, ok := refusal(err); ok {
 			return r, nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		as = identity.Session{UserID: u.String(), AuthProvider: identity.GitHub}
-		if microsoft {
-			as.AuthProvider = identity.Microsoft
-		}
+		as = identity.Session{UserID: u.String(), Company: company}
 		s.record(ctx, audit.Event{Action: "tutorial.preview_as", TargetType: "user", TargetID: as.UserID, Outcome: audit.Success,
 			Details: map[string]any{"tutorial": t.ID}})
 	}

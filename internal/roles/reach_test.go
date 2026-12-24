@@ -6,7 +6,7 @@ import (
 )
 
 func TestReachIsWhereAPermissionIsHeld(t *testing.T) {
-	held := Permissions{microsoft: true, Grants: []Grant{
+	held := Permissions{admin: true, Grants: []Grant{
 		{Permission: "users.read", Scope: Scope{Type: ScopeCostCentres, Values: []string{"CC-200", "CC-100"}}},
 		{Permission: "users.read", Scope: Scope{Type: ScopeCostCentres, Values: []string{"CC-200", "CC-300"}}},
 		{Permission: "users.read", Scope: Scope{Type: ScopeGroups, GroupIDs: []string{"g"}}},
@@ -28,7 +28,7 @@ func TestReachIsWhereAPermissionIsHeld(t *testing.T) {
 		}
 	}
 	// Roles count only in a session signed in with Microsoft.
-	held.microsoft = false
+	held.admin = false
 	if everywhere, centres, groups := held.Reach("users.read"); everywhere || centres != nil || groups != nil {
 		t.Errorf("Reach in a GitHub session = %v %v", everywhere, centres)
 	}

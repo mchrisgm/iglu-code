@@ -1434,7 +1434,7 @@ func (q *Queries) SiteVersions(ctx context.Context, siteID pgtype.UUID) ([]SiteV
 
 const siteViewer = `-- name: SiteViewer :one
 SELECT u.display_name, u.status,
-    COALESCE((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+    COALESCE((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = (SELECT company_provider()) AND i.status = 'active'
         ORDER BY i.linked_at LIMIT 1), '')::text AS upn
 FROM users u WHERE u.id = $1
 `
@@ -1445,7 +1445,7 @@ type SiteViewerRow struct {
 	Upn         string
 }
 
-// A viewer's name, status and Microsoft sign-in name (spec §24.3, §24.6).
+// A viewer's name, status and sign-in name at the company sign-in (spec §24.3, §24.6).
 func (q *Queries) SiteViewer(ctx context.Context, id pgtype.UUID) (SiteViewerRow, error) {
 	row := q.db.QueryRow(ctx, siteViewer, id)
 	var i SiteViewerRow

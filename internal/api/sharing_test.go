@@ -383,7 +383,7 @@ func TestSupportAccessToAWorkspaceNeedsASecondAdmin(t *testing.T) {
 	}
 	var igloo pgtype.UUID
 	_ = igloo.Scan(id)
-	asCarol := identity.Session{UserID: userID(t, pool, "Carol Clark"), AuthProvider: identity.Microsoft}
+	asCarol := identity.Session{UserID: userID(t, pool, "Carol Clark"), AuthProvider: identity.Microsoft, Company: true}
 	if may, err := s.SupportsWorkspace(t.Context(), asCarol, igloo); err != nil || may {
 		t.Fatalf("before approval = %v, %v", may, err)
 	}
@@ -391,11 +391,11 @@ func TestSupportAccessToAWorkspaceNeedsASecondAdmin(t *testing.T) {
 	if may, err := s.SupportsWorkspace(t.Context(), asCarol, igloo); err != nil || !may {
 		t.Fatalf("after approval = %v, %v", may, err)
 	}
-	if may, err := s.SupportsWorkspace(t.Context(), identity.Session{UserID: userID(t, pool, "Fiona Fox"), AuthProvider: identity.Microsoft}, igloo); err != nil || may {
+	if may, err := s.SupportsWorkspace(t.Context(), identity.Session{UserID: userID(t, pool, "Fiona Fox"), AuthProvider: identity.Microsoft, Company: true}, igloo); err != nil || may {
 		t.Fatalf("for the approver = %v, %v", may, err)
 	}
 	github := asCarol // where roles do not count
-	github.AuthProvider = identity.GitHub
+	github.AuthProvider, github.Company = identity.GitHub, false
 	if may, err := s.SupportsWorkspace(t.Context(), github, igloo); err != nil || may {
 		t.Fatalf("signed in without roles = %v, %v", may, err)
 	}
