@@ -368,10 +368,19 @@ func (s *Service) Unassign(ctx context.Context, actorID, id string) error {
 	}
 	// Nobody changes an assignment they benefit from (spec §4.1).
 	own := a.PrincipalType == PrincipalUser && a.PrincipalID == by.String()
-	if a.PrincipalType == PrincipalEntraGroup {
+	switch a.PrincipalType {
+	case PrincipalEntraGroup:
 		if own, err = q.HoldsEntraGroup(ctx, store.HoldsEntraGroupParams{UserID: by, GroupID: a.PrincipalID}); err != nil {
 			return fmt.Errorf("roles: unassign: %w", err)
 		}
+	case PrincipalIgluGroup:
+		var group pgtype.UUID
+		_ = group.Scan(a.PrincipalID) // Assign wrote it
+		g, err := q.IgluGroupForRoles(ctx, store.IgluGroupForRolesParams{Giver: by, ID: group})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) { // a deleted group has no members
+			return fmt.Errorf("roles: unassign: %w", err)
+		}
+		own = g.GiverIn
 	}
 	if own {
 		return &Problem{"escalation", "Denied: you cannot change your own assignment, or one of a group you belong to. Ask another admin."}

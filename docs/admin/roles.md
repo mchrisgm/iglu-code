@@ -229,7 +229,7 @@ Add `"eligible": true` for a [just-in-time role](#just-in-time-roles), and
 optionally `max_activation_hours`.
 
 `DELETE /api/admin/role-assignments/{id}` takes a role away. You cannot remove your
-own assignment, or one of an Entra group you are in; ask another admin.
+own assignment, or one of a group you belong to; ask another admin.
 
 `GET /api/admin/role-assignments/people?q=jane` finds the `principal_id` of a person
 by part of their name or sign-in name. It needs `roles.assign`.
