@@ -113,6 +113,10 @@ func TestResealMovesStoredTokensToTheNewestKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, err := f.pool.Exec(context.Background(), `UPDATE identities SET access_token = 'sealed with the old key', access_expires_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+
 	f.keys = testKeys(t, "new", "old")
 	done, failed, err := f.Reseal(context.Background())
 	if err != nil || done != 2 || failed != 0 {
@@ -120,6 +124,10 @@ func TestResealMovesStoredTokensToTheNewestKey(t *testing.T) {
 	}
 	if f.keys.Stale(f.sealedToken(t, alice)) {
 		t.Fatal("the token is still sealed with the old key")
+	}
+	var kept int
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM identities WHERE refresh_token IS NOT NULL AND access_token IS NOT NULL`).Scan(&kept); err != nil || kept != 0 {
+		t.Fatalf("%d access tokens left under the old key, %v", kept, err)
 	}
 	// The old key can now be retired.
 	f.keys = testKeys(t, "new")

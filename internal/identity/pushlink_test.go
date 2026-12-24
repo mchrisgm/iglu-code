@@ -80,6 +80,16 @@ func TestPushTokensAreReusedRotatedAndForgottenWhenMicrosoftRefuses(t *testing.T
 	if got, _ := f.PushToken(ctx, app, session.UserID); got != "push-1" || app.n != 1 {
 		t.Errorf("the token was not reused: %q after %d asks", got, app.n)
 	}
+	// Unlinked on another server, this one stops pushing at once.
+	if err := New(f.pool, f.keys, f.timeouts).UnlinkPush(ctx, session.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.PushToken(ctx, app, session.UserID); !errors.Is(err, ErrNoToken) {
+		t.Errorf("PushToken after an unlink elsewhere = %q, %v", got, err)
+	}
+	if err := f.LinkPush(ctx, session.UserID, alice.Subject, "rt-1", false); err != nil {
+		t.Fatal(err)
+	}
 	// Once the token is due, the rotated refresh token is the one used.
 	f.now = f.now.Add(2 * time.Hour)
 	f.Service.now = func() time.Time { return time.Now().Add(2 * time.Hour) }

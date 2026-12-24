@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -102,11 +103,11 @@ func (s *Service) UnlinkPush(ctx context.Context, userID string) error {
 // ErrNoToken means they have not linked the push app, or Microsoft no
 // longer honours the link (which is then forgotten, so they link again).
 func (s *Service) PushToken(ctx context.Context, app PushApp, userID string) (string, error) {
-	key := userID + "/" + adoPush
-	s.accessMu.Lock()
-	held := s.access[key]
-	s.accessMu.Unlock()
-	if s.now().Add(accessMargin).Before(held.AccessExpiry) {
+	// Asked first, because another server may have forgotten the link.
+	if _, _, linked, err := s.PushLinked(ctx, userID); err != nil || !linked {
+		return "", cmp.Or(err, ErrNoToken)
+	}
+	if held := s.heldInMemory(userID + "/" + adoPush); held.AccessToken != "" {
 		return held.AccessToken, nil
 	}
 	id, err := userUUID(userID)
@@ -153,7 +154,7 @@ func (s *Service) PushToken(ctx context.Context, app PushApp, userID string) (st
 	case revoked:
 		return "", ErrNoToken
 	}
-	s.keepAccess(userID, adoPush, got)
+	s.holdAccess(userID+"/"+adoPush, got)
 	return got.AccessToken, nil
 }
 

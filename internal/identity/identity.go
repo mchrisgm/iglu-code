@@ -205,8 +205,8 @@ type Service struct {
 	// when it leaves too few admins (spec §4.1).
 	KeepAdmins func(ctx context.Context, tx pgx.Tx, change func() error) error
 
-	// access holds the newest access token of each account, by user and
-	// provider, in memory only.
+	// access holds this server's Microsoft access tokens, in memory only.
+	// GitHub's are on the account's row, shared by every server.
 	accessMu sync.Mutex
 	access   map[string]Refreshed
 }

@@ -80,6 +80,8 @@ The provider accounts a user signs in with. One user can have one of each provid
 | `linked_at` | `timestamptz` | no | Defaults to `now()`. |
 | `token_checked_at` | `timestamptz` | yes | When the provider was last asked about the account (a sign-in counts). The refresh task takes accounts not asked for 15 minutes. |
 | `refresh_token` | `bytea` | yes | The provider's refresh token, encrypted with the keyring (AES-256-GCM, key ID first) and bound to this row's `provider` and `subject`. Replaced at each sign-in that brings one. Never returned by the API. |
+| `access_token` | `bytea` | yes | GitHub only: the access token of the last refresh, sealed and bound as the refresh token is. Every server uses this one, because GitHub ends it when any server refreshes. Emptied at a sign-in, when the account is disabled and by `iglu-admin rotate-keys`; the next use refreshes. |
+| `access_expires_at` | `timestamptz` | yes | When that access token expires, 8 hours after the refresh. |
 
 Primary key `(provider, subject)`, so an account belongs to one user only. Unique index
 on `(user_id, provider)`, so a user has at most one account of each provider. Index on
@@ -2795,6 +2797,8 @@ Sign-in accounts.
 | `linked_at` | `timestamp with time zone` | no | `now()` |
 | `refresh_token` | `bytea` | yes |  |
 | `token_checked_at` | `timestamp with time zone` | yes |  |
+| `access_token` | `bytea` | yes |  |
+| `access_expires_at` | `timestamp with time zone` | yes |  |
 
 - `PRIMARY KEY (provider, subject)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`

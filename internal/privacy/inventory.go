@@ -78,7 +78,7 @@ var Tables = map[string]Table{
 	"group_quotas":             {actorOnly, "Pooled team quotas", "Admins", withObject},
 	"groups":                   {"welcome messages may name people", "Groups and onboarding", "Admins", withObject},
 	"idempotency_keys":         {"user id, request body", "Safe retries", "The person's client", "A day"},
-	"identities":               {"user id, provider login, refresh token (encrypted)", "Sign-in accounts", "Entra ID, GitHub", withAccount},
+	"identities":               {"user id, provider login, provider tokens (encrypted)", "Sign-in accounts", "Entra ID, GitHub", withAccount},
 	"igloo_definitions":        {"owner id, settings, jobs", "Saved igloo configurations", "The person", withAccount},
 	"igloo_events":             {"linked to an igloo, so its owner", "Igloo lifecycle history", "Iglu", withIgloo},
 	"igloo_personal":           {"linked to an igloo, so its owner", "What an igloo has of its owner's editor settings and dotfiles", "Iglu", withIgloo},

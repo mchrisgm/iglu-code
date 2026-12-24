@@ -952,14 +952,16 @@ type IdempotencyKey struct {
 }
 
 type Identity struct {
-	Provider       string
-	Subject        string
-	UserID         pgtype.UUID
-	Login          string
-	Status         string
-	LinkedAt       pgtype.Timestamptz
-	RefreshToken   []byte
-	TokenCheckedAt pgtype.Timestamptz
+	Provider        string
+	Subject         string
+	UserID          pgtype.UUID
+	Login           string
+	Status          string
+	LinkedAt        pgtype.Timestamptz
+	RefreshToken    []byte
+	TokenCheckedAt  pgtype.Timestamptz
+	AccessToken     []byte
+	AccessExpiresAt pgtype.Timestamptz
 }
 
 type Igloo struct {

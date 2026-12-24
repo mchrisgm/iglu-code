@@ -36,9 +36,16 @@ func (s *Service) remember(ctx context.Context, q *store.Queries, p Profile) err
 	if err := q.SetRefreshToken(ctx, store.SetRefreshTokenParams{Provider: string(p.Provider), Subject: p.Subject, RefreshToken: sealed}); err != nil {
 		return err
 	}
+	if err := forgetAccessToken(ctx, q, string(p.Provider), p.Subject); err != nil {
+		return err
+	}
 	// The provider vouched for the account just now, so the next check is a
 	// full interval away.
 	return q.MarkTokenChecked(ctx, store.MarkTokenCheckedParams{Provider: string(p.Provider), Subject: p.Subject, TokenCheckedAt: timestamp(s.now())})
+}
+
+func forgetAccessToken(ctx context.Context, q *store.Queries, provider, subject string) error {
+	return q.SetAccessToken(ctx, store.SetAccessTokenParams{Provider: provider, Subject: subject})
 }
 
 // Reseal seals every stored token that an older key sealed with the newest
@@ -66,6 +73,10 @@ func (s *Service) Reseal(ctx context.Context) (done, failed int, err error) {
 				return err
 			}
 			if err := q.SetRefreshToken(ctx, store.SetRefreshTokenParams{Provider: row.Provider, Subject: row.Subject, RefreshToken: sealed}); err != nil {
+				return err
+			}
+			// Sealed with the same old key; the next use refreshes it.
+			if err := forgetAccessToken(ctx, q, row.Provider, row.Subject); err != nil {
 				return err
 			}
 			done++
