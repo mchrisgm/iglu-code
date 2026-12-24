@@ -29,16 +29,18 @@ test('an admin runs a restore drill and compares the recovery targets', async ({
   }).toPass({ timeout: 60_000 })
   await expect(page.getByText(/The backup storage last verified backups/)).toBeVisible()
 
-  // The scheduled drill, or the other screen size's, may be running.
+  // The scheduled drill may be running, and then this one is refused.
   const drills = page.getByRole('list', { name: 'Restore drills' })
-  const run = page.getByRole('button', { name: 'Run a drill now' })
-  const refused = page.getByText('A restore drill is running already')
   await expect(async () => {
+    const run = page.getByRole('button', { name: 'Run a drill now' })
     await expect(run).toBeEnabled({ timeout: 60_000 })
-    await run.click()
-    await expect(drills.getByRole('listitem').first()).toContainText('Asked for by Carol Clark', { timeout: 5000 })
-    await expect(refused).toBeHidden()
+    const [asked] = await Promise.all([page.waitForResponse('**/api/admin/backups/drill', { timeout: 5000 }), run.click({ timeout: 5000 })])
+    expect(asked.status()).toBe(204)
   }).toPass({ timeout: 120_000 })
+  // Loaded again, the list has this drill first. Until then it may show the
+  // other screen size's, which is done and was asked for by Carol too.
+  await page.reload()
+  await expect(drills.getByRole('listitem').first()).toContainText('Asked for by Carol Clark')
   await expect(drills.getByRole('listitem').first()).toContainText(/(\d) of \1 backups? came back and could be read/, { timeout: 90_000 })
   await expect(drills.getByRole('listitem').first()).toContainText('Passed')
   const targets = page.getByRole('list', { name: 'Recovery targets' })
