@@ -39,7 +39,7 @@ func TestAdminAndOwnerRightsMoveWithTheCompanySignIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	oidc := &http.Cookie{Name: sessionCookie, Value: token}
+	oidc := &http.Cookie{Name: sessionCookie, Value: token} //nolint:gosec // G124: request cookie
 
 	if got := me(t, s, microsoft); got.CompanyProvider != "oidc" || got.OwnsGroups || len(got.Permissions) != 0 {
 		t.Errorf("in the Microsoft session = %+v, want no rights", got)
