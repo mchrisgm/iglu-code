@@ -131,6 +131,14 @@ func TestAnImportIsOneChangeRequestThatPutsTheBundleBack(t *testing.T) {
 	if rec := propose(s, http.MethodPost, "/api/admin/import", body, "Again", carol); rec.Code != http.StatusConflict {
 		t.Fatalf("proposing it twice = %d %s", rec.Code, rec.Body)
 	}
+	// Turned down, it waits for nobody and can be proposed again.
+	if rec := send(s, http.MethodPost, "/api/admin/change-requests/"+cr.Id.String()+"/reject", `{"comment":"Not today"}`, lucy); rec.Code != http.StatusOK {
+		t.Fatalf("reject = %d %s", rec.Code, rec.Body)
+	}
+	rec = propose(s, http.MethodPost, "/api/admin/import", body, "Restore the desk", carol)
+	if cr = decode[proposed](t, rec).ChangeRequest; rec.Code != http.StatusAccepted {
+		t.Fatalf("proposing it after a rejection = %d %s", rec.Code, rec.Body)
+	}
 	if gs, _ := s.groups.List(ctx); slices.ContainsFunc(gs, func(g groups.Group) bool { return g.Name == "Desk" }) {
 		t.Fatal("the group came back before approval")
 	}

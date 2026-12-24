@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -116,7 +117,11 @@ func TestAStaticFolderServesFilesNotSecrets(t *testing.T) {
 			t.Errorf("%s: %d %q", path, code, body)
 		}
 	}
-	for _, path := range []string{"/.env", "/.git/config", "/leak.txt", "/missing.js", "/../" + filepath.Base(outside)} {
+	// Nobody writes to the pipe, which must not be waited for.
+	if err := syscall.Mkfifo(filepath.Join(dir, "pipe.txt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/.env", "/.git/config", "/leak.txt", "/missing.js", "/pipe.txt", "/../" + filepath.Base(outside)} {
 		if code, body := get(t, base+path); code != 404 {
 			t.Errorf("%s: %d %q, want 404", path, code, body)
 		}

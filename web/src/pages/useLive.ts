@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, getJSON } from '../api/client'
 import type { LogBatch } from './liveLogs'
+import { liveSocket, type LiveMessage } from './liveSocket'
 import { applyDelta, type Delta, type LiveEvent, type Snapshot } from './liveView'
 
 export type Transport = 'websocket' | 'stream' | 'polling'
@@ -30,8 +31,6 @@ const defaultTopics = ['igloos', 'host', 'events', 'alerts']
 /** Events kept in the feed. */
 const eventsKept = 200
 const pollEvery = 5000
-
-type Message = { type: string; data: unknown }
 
 /**
  * The live console's connection (spec §19.5): a WebSocket, else Server-Sent
@@ -63,13 +62,13 @@ export function useLive(attempt: number): LiveState {
 
   useEffect(() => {
     let stopped = false
-    let socket: WebSocket | undefined
+    let socket: ReturnType<typeof liveSocket> | undefined
     let stream: EventSource | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     setState({ events: [], transport: 'websocket' })
     const logTopics = () => [...new Set([...followed.current].flat())]
 
-    const receive = ({ type, data }: Message) => {
+    const receive = ({ type, data }: LiveMessage) => {
       if (stopped) return
       const topic = (data as { topic?: string } | null)?.topic
       if (type === 'log' || (type === 'error' && topic)) {
@@ -94,17 +93,18 @@ export function useLive(attempt: number): LiveState {
     }
     const fail = (error: ApiError) => !stopped && setState((s) => ({ ...s, error }))
 
+    const once = () =>
+      getJSON<Snapshot>('/api/admin/live/snapshot').then(
+        (snap) => receive({ type: 'snapshot', data: snap }),
+        (e: unknown) => {
+          const err = e instanceof ApiError ? e : new ApiError(0)
+          if (err.status === 401 || err.status === 403) fail(err)
+          else receive({ type: 'error', data: { message: err.detail || undefined } })
+        },
+      )
+
     const poll = () => {
       setState((s) => ({ ...s, transport: 'polling' }))
-      const once = () =>
-        getJSON<Snapshot>('/api/admin/live/snapshot').then(
-          (snap) => receive({ type: 'snapshot', data: snap }),
-          (e: unknown) => {
-            const err = e instanceof ApiError ? e : new ApiError(0)
-            if (err.status === 401 || err.status === 403) fail(err)
-            else receive({ type: 'error', data: { message: err.detail || undefined } })
-          },
-        )
       const loop = () => {
         void once().finally(() => {
           if (!stopped) timer = setTimeout(loop, pollEvery)
@@ -138,29 +138,32 @@ export function useLive(attempt: number): LiveState {
       }
     }
 
-    const openSocket = (retry: number) => {
-      let opened = false
-      socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/admin/live`)
-      socket.onopen = () => {
-        opened = true
-        if (document.hidden) socket?.send(JSON.stringify({ type: 'visibility', hidden: true }))
-        if (logTopics().length) subscribe()
-      }
-      socket.onmessage = (e: MessageEvent<string>) => receive(JSON.parse(e.data) as Message)
-      socket.onclose = (e) => {
-        if (stopped) return
-        if (e.code === 1008) return fail(new ApiError(401, 'Your session ended or no longer allows the live console. Sign in again.'))
-        if (!opened) return openStream() // blocked by a proxy, or refused: the stream or polling says which
-        timer = setTimeout(() => openSocket(retry + 1), Math.min(30000, 1000 * 2 ** retry))
-      }
+    // The stream takes what it is asked for only when it opens.
+    const reopenStream = () => {
+      if (!stream) return
+      stream.close()
+      openStream()
+    }
+
+    const openSocket = () => {
+      socket = liveSocket('/api/admin/live', {
+        opened: () => {
+          if (document.hidden) visibility()
+          if (logTopics().length) subscribe()
+        },
+        message: receive,
+        ended: () => fail(new ApiError(401, 'Your session ended or no longer allows the live console. Sign in again.')),
+        never: () => {
+          socket = undefined
+          openStream() // the stream or polling says which
+        },
+        lost: () => void once(), // the figures meanwhile, or why there are none
+      })
     }
 
     const subscribe = () => {
-      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'subscribe', topics: [...defaultTopics, ...logTopics()] }))
-      else if (stream) {
-        stream.close()
-        openStream()
-      }
+      socket?.send({ type: 'subscribe', topics: [...defaultTopics, ...logTopics()] })
+      reopenStream()
     }
     resubscribe.current = subscribe
 
@@ -168,17 +171,14 @@ export function useLive(attempt: number): LiveState {
     getJSON<Snapshot>('/api/admin/live/snapshot').then(
       (snap) => {
         receive({ type: 'snapshot', data: snap })
-        if (!stopped) openSocket(0)
+        if (!stopped) openSocket()
       },
       (e: unknown) => fail(e instanceof ApiError ? e : new ApiError(0)),
     )
 
     const visibility = () => {
-      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'visibility', hidden: document.hidden }))
-      else if (stream) {
-        stream.close()
-        openStream()
-      }
+      socket?.send({ type: 'visibility', hidden: document.hidden })
+      reopenStream()
     }
     document.addEventListener('visibilitychange', visibility)
     return () => {

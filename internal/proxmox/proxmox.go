@@ -332,7 +332,10 @@ type Config struct {
 const (
 	callTimeout = 10 * time.Second
 	taskTimeout = 10 * time.Minute
-	tries       = 3
+	// maxOutage is how long Wait looks past a Proxmox that does not answer.
+	// Its tasks go on while its web service or another node restarts.
+	maxOutage = 2 * time.Minute
+	tries     = 3
 )
 
 // Client talks to the Proxmox API over HTTPS with an API token.
@@ -341,8 +344,9 @@ type Client struct {
 	auth string
 	http *http.Client
 	// backoff is the wait before the second try, doubled before the third;
-	// poll is the wait between task status checks. Tests shorten both.
-	backoff, poll time.Duration
+	// poll is the wait between task status checks; outage is maxOutage. Tests
+	// shorten them.
+	backoff, poll, outage time.Duration
 	// vms are the VMs Proxmox last listed; every other guest is a container.
 	mu  sync.Mutex
 	vms map[int]bool
@@ -380,6 +384,7 @@ func New(cfg Config) (*Client, error) {
 		http:    &http.Client{Timeout: callTimeout, Transport: metrics.Transport{Next: transport, System: metrics.To(metrics.Proxmox)}},
 		backoff: 500 * time.Millisecond,
 		poll:    time.Second,
+		outage:  maxOutage,
 	}, nil
 }
 
@@ -625,7 +630,8 @@ func (c *Client) Delete(ctx context.Context, node string, vmid int) (string, err
 	return c.guestTask(ctx, http.MethodDelete, node, vmid, "", url.Values{"purge": {"1"}})
 }
 
-// Wait polls the task until it stops, for at most ten minutes.
+// Wait polls the task until it stops, for at most ten minutes, also while
+// Proxmox does not answer for a moment.
 func (c *Client) Wait(ctx context.Context, upid string) error {
 	node, err := nodeOf(upid)
 	if err != nil {
@@ -634,20 +640,40 @@ func (c *Client) Wait(ctx context.Context, upid string) error {
 	ctx, cancel := context.WithTimeout(ctx, taskTimeout)
 	defer cancel()
 	path := "/nodes/" + url.PathEscape(node) + "/tasks/" + url.PathEscape(upid) + "/status"
-	for {
+	err = c.until(ctx, upid, "still running after the wait", func() (bool, error) {
 		var st struct{ Status, ExitStatus string }
-		if err := c.call(ctx, http.MethodGet, path, nil, &st); err != nil {
+		err := c.call(ctx, http.MethodGet, path, nil, &st)
+		if err == nil && st.Status == "stopped" && st.ExitStatus != "OK" {
+			err = &Error{Kind: TaskFailed, Op: "task " + upid, Message: st.ExitStatus}
+		}
+		return st.Status == "stopped", err
+	})
+	if err != nil {
+		return err
+	}
+	return c.settle(ctx, upid)
+}
+
+// until asks done every poll until it says yes or ctx ends, which reads as
+// late. No answer from Proxmox ends it only after c.outage.
+func (c *Client) until(ctx context.Context, upid, late string, done func() (bool, error)) error {
+	answered := time.Now()
+	for {
+		ok, err := done()
+		pe, _ := errors.AsType[*Error](err)
+		lost := pe != nil && pe.Kind == Unavailable
+		if ok || err != nil && !lost {
 			return err
 		}
-		if st.Status == "stopped" {
-			if st.ExitStatus == "OK" {
-				return c.settle(ctx, upid)
-			}
-			return &Error{Kind: TaskFailed, Op: "task " + upid, Message: st.ExitStatus}
+		if !lost {
+			answered = time.Now()
+		} else if time.Since(answered) > c.outage {
+			// Not wrapped: a call that timed out is no task still running.
+			return &Error{Kind: Unavailable, Op: "task " + upid, Message: "no answer from Proxmox: " + err.Error()}
 		}
 		select {
 		case <-ctx.Done():
-			return &Error{Kind: Unavailable, Op: "task " + upid, Message: "still running after the wait", Err: ctx.Err()}
+			return &Error{Kind: Unavailable, Op: "task " + upid, Message: late, Err: ctx.Err()}
 		case <-time.After(c.poll):
 		}
 	}
@@ -666,17 +692,7 @@ func (c *Client) settle(ctx context.Context, upid string) error {
 	if err != nil || (want == "" && kind != "hamigrate") {
 		return nil
 	}
-	for {
-		done, err := c.settled(ctx, from, vmid, want)
-		if err != nil || done {
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return &Error{Kind: Unavailable, Op: "task " + upid, Message: "the HA manager has not finished " + kind, Err: ctx.Err()}
-		case <-time.After(c.poll):
-		}
-	}
+	return c.until(ctx, upid, "the HA manager has not finished "+kind, func() (bool, error) { return c.settled(ctx, from, vmid, want) })
 }
 
 // settled tells whether the guest is in state want on node, or, with no

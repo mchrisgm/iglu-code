@@ -193,60 +193,56 @@ const noneStarting = "no igloo is starting at this address with this MAC"
 // enrolDrill enrols an igloo that a restore drill restored (spec §15.3), if one
 // is starting there: refused says why not.
 func (s *Service) enrolDrill(ctx context.Context, tx pgx.Tx, e Enrolment) (agentapi.Credentials, string, error) {
-	mac, err := net.ParseMAC(e.MAC)
-	if err != nil {
-		return agentapi.Credentials{}, "", err // check read it before
-	}
-	q, src := store.New(tx), e.Source.Unmap()
-	row, err := q.DrillEnrolCandidate(ctx, store.DrillEnrolCandidateParams{Ip: &src, Mac: mac, BuildID: e.BuildID, KeyHash: keyHash(e.Key)})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return agentapi.Credentials{}, noneStarting, nil
-	} else if err != nil {
-		return agentapi.Credentials{}, "", err
-	}
-	return s.enrolApart(ctx, tx, e, "restore_drill", row.ID, row.BootedAt.Time, row.KeyOk, drillContext(row.ID), func(sealed []byte) error {
-		return q.EnrolDrill(ctx, store.EnrolDrillParams{ID: row.ID, CertFingerprint: e.CertSHA256, ControlSealed: sealed})
+	q := store.New(tx)
+	return s.enrolApart(ctx, tx, e, "restore_drill", q.DrillEnrolCandidate, drillContext, func(id pgtype.UUID, sealed []byte) error {
+		return q.EnrolDrill(ctx, store.EnrolDrillParams{ID: id, CertFingerprint: e.CertSHA256, ControlSealed: sealed})
 	})
 }
 
 // enrolPublish enrols the copy of an igloo that a team template is made of
 // (spec §12.16), if one is starting there.
 func (s *Service) enrolPublish(ctx context.Context, tx pgx.Tx, e Enrolment) (agentapi.Credentials, string, error) {
-	mac, err := net.ParseMAC(e.MAC)
-	if err != nil {
-		return agentapi.Credentials{}, "", err
+	q := store.New(tx)
+	starting := func(ctx context.Context, p store.DrillEnrolCandidateParams) (store.DrillEnrolCandidateRow, error) {
+		row, err := q.PublishEnrolCandidate(ctx, store.PublishEnrolCandidateParams(p))
+		return store.DrillEnrolCandidateRow(row), err
 	}
-	q, src := store.New(tx), e.Source.Unmap()
-	row, err := q.PublishEnrolCandidate(ctx, store.PublishEnrolCandidateParams{Ip: &src, Mac: mac, BuildID: e.BuildID, KeyHash: keyHash(e.Key)})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return agentapi.Credentials{}, noneStarting, nil
-	} else if err != nil {
-		return agentapi.Credentials{}, "", err
-	}
-	return s.enrolApart(ctx, tx, e, "team_template_publish", row.ID, row.BootedAt.Time, row.KeyOk, publishContext(row.ID), func(sealed []byte) error {
-		return q.EnrolPublish(ctx, store.EnrolPublishParams{ID: row.ID, CertFingerprint: e.CertSHA256, ControlSealed: sealed})
+	return s.enrolApart(ctx, tx, e, "team_template_publish", starting, publishContext, func(id pgtype.UUID, sealed []byte) error {
+		return q.EnrolPublish(ctx, store.EnrolPublishParams{ID: id, CertFingerprint: e.CertSHA256, ControlSealed: sealed})
 	})
 }
 
-// enrolApart enrols a copy of an igloo that is shut in. It is given a token
-// like any other, but Iglu does not keep it, so all it can do is what Iglu asks
-// of its agent.
-func (s *Service) enrolApart(ctx context.Context, tx pgx.Tx, e Enrolment, kind string, id pgtype.UUID, booted time.Time, keyOK bool, sealedFor []byte, keep func(sealed []byte) error) (creds agentapi.Credentials, refused string, err error) {
+// enrolApart enrols a copy of an igloo that is shut in, if starting finds one.
+// It is given a token like any other, but Iglu does not keep it, so all it can
+// do is what Iglu asks of its agent.
+func (s *Service) enrolApart(ctx context.Context, tx pgx.Tx, e Enrolment, kind string,
+	starting func(context.Context, store.DrillEnrolCandidateParams) (store.DrillEnrolCandidateRow, error),
+	sealedFor func(pgtype.UUID) []byte, keep func(id pgtype.UUID, sealed []byte) error) (creds agentapi.Credentials, refused string, err error) {
+	mac, err := net.ParseMAC(e.MAC)
+	if err != nil {
+		return creds, "", err // check read it before
+	}
+	src := e.Source.Unmap()
+	row, err := starting(ctx, store.DrillEnrolCandidateParams{Ip: &src, Mac: mac, BuildID: e.BuildID, KeyHash: keyHash(e.Key)})
 	switch {
-	case s.Now().Sub(booted) > EnrolWindow:
+	case errors.Is(err, pgx.ErrNoRows):
+		return creds, noneStarting, nil
+	case err != nil:
+		return creds, "", err
+	case s.Now().Sub(row.BootedAt.Time) > EnrolWindow:
 		return creds, "the copy of the igloo started more than 10 minutes ago", nil
-	case !keyOK:
+	case !row.KeyOk:
 		return creds, "no template has this build and enrolment key", nil
 	}
 	creds = agentapi.Credentials{Token: randomToken(), Control: randomToken()}
-	sealed, err := s.keys.Seal([]byte(creds.Control), sealedFor)
+	sealed, err := s.keys.Seal([]byte(creds.Control), sealedFor(row.ID))
 	if err != nil {
 		return creds, "", err
 	}
-	if err := keep(sealed); err != nil {
+	if err := keep(row.ID, sealed); err != nil {
 		return creds, "", err
 	}
-	ev := enrolAudit(e, id.String(), audit.Success, "")
+	ev := enrolAudit(e, row.ID.String(), audit.Success, "")
 	ev.TargetType = kind
 	return creds, "", s.audit.Record(ctx, tx, ev)
 }

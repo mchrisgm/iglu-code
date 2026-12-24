@@ -210,9 +210,6 @@ UPDATE pending_users SET version = version + 1, updated_at = now() WHERE id IN (
 SELECT id, name, coalesce(default_persona, '')::text AS default_persona, welcome_message, onboarding_tutorials, tour_mandatory
 FROM groups WHERE id = ANY(@group_ids::uuid[]) ORDER BY lower(name), id;
 
--- name: PendingGroupIDs :many
-SELECT group_id FROM pending_memberships WHERE pending_user_id = @id;
-
 -- name: UserFirstDay :one
 -- A person's persona, the groups they are in, and the note on the
 -- invitation they claimed, if any. Before the start date of that invitation

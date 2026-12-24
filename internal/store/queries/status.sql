@@ -60,8 +60,5 @@ ON CONFLICT (day, component) DO UPDATE SET name = EXCLUDED.name,
 SELECT day, component, name, minutes, degraded, outage, maintenance FROM status_days
 WHERE day >= @since::date ORDER BY component, day;
 
--- name: FirstStatusDay :one
-SELECT coalesce(min(day), current_date)::date FROM status_days;
-
 -- name: DeleteStatusDaysBefore :execrows
 DELETE FROM status_days WHERE day < @before::date;

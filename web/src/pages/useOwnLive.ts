@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { liveSocket } from './liveSocket'
 import { applyDelta, type Delta, type LiveEvent, type LiveIgloo, type Snapshot } from './liveView'
 
 export type OwnLive = {
@@ -12,8 +13,6 @@ export type OwnLive = {
   off?: string
 }
 
-type Message = { type: string; data: unknown }
-
 /**
  * The owner's live view of one igloo (spec §19.5): the console's WebSocket
  * protocol at /api/live, scoped by the server to the person's own igloos.
@@ -25,41 +24,26 @@ export function useOwnLive(id: string): OwnLive {
   const [off, setOff] = useState<string>()
 
   useEffect(() => {
-    let stopped = false
-    let socket: WebSocket | undefined
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const open = (retry: number) => {
-      let opened = false
-      socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`)
-      socket.onopen = () => {
-        opened = true
+    const visibility = () => socket.send({ type: 'visibility', hidden: document.hidden })
+    const socket = liveSocket('/api/live', {
+      opened: () => {
         setOff(undefined)
-        if (document.hidden) socket?.send(JSON.stringify({ type: 'visibility', hidden: true }))
-      }
-      socket.onmessage = (e: MessageEvent<string>) => {
-        const { type, data } = JSON.parse(e.data) as Message
+        if (document.hidden) visibility()
+      },
+      message: ({ type, data }) => {
         if (type === 'snapshot') setSnap(data as Snapshot)
         else if (type === 'delta') setSnap((s) => (s ? applyDelta(s, data as Delta) : s))
         else if (type === 'event' && (data as LiveEvent).igloo === id) setChanges((n) => n + 1)
         else if (type === 'error') setOff((data as { message?: string }).message ?? 'Live figures cannot be read right now.')
-      }
-      socket.onclose = (e) => {
-        if (stopped) return
-        if (e.code === 1008) return setOff('Your session ended. Sign in again for live figures.')
-        if (!opened) return setOff('Live figures are not available here; the charts refresh every minute.')
-        timer = setTimeout(() => open(retry + 1), Math.min(30000, 1000 * 2 ** retry))
-      }
-    }
-    open(0)
-    const visibility = () => {
-      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'visibility', hidden: document.hidden }))
-    }
+      },
+      ended: () => setOff('Your session ended. Sign in again for live figures.'),
+      never: () => setOff('Live figures are not available here; the charts refresh every minute.'),
+      lost: () => setOff('The connection to Iglu dropped, so these figures are old. Iglu keeps trying to connect again.'),
+    })
     document.addEventListener('visibilitychange', visibility)
     return () => {
-      stopped = true
       document.removeEventListener('visibilitychange', visibility)
-      clearTimeout(timer)
-      socket?.close()
+      socket.close()
     }
   }, [id])
 

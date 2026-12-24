@@ -253,12 +253,14 @@ function SetupCard({ pathname }: { pathname: string }) {
   const navigate = useNavigate()
   const [setup, setSetup] = useState<SetupState>()
   useEffect(() => {
+    if (pathname === '/admin/setup') return setSetup(undefined) // a step may be reopened there
+    if (setup?.finished) return
     let live = true
     getJSON<SetupState>('/api/admin/setup').then(
       (got) => {
         if (!live) return
         setSetup(got)
-        if (pathname !== '/admin/setup' && openOnce(got, localStorage)) navigate('/admin/setup')
+        if (openOnce(got, localStorage)) navigate('/admin/setup')
       },
       () => live && setSetup(undefined),
     )
@@ -266,7 +268,7 @@ function SetupCard({ pathname }: { pathname: string }) {
       live = false
     }
   }, [pathname, navigate])
-  if (!setup || setup.finished || pathname === '/admin/setup') return null
+  if (!setup || setup.finished) return null
   return (
     <p className="banner banner--info setup-card" role="status" data-tour="setup-card">
       <Icon name="info" /> {setupWords(setup)}. <Link to="/admin/setup">Continue setup</Link>

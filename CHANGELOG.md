@@ -957,6 +957,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Changed
 
+- Policy administrators can change the AI providers: it needs `catalog.ai.manage` now, "manage the AI assistants igloos may use", instead of
+  `settings.manage`. Admins hold both. Give it to a role of your own that had only `settings.manage` for this.
+- The register of barrier crossings lists the ones that wait first, and its CSV has every crossing.
 - **The policy fields Save points and Reset work now, and start as on.** Nothing read them before, so an "off" that is stored is
   dropped. Set it again where you want it.
 - Making a running igloo bigger is refused when the team's pool or the cluster has no room for it.
@@ -1103,6 +1106,13 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- An igloo no longer ends in error because Proxmox did not answer for a moment while it worked.
+- A page keeps what it shows, and what you typed, when a refresh gets no answer. Live figures connect again however long the
+  server was away.
+- A configuration import that was rejected can be proposed again.
+- An igloo that waits for room is made although its template was deleted meanwhile.
+- A named pipe in a hosted folder no longer stops the igloo's agent from publishing.
+- An admission and the capacity readings no longer block each other.
 - Confirming a change with a new sign-in no longer closes the editors, desktops and sites you have open, and what you had typed no
   longer overwrites what somebody else saved meanwhile.
 - Moving an igloo with a large local disk no longer ends in an error. One igloo that cannot move or be recovered no longer keeps
@@ -1241,6 +1251,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Security
 
+- Nobody can take away a role that they hold through an Iglu group, as with Entra groups.
 - Nobody can approve a change that gives them more rights in any way, an import or a new permission in their role included.
 - A page of one hosted site can no longer change something in another with the viewer's sign-in.
 - Somebody who is suspended or loses a role stops reading an igloo's logs and statistics at once.

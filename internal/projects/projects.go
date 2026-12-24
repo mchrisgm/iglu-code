@@ -524,10 +524,6 @@ func (s *Service) AccessOf(ctx context.Context, p Project, userID string) (Acces
 	return Access{See: in, Member: in}, nil
 }
 
-// SameRepo says whether two full names name one repository; providers
-// compare names whatever the case.
-func SameRepo(a, b string) bool { return strings.EqualFold(a, b) }
-
 // Step states of a project's repository setup.
 const (
 	StepDone    = "done"

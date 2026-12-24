@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,6 +38,16 @@ func TestTheSetupWizardTracksEightSteps(t *testing.T) {
 	}
 	if setupStep(t, st, SetupWizardStepIdConfiguration).State != SetupWizardStepStateTodo {
 		t.Errorf("configuration before any groups = %+v", setupStep(t, st, SetupWizardStepIdConfiguration))
+	}
+
+	// Each provider counts once somebody has signed in with it.
+	if id := setupStep(t, st, SetupWizardStepIdIdentity); id.State != SetupWizardStepStateTodo || !strings.HasPrefix(id.Detail, "No one has signed in with GitHub yet.") {
+		t.Errorf("identity before a GitHub sign-in = %+v", id)
+	}
+	signIn(t, s, "github", "hugo")
+	st = decode[SetupState](t, call(s, http.MethodGet, path, carol))
+	if id := setupStep(t, st, SetupWizardStepIdIdentity); id.State != SetupWizardStepStateDone || id.Detail != "Signed in with Microsoft and GitHub." {
+		t.Errorf("identity after one = %+v", id)
 	}
 
 	// A person confirms what Iglu cannot see, and skips what can wait.

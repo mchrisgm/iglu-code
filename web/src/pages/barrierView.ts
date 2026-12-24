@@ -78,7 +78,7 @@ export function crossingBadge(c: Pick<BarrierCrossing, 'status'>): { tone: Tone;
   }
 }
 
-export const purposeWords: Record<BarrierEvent['purpose'], string> = {
+const purposeWords: Record<BarrierEvent['purpose'], string> = {
   inspect: 'opening an igloo of',
   approve: 'routing a request to',
   find: 'finding',

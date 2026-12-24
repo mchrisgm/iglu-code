@@ -144,19 +144,22 @@ func (q *Queries) ConfigGit(ctx context.Context) (ConfigGit, error) {
 }
 
 const configImport = `-- name: ConfigImport :one
-SELECT id, bundle, status FROM config_imports WHERE id = $1
+SELECT i.bundle, (CASE WHEN i.status = 'proposed' AND c.status IS DISTINCT FROM 'pending' THEN 'validated' ELSE i.status END)::text AS status
+FROM config_imports i LEFT JOIN change_requests c ON c.id = i.change_request_id
+WHERE i.id = $1
 `
 
 type ConfigImportRow struct {
-	ID     pgtype.UUID
 	Bundle []byte
 	Status string
 }
 
+// One whose change request was rejected, withdrawn or ran out waits for
+// nobody, so it reads as validated and can be proposed again.
 func (q *Queries) ConfigImport(ctx context.Context, id pgtype.UUID) (ConfigImportRow, error) {
 	row := q.db.QueryRow(ctx, configImport, id)
 	var i ConfigImportRow
-	err := row.Scan(&i.ID, &i.Bundle, &i.Status)
+	err := row.Scan(&i.Bundle, &i.Status)
 	return i, err
 }
 
@@ -195,10 +198,12 @@ func (q *Queries) DeleteIglooDefinition(ctx context.Context, arg DeleteIglooDefi
 }
 
 const deleteStaleConfigImports = `-- name: DeleteStaleConfigImports :exec
-DELETE FROM config_imports WHERE status = 'validated' AND created_at < $1
+DELETE FROM config_imports i WHERE i.created_at < $1 AND (i.status = 'validated' OR i.status = 'proposed'
+    AND NOT EXISTS (SELECT 1 FROM change_requests c WHERE c.id = i.change_request_id AND c.status = 'pending'))
 `
 
-// Dry runs nobody imported: the bundle is large and may name people.
+// Dry runs nobody imported, or whose import was turned down: the bundle is
+// large and may name people.
 func (q *Queries) DeleteStaleConfigImports(ctx context.Context, before pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, deleteStaleConfigImports, before)
 	return err
@@ -618,8 +623,7 @@ type ProposeConfigImportParams struct {
 	ID              pgtype.UUID
 }
 
-// The import waits as a change request; a rejected or withdrawn one reads
-// its request's status.
+// The import waits as a change request.
 func (q *Queries) ProposeConfigImport(ctx context.Context, arg ProposeConfigImportParams) error {
 	_, err := q.db.Exec(ctx, proposeConfigImport, arg.ChangeRequestID, arg.MappingJson, arg.ID)
 	return err

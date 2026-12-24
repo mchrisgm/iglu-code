@@ -98,13 +98,14 @@ LEFT JOIN users a ON a.id = c.approved_by
 WHERE ($1::uuid IS NULL OR c.user_id = $1::uuid
     OR coalesce(c.counterpart_json->>'owner', c.counterpart_json->>'id') = $1::uuid::text)
   AND ($2::uuid IS NULL OR c.id = $2::uuid)
-ORDER BY c.created_at DESC
-LIMIT 500
+ORDER BY c.status = 'pending' DESC, c.created_at DESC
+LIMIT $3::int
 `
 
 type BarrierCrossingsParams struct {
 	Person pgtype.UUID
 	ID     pgtype.UUID
+	AtMost pgtype.Int4
 }
 
 type BarrierCrossingsRow struct {
@@ -127,10 +128,11 @@ type BarrierCrossingsRow struct {
 	ExpiresAt       pgtype.Timestamptz
 }
 
-// Crossings, newest first: all of them, or those one person is in. The
-// counterpart of a crossing to a resource is the resource's owner.
+// Crossings, those that wait for a decision first and then the newest: all
+// of them, or those one person is in, and at most so many. The counterpart of
+// a crossing to a resource is the resource's owner.
 func (q *Queries) BarrierCrossings(ctx context.Context, arg BarrierCrossingsParams) ([]BarrierCrossingsRow, error) {
-	rows, err := q.db.Query(ctx, barrierCrossings, arg.Person, arg.ID)
+	rows, err := q.db.Query(ctx, barrierCrossings, arg.Person, arg.ID, arg.AtMost)
 	if err != nil {
 		return nil, err
 	}

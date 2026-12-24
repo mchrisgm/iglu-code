@@ -13,12 +13,18 @@ func TestUnassignRemovesAnAssignment(t *testing.T) {
 	hers := f.assign(t, "helpdesk", PrincipalUser, jane, everywhere)
 	own := f.assign(t, "finance", PrincipalUser, carol, everywhere)
 	throughGroup := f.assign(t, "auditor", PrincipalEntraGroup, groupOne, everywhere)
+	// She counts in Technology through the Service Desk below it.
+	tech, desk := f.group(t, "Technology"), f.group(t, "Service Desk")
+	exec(t, f.pool, "INSERT INTO group_parents (group_id, parent_group_id) VALUES ($1, $2)", desk, tech)
+	exec(t, f.pool, "INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)", desk, carol)
+	throughIglu := f.assign(t, "security", PrincipalIgluGroup, tech, everywhere)
 	before := count(t, f.pool, "role_assignments")
 
 	wantProblem(t, "an assignment that does not exist", f.Unassign(ctx, carol, "00000000-0000-4000-8000-000000000000"), "not_found", "no assignment")
 	wantProblem(t, "an id that is not an id", f.Unassign(ctx, carol, "hers"), "not_found", "no assignment")
 	wantProblem(t, "their own assignment", f.Unassign(ctx, carol, own), "escalation", "your own")
 	wantProblem(t, "the assignment of a group they are in", f.Unassign(ctx, carol, throughGroup), "escalation", "your own")
+	wantProblem(t, "the assignment of an Iglu group they count in", f.Unassign(ctx, carol, throughIglu), "escalation", "your own")
 	if after := count(t, f.pool, "role_assignments"); after != before {
 		t.Fatalf("%d assignments after refusals, want %d", after, before)
 	}

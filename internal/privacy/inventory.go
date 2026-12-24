@@ -48,7 +48,7 @@ var Tables = map[string]Table{
 	"command_export_requests":  {"ids of the person, the officer and the command auditor, reason, comment", "Requests to include typed commands in an export of a person's data", "The privacy officer; the command auditor", withAccount},
 	"config_exports":           {actorOnly, "Configuration exports", "Admins", "configio.backup_retention_days for backups; otherwise until deleted"},
 	"config_git":               {"file paths, which may hold a person's sign-in name", "The state of the configuration repository", "Iglu", "Replaced at each look at the repository"},
-	"config_imports":           {actorOnly + "; bundles may name people by UPN", "Configuration imports", "Admins", "30 days for a bundle validated and not imported; otherwise kept"},
+	"config_imports":           {actorOnly + "; bundles may name people by UPN", "Configuration imports", "Admins", "30 days, unless it was applied or waits for approval"},
 	"console_lines":            {"log lines can hold user and igloo ids", "The newest lines of every server's logs, for the live console, only while two or more servers run", "Iglu's servers", "The newest 50,000 of Iglu's own lines and 10,000 of each other source; emptied when one server is left. Never in the WAL, a backup or a replica"},
 	"data_access_grants":       {"user ids, approver ids", "Data access grants", "Approvers", withAccount},
 	"data_access_requests":     {"user ids, justification, manager and decider ids", "Data access requests", "The person; approvers", withAccount},

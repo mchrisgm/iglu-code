@@ -260,7 +260,7 @@ func TestApplyMakesTheFirewallExactlyTheBaseline(t *testing.T) {
 			t.Errorf("option %s = %q", k, c.Firewall.Get(k))
 		}
 	}
-	if done, err := Apply(ctx, fake, proxmox.FakeNode, 20001, want); err != nil || done.Changed() {
+	if done, err := Apply(ctx, fake, proxmox.FakeNode, 20001, want); err != nil || len(done.Added)+len(done.Dropped) > 0 {
 		t.Errorf("second Apply = %+v, %v", done, err)
 	}
 }

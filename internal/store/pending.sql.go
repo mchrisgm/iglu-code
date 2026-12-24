@@ -395,30 +395,6 @@ func (q *Queries) PendingDueToApply(ctx context.Context, today pgtype.Date) ([]p
 	return items, nil
 }
 
-const pendingGroupIDs = `-- name: PendingGroupIDs :many
-SELECT group_id FROM pending_memberships WHERE pending_user_id = $1
-`
-
-func (q *Queries) PendingGroupIDs(ctx context.Context, id pgtype.UUID) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, pendingGroupIDs, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []pgtype.UUID
-	for rows.Next() {
-		var group_id pgtype.UUID
-		if err := rows.Scan(&group_id); err != nil {
-			return nil, err
-		}
-		items = append(items, group_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const pendingLapsed = `-- name: PendingLapsed :many
 SELECT p.id, p.claimed_user_id FROM pending_users p
 JOIN users u ON u.id = p.claimed_user_id AND u.status = 'active'

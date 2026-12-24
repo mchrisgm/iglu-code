@@ -298,9 +298,6 @@ func IsData(r proxmox.Rule) bool {
 // Applied is what Apply changed.
 type Applied struct{ Added, Dropped []proxmox.Rule }
 
-// Changed reports whether Apply changed anything.
-func (a Applied) Changed() bool { return len(a.Added)+len(a.Dropped) > 0 }
-
 // Apply makes a container's firewall exactly the options and rules wanted:
 // it removes every rule that is not wanted, whoever added it, and adds what
 // is missing. It reports what it added and removed, also when it fails part

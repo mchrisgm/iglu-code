@@ -71,8 +71,9 @@ WHERE c.user_id = @user_id AND c.status = 'approved' AND c.expires_at > now() AN
 INSERT INTO barrier_events (barrier_id, actor_id, other_id, purpose) VALUES (@barrier_id, @actor_id, @other_id, @purpose);
 
 -- name: BarrierCrossings :many
--- Crossings, newest first: all of them, or those one person is in. The
--- counterpart of a crossing to a resource is the resource's owner.
+-- Crossings, those that wait for a decision first and then the newest: all
+-- of them, or those one person is in, and at most so many. The counterpart of
+-- a crossing to a resource is the resource's owner.
 SELECT c.id, c.barrier_id, b.name AS barrier_name, c.user_id, u.display_name AS user_name,
     c.counterpart_json, coalesce(o.display_name, '')::text AS counterpart_name,
     coalesce(ig.name, si.name, pr.name, '')::text AS resource_name,
@@ -89,8 +90,8 @@ LEFT JOIN users a ON a.id = c.approved_by
 WHERE (sqlc.narg(person)::uuid IS NULL OR c.user_id = sqlc.narg(person)::uuid
     OR coalesce(c.counterpart_json->>'owner', c.counterpart_json->>'id') = sqlc.narg(person)::uuid::text)
   AND (sqlc.narg(id)::uuid IS NULL OR c.id = sqlc.narg(id)::uuid)
-ORDER BY c.created_at DESC
-LIMIT 500;
+ORDER BY c.status = 'pending' DESC, c.created_at DESC
+LIMIT sqlc.narg(at_most)::int;
 
 -- name: OpenCrossing :one
 -- Whether the two already have a crossing of the barrier waiting or in

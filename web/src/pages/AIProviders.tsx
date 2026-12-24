@@ -9,7 +9,7 @@ import './shell.css'
 import { StepUp, useKept } from './StepUp'
 import { useLoad } from './useLoad'
 
-const manage = 'settings.manage'
+const manage = 'catalog.ai.manage'
 const path = '/api/admin/ai-providers'
 const back = (
   <Link to="/admin/ai-providers" className="page__back">

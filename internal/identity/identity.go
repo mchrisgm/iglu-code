@@ -165,8 +165,9 @@ type Client struct {
 
 // Session is a live session and the user it belongs to.
 type Session struct {
-	// Ref names the session in the audit log (spec §21) without being able
-	// to stand in for its cookie: see SessionRef.
+	// Ref names the session in the audit log (spec §21): the first 8 bytes,
+	// in hex, of the stored hash of its token. That tells sessions apart and is
+	// useless for finding the token or the full hash.
 	Ref string
 	// Key is what the database keeps in place of the session's cookie token:
 	// it identifies the session but cannot be used as its cookie.
@@ -722,13 +723,6 @@ func (s *Service) Sweep(ctx context.Context) (int64, error) {
 		return 0, fmt.Errorf("identity: sweep sessions: %w", err)
 	}
 	return n, nil
-}
-
-// SessionRef is the first 8 bytes, in hex, of the stored hash of a session
-// token: enough to tell sessions apart in the audit log, and useless for
-// finding the token or the full stored hash.
-func SessionRef(token string) string {
-	return hex.EncodeToString(hash(token)[:8])
 }
 
 // hash is what the database stores in place of a session token. The token is

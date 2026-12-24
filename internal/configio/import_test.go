@@ -170,14 +170,18 @@ func TestValidateFindsWhatAnImportCannotUse(t *testing.T) {
 	}
 }
 
-// A dry run nobody imports is not kept for ever; a proposed or applied
-// import is.
+// A dry run nobody imports is not kept for ever, nor is one that was turned
+// down; a waiting or applied import is.
 func TestDryRunsNobodyImportedAreDropped(t *testing.T) {
 	e, _ := newExporter(t)
 	ctx := t.Context()
-	if _, err := e.Pool.Exec(ctx, `INSERT INTO config_imports (bundle, manifest_json, diff_json, status, created_at)
-		SELECT 'x', '{}', '{}', s, $1::timestamptz - make_interval(days => d)
-		FROM (VALUES ('validated', 31), ('validated', 29), ('proposed', 31), ('applied', 31)) v(s, d)`, e.Now()); err != nil {
+	if _, err := e.Pool.Exec(ctx, `WITH asked AS (
+			INSERT INTO change_requests (author_provider, kind, operation, method, path, status, expires_at)
+			SELECT 'microsoft', 'config_import', 'ImportConfig', 'POST', '/api/admin/import', s, now() FROM unnest(ARRAY['pending', 'rejected']) s
+			RETURNING id, status)
+		INSERT INTO config_imports (bundle, manifest_json, diff_json, status, created_at, change_request_id)
+		SELECT 'x', '{}', '{}', s, $1::timestamptz - make_interval(days => d), (SELECT id FROM asked WHERE status = request)
+		FROM (VALUES ('validated', 31, ''), ('validated', 29, ''), ('proposed', 31, 'pending'), ('proposed', 31, 'rejected'), ('applied', 31, '')) v(s, d, request)`, e.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.DropStaleImports(ctx); err != nil {

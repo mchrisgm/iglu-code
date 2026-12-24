@@ -237,32 +237,3 @@ func (q *Queries) TrainingBasis(ctx context.Context, userID pgtype.UUID) (pgtype
 	err := row.Scan(&created_at)
 	return created_at, err
 }
-
-const trainingDueOf = `-- name: TrainingDueOf :many
-SELECT tutorial_id, due_at FROM training_due WHERE user_id = $1
-`
-
-type TrainingDueOfRow struct {
-	TutorialID string
-	DueAt      pgtype.Timestamptz
-}
-
-func (q *Queries) TrainingDueOf(ctx context.Context, userID pgtype.UUID) ([]TrainingDueOfRow, error) {
-	rows, err := q.db.Query(ctx, trainingDueOf, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []TrainingDueOfRow
-	for rows.Next() {
-		var i TrainingDueOfRow
-		if err := rows.Scan(&i.TutorialID, &i.DueAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}

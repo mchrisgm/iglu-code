@@ -54,7 +54,7 @@ const range = (def: Part, noun: string) =>
         : noun
 
 /** Said of an object when one of its parts is wrong; the part says what. */
-export const partProblem = 'Correct the parts marked below.'
+const partProblem = 'Correct the parts marked below.'
 
 /**
  * What the control holds as the value to send, or what is wrong with it.
