@@ -236,6 +236,7 @@ wins. A value that is not valid stops the server from starting.
 |---|---|---|
 | `IGLU_DISPLAY_TZ` | `"UTC"` | `system.display_tz`: The IANA time zone, such as Europe/London, that Iglu shows times in and reads data access hours windows in. An unknown name counts as UTC. |
 | `TRUSTED_PROXY_CIDRS` | `[]` | `system.trusted_proxy_cidrs`: Networks of the reverse proxies in front of Iglu. Only from these does Iglu believe the X-Forwarded-For header when it works out a client's address, which feeds rate limits, audit and login checks. Leave empty when clients connect directly. |
+| `COMPANY_PROVIDER` | `"microsoft"` | `identity.company_provider`: The one provider that says who works at the firm. Admin roles and group ownership count only in its sessions, and losing the account there suspends the person. GitHub cannot be the company sign-in. |
 | `LOGIN_PROVIDERS` | `["microsoft","github"]` | `identity.login_providers`: Which providers people may sign in with. A provider is offered only if it is listed here and has been configured. |
 | `ENTRA_TENANT_ID` | `""` | `identity.entra_tenant_id`: The directory (tenant) ID of the firm's Microsoft Entra tenant. Only accounts from this tenant can sign in with Microsoft. Leave empty to keep Microsoft sign-in off. |
 | `ENTRA_CLIENT_ID` | `""` | `identity.entra_client_id`: The application (client) ID of Iglu's app registration in Microsoft Entra. Its client secret is set in the environment as IGLU_ENTRA_CLIENT_SECRET. |
