@@ -15233,7 +15233,8 @@ paths:
         Needs `users.suspend` for the person's part of the organisation, and
         a recent sign-in. Reinstating someone who is not suspended changes
         nothing. 409 `conflict` when a sign-in provider stopped vouching for
-        them: they come back by signing in.
+        them: they come back by signing in. When they were suspended by hand
+        as well, that ends, and 200 says that Microsoft still keeps them out.
       tags: [admin]
       parameters:
         - name: user
@@ -15243,6 +15244,16 @@ paths:
             type: string
             format: uuid
       responses:
+        "200":
+          description: No longer suspended by hand, but Microsoft still refuses their account.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    type: string
         "204":
           description: The person may sign in again.
         "401":

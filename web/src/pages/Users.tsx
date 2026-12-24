@@ -63,8 +63,8 @@ export function Users() {
   // Letting someone back in is undone by suspending them again, so it asks nothing first.
   const reinstate = (user: AdminUser) => {
     setNotice(undefined)
-    sendJSON<void>('POST', `/api/admin/users/${user.id}/reinstate`).then(
-      () => done(`${user.name} can sign in again.`),
+    sendJSON<{ message: string } | undefined>('POST', `/api/admin/users/${user.id}/reinstate`).then(
+      (still) => done(still ? `${user.name} cannot sign in yet. ${still.message}` : `${user.name} can sign in again.`),
       (e: unknown) => {
         const { code, detail } = e instanceof ApiError ? e : new ApiError(0)
         if (code === 'step_up_required') setDoing({ what: 'step-up', user })

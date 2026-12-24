@@ -8912,7 +8912,8 @@ export interface paths {
          * @description Needs `users.suspend` for the person's part of the organisation, and
          *     a recent sign-in. Reinstating someone who is not suspended changes
          *     nothing. 409 `conflict` when a sign-in provider stopped vouching for
-         *     them: they come back by signing in.
+         *     them: they come back by signing in. When they were suspended by hand
+         *     as well, that ends, and 200 says that Microsoft still keeps them out.
          */
         post: operations["reinstateUser"];
         delete?: never;
@@ -35300,6 +35301,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description No longer suspended by hand, but Microsoft still refuses their account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                    };
+                };
+            };
             /** @description The person may sign in again. */
             204: {
                 headers: {

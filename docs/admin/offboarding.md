@@ -45,7 +45,9 @@ a person or a sign-in provider did it.
 
 - **Suspend** ends all the person's sessions and refuses their sign-ins. Iglu asks
   you to confirm.
-- **Reinstate** lets them sign in again.
+- **Reinstate** lets them sign in again. If Microsoft refuses their account at that
+  moment, they stay suspended for that reason, and come back by signing in with
+  Microsoft.
 - **Sign out everywhere** ends all their sessions, and the sign-ins of their computers with
   the [iglu command](command-line.md). They can sign in again.
 

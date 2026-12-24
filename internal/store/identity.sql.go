@@ -887,16 +887,23 @@ func (q *Queries) ReinstateUser(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
-const reinstateUserByHand = `-- name: ReinstateUserByHand :execrows
-UPDATE users SET status = 'active', suspended_reason = NULL, suspended_at = NULL WHERE id = $1 AND suspended_reason = 'manual'
+const reinstateUserByHand = `-- name: ReinstateUserByHand :one
+UPDATE users u
+SET status = CASE WHEN r.refused THEN 'suspended' ELSE 'active' END,
+    suspended_reason = CASE WHEN r.refused THEN 'provider' END,
+    suspended_at = CASE WHEN r.refused THEN u.suspended_at END
+FROM (SELECT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = $1 AND i.provider = 'microsoft' AND i.status = 'disabled') AS refused) r
+WHERE u.id = $1 AND u.suspended_reason = 'manual'
+RETURNING r.refused
 `
 
-func (q *Queries) ReinstateUserByHand(ctx context.Context, id pgtype.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, reinstateUserByHand, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+// While Microsoft refuses their account, taking back a suspension by hand
+// leaves the provider's: signing in with Microsoft lifts that one.
+func (q *Queries) ReinstateUserByHand(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, reinstateUserByHand, id)
+	var refused bool
+	err := row.Scan(&refused)
+	return refused, err
 }
 
 const setADOPushLink = `-- name: SetADOPushLink :exec

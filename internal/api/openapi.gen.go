@@ -77006,6 +77006,22 @@ type ReinstateUserResponseObject interface {
 	VisitReinstateUserResponse(w http.ResponseWriter) error
 }
 
+type ReinstateUser200JSONResponse struct {
+	Message string `json:"message"`
+}
+
+func (response ReinstateUser200JSONResponse) VisitReinstateUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReinstateUser204Response struct {
 }
 
