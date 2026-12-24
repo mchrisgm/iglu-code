@@ -7,6 +7,19 @@ import { counted } from './SettingsEdit'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 
+/** Rules that nobody can act on, because OpenID Connect without SCIM says nothing about managers (extension spec §36.7). */
+function ManagerRules({ rules }: { rules: string[] }) {
+  return (
+    <ul className="rows" aria-label="Rules that need a line manager" data-tour="company-sign-in-managers">
+      {rules.map((r) => (
+        <li key={r}>
+          <span className="rows__wrap">{r}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** What the change would do, each part only when there is something in it. */
 function Consequences({ of }: { of: CompanySignIn }) {
   const { company, other } = of
@@ -68,6 +81,13 @@ function Consequences({ of }: { of: CompanySignIn }) {
               </li>
             ))}
           </ul>
+        </>
+      )}
+      {other.id === 'oidc' && of.manager_rules.length > 0 && (
+        <>
+          <h4>{counted(of.manager_rules.length, 'rule loses its approver', 'rules lose their approver')}</h4>
+          <p className="settings__help">They name only the line manager, whom {other.name} does not tell Iglu. Have it send its people by SCIM, or name somebody else too.</p>
+          <ManagerRules rules={of.manager_rules} />
         </>
       )}
       {of.without_account_total > 0 && (
@@ -132,6 +152,14 @@ export function CompanySignInPanel({ unsaved }: { unsaved: boolean }) {
             {now.company.name} says who works here: admin roles count only when people sign in with it, and losing the account there suspends them.
             {!setUp && ` ${now.other.name} can take its place once people can sign in with it.`}
           </p>
+          {now.company.id === 'oidc' && now.manager_rules.length > 0 && (
+            <>
+              <p className="notice notice--error">
+                Iglu may not know who somebody’s manager is, since {now.company.name} does not send its people by SCIM. Nobody can then act on these rules, which name only the line manager. Turn on SCIM below, or name somebody else too.
+              </p>
+              <ManagerRules rules={now.manager_rules} />
+            </>
+          )}
           {setUp && (
             <>
               <h4>Before {now.other.name} can take its place</h4>

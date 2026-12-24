@@ -21,6 +21,7 @@ test('the list is asked for with the search and the status, and neither when emp
 test('a suspended person says who suspended them, and a merged one whom they were merged into', () => {
   expect(standing(user({}))).toBe('')
   expect(standing(user({ status: 'suspended', suspended_by: 'provider' }))).toBe('Suspended by a sign-in provider')
+  expect(standing(user({ status: 'suspended', suspended_by: 'directory' }))).toBe('Suspended by the SCIM directory')
   expect(standing(user({ status: 'suspended', suspended_by: 'person' }))).toBe('Suspended by a person')
   expect(standing(user({ status: 'suspended', suspended_by: 'merged', merged_into: 'Dave Diaz' }))).toBe('Merged into Dave Diaz')
   expect(standing(user({ status: 'suspended', suspended_by: 'merged' }))).toBe('Merged into someone else')

@@ -151,6 +151,20 @@ func (s *Service) Watches(ctx context.Context) (bool, error) {
 	return row.TokenSince.Valid && row.LastRequestAt.Valid && !silent, err
 }
 
+// WithoutManagers lists the rules that nobody can act on while SCIM is off,
+// because only SCIM says who somebody's manager is (extension spec §36.7).
+func (s *Service) WithoutManagers(ctx context.Context) ([]string, error) {
+	on, err := s.Enabled()
+	if err != nil || on {
+		return []string{}, err
+	}
+	rules, err := store.New(s.pool).RulesOfManagers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("scim: rules of managers: %w", err)
+	}
+	return append([]string{}, rules...), nil
+}
+
 // Admit refuses a sign-in that the directory does not allow, with
 // identity.ErrDenied: that of somebody it says has left, and, while
 // identity.scim_required is on, of everybody it does not have (§36.4, §36.6).

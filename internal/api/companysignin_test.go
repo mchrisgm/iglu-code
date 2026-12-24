@@ -72,7 +72,26 @@ func TestSwitchingTheCompanySignInIsGuarded(t *testing.T) {
 	testSignIn(t, s, carol, "carol+no-auth-time+no-refresh")
 	missing("tested, and the provider falls short", "says_when", "refreshes", "admins", "own_rights")
 	// §34.3: SCIM does in place of a refresh token, once it knows the admin.
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO policies (name, kind, fields) VALUES
+		('Desk', 'grant', '{"features.download_approval":{"approvers":["line_manager"]},"data.data_access":[{"source":"*"},{"source":"slug:a","requires_approval":"owner_and_manager"}]}'),
+		('Lab', 'grant', '{"features.download_approval":{"approvers":["line_manager","group_owners"]},"data.data_access":[{"source":"*","requires_approval":"owner"}]}'),
+		('Limits', 'restrict', '{"data.data_access_restrict":[{"source":"*","force_approval":"owner_and_manager"}]}')`)
+	exec(`INSERT INTO access_review_campaigns (name, reviewer_rule, cadence, start_at, due_at, auto_action_on_no_response) VALUES
+		('Yearly', 'managers', 'annual', now(), now() + interval '9 days', 'keep'), ('Owners', 'group_owners', 'annual', now(), now() + interval '9 days', 'keep')`)
+	if got := decode[CompanySignIn](t, call(s, http.MethodGet, companySignIn, carol)).ManagerRules; !slices.Equal(got, []string{ // §36.7
+		"Data access in the policy Desk", "Data access in the policy Limits", "Download approval in the policy Desk", "The access review Yearly"}) {
+		t.Errorf("rules that need a manager = %q", got)
+	}
 	letIn(t, s, carol)
+	if got := decode[CompanySignIn](t, call(s, http.MethodGet, companySignIn, carol)).ManagerRules; len(got) != 0 {
+		t.Errorf("rules that need a manager with SCIM on = %q, which knows managers", got)
+	}
 	missing("SCIM without a record of her", "says_when", "refreshes", "admins", "own_rights")
 	pushed(t, s, "Users", `{"userName":"carol@firm.example","externalId":"mock-sub-carol","active":true}`)
 	missing("SCIM with a record of her", "says_when", "admins", "own_rights")

@@ -16592,6 +16592,13 @@ export interface components {
             admins: number;
             /** @description The least there may be (`admins.min_admins`). */
             admins_needed: number;
+            /**
+             * @description The first 50 rules that name only the line manager, while SCIM is
+             *     off. An OpenID Connect provider alone does not tell Iglu who
+             *     somebody's manager is, so with it as the company sign-in nobody can
+             *     approve or review what they cover.
+             */
+            manager_rules: string[];
         };
         OfferedProvider: {
             id: components["schemas"]["ProviderID"];

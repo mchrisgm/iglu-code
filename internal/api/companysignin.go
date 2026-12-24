@@ -50,6 +50,12 @@ func (s *Server) GetCompanySignIn(ctx context.Context, _ GetCompanySignInRequest
 		WithoutAccount: append([]string{}, does.Without[:min(len(does.Without), shown)]...), WithoutAccountTotal: len(does.Without),
 		Admins: does.Admins, AdminsNeeded: does.Needed,
 	}
+	out.ManagerRules = []string{}
+	if s.scim != nil {
+		if out.ManagerRules, err = s.scim.WithoutManagers(ctx); err != nil {
+			return nil, err
+		}
+	}
 	for i, a := range does.Stops {
 		if out.Assignments[i], err = assignment(a); err != nil {
 			return nil, err

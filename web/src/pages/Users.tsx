@@ -132,7 +132,7 @@ export function Users() {
               ) : undefined
             }
           >
-            {q.trim() ? 'Check the spelling, or search for part of their name or sign-in name. Someone who has never signed in is not listed.' : 'People appear here when a person or a sign-in provider suspends them.'}
+            {q.trim() ? 'Check the spelling, or search for part of their name or sign-in name. Someone who has never signed in is not listed.' : 'People appear here when a person, a sign-in provider or the SCIM directory suspends them.'}
           </EmptyState>
         ) : (
           <EmptyState title="Nobody to show yet">People appear here once they have signed in.</EmptyState>
@@ -168,6 +168,7 @@ export function Users() {
                     </span>
                   </div>
                   {u.suspended_by === 'provider' && <p className="rows__meta">They come back when they can sign in with that provider again.</p>}
+                  {u.suspended_by === 'directory' && <p className="rows__meta">The identity provider says that they left. They come back when it has them as active again.</p>}
                 </div>
                 <Link to={`/admin/users/${u.id}/first-day`} className="btn btn--ghost" aria-label={`Preview ${u.name}'s first day`}>
                   First day

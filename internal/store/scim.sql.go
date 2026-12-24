@@ -650,6 +650,45 @@ func (q *Queries) RevokeSCIMToken(ctx context.Context, arg RevokeSCIMTokenParams
 	return label, err
 }
 
+const rulesOfManagers = `-- name: RulesOfManagers :many
+SELECT 'Download approval for everyone'::text AS rule FROM settings
+WHERE key = 'features.download_approval' AND value_json->'approvers' = '["line_manager"]'
+UNION ALL
+SELECT 'Download approval in the policy ' || name FROM policies
+WHERE fields #> '{features.download_approval,approvers}' = '["line_manager"]'
+UNION ALL
+SELECT 'Data access in the policy ' || name FROM policies
+WHERE jsonb_path_exists(fields, '$."data.data_access"[*].requires_approval ? (@ == "owner_and_manager")')
+   OR jsonb_path_exists(fields, '$."data.data_access_restrict"[*].force_approval ? (@ == "owner_and_manager")')
+UNION ALL
+SELECT 'The access review ' || name FROM access_review_campaigns WHERE reviewer_rule = 'managers' AND status = 'scheduled'
+ORDER BY 1
+LIMIT 50
+`
+
+// What nobody could approve or review while Iglu does not know people's
+// managers (extension spec §36.7): download approval that names only the line
+// manager, data access that needs the manager too, and reviews by managers.
+func (q *Queries) RulesOfManagers(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, rulesOfManagers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var rule string
+		if err := rows.Scan(&rule); err != nil {
+			return nil, err
+		}
+		items = append(items, rule)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sCIMAccountLeft = `-- name: SCIMAccountLeft :one
 SELECT EXISTS (SELECT 1 FROM scim_people WHERE subject = $1::text AND (deleted_at IS NOT NULL OR NOT active))
 `

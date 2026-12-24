@@ -318,3 +318,21 @@ SELECT oidc_groups_source()::text;
 
 -- name: DropOIDCGroups :exec
 DELETE FROM external_groups WHERE provider = 'oidc';
+
+-- name: RulesOfManagers :many
+-- What nobody could approve or review while Iglu does not know people's
+-- managers (extension spec §36.7): download approval that names only the line
+-- manager, data access that needs the manager too, and reviews by managers.
+SELECT 'Download approval for everyone'::text AS rule FROM settings
+WHERE key = 'features.download_approval' AND value_json->'approvers' = '["line_manager"]'
+UNION ALL
+SELECT 'Download approval in the policy ' || name FROM policies
+WHERE fields #> '{features.download_approval,approvers}' = '["line_manager"]'
+UNION ALL
+SELECT 'Data access in the policy ' || name FROM policies
+WHERE jsonb_path_exists(fields, '$."data.data_access"[*].requires_approval ? (@ == "owner_and_manager")')
+   OR jsonb_path_exists(fields, '$."data.data_access_restrict"[*].force_approval ? (@ == "owner_and_manager")')
+UNION ALL
+SELECT 'The access review ' || name FROM access_review_campaigns WHERE reviewer_rule = 'managers' AND status = 'scheduled'
+ORDER BY 1
+LIMIT 50;

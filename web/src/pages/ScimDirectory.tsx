@@ -42,7 +42,8 @@ export function ScimDirectoryPanel({ canEdit }: { canEdit: boolean }) {
       {now && (
         <>
           <p className="settings__help">
-            The firm’s identity provider can send Iglu its people and groups as they change. Iglu then keeps people’s department, title and cost centre up to date, and can take their groups from here.
+            The firm’s identity provider can send Iglu its people and groups as they change. Whoever it says has left is out of Iglu within seconds, and comes back when it has them as active again. Iglu also keeps people’s
+            department, title, cost centre and manager up to date, and can take their groups from here.
           </p>
           {next && <p className="notice">{next}</p>}
           {notice && (
@@ -52,7 +53,7 @@ export function ScimDirectoryPanel({ canEdit }: { canEdit: boolean }) {
           )}
           {now.on && now.silent && (
             <p className="notice notice--error" data-tour="scim-silent">
-              Nothing has arrived from the provider {now.last_request_at ? 'for longer than usual' : 'since a token was made'}. Iglu may be missing people who join, move or change groups. Look at the provisioning log at the
+              Nothing has arrived from the provider {now.last_request_at ? 'for longer than usual' : 'since a token was made'}. Iglu may be missing people who join, leave or change groups. Look at the provisioning log at the
               provider.
             </p>
           )}
@@ -74,6 +75,11 @@ export function ScimDirectoryPanel({ canEdit }: { canEdit: boolean }) {
             </dd>
             <dt>With an account here</dt>
             <dd>{now.bound}</dd>
+            <dt>In Iglu, but not sent</dt>
+            <dd>
+              {now.without_record}
+              {now.without_record > 0 && ', who could not sign in with “Let in only people of the SCIM directory” on'}
+            </dd>
             <dt>Groups</dt>
             <dd>{now.groups}</dd>
           </dl>

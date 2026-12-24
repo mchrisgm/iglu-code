@@ -10369,8 +10369,14 @@ type CompanySignIn struct {
 	Conditions []CompanyCondition `json:"conditions"`
 
 	// Links Group links that bring roles now and would bring only membership.
-	Links []CompanyLink   `json:"links"`
-	Other OfferedProvider `json:"other"`
+	Links []CompanyLink `json:"links"`
+
+	// ManagerRules The first 50 rules that name only the line manager, while SCIM is
+	// off. An OpenID Connect provider alone does not tell Iglu who
+	// somebody's manager is, so with it as the company sign-in nobody can
+	// approve or review what they cover.
+	ManagerRules []string        `json:"manager_rules"`
+	Other        OfferedProvider `json:"other"`
 
 	// People Everyone who would lose roles, by name.
 	People []RoleLoss `json:"people"`

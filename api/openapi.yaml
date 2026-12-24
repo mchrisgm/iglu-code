@@ -27667,7 +27667,7 @@ components:
             type: string
     CompanySignIn:
       type: object
-      required: [company, other, ready, conditions, assignments, links, people, without_account, without_account_total, admins, admins_needed]
+      required: [company, other, ready, conditions, assignments, links, people, without_account, without_account_total, admins, admins_needed, manager_rules]
       properties:
         company:
           $ref: "#/components/schemas/OfferedProvider"
@@ -27711,6 +27711,15 @@ components:
         admins_needed:
           type: integer
           description: The least there may be (`admins.min_admins`).
+        manager_rules:
+          type: array
+          description: |
+            The first 50 rules that name only the line manager, while SCIM is
+            off. An OpenID Connect provider alone does not tell Iglu who
+            somebody's manager is, so with it as the company sign-in nobody can
+            approve or review what they cover.
+          items:
+            type: string
     OfferedProvider:
       type: object
       required: [id, name]
