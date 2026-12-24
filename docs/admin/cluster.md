@@ -49,8 +49,9 @@ is recorded as `cluster.node.drain`.
   drive. If it cannot, another node is tried. If none can, the igloo stays where it is,
   the row shows why, and the drain tries again.
 - Each igloo shows as **Moving** while it goes, and its timeline says where it went.
-- The row shows how many igloos are left, when running ones start moving, and, if the
-  next one cannot go anywhere (no other node has room or the labels it needs), why.
+- The row shows how many igloos are left, when running ones start moving, and why one
+  cannot go anywhere (no other node has room or the labels it needs). The others move
+  meanwhile.
   The page refreshes every 5 seconds while a node drains.
 - A quarantined igloo that is still running holds the drain, and the row says
   so: security presses **Shut down** on it in Operations → Quarantine. A stopped one
@@ -106,8 +107,8 @@ evidence.
   for its node; the row says so.
 
 Whatever was only in memory, or written after the backup, is lost. Recover all works one
-igloo at a time and stops if the node comes back. Recovery needs iglu-hostd on the
-nodes (`IGLU_HOSTD_NODES`).
+igloo at a time and stops if the node comes back. One that fails is passed over and tried
+again after ten minutes. Recovery needs iglu-hostd on the nodes (`IGLU_HOSTD_NODES`).
 
 ### Automatic recovery
 

@@ -302,7 +302,8 @@ that line, whose owner's policy has `runtimes.auto_patch` (on by default) and wh
 - **The reconcile loop installs it** beside the old patch and makes it the default, so
   the next new shell or kernel uses it; running programs keep the old one. Each igloo
   is audited as `igloo.runtime.patch`, as a failure when the agent could not install
-  it, which leaves the igloo's default as it was.
+  it, which leaves the igloo's default as it was. An igloo that stops meanwhile tries
+  again when it next runs, and that is no failure.
 - **It pauses on its own** once more than 2% of the igloos it reached failed
   (`runtime.rollout.pause`, with the count). An admin can also pause it, and resume
   it: the failed igloos are tried again and the stage's wait starts over.

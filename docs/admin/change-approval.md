@@ -64,10 +64,10 @@ change and the author's reason. Approving runs the change in the author's name a
 marks the request applied in one transaction, so both happen or neither does.
 Rejecting needs a comment for the author.
 
-- **Nobody approves their own change**, and nobody approves a role assignment for
-  themselves, whoever proposed it: directly, through a group they are in, or by
-  bringing them into a group that holds a role (a Microsoft group link, nesting a group
-  of theirs under it, or adding them). Iglu enforces this on the server.
+- **Nobody approves their own change**, and nobody approves one that gives themselves
+  more rights, whoever proposed it: a role assignment, a group that holds a role, a new
+  permission in a role they have, or an import. The server compares what the approver may
+  do before and after the change.
 - **Conflicting requests go stale.** When a change to an object applies, the other
   open requests on that object are marked "stale, rebase needed". A request also goes
   stale when Iglu would now refuse it, when a configuration import would no longer do
