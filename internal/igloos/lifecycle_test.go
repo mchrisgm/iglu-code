@@ -139,23 +139,28 @@ func TestOnlyTheThreeNewestAutosavesAreKept(t *testing.T) {
 	}
 }
 
-func TestAnIglooOnLegalHoldKeepsEveryAutosave(t *testing.T) {
+func TestAnIglooKeptAsEvidenceKeepsEveryAutosave(t *testing.T) {
 	ctx := context.Background()
-	f := newFixture(t, 20000, 20099)
-	id, _, _ := f.running(t, generous)
-	for _, name := range []string{"auto-a", "auto-b", "auto-c"} {
-		if _, err := f.fake.Snapshot(ctx, "pve-mock", f.vmidOf(t, id), name, ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f.exec(t, `UPDATE igloos SET legal_hold = true WHERE id = $1`, id)
-	if _, err := f.Park(ctx, id.String(), "idle"); err != nil {
-		t.Fatal(err)
-	}
-	f.actions.Wait()
-	ig, _ := f.Get(ctx, id.String())
-	if autos := f.autosaves(t, ig); len(autos) != 4 || f.audits(t, "igloo.save_point.prune", "success") != 0 {
-		t.Errorf("autosaves %v, want all four", autos)
+	for name, mark := range map[string]string{"on legal hold": "legal_hold = true", "cut off": "network_cut_at = now()"} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, 20000, 20099)
+			id, _, _ := f.running(t, generous)
+			for _, name := range []string{"auto-a", "auto-b", "auto-c"} {
+				if _, err := f.fake.Snapshot(ctx, "pve-mock", f.vmidOf(t, id), name, ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// It happens once the autosave has begun.
+			f.pve = snapping{API: f.pve, during: func() { f.exec(t, `UPDATE igloos SET `+mark+` WHERE id = $1`, id) }}
+			if _, err := f.Park(ctx, id.String(), "idle"); err != nil {
+				t.Fatal(err)
+			}
+			f.actions.Wait()
+			ig, _ := f.Get(ctx, id.String())
+			if autos := f.autosaves(t, ig); len(autos) != 4 || f.audits(t, "igloo.save_point.prune", "success") != 0 {
+				t.Errorf("autosaves %v, want all four", autos)
+			}
+		})
 	}
 }
 

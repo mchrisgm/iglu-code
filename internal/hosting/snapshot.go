@@ -192,6 +192,8 @@ func (s *Service) publishable(site store.Site, ig store.Igloo) error {
 		return refuse("type", "Only a published snapshot site is published.")
 	case site.State == "suspended":
 		return refuse("suspended", "This site is suspended. %s", site.StateReason)
+	case ig.NetworkCutAt.Valid || ig.Status == "quarantined":
+		return refuse("network_cut", "IT has cut this igloo off from the network, so nothing goes live from it.")
 	case s.Keys == nil:
 		return refuse("igloo_unavailable", "Iglu has no site storage set up.")
 	case downloads.LevelOf(ig.SettingsJson) == "off":

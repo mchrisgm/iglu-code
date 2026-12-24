@@ -9,6 +9,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
 func TestFinishWarnsOfUnpushedWorkThenSavesAndStops(t *testing.T) {
@@ -92,6 +93,48 @@ func TestFinishWithoutNamedSavePointsTakesAnAutosave(t *testing.T) {
 	if got := f.points(t, id); !slices.Equal(got, []string{"base", "auto-20261218-170000"}) {
 		t.Fatalf("save points %v", got)
 	}
+}
+
+func TestFinishReplacesNoSavePointOfAnIglooThatIsCutOff(t *testing.T) {
+	ctx := context.Background()
+	for _, when := range []string{"before it is asked", "while it stops"} {
+		t.Run(when, func(t *testing.T) {
+			f := newFixture(t, 20000, 20099)
+			id := f.built(t, &dialled{})
+			if _, err := f.Snapshot(ctx, id.String(), "mine", 1, audit.Event{}); err != nil {
+				t.Fatal(err)
+			}
+			f.actions.Wait()
+			mine := f.points(t, id.String())[1]
+			f.Now = func() time.Time { return time.Now().Add(time.Minute) }
+			cut := func() { f.exec(t, `UPDATE igloos SET network_cut_at = now() WHERE id = $1`, id) }
+			if when == "while it stops" {
+				f.pve = shuttingDown{API: f.pve, during: cut}
+			} else {
+				cut()
+			}
+			_, err := f.Finish(ctx, id.String(), Finish{Keep: 1, Replace: mine, Anyway: true}, audit.Event{})
+			f.actions.Wait()
+			var refused *Refusal
+			if when == "before it is asked" && (!errors.As(err, &refused) || refused.Code != "kept") {
+				t.Errorf("finish = %v", err)
+			}
+			if got := f.points(t, id.String()); !slices.Contains(got, mine) {
+				t.Errorf("left: %v", got)
+			}
+		})
+	}
+}
+
+// shuttingDown is a Proxmox that something happens beside while a guest stops.
+type shuttingDown struct {
+	proxmox.API
+	during func()
+}
+
+func (s shuttingDown) Shutdown(ctx context.Context, node string, vmid int, grace time.Duration) (string, error) {
+	s.during()
+	return s.API.Shutdown(ctx, node, vmid, grace)
 }
 
 func TestUnsavedWorkListsDirtyRepositoriesOfARunningIgloo(t *testing.T) {

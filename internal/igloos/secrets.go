@@ -154,6 +154,18 @@ func (s *Service) applySecrets(ctx context.Context, id, owner pgtype.UUID, agent
 	if s.Secrets == nil {
 		return nil
 	}
+	none := func() error {
+		if err := agent.ApplySecrets(ctx, agentapi.Secrets{Secrets: []agentapi.Secret{}}); err != nil {
+			return fmt.Errorf("agent: %w", err)
+		}
+		return store.New(s.pool).SetDeliveredSecrets(ctx, store.SetDeliveredSecretsParams{ID: id, Ids: []string{}})
+	}
+	// Its owner is root in it, so a cut igloo gets none, not even for a moment.
+	if ig, err := s.Get(ctx, id.String()); err != nil {
+		return err
+	} else if ig.NetworkCutAt.Valid {
+		return none()
+	}
 	w, err := s.wantedSecrets(ctx, id, owner, settings)
 	if err != nil {
 		return err
@@ -225,10 +237,7 @@ func (s *Service) applySecrets(ctx context.Context, id, owner pgtype.UUID, agent
 	// network is restored.
 	ig, err := s.Get(ctx, id.String())
 	if err != nil || ig.NetworkCutAt.Valid {
-		w.ids = []string{}
-		if err := errors.Join(err, agent.ApplySecrets(ctx, agentapi.Secrets{Secrets: []agentapi.Secret{}})); err != nil {
-			return fmt.Errorf("agent: %w", err)
-		}
+		return errors.Join(err, none())
 	}
 	return store.New(s.pool).SetDeliveredSecrets(ctx, store.SetDeliveredSecretsParams{ID: id, Ids: w.ids})
 }

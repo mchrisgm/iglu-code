@@ -88,11 +88,11 @@ func autosaveDue(settings []byte, since, now time.Time) (bool, error) {
 }
 
 // pruneAutosaves deletes the oldest autosaves beyond keptAutosaves, each
-// audited (spec §12.8: pruning is never silent). An igloo on legal hold
-// keeps them all.
+// audited (spec §12.8: pruning is never silent). An igloo on legal hold or
+// cut off from the network keeps them all, also when that is newer than ig.
 func (s *Service) pruneAutosaves(ctx context.Context, ig Igloo) error {
-	if ig.LegalHold {
-		return nil
+	if now, err := store.New(s.pool).IglooByID(ctx, ig.ID); err != nil || now.LegalHold || now.NetworkCutAt.Valid {
+		return err
 	}
 	points, err := s.SavePoints(ctx, ig)
 	if err != nil {

@@ -47,7 +47,7 @@ export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { ig
   }
   useEffect(() => {
     if (!broken) load()
-  }, [igloo.id])
+  }, [igloo.id, broken])
   useEffect(() => {
     getJSON<Backups>(`/api/igloos/${igloo.id}/backups`).then(setBackups, () => setBackups({ backups: [], schedule: 'off' }))
   }, [igloo.id])

@@ -336,6 +336,30 @@ func TestRefreshSecretsGivesACutIglooNone(t *testing.T) {
 	}
 }
 
+// Its owner is root in it, so a secret that is there for a moment is one they have.
+func TestACutIglooIsNotHandedItsSecretsWhenItStarts(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	catalog := secrets.NewCatalog(f.pool)
+	if _, err := catalog.Create(ctx, "market-data", secrets.Draft{Name: "Market data", VaultName: "md", EnvVar: "MARKET_DATA_KEY"}); err != nil {
+		t.Fatal(err)
+	}
+	e := ents{"secrets.secret_names": `["market-data"]`} //nolint:gosec // G101: a secret's name, no value
+	maps.Copy(e, generous)
+	f.Entitlements = e
+	id, d, _ := f.running(t, e)
+	f.exec(t, `UPDATE igloos SET network_cut_at = now(), settings_json = settings_json || '{"secrets.secret_names": ["market-data"]}' WHERE id = $1`, id)
+	f.Secrets = &secrets.Delivery{Catalog: catalog, Vault: slowVault{Fake: secrets.Fake{"md": "s3cr3t"}, during: func() { t.Error("the vault was asked") }}}
+	d.secrets = nil
+	ig := f.get(t, id)
+	if err := f.applySecrets(ctx, ig.ID, ig.OwnerID, d, ig.SettingsJson); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.secrets) != 1 || len(d.secrets[0].Secrets) != 0 {
+		t.Errorf("sent %+v, want one empty list", d.secrets)
+	}
+}
+
 func TestAHoldIsNotPromisedOnAnIglooThatIsBeingDeleted(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)

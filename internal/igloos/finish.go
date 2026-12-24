@@ -126,12 +126,13 @@ func (s *Service) Finish(ctx context.Context, id string, fin Finish, by audit.Ev
 		name = autoPrefix + stamp
 	}
 	details := map[string]any{"save_point": name}
+	var still func(context.Context, *store.Queries, Igloo) error
 	if fin.Replace != "" {
-		details["replaced"] = fin.Replace
+		details["replaced"], still = fin.Replace, kept
 	}
 	return s.act(ctx, id, by, &action{
 		name: "finish", from: []string{"running"}, to: "saving", detail: "Saving and stopping", done: "saved",
-		details: details,
+		details: details, still: still,
 		check: func(ctx context.Context, ig Igloo) error {
 			runs, err := store.New(s.pool).OpenRunsOfIgloo(ctx, ig.ID)
 			if err != nil {
@@ -163,7 +164,11 @@ func (s *Service) Finish(ctx context.Context, id string, fin Finish, by audit.Ev
 			}
 			vmid := int(ig.Vmid.Int32)
 			if fin.Replace != "" && fin.Keep > 0 {
-				if err := s.task(ctx, func() (string, error) { return s.pve.DeleteSnapshot(ctx, ig.Node, vmid, fin.Replace) }); err != nil {
+				err := kept(ctx, store.New(s.pool), ig) // stopping took a while
+				if err == nil {
+					err = s.task(ctx, func() (string, error) { return s.pve.DeleteSnapshot(ctx, ig.Node, vmid, fin.Replace) })
+				}
+				if err != nil {
 					return intact("stopped", fmt.Errorf("save point %s could not be replaced: %w", fin.Replace, err))
 				}
 			}

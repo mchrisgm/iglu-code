@@ -454,6 +454,9 @@ func TestABackupThatIsOvertakenIsDropped(t *testing.T) {
 		"by a legal hold": func(f *fixture, id pgtype.UUID, _ string) {
 			f.exec(t, "UPDATE igloos SET legal_hold = true WHERE id = $1", id)
 		},
+		"by a network cut": func(f *fixture, id pgtype.UUID, _ string) {
+			f.exec(t, "UPDATE igloos SET network_cut_at = now() WHERE id = $1", id)
+		},
 		"by a restore of an earlier backup": func(f *fixture, id pgtype.UUID, nightly string) {
 			f.exec(t, `INSERT INTO igloos (owner_id, name, node, template_id, template_version, status, restore_from, settings_json)
 				SELECT owner_id, 'copy', node, template_id, template_version, 'queued', $2, settings_json FROM igloos WHERE id = $1`, id, nightly)
@@ -734,5 +737,23 @@ func TestAResumeKeepsAContainerThatIsEvidence(t *testing.T) {
 				t.Errorf("%s (%s)", ig.Status, ig.Error)
 			}
 		})
+	}
+}
+
+// A quarantine cuts the network first and puts the hold on last.
+func TestAContainerThatIsCutOffIsNotRemovedForItsArchive(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id := f.archived(t, &dialled{})
+	p := NewProvisioner(f.Service, testNetwork, "iglu", "local-zfs")
+	if _, err := f.Start(ctx, id.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, "UPDATE igloos SET network_cut_at = now() WHERE id = $1", id)
+	if err := f.expendable(ctx, f.get(t, id)); err == nil {
+		t.Error("the container of a cut igloo may go")
 	}
 }

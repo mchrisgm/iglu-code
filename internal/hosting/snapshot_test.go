@@ -343,6 +343,22 @@ func TestASlowPublishHoldsUpNobody(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Nor do files that come from an igloo IT cuts off meanwhile.
+	for _, cut := range []string{`UPDATE igloos SET network_cut_at = now()`, `UPDATE igloos SET status = 'quarantined'`} {
+		cutting := func(ctx context.Context, dir string, maxBytes int64, maxFiles int) (io.ReadCloser, error) {
+			if _, err := f.pool.Exec(ctx, cut); err != nil {
+				t.Error(err)
+			}
+			return folder(map[string]string{"index.html": "cut"})(ctx, dir, maxBytes, maxFiles)
+		}
+		if _, _, err := f.svc.Publish(ctx, alice, id, "", cutting); code(err) != "network_cut" {
+			t.Errorf("publish while %s = %v", cut, err)
+		}
+		if _, err := f.pool.Exec(ctx, `UPDATE igloos SET network_cut_at = NULL, status = 'running'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	// Two publishes at once: files the first one dropped do not go missing in the second.
 	first := folder(map[string]string{"index.html": "first"})
 	second := func(ctx context.Context, dir string, maxBytes int64, maxFiles int) (io.ReadCloser, error) {

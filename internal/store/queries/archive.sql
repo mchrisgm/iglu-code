@@ -17,10 +17,11 @@ SELECT count(*) FROM igloos WHERE status = 'saving' AND saved_at IS NOT NULL
 
 -- name: RecordArchive :execrows
 -- From here on the backup is the igloo, and its container may go: unless the
--- igloo was put on legal hold meanwhile, which keeps its save points.
+-- igloo was put on legal hold or cut off from the network meanwhile, which
+-- keeps its save points.
 UPDATE igloos SET archive_ref = @archive_ref, restore_from = @archive_ref, import_node = NULL, archived_at = now(),
     archive_vmid = vmid, archive_node = node, archive_ip = ip, archive_bytes = @archive_bytes
-WHERE id = @id AND status = 'saving' AND NOT legal_hold;
+WHERE id = @id AND status = 'saving' AND NOT legal_hold AND network_cut_at IS NULL;
 
 -- name: ForgetContainer :exec
 -- An archived igloo's container is gone, and what only that container had.

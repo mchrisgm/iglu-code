@@ -171,7 +171,7 @@ func (s *Service) archiving(storage string) *action {
 			// record says whether the igloo is saved or archived.
 			return fmt.Errorf("the archive could not be recorded: %w", err)
 		}
-		if n == 0 { // on legal hold by now, which its owner is not told
+		if n == 0 { // on legal hold or cut off by now, which its owner is not told
 			return intact("saved", errors.Join(errors.New("the igloo changed while it was backed up, so it stays saved"), s.dropMarked(ctx, ig, storage, archiveNote(ig))))
 		}
 		return s.shed(ctx, ig.ID)
@@ -243,7 +243,7 @@ func (s *Service) expendable(ctx context.Context, ig Igloo) error {
 	if err != nil {
 		return err
 	}
-	if ig.LegalHold || slices.ContainsFunc(points, SavePoint.evidence) {
+	if ig.LegalHold || ig.NetworkCutAt.Valid || slices.ContainsFunc(points, SavePoint.evidence) {
 		return errors.New("a container of this igloo has to be kept, so it cannot leave the archive; ask an administrator")
 	}
 	node, storage, err := s.archiveVia(ctx, ig)
