@@ -14,6 +14,11 @@ func TestAnErasureWaitsForBlockersDeletesIgloosAndWritesACertificate(t *testing.
 	ctx := context.Background()
 	ana := row(t, pool, `INSERT INTO users (display_name, status, suspended_reason, suspended_at) VALUES ('Ana', 'suspended', 'manual', now()) RETURNING id::text`)
 	officer := row(t, pool, `INSERT INTO users (display_name) VALUES ('Olga') RETURNING id::text`)
+	// The account Ana had before, merged into this one, names them in the audit log too.
+	before := row(t, pool, `INSERT INTO users (display_name, email, status, suspended_reason, suspended_at, merged_into) VALUES ('Ana B', 'ana@home.example', 'suspended', 'merged', now(), $1) RETURNING id::text`, ana)
+	if err := log.Write(ctx, audit.Event{Actor: audit.Actor{UserID: before, Display: "Ana B"}, Action: "igloo.stop", Outcome: audit.Success}); err != nil {
+		t.Fatal(err)
+	}
 	igloo := row(t, pool, `INSERT INTO igloos (owner_id, name, status) VALUES ($1, 'work', 'running') RETURNING id::text`, ana)
 	row(t, pool, `INSERT INTO pending_users (email_normalised, display_name, status, claimed_user_id, claimed_at) VALUES ('ana@firm.example', 'Ana', 'claimed', $1, now()) RETURNING id::text`, ana)
 	if err := log.Write(ctx, audit.Event{Actor: audit.Actor{UserID: ana, Display: "Ana"}, Action: "igloo.create", Outcome: audit.Success}); err != nil {
@@ -41,8 +46,8 @@ func TestAnErasureWaitsForBlockersDeletesIgloosAndWritesACertificate(t *testing.
 	if err := svc.FinishErasures(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, pool, `SELECT count(*) FROM users WHERE id = $1`, ana); n != 0 {
-		t.Error("the person is still there")
+	if n := count(t, pool, `SELECT count(*) FROM users WHERE id IN ($1, $2)`, ana, before); n != 0 {
+		t.Error("the person, or the account merged into theirs, is still there")
 	}
 	if n := count(t, pool, `SELECT count(*) FROM pending_users`); n != 0 {
 		t.Error("the invitation that names the person is still there")
@@ -55,9 +60,11 @@ func TestAnErasureWaitsForBlockersDeletesIgloosAndWritesACertificate(t *testing.
 	if err != nil || len(certs) != 2 || certs[0].Action != "privacy.erase" || certs[1].Action != "privacy.erase.request" {
 		t.Fatalf("events = %+v, %v", certs, err)
 	}
-	old, err := log.Find(ctx, audit.Filter{Actor: ana}, 0, 10)
-	if err != nil || len(old) != 1 || !strings.HasPrefix(old[0].ActorName, "Former user #") {
-		t.Errorf("Ana's own event after erasure = %+v, %v", old, err)
+	for _, id := range []string{ana, before} {
+		old, err := log.Find(ctx, audit.Filter{Actor: id}, 0, 10)
+		if err != nil || len(old) != 1 || !strings.HasPrefix(old[0].ActorName, "Former user #") {
+			t.Errorf("Ana's own event after erasure = %+v, %v", old, err)
+		}
 	}
 	if v, err := log.Verify(ctx); err != nil || v.BrokenAt != 0 {
 		t.Errorf("chain after erasure: %+v %v", v, err)

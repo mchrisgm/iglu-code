@@ -119,9 +119,11 @@ DELETE FROM site_viewers WHERE (site_id, user_id) IN (
 -- or roles of their own) whose last sign-in, site visit and creation are all
 -- before @inactive_before, or a person suspended before @suspended_before
 -- whose igloos are gone. Never a break-glass account, a group or project owner, or
--- anyone with an igloo on legal hold or an open alert about them.
+-- anyone with an igloo on legal hold or an open alert about them. An account
+-- merged into another goes when that one does: it names a person who is still here.
 SELECT u.id, (u.status = 'suspended')::bool AS suspended FROM users u
-WHERE NOT EXISTS (SELECT 1 FROM igloos i WHERE i.owner_id = u.id)
+WHERE u.merged_into IS NULL
+  AND NOT EXISTS (SELECT 1 FROM igloos i WHERE i.owner_id = u.id)
   AND NOT EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = u.id)
   AND NOT EXISTS (SELECT 1 FROM group_owners o WHERE o.user_id = u.id)
   AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.owner_id = u.id)
@@ -146,8 +148,8 @@ DELETE FROM pending_users WHERE claimed_user_id = @user_id;
 -- name: DeletePerson :execrows
 -- Deleting the user cascades to their identities, sessions, memberships,
 -- notifications and data key; the audit rows keep the id and show a former
--- user.
-DELETE FROM users WHERE id = @user_id;
+-- user. The accounts merged into theirs are the same person.
+DELETE FROM users WHERE id = @user_id OR merged_into = @user_id;
 
 -- name: PersonalData :one
 -- Everything Iglu's tables hold about one person, for a subject access
