@@ -77,15 +77,20 @@ VALUES (@bundle, @manifest_json, @diff_json, sqlc.narg(created_by))
 RETURNING id;
 
 -- name: DeleteStaleConfigImports :exec
--- Dry runs nobody imported: the bundle is large and may name people.
-DELETE FROM config_imports WHERE status = 'validated' AND created_at < @before;
+-- Dry runs nobody imported, or whose import was turned down: the bundle is
+-- large and may name people.
+DELETE FROM config_imports i WHERE i.created_at < @before AND (i.status = 'validated' OR i.status = 'proposed'
+    AND NOT EXISTS (SELECT 1 FROM change_requests c WHERE c.id = i.change_request_id AND c.status = 'pending'));
 
 -- name: ConfigImport :one
-SELECT id, bundle, status FROM config_imports WHERE id = $1;
+-- One whose change request was rejected, withdrawn or ran out waits for
+-- nobody, so it reads as validated and can be proposed again.
+SELECT i.bundle, (CASE WHEN i.status = 'proposed' AND c.status IS DISTINCT FROM 'pending' THEN 'validated' ELSE i.status END)::text AS status
+FROM config_imports i LEFT JOIN change_requests c ON c.id = i.change_request_id
+WHERE i.id = $1;
 
 -- name: ProposeConfigImport :exec
--- The import waits as a change request; a rejected or withdrawn one reads
--- its request's status.
+-- The import waits as a change request.
 UPDATE config_imports SET status = 'proposed', change_request_id = @change_request_id, mapping_json = @mapping_json
 WHERE id = @id AND status <> 'applied';
 
