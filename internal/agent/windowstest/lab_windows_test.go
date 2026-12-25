@@ -117,8 +117,11 @@ func TestLab(t *testing.T) {
 
 	_ = secrets
 	terminal(t, i, c)
+	jobs(t, c, i)
 	t.Run("an update", func(t *testing.T) {
 		ttyd := listener(t)
+		long := counting('5', "long.txt")
+		must(t, c.StartJob(ctx, long))
 		next := build(t, "v1.1.0", pubKey, "../../../cmd/iglu-agent")
 		f := signed(t, key, "v1.1.0", next)
 		i.mu.Lock()
@@ -143,6 +146,17 @@ func TestLab(t *testing.T) {
 		must(t, errors.Join(err, c.ApplySecrets(ctx, secrets)))
 		if got := typed(t, "work>", "'stage='+$env:STAGE; 'file='+(Get-Content "+keyFile+"); 'end='+(1+1)\r", "end=2"); listener(t) != ttyd || !strings.Contains(got, "stage=dev") || !strings.Contains(got, "file=s3cret in a file") {
 			t.Errorf("another terminal, or it lacks something: %q", got)
+		}
+		if !counts(t, "long.txt") {
+			t.Error("a job ended with the agent before it")
+		}
+		must(t, c.FreezeJobs(ctx))
+		if counts(t, "long.txt") {
+			t.Error("a frozen job goes on")
+		}
+		must(t, c.CancelJob(ctx, long.ID))
+		if e := i.jobEnd(t, long.ID); e.Result != "cancelled" {
+			t.Errorf("a job from before the update ended as %+v", e)
 		}
 	})
 
