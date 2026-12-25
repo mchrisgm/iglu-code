@@ -264,12 +264,12 @@ func TestARepositorysPinsAreInstalledOrFallBackToTheNearestAllowed(t *testing.T)
 	if got := d.runtimes[len(d.runtimes)-1].Runtimes; len(d.runtimes) != 3 || got[len(got)-1] != (agentapi.Runtime{Lang: "node", Version: "20.18.1", SHA256: sum}) || notices() != 2 {
 		t.Errorf("a changed pin: asked %+v, %d notices", d.runtimes[2:], notices())
 	}
-	// R is switched by the agent's wrappers: the version is selected for the folder.
-	f.exec(t, `INSERT INTO runtimes (lang, version, status, artifact_ref, sha256, signature_ok, published_at) VALUES ('r', '4.4.1', 'current', '`+sum+`', '`+sum+`', false, now())`)
-	f.exec(t, `UPDATE igloos SET settings_json = jsonb_set(settings_json, '{runtimes.allowed,r}', '["4.4.*"]') WHERE id = $1`, id)
-	restart(map[string]string{"node": "20", "go": "1.24.3", "r": "4.4"})
-	if last := d.runtimes[len(d.runtimes)-1]; !reflect.DeepEqual(last.Selected, []agentapi.Override{{Dir: "app", Lang: "r", Version: "4.4.1"}}) {
-		t.Errorf("an R pin: selected %+v", last.Selected)
+	// R and Rust are switched by the agent's wrappers: the version is selected for the folder.
+	f.exec(t, `INSERT INTO runtimes (lang, version, status, artifact_ref, sha256, signature_ok, published_at) VALUES ('r', '4.4.1', 'current', '`+sum+`', '`+sum+`', false, now()), ('rust', '1.101.0', 'current', '`+sum+`', '`+sum+`', false, now())`)
+	f.exec(t, `UPDATE igloos SET settings_json = jsonb_set(settings_json, '{runtimes.allowed}', settings_json->'runtimes.allowed' || '{"r": ["4.4.*"], "rust": ["1.101.*"]}') WHERE id = $1`, id)
+	restart(map[string]string{"node": "20", "go": "1.24.3", "r": "4.4", "rust": "1.99"})
+	if last := d.runtimes[len(d.runtimes)-1]; !reflect.DeepEqual(last.Selected, []agentapi.Override{{Dir: "app", Lang: "r", Version: "4.4.1"}, {Dir: "app", Lang: "rust", Version: "1.101.0", Pinned: "1.99"}}) {
+		t.Errorf("an R and a Rust pin: selected %+v", last.Selected)
 	}
 	// A pin changed in a running igloo is honoured when the owner asks.
 	d.repoPins = agentapi.Pins{Repos: map[string]map[string]string{"app": {"python": "3.13"}}}

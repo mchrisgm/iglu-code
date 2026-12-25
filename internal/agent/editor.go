@@ -147,7 +147,7 @@ func ListenSocket(path string, gid int) (net.Listener, error) {
 var pinNote = regexp.MustCompile(`^# (\S+) (\S+) is pinned; (\S+) is used\.$`)
 
 // fallbacks reads back what the agent itself wrote for each repository whose
-// pin is not allowed (spec §12.22): .mise.local.toml, and for R and .NET the
+// pin is not allowed (spec §12.22): .mise.local.toml, and for R, .NET and Rust the
 // selection under Runtimes.Pins.
 func (s *Server) fallbacks() []agentapi.EditorFallback {
 	var out []agentapi.EditorFallback
@@ -170,7 +170,7 @@ func (s *Server) fallbacks() []agentapi.EditorFallback {
 			}
 			_ = repo.Close()
 		}
-		for _, lang := range []string{"dotnet", "r"} {
+		for _, lang := range []string{"dotnet", "r", "rust"} {
 			raw, err := os.ReadFile(filepath.Join(s.Runtimes.Pins, dir, lang)) //nolint:gosec // the agent's own file
 			if f := strings.Split(string(raw), "\n"); err == nil && len(f) > 1 && f[1] != "" {
 				out = append(out, agentapi.EditorFallback{Dir: dir, Lang: lang, Pinned: f[1], Used: f[0]})

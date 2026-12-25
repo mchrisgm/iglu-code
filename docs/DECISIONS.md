@@ -6863,8 +6863,8 @@ reporting and activity; 6j the admin pages.
   `mise link --force <tool>@<version> <folder>` registers a local folder as an
   installed version (a symlink under `MISE_DATA_DIR/installs`); `[tools]` in
   `/etc/mise/config.toml` sets the system default; `mise reshim` writes the shims.
-  This works, with working shims, for python, node, java, go, rust, uv, ruff,
-  prettier and pre-commit.
+  This works, with working shims, for python, node, java, go, uv, ruff,
+  prettier and pre-commit. (It was written here for rust too, which was wrong: D-1017.)
 - **Where mise falls short**: `r` is not in mise's registry; a linked `dotnet` shows
   as "missing" (its backend keeps one shared root); Quarto's aqua backend links but
   makes no shims offline; `path:` versions make no shims. For these the agent puts the
@@ -12889,3 +12889,16 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 - **Asking for either record of a Windows igloo is asking for both.** A policy that wants the desktop recorded would be got round in the terminal, and the other way round. So one setting shows in the dialog, and the notice names both. This amends D-926 and the part of §12.18 in which the recording of the
   screen stands in for commands: it still does for all but PowerShell.
 - **The owner alone gets the terminal.** Guests and support staff would type under the owner's name, since they have no account of their own in Windows. They keep the desktop, whose recording says who was there. A command typed on the desktop is marked so.
+
+## D-1017: Rust's programs in Linux igloos (§12.22)
+
+- **What was wrong.** An igloo with Rust had no `cargo` and no `rustc` on its PATH. mise links a Rust version
+  (`mise link`), but `mise reshim` then looks for its programs in the user's own `~/.cargo/bin`, where rustup puts
+  them, and makes no shims. The check in D-421 missed it, because the machine it ran on had a `~/.cargo`.
+- **Wrappers, as for R and .NET (D-430).** The agent writes one for `cargo`, `rustc`, `rustdoc`, `rustfmt`,
+  `clippy-driver`, `rust-analyzer` and cargo's `clippy` and `fmt`. Each puts its version's folder first on PATH, because
+  cargo starts the `rustc` it finds there, also while it builds a dependency in a folder that pins nothing.
+- **Pins go the same way.** Iglu sends the version chosen for a repository as a selection, no longer as a
+  `.mise.local.toml`. One that an earlier version wrote for Rust stays and does no harm.
+- Tried with the real Rust 1.101.0: the agent installed it, and a crate with a dependency built, ran, and passed
+  `cargo clippy`, for a user without `~/.cargo`.
