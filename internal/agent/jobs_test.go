@@ -538,6 +538,8 @@ func TestAJobRunsInAWindowsIgloo(t *testing.T) {
 		t.Errorf("frozen: %q, %v", m.frozen, err)
 	}
 
+	until(t, "it runs", func() bool { runs, _ := m.UnitState("iglu-job-1" + jobID[1:]); return runs })
+
 	// Until Iglu gives the user's password, the log says why nothing runs.
 	m.sessions = nil
 	r := request()
