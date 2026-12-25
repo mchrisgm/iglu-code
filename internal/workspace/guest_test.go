@@ -443,6 +443,10 @@ func TestAGuestReachesTheirOwnEditor(t *testing.T) {
 	if rec := f.ask("GET", "vscode", "/", ""); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "Your editor is starting") || !strings.Contains(rec.Body.String(), `http-equiv="refresh"`) {
 		t.Errorf("before it runs = %d %s", rec.Code, rec.Body)
 	}
+	refuse = &agentapi.Refused{Status: http.StatusPreconditionFailed}
+	if rec := f.ask("GET", "vscode", "/", ""); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "tell an Iglu admin") || strings.Contains(rec.Body.String(), "refresh") {
+		t.Errorf("where it cannot run = %d %s", rec.Code, rec.Body)
+	}
 	refuse = net.ErrClosed
 	if rec := f.ask("GET", "vscode", "/", ""); rec.Code != http.StatusBadGateway {
 		t.Errorf("an igloo that cannot be reached = %d", rec.Code)

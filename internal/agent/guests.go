@@ -51,6 +51,9 @@ type Guests struct {
 	Dev func() (uid, gid int, err error)
 	// Listen opens an editor's port (loopback outside tests).
 	Listen func(port int) (net.Listener, error)
+	// Kernel says why no guest's editor can start here, if so (EditorKernel
+	// outside tests).
+	Kernel func() error
 
 	changing sync.Mutex // one apply at a time
 	mu       sync.Mutex
@@ -402,24 +405,32 @@ func (g *Guests) shares(window int64, now time.Time) bool {
 }
 
 // socketOf is the socket of a person's own app, or nothing.
-func (g *Guests) socketOf(person, app string) string {
+func (g *Guests) socketOf(person, app string) (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for _, p := range g.last.People {
 		switch {
 		case p.ID != person:
 		case app == "vscode" && p.Editor:
-			return filepath.Join(g.Dir, p.ID, "editor", "editor.sock")
+			var err error
+			if p.Role != agentapi.CollabSupport { // whose editor has no sandbox
+				err = g.Kernel()
+			}
+			return filepath.Join(g.Dir, p.ID, "editor", "editor.sock"), err
 		case app == "terminal" && p.Terminal:
-			return filepath.Join(g.Dir, p.ID, "terminal", "terminal.sock")
+			return filepath.Join(g.Dir, p.ID, "terminal", "terminal.sock"), nil
 		}
 	}
-	return ""
+	return "", nil
 }
 
 // collabConnect is POST /collab/connect?person=&app=.
 func (s *Server) collabConnect(w http.ResponseWriter, r *http.Request) {
-	path := s.Guests.socketOf(r.URL.Query().Get("person"), r.URL.Query().Get("app"))
+	path, err := s.Guests.socketOf(r.URL.Query().Get("person"), r.URL.Query().Get("app"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusPreconditionFailed)
+		return
+	}
 	if path == "" {
 		http.Error(w, "that person has no such app here", http.StatusNotFound)
 		return

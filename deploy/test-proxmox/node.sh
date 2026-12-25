@@ -44,6 +44,19 @@ machine() {
 		-nic "tap,ifname=iglu0,script=no,downscript=no,model=virtio-net-pci,mac=$IGLOO_NIC" "$@"
 }
 node() { ssh -q -i id -p 2022 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=known_hosts -o ConnectTimeout=5 root@127.0.0.1 "$@"; }
+# await COMMAND... waits for the node: until COMMAND works, for 5 minutes at most.
+await() {
+	i=0
+	until "$@"; do
+		i=$((i + 1))
+		[ $i -lt 60 ] || {
+			echo "screendump -f png screen.png" | socat - UNIX-CONNECT:monitor >/dev/null
+			node "systemctl --failed --no-pager; journalctl -b --no-pager -n 60" >&2 || true
+			die "the node is not ready; screen.png has what it shows"
+		}
+		sleep 5
+	done
+}
 
 case $1 in
 down) stop; exit ;;
@@ -88,19 +101,12 @@ rm -f unattended.iso
 
 echo "starting it"
 machine 10.0.2.50 # the node has its address for good, and containers ask for one
-i=0
-until node true; do
-	i=$((i + 1))
-	[ $i -lt 60 ] || {
-		echo "screendump -f png screen.png" | socat - UNIX-CONNECT:monitor >/dev/null
-		die "the node does not answer on SSH; screen.png has what it shows"
-	}
-	sleep 5
-done
+await node true
 
 # From here on it is what docs/admin asks an admin to do on a node: the igloos'
-# bridge, the resolver and the gateway (network.md), Iglu's token (proxmox.md)
-# and iglu-hostd (iglu-hostd.md). Proxmox's paid repositories need a subscription.
+# bridge, the resolver and the gateway (network.md), Iglu's token (proxmox.md),
+# iglu-hostd (iglu-hostd.md) and Landlock (collaboration.md). Proxmox's paid
+# repositories need a subscription.
 echo "setting it up"
 ROOT=$HERE/../..
 sh "$ROOT/scripts/install-hostd.sh" ca hostd
@@ -157,6 +163,8 @@ scripts/create-proxmox-role.sh iglu local-zfs vmbr1 local >token
 scripts/install-hostd.sh install hostd pve "$2" bin/iglu-hostd
 pveam update >/dev/null
 pveam download local "$(pveam available --section system | awk '/debian-12-standard/ { print $2 }')" >/dev/null
+sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/&lsm=landlock,lockdown,yama,integrity,apparmor /' /etc/default/grub
+update-grub
 pveversion
 pvesm status
 exit
@@ -164,4 +172,11 @@ exit
 SETUP
 node "grep -oE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' iglu/token" >token
 node cat /etc/pve/pve-root-ca.pem >ca.pem
+
+echo "restarting it" # for Landlock, and because what the guides set up must outlive that
+node reboot || true
+ready() {
+	node "grep -q landlock /sys/kernel/security/lsm && pvesh get /version && for unit in pveproxy iglu-hostd unbound nftables; do systemctl is-active \$unit || exit 1; done" >/dev/null 2>&1
+}
+await ready
 chown -R "${SUDO_UID:-0}" .

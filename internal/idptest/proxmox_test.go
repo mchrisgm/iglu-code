@@ -4,8 +4,10 @@ package idptest
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,7 +60,8 @@ func TestIgluOnProxmox(t *testing.T) {
 	database := storetest.NewDatabase(t)
 	env := append(environment(t, database, iglu.URL, authorities),
 		"PVE_URL=https://127.0.0.1:8006", "PVE_TOKEN_ID=iglu@pve!iglu", "IGLU_PVE_TOKEN_SECRET="+pve.read(t, "token"), "PVE_CA_BUNDLE="+pve.file("ca.pem"), "PVE_STORAGE=local-zfs",
-		"IGLU_HOSTD_NODES=pve=127.0.0.1", "IGLU_HOSTD_CA="+pve.file("hostd/ca.crt"), "IGLU_HOSTD_CERT="+pve.file("hostd/iglu.crt"), "IGLU_HOSTD_KEY="+pve.file("hostd/iglu.key"))
+		"IGLU_HOSTD_NODES=pve=127.0.0.1", "IGLU_HOSTD_CA="+pve.file("hostd/ca.crt"), "IGLU_HOSTD_CERT="+pve.file("hostd/iglu.crt"), "IGLU_HOSTD_KEY="+pve.file("hostd/iglu.key"),
+		"IGLU_COLLAB_KEY="+os.Getenv("IGLU_COLLAB_KEY"), "IGLU_COLLAB_URL=http://127.0.0.1:8100")
 	startIglu(t, env)
 	admin := func(stdin string, args ...string) string {
 		t.Helper()
@@ -85,7 +88,7 @@ func TestIgluOnProxmox(t *testing.T) {
 		}
 		t.Logf("%s: %s", name, time.Since(start).Round(time.Second))
 	}
-	ada := newBrowser(t, iglu, "ada")
+	ada, ben := newBrowser(t, iglu, "ada"), newBrowser(t, iglu, "ben")
 
 	step("Iglu reaches the node", func(t *testing.T) {
 		ada.signIn()
@@ -150,6 +153,7 @@ func TestIgluOnProxmox(t *testing.T) {
 		ada.api(http.MethodPost, "/api/admin/policies", object{"name": "Testers", "kind": "grant", "fields": object{
 			"igloos.max_igloos": 2, "igloos.max_running_igloos": 2, "igloos.cores": 2, "igloos.memory_mb": 2048, "igloos.disk_gb": 20, "igloos.allowed_templates": []string{"base"},
 			"features.terminal": true, "features.snapshots": true, "features.reset": true, "saving.save_points_max": 5, "backup.schedule": "daily", "workspace.apps": []string{"vscode", "terminal"},
+			"collab.collaboration": "pair", "collab.audience": "any_user", "network.network_mode": "allowlist", // without a network no shared editor
 		}}, &policy)
 		ada.api(http.MethodPost, "/api/admin/groups/"+group.ID+"/policies", object{"policy": policy.ID}, nil)
 
@@ -177,6 +181,35 @@ func TestIgluOnProxmox(t *testing.T) {
 		if status != http.StatusOK || !bytes.Contains(page, []byte("code-server")) {
 			t.Errorf("code-server = %d %.600s", status, page)
 		}
+	})
+
+	step("two people edit one file", func(t *testing.T) {
+		ben.signIn()
+		var he, invited struct {
+			ID      string
+			Session struct{ ID string }
+		}
+		ben.api(http.MethodGet, "/api/me", nil, &he)
+		inside(t, "echo from Ada >work/together.txt")
+		ada.api(http.MethodPost, "/api/igloos/"+igloo.ID+"/collab-sessions", object{"user_ids": []string{he.ID}, "role": "pair", "minutes": 60}, &invited)
+		ben.api(http.MethodPost, "/api/collab-sessions/"+invited.Session.ID+"/join", nil, nil)
+		at, err := url.Parse(iglu.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		told, err := json.Marshal(object{"address": iglu.URL, "igloo": igloo.ID, "screen": pve.file("screen.png"), "cookies": object{"ada": ada.Jar.Cookies(at), "ben": ben.Jar.Cookies(at)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		editors := exec.CommandContext(t.Context(), "node", "together.mjs")
+		editors.Stdin = bytes.NewReader(told)
+		if out, err := editors.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s\n%s", err, out, pve.run(t, "pct exec "+vmid+" -- journalctl -b -n 80 --no-pager"))
+		}
+		if got := inside(t, "cat work/together.txt"); got != "from Ada\nand from Ben" {
+			t.Errorf("the file says %q", got)
+		}
+		ada.api(http.MethodPost, "/api/collab-sessions/"+invited.Session.ID+"/end", nil, nil)
 	})
 
 	step("back to a save point", func(t *testing.T) {
@@ -232,7 +265,8 @@ func TestIgluOnProxmox(t *testing.T) {
 		eventually(t, "both igloos are gone", 2*time.Minute, func() bool {
 			return ada.status(http.MethodGet, "/api/igloos/"+igloo.ID, nil) == http.StatusNotFound && ada.status(http.MethodGet, "/api/igloos/"+unguarded, nil) == http.StatusNotFound
 		})
-		if left := pve.run(t, "pct list"); strings.Count(left, "\n") != 1 { // a heading and the template
+		// Beside the template there may be a restore drill, which Iglu starts by itself.
+		if left := pve.run(t, "pct list"); strings.Contains(left, "iglu-first") || strings.Contains(left, "iglu-unguarded") {
 			t.Errorf("a container is still there:\n%s", left)
 		}
 	})

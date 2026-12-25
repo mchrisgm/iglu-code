@@ -8,11 +8,13 @@ on:
     paths:
       - .github/workflows/test-proxmox.yml
       - Makefile
+      - deploy/collab/**
       - deploy/igloo-gateway.nft
       - deploy/template/**
       - deploy/test-proxmox/**
       - deploy/unbound-igloo.conf
       - internal/agent/**
+      - internal/collab/**
       - internal/hostd/**
       - internal/idptest/**
       - internal/igloos/**
@@ -49,6 +51,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils socat r-base-core python3-build python3-venv
+      - run: npm --prefix web ci && cd web && npx playwright install --with-deps chromium
       - run: make test-proxmox
       # What the node's screen showed, for "base64 -d | file -".
       - if: failure()

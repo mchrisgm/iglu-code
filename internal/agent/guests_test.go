@@ -44,6 +44,7 @@ func guestsIn(t *testing.T) (g *Guests, ran *[]string, fails *string) {
 			}
 			return loopback(port)
 		},
+		Kernel: func() error { return nil },
 		Run: func(_ context.Context, name string, args ...string) ([]byte, error) {
 			line := strings.Join(append([]string{name}, args...), " ")
 			if *fails != "" && strings.Contains(line, *fails) {
@@ -110,9 +111,16 @@ func TestGuestsGetWhatTheirRoleGives(t *testing.T) {
 		{anna, "terminal", filepath.Join(g.Dir, anna, "terminal", "terminal.sock")}, {anna, "vscode", filepath.Join(g.Dir, anna, "editor", "editor.sock")},
 		{ben, "terminal", ""}, {"nobody", "vscode", ""}, {anna, "jupyterlab", ""},
 	} {
-		if got := g.socketOf(c.person, c.app); got != c.want {
-			t.Errorf("%s's %s is at %q", c.person, c.app, got)
+		if got, err := g.socketOf(c.person, c.app); got != c.want || err != nil {
+			t.Errorf("%s's %s is at %q, %v", c.person, c.app, got, err)
 		}
+	}
+	// On a node without Landlock, a guest hears so; support's editor needs none.
+	g.Kernel = func() error { return errors.New("no Landlock") }
+	w := httptest.NewRecorder()
+	(&Server{Guests: g}).collabConnect(w, httptest.NewRequest(http.MethodPost, "/collab/connect?person="+ben+"&app=vscode", nil))
+	if _, err := g.socketOf(cara, "vscode"); err != nil || w.Code != http.StatusPreconditionFailed || !strings.Contains(w.Body.String(), "no Landlock") {
+		t.Errorf("without Landlock: %d %s, support: %v", w.Code, w.Body, err)
 	}
 
 	// Ben may now edit, Anna leaves, Cara is left alone.

@@ -24,9 +24,15 @@ func (s *Service) toPerson(ig store.Igloo, v Visitor) http.Handler {
 	p.Transport = s.people
 	failed := p.ErrorHandler
 	p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
-		if no, ok := errors.AsType[*agentapi.Refused](err); ok && no.Status == http.StatusNotFound {
+		no, ok := errors.AsType[*agentapi.Refused](err)
+		if ok && no.Status == http.StatusNotFound {
 			slog.InfoContext(r.Context(), "a person's own app does not run yet", "event", "workspace.person_starting", "igloo_id", ig.ID.String(), "app", v.App)
 			Starting(w, ig, v.App)
+			return
+		}
+		if ok && no.Status == http.StatusPreconditionFailed {
+			slog.WarnContext(r.Context(), "a guest's own app cannot run", "event", "workspace.person_refused", "igloo_id", ig.ID.String(), "app", v.App, "error", no.Message)
+			render(w, http.StatusServiceUnavailable, blocked, map[string]string{"Why": "The server that " + ig.Name + " runs on is not set up to give guests an editor. Please tell an Iglu admin: the guide to live collaboration says how, in step 4."})
 			return
 		}
 		failed(w, r, err)

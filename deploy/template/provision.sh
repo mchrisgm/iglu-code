@@ -325,8 +325,9 @@ PIN
 		systemctl mask nvidia-persistenced.service
 	else
 		# NVIDIA's open modules, for cards from 2018 (Turing) on. DKMS builds them
-		# again for each new kernel, so the headers follow the kernel's package.
-		apt-get install -y --no-install-recommends linux-headers-amd64 nvidia-driver-cuda nvidia-kernel-open-dkms
+		# again for each new kernel, so the headers follow the package of the kernel
+		# that deploy/packer/linux/setup.sh chose.
+		apt-get install -y --no-install-recommends linux-headers-6.12-amd64 nvidia-driver-cuda nvidia-kernel-open-dkms
 		dkms status nvidia | grep -q ': installed' || die "the NVIDIA kernel module was not built"
 		rm -f /var/lib/dkms/mok.* # a key made for this build; DKMS makes another
 	fi
