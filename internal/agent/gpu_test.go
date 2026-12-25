@@ -46,4 +46,17 @@ func TestTheAgentSaysHowBusyItsGPUsAre(t *testing.T) {
 	if slices.Cards != 1 || slices.Use != nil || slices.MemoryMax != 19968*mib {
 		t.Errorf("one slice = %+v", slices)
 	}
+	of := func(used ...string) *float64 {
+		log := nvidia.Log{GPUs: []nvidia.GPU{{MIG: "Enabled"}}}
+		for _, u := range used {
+			log.GPUs[0].Slices = append(log.GPUs[0].Slices, nvidia.Slice{Memory: nvidia.Memory{Total: "19968 MiB", Used: u}})
+		}
+		return gpuUse(log).Use
+	}
+	if use := of("11 MiB", "44 MiB"); use == nil || *use != 0 {
+		t.Errorf("slices that no program has open: %v, want 0", use)
+	}
+	if of("11 MiB", "153 MiB") != nil || of("N/A") != nil {
+		t.Error("a slice in use, or one that does not say, has a figure")
+	}
 }

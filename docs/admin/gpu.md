@@ -95,7 +95,8 @@ resuming an igloo that has a GPU in its settings waits in the same way.
 ![Choosing a GPU](../screenshots/gpu-new-igloo-desktop.png)
 
 The igloo's page and the [live console](live-console.md) show how busy the card is and how much of its memory is in use. For
-a shared card that is the whole card, everyone's work included. NVIDIA does not measure how busy a slice is, so for slices there is only the memory.
+a shared card that is the whole card, everyone's work included. `nvidia-smi` does not say how busy a slice is. A slice that no program has open shows 0%, and
+one that a program has open shows only its memory.
 
 ## Sharing a card fairly
 
@@ -138,4 +139,5 @@ Virtual machines have their own driver and do not depend on the node's.
   such cards to people you trust, and update the card's firmware yourself.
 - **Save points, copies and backups** hold no card. A restored or copied igloo asks for one when it starts.
 - **An idle GPU:** the [alert rule](alerts.md) *GPU idle while allocated* tells the owner, and later stops the igloo. It
-  cannot see slices, whose use nobody measures: set **GPU hours per run** for people who may have them.
+  finds a slice only while no program has it open. A notebook that keeps one open and computes nothing goes unnoticed, so set
+  **GPU hours per run** for people who may have slices.

@@ -69,7 +69,7 @@ iglu_change_requests{status="withdrawn"} 0
 # HELP iglu_drive_mounts Network drives attached to running igloos, by state (spec §8.5).
 # TYPE iglu_drive_mounts gauge
 iglu_drive_mounts{state="mounted"} 3
-# HELP iglu_gpu_utilisation_ratio How busy the GPUs igloos hold are, 0 to 1, averaged by model; a slice has no figure (spec §12.17).
+# HELP iglu_gpu_utilisation_ratio How busy the GPUs igloos hold are, 0 to 1, averaged by model; slices have a figure only while no program uses one (spec §12.17).
 # TYPE iglu_gpu_utilisation_ratio gauge
 iglu_gpu_utilisation_ratio{model="Tesla T4 (shared)"} 0.6
 # HELP iglu_node_state Each compute node's state: 1 for the state it is in, 0 for the others (spec §15.3).

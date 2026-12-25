@@ -197,7 +197,7 @@ func TestWhatAGPUDoesIsKeptPerMinute(t *testing.T) {
 		t.Errorf("on average = %+v", g)
 	}
 
-	// A slice says only what memory it uses, and a silent agent says nothing.
+	// A slice that a program has open says only what memory it uses, and a silent agent says nothing.
 	said = map[string]agentapi.GPU{f.igloo: {Cards: 1, Memory: 8 << 30, MemoryMax: 16 << 30}}
 	f.minutes(t, 1)
 	said = nil
@@ -207,6 +207,14 @@ func TestWhatAGPUDoesIsKeptPerMinute(t *testing.T) {
 	}
 	if models, err := q.GPUUseByModel(t.Context()); err != nil || len(models) != 0 {
 		t.Errorf("by model, unknown = %+v, %v", models, err)
+	}
+
+	// An empty slice is idle. Averaged with a time when it was not, that says nothing.
+	empty := 0.0
+	said = map[string]agentapi.GPU{f.igloo: {Cards: 1, Use: &empty, Memory: 11 << 20, MemoryMax: 16 << 30}}
+	f.minutes(t, 1)
+	if g, long := graph(60), graph(1800); len(g) != 5 || g[4].Used != 0 || long[0].Used != -1 {
+		t.Errorf("an empty slice = %+v, on average %+v", g, long)
 	}
 }
 

@@ -50,12 +50,15 @@ SELECT DISTINCT p.id::uuid AS id FROM unnest(@people::uuid[]) AS p(id) CROSS JOI
 -- name: BusyIgloos :many
 -- Igloos that used more of what they were given than a percentage, on average
 -- and measured in most of the window's minutes; @below turns it round. Nobody
--- used one since the window began when its last activity is older.
+-- used one since the window began when its last activity is older. An igloo
+-- whose GPU has memory in use but no figure has a slice that a program holds,
+-- which may be busy.
 WITH m AS (
     SELECT s.igloo_id, s.user_id, s.minute, (CASE @metric::text
                WHEN 'cpu' THEN 100 * s.cpu_used / nullif(s.cores, 0)
                WHEN 'memory' THEN 100.0 * s.memory_used_mb / nullif(s.memory_mb, 0)
-               ELSE CASE WHEN s.gpus > 0 THEN s.gpu_used END END)::float8 AS used
+               ELSE CASE WHEN s.gpus > 0 THEN s.gpu_used END END)::float8 AS used,
+           @metric NOT IN ('cpu', 'memory') AND s.gpu_used IS NULL AND s.gpu_memory_used IS NOT NULL AS unsure
     FROM usage_samples s WHERE s.minute > @since AND s.running
 )
 SELECT m.igloo_id, m.user_id, avg(m.used)::float8 AS value, max(m.minute)::timestamptz AS last
@@ -63,7 +66,7 @@ FROM m JOIN igloos i ON i.id = m.igloo_id
 WHERE (NOT @no_interactive::bool OR i.last_active_at <= @since)
   AND (NOT @no_job::bool OR NOT EXISTS (SELECT 1 FROM job_runs r WHERE r.igloo_id = m.igloo_id AND r.started_at IS NOT NULL AND (r.ended_at IS NULL OR r.ended_at > @since)))
 GROUP BY m.igloo_id, m.user_id
-HAVING count(m.used) >= @samples::int AND CASE WHEN @below::bool THEN avg(m.used) < @threshold::float8 ELSE avg(m.used) > @threshold::float8 END;
+HAVING count(m.used) >= @samples::int AND NOT bool_or(m.unsure) AND CASE WHEN @below::bool THEN avg(m.used) < @threshold::float8 ELSE avg(m.used) > @threshold::float8 END;
 
 -- name: EgressByPerson :many
 -- GB to and from the outside by person, with the igloo that moved the most.
