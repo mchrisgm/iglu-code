@@ -20,14 +20,14 @@ import (
 )
 
 // pinnable are the languages whose repository pins Iglu honours: those mise
-// switches between per folder (D-421), and R and .NET, which the agent's
+// switches between per folder (D-421), and R, .NET and Rust, which the agent's
 // own wrappers switch (wrappedPins, D-430). Tool pins are read but not
 // honoured: the firm's tool versions are the policy's.
 var pinnable = []string{"python", "node", "java", "go", "rust", "r", "dotnet"}
 
 // wrappedPins are the pinnable languages mise cannot switch: the agent's
 // wrappers run the version selected for the folder.
-var wrappedPins = []string{"r", "dotnet"}
+var wrappedPins = []string{"r", "dotnet", "rust"}
 
 // honourPins installs the versions a freshly cloned repository in dir pins
 // (spec §12.22). A pin the igloo's runtimes.allowed matches is installed;
@@ -109,7 +109,7 @@ func (s *Service) honourPins(ctx context.Context, id, owner pgtype.UUID, agent A
 			have[lang+"@"+got.Version] = true
 		}
 	}
-	// shortcut: an R or .NET pin taken out of a repository keeps its selection
+	// shortcut: an R, .NET or Rust pin taken out of a repository keeps its selection
 	// until the repository pins again; nothing is sent when nothing is pinned.
 	if len(added) > 0 || len(req.Overrides) > 0 || len(req.Selected) > 0 {
 		if _, err := agent.ApplyRuntimes(ctx, req); err != nil {

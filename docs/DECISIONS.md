@@ -6863,8 +6863,8 @@ reporting and activity; 6j the admin pages.
   `mise link --force <tool>@<version> <folder>` registers a local folder as an
   installed version (a symlink under `MISE_DATA_DIR/installs`); `[tools]` in
   `/etc/mise/config.toml` sets the system default; `mise reshim` writes the shims.
-  This works, with working shims, for python, node, java, go, rust, uv, ruff,
-  prettier and pre-commit.
+  This works, with working shims, for python, node, java, go, uv, ruff,
+  prettier and pre-commit. (It was written here for rust too, which was wrong: D-1017.)
 - **Where mise falls short**: `r` is not in mise's registry; a linked `dotnet` shows
   as "missing" (its backend keeps one shared root); Quarto's aqua backend links but
   makes no shims offline; `path:` versions make no shims. For these the agent puts the
@@ -12914,3 +12914,16 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 - **File transfers use Windows' own `sftp-server.exe`.** Windows Server has it, and the template adds it to Windows 11. The service that comes with it is switched off.
 - **Settings sync writes the files of the VS Code on the desktop** and asks its command line about extensions. Extensions come from Microsoft's marketplace through Iglu's proxy. VS Code in Windows can use another one only as [Microsoft's private marketplace](https://code.visualstudio.com/docs/enterprise/extensions), which needs a service of the firm's own and signed-in GitHub accounts.
 - **For dotfiles a PowerShell script with the same name goes first**, since most `install.sh` files expect Linux or macOS. Without one, Git's Bash runs what the person chose. A script's programs end with it, where on Linux they may go on: it is a unit with an end (D-1014).
+
+## D-1017: Rust's programs in Linux igloos (§12.22)
+
+- **What was wrong.** An igloo with Rust had no `cargo` and no `rustc` on its PATH. mise links a Rust version
+  (`mise link`), but `mise reshim` then looks for its programs in the user's own `~/.cargo/bin`, where rustup puts
+  them, and makes no shims. The check in D-421 missed it, because the machine it ran on had a `~/.cargo`.
+- **Wrappers, as for R and .NET (D-430).** The agent writes one for `cargo`, `rustc`, `rustdoc`, `rustfmt`,
+  `clippy-driver`, `rust-analyzer` and cargo's `clippy` and `fmt`. Each puts its version's folder first on PATH, because
+  cargo starts the `rustc` it finds there, also while it builds a dependency in a folder that pins nothing.
+- **Pins go the same way.** Iglu sends the version chosen for a repository as a selection, no longer as a
+  `.mise.local.toml`. One that an earlier version wrote for Rust stays and does no harm.
+- Tried with the real Rust 1.101.0: the agent installed it, and a crate with a dependency built, ran, and passed
+  `cargo clippy`, for a user without `~/.cargo`.

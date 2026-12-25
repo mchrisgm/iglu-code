@@ -45,7 +45,7 @@ type Runtimes struct {
 	// tar, a Rust installer, mise, and an installed Python or R adding its
 	// kernel package or the RStudio addin, never a command Iglu names.
 	Run func(ctx context.Context, dir string, argv []string, env ...string) ([]byte, error)
-	// Pins holds the R and .NET versions repositories use, as
+	// Pins holds the R, .NET and Rust versions repositories use, as
 	// Pins/<repository>/<lang>: the version, then the pin it replaces.
 	Pins string
 	// WorkDir is where repositories are cloned (Git.WorkDir).
@@ -56,8 +56,10 @@ type Runtimes struct {
 }
 
 // wrapped are the languages mise cannot switch, with the programs Iglu's
-// wrappers stand in for, each in the version's folder (D-430).
-var wrapped = map[string][]string{"r": {"bin/R", "bin/Rscript"}, "dotnet": {"dotnet"}}
+// wrappers stand in for, each in the version's folder (D-430). mise looks for
+// Rust's in the user's own ~/.cargo/bin, not in the folder it links (D-1017).
+var wrapped = map[string][]string{"r": {"bin/R", "bin/Rscript"}, "dotnet": {"dotnet"},
+	"rust": {"bin/cargo", "bin/cargo-clippy", "bin/cargo-fmt", "bin/clippy-driver", "bin/rust-analyzer", "bin/rustc", "bin/rustdoc", "bin/rustfmt"}}
 
 // MiseData is where mise keeps its links and shims, shared by every user.
 const MiseData = "/opt/iglu/mise"
@@ -72,7 +74,7 @@ var miseEnv = []string{"MISE_DATA_DIR=" + MiseData, "MISE_AUTO_INSTALL=0", "MISE
 // D-421). The others (R, .NET, Quarto, the database CLIs) are not in its
 // registry or need a download to find their programs; their default goes
 // on PATH through Profile instead.
-var miseTools = []string{"python", "node", "java", "go", "rust", "uv", "ruff", "prettier", "pre-commit"}
+var miseTools = []string{"python", "node", "java", "go", "uv", "ruff", "prettier", "pre-commit"}
 
 // maxArtifact matches the import's cap (internal/runtimes).
 const maxArtifact = 2 << 30
@@ -175,7 +177,7 @@ func (rt Runtimes) apply(ctx context.Context, req agentapi.RuntimesRequest) (age
 	}
 	for _, o := range req.Selected {
 		if _, ok := wrapped[o.Lang]; !ok || !agentapi.ValidDir(o.Dir) || !seen[o.Lang+"@"+o.Version] || (o.Pinned != "" && !versionPattern.MatchString(o.Pinned)) {
-			return got, badRequest{fmt.Errorf("the selection of %s in %q is not a folder and an installed R or .NET version", o.Lang, o.Dir)}
+			return got, badRequest{fmt.Errorf("the selection of %s in %q is not a folder and an installed R, .NET or Rust version", o.Lang, o.Dir)}
 		}
 	}
 	for _, v := range req.Remove {
@@ -425,7 +427,7 @@ func (g Git) overrides(ctx context.Context, list []agentapi.Override) []string {
 	return done
 }
 
-// select_ records the R and .NET versions repositories use and writes the
+// select_ records the R, .NET and Rust versions repositories use and writes the
 // wrappers that run them: Root/.wrappers/<program>, first on PATH, runs the
 // version Pins/<repository>/<lang> names when the current folder is in that
 // repository, else the default (or the newest installed), and says so when
@@ -505,6 +507,9 @@ func wrapper(rt Runtimes, lang, program, def string) string {
 	run := `exec "` + rt.Root + `/` + lang + `/$v/` + program + `" "$@"`
 	if lang == "dotnet" {
 		run = `DOTNET_ROOT="` + rt.Root + `/dotnet/$v"; export DOTNET_ROOT; exec "$DOTNET_ROOT/dotnet" "$@"`
+	}
+	if lang == "rust" { // cargo builds a dependency in its folder, which selects nothing, with the rustc on PATH
+		run = `PATH="` + rt.Root + `/rust/$v/bin:$PATH"; export PATH; ` + run
 	}
 	return `#!/bin/sh
 # Written by the Iglu agent (spec §12.22): runs the ` + lang + ` version this repository
