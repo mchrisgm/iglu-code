@@ -395,8 +395,9 @@ func runOnce(u unitStart) (end UnitEnd, _ error) {
 	return end, nil
 }
 
-// Shell is a terminal's shell (iglu-agent shell): PowerShell with the variables
-// that the user has now, which the program around it does not know.
+// Shell is the shell of a terminal, and of the igloo's SSH server (iglu-agent shell):
+// PowerShell, or the command that somebody gave ssh, with the variables that the user
+// has now. The program around it knows only those from when it started.
 func Shell() error {
 	var t windows.Token
 	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY|windows.TOKEN_DUPLICATE, &t); err != nil {
@@ -412,8 +413,21 @@ func Shell() error {
 	}
 	signal.Notify(make(chan os.Signal, 1), os.Interrupt)                                        // Ctrl+C is for what runs in it
 	cmd := exec.Command(filepath.Join(dir, `WindowsPowerShell\v1.0\powershell.exe`), "-NoLogo") //nolint:gosec,noctx // Windows' own program
+	for _, name := range []string{"SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY", "TERM"} { // what sshd says about the connection
+		if v, ok := os.LookupEnv(name); ok {
+			env = append(env, name+"="+v)
+		}
+	}
+	if line := os.Getenv("SSH_ORIGINAL_COMMAND"); line != "" { // as Windows' sshd does by itself
+		cmd = exec.Command(filepath.Join(dir, "cmd.exe")) //nolint:gosec,noctx // Windows' own program
+		cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `cmd.exe /s /c "` + line + `"`}
+	}
 	cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = env, os.Stdin, os.Stdout, os.Stderr
-	return cmd.Run()
+	err = cmd.Run()
+	if ended, ok := errors.AsType[*exec.ExitError](err); ok {
+		os.Exit(ended.ExitCode())
+	}
+	return err
 }
 
 // PipeAccess lets the igloo's user write to a pipe of the agent, and read from it:
