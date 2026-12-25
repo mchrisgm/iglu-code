@@ -164,6 +164,10 @@ func languages(t *testing.T, i *iglu, c *agentapi.Client, settings agentapi.Conf
 		}
 	})
 
+	t.Run("Ctrl+C stops what R does, and not R", func(t *testing.T) {
+		typed(t, "work>", "R.exe --vanilla\r", "to quit R", "repeat { cat(40+2); Sys.sleep(1) }\r", "42", "\x03", ">", "cat(50+5)\r", "55")
+	})
+
 	t.Run("setup steps", func(t *testing.T) {
 		for _, f := range []struct {
 			id         byte

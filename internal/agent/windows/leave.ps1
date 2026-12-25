@@ -21,6 +21,7 @@ if (-not $in.remove) {
             cmd.exe /c "reg.exe query HKU\$hive >nul 2>&1"
             if ($LASTEXITCODE) { break }
             if ($i -gt 5) { cmd.exe /c "reg.exe unload HKU\$hive >nul 2>&1" }
+            if ($i -eq 29) { throw "Windows still uses $($in.user)'s part of the registry" }
             Start-Sleep 1
         }
     }

@@ -110,8 +110,9 @@ type System struct {
 	// Units is the folder that remembers the units (units_windows.go).
 	Units string
 
-	mu  sync.Mutex
-	own windows.Token // the user's sign-in without a desktop; 0 before SignIn
+	mu    sync.Mutex
+	own   windows.Token // the user's sign-in without a desktop; 0 before SignIn
+	leave func()        // ends it
 }
 
 var (
