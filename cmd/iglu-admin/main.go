@@ -37,13 +37,15 @@ Commands:
   breakglass disable            Switch it off and end its sessions
   company-provider NAME         Make microsoft or oidc the company sign-in when nobody can do it in Settings, and end every admin session
   home passcode                 Set a new passcode for an Iglu at home; it is read from stdin
+  backup FILE                   Put everything Iglu knows, secrets too, into a new encrypted file; its passphrase is read
+                                from stdin (docs/admin/home.md)
   status post FLAGS             Post an incident or maintenance to the status page's static copy, even while Iglu is down
   emergency-stop FLAGS          Stop, or cut off, every igloo in a scope through the database and Proxmox, even while the web UI is down
   upgrade check|run|rollback    Move this server to the release this program came with, or back (docs/admin/upgrading.md)
   dr check|bundle|point|restore Bring Iglu and its igloos back at the recovery site (docs/dr-runbook.md)
 
 rotate-keys, verify-audit, template import-scan, template build, storage
-import-check, internal-ca, breakglass, company-provider and home read
+import-check, internal-ca, breakglass, company-provider, home and backup read
 IGLU_DATABASE_URL and IGLU_ENC_KEYS from the environment, as iglu-server does;
 template build also reads IGLU_PVE_BUILD_TOKEN_SECRET;
 template register, orphans, runtimes export, resolver-config and gateway-config
@@ -74,6 +76,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	flags.Usage = func() { _, _ = fmt.Fprint(stderr, usage) }
 	if err := flags.Parse(args); err != nil {
 		return 2
+	}
+	if flags.NArg() == 2 && flags.Arg(0) == "backup" {
+		return backUp(ctx, flags.Arg(1), getenv, stdin, stdout, stderr)
 	}
 	getenv = home.Environment(ctx, getenv)
 	if flags.NArg() == 1 && flags.Arg(0) == "rotate-keys" {
