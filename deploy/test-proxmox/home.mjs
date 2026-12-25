@@ -38,9 +38,7 @@ try {
   await next()
   await page.getByRole('button', { name: 'Start using Iglu' }).click({ timeout: 60_000 })
   await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
-  const later = page.getByRole('button', { name: 'Skip for now' })
-  await later.or(page.getByRole('button', { name: 'New igloo' }).first()).first().waitFor()
-  if (await later.isVisible()) await later.click()
+  await page.getByRole('button', { name: 'Skip for now' }).click()
 
   await page.getByRole('button', { name: 'New igloo' }).first().click()
   const dialog = page.getByRole('dialog', { name: 'New igloo' })
@@ -51,9 +49,7 @@ try {
   await expect(making.getByText('first is ready.')).toBeVisible({ timeout: 300_000 })
   await making.getByRole('button', { name: 'Close', exact: true }).last().click()
 
-  const opened = context.waitForEvent('page')
-  await page.getByRole('link', { name: /^Open first in VS Code/ }).click()
-  const code = await opened
+  const [code] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: /^Open first in VS Code/ }).click()])
   await expect(code.locator('.monaco-workbench')).toBeVisible({ timeout: 120_000 })
   if (new URL(code.url()).port === '8787') throw new Error(`VS Code is on Iglu's own origin: ${code.url()}`)
 } catch (e) {
