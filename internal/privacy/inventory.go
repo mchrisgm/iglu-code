@@ -179,7 +179,7 @@ var Tables = map[string]Table{
 var Impersonal = []string{
 	"ai_providers", "anomaly_rules", "barrier_sides", "budget_events", "ca_bundles", "capacity_nodes", "capacity_samples", "change_approval_state",
 	"code_quality_profiles", "config_signing_keys", "custom_tutorials", "desktop_files_gone", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
-	"gpus", "group_parents", "group_policies", "group_quota_samples", "group_spend", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
+	"gpus", "group_parents", "group_policies", "group_quota_samples", "group_spend", "home_ports", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
 	"package_registries", "privacy_purge_runs", "branch_protection_profiles", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "scim_errors", "scim_groups", "server_keys",
 	"setup_progress", "site_health_checks", "status_days", "storage_checks", "team_template_groups", "ticket_integrations", "ticket_mappings", "tutorial_images", "upgrade_checks", "upgrades",
 }

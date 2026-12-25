@@ -2,6 +2,8 @@ package hosting
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -44,7 +46,9 @@ func TestASiteAtHomeIsOnAPortOfItsOwn(t *testing.T) {
 	}
 	e := &Edge{Sites: f.svc, Sessions: keys{"alice": f.owner}, BaseURL: "https://not.this", Now: func() time.Time { return f.now },
 		Upstream: func(store.Site, store.Igloo) http.Handler { return app }}
+	open := 0
 	for _, ln := range ports.Listen(ctx, first, first+2) {
+		open++
 		srv := &httptest.Server{Listener: ln, Config: &http.Server{Handler: ports.Handler(http.NotFoundHandler(), e)}} //nolint:gosec // G112: a test
 		srv.Start()
 		defer srv.Close()
@@ -88,9 +92,9 @@ func TestASiteAtHomeIsOnAPortOfItsOwn(t *testing.T) {
 		t.Fatalf("open = %q, %v", link, err)
 	}
 	mine := &http.Client{Jar: jar}
-	code, header, path, body := do(mine, link)
-	if code != http.StatusOK || body != "hello" || path != "/page" {
-		t.Fatalf("the owner sees %d %.200s at %s", code, body, path)
+	got, header, path, body := do(mine, link)
+	if got != http.StatusOK || body != "hello" || path != "/page" {
+		t.Fatalf("the owner sees %d %.200s at %s", got, body, path)
 	}
 	if header.Get("Strict-Transport-Security") != "" {
 		t.Error("a site asks for HTTPS, which would shut the browser out of the whole host")
@@ -111,5 +115,14 @@ func TestASiteAtHomeIsOnAPortOfItsOwn(t *testing.T) {
 	}
 	if left := f.svc.Address(at, "myapp"); left != "" {
 		t.Errorf("a site that ended is at %q", left)
+	}
+
+	// One more site than there are ports.
+	f.ents[f.owner]["hosting.max_sites"] = json.RawMessage(`10`)
+	for i := range open + 1 {
+		_, err := f.svc.Create(at, alice, f.igloo, Draft{Name: fmt.Sprintf("site-%d", i), Type: "live_port", Port: 8501 + i, Exposure: "private"})
+		if want := map[bool]string{true: "no_port"}[i == open]; code(err) != want {
+			t.Errorf("site %d of %d ports: %q, want %q", i+1, open, code(err), want)
+		}
 	}
 }

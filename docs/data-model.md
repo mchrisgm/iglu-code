@@ -2808,6 +2808,24 @@ Groups and onboarding.
 - `PRIMARY KEY (id)`
 - Unique index `groups_name`: `(lower(name))`
 
+### Table `home_ports`
+
+The port of each app and site at home (extension spec §47).
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `port` | `integer` | no |  |
+| `igloo_id` | `uuid` | yes |  |
+| `app` | `text` | no | `''::text` |
+| `site_id` | `uuid` | yes |  |
+| `given_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (port)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE SET NULL`
+- `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE SET NULL`
+- Unique index `home_ports_igloo_id_app_key`: `(igloo_id, app)`
+- Unique index `home_ports_site_id_key`: `(site_id)`
+
 ### Table `idempotency_keys`
 
 Safe retries.

@@ -268,6 +268,13 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, iglooID pgtype.UUI
 		if err := q.DeleteSiteRedirect(ctx, created.Name); err != nil { // a redirect of this owner's that gave way
 			return err
 		}
+		if s.Ports != nil {
+			if _, err := s.Ports.Site(ctx, created.ID); errors.Is(err, homeports.ErrNoneFree) {
+				return refuse("no_port", homeports.NoneFree)
+			} else if err != nil {
+				return err
+			}
+		}
 		out = s.view(ctx, created, l.MaxExposure)
 		return s.record(ctx, tx, by, "site.create", created, map[string]any{"name": created.Name, "type": created.Type, "igloo": ig.ID.String(),
 			"port": created.Port.Int32, "folder": created.Folder.String, "exposure": created.Exposure, "expires_at": created.ExpiresAt})

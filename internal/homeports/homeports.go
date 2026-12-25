@@ -23,7 +23,10 @@ import (
 )
 
 // ErrNoneFree means that every port of the range is in use.
-var ErrNoneFree = errors.New("every port of IGLU_HOME_PORTS is in use")
+var ErrNoneFree = errors.New("homeports: none is free")
+
+// NoneFree says ErrNoneFree in words for the owner.
+const NoneFree = "Every port that Iglu has for apps and sites is in use. End a site or delete an igloo, or give Iglu more ports in IGLU_HOME_PORTS."
 
 // lock is the advisory lock on giving a port.
 const lock = 0x1961_0047
@@ -58,7 +61,7 @@ func (p *Ports) Listen(ctx context.Context, first, last int) []net.Listener {
 			slog.InfoContext(ctx, "a port for igloos is left out", "event", "home.port_taken", "port", port, "error", err.Error())
 			continue
 		}
-		open, p.listening = append(open, ln), append(p.listening, int32(port)) //nolint:gosec // G115: a port
+		open, p.listening = append(open, ln), append(p.listening, int32(ln.Addr().(*net.TCPAddr).Port)) //nolint:gosec // G115: a port
 	}
 	return open
 }
@@ -130,6 +133,14 @@ func (p *Ports) used(ctx context.Context) used {
 		return u
 	}
 	return used{iglu: p.base}
+}
+
+// Iglu is the address that Used noted, or empty.
+func Iglu(ctx context.Context) string {
+	if u, ok := ctx.Value(usedKey{}).(used); ok {
+		return u.iglu.String()
+	}
+	return ""
 }
 
 // Iglu is the address of Iglu itself for the request of ctx.
