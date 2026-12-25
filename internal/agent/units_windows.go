@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -131,15 +133,25 @@ func beganAt(process windows.Handle) (int64, error) {
 
 func (m *System) unitFile(name string) string { return filepath.Join(m.Units, name+".json") }
 
+// endFile is where the process that looks after a unit writes a UnitEnd.
+func (m *System) endFile(name string) string { return filepath.Join(m.Units, name+".end") }
+
 // unitStart is what the agent tells the process that looks after a unit.
 type unitStart struct {
 	Unit
+	Name  string
+	End   string
 	Token uintptr
+}
+
+// unitJob names the job object of a unit for FreezeUnit.
+func unitJob(name string) (*uint16, error) {
+	return windows.UTF16PtrFromString(`Global\iglu-unit-` + name)
 }
 
 // StartUnit implements Machine. Another process of the agent looks after the
 // program, so that both outlive this one.
-func (m *System) StartUnit(name string, u Unit) error {
+func (m *System) StartUnit(name string, u Unit, out *os.File) error {
 	if _, h := readUnit(m.unitFile(name)); h != 0 {
 		return windows.CloseHandle(h)
 	}
@@ -151,12 +163,18 @@ func (m *System) StartUnit(name string, u Unit) error {
 	if err := windows.SetHandleInformation(windows.Handle(t), windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT); err != nil {
 		return err
 	}
-	raw, err := json.Marshal(unitStart{Unit: u, Token: uintptr(t)})
+	raw, err := json.Marshal(unitStart{Unit: u, Name: name, End: m.endFile(name), Token: uintptr(t)})
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(m.Program, "unit") //nolint:gosec,noctx // the agent itself
-	cmd.Stdin = strings.NewReader(string(raw))
+	if _, err := remove(m.endFile(name)); err != nil {
+		return err
+	}
+	cmd := exec.Command(m.Program, "unit")     //nolint:gosec,noctx // the agent itself
+	cmd.Stdin = strings.NewReader(string(raw)) // no file of it: Env may hold secrets
+	if out != nil {
+		cmd.Stdout = out
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW, AdditionalInheritedHandles: []syscall.Handle{syscall.Handle(t)}}
 	if err := cmd.Start(); err != nil {
 		return err
@@ -180,7 +198,110 @@ func (m *System) StartUnit(name string, u Unit) error {
 	return err
 }
 
+// UnitState implements Machine.
+func (m *System) UnitState(name string) (bool, *UnitEnd) {
+	if _, h := readUnit(m.unitFile(name)); h != 0 {
+		_ = windows.CloseHandle(h)
+		return true, nil
+	}
+	var end UnitEnd
+	raw, err := os.ReadFile(m.endFile(name)) //nolint:gosec // the agent's own folder
+	if err != nil || json.Unmarshal(raw, &end) != nil {
+		return false, nil
+	}
+	return false, &end
+}
+
+var (
+	procOpenJob       = kernel32.NewProc("OpenJobObjectW")
+	procSuspendThread = kernel32.NewProc("SuspendThread")
+)
+
+// FreezeUnit implements Machine. The process that looks after the unit goes on, and
+// ends it in time.
+// Source: https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-suspendthread
+func (m *System) FreezeUnit(name string) error {
+	st, h := readUnit(m.unitFile(name))
+	if h == 0 {
+		return nil // it ended
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	job, err := unitJob(name)
+	if err != nil {
+		return err
+	}
+	const query = 0x4 // JOB_OBJECT_QUERY
+	r, _, err := procOpenJob.Call(query, 0, uintptr(unsafe.Pointer(job)))
+	if r == 0 {
+		return fmt.Errorf("the programs of %s: %w", name, err)
+	}
+	defer func() { _ = windows.CloseHandle(windows.Handle(r)) }()
+	frozen := map[uint32]bool{}
+	for { // until a look finds no thread that the look before it missed
+		pids, err := processesOf(windows.Handle(r))
+		if err != nil {
+			return fmt.Errorf("the programs of %s: %w", name, err)
+		}
+		more, err := suspend(func(pid, thread uint32) bool {
+			return pid != st.PID && slices.Contains(pids, uintptr(pid)) && !frozen[thread]
+		})
+		if err != nil {
+			return err
+		}
+		if len(more) == 0 {
+			return nil
+		}
+		for _, t := range more {
+			frozen[t] = true
+		}
+	}
+}
+
+// processesOf lists the processes in a job object.
+func processesOf(job windows.Handle) ([]uintptr, error) {
+	for most := 64; ; most *= 4 {
+		// JOBOBJECT_BASIC_PROCESS_ID_LIST: two DWORDs, the second of them how many follow.
+		list := make([]uintptr, 1+most)
+		err := windows.QueryInformationJobObject(job, windows.JobObjectBasicProcessIdList, uintptr(unsafe.Pointer(&list[0])), uint32(len(list)*int(unsafe.Sizeof(list[0]))), nil) //nolint:gosec // G115: far below
+		if errors.Is(err, windows.ERROR_MORE_DATA) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return list[1 : 1+list[0]>>32], nil
+	}
+}
+
+// suspend stops the threads that which picks, and lists them.
+func suspend(which func(pid, thread uint32) bool) (done []uint32, _ error) {
+	all, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = windows.CloseHandle(all) }()
+	var e windows.ThreadEntry32
+	e.Size = uint32(unsafe.Sizeof(e))
+	for err = windows.Thread32First(all, &e); err == nil; err = windows.Thread32Next(all, &e) {
+		if !which(e.OwnerProcessID, e.ThreadID) {
+			continue
+		}
+		t, err := windows.OpenThread(windows.THREAD_SUSPEND_RESUME, false, e.ThreadID)
+		if err != nil {
+			continue // it ended
+		}
+		_, _, _ = procSuspendThread.Call(uintptr(t))
+		_ = windows.CloseHandle(t)
+		done = append(done, e.ThreadID)
+	}
+	if !errors.Is(err, windows.ERROR_NO_MORE_FILES) {
+		return nil, err
+	}
+	return done, nil
+}
+
 // StopUnit implements Machine.
+// shortcut: it ends the programs without a word, as Windows has no signal that most of them know; send Ctrl+Break first when a job needs to tidy up.
 func (m *System) StopUnit(name string) error {
 	if _, h := readUnit(m.unitFile(name)); h != 0 {
 		defer func() { _ = windows.CloseHandle(h) }()
@@ -190,7 +311,8 @@ func (m *System) StopUnit(name string) error {
 		_, _ = windows.WaitForSingleObject(h, 5000)
 	}
 	_, err := remove(m.unitFile(name))
-	return err
+	_, endErr := remove(m.endFile(name))
+	return errors.Join(err, endErr)
 }
 
 // RunUnit looks after one unit (iglu-agent unit): it runs the program as the user,
@@ -201,11 +323,19 @@ func RunUnit(in io.Reader) error {
 	if err := json.NewDecoder(in).Decode(&u); err != nil {
 		return err
 	}
-	job, err := windows.CreateJobObject(nil, nil)
+	name, err := unitJob(u.Name)
+	if err != nil {
+		return err
+	}
+	job, err := windows.CreateJobObject(nil, name)
 	if err != nil {
 		return err
 	}
 	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{BasicLimitInformation: windows.JOBOBJECT_BASIC_LIMIT_INFORMATION{LimitFlags: windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE}}
+	if u.Memory > 0 {
+		limits.BasicLimitInformation.LimitFlags |= windows.JOB_OBJECT_LIMIT_JOB_MEMORY
+		limits.JobMemoryLimit = uintptr(u.Memory)
+	}
 	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil {
 		return err
 	}
@@ -213,19 +343,56 @@ func RunUnit(in io.Reader) error {
 	if err := windows.AssignProcessToJobObject(job, windows.CurrentProcess()); err != nil {
 		return err
 	}
-	t := windows.Token(u.Token)
 	for {
-		cmd := exec.Command(u.Args[0], u.Args[1:]...) //nolint:gosec,noctx // the agent's own choice
-		if cmd.Env, err = t.Environ(false); err != nil {
+		end, err := runOnce(u)
+		if err != nil {
 			return err
 		}
-		cmd.Dir = u.Dir
-		cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(t), HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
-		if err = cmd.Run(); !u.Again {
-			return err
+		if !u.Again {
+			raw, _ := json.Marshal(end) // numbers: it cannot fail
+			return writeFile(u.End, raw)
 		}
 		time.Sleep(5 * time.Second)
 	}
+}
+
+// runOnce runs the unit's program as the user, with the variables that they have now.
+func runOnce(u unitStart) (end UnitEnd, _ error) {
+	t := windows.Token(u.Token)
+	env, err := t.Environ(false)
+	if err != nil {
+		return end, err
+	}
+	for k, v := range u.Env {
+		env = append(env, k+"="+v)
+	}
+	os.Clearenv() // the program is looked for where the user has theirs
+	for _, kv := range env {
+		if k, v, ok := strings.Cut(kv, "="); ok && k != "" {
+			_ = os.Setenv(k, v)
+		}
+	}
+	ctx := context.Background()
+	if u.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, u.Timeout)
+		defer cancel()
+	}
+	cmd := exec.CommandContext(ctx, u.Args[0], u.Args[1:]...) //nolint:gosec // it runs as the user, whose igloo it is
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = u.Dir, env, os.Stdout, os.Stdout
+	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(t), HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	err = cmd.Run()
+	ended, ok := errors.AsType[*exec.ExitError](err)
+	switch {
+	case ctx.Err() != nil:
+		end.TimedOut = true
+	case ok:
+		end.Code = uint32(ended.ExitCode()) //nolint:gosec // G115: Windows' codes have 32 bits
+	case err != nil:
+		end.NotStarted = true
+		_, _ = fmt.Fprintln(os.Stdout, "The program could not be started:", err)
+	}
+	return end, nil
 }
 
 // Shell is a terminal's shell (iglu-agent shell): PowerShell with the variables

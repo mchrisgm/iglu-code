@@ -323,3 +323,51 @@ func TestAStaticFolderFollowsTheSitesIndexAndFallback(t *testing.T) {
 		}
 	}
 }
+
+// Spec §12.18, §24.2: a Windows igloo's sites have processes that the agent looks after.
+func TestAManagedProcessInAWindowsIgloo(t *testing.T) {
+	st, _ := testSites(t, "127.0.0.1")
+	m := &fakeMachine{units: map[string]Unit{}}
+	st.Machine, st.Systemctl = m, nil
+	const id = "0b7d8f0a-3f0e-4c1b-9a55-6f1f2c3d4e5f"
+	const unit = "iglu-site-" + id
+	site := agentapi.SiteSpec{ID: id, Type: "live_port", Port: 3000, Relay: 40001, Process: &agentapi.SiteProcess{Argv: []string{"python", "app.py"}, Workdir: "/home/dev/work/app", Env: map[string]string{"A": "b"}}}
+	apply := func(sites ...agentapi.SiteSpec) {
+		t.Helper()
+		if _, err := st.apply(t.Context(), agentapi.SitesRequest{Sites: sites}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// After a restart of the igloo it waits for the user's sign-in, and Iglu asks each pass.
+	apply(site)
+	m.sessions = []uint32{0}
+	apply(site)
+	apply(site)
+	if u := m.units[unit]; m.starts != 1 || !u.Again || u.Dir != filepath.Join(st.Root, "home/dev/work/app") || u.Args[1] != "app.py" || u.Env["A"] != "b" {
+		t.Errorf("started %d times: %+v", m.starts, u)
+	}
+	if err := os.WriteFile(st.siteLog(unit), []byte("listening\r\n10%\r20%\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Sites: st, Windows: &Windows{State: st.Root}}
+	rec := httptest.NewRecorder()
+	s.logStream(rec, httptest.NewRequest("GET", "/logs/stream?unit="+unit, nil))
+	if got := rec.Body.String(); !strings.Contains(got, `"msg":"listening"`) || !strings.Contains(got, `"msg":"20%"`) {
+		t.Errorf("its log is %d %s", rec.Code, got)
+	}
+	if err := os.Truncate(st.siteLog(unit), maxSiteLog+1); err != nil {
+		t.Fatal(err)
+	}
+	site.Process = &agentapi.SiteProcess{Argv: []string{"python", "new.py"}}
+	apply(site)
+	if u := m.units[unit]; m.starts != 2 || u.Args[1] != "new.py" || u.Dir != filepath.Join(st.Root, "home/dev/work") {
+		t.Errorf("started %d times: %+v", m.starts, u)
+	}
+	if info, err := os.Stat(st.siteLog(unit)); err != nil || info.Size() != 0 {
+		t.Errorf("a log of 10 MB goes on: %v, %v", info, err)
+	}
+	apply()
+	if _, err := os.Stat(st.siteLog(unit)); len(m.units) > 0 || err == nil {
+		t.Errorf("a site that ended leaves %v, and its log: %v", m.units, err)
+	}
+}

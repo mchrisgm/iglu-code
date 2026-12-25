@@ -97,17 +97,33 @@ type Machine interface {
 	// an administrator or not. That is one more of their sessions until the igloo
 	// stops, and units run in it. Those of a sign-in with other rights end.
 	SignIn(user, password string, admin bool) (bool, error)
-	// StartUnit starts a unit unless it runs, and StopUnit stops it if it does.
-	StartUnit(name string, u Unit) error
+	// StartUnit starts a unit unless it runs, with its output going to out if that is
+	// not nil. StopUnit stops it if it runs, and forgets how it ended.
+	StartUnit(name string, u Unit, out *os.File) error
 	StopUnit(name string) error
+	// UnitState says whether a unit runs, and if not how it ended: nil when the
+	// igloo stopped first, or nothing is known of it.
+	UnitState(name string) (running bool, end *UnitEnd)
+	// FreezeUnit stops what a unit runs where it stands.
+	FreezeUnit(name string) error
 }
 
 // Unit is a program that runs as the user until it ends or the agent stops it.
 // Like a unit of systemd it goes on while the agent restarts.
 type Unit struct {
-	Args  []string
-	Dir   string
-	Again bool // whenever it ends
+	Args    []string
+	Dir     string
+	Env     map[string]string // besides the user's own
+	Again   bool              // whenever it ends
+	Timeout time.Duration     // none for 0
+	Memory  int64             // the most bytes it may use, no limit for 0
+}
+
+// UnitEnd is how a unit ended by itself.
+type UnitEnd struct {
+	Code       uint32 `json:"code"`
+	TimedOut   bool   `json:"timed_out,omitempty"`
+	NotStarted bool   `json:"not_started,omitempty"` // its output says why
 }
 
 // Drive is one drive letter for a folder of a file server.
@@ -346,7 +362,7 @@ func (w *Windows) terminal() error {
 		agentapi.WindowsPrograms + `\ttyd.exe`, "--port", strconv.Itoa(agentapi.AppPorts["terminal"]), "--writable",
 		"--check-origin", // websites open in browsers on the desktop
 		"--cwd", work,    // it crashes without
-		agentapi.WindowsPrograms + `\iglu-agent.exe`, "shell"}})
+		agentapi.WindowsPrograms + `\iglu-agent.exe`, "shell"}}, nil)
 }
 
 func (w *Windows) apps(ctx context.Context) []agentapi.AppState {
