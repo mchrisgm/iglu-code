@@ -119,7 +119,7 @@ func (f Fake) StartCommand(_ context.Context, j JobStart) error {
 	}
 	j.Env = map[string]string{FakeJobSeconds: "0"}
 	if len(j.Argv) > 0 {
-		switch word, n, _ := strings.Cut(strings.TrimSpace(j.Argv[len(j.Argv)-1]), " "); word {
+		switch word, n, _ := strings.Cut(strings.TrimSpace(CommandLine(j.Argv)), " "); word {
 		case "sleep":
 			j.Env[FakeJobSeconds] = n
 		case "exit":

@@ -1177,17 +1177,18 @@ How it closed (row 4):
   server to another; the installer on a server with other guests on it, or with LVM-thin or Ceph in place of ZFS.
 
 The ship checklist is kept with the project's files (`audits/p4-ship-checklist.md`). Next free numbers: migration 00932 and
-decision D-988 for this tier, and 00941 and D-996 for assistants.
+decision D-988 for this tier, and 00941 and D-997 for assistants.
 
 ## AI assistants that work like their person (P4)
 
 Asked for on 25 December 2026: point an assistant at Iglu over MCP, and it does what its person could.
-The specification is [docs/spec-assistants.md](docs/spec-assistants.md), §50 to §55. Decisions D-990 to D-995, migration 00940.
+The specification is [docs/spec-assistants.md](docs/spec-assistants.md), §50 to §55. Decisions D-990 to D-996, migration 00940.
 
 | Row | What | Spec | State |
 |---|---|---|---|
 | 1 | `/mcp` with sign-in in the browser and keys, the level `full`, files and commands, every operation of the API, the pages | §50 to §55 | done, [#452](https://github.com/mchrisgm/iglu-code/pull/452) |
 | 2 | Home mode starts at `full`, and the owner's own sign-in gives admin rights | §52 | done, [#459](https://github.com/mchrisgm/iglu-code/pull/459); D-983, [#451](https://github.com/mchrisgm/iglu-code/issues/451) |
+| 3 | Files and commands in Windows igloos | §53 | done, [#471](https://github.com/mchrisgm/iglu-code/pull/471); D-996, [#457](https://github.com/mchrisgm/iglu-code/issues/457) |
 
 **Tried for real:** Claude Code 2.1 connects to the mock server by its browser sign-in and with a key.
 `make test-proxmox` has one write and run a file in an igloo on a real Proxmox VE.

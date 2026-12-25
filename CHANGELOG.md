@@ -22,7 +22,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - An installer for a server at home (§56): `scripts/install-home.sh` on a Proxmox VE server makes the network for igloos, a container with Iglu and its database, and the first template, and prints the link that opens
   the setup assistant. Run it again to update, or with `--uninstall` to take it away. Read [Install](docs/admin/home.md#install).
 - AI assistants that work in Iglu as their person ([extension](docs/spec-assistants.md) §50 to §54): point Claude Code, Codex, VS Code or another assistant at
-  `<your Iglu address>/mcp` and sign in. With the new value `full` of the policy field **Iglu for AI assistants** it makes igloos, writes and runs code in them, publishes, shares, and does
+  `<your Iglu address>/mcp` and sign in. With the new value `full` of the policy field **Iglu for AI assistants** it makes igloos, writes and runs code in them (with PowerShell in Windows igloos), publishes, shares, and does
   whatever else the person may, with the same policies and approvals. Admin roles count only if the person ticks them. **Profile → AI assistants** connects and disconnects them, and shows
   what they did. It stays off until an admin allows it for a group, and nothing changes for groups at `read` or `actions`. Read [Iglu for AI assistants](docs/admin/mcp.md).
 - Sign-in with any OpenID Connect provider, such as Okta, PingOne, authentik or Keycloak (§34 of the

@@ -509,6 +509,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	})
 
 	terminal(t, i, c, settings)
+	assistant(t, c, i)
 	jobs(t, c, i)
 	languages(t, i, c, settings)
 	checks(t, i, c)

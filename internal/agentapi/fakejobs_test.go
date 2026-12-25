@@ -99,6 +99,7 @@ func TestPeopleNameFoldersInTheirOwnWay(t *testing.T) {
 		"/home/dev/work/../.ssh": "/home/dev/.ssh", "/home/dev/work/a/": "/home/dev/work/a", "": JobWork, ".": JobWork, "reports/q3": JobWork + "/reports/q3",
 		`reports\q3`: JobWork + "/reports/q3", `C:\Users\iglu\work\fx app`: JobWork + "/fx app", `c:/users/IGLU/work`: JobWork, `C:\Users\iglu\..\x`: "/home/x",
 		"../.ssh": "/home/dev/.ssh", `D:\data`: "D:/data", `C:\Users\iglu2\work`: "C:/Users/iglu2/work",
+		`C:\Users\iglu`: "/home/dev", `\\server\share\x`: "/server/share/x", `\Users\iglu\work`: "/Users/iglu/work",
 	} {
 		if got := InWork(in); got != want {
 			t.Errorf("%q is %q, want %q", in, got, want)
