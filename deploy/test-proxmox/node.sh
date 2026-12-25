@@ -124,6 +124,8 @@ iface vmbr1 inet static
 IF
 ifreload -a
 
+systemctl disable --now pve-daily-update.timer # it looks for updates right after the start, and holds apt's lock
+systemctl stop pve-daily-update.service
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq unbound cifs-utils nfs-common conntrack >/dev/null
