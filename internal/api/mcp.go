@@ -203,7 +203,7 @@ func (s *Server) mcpMay(ctx context.Context, user string) (level McpLevel, logs 
 	return level, logs, err
 }
 
-var mcpOff = refused{status: http.StatusForbidden, body: Error{Error: "mcp_off", Message: "Your policies do not let AI assistants use Iglu. Ask an admin to allow iglu mcp for your group."}}
+var mcpOff = refused{status: http.StatusForbidden, body: Error{Error: "mcp_off", Message: "Your policies do not let AI assistants use Iglu. Ask an admin to allow Iglu for AI assistants for your group."}}
 
 // refusal says why these policies do not open the tool, or nothing.
 func (t mcpTool) refusal(level McpLevel, logs bool) error {

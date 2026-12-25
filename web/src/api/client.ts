@@ -149,6 +149,8 @@ export const deleteJSON = async <T>(path: string): Promise<T> => (await call(pat
 export type CliToken = components['schemas']['CliToken']
 export type McpCall = components['schemas']['McpCall']
 export type McpLevel = components['schemas']['McpLevel']
+export type AssistantRight = components['schemas']['AssistantRight']
+export type ConnectRequest = components['schemas']['ConnectRequest']
 export type SshKey = components['schemas']['SshKey']
 export type DeviceRequest = components['schemas']['DeviceRequest']
 export type PermissionCategory = components['schemas']['PermissionCategory']
