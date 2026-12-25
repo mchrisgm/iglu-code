@@ -115,3 +115,36 @@
   background: var(--color-bg-subtle);
   overflow-wrap: anywhere;
 }
+
+/* Home settings: groups of switches side by side where there is room. */
+.home-switches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+  gap: var(--space-5) var(--space-4);
+}
+
+.home-form {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 32rem;
+}
+
+/* Said next to the switch that was just turned, wherever the page is scrolled to. */
+.home-switches__failed {
+  position: sticky;
+  bottom: var(--space-4);
+}
+
+/* The Advanced page: links with what each is for. */
+.pages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pages > li {
+  display: grid;
+  justify-items: start;
+  padding: var(--space-3) var(--space-4);
+}

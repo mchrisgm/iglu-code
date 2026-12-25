@@ -65,6 +65,7 @@ const CABundles = page(() => import('./pages/CABundles'), 'CABundles')
 const SecretPage = page(() => import('./pages/Secrets'), 'SecretPage')
 const Secrets = page(() => import('./pages/Secrets'), 'Secrets')
 const FirstStart = page(() => import('./pages/FirstStart'), 'FirstStart')
+const HomeSettings = page(() => import('./pages/HomeSettings'), 'HomeSettings')
 const SetupWizard = page(() => import('./pages/SetupWizard'), 'SetupWizard')
 const SharedViewer = page(() => import('./pages/SharedViewer'), 'SharedViewer')
 const StatusAdmin = page(() => import('./pages/StatusAdmin'), 'StatusAdmin')
@@ -169,6 +170,7 @@ function App() {
         <Route path="projects/new" element={<NewProject />} />
         <Route path="projects/:id" element={<ProjectPage />} />
         <Route path="profile" element={<Profile />} />
+        <Route path="home-settings/:section?" element={<HomeSettings />} />
         <Route path="device" element={<Device />} />
         <Route path="learn" element={<Learn />} />
         <Route path="learn/:id" element={<Learn />} />

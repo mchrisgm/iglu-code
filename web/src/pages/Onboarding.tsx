@@ -28,7 +28,7 @@ const personas: { id: Persona; label: string }[] = [
  * the five-step welcome tour. Skippable unless the organisation makes the tour
  * mandatory; the help panel opens it again.
  */
-export function Welcome({ again, onClosed }: { again: boolean; onClosed: () => void }) {
+export function Welcome({ again, home, onClosed }: { again: boolean; home: boolean; onClosed: () => void }) {
   const [state, setState] = useState<Onboarding>()
   const [failed, setFailed] = useState(false)
   const { start } = useTutorialPlayer()
@@ -100,7 +100,7 @@ export function Welcome({ again, onClosed }: { again: boolean; onClosed: () => v
             ))}
           </fieldset>
         )}
-        <p>A short tour shows you around in five steps: your dashboard, making an igloo, opening it, saving with Finish and asking for access.</p>
+        <p>A short tour shows you around in five steps: your dashboard, making an igloo, opening it, saving with Finish and {home ? 'your settings' : 'asking for access'}.</p>
         <p>{mandatory ? 'Your organisation asks everyone new to take it. You can pause it at any time.' : 'You can take it later from Help, the ? at the top.'}</p>
         {failed && (
           <p className="notice notice--error" role="alert">
@@ -317,7 +317,7 @@ export function Recommended({ path, limit }: { path: Onboarding['path']; limit: 
  * The ? in the top bar (spec §29.1): the user guide's section about this page,
  * the other sections, the firm's support links and the welcome again.
  */
-export function HelpButton({ pathname, onWelcome }: { pathname: string; onWelcome: () => void }) {
+export function HelpButton({ pathname, home, onWelcome }: { pathname: string; home: boolean; onWelcome: () => void }) {
   const [open, setOpen] = useState(false)
   const [reporting, setReporting] = useState(false)
   const [section, setSection] = useState<string>()
@@ -377,7 +377,8 @@ export function HelpButton({ pathname, onWelcome }: { pathname: string; onWelcom
           section={section}
           onClose={() => setOpen(false)}
           onWelcome={onWelcome}
-          onReport={() => {
+          // At home there is nobody to report to.
+          onReport={home ? undefined : () => {
             setOpen(false)
             setReporting(true)
           }}
@@ -388,7 +389,7 @@ export function HelpButton({ pathname, onWelcome }: { pathname: string; onWelcom
   )
 }
 
-function HelpPanel({ pathname, section, onClose, onWelcome, onReport }: { pathname: string; section?: string; onClose: () => void; onWelcome: () => void; onReport: () => void }) {
+function HelpPanel({ pathname, section, onClose, onWelcome, onReport }: { pathname: string; section?: string; onClose: () => void; onWelcome: () => void; onReport?: () => void }) {
   const help = useLoad(() => getJSON<Help>(`/api/help?route=${encodeURIComponent(pathname)}`))
   const first = help.status === 'ready' ? (help.data.sections.find((s) => s.id === section) ?? firstSection(help.data)) : undefined
   return (
@@ -430,11 +431,13 @@ function HelpPanel({ pathname, section, onClose, onWelcome, onReport }: { pathna
                     Tutorials in Learn
                   </Link>
                 </li>
-                <li>
-                  <button type="button" className="link-button" onClick={onReport} data-tour="help-report">
-                    Report a problem
-                  </button>
-                </li>
+                {onReport && (
+                  <li>
+                    <button type="button" className="link-button" onClick={onReport} data-tour="help-report">
+                      Report a problem
+                    </button>
+                  </li>
+                )}
                 {help.data.support_url && (
                   <li>
                     <a href={help.data.support_url} target="_blank" rel="noreferrer" data-tour="help-support">

@@ -67,7 +67,7 @@ describe('sending a request once', () => {
     await expect(send('POST', '/api/igloos', { name: 'b' })).rejects.toThrow()
     await send('POST', '/api/igloos', { name: 'c' })
     const keys = fetch.mock.calls.map((c) => (c[1].headers as Record<string, string>)['Idempotency-Key'])
-    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(keys[0]).toMatch(/^[0-9a-f]{32}$/)
     expect(keys[1]).toBe(keys[0])
     expect(new Set(keys).size).toBe(4)
   })

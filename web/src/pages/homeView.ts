@@ -46,3 +46,12 @@ export function foundText(found: ProxmoxLook): string {
 
 /** What makes the user, the role and the token for Iglu, on the Proxmox server itself. */
 export const tokenCommand = 'curl -fsSL https://raw.githubusercontent.com/mchrisgm/iglu-code/main/scripts/create-proxmox-role.sh | sh -s -- iglu local-zfs'
+
+type Page = { name: string; to: string; home?: [group: string, about: string] }
+
+/** The rest of the settings under their headings, for the Advanced page. */
+export const advancedGroups = (pages: Page[]) =>
+  ['Igloos', 'Work', 'Network', 'Server', 'Records'].map((name) => ({
+    name,
+    pages: pages.flatMap((p) => (p.home?.[0] === name ? [{ name: p.name, to: p.to, about: p.home[1] }] : [])),
+  }))
