@@ -38,7 +38,7 @@ func commandsIn(t *testing.T) (*Commands, *[]agentapi.CommandEvents, *int) {
 	sent, code := new([]agentapi.CommandEvents), new(int)
 	*code = http.StatusNoContent
 	return &Commands{
-		Root: dir, State: filepath.Join(dir, "command-audit.json"), Socket: filepath.Join(dir, "commands.sock"), Group: os.Getgid(), Every: 20 * time.Millisecond,
+		Root: dir, State: filepath.Join(dir, "command-audit.json"), Socket: filepath.Join(dir, "commands.sock"), Group: os.Getgid(), Every: 20 * time.Millisecond, shells: linuxShells, Secrets: func() []string { return secretValues(dir) },
 		Report: func(_ context.Context, b agentapi.CommandEvents) (int, error) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -88,7 +88,7 @@ func TestCommandAuditInstallsItsHookOnlyWhileOn(t *testing.T) {
 		t.Error("zsh is not installed, but got a zshrc")
 	}
 	// The agent keeps the setting over a restart.
-	again := &Commands{Root: c.Root, State: c.State}
+	again := &Commands{Root: c.Root, State: c.State, shells: linuxShells}
 	if again.load(); !again.on {
 		t.Error("the setting was lost with the agent's restart")
 	}
