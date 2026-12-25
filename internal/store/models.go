@@ -958,6 +958,14 @@ type GroupSpend struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type HomePort struct {
+	Port    int32
+	IglooID pgtype.UUID
+	App     string
+	SiteID  pgtype.UUID
+	GivenAt pgtype.Timestamptz
+}
+
 type IdempotencyKey struct {
 	UserID    pgtype.UUID
 	Key       string
@@ -1168,6 +1176,10 @@ type Installation struct {
 	WrongPasscodes   int32
 	WrongSince       pgtype.Timestamptz
 	FeaturesOff      []string
+	HttpsCaPem       string
+	HttpsKeyEnc      []byte
+	HttpsHosts       []string
+	HttpsOnly        bool
 }
 
 type InternalCa struct {

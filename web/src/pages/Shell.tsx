@@ -38,8 +38,8 @@ export function Shell() {
   const [signOutFailed, setSignOutFailed] = useState(false)
   const [welcomeAgain, setWelcomeAgain] = useState(false)
   const signedOut = me.status === 'error' && me.error.status === 401
-  // The iglu command and AI assistants open these pages and wait for the answer.
-  const waitedFor = pathname === '/device' || pathname === '/connect'
+  // The iglu command and AI assistants open these pages and wait for the answer. The last is where setting up HTTPS goes on.
+  const waitedFor = ['/device', '/connect', '/home-settings/https'].includes(pathname)
   useEffect(() => {
     if (!signedOut) return
     // The browser may not be signed in yet: what they ask must survive the sign-in.

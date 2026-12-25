@@ -2614,6 +2614,27 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for HomeHttpsOver.
+const (
+	HomeHttpsOverIglu  HomeHttpsOver = "iglu"
+	HomeHttpsOverNone  HomeHttpsOver = "none"
+	HomeHttpsOverProxy HomeHttpsOver = "proxy"
+)
+
+// Valid indicates whether the value is a known member of the HomeHttpsOver enum.
+func (e HomeHttpsOver) Valid() bool {
+	switch e {
+	case HomeHttpsOverIglu:
+		return true
+	case HomeHttpsOverNone:
+		return true
+	case HomeHttpsOverProxy:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IglooStatus.
 const (
 	IglooStatusArchived    IglooStatus = "archived"
@@ -12572,6 +12593,27 @@ type HomeFeature struct {
 type HomeFeatures struct {
 	Features []HomeFeature `json:"features"`
 }
+
+// HomeHttps defines model for HomeHttps.
+type HomeHttps struct {
+	// Address Iglu's address with HTTPS, for the host that this request used.
+	Address string `json:"address"`
+
+	// Certificate What a device lists Iglu's certificate as. Absent until there is one.
+	Certificate *string `json:"certificate,omitempty"`
+
+	// Covered Whether it vouches for the address that this request used.
+	Covered bool `json:"covered"`
+
+	// Only Whether Iglu refuses plain HTTP.
+	Only bool `json:"only"`
+
+	// Over What gave this request HTTPS.
+	Over HomeHttpsOver `json:"over"`
+}
+
+// HomeHttpsOver What gave this request HTTPS.
+type HomeHttpsOver string
 
 // HomePasscode defines model for HomePasscode.
 type HomePasscode = string
@@ -22843,6 +22885,11 @@ type SetHomeGithubJSONBody struct {
 	Token GithubToken `json:"token"`
 }
 
+// SetHomeHttpsJSONBody defines body for SetHomeHttps for application/json ContentType.
+type SetHomeHttpsJSONBody struct {
+	Only bool `json:"only"`
+}
+
 // SetHomePasscodeJSONBody defines body for SetHomePasscode for application/json ContentType.
 type SetHomePasscodeJSONBody struct {
 	// Anywhere Whether it is taken from addresses outside a private network.
@@ -24184,6 +24231,9 @@ type SetHomeFeaturesJSONRequestBody SetHomeFeaturesJSONBody
 
 // SetHomeGithubJSONRequestBody defines body for SetHomeGithub for application/json ContentType.
 type SetHomeGithubJSONRequestBody SetHomeGithubJSONBody
+
+// SetHomeHttpsJSONRequestBody defines body for SetHomeHttps for application/json ContentType.
+type SetHomeHttpsJSONRequestBody SetHomeHttpsJSONBody
 
 // SetHomePasscodeJSONRequestBody defines body for SetHomePasscode for application/json ContentType.
 type SetHomePasscodeJSONRequestBody SetHomePasscodeJSONBody
@@ -26022,6 +26072,15 @@ type ServerInterface interface {
 	// SetHomeGithub Use the repositories that a personal access token reaches.
 	// (PUT /api/home/github)
 	SetHomeGithub(w http.ResponseWriter, r *http.Request)
+	// GetHomeHttps HTTPS with Iglu's own certificate (home spec §48).
+	// (GET /api/home/https)
+	GetHomeHttps(w http.ResponseWriter, r *http.Request)
+	// MakeHomeHttps Make a certificate for the address that this request uses.
+	// (POST /api/home/https)
+	MakeHomeHttps(w http.ResponseWriter, r *http.Request)
+	// SetHomeHttps Refuse plain HTTP, or answer it again.
+	// (PUT /api/home/https)
+	SetHomeHttps(w http.ResponseWriter, r *http.Request)
 	// SetHomePasscode Change the passcode, or where it is taken from.
 	// (PUT /api/home/passcode)
 	SetHomePasscode(w http.ResponseWriter, r *http.Request)
@@ -26721,6 +26780,9 @@ type ServerInterface interface {
 	// GetHealthz Liveness. The process is up.
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
+	// GetHomeCertificate The certificate that a device has to trust for HTTPS at home.
+	// (GET /iglu.crt)
+	GetHomeCertificate(w http.ResponseWriter, r *http.Request)
 	// GetMetrics Iglu's metrics in the Prometheus text format, for the firm's monitoring.
 	// (GET /metrics)
 	GetMetrics(w http.ResponseWriter, r *http.Request)
@@ -43261,6 +43323,48 @@ func (siw *ServerInterfaceWrapper) SetHomeGithub(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetHomeHttps operation middleware
+func (siw *ServerInterfaceWrapper) GetHomeHttps(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHomeHttps(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MakeHomeHttps operation middleware
+func (siw *ServerInterfaceWrapper) MakeHomeHttps(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MakeHomeHttps(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetHomeHttps operation middleware
+func (siw *ServerInterfaceWrapper) SetHomeHttps(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetHomeHttps(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetHomePasscode operation middleware
 func (siw *ServerInterfaceWrapper) SetHomePasscode(w http.ResponseWriter, r *http.Request) {
 
@@ -49950,6 +50054,20 @@ func (siw *ServerInterfaceWrapper) GetHealthz(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// GetHomeCertificate operation middleware
+func (siw *ServerInterfaceWrapper) GetHomeCertificate(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHomeCertificate(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMetrics operation middleware
 func (siw *ServerInterfaceWrapper) GetMetrics(w http.ResponseWriter, r *http.Request) {
 
@@ -50386,6 +50504,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/proxmox", wrapper.SetHomeProxmox)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/home/github", wrapper.RemoveHomeGithub)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/github", wrapper.SetHomeGithub)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/home/https", wrapper.GetHomeHttps)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/home/https", wrapper.MakeHomeHttps)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/https", wrapper.SetHomeHttps)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/iglu.crt", wrapper.GetHomeCertificate)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/passcode", wrapper.SetHomePasscode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entitlements", wrapper.GetEntitlements)
@@ -82781,6 +82903,182 @@ func (response SetHomeGithub404JSONResponse) VisitSetHomeGithubResponse(w http.R
 	return err
 }
 
+type GetHomeHttpsRequestObject struct {
+}
+
+type GetHomeHttpsResponseObject interface {
+	VisitGetHomeHttpsResponse(w http.ResponseWriter) error
+}
+
+type GetHomeHttps200JSONResponse HomeHttps
+
+func (response GetHomeHttps200JSONResponse) VisitGetHomeHttpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHomeHttps401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetHomeHttps401JSONResponse) VisitGetHomeHttpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHomeHttps404JSONResponse Error
+
+func (response GetHomeHttps404JSONResponse) VisitGetHomeHttpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MakeHomeHttpsRequestObject struct {
+}
+
+type MakeHomeHttpsResponseObject interface {
+	VisitMakeHomeHttpsResponse(w http.ResponseWriter) error
+}
+
+type MakeHomeHttps200JSONResponse HomeHttps
+
+func (response MakeHomeHttps200JSONResponse) VisitMakeHomeHttpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MakeHomeHttps401JSONResponse struct{ ErrorJSONResponse }
+
+func (response MakeHomeHttps401JSONResponse) VisitMakeHomeHttpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MakeHomeHttps404JSONResponse Error
+
+func (response MakeHomeHttps404JSONResponse) VisitMakeHomeHttpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeHttpsRequestObject struct {
+	Body *SetHomeHttpsJSONRequestBody
+}
+
+type SetHomeHttpsResponseObject interface {
+	VisitSetHomeHttpsResponse(w http.ResponseWriter) error
+}
+
+type SetHomeHttps200JSONResponse HomeHttps
+
+func (response SetHomeHttps200JSONResponse) VisitSetHomeHttpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeHttps400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetHomeHttps400JSONResponse) VisitSetHomeHttpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeHttps401JSONResponse Error
+
+func (response SetHomeHttps401JSONResponse) VisitSetHomeHttpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeHttps404JSONResponse Error
+
+func (response SetHomeHttps404JSONResponse) VisitSetHomeHttpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeHttps409JSONResponse Error
+
+func (response SetHomeHttps409JSONResponse) VisitSetHomeHttpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SetHomePasscodeRequestObject struct {
 	Body *SetHomePasscodeJSONRequestBody
 }
@@ -98107,12 +98405,21 @@ type EnterPasscodeResponseObject interface {
 	VisitEnterPasscodeResponse(w http.ResponseWriter) error
 }
 
-type EnterPasscode204Response struct {
+type EnterPasscode200JSONResponse struct {
+	// Location The page of Iglu to go on to, such as the sign-in of a hosted site that the device came from.
+	Location string `json:"location"`
 }
 
-func (response EnterPasscode204Response) VisitEnterPasscodeResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
+func (response EnterPasscode200JSONResponse) VisitEnterPasscodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type EnterPasscode401JSONResponse struct{ ErrorJSONResponse }
@@ -98209,6 +98516,61 @@ func (response GetHealthz200JSONResponse) VisitGetHealthzResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHomeCertificateRequestObject struct {
+}
+
+type GetHomeCertificateResponseObject interface {
+	VisitGetHomeCertificateResponse(w http.ResponseWriter) error
+}
+
+type GetHomeCertificate200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetHomeCertificate200ApplicationxX509CaCertResponse struct {
+	Body          io.Reader
+	Headers       GetHomeCertificate200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetHomeCertificate200ApplicationxX509CaCertResponse) VisitGetHomeCertificateResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/x-x509-ca-cert")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetHomeCertificate404JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetHomeCertificate404JSONResponse) VisitGetHomeCertificateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -100043,6 +100405,15 @@ type StrictServerInterface interface {
 	// SetHomeGithub Use the repositories that a personal access token reaches.
 	// (PUT /api/home/github)
 	SetHomeGithub(ctx context.Context, request SetHomeGithubRequestObject) (SetHomeGithubResponseObject, error)
+	// GetHomeHttps HTTPS with Iglu's own certificate (home spec §48).
+	// (GET /api/home/https)
+	GetHomeHttps(ctx context.Context, request GetHomeHttpsRequestObject) (GetHomeHttpsResponseObject, error)
+	// MakeHomeHttps Make a certificate for the address that this request uses.
+	// (POST /api/home/https)
+	MakeHomeHttps(ctx context.Context, request MakeHomeHttpsRequestObject) (MakeHomeHttpsResponseObject, error)
+	// SetHomeHttps Refuse plain HTTP, or answer it again.
+	// (PUT /api/home/https)
+	SetHomeHttps(ctx context.Context, request SetHomeHttpsRequestObject) (SetHomeHttpsResponseObject, error)
 	// SetHomePasscode Change the passcode, or where it is taken from.
 	// (PUT /api/home/passcode)
 	SetHomePasscode(ctx context.Context, request SetHomePasscodeRequestObject) (SetHomePasscodeResponseObject, error)
@@ -100742,6 +101113,9 @@ type StrictServerInterface interface {
 	// GetHealthz Liveness. The process is up.
 	// (GET /healthz)
 	GetHealthz(ctx context.Context, request GetHealthzRequestObject) (GetHealthzResponseObject, error)
+	// GetHomeCertificate The certificate that a device has to trust for HTTPS at home.
+	// (GET /iglu.crt)
+	GetHomeCertificate(ctx context.Context, request GetHomeCertificateRequestObject) (GetHomeCertificateResponseObject, error)
 	// GetMetrics Iglu's metrics in the Prometheus text format, for the firm's monitoring.
 	// (GET /metrics)
 	GetMetrics(ctx context.Context, request GetMetricsRequestObject) (GetMetricsResponseObject, error)
@@ -112428,6 +112802,85 @@ func (sh *strictHandler) SetHomeGithub(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetHomeHttps operation middleware
+func (sh *strictHandler) GetHomeHttps(w http.ResponseWriter, r *http.Request) {
+	var request GetHomeHttpsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetHomeHttps(ctx, request.(GetHomeHttpsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHomeHttps")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHomeHttpsResponseObject); ok {
+		if err := validResponse.VisitGetHomeHttpsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MakeHomeHttps operation middleware
+func (sh *strictHandler) MakeHomeHttps(w http.ResponseWriter, r *http.Request) {
+	var request MakeHomeHttpsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MakeHomeHttps(ctx, request.(MakeHomeHttpsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MakeHomeHttps")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MakeHomeHttpsResponseObject); ok {
+		if err := validResponse.VisitMakeHomeHttpsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetHomeHttps operation middleware
+func (sh *strictHandler) SetHomeHttps(w http.ResponseWriter, r *http.Request) {
+	var request SetHomeHttpsRequestObject
+
+	var body SetHomeHttpsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetHomeHttps(ctx, request.(SetHomeHttpsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetHomeHttps")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetHomeHttpsResponseObject); ok {
+		if err := validResponse.VisitSetHomeHttpsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // SetHomePasscode operation middleware
 func (sh *strictHandler) SetHomePasscode(w http.ResponseWriter, r *http.Request) {
 	var request SetHomePasscodeRequestObject
@@ -118929,6 +119382,30 @@ func (sh *strictHandler) GetHealthz(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetHealthzResponseObject); ok {
 		if err := validResponse.VisitGetHealthzResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetHomeCertificate operation middleware
+func (sh *strictHandler) GetHomeCertificate(w http.ResponseWriter, r *http.Request) {
+	var request GetHomeCertificateRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetHomeCertificate(ctx, request.(GetHomeCertificateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHomeCertificate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHomeCertificateResponseObject); ok {
+		if err := validResponse.VisitGetHomeCertificateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

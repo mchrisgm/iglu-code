@@ -70,7 +70,7 @@ func (s *Service) All(ctx context.Context, filter string, reach Reach) ([]AdminS
 			}
 			limits[r.Site.IglooID] = l
 		}
-		v := AdminSite{Site: s.view(r.Site, l.MaxExposure), OwnerName: r.OwnerName, IglooName: r.IglooName, ProjectName: r.ProjectName, ExposureWhy: l.ExposureWhy, Viewers7d: viewers[r.Site.ID]}
+		v := AdminSite{Site: s.view(ctx, r.Site, l.MaxExposure), OwnerName: r.OwnerName, IglooName: r.IglooName, ProjectName: r.ProjectName, ExposureWhy: l.ExposureWhy, Viewers7d: viewers[r.Site.ID]}
 		end := r.Site.ExpiresAt
 		keep := filter == "" ||
 			filter == "firm" && v.Effective == "firm" ||

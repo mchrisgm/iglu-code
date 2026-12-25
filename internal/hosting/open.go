@@ -93,7 +93,13 @@ func (s *Service) Open(ctx context.Context, by audit.Actor, sessionKey []byte, u
 	if inspect != nil && !inspect.Security {
 		s.tell(ctx, site.OwnerID.String(), Notice{Kind: NoticeInspect, Title: by.Display + " opened " + site.Name + " as an administrator", Body: inspect.Reason, Link: sitePage(site.ID.String())})
 	}
-	return s.origin(site.Name, s.zone()) + authPath + "?ticket=" + url.QueryEscape(ticket), nil
+	origin := s.origin(site.Name, s.zone())
+	if s.Ports != nil {
+		if origin, err = s.Ports.Site(ctx, site.ID); err != nil {
+			return "", err
+		}
+	}
+	return origin + authPath + "?ticket=" + url.QueryEscape(ticket), nil
 }
 
 // safeNext keeps a path on the site after the handshake: a path, never

@@ -108,12 +108,12 @@ demo-oidc: db-up build ## The demo of a firm without Microsoft: OpenID Connect s
 
 demo-home: db-up build ## The demo of one person at home: passcode 246810, on its own database
 	@echo "Iglu demo (mock mode, at home): open http://localhost:8787/ and enter the passcode 246810"
-	$(DEMO_ENV) IGLU_DEMO=home IGLU_DATABASE_URL='$(HOME_DB)' ./bin/iglu-server
+	$(DEMO_ENV) IGLU_ALLOW_PATH_WORKSPACES= IGLU_DEMO=home IGLU_DATABASE_URL='$(HOME_DB)' ./bin/iglu-server
 
 demo-first-start: db-up build ## The first start in the browser, on an empty database each time
 	$(COMPOSE) exec -T db dropdb -U iglu --if-exists --force iglu_demo_first_start
 	@echo "Iglu demo (mock mode, first start): open http://localhost:8787/"
-	$(DEMO_ENV) IGLU_DEMO=first-start IGLU_DATABASE_URL='$(FIRST_DB)' ./bin/iglu-server
+	$(DEMO_ENV) IGLU_ALLOW_PATH_WORKSPACES= IGLU_DEMO=first-start IGLU_DATABASE_URL='$(FIRST_DB)' ./bin/iglu-server
 
 db-up: ## Start the development Postgres and wait until it is healthy
 	$(COMPOSE) up -d --wait db

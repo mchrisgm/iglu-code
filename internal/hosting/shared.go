@@ -30,7 +30,7 @@ func (s *Service) Shared(ctx context.Context, user string) ([]SharedSite, error)
 			return nil, err
 		}
 		if may {
-			out = append(out, SharedSite{Site: s.view(r.Site, r.Site.Exposure), Owner: r.OwnerName})
+			out = append(out, SharedSite{Site: s.view(ctx, r.Site, r.Site.Exposure), Owner: r.OwnerName})
 		}
 	}
 	return out, nil

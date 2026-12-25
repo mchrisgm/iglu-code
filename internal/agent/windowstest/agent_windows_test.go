@@ -536,7 +536,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	})
 	t.Logf("the desktop is session %d", session)
 
-	if true { // DEBUG
+	if true {
 		teamTemplate(t, i, c, session)
 		return
 	}

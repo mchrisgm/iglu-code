@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/home"
+	"github.com/mchrisgm/iglu-code/internal/homeports"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 )
@@ -33,23 +35,26 @@ func overHTTPS(r *http.Request) bool {
 	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }
 
-// address is the one of Iglu for a request, without a slash at its end. A home
-// has several, such as a name and an IP address, and a device may know only the
-// one that it used.
-func (s *Server) address(r *http.Request) string {
-	if s.home == nil {
-		return s.baseURL
-	}
-	if overHTTPS(r) {
-		return "https://" + r.Host
-	}
-	return "http://" + r.Host
+// withAddress notes which address of Iglu a request at home used. A home has
+// several, such as a name and an IP address, and a device may know only that one.
+func (s *Server) withAddress(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.home != nil {
+			if s.tooPlain(w, r) {
+				return
+			}
+			at := "http://" + r.Host
+			if overHTTPS(r) {
+				at = "https://" + r.Host
+			}
+			r = r.WithContext(homeports.Used(r.Context(), at, r.TLS != nil))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
-// addressOf is address for the request that an operation answers.
-func (s *Server) addressOf(ctx context.Context) string {
-	return s.address(ctx.Value(exchangeKey{}).(exchange).r)
-}
+// address is Iglu's for the request of ctx, without a slash at its end.
+func (s *Server) address(ctx context.Context) string { return cmp.Or(homeports.Iglu(ctx), s.baseURL) }
 
 // EnterPasscode starts a device's session at home. Every attempt is audited,
 // and a new device makes a notice.
@@ -120,7 +125,7 @@ func (s *Server) EnterPasscode(ctx context.Context, request EnterPasscodeRequest
 		}
 	}
 	setCookie(ctx, sessionCookie, token, int(DeviceIdle.Seconds()))
-	return EnterPasscode204Response{}, nil
+	return EnterPasscode200JSONResponse{Location: returnTo(ctx)}, nil
 }
 
 // GetHome is what Home settings shows. guard has checked, here and below, that

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -62,13 +63,18 @@ func teamTemplate(t *testing.T, i *iglu, c *agentapi.Client, session uint32) {
 		if raw := onDisk(t, was); !bytes.Contains(raw, []byte(draft)) {
 			t.Fatal("the draft is not where it was looked for")
 		}
-		if raw := onDisk(t, places(t, `C:\$MFT`)); !bytes.Contains(raw, []byte(note)) || !bytes.Contains(raw, utf16le("the small one.txt")) {
+		files := onDisk(t, places(t, `C:\$MFT`))
+		if !bytes.Contains(files, []byte(note)) || !bytes.Contains(files, utf16le("the small one.txt")) {
 			t.Fatal("the small file is not in the list of files")
+		}
+		if !bytes.Contains(onDisk(t, journal(t, files)), utf16le("the small one.txt")) {
+			t.Fatal("the small file is not in the journal")
 		}
 
 		must(t, os.WriteFile(`C:\Program Files\Iglu\publish\sysprep.ps1`, []byte(`if (Get-LocalUser iglu -ErrorAction SilentlyContinue) { throw 'the user is still there' }
 Set-Content C:\iglu-test\sysprep.txt ran`), 0o600))
 		filler(t, 3<<30)
+		apart(t)
 		restarted(t, session, old)
 		began := time.Now()
 		got, err := c.Sanitise(ctx, req)
@@ -102,9 +108,10 @@ Set-Content C:\iglu-test\sysprep.txt ran`), 0o600))
 		if raw := onDisk(t, was); bytes.Contains(raw, []byte(draft)) {
 			t.Error("the disk still has the draft")
 		}
-		for _, name := range []string{`C:\$MFT`, `C:\$LogFile`} {
-			if raw := onDisk(t, places(t, name)); bytes.Contains(raw, []byte(note)) || bytes.Contains(raw, utf16le("the small one.txt")) {
-				t.Errorf("%s still has the small file or its name", name)
+		files = onDisk(t, places(t, `C:\$MFT`))
+		for name, raw := range map[string][]byte{"list of files": files, "journal": onDisk(t, journal(t, files))} {
+			if bytes.Contains(raw, []byte(note)) || bytes.Contains(raw, utf16le("the small one.txt")) {
+				t.Errorf("the disk's %s still has the small file or its name", name)
 			}
 		}
 	}) {
@@ -184,4 +191,56 @@ func filler(t *testing.T, leave uint64) {
 		must(t, err)
 		must(t, errors.Join(f.Truncate(int64(free-leave)), f.Close()))
 	}
+}
+
+// apart puts the biggest folders that no igloo has where nobody looks for programs:
+// GitHub's machine has ten times the files of an igloo, and syft opens each.
+func apart(t *testing.T) {
+	t.Helper()
+	aside := `C:\Windows\iglu-aside`
+	must(t, os.MkdirAll(aside, 0o700))
+	for n, from := range []string{`C:\ghcup`, `C:\hostedtoolcache`, `C:\mingw32`, `C:\mingw64`, `C:\Miniconda`, `C:\msys64`, `C:\npm`, `C:\rtools45`, `C:\Strawberry`, `C:\vcpkg`,
+		`C:\Program Files\dotnet`, `C:\Program Files\Microsoft Visual Studio`, `C:\Program Files (x86)\Android`, `C:\Program Files (x86)\Microsoft SDKs`,
+		`C:\Program Files (x86)\Microsoft Visual Studio`, `C:\Program Files (x86)\Windows Kits`, `C:\ProgramData\chocolatey`, `C:\ProgramData\Package Cache`} {
+		to := filepath.Join(aside, strconv.Itoa(n))
+		if err := os.Rename(from, to); err != nil {
+			t.Log(err) // the test only takes longer
+			continue
+		}
+		t.Cleanup(func() { must(t, os.Rename(to, from)) })
+	}
+}
+
+// journal is where NTFS keeps what it did last. The third record of its list of files
+// has the place, and fsutil may not open the file itself.
+// Source: https://learn.microsoft.com/en-us/windows/win32/devnotes/attribute-record-header
+func journal(t *testing.T, files []byte) (out []place) {
+	t.Helper()
+	const cluster, data = 4096, 0x80
+	number := func(b []byte) (n int64) { // little-endian, with a sign
+		for i := len(b) - 1; i >= 0; i-- {
+			n = n<<8 | int64(b[i])
+		}
+		return n << (64 - 8*len(b)) >> (64 - 8*len(b))
+	}
+	record := files[2*1024 : 3*1024]
+	if string(record[:4]) != "FILE" {
+		t.Fatalf("the list of files has other records: %q", record[:4])
+	}
+	for at := number(record[20:22]); number(record[at:at+4]) != -1; at += number(record[at+4 : at+8]) {
+		if number(record[at:at+4]) != data {
+			continue
+		}
+		var from int64
+		for run := record[at+number(record[at+32:at+34]):]; run[0] != 0; {
+			size, off := int(run[0]&15), int(run[0]>>4)
+			from += number(run[1+size : 1+size+off])
+			out = append(out, place{from * cluster, number(run[1:1+size]) * cluster})
+			run = run[1+size+off:]
+		}
+	}
+	if out == nil {
+		t.Fatal("the journal has no place on the disk")
+	}
+	return out
 }
