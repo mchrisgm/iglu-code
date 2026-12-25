@@ -132,7 +132,7 @@ function Assistant({ start, code, onGone }: { start: FirstStartState; code: stri
       const error = e instanceof ApiError ? e : new ApiError(0)
       if (error.code === 'set_up' || error.status === 404) return onGone()
       const back = list.find((p) => p === error.details.page) ?? 'ready'
-      setRefused({ page: back, message: error.detail || 'Iglu did not answer. Nothing was saved. Check your connection and try again.' })
+      setRefused({ page: back, message: error.detail || 'Iglu did not answer. Check your connection and try again.' })
       go(back)
     }
   }

@@ -65,16 +65,14 @@ func (s *Server) firstStartOnly(next http.Handler) http.Handler {
 	})
 }
 
-// setupCode says whether a request may use the first start. Only a wrong code
-// counts against the client's sign-in limit, and a client over it has to wait.
-func (s *Server) setupCode(ctx context.Context, sent *SetupCode) (right, limited bool) {
-	if s.firstStart.Code == "" {
-		return true, false
-	}
-	if s.signInLimited(ctx) {
+// setupCode says whether a request may use the first start. A code that may be a
+// guess, and tries at another server, count against the client's sign-in limit.
+func (s *Server) setupCode(ctx context.Context, sent *SetupCode, tries bool) (right, limited bool) {
+	code := s.firstStart.Code
+	if (code != "" || tries) && s.signInLimited(ctx) {
 		return false, true
 	}
-	return subtle.ConstantTimeCompare([]byte(deref(sent)), []byte(s.firstStart.Code)) == 1, false
+	return code == "" || subtle.ConstantTimeCompare([]byte(deref(sent)), []byte(code)) == 1, false
 }
 
 // GetFirstStart says what is configured already, and that Iglu is not set up.
@@ -82,7 +80,7 @@ func (s *Server) GetFirstStart(ctx context.Context, request GetFirstStartRequest
 	if s.firstStart == nil {
 		return GetFirstStart404JSONResponse{alreadySetUp}, nil
 	}
-	right, limited := s.setupCode(ctx, request.Params.IgluSetupCode)
+	right, limited := s.setupCode(ctx, request.Params.IgluSetupCode, false)
 	if limited {
 		return GetFirstStart429JSONResponse(tooManySignIns), nil
 	}
@@ -106,8 +104,8 @@ func (s *Server) TryFirstStartProxmox(ctx context.Context, request TryFirstStart
 	if s.firstStart == nil {
 		return TryFirstStartProxmox404JSONResponse(alreadySetUp), nil
 	}
-	right, limited := s.setupCode(ctx, request.Params.IgluSetupCode)
-	if limited || s.signInLimited(ctx) {
+	right, limited := s.setupCode(ctx, request.Params.IgluSetupCode, true)
+	if limited {
 		return TryFirstStartProxmox429JSONResponse(tooManySignIns), nil
 	}
 	if !right {
@@ -216,8 +214,8 @@ func (s *Server) FinishFirstStart(ctx context.Context, request FinishFirstStartR
 	if s.firstStart == nil {
 		return FinishFirstStart404JSONResponse(alreadySetUp), nil
 	}
-	right, limited := s.setupCode(ctx, request.Params.IgluSetupCode)
-	if limited || s.signInLimited(ctx) {
+	right, limited := s.setupCode(ctx, request.Params.IgluSetupCode, true)
+	if limited {
 		return FinishFirstStart429JSONResponse(tooManySignIns), nil
 	}
 	if !right {

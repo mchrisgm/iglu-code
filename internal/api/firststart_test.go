@@ -36,7 +36,7 @@ func says(t *testing.T, rec *httptest.ResponseRecorder, status int, code string)
 }
 
 func TestAServerThatIsNotSetUpServesTheFirstStartOnly(t *testing.T) {
-	s := firstStart(t, Wizard{Proxmox: home.Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "s3cret"}})
+	s := firstStart(t, Wizard{Proxmox: home.Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "s3cret"}}) //nolint:gosec // G101: made up
 
 	got := decode[GetFirstStart200JSONResponse](t, atHome(s, http.MethodGet, "/api/first-start", "", nil))
 	if got.CodeNeeded || got.Features == nil || len(*got.Features) != len(home.Features) || !(*got.Features)[0].On {
@@ -111,7 +111,7 @@ func TestTheFirstStartAsksForItsCode(t *testing.T) {
 
 func TestAProxmoxServerIsTriedBeforeItIsUsed(t *testing.T) {
 	var asked home.Server
-	s := firstStart(t, Wizard{Proxmox: home.Server{Address: "https://set.lan:8006", TokenID: "iglu@pve!set", Secret: "set"},
+	s := firstStart(t, Wizard{Proxmox: home.Server{Address: "https://set.lan:8006", TokenID: "iglu@pve!set", Secret: "set"}, //nolint:gosec // G101: made up
 		Look: func(_ context.Context, server home.Server, trusted string) (proxmox.Found, error) {
 			asked = server
 			switch {
@@ -137,13 +137,13 @@ func TestAProxmoxServerIsTriedBeforeItIsUsed(t *testing.T) {
 	if got.Certificate != nil || deref(got.Version) != "9.3.1" || got.Storages == nil || (*got.Storages)[0].Name != "tank" || !(*got.Storages)[0].Fits {
 		t.Errorf("the storages: %+v", got)
 	}
-	if asked != (home.Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "x"}) {
+	if asked != (home.Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "x"}) { //nolint:gosec // G101: made up
 		t.Errorf("asked %+v", asked)
 	}
 	// The installer's token never comes to the browser, and goes to no server of
 	// the browser's choosing.
 	try(`{"fingerprint":"AA:BB"}`)
-	if asked != (home.Server{Address: "https://set.lan:8006", TokenID: "iglu@pve!set", Secret: "set"}) {
+	if asked != (home.Server{Address: "https://set.lan:8006", TokenID: "iglu@pve!set", Secret: "set"}) { //nolint:gosec // G101: made up
 		t.Errorf("the configured server: asked %+v", asked)
 	}
 	says(t, try(`{"address":"https://evil.lan:8006"}`), http.StatusBadRequest, "incomplete")
@@ -173,7 +173,7 @@ func TestFinishingSignsTheOwnerIn(t *testing.T) {
 		_, err := s.identity.SignIn(ctx, home.OwnerProfile(a.Name), identity.Client{})
 		return err
 	}})
-	const answers = `{"home":true,"time_zone":"Europe/London","name":"Chris","passcode":"246810","features_off":["docker"],"github_token":" github_pat_1 "}`
+	const answers = `{"home":true,"time_zone":"Europe/London","name":"Robin","passcode":"246810","features_off":["docker"],"github_token":" github_pat_1 "}`
 	finish := func(body string) *httptest.ResponseRecorder {
 		return atHome(s, http.MethodPost, "/api/first-start/finish", body, nil)
 	}
@@ -194,10 +194,10 @@ func TestFinishingSignsTheOwnerIn(t *testing.T) {
 	if got := decode[FinishFirstStart200JSONResponse](t, rec); got.Address != homeOrigin {
 		t.Errorf("Iglu is at %q", got.Address)
 	}
-	if with.Address != homeOrigin || with.Name != "Chris" || with.Passcode != "246810" || len(with.FeaturesOff) != 1 || with.Proxmox != nil || with.GitHubToken != "github_pat_1" {
+	if with.Address != homeOrigin || with.Name != "Robin" || with.Passcode != "246810" || len(with.FeaturesOff) != 1 || with.Proxmox != nil || with.GitHubToken != "github_pat_1" {
 		t.Errorf("the answers = %+v", with)
 	}
-	if session, err := s.identity.Session(ctx, device.Value); err != nil || session.DisplayName != "Chris" {
+	if session, err := s.identity.Session(ctx, device.Value); err != nil || session.DisplayName != "Robin" {
 		t.Errorf("the session = %+v, %v", session, err)
 	}
 	var audited int
