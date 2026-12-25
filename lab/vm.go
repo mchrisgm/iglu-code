@@ -10,11 +10,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"log"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -217,7 +219,7 @@ func (v *vm) ps(limit time.Duration, script string) (string, error) {
 		}
 		must(json.Unmarshal(raw, &got))
 		if got.Exited {
-			out := strings.TrimSpace(string(got.Out) + string(got.Err))
+			out := strings.TrimSpace(string(got.Out) + said(string(got.Err)))
 			if got.ExitCode != 0 {
 				return out, fmt.Errorf("it ended with %d", got.ExitCode)
 			}
@@ -225,6 +227,20 @@ func (v *vm) ps(limit time.Duration, script string) (string, error) {
 		}
 	}
 	return "", errors.New("it takes too long")
+}
+
+var errorLine = regexp.MustCompile(`<S S="(?:Error|Warning)">([^<]*)</S>`)
+
+// said takes the errors out of what PowerShell writes as XML.
+func said(s string) string {
+	if !strings.Contains(s, "#< CLIXML") {
+		return s
+	}
+	out := ""
+	for _, m := range errorLine.FindAllStringSubmatch(s, -1) {
+		out += strings.ReplaceAll(html.UnescapeString(m[1]), "_x000D__x000A_", "\n")
+	}
+	return "\nERRORS: " + out
 }
 
 // step runs a script and prints what it says.

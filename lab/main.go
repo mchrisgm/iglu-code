@@ -282,16 +282,16 @@ func build(i *iglu) *vm {
 	sh("cp", "/usr/share/OVMF/OVMF_VARS_4M.ms.fd", v.vars)
 	must(os.MkdirAll(v.tpm, 0o755))
 	// The keys of windows.pkr.hcl, in the time that Packer presses them in.
-	keys := func(key string) bool {
+	keys := func(key string, times int, apart time.Duration) bool {
 		v.tpm = dir + "/build-tpm-" + key
 		must(os.MkdirAll(v.tpm, 0o755))
 		sh("qemu-img", "create", "-q", "-f", "qcow2", v.disk, "64G")
 		sh("cp", "/usr/share/OVMF/OVMF_VARS_4M.ms.fd", v.vars)
 		v.boot("52:54:00:00:00:01", dir+"/windows.iso", dir+"/virtio.iso", dir+"/iglu.iso")
 		time.Sleep(2 * time.Second)
-		for n := 0; n < 15; n++ {
+		for n := 0; n < times; n++ {
 			v.monitor(`{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"` + key + `"}]}}`)
-			time.Sleep(2 * time.Second)
+			time.Sleep(apart)
 		}
 		time.Sleep(20 * time.Second)
 		first := v.screen(key)
@@ -300,10 +300,11 @@ func build(i *iglu) *vm {
 		log.Printf("KEYS %s: the installer goes on: %t", key, moves)
 		return moves
 	}
-	if !keys("spc") {
+	// Every second, the space bar led to the boot menu, which waits for ever.
+	if !keys("ret", 25, time.Second) {
 		v.monitor(`{"execute":"quit"}`)
 		<-v.gone
-		if !keys("ret") {
+		if !keys("ret", 15, 2*time.Second) {
 			return nil
 		}
 	}
