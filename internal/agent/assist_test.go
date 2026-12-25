@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func TestAnAssistantsCommandIsReadAsItGoesAndKeptOnceItEnded(t *testing.T) {
 	root := t.TempDir()
 	log := &Commands{Root: root, on: true, Secrets: func() []string { return secretValues(root) }}
 	jobs, m := testJobs(t, root)
-	assisted := DefaultAssisted(root, log)
+	assisted := DefaultAssisted(root, log, nil)
 	assisted.Root, assisted.Tmpfs, assisted.Launch, assisted.Systemctl, assisted.Poll = root, jobs.Tmpfs, jobs.Launch, jobs.Systemctl, jobs.Poll
 	life, stop := context.WithCancel(context.Background())
 	defer stop()
@@ -99,6 +100,40 @@ func TestAnAssistantsCommandIsReadAsItGoesAndKeptOnceItEnded(t *testing.T) {
 	}
 	_, err = c.CommandState(ctx, "0b7d8f0a-3f0e-4c1b-9a55-6f1f2c3d4e50", 0)
 	refusedWith(t, "a command that never was", err, http.StatusNotFound)
+}
+
+func TestAnAssistantsCommandRunsInAWindowsIgloo(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	log := &Commands{Root: root, on: true, Secrets: func() []string { return nil }}
+	jobs, _ := testJobs(t, root)
+	m := &fakeMachine{sessions: []uint32{0}, units: map[string]Unit{}, ends: map[string]*UnitEnd{}}
+	assisted := DefaultAssisted(root, log, m)
+	assisted.Root, assisted.Poll = root, jobs.Poll
+	assisted.Restore(t.Context())
+	c, ctx := jobClient(t, &Server{Windows: &Windows{Machine: m, State: root}, Jobs: jobs, Assisted: assisted}), context.Background()
+
+	req := agentapi.JobStart{ID: jobID, Argv: agentapi.ShellCommand(true, "Get-Item x"), Workdir: agentapi.JobWork, TimeoutSeconds: 60, MemoryBytes: 1 << 30, KeepLogDays: 30}
+	if err := errors.Join(c.StartCommand(ctx, req), c.FreezeJobs(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	unit := agentapi.JobUnit(jobID)
+	eventually(t, "it runs", func() bool { running, _ := m.UnitState(unit); return running })
+	m.mu.Lock()
+	if got := m.units[unit]; got.Args[0] != "powershell" || !slices.Contains(got.Args, "Get-Item x") || got.Dir != filepath.Join(root, "home/dev/work") || !slices.Equal(m.frozen, []string{unit}) {
+		t.Errorf("it runs %+v, frozen %v", got, m.frozen)
+	}
+	delete(m.units, unit)
+	m.ends[unit] = &UnitEnd{Code: 0xC0000005}
+	m.mu.Unlock()
+	if st := over(t, c, jobID); st.Result != "failed" || st.ExitCode == nil || *st.ExitCode != 255 {
+		t.Errorf("ended %+v", st)
+	}
+	log.mu.Lock()
+	defer log.mu.Unlock()
+	if len(log.kept) != 1 || log.kept[0].Command != "Get-Item x" || log.kept[0].ExitCode != 255 || log.kept[0].Dir != agentapi.JobWork {
+		t.Errorf("command audit has %+v", log.kept)
+	}
 }
 
 func TestAnAssistantsCommandIsStoppedAndFrozen(t *testing.T) {
@@ -165,6 +200,7 @@ func TestAnAssistantChangesFilesAsDevCould(t *testing.T) {
 		"a folder":                 {agentapi.FileChange{Path: "work/bin", New: "x"}, http.StatusConflict},
 		"a file that is no text":   {agentapi.FileChange{Path: "work/blob", Old: "a", New: "b"}, http.StatusConflict},
 		"a file that is too large": {agentapi.FileChange{Path: "work/big", Old: "a", New: "b"}, http.StatusRequestEntityTooLarge},
+		"a name no file can have":  {agentapi.FileChange{Path: "work/" + strings.Repeat("x", 300), New: "x"}, http.StatusConflict},
 	} {
 		_, err := c.ChangeFile(ctx, one.change)
 		refusedWith(t, what, err, one.status)
