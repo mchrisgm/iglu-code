@@ -12776,3 +12776,14 @@ Closes the gap that D-108 left (issue #113): a crash between a change and its ev
 - **Refresh tokens are saved apart** (`store.Apart`): the provider has replaced the old one by then, whatever becomes of the change.
 - **Not covered**: work outside the database (a repository at the provider, exports, an igloo's files, a connection test) and the timed jobs. Their events are written right after. Igloo
   lifecycle actions and SCIM already wrote theirs in their own transaction.
+
+## D-972: Another client ID suspends nobody at Microsoft or GitHub either (§4, §34.3)
+
+D-970 settled this for OpenID Connect, where the change is made while Iglu runs. The client IDs for Microsoft and GitHub count from the next start, and nobody could say what the two answer to a
+token of another application (issue #434). So Iglu does not find out:
+
+- **Each account remembers the client ID its refresh token was given to.** With another one now, the 15-minute check does not ask the provider. It ends what rests on the account and leaves the
+  person a day to sign in, as for OpenID Connect.
+- **Compared at the check, not at the start.** That needs no memory of the client ID before, and works when servers restart one after the other.
+- **Another GitHub App ends only sessions that began with GitHub**, unless GitHub were the company sign-in. Signing in with Microsoft again would not bring a new GitHub token.
+- **Accounts from before this version** get their client ID at their next check, 15 minutes after the upgrade. So a client ID is not to be changed together with the upgrade.

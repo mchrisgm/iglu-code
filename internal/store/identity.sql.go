@@ -63,28 +63,39 @@ func (q *Queries) AddExternalGroups(ctx context.Context, arg AddExternalGroupsPa
 	return err
 }
 
-const anotherOIDCClient = `-- name: AnotherOIDCClient :exec
+const anotherClient = `-- name: AnotherClient :exec
 WITH before AS (
-    UPDATE identities SET token_checked_at = $1
-    WHERE provider = 'oidc' AND refresh_token IS NOT NULL
+    UPDATE identities SET token_checked_at = $2, token_client = ''
+    WHERE provider = $1 AND refresh_token IS NOT NULL AND ($3::text = '' OR subject = $3)
     RETURNING user_id
 ), signed_out AS (
-    DELETE FROM sessions s USING before WHERE s.user_id = before.user_id AND s.user_id <> $2::uuid
+    DELETE FROM sessions s USING before
+    WHERE s.user_id = before.user_id AND s.user_id <> $4::uuid AND (s.auth_provider = $1 OR $1 = company_provider())
 )
-UPDATE cli_tokens t SET revoked_at = now() FROM before WHERE t.user_id = before.user_id AND t.revoked_at IS NULL
+UPDATE cli_tokens t SET revoked_at = now() FROM before
+WHERE t.user_id = before.user_id AND t.revoked_at IS NULL AND $1 = company_provider()
 `
 
-type AnotherOIDCClientParams struct {
-	Until pgtype.Timestamptz
-	By    pgtype.UUID
+type AnotherClientParams struct {
+	Provider interface{}
+	Until    pgtype.Timestamptz
+	Subject  string
+	By       pgtype.UUID
 }
 
 // The provider refuses a refresh token to any client but the one it was made
-// for, as it does a leaver's. So everybody signs in once more, which brings a
-// new token, and those of the client before are not asked with until @until.
-// Only @by stays signed in, who can then still put a wrong client ID right.
-func (q *Queries) AnotherOIDCClient(ctx context.Context, arg AnotherOIDCClientParams) error {
-	_, err := q.db.Exec(ctx, anotherOIDCClient, arg.Until, arg.By)
+// for, as it does a leaver's. So the account @subject, or everybody's when that
+// is empty, is not asked about with the old one until @until, and signing in
+// once more brings a new one. Whoever that would not help, because they signed
+// in with another account of theirs, stays signed in; so does @by, who can then
+// still put a wrong client ID right.
+func (q *Queries) AnotherClient(ctx context.Context, arg AnotherClientParams) error {
+	_, err := q.db.Exec(ctx, anotherClient,
+		arg.Provider,
+		arg.Until,
+		arg.Subject,
+		arg.By,
+	)
 	return err
 }
 
@@ -369,17 +380,20 @@ func (q *Queries) DisableOIDCAccountsElsewhere(ctx context.Context, issuer strin
 
 const dropTokenOfAnotherClient = `-- name: DropTokenOfAnotherClient :exec
 UPDATE identities SET refresh_token = NULL
-WHERE provider = $1 AND subject = $2 AND token_checked_at > now() + interval '1 hour'
+WHERE provider = $1 AND subject = $2
+  AND (token_checked_at > now() + interval '1 hour' OR $3::text <> '' AND token_client NOT IN ('', $3::text))
 `
 
 type DropTokenOfAnotherClientParams struct {
 	Provider string
 	Subject  string
+	Client   string
 }
 
-// Somebody signed in again and the provider sent no new refresh token.
+// Somebody signed in again, with @client, and the provider sent no new refresh
+// token.
 func (q *Queries) DropTokenOfAnotherClient(ctx context.Context, arg DropTokenOfAnotherClientParams) error {
-	_, err := q.db.Exec(ctx, dropTokenOfAnotherClient, arg.Provider, arg.Subject)
+	_, err := q.db.Exec(ctx, dropTokenOfAnotherClient, arg.Provider, arg.Subject, arg.Client)
 	return err
 }
 
@@ -911,22 +925,30 @@ func (q *Queries) LockUser(ctx context.Context, id pgtype.UUID) (pgtype.UUID, er
 }
 
 const markTokenChecked = `-- name: MarkTokenChecked :exec
-UPDATE identities SET token_checked_at = $3 WHERE provider = $1 AND subject = $2
+UPDATE identities SET token_checked_at = $1, token_client = COALESCE(NULLIF($2::text, ''), token_client)
+WHERE provider = $3 AND subject = $4
 `
 
 type MarkTokenCheckedParams struct {
+	TokenCheckedAt pgtype.Timestamptz
+	Client         string
 	Provider       string
 	Subject        string
-	TokenCheckedAt pgtype.Timestamptz
 }
 
+// @client is the client ID that got an answer, or empty when none did.
 func (q *Queries) MarkTokenChecked(ctx context.Context, arg MarkTokenCheckedParams) error {
-	_, err := q.db.Exec(ctx, markTokenChecked, arg.Provider, arg.Subject, arg.TokenCheckedAt)
+	_, err := q.db.Exec(ctx, markTokenChecked,
+		arg.TokenCheckedAt,
+		arg.Client,
+		arg.Provider,
+		arg.Subject,
+	)
 	return err
 }
 
 const nextDueToken = `-- name: NextDueToken :one
-SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token
+SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token, i.token_client
 FROM identities i
 JOIN users u ON u.id = i.user_id
 WHERE i.refresh_token IS NOT NULL AND i.status = 'active' AND u.status = 'active'
@@ -942,6 +964,7 @@ type NextDueTokenRow struct {
 	UserID       pgtype.UUID
 	Login        string
 	RefreshToken []byte
+	TokenClient  string
 }
 
 // One active account of an active user whose provider has not been asked
@@ -958,6 +981,7 @@ func (q *Queries) NextDueToken(ctx context.Context, dueBefore pgtype.Timestamptz
 		&i.UserID,
 		&i.Login,
 		&i.RefreshToken,
+		&i.TokenClient,
 	)
 	return i, err
 }
@@ -1320,7 +1344,7 @@ func (q *Queries) SuspendUserByHand(ctx context.Context, id pgtype.UUID) (int64,
 }
 
 const tokenOfUser = `-- name: TokenOfUser :one
-SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token
+SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token, i.token_client
 FROM identities i
 JOIN users u ON u.id = i.user_id
 WHERE i.user_id = $1 AND i.provider = $2 AND i.status = 'active' AND u.status = 'active'
@@ -1339,11 +1363,12 @@ type TokenOfUserRow struct {
 	UserID       pgtype.UUID
 	Login        string
 	RefreshToken []byte
+	TokenClient  string
 }
 
 // One person's active account at a provider, locked as NextDueToken locks
 // it, but waiting for a server that is checking it now. One whose check was
-// put off for a day (AnotherOIDCClient) is not asked now either; the hour
+// put off for a day (AnotherClient) is not asked now either; the hour
 // is for servers whose clocks differ.
 func (q *Queries) TokenOfUser(ctx context.Context, arg TokenOfUserParams) (TokenOfUserRow, error) {
 	row := q.db.QueryRow(ctx, tokenOfUser, arg.UserID, arg.Provider)
@@ -1354,6 +1379,7 @@ func (q *Queries) TokenOfUser(ctx context.Context, arg TokenOfUserParams) (Token
 		&i.UserID,
 		&i.Login,
 		&i.RefreshToken,
+		&i.TokenClient,
 	)
 	return i, err
 }

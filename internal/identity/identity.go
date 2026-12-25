@@ -210,6 +210,10 @@ type Service struct {
 	keys     *keyring.Keyring
 	timeouts func() (lifetime, idle time.Duration)
 
+	// ClientID, when set, gives the client ID Iglu has at a provider now. A
+	// refresh token given to another one is not asked with.
+	ClientID func(Provider) string
+
 	// Limits, when set, gives the absolute lifetime and idle timeout of one
 	// person's sessions, in place of timeouts. admin says whether roles count
 	// in them, as Session.Admin does. The server uses it to hold admin

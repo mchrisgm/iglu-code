@@ -328,7 +328,7 @@ Microsoft tenant ID. The directory (tenant) ID of the firm's Microsoft Entra ten
 
 ### `identity.entra_client_id`
 
-Microsoft application (client) ID. The application (client) ID of Iglu's app registration in Microsoft Entra. Its client secret is set in the environment as IGLU_ENTRA_CLIENT_SECRET.
+Microsoft application (client) ID. The application (client) ID of Iglu's app registration in Microsoft Entra. Its client secret is set in the environment as IGLU_ENTRA_CLIENT_SECRET. After a change everyone who uses Microsoft signs in again, and who has not done so within a day is suspended until they do.
 
 | | |
 |---|---|
@@ -361,7 +361,7 @@ Azure DevOps push app (client) ID. A second Microsoft Entra app registration, us
 
 ### `identity.github_client_id`
 
-GitHub App client ID. The client ID of the firm's GitHub App (not its app ID). Its client secret is set in the environment as IGLU_GITHUB_CLIENT_SECRET. Leave empty to keep GitHub sign-in off.
+GitHub App client ID. The client ID of the firm's GitHub App (not its app ID). Its client secret is set in the environment as IGLU_GITHUB_CLIENT_SECRET. After a change everyone who uses GitHub signs in with it again within a day, or loses it until they do. Leave empty to keep GitHub sign-in off.
 
 | | |
 |---|---|
