@@ -68,6 +68,7 @@ export function Restore({ code, onGone }: { code: string; onGone: () => void }) 
     return (
       <Finishing address={done && (done.address ?? window.location.origin)} restoring to={done?.home ? '/' : done?.address} go="Open Iglu">
         {done?.home ? 'It is as it was when the backup was made, with the passcode of that time.' : `People open it at ${done?.address}, as before. Your DNS and your HTTPS proxy have to point to this server.`}
+        {done?.home && done.igloos > 0 && ' If Proxmox has lost an igloo, Home settings, Backups can bring it back.'}
         {done?.proxmox_lost && ` This server cannot use the Proxmox server of the backup. Connect it again in ${done.home ? 'Home settings' : 'Admin, Settings'}.`}
       </Finishing>
     )
