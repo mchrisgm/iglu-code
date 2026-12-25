@@ -165,18 +165,6 @@ func languages(t *testing.T, i *iglu, c *agentapi.Client, settings agentapi.Conf
 	})
 
 	t.Run("setup steps", func(t *testing.T) {
-		for n, line := range []string{"python --version && echo \"set up in $PWD\"", "python --version; echo \"code $?\"; type -a python; cat \"$(command -v python)\" | head -c 600; echo \"$PATH\"; ls -la /c/ProgramData/Iglu/mise/shims", "echo \"set up in $PWD\"", "python --version && echo and"} {
-			j := powershellJob('0', "")
-			j.ID, j.Argv = "0000000"+string(rune('1'+n))+j.ID[8:], []string{"/bin/sh", "-xc", line}
-			must(t, c.StartJob(ctx, j))
-			e := i.jobEnd(t, j.ID)
-			log, _ := c.JobLog(ctx, j.ID)
-			code := -1
-			if e.ExitCode != nil {
-				code = *e.ExitCode
-			}
-			t.Logf("DEBUG %s: %s %d %s\n%s", line, e.Result, code, e.Reason, log)
-		}
 		for _, f := range []struct {
 			id         byte
 			name, body string
@@ -192,9 +180,6 @@ func languages(t *testing.T, i *iglu, c *agentapi.Client, settings agentapi.Conf
 			log, err := c.JobLog(ctx, step.ID)
 			if want := map[string]string{".iglu.yml": "set up by (3, 12)", repoconfig.Devcontainer: "set up in /c/Users/iglu/work/app"}[f.name]; err != nil || e.Result != "succeeded" || !strings.Contains(string(log), want) {
 				t.Errorf("%s: %+v, %v\n%s", f.name, e, err, log)
-				if e.ExitCode != nil {
-					t.Errorf("exit code %d", *e.ExitCode)
-				}
 			}
 		}
 	})

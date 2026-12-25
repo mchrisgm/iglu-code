@@ -181,6 +181,8 @@ $has = & ([scriptblock]::Create([IO.File]::ReadAllText('`+publishFiles+`\invento
 	if err != nil {
 		return nil, fmt.Errorf("what is installed cannot be listed: %w", err)
 	}
+	began := time.Now()
+	defer func() { slog.Info("DEBUG syft", "took", time.Since(began).String(), "bytes", len(got.SBOM)) }()
 	if got.SBOM, err = parts(ctx, `C:\`); err != nil { // the owners decide without a scan
 		slog.Error("the parts of the programs cannot be listed", "error", err.Error())
 	}
@@ -218,6 +220,8 @@ func (m *System) Generalise(ctx context.Context) error {
 	if err != nil {
 		return cannotClean{"Windows could not be made ready for new igloos. Restart the igloo, so that updates finish, save it and publish again. " + err.Error()}
 	}
+	began := time.Now()
+	defer func() { slog.Info("DEBUG overwrite", "took", time.Since(began).String()) }()
 	if err := overwrite(agentapi.WindowsState); err != nil {
 		return fmt.Errorf("the free space: %w", err)
 	}
@@ -263,7 +267,12 @@ func fill(dir string) error {
 		return err
 	}
 	small := make([]byte, 600)
+	began := time.Now()
+	slog.Info("DEBUG zeros", "size", size)
 	for i := 0; ; i++ {
+		if i%50000 == 49999 {
+			slog.Info("DEBUG small", "n", i, "took", time.Since(began).String())
+		}
 		err := os.WriteFile(filepath.Join(dir, strconv.Itoa(i)), small, 0o600)
 		if errors.Is(err, windows.ERROR_DISK_FULL) {
 			Flush()

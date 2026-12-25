@@ -23,7 +23,7 @@ concurrency:
 jobs:
   agent:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 100
     steps:
       # Actions are pinned by commit; the comment names the release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,3 +56,13 @@ jobs:
       - name: Take an igloo's name from Proxmox's cloud-init drive
         shell: powershell
         run: ./internal/agent/windowstest/cloudbase.ps1
+      - name: Sysprep, as an experiment
+        if: always()
+        timeout-minutes: 15
+        shell: powershell
+        run: |
+          Copy-Item deploy/packer/windows/sysprep.ps1 C:\sysprep.ps1
+          powershell -NoProfile -ExecutionPolicy Bypass -File C:\sysprep.ps1
+          "ended $LASTEXITCODE"
+          (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState
+          Get-Content C:\Windows\System32\Sysprep\Panther\setuperr.log -Tail 40
