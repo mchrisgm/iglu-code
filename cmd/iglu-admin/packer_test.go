@@ -104,7 +104,12 @@ func newBuilds(t *testing.T, flavour string, files ...string) builds {
 		t.Fatal(err)
 	}
 	set("cluster.pve_url", `"`+pve.URL+`"`)
-	set("cluster.pve_ca_file", `"`+ca+`"`)
+	env := map[string]string{"IGLU_DATABASE_URL": url, "IGLU_ENC_KEYS": oldKey, "IGLU_PVE_BUILD_TOKEN_SECRET": "the-build-secret"}
+	if flavour == "windows" { // as after the first start in a browser, which has the certificate as text
+		env["IGLU_PVE_CA"] = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: pve.Certificate().Raw}))
+	} else {
+		set("cluster.pve_ca_file", `"`+ca+`"`)
+	}
 	for _, name := range files {
 		if err := os.MkdirAll(filepath.Join(repo, filepath.Dir(name)), 0o750); err != nil {
 			t.Fatal(err)
@@ -119,7 +124,6 @@ func newBuilds(t *testing.T, flavour string, files ...string) builds {
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	t.Setenv("SEEN", seen)
 	t.Setenv("IGLU_ENC_KEYS", oldKey)
-	env := map[string]string{"IGLU_DATABASE_URL": url, "IGLU_ENC_KEYS": oldKey, "IGLU_PVE_BUILD_TOKEN_SECRET": "the-build-secret"}
 	return builds{pool: pool, set: set, seen: seen, pve: pve.URL, run: func(extra ...string) (int, string, string) {
 		return admin(env, append([]string{"template", "build", "--flavour", flavour, "--repo", repo, "--out", filepath.Join(seen, "out")}, extra...)...)
 	}}
@@ -275,6 +279,9 @@ func TestAWindowsTemplateIsBuiltWithPacker(t *testing.T) {
 	// The key goes over Packer's own connection: the CD lies on a storage that others may read.
 	if len(vars.CD) != 11 || slices.Contains(vars.CD, vars.KeyFile) || !slices.Contains(vars.CD, programs) || strings.Contains(raw, key) || strings.Contains(out+errs+b.read(t, "args"), vars.Password) {
 		t.Errorf("the CD has %v", vars.CD)
+	}
+	if given := b.read(t, "env"); !strings.Contains(given, "SSL_CERT_FILE=/") {
+		t.Errorf("Packer does not trust the certificate of the first start: %s", given)
 	}
 }
 

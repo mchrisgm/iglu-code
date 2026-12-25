@@ -141,7 +141,7 @@ func workspaceConfig(cfg *config, getenv func(string) string) []string {
 		return []string{"IGLU_ALLOW_PATH_WORKSPACES puts workspaces on the main origin, so it works only with IGLU_MOCK=1 or IGLU_ALLOW_INSECURE_DEV=1; set IGLU_WORKSPACE_DOMAIN instead"}
 	case paths:
 		cfg.workspace.PathMode = true
-	case !cfg.mock && !cfg.insecureDev:
+	case !cfg.mock && !cfg.insecureDev && !cfg.home:
 		return []string{"IGLU_WORKSPACE_DOMAIN is not set (the domain igloos' workspaces are served under, such as ws.iglu.firm.example)"}
 	}
 	return nil
@@ -171,6 +171,9 @@ func entraConfig(tenant, client, secret, baseURL string) (entra.Config, []string
 // withoutMicrosoft reports that Microsoft sign-in is not set up. Azure DevOps
 // and Entra tokens for data sources need it (extension spec §38).
 func withoutMicrosoft(cfg config, decode func(key string, into any) error) (bool, error) {
+	if cfg.home {
+		return true, nil
+	}
 	if cfg.mock && cfg.demo != demoOIDC {
 		return false, nil
 	}
@@ -221,6 +224,9 @@ type config struct {
 	// demo is IGLU_DEMO, mock mode only: "1" seeds the demo story, "fresh"
 	// a half-done setup wizard (demoseed.go).
 	demo string
+	// home means that the first start set Iglu up for one person at home
+	// (home spec §44).
+	home bool
 	// keys encrypts tokens and other secrets before they are stored (spec §3).
 	keys *keyring.Keyring
 	// baseURL is the main origin as browsers see it, with no trailing slash.
@@ -244,6 +250,8 @@ type config struct {
 	githubAppKeyFile string
 	// pveTokenSecret is the Proxmox API token's secret (spec §12.1).
 	pveTokenSecret string
+	// pveCA is the certificate of Proxmox that the first start trusted, in PEM.
+	pveCA string
 	// dataAWS is Iglu's own AWS key for S3 sources' roles (spec §8.6).
 	dataAWS datasources.AWSKeys
 	// roleMap gives built-in roles to groups of Entra or the OpenID Connect
@@ -313,10 +321,11 @@ func hostdConfig(cfg *config, getenv func(string) string) []string {
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
-// it, so startup can refuse with the whole list at once (spec §3).
-func loadConfig(getenv func(string) string) (config, []string) {
+// it, so startup can refuse with the whole list at once (spec §3). A home needs
+// neither HTTPS nor a domain (home spec §44).
+func loadConfig(home bool, getenv func(string) string) (config, []string) {
 	var problems []string
-	cfg := config{databaseURL: getenv("IGLU_DATABASE_URL")}
+	cfg := config{home: home, databaseURL: getenv("IGLU_DATABASE_URL")}
 	if cfg.databaseURL == "" {
 		problems = append(problems, "IGLU_DATABASE_URL is not set (the Postgres connection URL)")
 	}
@@ -329,8 +338,8 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	}
 	switch v := getenv("IGLU_DEMO"); {
 	case v == "":
-	case v != "1" && v != "fresh" && v != demoOIDC:
-		problems = append(problems, fmt.Sprintf("IGLU_DEMO is %q: use 1 for the demo data, fresh for a half-done setup, oidc for a firm without Microsoft, or leave it unset", v))
+	case !slices.Contains([]string{"1", "fresh", demoOIDC, demoHome, demoFirstStart}, v):
+		problems = append(problems, fmt.Sprintf("IGLU_DEMO is %q: use 1 for the demo data, fresh for a half-done setup, oidc for a firm without Microsoft, home for one person at home, first-start for the first start, or leave it unset", v))
 	case !cfg.mock:
 		problems = append(problems, "IGLU_DEMO seeds made-up data, so it works only with IGLU_MOCK=1")
 	default:
@@ -346,12 +355,12 @@ func loadConfig(getenv func(string) string) (config, []string) {
 			problems = append(problems, err.Error())
 		}
 	}
-	cfg.pveTokenSecret = getenv("IGLU_PVE_TOKEN_SECRET")
+	cfg.pveTokenSecret, cfg.pveCA = getenv("IGLU_PVE_TOKEN_SECRET"), getenv("IGLU_PVE_CA")
 	// Iglu's own AWS key, which assumes S3 sources' roles (spec §8.6).
 	cfg.dataAWS = datasources.AWSKeys{AccessKeyID: getenv("IGLU_DATA_AWS_ACCESS_KEY_ID"), SecretAccessKey: getenv("IGLU_DATA_AWS_SECRET_ACCESS_KEY")}
 	switch raw := getenv("IGLU_BASE_URL"); {
 	case raw != "":
-		origin, err := baseOrigin(raw, cfg.mock || cfg.insecureDev)
+		origin, err := baseOrigin(raw, cfg.mock || cfg.insecureDev || cfg.home)
 		if err != nil {
 			problems = append(problems, "IGLU_BASE_URL: "+err.Error())
 		}
@@ -375,18 +384,13 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		}
 		cfg.keys = keys
 	case cfg.mock:
-		// Mock mode holds no real secrets, so a fixed, published key keeps
-		// `make demo` free of setup. It must not change between runs: the
-		// database outlives the process, and audit data keys sealed in one
-		// run have to open in the next.
-		raw := sha256.Sum256([]byte("iglu mock mode: not a secret"))
-		cfg.keys, _ = keyring.Parse("mock:" + base64.StdEncoding.EncodeToString(raw[:]))
+		cfg.keys, _ = keyring.Parse(mockKeys())
 	default:
 		problems = append(problems, "IGLU_ENC_KEYS is not set (encryption keys for stored secrets; make one with: echo \"k1:$(openssl rand -base64 32)\")")
 	}
 	roleMap := getenv("ROLE_MAP")
 	switch {
-	case roleMap != "" || !cfg.mock:
+	case roleMap != "" || !cfg.mock || home:
 	case cfg.demo == demoOIDC:
 		roleMap = mock.OIDCRoleMap()
 	default:
@@ -460,6 +464,15 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		cfg.metrics.Allow = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
 	}
 	return cfg, problems
+}
+
+// mockKeys are the encryption keys of mock mode. It holds no real secrets, so a
+// fixed, published key keeps `make demo` free of setup. It must not change
+// between runs: the database outlives the process, and audit data keys sealed
+// in one run have to open in the next.
+func mockKeys() string {
+	raw := sha256.Sum256([]byte("iglu mock mode: not a secret"))
+	return "mock:" + base64.StdEncoding.EncodeToString(raw[:])
 }
 
 // metricsState reads what the /metrics gauges show (spec §19.2).
@@ -675,7 +688,7 @@ const (
 )
 
 func run(ctx context.Context, ring *platformlog.Ring) error {
-	cfg, problems := loadConfig(os.Getenv)
+	cfg, problems := loadConfig(false, os.Getenv)
 	if len(problems) > 0 {
 		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))
 	}
@@ -763,7 +776,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	dataEvents := datasources.NewEventLog(api.NewLogger(dataLogs), consoleLogRate)
 	go monitor.Every(ctx, "platform-logs", 5*time.Second, nil, platformLogs.Flush)
-	pve, err := connectProxmox(ctx, cfg.mock, cfg.pveTokenSecret, config.Decode)
+	pve, err := connectProxmox(ctx, cfg.mock, cfg.pveTokenSecret, cfg.pveCA, config.Decode)
 	if err != nil {
 		return err
 	}
