@@ -1124,7 +1124,7 @@ migrations from 00960). Windows is tried for real on Windows Server 2025 in `.gi
 | 5 | Jobs, hosted sites and tunnels | §23, §24 | merged ([#455](https://github.com/mchrisgm/iglu-code/pull/455)); D-1014 |
 | 6 | An editor over SSH, settings sync and dotfiles | §26 | in review; D-1015 |
 | 7 | The catalogue of language versions, repository pins and setup steps | §12.22, §11.1 | in review; D-1016, migration 00960 |
-| 8 | Code-quality hooks and secret scanning at commit | §12.21, §12.12 | |
+| 8 | Code-quality hooks and secret scanning at commit | §12.21, §12.12 | in review; D-1018 |
 | 9 | Graphics cards, and team templates made from a Windows igloo | §12.17, §12.16 | |
 
 ## Known gaps
