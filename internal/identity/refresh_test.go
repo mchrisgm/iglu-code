@@ -163,6 +163,58 @@ func TestALostGitHubMembershipDisablesOnlyThatAccount(t *testing.T) {
 	}
 }
 
+// A provider refuses a token to another client ID with the words it has for a
+// leaver, so Iglu does not ask with it (issue #434).
+func TestAnotherClientIDHasPeopleSignInAgainWithinADay(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	clients := map[Provider]string{Microsoft: "app-1", GitHub: "app-1"}
+	f.ClientID = func(p Provider) string { return clients[p] }
+	msSession, ghSession := f.aliceWithBoth(t)
+	user := f.userOf(t, msSession)
+	leaver := &fakeProvider{err: ErrRevoked}
+	refuses := map[Provider]Refresher{Microsoft: leaver, GitHub: leaver}
+
+	// Another GitHub App: only what rests on it ends.
+	clients[GitHub] = "app-2"
+	f.now = start.Add(interval)
+	if got := f.refresh(t, map[Provider]Refresher{Microsoft: &fakeProvider{next: "rt-2"}, GitHub: leaver}); got != (RefreshResult{Checked: 1, Skipped: 1}) {
+		t.Fatalf("result = %+v, want one checked, one skipped", got)
+	}
+	if f.live(t, ghSession) || !f.live(t, msSession) {
+		t.Error("want only the GitHub session ended")
+	}
+
+	// Another Microsoft application: she signs in again, and nobody asked
+	// about her with the token of the one before.
+	clients[Microsoft] = "app-2"
+	resources := &resourceProvider{}
+	if _, _, err := f.ResourceToken(ctx, map[Provider]Refresher{Microsoft: resources}, user, "sql"); !errors.Is(err, ErrNoToken) || len(resources.got) != 0 {
+		t.Errorf("a token for her data: %v after %d redemptions, want ErrNoToken and none", err, len(resources.got))
+	}
+	if err := f.RefreshNow(ctx, refuses, user, Microsoft); !errors.Is(err, ErrNoToken) {
+		t.Errorf("asked about by hand: %v, want ErrNoToken", err)
+	}
+	if f.live(t, msSession) || len(leaver.got) != 0 {
+		t.Errorf("her session is live, or the provider was asked %d times", len(leaver.got))
+	}
+	back := f.signIn(t, withToken(alice, "rt-3"))
+	f.now = f.now.Add(interval)
+	if got := f.refresh(t, map[Provider]Refresher{Microsoft: &fakeProvider{next: "rt-4"}}); got.Checked != 1 || !f.live(t, back) {
+		t.Errorf("after signing in again: %+v, live %v", got, f.live(t, back))
+	}
+
+	// She never signed in with GitHub again, which counts as gone after a day.
+	f.now = start.Add(interval + newClientGrace - time.Minute)
+	if got := f.refresh(t, map[Provider]Refresher{GitHub: leaver}); got.Revoked != 0 {
+		t.Errorf("within the day: %+v", got)
+	}
+	f.now = f.now.Add(time.Minute + interval)
+	if got := f.refresh(t, map[Provider]Refresher{GitHub: leaver}); got.Revoked != 1 || got.Suspended != 0 {
+		t.Errorf("after the day: %+v, want one account gone", got)
+	}
+}
+
 func TestLosingTheLastValidAccountSuspendsTheUser(t *testing.T) {
 	f := newFixture(t)
 	session := f.signIn(t, withToken(octo, "ghr-1"))

@@ -20,7 +20,7 @@ func (s *Service) renewAgent(ctx context.Context, ig Igloo) (Agent, error) {
 	for again := true; ; again = false {
 		now, agent, err := s.awaitAgent(ctx, ig.ID)
 		if err != nil {
-			return nil, fmt.Errorf("the agent did not answer after the start: %w", err)
+			return nil, err
 		}
 		ig.AgentControlSealed = now.AgentControlSealed
 		agent, err = s.rotateAgent(ctx, ig, agent)

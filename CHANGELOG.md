@@ -1274,6 +1274,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Security
 
+- **Turn on the firewall of your Proxmox cluster before you upgrade** ([how](docs/admin/network.md#turn-on-the-clusters-firewall-first)). Proxmox leaves it off, and then the
+  rules that keep igloos apart have no effect. The guides did not say so. Iglu now tries it at each start of an igloo, and stops one that is not guarded.
 - Nobody can take away a role that they hold through an Iglu group, as with Entra groups.
 - Nobody can approve a change that gives them more rights in any way, an import or a new permission in their role included.
 - A page of one hosted site can no longer change something in another with the viewer's sign-in.

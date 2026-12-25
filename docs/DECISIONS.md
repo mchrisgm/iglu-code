@@ -734,8 +734,12 @@ and the two REST calls. A real sign-in needs a GitHub App.
   delegated permission for the manager call, while the spec lists `User.Read`. The
   spec's scopes are kept. A 403 on the manager call is not a failure: the person
   signs in and has no manager until an admin grants the app `User.Read.All`
-  (documented in the admin guide). Marked `shortcut:`; to be settled against a real
-  tenant. Any other failure of either call fails the sign-in, like groups (D-036).
+  (documented in the admin guide), and the log says so once after each start. Iglu
+  does not have to ask for the scope: "when you request an Access Token for a
+  resource, all the scopes you have previously consented to for that resource will be
+  returned" ([Microsoft, Resources and scopes](https://learn.microsoft.com/en-us/entra/msal/javascript/browser/resources-and-scopes)).
+  Still to be tried against a real tenant ([#27](https://github.com/mchrisgm/iglu-code/issues/27)).
+  Any other failure of either call fails the sign-in, like groups (D-036).
 - **Storage.** `users.department`, `job_title`, `cost_centre` and `manager_user_id`
   (spec §27), NULL when the directory says nothing. Written at every Microsoft
   sign-in, link and successful refresh; a failed refresh keeps what is stored. A
@@ -934,7 +938,9 @@ and the two REST calls. A real sign-in needs a GitHub App.
   unlocked machine is the very case step-up is for. So each session stores
   `authenticated_at` from the verified ID token, and step-up will compare that with
   the clock. Without the claim it is null and the session is never fresh: admin
-  changes are then refused until the claim is added. The setup guide says so.
+  changes are then refused until the claim is added. The setup guide says so, and
+  a sign-in that was asked to be fresh and brings no recent `auth_time` ends on the
+  sign-in page with that reason, as for OpenID Connect (D-952).
 - **A time in the future is stored as the sign-in time**, never later.
 - **`GET /auth/login/{provider}?fresh=true`** asks the provider for credentials again
   when it can (`identity.Reauthenticator`, Microsoft only). GitHub sessions hold no
@@ -12770,3 +12776,25 @@ Closes the gap that D-108 left (issue #113): a crash between a change and its ev
 - **Refresh tokens are saved apart** (`store.Apart`): the provider has replaced the old one by then, whatever becomes of the change.
 - **Not covered**: work outside the database (a repository at the provider, exports, an igloo's files, a connection test) and the timed jobs. Their events are written right after. Igloo
   lifecycle actions and SCIM already wrote theirs in their own transaction.
+
+## D-972: Another client ID suspends nobody at Microsoft or GitHub either (§4, §34.3)
+
+D-970 settled this for OpenID Connect, where the change is made while Iglu runs. The client IDs for Microsoft and GitHub count from the next start, and nobody could say what the two answer to a
+token of another application (issue #434). So Iglu does not find out:
+
+- **Each account remembers the client ID its refresh token was given to.** With another one now, the 15-minute check does not ask the provider. It ends what rests on the account and leaves the
+  person a day to sign in, as for OpenID Connect.
+- **Compared at the check, not at the start.** That needs no memory of the client ID before, and works when servers restart one after the other.
+- **Another GitHub App ends only sessions that began with GitHub**, unless GitHub were the company sign-in. Signing in with Microsoft again would not bring a new GitHub token.
+- **Accounts from before this version** get their client ID at their next check, 15 minutes after the upgrade. So a client ID is not to be changed together with the upgrade.
+
+## D-973: Iglu tries whether Proxmox enforces an igloo's firewall (§7, §12.1)
+
+Found with the first run on a real Proxmox (issue #415): its firewall is off for the whole cluster until somebody turns it on. Iglu wrote every igloo's rules, Proxmox accepted them, and none had an effect.
+
+- **Tried from Iglu's side at each start**, on a port that the rules drop. A dropped connection gets no answer; a refusal comes from the igloo itself. This also notices a stopped firewall service or a
+  bridge that goes around it. **Rejected: reading the cluster's option**, which shows only what is configured, and needs `Sys.Audit` on `/`, which the token does not have by default.
+- **After the agent has answered**, in the one place every start goes through, so the way to the igloo is known to be open and silence means the firewall. It costs a start up to a second.
+- **An igloo that is not guarded is stopped and in error**, not only reported: §7 says that igloos cannot reach each other. Once the firewall is on, its owner starts it again; one that was new is made again.
+- **Iglu does not turn the firewall on.** That closes the nodes for whoever is not allowed yet, which only their administrator can know. The guide has the rules.
+- **Limits**: Windows hides its closed ports, so it always looks guarded. An igloo that runs already is not tried again until it next starts.

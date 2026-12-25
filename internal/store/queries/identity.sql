@@ -136,7 +136,7 @@ FOR UPDATE;
 -- until the transaction ends; rows another server is working on are skipped,
 -- so two servers never spend the same refresh token. The account's key does
 -- not change here, so what only refers to it, such as its groups, need not wait.
-SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token
+SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token, i.token_client
 FROM identities i
 JOIN users u ON u.id = i.user_id
 WHERE i.refresh_token IS NOT NULL AND i.status = 'active' AND u.status = 'active'
@@ -148,9 +148,9 @@ FOR NO KEY UPDATE OF u, i SKIP LOCKED;
 -- name: TokenOfUser :one
 -- One person's active account at a provider, locked as NextDueToken locks
 -- it, but waiting for a server that is checking it now. One whose check was
--- put off for a day (AnotherOIDCClient) is not asked now either; the hour
+-- put off for a day (AnotherClient) is not asked now either; the hour
 -- is for servers whose clocks differ.
-SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token
+SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token, i.token_client
 FROM identities i
 JOIN users u ON u.id = i.user_id
 WHERE i.user_id = $1 AND i.provider = $2 AND i.status = 'active' AND u.status = 'active'
@@ -158,7 +158,9 @@ WHERE i.user_id = $1 AND i.provider = $2 AND i.status = 'active' AND u.status = 
 FOR NO KEY UPDATE OF u, i;
 
 -- name: MarkTokenChecked :exec
-UPDATE identities SET token_checked_at = $3 WHERE provider = $1 AND subject = $2;
+-- @client is the client ID that got an answer, or empty when none did.
+UPDATE identities SET token_checked_at = @token_checked_at, token_client = COALESCE(NULLIF(@client::text, ''), token_client)
+WHERE provider = @provider AND subject = @subject;
 
 -- name: DisableIdentity :exec
 -- The provider no longer vouches for the account, so its tokens are useless.
@@ -191,24 +193,30 @@ SELECT count(*) FROM gone;
 -- name: CountOIDCTokens :one
 SELECT count(*) FROM identities WHERE provider = 'oidc' AND refresh_token IS NOT NULL;
 
--- name: AnotherOIDCClient :exec
+-- name: AnotherClient :exec
 -- The provider refuses a refresh token to any client but the one it was made
--- for, as it does a leaver's. So everybody signs in once more, which brings a
--- new token, and those of the client before are not asked with until @until.
--- Only @by stays signed in, who can then still put a wrong client ID right.
+-- for, as it does a leaver's. So the account @subject, or everybody's when that
+-- is empty, is not asked about with the old one until @until, and signing in
+-- once more brings a new one. Whoever that would not help, because they signed
+-- in with another account of theirs, stays signed in; so does @by, who can then
+-- still put a wrong client ID right.
 WITH before AS (
-    UPDATE identities SET token_checked_at = @until
-    WHERE provider = 'oidc' AND refresh_token IS NOT NULL
+    UPDATE identities SET token_checked_at = @until, token_client = ''
+    WHERE provider = @provider AND refresh_token IS NOT NULL AND (@subject::text = '' OR subject = @subject)
     RETURNING user_id
 ), signed_out AS (
-    DELETE FROM sessions s USING before WHERE s.user_id = before.user_id AND s.user_id <> @by::uuid
+    DELETE FROM sessions s USING before
+    WHERE s.user_id = before.user_id AND s.user_id <> @by::uuid AND (s.auth_provider = @provider OR @provider = company_provider())
 )
-UPDATE cli_tokens t SET revoked_at = now() FROM before WHERE t.user_id = before.user_id AND t.revoked_at IS NULL;
+UPDATE cli_tokens t SET revoked_at = now() FROM before
+WHERE t.user_id = before.user_id AND t.revoked_at IS NULL AND @provider = company_provider();
 
 -- name: DropTokenOfAnotherClient :exec
--- Somebody signed in again and the provider sent no new refresh token.
+-- Somebody signed in again, with @client, and the provider sent no new refresh
+-- token.
 UPDATE identities SET refresh_token = NULL
-WHERE provider = $1 AND subject = $2 AND token_checked_at > now() + interval '1 hour';
+WHERE provider = @provider AND subject = @subject
+  AND (token_checked_at > now() + interval '1 hour' OR @client::text <> '' AND token_client NOT IN ('', @client::text));
 
 -- name: PeopleLeftOut :many
 -- The active people who can sign in now and could not with only @providers on

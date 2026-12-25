@@ -1,9 +1,12 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 )
@@ -40,6 +43,30 @@ func TestLoginStartAsksForAFreshSignInOnlyWhenTold(t *testing.T) {
 	// A provider that cannot ask again gets an ordinary sign-in.
 	if rec := call(s, http.MethodGet, "/auth/login/github?fresh=true"); rec.Code != http.StatusFound {
 		t.Errorf("GitHub with fresh=true = %d, want an ordinary sign-in", rec.Code)
+	}
+}
+
+func (r *freshRecorder) Exchange(ctx context.Context, code, secret string) (identity.Profile, error) {
+	p, err := r.Authenticator.Exchange(ctx, code, secret)
+	p.AuthenticatedAt = time.Time{} // as an app registration without the auth_time claim
+	return p, err
+}
+
+// Without the claim no sign-in is ever recent, so an admin would be asked to
+// sign in again for ever and never told why.
+func TestAFreshMicrosoftSignInWithoutAuthTimeSaysSo(t *testing.T) {
+	s, _ := authServer(t)
+	s.providers[identity.Microsoft] = &freshRecorder{Authenticator: s.providers[identity.Microsoft]}
+	for target, want := range map[string]string{"/auth/login/microsoft": "/", "/auth/login/company?fresh=true": "/sign-in?error=not_fresh"} {
+		start := call(s, http.MethodGet, target)
+		to, err := url.Parse(start.Header().Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := call(s, http.MethodGet, "/auth/callback/microsoft?code=carol&state="+url.QueryEscape(to.Query().Get("state")), cookie(start, loginCookie))
+		if got := done.Header().Get("Location"); got != want || (cookie(done, sessionCookie) != nil) != (want == "/") {
+			t.Errorf("%s ends at %q, want %q", target, got, want)
+		}
 	}
 }
 

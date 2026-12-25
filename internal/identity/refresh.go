@@ -105,6 +105,13 @@ func (s *Service) refreshAccount(ctx context.Context, q *store.Queries, provider
 	bound := tokenContext(provider, row.Subject)
 
 	refresher := providers[provider]
+	if refresher != nil && s.ofAnotherClient(row) {
+		// Not their fault: they sign in again, and have a day for it.
+		did.Skipped++
+		slog.WarnContext(ctx, "an account waits for a new sign-in: its token is for the client ID before", "event", "identity.another_client",
+			"provider", row.Provider, "user_id", row.UserID.String())
+		return q.AnotherClient(ctx, store.AnotherClientParams{Provider: row.Provider, Subject: row.Subject, Until: timestamp(now.Add(newClientGrace)), By: pgtype.UUID{Valid: true}})
+	}
 	token, openErr := s.keys.Open(row.RefreshToken, bound)
 	if refresher == nil || openErr != nil {
 		did.Skipped++
@@ -140,6 +147,7 @@ func (s *Service) refreshAccount(ctx context.Context, q *store.Queries, provider
 		slog.WarnContext(ctx, "could not ask the provider about an account; trying again next interval", "event", "identity.refresh_failed",
 			"provider", row.Provider, "user_id", row.UserID.String(), "error", refreshErr.Error())
 	} else {
+		account.Client = s.client(provider)
 		// Only a full answer replaces the groups and attributes: an
 		// outage must not look like leaving every group.
 		if !got.GroupsUnknown {
@@ -438,6 +446,9 @@ func (s *Service) ResourceToken(ctx context.Context, providers map[Provider]Refr
 		}
 		if err != nil {
 			return err
+		}
+		if s.ofAnotherClient(store.NextDueTokenRow(row)) {
+			return ErrNoToken // the next check has them sign in again
 		}
 		account.Subject = row.Subject
 		bound := tokenContext(Microsoft, row.Subject)

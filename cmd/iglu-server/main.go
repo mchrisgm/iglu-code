@@ -1187,6 +1187,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			editors.jobs = mockJobs(ctx, pool, internalSrv.Job)
 			editors.typed = commands.Take
 			iglooRecords.Dial = editors.dial
+		} else {
+			iglooRecords.Exposed = igloos.Exposed
 		}
 		iglooRecords.Notices = notices
 		provisioner.Beat = func(err error) { monitor.Beat("provisioner", err) }
@@ -1297,6 +1299,19 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return allowed
 	}
+	// The client IDs this server signs people in with; OpenID Connect's can
+	// change while it runs.
+	var microsoftClient, githubClient string
+	sessions.ClientID = func(p identity.Provider) string {
+		switch p {
+		case identity.Microsoft:
+			return microsoftClient
+		case identity.GitHub:
+			return githubClient
+		default:
+			return oidcSettings(config).ClientID
+		}
+	}
 	var entraReady, oidcReady api.Check // set when Microsoft sign-in is on, or OpenID Connect has its secret
 	var microsoftDirectory *entra.Provider
 	// Where people's repositories are listed from (spec §10).
@@ -1319,17 +1334,17 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		providers[identity.OIDC] = mock.OIDC{Issuer: func() string { return oidcSettings(config).Issuer }}
 		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made, Pulls: mockPulls}
 	} else {
-		var tenant, client, pushClient, githubClient string
+		var tenant, pushClient string
 		var githubOrgs, adoOrgs []string
 		if err := errors.Join(
 			config.Decode("source.ado_orgs", &adoOrgs),
-			config.Decode("identity.entra_tenant_id", &tenant), config.Decode("identity.entra_client_id", &client),
+			config.Decode("identity.entra_tenant_id", &tenant), config.Decode("identity.entra_client_id", &microsoftClient),
 			config.Decode("identity.entra_push_client_id", &pushClient),
 			config.Decode("identity.github_client_id", &githubClient), config.Decode("identity.github_orgs", &githubOrgs),
 		); err != nil {
 			return err
 		}
-		switch entraCfg, missing := entraConfig(tenant, client, cfg.entraClientSecret, cfg.baseURL); len(missing) {
+		switch entraCfg, missing := entraConfig(tenant, microsoftClient, cfg.entraClientSecret, cfg.baseURL); len(missing) {
 		case 0:
 			entraCfg.AzureDevOps = len(adoOrgs) > 0
 			microsoft := entra.New(entraCfg)

@@ -394,7 +394,7 @@ func TestAnAgentThatNeverAnswersPutsTheIglooInError(t *testing.T) {
 	if _, err := p.Next(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if status, reason := f.statusOf(t, id); status != "error" || reason != "connection refused" {
+	if status, reason := f.statusOf(t, id); status != "error" || reason != "the agent did not answer after the start: connection refused" {
 		t.Errorf("status %s (%s)", status, reason)
 	}
 	c, _ := f.fake.Container(f.vmidOf(t, id))
@@ -403,6 +403,55 @@ func TestAnAgentThatNeverAnswersPutsTheIglooInError(t *testing.T) {
 	}
 	if ev := f.events(t, id, "provision.failed"); len(ev) != 1 || ev[0]["step"] != "agent" {
 		t.Errorf("failure events %v", ev)
+	}
+}
+
+// Proxmox's firewall is off until somebody turns it on for the whole cluster.
+func TestAnIglooWhoseFirewallHasNoEffectIsStopped(t *testing.T) {
+	ctx := context.Background()
+	for name, start := range map[string]func(f *fixture) pgtype.UUID{
+		"a new igloo": func(f *fixture) pgtype.UUID {
+			id, _, p := f.enrolled(t, &dialled{})
+			f.Exposed = func(_ context.Context, igloo netip.Addr) bool { return igloo == netip.MustParseAddr("10.77.0.3") }
+			if _, err := p.Next(ctx); err != nil {
+				t.Fatal(err)
+			}
+			return id
+		},
+		"one that starts again": func(f *fixture) pgtype.UUID {
+			id := f.built(t, &dialled{})
+			if _, err := f.Stop(ctx, id.String(), audit.Event{}); err != nil {
+				t.Fatal(err)
+			}
+			f.actions.Wait()
+			f.Exposed = func(context.Context, netip.Addr) bool { return true }
+			if _, err := f.Start(ctx, id.String(), audit.Event{}); err != nil {
+				t.Fatal(err)
+			}
+			f.actions.Wait()
+			return id
+		},
+	} {
+		f := newFixture(t, 20000, 20099)
+		id := start(f)
+		if status, reason := f.statusOf(t, id); status != "error" || !strings.HasPrefix(reason, "the firewall of this igloo has no effect") {
+			t.Errorf("%s: status %s (%s)", name, status, reason)
+		}
+		if c, _ := f.fake.Container(f.vmidOf(t, id)); c.Status == "running" {
+			t.Errorf("%s still runs", name)
+		}
+	}
+}
+
+func TestExposedTellsARefusalFromSilence(t *testing.T) {
+	// Nothing listens on port 9 here, and this machine says so.
+	if !Exposed(context.Background(), netip.MustParseAddr("127.0.0.1")) {
+		t.Error("a refusal was taken for a firewall")
+	}
+	silent, stop := context.WithTimeout(context.Background(), time.Nanosecond)
+	defer stop()
+	if Exposed(silent, netip.MustParseAddr("127.0.0.1")) {
+		t.Error("no answer was taken for an open port")
 	}
 }
 

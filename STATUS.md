@@ -5,11 +5,14 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 [docs/spec-without-entra.md](docs/spec-without-entra.md), which extends it.
 
 **Current tier:** none. P0, P1, P2, the full audit and P3 (Iglu with Entra optional) are closed.
-**Next task:** none is planned. What waits for real systems is under "Known gaps" and "Blockers".
+**Next task:** a nightly check of Iglu on a real Proxmox ([#415](https://github.com/mchrisgm/iglu-code/issues/415), [#417](https://github.com/mchrisgm/iglu-code/issues/417)). What waits for
+other real systems is under "Known gaps" and "Blockers".
 
 ## Open pull requests
 
-- [#435](https://github.com/mchrisgm/iglu-code/pull/435) Audit events saved together with the change they record; closes [#113](https://github.com/mchrisgm/iglu-code/issues/113) (§21, D-971).
+- [#442](https://github.com/mchrisgm/iglu-code/pull/442) Iglu tries at each start whether Proxmox enforces an igloo's firewall (§7, §12.1, D-973).
+- [#441](https://github.com/mchrisgm/iglu-code/pull/441) The tour's browser test waits for the last save.
+- [#438](https://github.com/mchrisgm/iglu-code/pull/438) CI builds and starts the collaboration image; part of [#417](https://github.com/mchrisgm/iglu-code/issues/417).
 
 ## Merged pull requests
 
@@ -277,6 +280,11 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 - [#427](https://github.com/mchrisgm/iglu-code/pull/427) A desktop recording plays again from its end.
 - [#429](https://github.com/mchrisgm/iglu-code/pull/429) An igloo is locked before what hangs on it, so that deleting one cannot block the end of its transfer offer.
 - [#433](https://github.com/mchrisgm/iglu-code/pull/433) P3 row 7: Iglu with no Microsoft at all, the tests against real servers and the close of P3 (§38, §41).
+- [#436](https://github.com/mchrisgm/iglu-code/pull/436) The agent finds a slice of a graphics card that no program has open; part of [#409](https://github.com/mchrisgm/iglu-code/issues/409) (§12.17).
+- [#435](https://github.com/mchrisgm/iglu-code/pull/435) Audit events saved together with the change they record; closes [#113](https://github.com/mchrisgm/iglu-code/issues/113) (§21, D-971).
+- [#437](https://github.com/mchrisgm/iglu-code/pull/437) A recent sign-in before linking or unlinking an account; closes [#41](https://github.com/mchrisgm/iglu-code/issues/41) (§4.1, §4.5).
+- [#439](https://github.com/mchrisgm/iglu-code/pull/439) Iglu says what Entra leaves out; part of [#27](https://github.com/mchrisgm/iglu-code/issues/27) and [#38](https://github.com/mchrisgm/iglu-code/issues/38).
+- [#440](https://github.com/mchrisgm/iglu-code/pull/440) Another Entra or GitHub client ID suspends nobody; closes [#434](https://github.com/mchrisgm/iglu-code/issues/434) (§4, §34.3, D-972).
 
 ## P0 order of work
 
@@ -1047,7 +1055,7 @@ as in P2. Rows 1 to 5 go in order. An installation that signs in with Microsoft 
 | 6 | HashiCorp Vault and OpenBao as the secrets store | §37 | none | merged, [#432](https://github.com/mchrisgm/iglu-code/pull/432) |
 | 7 | Iglu with no Microsoft at all, a setup guide per provider, `make test-idp` against authentik and OpenBao, the tier close | §38, §41 | 5, 6 | merged, [#433](https://github.com/mchrisgm/iglu-code/pull/433); D-966 to D-970 |
 
-Next free numbers: migration 00927, decision D-972.
+Next free numbers: migration 00928, decision D-974.
 
 ## P3 tier summary
 

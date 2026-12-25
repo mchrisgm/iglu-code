@@ -65,6 +65,8 @@ type Provider struct {
 	// azureDevOps: also ask for, and refresh, an Azure DevOps token.
 	azureDevOps bool
 
+	noManager sync.Once // says only once that Graph refuses to name managers
+
 	mu       sync.Mutex
 	verifier *oidc.IDTokenVerifier // set once discovery has succeeded
 	jwksURL  string                // the signing keys' address, from discovery
@@ -336,11 +338,13 @@ func (p *Provider) directory(ctx context.Context, accessToken string) (*identity
 	case status == http.StatusNotFound:
 		// Nobody is assigned as this person's manager.
 	case status == http.StatusForbidden:
-		// shortcut: Graph documents User.Read.All as the least permission
-		// for this call, and Iglu asks for User.Read as the spec says. A
-		// tenant that refuses gives nobody a manager until an admin grants
-		// the app User.Read.All (docs/admin/sign-in-microsoft.md); upgrade
-		// once this has been tried against a real tenant.
+		// Graph documents User.Read.All as the least permission for this
+		// call, and Iglu asks for User.Read as the spec says. A token carries
+		// every permission granted for Graph, so an admin who grants the app
+		// User.Read.All has managers named (docs/admin/sign-in-microsoft.md).
+		p.noManager.Do(func() {
+			slog.Warn("Microsoft Graph refuses to say who people's managers are; grant the app User.Read.All", "event", "entra.manager_refused")
+		})
 	default:
 		return nil, fmt.Errorf("entra: manager: status %d", status)
 	}

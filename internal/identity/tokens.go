@@ -27,7 +27,7 @@ func (s *Service) remember(ctx context.Context, q *store.Queries, p Profile) err
 		return err
 	}
 	if p.RefreshToken == "" {
-		return q.DropTokenOfAnotherClient(ctx, store.DropTokenOfAnotherClientParams{Provider: string(p.Provider), Subject: p.Subject})
+		return q.DropTokenOfAnotherClient(ctx, store.DropTokenOfAnotherClientParams{Provider: string(p.Provider), Subject: p.Subject, Client: s.client(p.Provider)})
 	}
 	sealed, err := s.keys.Seal([]byte(p.RefreshToken), tokenContext(p.Provider, p.Subject))
 	if err != nil {
@@ -41,7 +41,22 @@ func (s *Service) remember(ctx context.Context, q *store.Queries, p Profile) err
 	}
 	// The provider vouched for the account just now, so the next check is a
 	// full interval away.
-	return q.MarkTokenChecked(ctx, store.MarkTokenCheckedParams{Provider: string(p.Provider), Subject: p.Subject, TokenCheckedAt: timestamp(s.now())})
+	return q.MarkTokenChecked(ctx, store.MarkTokenCheckedParams{Provider: string(p.Provider), Subject: p.Subject, TokenCheckedAt: timestamp(s.now()), Client: s.client(p.Provider)})
+}
+
+// client is the client ID Iglu has at the provider now, or "" when it is not known.
+func (s *Service) client(p Provider) string {
+	if s.ClientID == nil {
+		return ""
+	}
+	return s.ClientID(p)
+}
+
+// ofAnotherClient says whether an account's refresh token was given to another
+// client ID than Iglu has now, so that the provider would refuse it.
+func (s *Service) ofAnotherClient(row store.NextDueTokenRow) bool {
+	now := s.client(Provider(row.Provider))
+	return row.TokenClient != "" && now != "" && row.TokenClient != now
 }
 
 func forgetAccessToken(ctx context.Context, q *store.Queries, provider, subject string) error {

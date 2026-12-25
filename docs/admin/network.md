@@ -78,6 +78,34 @@ everything in and out by default, and allows only:
 Rules for attached data sources and hosted sites are added by those features. Any other rule on an igloo, including one added by hand on
 Proxmox, is removed the next time Iglu applies the firewall.
 
+### Turn on the cluster's firewall first
+
+Proxmox enforces none of these rules until its firewall is on for the whole cluster, and a new
+cluster has it off. **Turning it on also closes the nodes themselves**: only the nodes' own network
+still reaches their web interface and SSH. So first open what is needed, in
+`/etc/pve/firewall/cluster.fw`, and keep an SSH session to a node open meanwhile:
+
+```
+[OPTIONS]
+enable: 1
+
+[IPSET management] # who manages the nodes, by web interface and SSH
+10.0.1.0/24
+
+[RULES]
+IN ACCEPT -source 10.0.5.20 -p tcp -dport 8006 # Iglu: the Proxmox API
+IN ACCEPT -source 10.0.5.20 -p tcp -dport 8790 # Iglu: iglu-hostd
+IN ACCEPT -source 10.77.0.0/22 -dest 10.77.0.1 -p udp -dport 53 # igloos: the resolver, if it is on a node
+IN ACCEPT -source 10.77.0.0/22 -dest 10.77.0.1 -p tcp -dport 53
+```
+
+Put in your own addresses, and rules for whatever else reaches your nodes. If the file has parts of
+its own already, add to them. `pve-firewall status` on a node then says `enabled/running`.
+
+Iglu checks this each time an igloo starts: it tries a port of the igloo that the rules close. When
+the igloo answers, the firewall is not working, and Iglu stops the igloo and puts it in error with
+the reason. Windows hides its closed ports by itself, so a Windows igloo cannot tell Iglu.
+
 ## The igloo gateway
 
 The bridge's gateway (`network.igloo_gateway`) is the Proxmox node or a small router

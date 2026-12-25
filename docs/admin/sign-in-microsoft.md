@@ -130,9 +130,11 @@ themselves.
 
 Microsoft documents `User.Read.All` as the permission for reading a person's manager.
 Iglu asks only for `User.Read`. If your tenant refuses, people still sign in, and
-nobody has a manager in Iglu. To fix that, add the delegated Microsoft Graph permission
-`User.Read.All` to the app registration and grant admin consent. This has not yet been
-tried against a real tenant.
+nobody has a manager in Iglu; the log then has one `entra.manager_refused` warning after
+each start. To fix that, add the delegated Microsoft Graph permission `User.Read.All` to
+the app registration and grant admin consent. Iglu needs no change: Microsoft's tokens
+carry [every permission already granted](https://learn.microsoft.com/en-us/entra/msal/javascript/browser/resources-and-scopes).
+This has not yet been tried against a real tenant.
 
 Every 15 minutes Iglu asks Microsoft whether each account is still good, and suspends
 a person whose account was disabled or removed; see
@@ -144,7 +146,18 @@ Single sign-on can let a person into Iglu hours after they last typed a password
 Before an admin changes anything, Iglu wants a sign-in from the last 10 minutes. It
 sends the browser to Microsoft with `prompt=login`, which makes Microsoft ask for
 credentials again, and then reads the `auth_time` claim of the new ID token to see
-that it happened. The new session replaces the old one.
+that it happened. The new session replaces the old one. Without the claim Iglu says that
+the sign-in was not confirmed, and nothing changes.
+
+## Changing the client ID
+
+Another application in Entra cannot use the refresh tokens of the one before. So after you set
+another `identity.entra_client_id` and restart Iglu, everybody's sessions and `iglu` command
+sign-ins end within minutes, and people have a day to sign in again. Whoever has not done that
+by then counts as gone: they are suspended, with their jobs and sites, until they sign in. So do
+this at the start of a working day. Iglu does not notice leavers of that day by itself.
+
+With another tenant (`identity.entra_tenant_id`) every account is a new one to Iglu.
 
 ## Conditional access
 
@@ -168,5 +181,6 @@ as a `sign-in refused` warning with the request ID. Common causes:
 | `entra: no Azure DevOps token` (warning, not a refused sign-in) | The `vso.code` permission is missing or not consented, so Azure DevOps repositories are not listed. AADSTS65001 means consent is missing. |
 | `entra: redeem code: …` | Wrong or expired client secret, or the redirect URI does not match the registration. |
 | `the id token is from another tenant` | The tenant ID setting is not your tenant. |
+| `the provider sent no auth_time …` | The optional claim `auth_time` is not turned on for ID tokens, see [step 1](#1-register-the-application-in-entra). |
 | `state does not match` | The person took more than ten minutes, or opened an old link. They should start again. |
 | `AADSTS50105` on Microsoft's own page | [Assignment is required](#limit-who-may-sign-in) and the person is not assigned. |
