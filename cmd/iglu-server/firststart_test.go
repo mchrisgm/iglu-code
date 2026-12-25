@@ -24,6 +24,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/pki"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -371,6 +372,46 @@ func TestTheHomePolicyFollowsTheCatalogues(t *testing.T) {
 	var allowed bool
 	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM audit_events WHERE action = 'home.policy'), fields->'igloos.allowed_templates' @> '["base"]' FROM policies WHERE name = 'Home'`).Scan(&changes, &allowed); err != nil || changes != 1 || !allowed {
 		t.Errorf("%d changes, the template allowed: %v, %v", changes, allowed, err)
+	}
+}
+
+// The installer for a server at home makes the template while its owner answers
+// the assistant, and may have to start again before that (home spec §56).
+func TestATemplateMayBeThereBeforeTheFirstStart(t *testing.T) {
+	ctx := t.Context()
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
+	pool, err := store.Open(ctx, env["IGLU_DATABASE_URL"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := home.Keys(func(k string) string { return env[k] }, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, _ := keyring.Parse(spec)
+	if _, err := pki.Load(ctx, pool, keys); err != nil {
+		t.Fatal(err)
+	}
+	if err := registerMockTemplate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	address, end := begin(t, env)
+	if address == "" {
+		t.Fatalf("a template is no use of the database: %v", waitFor(t, end).err)
+	}
+	if status, body := browser(t, address)("POST", "/api/first-start/finish", `{"home":true,"time_zone":"Europe/London","name":"Robin","passcode":"246810"}`); status != 200 {
+		t.Fatalf("finish = %d %s", status, body)
+	}
+	if got := waitFor(t, end); got.err != nil {
+		t.Fatal(got.err)
+	}
+	var allowed bool
+	if err := pool.QueryRow(ctx, `SELECT fields->'igloos.allowed_templates' @> '["base"]' FROM policies WHERE name = 'Home'`).Scan(&allowed); err != nil || !allowed {
+		t.Errorf("the template is allowed: %v, %v", allowed, err)
 	}
 }
 

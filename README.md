@@ -47,8 +47,8 @@ git and data, and the [threat model](docs/threat-model.md) says what each bounda
 
 ## Setup
 
-For yourself on a home server, read [Iglu at home](docs/admin/home.md): start Iglu, open it in
-a browser and answer a few questions. For a company, in this order. Each guide names what it needs from the one before.
+For yourself on a home server, read [Iglu at home](docs/admin/home.md): run one script on your Proxmox
+server, open the link that it prints and answer a few questions. For a company, in this order. Each guide names what it needs from the one before.
 
 1. **Install Iglu** on a host with Postgres, in containers or under systemd, behind the firm's
    TLS reverse proxy: [Installing](docs/admin/installing.md). It covers DNS and
@@ -304,6 +304,7 @@ wins. A value that is not valid stops the server from starting.
 | `PVE_STORAGE` | `""` | `cluster.pve_storage`: The Proxmox storage igloo disks are created on. It must hold snapshots and clones, as save points need: ZFS, LVM-thin or Ceph RBD. Iglu refuses to start with any other kind. |
 | `PVE_POOL` | `"iglu"` | `cluster.pve_pool`: The Proxmox resource pool igloos are created in. Iglu's API token should have rights on this pool only. |
 | `PVE_VMID_RANGE` | `"20000-29999"` | `cluster.pve_vmid_range`: The Proxmox VM ids Iglu may give igloos, written first-last. Keep the range clear of other guests on the cluster. |
+| `BACKUP_STORAGE` | `""` | `backup.storage`: The Proxmox storage igloo backups go to: a Proxmox Backup Server storage with client-side encryption, or vzdump onto an encrypted target. Leave empty for no igloo backups. |
 | `PVE_ARCHIVE_STORAGE` | `""` | `saving.archive_storage`: The Proxmox storage saved igloos are moved to after a policy's Archive after. Use a Proxmox Backup Server storage with client-side encryption, for archives only, that every node can reach: on a single node's storage an igloo can resume on that node alone. Leave empty to archive nothing. Archives made before a change stay where they are. |
 | `IGLU_SUBNET` | `"10.77.0.0/22"` | `network.igloo_subnet`: The IPv4 network igloos get their fixed addresses from, such as 10.77.0.0/22. The gateway, Iglu's internal address and the resolver are never given to an igloo. Changing it does not move igloos that already have an address. |
 | `PVE_BRIDGE` | `"vmbr1"` | `network.igloo_bridge`: The Proxmox bridge (or SDN VNet) igloos are attached to. It must carry only igloo traffic. |

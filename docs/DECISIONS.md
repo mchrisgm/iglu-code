@@ -12938,6 +12938,23 @@ Chris chose "Each device enters a passcode once" over no question at all, which 
 - **Igloos that Proxmox lost come back by what `iglu-admin dr restore` uses.** A home on a new Proxmox server is the recovery site of one person. Only igloos that no node has are offered, and nothing starts without the owner.
 - **A company gets `iglu-admin backup` and no button**, because one click would carry every secret of the firm away.
 
+## D-987: One script takes a Proxmox server to the setup assistant (§56)
+
+- **It does what the admin guides say, with their own scripts and files**: `create-proxmox-role.sh`, `install-hostd.sh`, `build-template.sh`, the gateway's rules and the resolver's. A home is then set up as a company is, and one fault is mended in one place.
+- **Iglu runs in a container on the server it manages**, with its database. **Rejected: on Proxmox itself**, where a fault in Iglu would be root on the whole server. **Rejected: Docker inside a container**, one more layer that somebody at home would have to look after.
+- **It builds Iglu from the copy that it came with**, in a container that is deleted afterwards. There is no release to download yet. This takes a few minutes, and what runs is what the person can read. `bin/` is used instead when somebody has built it already.
+- **Igloos get a bridge of their own with fixed addresses**, 10.77.0.0/22, and the script stops when something there uses them. Making up others would have to reach every rule and guide.
+- **Proxmox's firewall is turned on, letting in what came in before.** Iglu needs it on, for the rules of each igloo. A stricter default would lock some people out of their own server. The script shows the rules that somebody wrote while it was off, for the server or for guests, because they begin to work.
+- **Nightly backups go to a storage that the owner has**, and Proxmox knows no right to one's own backups alone. So Iglu can read and delete all that are on it. The script says so before it asks, and takes another with `--backup-storage`. **Rejected: no backups until the owner picks a storage**, which most would find out when they need one.
+- **The gateway's rules are a systemd unit of their own.** `/etc/nftables.conf` begins by dropping everybody's rules, and people at home have rules of their own. The unit lets igloos go out through Iglu only, and lets nothing from the igloos' bridge but Iglu reach the server. It turns forwarding on for two interfaces, not for
+  the server, and while the server's own forwarding is off, it forwards for nobody else.
+- **State is a file for each thing in `/etc/iglu/home`.** A second run goes on, or updates. The token, the setup code and the database's password are only there and in the container.
+- **The template is made last, and again when the Iglu it trusts is another one**, as after a restore, or when the agent changed. The person answers the assistant meanwhile, so a template may be registered before the first start is finished.
+- **The certificates between Iglu and `iglu-hostd` last ten years.** Both ends are on one server, in files that only root reads, and nobody at home would renew them. The guide for a company keeps 825 days.
+- **`--uninstall` never deletes an igloo.** While there are any, their network and its gateway stay, because without the gateway they would reach the home network. Iglu's own backups stay too.
+- **A cluster is refused.** The network, the gateway and `iglu-hostd` would have to be on each node, and the guide for a company has that.
+- **Tried on a real Proxmox VE** by `make test-proxmox-home`, every night and for each change of the scripts: the script, the assistant in a browser, an igloo that opens in VS Code, what that igloo reaches, a second run, and that nothing is left afterwards.
+
 ## D-990: An assistant with the access of its person (§26.4, extension §50 to §55)
 
 Asked for on 25 December 2026, in [spec-assistants.md](spec-assistants.md). It replaces "never file contents, never a command" of §26.4 and D-809 for people at `ai.mcp: full`, and nothing for the others.
