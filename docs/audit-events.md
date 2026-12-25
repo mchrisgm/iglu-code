@@ -12,8 +12,10 @@ else, and a renamed action keeps its old name working in filters.
 - The actor's name, IP address and browser are sealed with the actor's own data key.
   `details_json` names people by user ID only and never holds tokens, secret values,
   prompts, command text or file contents.
-- An event is written straight after the change it records. If Iglu stops between the two,
-  the event is lost ([#113](https://github.com/mchrisgm/iglu-code/issues/113)).
+- An event is saved together with the change it records: if one cannot be saved, neither is,
+  and the person sees an error. Only work that is not in Iglu's database alone, such as a
+  repository made at GitHub, an export or an igloo's file, has its event written right
+  after it (D-971).
 - An action taken from a page an editor's deep link opened (spec §12.20) carries
   `source: editor` in its details, unless the event names a `source` of its own.
 - A decision taken from a ServiceNow or Jira ticket (spec §13.5) carries `source: ticket`

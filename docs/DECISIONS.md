@@ -2472,7 +2472,7 @@ themselves, "including nested groups". It does not say what
   (`Server.record`), not yet inside each service's transaction as §21 asks.
   A failed write is logged with the event's action, target and actor, so it is
   never silent; a crash between the change and the event loses the event.
-  shortcut, issue #113: move each event into its change's transaction.
+  shortcut, issue #113: move each event into its change's transaction (done in D-971).
 - **The actor** is the session's person: name, UPN (the Microsoft e-mail; D-187 is
   what keeps a GitHub sign-in from replacing it),
   provider, the roles they hold at that moment, IP and user agent. The session
@@ -4680,7 +4680,7 @@ has some forty admin operations in scope, each with its own validation and refus
   committing. Postgres holds `NOTIFY` until commit by itself, so listeners (the
   entitlements cache, reconcile) hear nothing of a rolled-back trial.
 - **The audit log uses the same handle**, so an approved change and its audit events
-  commit together (the gap issue #113 describes stays for changes made directly).
+  commit together (the gap issue #113 describes stayed for changes made directly, until D-971).
 - **Rejected: a `Propose` and an `Apply` function per kind of object.** About twenty
   kinds today and as many again by the end of P1, each needing both kept in step with
   the direct path. **Rejected: validating only at approval.** The author would learn
@@ -12740,3 +12740,21 @@ Two readers who had not written it read the code of the whole tier. What they fo
 - **The directory's lock comes first** in every transaction that changes it together with accounts or settings, so that a change of provider and a push cannot wait for each other.
 
 One finding did not hold: the job of every minute looks up managers one by one, and takes 45 ms for 2,000 people.
+
+## D-971: A change and its audit event are saved together (§21)
+
+Closes the gap that D-108 left (issue #113): a crash between a change and its event lost the event.
+
+- **One transaction around the operation, not one per service.** `guard` runs an operation that changes only Iglu's database, governed or named in `recordedTogether`, in the transaction that
+  change approval already uses (`store.WithTx`, D-201). The 250 calls of `record` stay as they are. **Rejected: passing the event into each service method**, which would have changed as many
+  signatures and tests.
+- **A handler that also asks a provider, or keeps something in memory**, calls `together` itself for the part that is a change: freezes, status posts, projects, sign-in and sign-out, linking,
+  erasure and download decisions. No transaction waits for GitHub or Microsoft.
+- **Events are written last**, just before the commit. Every event takes the one lock of the chain, so a change that kept it and then waited for a row could block, and deadlock with, everybody else's.
+- **If the event cannot be written, the change is undone** and the person sees an error, also at sign-in: §21 says that everything is audited. Only the break-glass account still
+  gets in, since it is there for when something is broken; its event is then in the server's log.
+- **A refusal is still an answer**: what a refused attempt records (`barrier.blocked`) is kept, and a name that is taken is still a 409 although it ends the transaction.
+- **A notice that cannot be saved undoes only itself.** `notify.Send` has its own savepoint.
+- **Refresh tokens are saved apart** (`store.Apart`): the provider has replaced the old one by then, whatever becomes of the change.
+- **Not covered**: work outside the database (a repository at the provider, exports, an igloo's files, a connection test) and the timed jobs. Their events are written right after. Igloo
+  lifecycle actions and SCIM already wrote theirs in their own transaction.

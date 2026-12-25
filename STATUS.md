@@ -9,7 +9,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 
 ## Open pull requests
 
-- [#433](https://github.com/mchrisgm/iglu-code/pull/433) P3 row 7: Iglu with no Microsoft at all, the tests against real servers and the close of P3 (§38, §41).
+- Audit events saved together with the change they record; closes [#113](https://github.com/mchrisgm/iglu-code/issues/113) (§21, D-971).
 
 ## Merged pull requests
 
@@ -276,6 +276,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 - [#432](https://github.com/mchrisgm/iglu-code/pull/432) P3 row 6: HashiCorp Vault and OpenBao as the secrets store (§37).
 - [#427](https://github.com/mchrisgm/iglu-code/pull/427) A desktop recording plays again from its end.
 - [#429](https://github.com/mchrisgm/iglu-code/pull/429) An igloo is locked before what hangs on it, so that deleting one cannot block the end of its transfer offer.
+- [#433](https://github.com/mchrisgm/iglu-code/pull/433) P3 row 7: Iglu with no Microsoft at all, the tests against real servers and the close of P3 (§38, §41).
 
 ## P0 order of work
 
@@ -1044,9 +1045,9 @@ as in P2. Rows 1 to 5 go in order. An installation that signs in with Microsoft 
 | 4 | SCIM: the endpoint, tokens, people, groups, health; the mock directory | §36.1 to §36.3, §36.5, §36.8 | 3 | merged, [#430](https://github.com/mchrisgm/iglu-code/pull/430) |
 | 5 | SCIM: leavers, invitations, the manager, `identity.scim_required` | §36.4, §36.6 | 4 | merged, [#431](https://github.com/mchrisgm/iglu-code/pull/431) |
 | 6 | HashiCorp Vault and OpenBao as the secrets store | §37 | none | merged, [#432](https://github.com/mchrisgm/iglu-code/pull/432) |
-| 7 | Iglu with no Microsoft at all, a setup guide per provider, `make test-idp` against authentik and OpenBao, the tier close | §38, §41 | 5, 6 | in review, [#433](https://github.com/mchrisgm/iglu-code/pull/433); D-966 to D-970 |
+| 7 | Iglu with no Microsoft at all, a setup guide per provider, `make test-idp` against authentik and OpenBao, the tier close | §38, §41 | 5, 6 | merged, [#433](https://github.com/mchrisgm/iglu-code/pull/433); D-966 to D-970 |
 
-Next free numbers: migration 00927, decision D-971.
+Next free numbers: migration 00927, decision D-972.
 
 ## P3 tier summary
 
@@ -1104,8 +1105,8 @@ What finished rows leave, with the decision or issue. What Iglu does not offer a
 
 **Accepted limits**
 
-- Audit events are written after the change, in their own transaction, so a crash
-  between the two loses the event ([#113](https://github.com/mchrisgm/iglu-code/issues/113), D-108).
+- The audit event of work outside Iglu's database (a repository at the provider, an export) and of
+  the timed jobs is written right after it, so a crash between the two loses the event (D-971).
 - When the database fails while a new repository is being linked to its project, the owner
   links it by hand (D-188).
 - A backup that Proxmox finishes while its igloo is being deleted stays in the storage, and a
