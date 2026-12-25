@@ -7,7 +7,8 @@ user themselves: anything with side effects opens Iglu in the browser.
 ## The agent socket
 
 The agent serves a local socket at `/run/iglu/agent.sock`, mode 0660, group
-`dev`, so only root and the `dev` user can connect. It speaks HTTP:
+`dev`, so only root and the `dev` user can connect. In a Windows igloo it is the named pipe `\\.\pipe\iglu-agent`, for the
+igloo's user and administrators, because Node.js opens no socket files there. Both speak HTTP:
 
 | Route | What it does |
 |---|---|

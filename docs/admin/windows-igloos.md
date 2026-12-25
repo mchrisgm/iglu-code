@@ -62,7 +62,7 @@ servers](high-availability.md), run one on each, and put the folder on storage t
 
 You need everything a [virtual machine template](templates.md#virtual-machine-templates) needs, and also:
 
-- **Microsoft's installer image**, in English, from your licence portal, on a Proxmox storage. The build
+- **Microsoft's installer image**, in the language you want, from your licence portal, on a Proxmox storage. The build
   accepts Microsoft's licence terms in the firm's name.
 - `xorriso` or `mkisofs` on the Iglu host, which put the build's files on a CD.
 - **Port 5986** of the build machine open to the Iglu host. Packer talks to Windows there, over TLS with a certificate that
@@ -79,13 +79,16 @@ iglu-admin template build --flavour windows --windows-iso local:iso/windows-11-e
 | Option | What it does |
 |---|---|
 | `--windows` | `11` (the default), `2025` or `2022` |
-| `--windows-image` | The edition's name inside the image, if it is not the usual one |
-| `--with` | Adds `python`, `r` or both |
+| `--windows-language` | The image's language, `en-US` unless you say so. An image holds one language, and another one here stops Windows' installer |
+| `--windows-image` | The edition's name inside the image, if it is not the usual one. Some languages translate it, as in `Windows 11 Entreprise`. In Windows, open the image and list its names with `dism /Get-WimInfo /WimFile:D:\sources\install.wim` |
+| `--with` | Adds `python`, `r` and `oracle` (Oracle's Instant Client and its ODBC driver), comma-separated |
 | `--programs` | A folder of your own. Its `install.ps1` runs as the last step before Windows' updates, which is where Office and vendors' programs go |
 | `--node-labels` | Keeps the igloos on nodes with that [label](cluster.md#placement). Windows Server is licensed by the cores of the nodes it runs on, so this can matter for your licences |
 
 The template gets Microsoft's updates, Git for Windows, VS Code, Edge, the ODBC drivers for SQL Server,
-PostgreSQL and MariaDB, and Iglu's agent and `iglu-data`. Windows' own automatic updates are off in igloos, because
+PostgreSQL, MariaDB and SQLite, and Iglu's agent and `iglu-data`. VS Code comes with [Iglu's extension](editor-integrations.md), Ruff and Prettier, and with
+`--with python` also with those for Python and Jupyter. It installs them when somebody first opens it, and the firm's list of allowed extensions
+always includes them. Windows' own automatic updates are off in igloos, because
 [Iglu installs the security updates](operations.md) in its maintenance window. Every download is pinned to a
 version and its SHA-256 in `deploy/packer/windows/setup.ps1`.
 
@@ -154,7 +157,8 @@ themselves work either way.
 People attach sources as in a Linux igloo:
 
 - **Databases** are ODBC data sources of Windows, with names that start with `IGLU_`. Excel lists them under
-  **Get Data → From Other Sources → From ODBC**. Python and R take the same names.
+  **Get Data → From Other Sources → From ODBC**. Python and R take the same names. Those of Oracle need a template made `--with oracle`.
+  For SQLite files there is the driver `SQLite3 ODBC Driver`.
 - **Network drives** (SMB) are connected by the igloo itself, as drives from `Z:` backwards. NFS is not
   offered. Windows signs the person's whole session in to the file server, so with a service account they can
   open everything there that the account can, and write where it can. Give such sources an account with no
