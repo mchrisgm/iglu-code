@@ -254,6 +254,7 @@ func template(t *testing.T, i *iglu, program string) {
 	raw, err := json.Marshal(map[string]any{"iglu_url": i.url, "build_id": "windows-1", "languages": []string{"python", "r", "oracle"}, "programs": "firm"})
 	must(t, err)
 	must(t, os.WriteFile(filepath.Join(cd, "build.json"), raw, 0o600))
+	run(t, "attrib.exe", "+R", filepath.Join(cd, "*"), "/S") // as Windows shows the files of a CD
 	script := func(name string, args ...string) {
 		t.Helper()
 		began := time.Now()
