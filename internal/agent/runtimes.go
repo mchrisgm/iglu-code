@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -39,8 +40,14 @@ type Runtimes struct {
 	// version gets a kernel.
 	Kernels string
 	// ProxyEnv is the egress proxy's environment file (KEY=value lines),
-	// used to install the kernel packages through the firm's registries.
+	// used to install the kernel packages through the firm's registries. In a
+	// Windows igloo Run knows the proxy.
 	ProxyEnv string
+	// RProfile names R's CRAN mirror (rProfile).
+	RProfile string
+	// Program is the agent's own in a Windows igloo, for its wrappers are links to
+	// it (behind), and "" in a Linux one.
+	Program string
 	// Run runs argv as root in dir with a fixed environment plus env: only
 	// tar, a Rust installer, mise, and an installed Python or R adding its
 	// kernel package or the RStudio addin, never a command Iglu names.
@@ -85,8 +92,8 @@ func DefaultRuntimes(iglu, state string, hc *http.Client) Runtimes {
 	return Runtimes{
 		Root: "/opt/iglu/runtimes", MiseConfig: "/etc/mise/config.toml", Profile: "/etc/profile.d/iglu-runtimes.sh",
 		Kernels: "/usr/local/share/jupyter/kernels", ProxyEnv: "/etc/iglu/proxy.env", Pins: "/etc/iglu/pins", WorkDir: "/home/dev/work",
-		RAddin: "/opt/iglu/clients/igluaddin.tar.gz",
-		Fetch:  Fetch(iglu+"/internal/runtimes/", state, hc),
+		RProfile: rProfile, RAddin: "/opt/iglu/clients/igluaddin.tar.gz",
+		Fetch: Fetch(iglu+"/internal/runtimes/", state, hc),
 		Run: func(ctx context.Context, dir string, argv []string, env ...string) ([]byte, error) {
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv is one of the fixed commands in this file
 			cmd.Dir = dir
@@ -224,10 +231,58 @@ func (rt Runtimes) remove(ctx context.Context, v agentapi.Runtime) error {
 			return fmt.Errorf("mise uninstall failed: %w: %s", err, tail(out))
 		}
 	}
-	if err := os.RemoveAll(filepath.Join(rt.Root, v.Lang, v.Version)); err != nil {
+	dest := filepath.Join(rt.Root, v.Lang, v.Version)
+	if _, err := remove(filepath.Join(dest, marker)); err != nil { // a folder without it is no version
 		return err
 	}
+	if err := rt.clear(ctx, dest); err != nil {
+		if rt.Program == "" {
+			return err
+		}
+		slog.WarnContext(ctx, "a program still uses a language version that was removed; it goes when the agent starts again", "folder", dest, "error", err.Error())
+	}
 	return os.RemoveAll(filepath.Join(rt.Kernels, v.Lang+"-"+v.Version))
+}
+
+// clear removes a version's folder, with what R's installer for Windows noted of it.
+func (rt Runtimes) clear(ctx context.Context, dest string) error {
+	uninstaller := filepath.Join(dest, "unins000.exe")
+	if _, err := os.Stat(uninstaller); rt.Program != "" && err == nil {
+		if out, err := rt.Run(ctx, "/", append([]string{uninstaller}, silently...)); err != nil {
+			slog.WarnContext(ctx, "R's uninstaller failed", "folder", dest, "error", err.Error(), "output", tail(out))
+		}
+	}
+	return rt.patiently(func() error { return os.RemoveAll(dest) })
+}
+
+// silently has the installers for Windows made with Inno Setup ask nothing.
+// Source: https://jrsoftware.org/ishelp/topic_setupcmdline.htm
+var silently = []string{"/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"}
+
+// patiently does something to files that a scanner may be looking at, which Windows
+// refuses for that moment.
+func (rt Runtimes) patiently(do func() error) error {
+	err := do()
+	for i := 0; err != nil && rt.Program != "" && i < 20; i++ {
+		time.Sleep(250 * time.Millisecond)
+		err = do()
+	}
+	return err
+}
+
+// Sweep removes what no version is: folders that a program still used when their
+// version went, and what an install left that was cut short. Nothing else may
+// install meanwhile.
+func (rt Runtimes) Sweep(ctx context.Context) {
+	folders, _ := filepath.Glob(filepath.Join(rt.Root, "[a-z]*", "*")) // the pattern is fixed
+	for _, dest := range folders {
+		if _, err := os.Stat(filepath.Join(dest, marker)); err == nil {
+			continue
+		}
+		if err := rt.clear(ctx, dest); err != nil {
+			slog.WarnContext(ctx, "what a language version left was not removed", "folder", dest, "error", err.Error())
+		}
+	}
 }
 
 // install downloads one artifact, checks its SHA-256, unpacks it beside the
@@ -243,6 +298,9 @@ func (rt Runtimes) install(ctx context.Context, v agentapi.Runtime, dest string)
 		return err
 	}
 	defer func() { _ = os.Remove(file) }()
+	if rt.Program != "" && v.Lang == "r" {
+		return rt.installR(ctx, file, v, dest)
+	}
 	unpack, err := os.MkdirTemp(parent, ".unpack-")
 	if err != nil {
 		return err
@@ -258,11 +316,17 @@ func (rt Runtimes) install(ctx context.Context, v agentapi.Runtime, dest string)
 	if v.Lang == "rust" {
 		// Rust's tarball is an installer (its install.sh, D-421).
 		staged := filepath.Join(unpack, ".installed")
-		argv := []string{"sh", "install.sh", "--prefix=" + staged, "--without=rust-docs,rust-docs-json-preview", "--disable-ldconfig"}
+		argv := []string{"sh", "install.sh", "--prefix=" + filepath.ToSlash(staged), "--without=rust-docs,rust-docs-json-preview", "--disable-ldconfig"}
 		if out, err := rt.Run(ctx, content, argv); err != nil {
 			return fmt.Errorf("the Rust installer failed: %w: %s", err, tail(out))
 		}
 		content = staged
+	}
+	if rt.Program != "" && v.Lang == "python" {
+		argv := []string{filepath.Join(content, "python.exe"), "-I", "-c", pipScripts, filepath.Join(dest, "python.exe"), filepath.Join(content, "Scripts")}
+		if out, err := rt.Run(ctx, "/", argv); err != nil {
+			return fmt.Errorf("pip cannot be set up: %w: %s", err, tail(out))
+		}
 	}
 	if err := os.Chmod(content, 0o755); err != nil { //nolint:gosec // as above
 		return err
@@ -270,10 +334,39 @@ func (rt Runtimes) install(ctx context.Context, v agentapi.Runtime, dest string)
 	if err := os.WriteFile(filepath.Join(content, marker), []byte(v.SHA256+"\n"), 0o644); err != nil { //nolint:gosec // as above
 		return err
 	}
-	if err := os.RemoveAll(dest); err != nil {
+	if err := rt.clear(ctx, dest); err != nil {
 		return err
 	}
-	return os.Rename(content, dest)
+	return rt.patiently(func() error { return os.Rename(content, dest) })
+}
+
+// pipScripts makes the programs pip and pip3 in the folder argv[2] for the Python
+// argv[1]: its builds for Windows have the module alone.
+const pipScripts = `import sys
+from pip._vendor.distlib.scripts import ScriptMaker
+make = ScriptMaker(None, sys.argv[2])
+make.executable, make.variants = sys.argv[1], {"", "X"}
+make.make("pip = pip._internal.cli.main:main")
+`
+
+// installR runs R's own installer for Windows, whose uninstaller remembers the
+// folder. The marker comes last, so a folder that an installer left half done is
+// no version.
+// Source: https://cran.r-project.org/bin/windows/base/rw-FAQ.html#Can-I-customize-the-installation_003f
+func (rt Runtimes) installR(ctx context.Context, file string, v agentapi.Runtime, dest string) error {
+	setup := file + ".exe"
+	if err := os.Rename(file, setup); err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(setup) }()
+	if err := rt.clear(ctx, dest); err != nil {
+		return err
+	}
+	argv := slices.Concat([]string{setup}, silently, []string{"/TASKS=", "/COMPONENTS=main,x64,translations", "/DIR=" + dest})
+	if out, err := rt.Run(ctx, "/", argv); err != nil {
+		return errors.Join(fmt.Errorf("the installer failed: %w: %s", err, tail(out)), rt.clear(ctx, dest))
+	}
+	return os.WriteFile(filepath.Join(dest, marker), []byte(v.SHA256+"\n"), 0o644) //nolint:gosec // as in install
 }
 
 // download keeps the artifact in a temporary file under dir if its SHA-256
@@ -356,7 +449,7 @@ func (rt Runtimes) switcher(ctx context.Context, req agentapi.RuntimesRequest) e
 		}
 		path = append(path, filepath.Join(dir, "bin"))
 		if lang == "r" {
-			profile += "export R_PROFILE=" + rProfile + "\n" // the firm's CRAN mirror
+			profile += "export R_PROFILE=" + rt.RProfile + "\n" // the firm's CRAN mirror
 		}
 		if lang == "dotnet" {
 			profile += "export DOTNET_ROOT=" + dir + "\n"
@@ -367,7 +460,11 @@ func (rt Runtimes) switcher(ctx context.Context, req agentapi.RuntimesRequest) e
 	path = append(path, MiseData+"/shims")
 	profile += "case \":$PATH:\" in *\":" + MiseData + "/shims:\"*) ;; *) PATH=\"" + strings.Join(path, ":") + ":$PATH\" ;; esac\nexport PATH\n"
 	profile += pinWarning
-	for file, text := range map[string]string{rt.MiseConfig: tools, rt.Profile: profile} {
+	files := map[string]string{rt.MiseConfig: tools}
+	if rt.Profile != "" { // the template of a Windows igloo has it all in the machine's variables
+		files[rt.Profile] = profile
+	}
+	for file, text := range files {
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil { //nolint:gosec // read by every user's shell
 			return err
 		}
@@ -416,7 +513,7 @@ func (g Git) overrides(ctx context.Context, list []agentapi.Override) []string {
 			text += strconv.Quote(o.Lang) + " = " + strconv.Quote(o.Version) + "\n"
 		}
 		env := []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C"}
-		if out, err := g.Run(ctx, []string{"sh", "-c", overrideScript, "sh", filepath.Join(g.WorkDir, dir), text}, env, nil); err != nil {
+		if out, err := g.Run(ctx, []string{"sh", "-c", overrideScript, "sh", filepath.ToSlash(filepath.Join(g.WorkDir, dir)), text}, env, nil); err != nil {
 			slog.WarnContext(ctx, "a repository's version override was not written", "event", "agent.override_skipped", "dir", dir, "error", err.Error(), "output", tail(out))
 			continue
 		}
@@ -464,6 +561,12 @@ func (rt Runtimes) select_(req agentapi.RuntimesRequest) error {
 				}
 			}
 		}
+		if rt.Program != "" {
+			if err := rt.links(wrappers, lang, def); err != nil {
+				return err
+			}
+			continue
+		}
 		for _, program := range programs {
 			path := filepath.Join(wrappers, filepath.Base(program))
 			if def == "" {
@@ -481,6 +584,87 @@ func (rt Runtimes) select_(req agentapi.RuntimesRequest) error {
 		}
 	}
 	return nil
+}
+
+// links makes a language's wrappers in a Windows igloo, where a script cannot stand in
+// for a program: each is the agent's own program under another name, which finds
+// the default version beside it. None for def "".
+func (rt Runtimes) links(wrappers, lang, def string) error {
+	beside := filepath.Join(wrappers, lang+defaultVersion)
+	if def == "" {
+		if _, err := remove(beside); err != nil {
+			return err
+		}
+	} else if _, err := replace(beside, []byte(def), 0o644); err != nil {
+		return err
+	}
+	agent, err := os.Stat(rt.Program)
+	if err != nil {
+		return err
+	}
+	for _, program := range wrapped[lang] {
+		link := filepath.Join(wrappers, filepath.Base(program)+".exe")
+		if is, err := os.Stat(link); def != "" && err == nil && os.SameFile(is, agent) {
+			continue
+		}
+		if _, err := remove(link); err != nil {
+			continue // it runs, and does as well as a new one
+		}
+		if def == "" {
+			continue
+		}
+		if err := os.Link(rt.Program, link); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+const defaultVersion = ".default"
+
+// behind is the program that a link made by links stands for when it is started in the
+// folder cwd: the same as wrapper's script does. env goes before what the program gets.
+func (rt Runtimes) behind(link, cwd string) (program string, env map[string]string, warning string, _ error) {
+	name := strings.TrimSuffix(filepath.Base(link), ".exe")
+	for lang, programs := range wrapped {
+		i := slices.IndexFunc(programs, func(p string) bool { return strings.EqualFold(filepath.Base(p), name) })
+		if i < 0 {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(filepath.Dir(link), lang+defaultVersion)) //nolint:gosec // the agent's own file
+		if err != nil {
+			return "", nil, "", fmt.Errorf("this igloo has no %s", lang)
+		}
+		version := string(raw)
+		if rel, err := filepath.Rel(rt.WorkDir, cwd); err == nil && filepath.IsLocal(rel) {
+			dir, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
+			raw, err := os.ReadFile(filepath.Join(rt.Pins, dir, lang)) //nolint:gosec // as above
+			if f := strings.Split(string(raw), "\n"); err == nil && len(f) > 1 {
+				if _, err := os.Stat(rt.at(lang, f[0], programs[i])); err == nil {
+					version = f[0]
+				}
+				if f[1] != "" {
+					warning = fmt.Sprintf("Iglu: %s pins %s %s, which your firm's policy does not allow; %s is used.", dir, lang, f[1], version)
+				}
+			}
+		}
+		switch folder := filepath.Join(rt.Root, lang, version); lang {
+		case "dotnet":
+			env = map[string]string{"DOTNET_ROOT": folder}
+		case "rust": // as in wrapper
+			env = map[string]string{"PATH": filepath.Join(folder, "bin") + string(filepath.ListSeparator) + os.Getenv("PATH")}
+		}
+		return rt.at(lang, version, programs[i]), env, warning, nil
+	}
+	return "", nil, "", fmt.Errorf("%s is no program of a language", name)
+}
+
+// at is where a version has a program, such as bin/R.
+func (rt Runtimes) at(lang, version, program string) string {
+	if rt.Program != "" {
+		program += ".exe"
+	}
+	return filepath.Join(rt.Root, lang, version, program)
 }
 
 // versionLess orders versions by their dotted parts, numbers as numbers.
@@ -564,23 +748,25 @@ const rProfile = "/usr/lib/R/etc/Rprofile.site"
 // language itself works.
 func (rt Runtimes) kernels(ctx context.Context, versions []agentapi.Runtime) (made, missing []string) {
 	made, missing = []string{}, []string{}
-	env := append(readEnv(rt.ProxyEnv), "R_PROFILE="+rProfile, "PIP_DISABLE_PIP_VERSION_CHECK=1")
+	env := append(readEnv(rt.ProxyEnv), "R_PROFILE="+rt.RProfile, "PIP_DISABLE_PIP_VERSION_CHECK=1")
 	for _, v := range versions {
-		dir := filepath.Join(rt.Root, v.Lang, v.Version)
 		var check, add, argv []string
 		var spec map[string]any
 		switch v.Lang {
 		case "python":
-			py := filepath.Join(dir, "bin", "python3")
+			py := rt.at(v.Lang, v.Version, "bin/python3")
+			if rt.Program != "" {
+				py = rt.at(v.Lang, v.Version, "python")
+			}
 			check, add = []string{py, "-c", "import ipykernel"}, []string{py, "-m", "pip", "install", "--quiet", "ipykernel"}
 			argv = []string{py, "-m", "ipykernel_launcher", "-f", "{connection_file}"}
 			spec = map[string]any{"display_name": "Python " + v.Version, "language": "python"}
 		case "r":
-			r := filepath.Join(dir, "bin", "R")
+			r := rt.at(v.Lang, v.Version, "bin/R")
 			check = []string{r, "--no-echo", "-e", `quit(status = !requireNamespace("IRkernel", quietly = TRUE))`}
 			add = []string{r, "--no-echo", "-e", `install.packages("IRkernel", lib = .Library)`}
 			argv = []string{r, "--no-echo", "-e", "IRkernel::main()", "--args", "{connection_file}"}
-			spec = map[string]any{"display_name": "R " + v.Version, "language": "R", "env": map[string]string{"R_PROFILE": rProfile}}
+			spec = map[string]any{"display_name": "R " + v.Version, "language": "R", "env": map[string]string{"R_PROFILE": rt.RProfile}}
 		default:
 			continue
 		}
@@ -616,7 +802,7 @@ func (rt Runtimes) addin(ctx context.Context, versions []agentapi.Runtime, again
 	if _, err := os.Stat(rt.RAddin); err != nil {
 		return
 	}
-	env := append(readEnv(rt.ProxyEnv), "R_PROFILE="+rProfile)
+	env := append(readEnv(rt.ProxyEnv), "R_PROFILE="+rt.RProfile)
 	install := fmt.Sprintf(`install.packages(setdiff(c("jsonlite", "rstudioapi"), rownames(installed.packages())), lib = .Library); install.packages(%s, repos = NULL, type = "source", lib = .Library)`, strconv.Quote(rt.RAddin))
 	for _, v := range versions {
 		if v.Lang != "r" {
