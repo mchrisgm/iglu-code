@@ -369,10 +369,10 @@ func (q *Queries) InsertPublishGroups(ctx context.Context, arg InsertPublishGrou
 const insertTeamTemplate = `-- name: InsertTeamTemplate :exec
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version, package_manifest_json,
     sbom_ref, sbom_json, vuln_summary_json, scanned_at, apps, node_labels, min_role,
-    scope, owner_group_id, author_id, author_groups, based_on_template_id, based_on_version, version_note, disk_gb, gpu_driver)
+    scope, owner_group_id, author_id, author_groups, based_on_template_id, based_on_version, version_note, disk_gb, gpu_driver, kind)
 SELECT p.template_id, $1, coalesce((SELECT o.name FROM templates o WHERE o.id = p.template_id AND o.deleted_at IS NULL LIMIT 1), p.name), p.description, b.flavour, p.template_vmid, p.id::text, p.enrol_key_hash, b.agent_version, coalesce(p.manifest_json, b.package_manifest_json),
     $2, $3, coalesce(p.vuln_summary_json, '{}'), CASE WHEN p.vuln_summary_json IS NOT NULL THEN p.scanned_at END, b.apps, b.node_labels, b.min_role,
-    'team', p.owner_group_id, p.requested_by, $4::uuid[], p.based_on_template_id, p.based_on_version, p.version_note, p.disk_gb, b.gpu_driver
+    'team', p.owner_group_id, p.requested_by, $4::uuid[], p.based_on_template_id, p.based_on_version, p.version_note, p.disk_gb, b.gpu_driver, b.kind
 FROM template_publishes p JOIN templates b ON b.id = p.based_on_template_id AND b.version = p.based_on_version
 WHERE p.id = $5
 `
@@ -938,17 +938,27 @@ func (q *Queries) SetPublishAddress(ctx context.Context, arg SetPublishAddressPa
 }
 
 const setPublishCleaned = `-- name: SetPublishCleaned :exec
-UPDATE template_publishes SET clean_json = $1, enrol_key_hash = $2 WHERE id = $3
+UPDATE template_publishes SET clean_json = $1, enrol_key_hash = $2,
+    manifest_json = $3, sbom_json = $4 WHERE id = $5
 `
 
 type SetPublishCleanedParams struct {
 	CleanJson    []byte
 	EnrolKeyHash []byte
+	ManifestJson []byte
+	SbomJson     []byte
 	ID           pgtype.UUID
 }
 
+// The copy of a Windows igloo says itself what is in it.
 func (q *Queries) SetPublishCleaned(ctx context.Context, arg SetPublishCleanedParams) error {
-	_, err := q.db.Exec(ctx, setPublishCleaned, arg.CleanJson, arg.EnrolKeyHash, arg.ID)
+	_, err := q.db.Exec(ctx, setPublishCleaned,
+		arg.CleanJson,
+		arg.EnrolKeyHash,
+		arg.ManifestJson,
+		arg.SbomJson,
+		arg.ID,
+	)
 	return err
 }
 
@@ -1179,7 +1189,7 @@ func (q *Queries) TeamTemplateRescanned(ctx context.Context, arg TeamTemplateRes
 }
 
 const teamTemplateRescans = `-- name: TeamTemplateRescans :many
-SELECT id, version, vmid FROM templates
+SELECT id, version, vmid, kind, CASE kind WHEN 'vm_windows' THEN sbom_json END::jsonb AS parts_json FROM templates
 WHERE scope = 'team' AND deleted_at IS NULL AND status <> 'blocked' AND coalesce(rescanned_at, built_at) < $1
 ORDER BY coalesce(rescanned_at, built_at) LIMIT $2
 `
@@ -1190,12 +1200,15 @@ type TeamTemplateRescansParams struct {
 }
 
 type TeamTemplateRescansRow struct {
-	ID      string
-	Version string
-	Vmid    int32
+	ID        string
+	Version   string
+	Vmid      int32
+	Kind      string
+	PartsJson []byte
 }
 
 // Team template versions that are due for their nightly scan, longest ago first.
+// A node looks the list of the parts of a Windows one up, not its disk.
 func (q *Queries) TeamTemplateRescans(ctx context.Context, arg TeamTemplateRescansParams) ([]TeamTemplateRescansRow, error) {
 	rows, err := q.db.Query(ctx, teamTemplateRescans, arg.Before, arg.Most)
 	if err != nil {
@@ -1205,7 +1218,13 @@ func (q *Queries) TeamTemplateRescans(ctx context.Context, arg TeamTemplateResca
 	var items []TeamTemplateRescansRow
 	for rows.Next() {
 		var i TeamTemplateRescansRow
-		if err := rows.Scan(&i.ID, &i.Version, &i.Vmid); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Version,
+			&i.Vmid,
+			&i.Kind,
+			&i.PartsJson,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1310,7 +1329,7 @@ func (q *Queries) TeamTemplateVersions(ctx context.Context) ([]TeamTemplateVersi
 }
 
 const templateBase = `-- name: TemplateBase :one
-SELECT t.id, t.version, t.name, 'blocked' IN (t.status, x.status) AS blocked, t.status, t.package_manifest_json FROM templates t
+SELECT t.id, t.version, t.name, 'blocked' IN (t.status, x.status) AS blocked, t.status, t.package_manifest_json, t.kind FROM templates t
 JOIN templates x ON (t.id, t.version) = CASE x.scope WHEN 'team' THEN (x.based_on_template_id, x.based_on_version) ELSE (x.id, x.version) END
 WHERE x.id = $1 AND x.version = $2
 `
@@ -1327,6 +1346,7 @@ type TemplateBaseRow struct {
 	Blocked             bool
 	Status              string
 	PackageManifestJson []byte
+	Kind                string
 }
 
 // What a template version is made from: itself, or the official version that a
@@ -1341,6 +1361,7 @@ func (q *Queries) TemplateBase(ctx context.Context, arg TemplateBaseParams) (Tem
 		&i.Blocked,
 		&i.Status,
 		&i.PackageManifestJson,
+		&i.Kind,
 	)
 	return i, err
 }

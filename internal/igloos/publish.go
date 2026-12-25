@@ -47,6 +47,11 @@ const (
 	// publishAnswer is how long the owners of the groups have to answer, and
 	// publishKept how long one that came to nothing is kept.
 	publishAnswer, publishKept = 30 * 24 * time.Hour, 90 * 24 * time.Hour
+	// publishGrace is how long the clean copy may take to shut down. Then Proxmox
+	// cuts it off and says that all is well, but such a Windows would not start
+	// again as a template. So it is longer than Iglu waits for a task: the
+	// publishing fails before that.
+	publishGrace = 15 * time.Minute
 	// templateTag marks the containers of team templates, besides iglu.
 	templateTag = "iglu-template"
 )
@@ -275,15 +280,32 @@ func (p *Provisioner) cleanCopy(ctx context.Context, x store.TemplatePublish, c 
 	}
 	key := svc.TemplateKey()
 	report, err := agent.Sanitise(ctx, agentapi.SanitiseRequest{MAC: mac.String(), KeepWork: x.KeepWork, BuildID: x.ID.String(), EnrolKey: key, CA: ca.CertPem})
+	if tooOld(err) {
+		err = errors.New("its template is too old; an admin must build the Windows template again")
+	}
 	if err != nil {
 		return fmt.Errorf("the copy could not be cleaned: %w", err)
 	}
-	raw, err := json.Marshal(report)
+	cleaned := store.SetPublishCleanedParams{ID: x.ID, EnrolKeyHash: keyHash(key)}
+	in := report.Contents
+	report.Contents = nil
+	base, err := q.TemplateBase(ctx, store.TemplateBaseParams{ID: x.BasedOnTemplateID, Version: x.BasedOnVersion})
 	if err != nil {
 		return err
 	}
+	if in != nil && base.Kind == KindWindowsVM { // a container's disk is read by its node, whatever its agent says
+		if cleaned.ManifestJson, err = manifestOf(in.Programs, in.Pip, base.PackageManifestJson); err != nil {
+			return err
+		}
+		if CheckSBOM(in.SBOM) == nil {
+			cleaned.SbomJson = in.SBOM
+		}
+	}
+	if cleaned.CleanJson, err = json.Marshal(report); err != nil {
+		return err
+	}
 	err = pgx.BeginFunc(ctx, svc.pool, func(tx pgx.Tx) error {
-		if err := store.New(tx).SetPublishCleaned(ctx, store.SetPublishCleanedParams{ID: x.ID, CleanJson: raw, EnrolKeyHash: keyHash(key)}); err != nil {
+		if err := store.New(tx).SetPublishCleaned(ctx, cleaned); err != nil {
 			return err
 		}
 		return svc.recordPublish(ctx, tx, audit.Event{}, "clean", x, audit.Success, map[string]any{"report": report})
@@ -291,7 +313,7 @@ func (p *Provisioner) cleanCopy(ctx context.Context, x store.TemplatePublish, c 
 	if err != nil {
 		return err
 	}
-	if err := svc.task(ctx, func() (string, error) { return svc.pve.Shutdown(ctx, c.node, c.vmid, ShutdownGrace) }); err != nil {
+	if err := svc.task(ctx, func() (string, error) { return svc.pve.Shutdown(ctx, c.node, c.vmid, publishGrace) }); err != nil {
 		return fmt.Errorf("the copy did not stop: %w", err)
 	}
 	return nil
@@ -315,7 +337,7 @@ func (p *Provisioner) packCopy(ctx context.Context, x store.TemplatePublish, c w
 		return err
 	}
 	upid, err := svc.pve.Clone(ctx, proxmox.CloneRequest{Node: c.node, Template: c.vmid, NewID: vmid, Hostname: "iglu-" + x.Name, Pool: p.pool, Storage: p.storage,
-		Description: "Iglu team template " + x.TemplateID})
+		Description: "Iglu team template " + x.TemplateID, VM: proxmox.IsVM(have)})
 	if err == nil {
 		err = svc.waitLong(ctx, upid, func() error { return p.step(ctx, x, "packing") })
 	}
@@ -327,7 +349,7 @@ func (p *Provisioner) packCopy(ctx context.Context, x store.TemplatePublish, c w
 		return fmt.Errorf("the template could not be set up: %w", err)
 	}
 	if err := svc.task(ctx, func() (string, error) { return svc.pve.MakeTemplate(ctx, c.node, vmid) }); err != nil {
-		return fmt.Errorf("the container could not be made a template: %w", err)
+		return fmt.Errorf("the copy could not be made a template: %w", err)
 	}
 	guests, err := svc.pve.Resources(ctx, "vm")
 	if err != nil {
@@ -338,7 +360,7 @@ func (p *Provisioner) packCopy(ctx context.Context, x store.TemplatePublish, c w
 			return p.step(ctx, x, "scanning")
 		}
 	}
-	return fmt.Errorf("container %d on %s did not become a template", vmid, c.node)
+	return fmt.Errorf("guest %d on %s did not become a template", vmid, c.node)
 }
 
 // scanTemplate has the template scanned on its node, and publishes it or asks
@@ -354,7 +376,7 @@ func (p *Provisioner) scanTemplate(ctx context.Context, x store.TemplatePublish)
 	if err != nil {
 		return err
 	}
-	scan, err := p.scanOn(ctx, int(x.TemplateVmid.Int32))
+	scan, err := p.scanOn(ctx, int(x.TemplateVmid.Int32), base.Kind, x.SbomJson)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -362,7 +384,7 @@ func (p *Provisioner) scanTemplate(ctx context.Context, x store.TemplatePublish)
 		slog.WarnContext(ctx, "a team template was not scanned", "event", "team_template.scan_failed", "publish_id", x.ID.String(), "error", err.Error())
 		scan.Problem = "The node's iglu-hostd could not scan it: " + err.Error()
 	}
-	found := store.SetPublishScanParams{ID: x.ID, ScanProblem: scan.Problem}
+	found := store.SetPublishScanParams{ID: x.ID, ScanProblem: scan.Problem, ManifestJson: x.ManifestJson, SbomJson: x.SbomJson}
 	var sum ScanSummary
 	if scan.Problem == "" {
 		if sum, err = SummariseScan(bytes.NewReader(scan.Report)); err != nil {
@@ -372,7 +394,7 @@ func (p *Provisioner) scanTemplate(ctx context.Context, x store.TemplatePublish)
 		}
 	}
 	if len(scan.Dpkg) > 0 {
-		if found.ManifestJson, err = manifestOf(scan, base.PackageManifestJson); err != nil {
+		if found.ManifestJson, err = manifestOf(scan.Dpkg, scan.Pip, base.PackageManifestJson); err != nil {
 			return err
 		}
 	}
@@ -426,8 +448,15 @@ func (p *Provisioner) scanTemplate(ctx context.Context, x store.TemplatePublish)
 	return nil
 }
 
-// scanOn has the node of a template's container scan it.
-func (p *Provisioner) scanOn(ctx context.Context, vmid int) (hostapi.TemplateScan, error) {
+// scanOn has the node of a template scan it, or the list of the parts of a
+// Windows one.
+func (p *Provisioner) scanOn(ctx context.Context, vmid int, kind string, parts []byte) (hostapi.TemplateScan, error) {
+	req := hostapi.ScanRequest{VMID: vmid}
+	if kind == KindWindowsVM {
+		if req.SBOM = parts; parts == nil {
+			return hostapi.TemplateScan{Problem: "The copy could not list the parts of its programs, so there was nothing to scan."}, nil
+		}
+	}
 	if p.svc.Drives == nil {
 		return hostapi.TemplateScan{}, hostapi.ErrNoHelper
 	}
@@ -437,30 +466,30 @@ func (p *Provisioner) scanOn(ctx context.Context, vmid int) (hostapi.TemplateSca
 	}
 	i := slices.IndexFunc(guests, func(g proxmox.Resource) bool { return g.VMID == vmid })
 	if i < 0 {
-		return hostapi.TemplateScan{}, fmt.Errorf("container %d is not on the cluster", vmid)
+		return hostapi.TemplateScan{}, fmt.Errorf("guest %d is not on the cluster", vmid)
 	}
 	host, err := p.svc.Drives.Hosts.For(guests[i].Node)
 	if err != nil {
 		return hostapi.TemplateScan{}, err
 	}
-	return host.ScanTemplate(ctx, hostapi.ScanRequest{VMID: vmid})
+	return host.ScanTemplate(ctx, req)
 }
 
-// manifestOf is what a scan found installed, with what only the base template's
+// manifestOf is what was found installed, with what only the base template's
 // manifest says.
-func manifestOf(scan hostapi.TemplateScan, base []byte) ([]byte, error) {
+func manifestOf(dpkg, pip []agentapi.Installed, base []byte) ([]byte, error) {
 	var m Manifest
 	if err := json.Unmarshal(base, &m); err != nil {
 		return nil, err
 	}
-	list := func(in []hostapi.TemplatePackage) []Package {
+	list := func(in []agentapi.Installed) []Package {
 		out := make([]Package, len(in))
 		for i, k := range in {
-			out[i] = Package{Name: k.Name, Version: k.Version, Arch: k.Arch}
+			out[i] = Package(k)
 		}
 		return out
 	}
-	m.Dpkg, m.Pip = list(scan.Dpkg), list(scan.Pip)
+	m.Dpkg, m.Pip = list(dpkg), list(pip)
 	return json.Marshal(m)
 }
 
@@ -508,15 +537,15 @@ func (p *Provisioner) removeCopy(ctx context.Context, vmid int) error {
 			continue
 		}
 		if g.Pool != p.pool && !strings.Contains(g.Tags, templateTag) {
-			return fmt.Errorf("container %d on %s is not in the pool %s, so Iglu left it alone", vmid, g.Node, p.pool)
+			return fmt.Errorf("guest %d on %s is not in the pool %s, so Iglu left it alone", vmid, g.Node, p.pool)
 		}
 		if g.Status == "running" {
 			if err := svc.task(ctx, func() (string, error) { return svc.pve.Stop(ctx, g.Node, vmid) }); err != nil {
-				return fmt.Errorf("container %d on %s could not be stopped: %w", vmid, g.Node, err)
+				return fmt.Errorf("guest %d on %s could not be stopped: %w", vmid, g.Node, err)
 			}
 		}
 		if err := svc.task(ctx, func() (string, error) { return svc.pve.Delete(ctx, g.Node, vmid) }); err != nil {
-			return fmt.Errorf("container %d on %s could not be deleted: %w", vmid, g.Node, err)
+			return fmt.Errorf("guest %d on %s could not be deleted: %w", vmid, g.Node, err)
 		}
 	}
 	return nil

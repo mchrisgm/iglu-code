@@ -504,9 +504,9 @@ func (c *Client) Migrate(ctx context.Context, req MigrateRequest) (string, error
 	return c.guestTask(ctx, http.MethodPost, req.Node, req.VMID, "/migrate", form)
 }
 
-// MakeTemplate implements API: POST /nodes/{node}/lxc/{vmid}/template.
+// MakeTemplate implements API: POST /nodes/{node}/{lxc|qemu}/{vmid}/template.
 func (c *Client) MakeTemplate(ctx context.Context, node string, vmid int) (string, error) {
-	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/template", nil)
+	return c.guestTask(ctx, http.MethodPost, node, vmid, "/template", nil)
 }
 
 // Configure implements API.

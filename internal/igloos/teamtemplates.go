@@ -327,8 +327,8 @@ func (s *Service) TemplateSource(ctx context.Context, ig Igloo) (store.TemplateB
 		return none, err
 	case ig.Practice:
 		return none, err
-	case ig.WorkspaceKind != "lxc":
-		return none, &Refusal{"vm", "Only an igloo that is a container can be saved as a team template. This one is a virtual machine."}
+	case ig.WorkspaceKind == KindLinuxVM:
+		return none, &Refusal{"vm", "A Linux igloo can be saved as a team template only if it is a container. This one is a virtual machine."}
 	case ig.Status == "running":
 		return none, &Refusal{"not_saved", "Save this igloo first. A team template is made of a saved or stopped igloo."}
 	}

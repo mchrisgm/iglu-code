@@ -112,6 +112,34 @@ func TestScanTemplateRunsTheScannersInASandboxAndListsThePackages(t *testing.T) 
 	}
 }
 
+// The disk of a virtual machine is a person's file system, so the node does not
+// mount it: the scanner looks the list of its parts up.
+func TestScanTemplateLooksAListOfPartsUp(t *testing.T) {
+	s := server(t)
+	s.Look = func(n string) (string, error) { return "/usr/bin/" + n, nil }
+	s.Run = func(context.Context, string, ...string) error { return nil }
+	const parts = `{"bomFormat":"CycloneDX","specVersion":"1.6","components":[{"name":"log4j-core"}]}`
+	var ran []string
+	s.Output = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		ran = append(ran, name+" "+strings.Join(args, " "))
+		if read, err := os.ReadFile(args[len(args)-1]); err != nil || string(read) != parts { //nolint:gosec // the file that scan wrote
+			t.Errorf("the scanner reads %s, %v", read, err)
+		}
+		return []byte(`{"SchemaVersion":2,"Results":[]}`), nil
+	}
+	rec := post(t, s.Handler(), "scan_template", hostapi.ScanRequest{VMID: 40001, SBOM: json.RawMessage(parts)})
+	var got hostapi.TemplateScan
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Scanner != "trivy" || got.Problem != "" || len(got.Report) == 0 {
+		t.Fatalf("%d %s, %v", rec.Code, rec.Body, err)
+	}
+	if len(ran) != 1 || !strings.HasPrefix(ran[0], "systemd-run ") || !strings.Contains(ran[0], "/usr/bin/trivy sbom ") {
+		t.Errorf("ran %q", ran)
+	}
+	if left, err := filepath.Glob(filepath.Join(filepath.Dir(s.Creds), "sbom-*")); err != nil || len(left) != 0 {
+		t.Errorf("left behind: %q, %v", left, err)
+	}
+}
+
 // systemd runs the scanner, so it goes on when its caller is gone, and a disk
 // that is being read cannot be unmounted: the template would stay locked.
 func TestScanTemplateStopsWithItsCaller(t *testing.T) {

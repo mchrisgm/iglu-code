@@ -90,7 +90,11 @@ func (s *Server) Handler() http.Handler {
 
 // decode reads a small JSON body, refusing fields the action does not take.
 func decode(w http.ResponseWriter, r *http.Request, into any) bool {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2*hostapi.MaxCredential))
+	return decodeUpTo(w, r, 2*hostapi.MaxCredential, into)
+}
+
+func decodeUpTo(w http.ResponseWriter, r *http.Request, most int64, into any) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, most))
 	d.DisallowUnknownFields()
 	if err := d.Decode(into); err != nil {
 		refuse(w, r, http.StatusBadRequest, "the request cannot be read: "+err.Error())

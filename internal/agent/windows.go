@@ -43,6 +43,8 @@ type Windows struct {
 	Desktop string
 	// Languages is where the language versions are (Runtimes.Root).
 	Languages string
+	// Publishes is false in an igloo whose template cannot make a team template.
+	Publishes bool
 	// Broker asks Iglu for a drive's sign-in (Server.Broker).
 	Broker func(ctx context.Context, r agentapi.DataCredentialRequest) (status int, body []byte, err error)
 
@@ -109,6 +111,19 @@ type Machine interface {
 	UnitState(name string) (running bool, end *UnitEnd)
 	// FreezeUnit stops what a unit runs where it stands.
 	FreezeUnit(name string) error
+	// EndUser ends what the user runs and signs them out for good, and gives the
+	// agent and the user of the next igloo all rights to what is in home.
+	EndUser(ctx context.Context, user, home string) error
+	// RemoveUser removes the account and what is left of its folders and tasks. The
+	// next user's programs are looked for where this one's were. ca, a certificate,
+	// takes the place of the one of Iglu that the template brought.
+	RemoveUser(ctx context.Context, user, home, ca string) error
+	// Contents lists what is installed.
+	Contents(ctx context.Context) (*agentapi.Contents, error)
+	// Generalise has Windows forget what must not be the same in two igloos, with
+	// Sysprep, and overwrites what was deleted from the disk. The next start is that
+	// of a new igloo.
+	Generalise(ctx context.Context) error
 }
 
 // Unit is a program that runs as the user until it ends or the agent stops it.
@@ -180,6 +195,9 @@ func (w *Windows) routes(s *Server, mux *http.ServeMux) {
 	}
 	if s.CodeQuality != "" { // as for the languages
 		mux.HandleFunc("POST /hooks/apply", s.applyHooks)
+	}
+	if w.Publishes {
+		mux.HandleFunc("POST /sanitise", s.sanitise)
 	}
 	mux.HandleFunc("POST /patch", w.update(s))
 }
