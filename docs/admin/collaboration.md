@@ -82,7 +82,7 @@ new enough one since 8.2 (Linux 6.7), but its kernel leaves Landlock off. On eac
    belongs at the end of the one line in `/etc/kernel/cmdline`, then run `proxmox-boot-tool refresh`.
 3. [Move the igloos away](cluster.md), restart the node and look at the list again.
 
-Virtual machine igloos have a kernel of their own and need none of this.
+Virtual machine igloos have a kernel of their own and need none of this, only a template from after this release (step 3).
 
 ## What guests can do
 

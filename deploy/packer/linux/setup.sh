@@ -8,9 +8,11 @@ set -eu
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update
+# linux-image-6.12-amd64: Debian 12 starts with Linux 6.1, whose Landlock is too
+# old to lock a guest's editor in (spec §12.19). Debian looks after both.
 # resolvconf: cloud-init writes the DNS server into the interface's
 # configuration, and Debian's ifupdown needs it to pass that on.
-apt-get install -y --no-install-recommends cloud-init cloud-guest-utils resolvconf chrony cifs-utils
+apt-get install -y --no-install-recommends linux-image-6.12-amd64 cloud-init cloud-guest-utils resolvconf chrony cifs-utils
 
 # cloud-init reads only the drive Proxmox makes, and does only this. It makes
 # no user, writes no SSH key and installs nothing: the agent does the rest.
