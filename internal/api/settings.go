@@ -223,7 +223,15 @@ func settingValue(def registry.Definition, v settings.Value) SettingValue {
 // GetSettingsRegistry serves every setting's definition, so the dashboard
 // builds its forms from the same list the server validates with (spec §5.7).
 func (s *Server) GetSettingsRegistry(_ context.Context, _ GetSettingsRegistryRequestObject) (GetSettingsRegistryResponseObject, error) {
-	return GetSettingsRegistry200JSONResponse(definitions(func(registry.Definition) bool { return true })), nil
+	out := definitions(func(registry.Definition) bool { return true })
+	// Whether Iglu is a home is chosen in the first start only, so neither kind is offered the other (home spec §44.1).
+	for i, d := range out.Settings {
+		if d.Key == companyKey || d.Key == "identity.login_providers" {
+			fits := slices.DeleteFunc(slices.Clone(*d.Allowed), func(v string) bool { return (v == string(identity.Home)) != (s.home != nil) })
+			out.Settings[i].Allowed = &fits
+		}
+	}
+	return GetSettingsRegistry200JSONResponse(out), nil
 }
 
 // ListPolicyFields answers with the definitions a policy can set (spec §5.2),

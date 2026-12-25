@@ -253,6 +253,33 @@ func TestACompanyHasNoHome(t *testing.T) {
 	if rec.Code/100 == 2 || !strings.Contains(rec.Body.String(), "first start") {
 		t.Errorf("setting home at a company = %d %s, want a refusal", rec.Code, rec.Body)
 	}
+	if got := providersOffered(t, s, alice); !slices.Equal(got, []string{"microsoft", "oidc"}) {
+		t.Errorf("a company may choose from %v, want no home", got)
+	}
+}
+
+// providersOffered is what Admin → Settings offers as the company sign-in.
+func providersOffered(t *testing.T, s *Server, device *http.Cookie) []string {
+	t.Helper()
+	for _, def := range decode[SettingsRegistry](t, call(s, http.MethodGet, "/api/admin/settings/registry", device)).Settings {
+		if def.Key == "identity.company_provider" {
+			return *def.Allowed
+		}
+	}
+	t.Fatal("no identity.company_provider among the settings")
+	return nil
+}
+
+func TestAHomeStaysOne(t *testing.T) {
+	s, _ := homeServer(t)
+	device := enter(t, s)
+	if got := providersOffered(t, s, device); !slices.Equal(got, []string{"home"}) {
+		t.Errorf("a home may choose from %v, want home alone", got)
+	}
+	rec := atHome(s, http.MethodPatch, "/api/admin/settings", `{"changes":[{"key":"identity.company_provider","value":"microsoft"}]}`, func(r *http.Request) { r.Header.Set("Origin", "http://"+r.Host) }, device)
+	if rec.Code/100 == 2 || !strings.Contains(rec.Body.String(), "first start") {
+		t.Errorf("setting a company's sign-in at home = %d %s, want a refusal", rec.Code, rec.Body)
+	}
 }
 
 // There is nobody to ask, and the features have switches.
