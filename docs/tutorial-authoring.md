@@ -185,7 +185,9 @@ ids of their own that are not listed.
 | Approvals | `approvals` |
 | Ask For Data | `ask-data-folders`, `ask-data-igloos`, `ask-data-send` |
 | Assignments | `assignments-list`, `give-role` |
-| Assistant Calls | `assistant-calls-all`, `profile-assistants` |
+| Assistant Calls | `assistant-calls-all`, `assistant-calls` |
+| Assistant Rights | `assistant-rights` |
+| Assistants | `assistant-confirm`, `assistant-disconnect`, `assistant-key-days`, `assistant-key-done`, `assistant-key-name`, `assistant-key-new`, `assistant-key-save`, `assistant-setup-which`, `assistant-setup`, `assistants-off`, `profile-assistants` |
 | Audit | `audit-export`, `audit-filters`, `audit-list`, `audit-verify` |
 | Barriers | `barrier-attempts`, `barrier-edit`, `barrier-form`, `barrier-members`, `barrier-save`, `barrier-suspended`, `barriers-list`, `barriers-new`, `crossing-approve`, `crossing-decide`, `crossing-row`, `crossings-export`, `crossings-register` |
 | Break Glass | `break-glass-code`, `break-glass-form`, `break-glass-password`, `break-glass-submit` |
@@ -205,6 +207,7 @@ ids of their own that are not listed.
 | Command Request | `privacy-ask-commands-send`, `privacy-ask-commands`, `privacy-commands` |
 | Company Sign In | `company-sign-in-change`, `company-sign-in-conditions`, `company-sign-in-confirm`, `company-sign-in-managers`, `company-sign-in-people`, `company-sign-in-preview`, `company-sign-in` |
 | Config Transfer | `config-backups`, `config-export-categories`, `config-export`, `config-git-drift`, `config-git-propose`, `config-git`, `config-import-mappings`, `config-import-objects`, `config-import-propose`, `config-import-review`, `config-import` |
+| Connect | `connect-approve`, `connect-back`, `connect-off`, `connect-problem`, `connect-refuse`, `connect-request` |
 | Copy From | `duplicate-adjusted`, `duplicate-jobs`, `duplicate-source`, `duplicate-stop` |
 | Dashboard | `access-starts`, `dashboard-pending`, `dashboard-project`, `igloo-archive`, `igloo-backups`, `igloo-cancel-wait`, `igloo-card-data`, `igloo-card-jobs`, `igloo-card-sites`, `igloo-card`, `igloo-cards`, `igloo-delete-confirm`, `igloo-delete-old`, `igloo-delete`, `igloo-details`, `igloo-downloads-link`, `igloo-duplicate`, `igloo-edit`, `igloo-export`, `igloo-finish-after-jobs`, `igloo-finish-confirm`, `igloo-finish-jobs`, `igloo-finish-replace`, `igloo-finish`, `igloo-host-unavailable`, `igloo-idle-stop`, `igloo-more`, `igloo-move-confirm`, `igloo-move`, `igloo-moved`, `igloo-open-apps`, `igloo-open`, `igloo-patch`, `igloo-policies`, `igloo-practice`, `igloo-refresh-secrets`, `igloo-reset`, `igloo-restart-needed`, `igloo-restart`, `igloo-retry`, `igloo-save-as-template`, `igloo-save-points`, `igloo-start`, `igloo-stop`, `igloo-template-blocked`, `igloo-transfer`, `igloo-under-review`, `igloo-vulnerabilities`, `igloo-waiting`, `new-igloo`, `quick-start-pr`, `quick-start` |
 | Data Access Report | `data-report-csv`, `data-report-filters`, `data-report-rows` |

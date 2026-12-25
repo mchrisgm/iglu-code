@@ -123,6 +123,7 @@ function Connections({ list, allowed, confirm }: { list: Tokens; allowed: boolea
 
   const assistants = list.status === 'ready' ? list.data.tokens.filter((t) => t.kind !== 'command') : []
   if (list.status === 'error' && list.error.status === 401) return null
+  if (list.status === 'ready' && !allowed && !outcome && assistants.length === 0) return null
   return (
     <>
       <h3 id="assistants-connected">Connected</h3>
@@ -139,7 +140,7 @@ function Connections({ list, allowed, confirm }: { list: Tokens; allowed: boolea
       )}
       {list.status === 'ready' && assistants.length === 0 && (
         <EmptyState title="No assistant is connected">
-          {allowed ? 'One that you connect with the steps above shows here, and you can disconnect it at any time.' : 'One that you connect once it is allowed shows here.'}
+          One that you connect with the steps above shows here, and you can disconnect it at any time.
         </EmptyState>
       )}
       {assistants.length > 0 && (

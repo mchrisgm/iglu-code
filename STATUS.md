@@ -2,7 +2,8 @@
 
 The working log for the Iglu build. Read this first in every session. The specification
 is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 are in
-[docs/spec-without-entra.md](docs/spec-without-entra.md), which extends it.
+[docs/spec-without-entra.md](docs/spec-without-entra.md) and 50 to 55 in
+[docs/spec-assistants.md](docs/spec-assistants.md), which extend it.
 
 **Current tier:** none. P0, P1, P2, the full audit and P3 (Iglu with Entra optional) are closed.
 **Next task:** none that needs only code. `make test-proxmox` runs every night; what waits for other
@@ -1109,6 +1110,20 @@ How it closed (row 7):
 
 The audit report and the ship checklist are kept with the project's files
 (`audits/p3-audit.md`, `audits/p3-ship-checklist.md`).
+
+## AI assistants that work like their person (P4)
+
+Asked for on 25 December 2026: point an assistant at Iglu over MCP, and it does what its person could.
+The specification is [docs/spec-assistants.md](docs/spec-assistants.md), §50 to §55. Decisions D-990 to D-995, migration 00940.
+
+| Row | What | Spec | State |
+|---|---|---|---|
+| 1 | `/mcp` with sign-in in the browser and keys, the level `full`, files and commands, every operation of the API, the pages | §50 to §55 | in review |
+| 2 | Home mode starts at `full`, and the owner's own sign-in gives admin rights | §52 | waits for home mode, which is built separately |
+
+**Tried for real:** Claude Code 2.1 connects to the mock server by its browser sign-in and with a key.
+**Not tried:** Codex, VS Code and other assistants, whose setup lines follow their documentation, and commands and files in an igloo on a
+real Proxmox VE.
 
 ## Windows igloos (#414)
 

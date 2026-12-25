@@ -11,6 +11,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- AI assistants that work in Iglu as their person ([extension](docs/spec-assistants.md) §50 to §54): point Claude Code, Codex, VS Code or another assistant at
+  `<your Iglu address>/mcp` and sign in. With the new value `full` of the policy field **Iglu for AI assistants** it makes igloos, writes and runs code in them, publishes, shares, and does
+  whatever else the person may, with the same policies and approvals. Admin roles count only if the person ticks them. **Profile → AI assistants** connects and disconnects them, and shows
+  what they did. It stays off until an admin allows it for a group, and nothing changes for groups at `read` or `actions`. Read [Iglu for AI assistants](docs/admin/mcp.md).
 - Sign-in with any OpenID Connect provider, such as Okta, PingOne, authentik or Keycloak (§34 of the
   [extension](docs/spec-without-entra.md)): people sign in with it or link it on their profile, and Iglu checks every 15 minutes that
   their account still exists. **Admin → Settings → Identity & sessions** has a **Test sign-in** that shows what the provider sends before anybody can use it.
@@ -136,7 +140,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - `iglu mcp` (§26.4): a person's AI assistant, on their own computer, can look at their igloos,
   sites and jobs and, where policy allows it, start or finish an igloo, run a job and ask for
   access. It gets a preview before each change, and Profile lists what it did. Policies turn it
-  on with **Iglu for AI tools on laptops**, and job logs with **Job logs for AI tools**.
+  on with **Iglu for AI assistants**, and job logs with **Job logs for AI assistants**.
 - Settings sync (§26.1): new igloos start with a person's VS Code settings, keyboard shortcuts,
   snippets and extensions, which Iglu saves from their igloos. Policies turn it on with
   **Settings sync**.

@@ -12872,6 +12872,17 @@ The API has over 600 operations, and an assistant reads the description of each 
 - **Only JSON and text.** A file to download is for the browser, and the answer says so.
 - **What shows the content of other people's igloos or an igloo's files is left out**, as the rule on downloads would not hold there.
 
+## D-994: What an assistant can leave behind in an igloo (extension §53)
+
+- **An assistant can come back to a command for a day.** Its output is a file of the dev user beside the logs of jobs, and goes when those do.
+- **`write_file` and `edit_file` refuse text that has `[masked]` in it.** That is what an assistant sees in place of a secret, so writing it back would replace the secret with the word.
+
+## D-995: The pages for assistants (extension §54)
+
+- **A key starts without admin access ticked, a sign-in with it.** A key lies in a file for months. A person who just signed in for one assistant sees the tick before they connect.
+- **Setup is shown for Claude Code, Codex and VS Code**, whose commands and files are documented, and for any other assistant the address alone. `iglu login --mcp` prints the setup of assistants that start a program.
+- **A newcomer's welcome waits** while `/connect` or `/device` is open. Its tour leads to another page, and the program that asked would wait in vain.
+
 ## D-1010: Locked package settings and the agent's log in Windows igloos (§9.3, §12.18, §19.5)
 
 Chris asked for the twelve features that only Linux igloos had ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). This and the decisions after it take D-926 back, piece by piece.
