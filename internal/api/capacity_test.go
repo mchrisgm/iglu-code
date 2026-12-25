@@ -69,6 +69,13 @@ func TestAdmissionQueuesPastTheClustersCapacityFirstInFirstOut(t *testing.T) {
 		t.Errorf("%d still wait (%v)", waiting, err)
 	}
 
+	// Proxmox hides the size of the nodes from a token that may not audit them.
+	exec(t, pool, `UPDATE capacity_nodes SET cores = 0, memory_mb = 0`)
+	if hidden := create("hidden", 1); hidden.Waiting == nil || !strings.Contains(hidden.Waiting.Reason, "may not audit nodes") {
+		t.Errorf("nodes of unknown size = %+v", hidden.Waiting)
+	}
+	exec(t, pool, `DELETE FROM igloos WHERE name = 'hidden'; UPDATE capacity_nodes SET cores = 4, memory_mb = 65536`)
+
 	// The global running cap holds too.
 	if _, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('capacity.max_running_igloos_global', '2')`); err != nil {
 		t.Fatal(err)
