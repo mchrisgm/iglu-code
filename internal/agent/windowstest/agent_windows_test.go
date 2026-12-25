@@ -484,7 +484,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(handover, "password"), []byte(userPassword), 0o644))
 	var session uint32
 	until(t, 4*time.Minute, "nobody signed in to the desktop", func() error {
-		ids, err := agent.System{}.Sessions(agentapi.DesktopUser)
+		ids, err := (&agent.System{}).Sessions(agentapi.DesktopUser)
 		if err == nil && len(ids) == 0 {
 			err = errors.New("no session")
 		}

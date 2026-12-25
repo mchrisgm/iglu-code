@@ -41,6 +41,29 @@ type fakeMachine struct {
 	files    map[string]map[string]string // secret files by folder
 	opens    string                       // the password that opens them
 	newKeys  int                          // how many times they got a new key
+	units    map[string]Unit
+}
+
+func (m *fakeMachine) SignIn(_, _ string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !slices.Contains(m.sessions, 0) {
+		m.sessions = append(m.sessions, 0)
+	}
+	return nil
+}
+
+func (m *fakeMachine) StartUnit(name string, u Unit) error {
+	if !slices.Contains(m.sessions, 0) {
+		return errors.New("the user is not signed in")
+	}
+	m.units[name] = u
+	return nil
+}
+
+func (m *fakeMachine) StopUnit(name string) error {
+	delete(m.units, name)
+	return nil
 }
 
 func (m *fakeMachine) Account(_ context.Context, _, password string, admin bool) error {
@@ -149,7 +172,7 @@ func (m *fakeMachine) mapped() map[string]Drive {
 func windowsIgloo(t *testing.T) (*Windows, *fakeMachine, func(path string, in any) (int, string)) {
 	t.Helper()
 	dir := t.TempDir()
-	m := &fakeMachine{keys: map[string]map[string]any{}, vars: map[uint32]map[string]string{}, drives: map[string]Drive{}}
+	m := &fakeMachine{keys: map[string]map[string]any{}, vars: map[uint32]map[string]string{}, drives: map[string]Drive{}, units: map[string]Unit{}}
 	w := &Windows{Machine: m, Public: filepath.Join(dir, "ProgramData/Iglu/public"), Run: filepath.Join(dir, "ProgramData/Iglu/run"), Home: filepath.Join(dir, "Users/iglu"), State: filepath.Join(dir, "ProgramData/Iglu/state")}
 	for _, d := range []string{w.Public, w.Home, w.State} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
