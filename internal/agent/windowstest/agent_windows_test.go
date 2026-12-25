@@ -61,6 +61,8 @@ type iglu struct {
 	repo string // a folder that git clones from
 
 	mu       sync.Mutex
+	key      string // that igloos enrol with
+	mac      string
 	control  string
 	token    string
 	enrolled int
@@ -79,11 +81,12 @@ func (i *iglu) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch path := r.URL.Path; {
 	case path == "/internal/enrol":
 		var ask agentapi.EnrolRequest
-		if err := json.NewDecoder(r.Body).Decode(&ask); err != nil || ask.EnrolKey != "build-key" || ask.Again {
+		if err := json.NewDecoder(r.Body).Decode(&ask); err != nil || ask.EnrolKey != i.key || ask.Again {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
 		i.enrolled++
+		i.mac = ask.MAC
 		i.token, i.control, i.pin = "agent-token", "control-token-of-this-igloo", ask.CertSHA256
 		answer(agentapi.Credentials{Token: i.token, Control: i.control})
 	case path == "/internal/servers":
@@ -143,7 +146,7 @@ func startIglu(t *testing.T) *iglu {
 	leafDER, err := x509.CreateCertificate(rand.Reader, leaf, ca, &key.PublicKey, key)
 	must(t, err)
 
-	i := &iglu{url: "https://" + ip.String() + ":8788", ip: ip, releases: map[string]string{}, sums: map[string]string{}, repo: t.TempDir(),
+	i := &iglu{url: "https://" + ip.String() + ":8788", ip: ip, releases: map[string]string{}, sums: map[string]string{}, repo: t.TempDir(), key: "build-key",
 		ca: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}))}
 	l, err := tls.Listen("tcp", ip.String()+":8788", &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{leafDER}, PrivateKey: key}}})
 	must(t, err)
@@ -241,17 +244,20 @@ func template(t *testing.T, i *iglu, program string) {
 	const scripts = "../../../deploy/packer/windows/"
 	cd := t.TempDir()
 	run(t, "go", "build", "-buildvcs=false", "-o", filepath.Join(cd, "iglu-data.exe"), "../../../cmd/iglu-data")
-	for name, from := range map[string]string{"iglu-agent.exe": program, "iglu_data.py": "../../../clients/iglu_data/iglu_data.py", "setup.ps1": scripts + "setup.ps1", "scan.ps1": scripts + "scan.ps1", "pins.ps1": scripts + "pins.ps1", "start-here.html": scripts + "start-here.html", "iglu.vsix": "../../../clients/vscode-iglu/iglu.vsix", "pre-commit": "../../../deploy/template/iglu-hooks/pre-commit"} {
+	for name, from := range map[string]string{"iglu-agent.exe": program, "iglu_data.py": "../../../clients/iglu_data/iglu_data.py", "setup.ps1": scripts + "setup.ps1", "scan.ps1": scripts + "scan.ps1", "pins.ps1": scripts + "pins.ps1", "inventory.ps1": scripts + "inventory.ps1", "sysprep.ps1": scripts + "sysprep.ps1", "start-here.html": scripts + "start-here.html", "iglu.vsix": "../../../clients/vscode-iglu/iglu.vsix", "pre-commit": "../../../deploy/template/iglu-hooks/pre-commit"} {
 		raw, err := os.ReadFile(from)
 		must(t, err)
 		must(t, os.WriteFile(filepath.Join(cd, name), raw, 0o600))
 	}
 	must(t, os.WriteFile(filepath.Join(cd, "iglu-internal-ca.pem"), []byte(i.ca), 0o600))
+	answers, err := os.ReadFile(scripts + "unattend.xml")
+	must(t, err)
+	must(t, os.WriteFile(filepath.Join(cd, "unattend.xml"), bytes.ReplaceAll(answers, []byte("${language}"), []byte("en-US")), 0o600)) // as Packer does
 	// The firm's own program stands for Office.
 	must(t, os.Mkdir(filepath.Join(cd, "firm"), 0o700))
 	must(t, os.WriteFile(filepath.Join(cd, "firm", "install.ps1"), []byte(`Set-Content C:\iglu-build\firm.txt "from $PSScriptRoot"`), 0o600))
 	i.bake(t, filepath.Join(cd, "languages"))
-	raw, err := json.Marshal(map[string]any{"iglu_url": i.url, "build_id": "windows-1", "languages": []string{"python", "r", "oracle"}, "programs": "firm"})
+	raw, err := json.Marshal(map[string]any{"iglu_url": i.url, "build_id": "windows-1", "languages": []string{"python", "r", "oracle", "nvidia"}, "programs": "firm"})
 	must(t, err)
 	must(t, os.WriteFile(filepath.Join(cd, "build.json"), raw, 0o600))
 	run(t, "attrib.exe", "+R", filepath.Join(cd, "*"), "/S") // as Windows shows the files of a CD
@@ -267,6 +273,7 @@ func template(t *testing.T, i *iglu, program string) {
 	var manifest struct {
 		Apps      []string
 		Agent     string
+		GPUDriver string `json:"gpu-driver"`
 		Dpkg, Pip []struct{ Name, Version string }
 	}
 	raw, err = os.ReadFile(`C:\iglu-build\manifest.json`)
@@ -276,7 +283,7 @@ func template(t *testing.T, i *iglu, program string) {
 	for _, p := range manifest.Dpkg {
 		installed[p.Name] = p.Version != ""
 	}
-	if !slices.Equal(manifest.Apps, []string{"desktop", "terminal"}) || manifest.Agent != "v1.0.0" || !installed["Git"] || !strings.HasPrefix(manifest.Dpkg[0].Version, "10.0.") || len(manifest.Pip) == 0 {
+	if !slices.Equal(manifest.Apps, []string{"desktop", "terminal"}) || manifest.Agent != "v1.0.0" || manifest.GPUDriver != "582.99" || !installed["Git"] || !strings.HasPrefix(manifest.Dpkg[0].Version, "10.0.") || len(manifest.Pip) == 0 {
 		t.Errorf("the manifest is %s", raw)
 	}
 	for _, name := range []string{"scan.json", "sbom.cdx.json"} {
@@ -294,6 +301,13 @@ func template(t *testing.T, i *iglu, program string) {
 		if _, there := os.Stat(dll); err != nil || there != nil {
 			t.Errorf("the ODBC driver %s: %v, %v", driver, err, there)
 		}
+	}
+	// The driver of a graphics card waits for one, and a remote desktop will use it.
+	if got := run(t, "pnputil.exe", "/enum-drivers"); !strings.Contains(got, "nv_dispswi.inf") {
+		t.Errorf("NVIDIA's driver is not in the store:\n%s", got)
+	}
+	if got := powershell(t, `(Select-String -SimpleMatch bEnumerateHWBeforeSW C:\Windows\PolicyDefinitions\TerminalServer.admx).Line.Trim()`); !strings.Contains(got, "bEnumerateHWBeforeSW") {
+		t.Errorf("Windows has no such policy: %s", got)
 	}
 	if got := powershell(t, `(Get-CimInstance Win32_Service -Filter "Name='cloudbase-init'").StartName`); got != "LocalSystem" {
 		t.Errorf("cloudbase-init runs as %s", got)
@@ -347,6 +361,10 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	must(t, err)
 	if st.Version != "v1.0.0" || st.Desktop == nil || len(st.Desktop.Missing) != 4 || st.DiskTotal == 0 || st.DiskUsed == 0 {
 		t.Errorf("status %+v", st)
+	}
+
+	if g, err := c.GPU(ctx); err != nil || g.Cards != 0 {
+		t.Errorf("a machine without a graphics card says %+v, %v", g, err)
 	}
 
 	if !t.Run("the user gets a password and a folder", func(t *testing.T) {
@@ -666,7 +684,7 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 		if raw, err := os.ReadFile(keyFile); !errors.Is(err, fs.ErrPermission) {
 			t.Errorf("another account reads a secret's file: %q, %v", raw, err)
 		}
-		if raw := onDisk(t, keyFile); len(bytes.Trim(raw, "\x00")) == 0 || bytes.Contains(raw, []byte("s3cret")) {
+		if raw := onDisk(t, places(t, keyFile)); len(bytes.Trim(raw, "\x00")) == 0 || bytes.Contains(raw, []byte("s3cret")) {
 			t.Errorf("the disk has %q", raw)
 		}
 	})
@@ -782,6 +800,8 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 			t.Errorf("the terminal still runs: %s", got)
 		}
 	})
+
+	teamTemplate(t, i, c, session)
 }
 
 func is(ctx context.Context, c *agentapi.Client, version string) error {
@@ -792,23 +812,38 @@ func is(ctx context.Context, c *agentapi.Client, version string) error {
 	return err
 }
 
-// onDisk is the first cluster of a file as the disk has it.
-func onDisk(t *testing.T, path string) []byte {
+// place is where on the disk a part of a file is.
+type place struct{ at, size int64 }
+
+// places are where a file's parts are, in its order.
+func places(t *testing.T, path string) (out []place) {
 	t.Helper()
-	m := regexp.MustCompile(`LCN: 0x([0-9a-f]+)`).FindStringSubmatch(run(t, "fsutil", "file", "queryextents", path))
-	if m == nil {
+	const cluster = 4096
+	for _, m := range regexp.MustCompile(`Clusters: 0x([0-9a-f]+) +LCN: 0x([0-9a-f]+)`).FindAllStringSubmatch(run(t, "fsutil", "file", "queryextents", path), -1) {
+		n, err := strconv.ParseInt(m[1], 16, 64)
+		must(t, err)
+		at, err := strconv.ParseInt(m[2], 16, 64)
+		must(t, err)
+		out = append(out, place{at * cluster, n * cluster})
+	}
+	if out == nil {
 		t.Fatalf("%s has no place on the disk", path)
 	}
-	cluster, err := strconv.ParseInt(m[1], 16, 64)
-	must(t, err)
+	return out
+}
+
+// onDisk is what the disk has there.
+func onDisk(t *testing.T, there []place) []byte {
+	t.Helper()
 	disk, err := os.Open(`\\.\C:`)
 	must(t, err)
 	defer func() { _ = disk.Close() }()
-	const size = 4096
-	b := make([]byte, size)
-	_, err = disk.ReadAt(b, cluster*size)
-	must(t, err)
-	return b
+	var out bytes.Buffer
+	for _, p := range there {
+		_, err := io.Copy(&out, io.NewSectionReader(disk, p.at, p.size))
+		must(t, err)
+	}
+	return out.Bytes()
 }
 
 func firmCA(t *testing.T) string {

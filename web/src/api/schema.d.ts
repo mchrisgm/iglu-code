@@ -16067,7 +16067,7 @@ export interface components {
         /** @description What was taken out of a copied igloo of one kind, without names (spec §12.16). */
         CleanedFiles: {
             /** @enum {string} */
-            kind: "history" | "ssh" | "git_credentials" | "sign_ins" | "dotfiles" | "editor_settings" | "personal_secrets" | "agent_token" | "temporary_files" | "work" | "git_remotes";
+            kind: "history" | "ssh" | "git_credentials" | "sign_ins" | "dotfiles" | "editor_settings" | "personal_secrets" | "agent_token" | "temporary_files" | "work" | "git_remotes" | "program_settings";
             files: number;
             /** Format: int64 */
             bytes: number;

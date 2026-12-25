@@ -157,6 +157,8 @@ type Fake struct {
 	// Scan, if set, answers ScanTemplate; nil finds a small Debian without
 	// any vulnerability.
 	Scan func(vmid int) (TemplateScan, error)
+	// SBOMs are the lists of parts that ScanTemplate was given.
+	SBOMs []json.RawMessage
 	// Unencrypted names storages and folders the encryption check finds open.
 	Unencrypted []string
 	// Versions are the versions of the nodes' iglu-hostd, by node; Update
@@ -412,12 +414,19 @@ func (f *Fake) ScanTemplate(_ context.Context, r ScanRequest) (TemplateScan, err
 	}
 	f.mu.Lock()
 	scan := f.Scan
-	f.mu.Unlock()
-	if scan != nil {
-		return scan(r.VMID)
+	if r.SBOM != nil {
+		f.SBOMs = append(f.SBOMs, r.SBOM)
 	}
-	return TemplateScan{Scanner: "trivy", Report: json.RawMessage(`{"SchemaVersion":2,"Results":[]}`),
-		Dpkg: []TemplatePackage{{Name: "bash", Version: "5.2.15-2+b7", Arch: "amd64"}}, Pip: []TemplatePackage{}}, nil
+	f.mu.Unlock()
+	out, err := TemplateScan{Scanner: "trivy", Report: json.RawMessage(`{"SchemaVersion":2,"Results":[]}`),
+		Dpkg: []TemplatePackage{{Name: "bash", Version: "5.2.15-2+b7", Arch: "amd64"}}, Pip: []TemplatePackage{}}, error(nil)
+	if scan != nil {
+		out, err = scan(r.VMID)
+	}
+	if r.SBOM != nil { // there is no disk to list
+		out.Dpkg, out.Pip, out.SBOM = nil, nil, nil
+	}
+	return out, err
 }
 
 // ViewFiles shows a made-up home, as mock mode's agent does.

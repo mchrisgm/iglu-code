@@ -32,6 +32,7 @@ type cleaned struct {
 	asked []agentapi.SanitiseRequest
 	look  func()
 	err   error
+	in    *agentapi.Contents // what it says of a Windows igloo, if not what Fake does
 }
 
 func (c *cleaned) Sanitise(ctx context.Context, req agentapi.SanitiseRequest) (agentapi.SanitiseReport, error) {
@@ -42,7 +43,11 @@ func (c *cleaned) Sanitise(ctx context.Context, req agentapi.SanitiseRequest) (a
 	if c.err != nil {
 		return agentapi.SanitiseReport{}, c.err
 	}
-	return agentapi.Fake{}.Sanitise(ctx, req)
+	report, err := agentapi.Fake{}.Sanitise(ctx, req)
+	if c.in != nil {
+		report.Contents = c.in
+	}
+	return report, err
 }
 
 // publishing is a cluster with one saved igloo of Olga, who is in the group
@@ -59,9 +64,12 @@ type publishing struct {
 	mode   string
 }
 
-func publishingFrom(t *testing.T) *publishing {
+func publishingFrom(t *testing.T) *publishing { return publishingOf(t, false) }
+
+func publishingOf(t *testing.T, windows bool) *publishing {
 	t.Helper()
 	f := newFixture(t, 20000, 20099)
+	f.vm, f.windows = windows, windows
 	x := &publishing{fixture: f, mode: "owner_approval", agent: &cleaned{dialled: &dialled{}}, host: hostapi.NewFake()}
 	x.id = f.built(t, &dialled{})
 	f.exec(t, "UPDATE templates SET status = 'current', name = 'Base', package_manifest_json = '{\"code-server\":\"4.99\",\"dpkg\":[{\"name\":\"git\",\"version\":\"1:2.47\"}]}'")
@@ -252,6 +260,9 @@ func TestAnIglooBecomesATeamTemplateOnceItsGroupsOwnerApproves(t *testing.T) {
 	latest, err := x.Templates(ctx)
 	if err != nil || len(latest) != 2 || slices.ContainsFunc(latest, func(l LatestTemplate) bool { return l.GpuDriver != "535" }) {
 		t.Errorf("its igloos cannot use the GPUs of the template it came from: %+v, %v", latest, err)
+	}
+	if x.host.SBOMs != nil {
+		t.Error("the node took the word of a container's agent for what is in it")
 	}
 	for _, action := range []string{"team_template.request", "team_template.clean", "team_template.scan", "team_template.approve", "team_template.publish"} {
 		if x.audits(t, action, "success") != 1 {

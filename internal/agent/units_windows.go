@@ -48,36 +48,54 @@ func (m *System) SignIn(user, password string, admin bool) (bool, error) {
 	defer m.mu.Unlock()
 	if m.own == 0 {
 		m.own = m.kept()
+		m.leave = func() { _ = m.own.Close() }
 	}
 	if m.own != 0 {
 		if m.own.IsElevated() == admin {
 			return false, nil
 		}
-		units, _ := filepath.Glob(m.unitFile("*"))
-		for _, name := range units {
-			if err := m.StopUnit(strings.TrimSuffix(filepath.Base(name), ".json")); err != nil {
-				return false, err
-			}
+		if err := m.signOut(); err != nil {
+			return false, err
 		}
-		_ = m.own.Close()
-		m.own = 0
 	}
-	t, _, err := signIn(user, password) // never signed out: it ends with the igloo
+	t, end, err := signIn(user, password)
 	if err != nil {
 		return false, err
 	}
 	const limited = 3
 	var kind, n uint32
-	if err := windows.GetTokenInformation(t, windows.TokenElevationType, (*byte)(unsafe.Pointer(&kind)), uint32(unsafe.Sizeof(kind)), &n); err != nil {
+	own := t
+	err = windows.GetTokenInformation(t, windows.TokenElevationType, (*byte)(unsafe.Pointer(&kind)), uint32(unsafe.Sizeof(kind)), &n)
+	if err == nil && kind == limited {
+		own, err = t.GetLinkedToken()
+	}
+	if err != nil {
+		end()
 		return false, err
 	}
-	if kind == limited {
-		if t, err = t.GetLinkedToken(); err != nil {
-			return false, err
+	m.own = own
+	m.leave = func() {
+		if own != t {
+			_ = own.Close()
+		}
+		end()
+	}
+	return true, nil
+}
+
+// signOut ends the sign-in without a desktop and the units in it. The caller holds mu.
+func (m *System) signOut() error {
+	units, _ := filepath.Glob(m.unitFile("*"))
+	for _, name := range units {
+		if err := m.StopUnit(strings.TrimSuffix(filepath.Base(name), ".json")); err != nil {
+			return err
 		}
 	}
-	m.own = t
-	return true, nil
+	if m.own != 0 {
+		m.leave()
+		m.own = 0
+	}
+	return nil
 }
 
 // kept is the sign-in that a unit of the agent before this one still has.

@@ -81,7 +81,7 @@ iglu-admin template build --flavour windows --windows-iso local:iso/windows-11-e
 | `--windows` | `11` (the default), `2025` or `2022` |
 | `--windows-language` | The image's language, `en-US` unless you say so. An image holds one language, and another one here stops Windows' installer |
 | `--windows-image` | The edition's name inside the image, if it is not the usual one. Some languages translate it, as in `Windows 11 Entreprise`. In Windows, open the image and list its names with `dism /Get-WimInfo /WimFile:D:\sources\install.wim` |
-| `--with` | Adds `python`, `r` and `oracle` (Oracle's Instant Client and its ODBC driver), comma-separated |
+| `--with` | Adds `python`, `r`, `oracle` (Oracle's Instant Client and its ODBC driver) and `nvidia` (the driver for a [graphics card](gpu.md), about 2 GB; you accept NVIDIA's licence with it), comma-separated |
 | `--runtimes` | A folder of [language versions](templates.md#baking-in-the-default-languages) that igloos then have from the start and need not download |
 | `--programs` | A folder of your own. Its `install.ps1` runs as the last step before Windows' updates, which is where Office and vendors' programs go |
 | `--node-labels` | Keeps the igloos on nodes with that [label](cluster.md#placement). Windows Server is licensed by the cores of the nodes it runs on, so this can matter for your licences |
@@ -249,10 +249,9 @@ depends on how much moves on the screen, so watch the folder's volume in the fir
 
 - VS Code in the browser, JupyterLab and RStudio (programs in Windows take their place);
 - Docker;
-- [graphics cards](gpu.md), and [team templates](team-templates.md).
+- a part of a [graphics card](gpu.md): it can have a whole one, which needs a template built with `--with nvidia`.
 
-Their settings are hidden for Windows igloos and have no effect on them
-([#414](https://github.com/mchrisgm/iglu-code/issues/414)). The firm's list of allowed VS Code extensions
+Their settings are hidden for Windows igloos and have no effect on them. The firm's list of allowed VS Code extensions
 does apply, and so do [secrets](secrets.md), as variables and as files, and [package settings](packages.md#in-windows-igloos) with their
 sign-ins and locks. The [live console](live-console.md) reads the agent's log. What holds for [virtual machine igloos](vm-igloos.md#what-else-is-different) holds here too.
 
