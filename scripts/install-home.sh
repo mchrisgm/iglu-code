@@ -81,7 +81,7 @@ uninstall() {
 		echo
 		echo "Your igloos stay, with their network, but without Iglu they reach nothing on it:"
 		# shellcheck disable=SC2086 # one path for each word
-		sed -s -n 's/^\(hostname\|name\): /  /p' $left
+		sed -s -n '/^\[/,$!s/^\(hostname\|name\): /  /p' $left
 		echo "Another Iglu can take them over from a backup of this one, and only from that. Run this"
 		echo "again once they are deleted, and their network goes too."
 	fi

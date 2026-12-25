@@ -68,6 +68,6 @@ pve "$INSTALL --uninstall"
 pve "pct status $igloo" | grep -q running || die "the igloo went too"
 apart
 pve "pct stop $igloo && pct destroy $igloo --purge && $INSTALL --uninstall"
-left=$(pve "pct list | tail -n +2; pveum user list | grep iglu; pveum pool list | grep iglu; pveum role list | grep Iglu; ip -br link | grep vmbr1; ls -d /etc/iglu/home /etc/iglu-hostd /usr/local/sbin/iglu-hostd; grep -i iglu /etc/pve/firewall/cluster.fw; systemctl list-unit-files | grep iglu; nft list tables | grep iglu" 2>/dev/null || true)
+left=$(pve "pct list | tail -n +2; pveum user list | grep iglu@pve; pveum pool list | grep iglu; pveum role list | grep Iglu; ip -br link | grep vmbr1; ls -d /etc/iglu/home /etc/iglu-hostd /usr/local/sbin/iglu-hostd; grep -i iglu /etc/pve/firewall/cluster.fw; systemctl list-unit-files | grep iglu; nft list tables | grep iglu" 2>/dev/null || true)
 [ -z "$left" ] || die "this is left of Iglu: $left"
 echo "Nothing is left."
