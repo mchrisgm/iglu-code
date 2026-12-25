@@ -47,6 +47,7 @@ func newFixture(t *testing.T, first, last int) *fixture {
 	}
 	f := &fixture{pool: pool, fake: proxmox.NewFake(9000)}
 	f.Service = New(pool, f.fake, audit.New(pool, keys), keys, first, last)
+	f.firewallWait = 0
 	if err := pool.QueryRow(ctx, "INSERT INTO users (display_name) VALUES ('Olga Owner') RETURNING id::text").Scan(&f.owner); err != nil {
 		t.Fatal(err)
 	}

@@ -597,6 +597,20 @@ func Exposed(ctx context.Context, igloo netip.Addr) bool {
 	return err == nil || errors.Is(err, syscall.ECONNREFUSED)
 }
 
+// guarded waits until an igloo's firewall works. One that still lets through
+// what it must not after firewallWait is errExposed.
+func (s *Service) guarded(ctx context.Context, igloo netip.Addr) error {
+	for deadline := time.Now().Add(s.firewallWait); s.Exposed != nil && s.Exposed(ctx, igloo); {
+		if time.Now().After(deadline) {
+			return errExposed
+		}
+		if err := s.pause(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // statusOf asks an agent for its status until it answers, for up to agentWait.
 func (s *Service) statusOf(ctx context.Context, agent Agent) (st agentapi.Status, err error) {
 	for deadline := time.Now().Add(s.agentWait); ; {
@@ -636,8 +650,8 @@ func (s *Service) awaitAgent(ctx context.Context, id pgtype.UUID) (Igloo, Agent,
 			return ig, nil, err
 		}
 	}
-	if s.Exposed != nil && s.Exposed(ctx, *ig.Ip) {
-		return ig, nil, errExposed
+	if err := s.guarded(ctx, *ig.Ip); err != nil {
+		return ig, nil, err
 	}
 	return ig, agent, store.New(s.pool).SetIglooAgentVersion(ctx, agentVersion(id, st))
 }

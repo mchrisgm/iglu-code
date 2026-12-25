@@ -127,6 +127,9 @@ type Service struct {
 	// agentWait is how long Iglu waits for an agent that has just started to
 	// answer, asking every retry.
 	agentWait, retry time.Duration
+	// firewallWait is how long Proxmox may take until it applies a new igloo's
+	// firewall rules: it does so every 10 seconds, later on a busy node.
+	firewallWait time.Duration
 	// setupWake says that a repository's setup can go on, and setupBegan when
 	// this server began to look after them.
 	setupWake  chan struct{}
@@ -158,7 +161,7 @@ type Service struct {
 func New(pool *pgxpool.Pool, pve proxmox.API, log *audit.Log, keys *keyring.Keyring, first, last int) *Service {
 	return &Service{
 		pool: pool, pve: pve, audit: log, keys: keys, First: first, Last: last, Now: time.Now,
-		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second, setupWake: make(chan struct{}, 1), drillWake: make(chan struct{}, 1), publishWake: make(chan struct{}, 1), gpuWake: make(chan struct{}, 1), TemplateKey: randomToken,
+		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second, firewallWait: 30 * time.Second, setupWake: make(chan struct{}, 1), drillWake: make(chan struct{}, 1), publishWake: make(chan struct{}, 1), gpuWake: make(chan struct{}, 1), TemplateKey: randomToken,
 	}
 }
 
