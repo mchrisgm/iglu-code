@@ -265,8 +265,8 @@ func (s *Server) GetAuthProviders(context.Context, GetAuthProvidersRequestObject
 // seeing the state in an address does not reveal the secret.
 func loginState(secret string) string { return stateFor("login", secret) }
 
-// freshState is loginState for a trip to the OpenID Connect provider that has
-// to bring back a new sign-in, or nothing (extension spec §34.4).
+// freshState is loginState for a trip that has to bring back a new sign-in, or
+// nothing (extension spec §34.4).
 func freshState(secret string) string { return stateFor("fresh", secret) }
 
 func stateFor(trip, secret string) string {
@@ -296,13 +296,9 @@ func (s *Server) StartLogin(ctx context.Context, request StartLoginRequestObject
 		return StartLogin429JSONResponse(tooManySignIns), nil
 	}
 	var location string
-	again, can := provider.(identity.Reauthenticator)
-	switch fresh := can && deref(request.Params.Fresh); {
-	case fresh && id == identity.OIDC:
+	if again, can := provider.(identity.Reauthenticator); can && deref(request.Params.Fresh) {
 		location = again.FreshAuthURL(freshState(secret), secret)
-	case fresh:
-		location = again.FreshAuthURL(loginState(secret), secret)
-	default:
+	} else {
 		location = provider.AuthURL(loginState(secret), secret)
 	}
 	return StartLogin302Response{Headers: StartLogin302ResponseHeaders{Location: &location}}, nil
@@ -394,7 +390,7 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	case linking:
 		// Started by StartLink in this person's session: link, don't sign in.
 		return s.finishLink(ctx, request, provider, session, sent.Value)
-	case request.Provider == ProviderIDOidc && matches(freshState(sent.Value)):
+	case matches(freshState(sent.Value)):
 		fresh = true
 	case !matches(loginState(sent.Value)):
 		return fail("sign_in_failed", "state does not match")
