@@ -18,10 +18,8 @@ This page is for that person. What a company needs is under [Installing](install
 
 You need no domain, no certificate and no encryption key: Iglu makes the key itself.
 
-> **Not there yet.** To open an igloo in the browser, Iglu still needs a
-> [workspace domain](workspaces.md) in `IGLU_WORKSPACE_DOMAIN`. Doing without one, backups of
-> Iglu made from the browser, and an installer that does the steps below are the next rows in
-> [STATUS.md](../../STATUS.md#p4-order-of-work).
+> **Not there yet.** Backups of Iglu made from the browser, and an installer that does the steps
+> below, are the next rows in [STATUS.md](../../STATUS.md#p4-order-of-work).
 
 ## Start Iglu
 
@@ -87,8 +85,52 @@ without use, or when you remove it under **Home settings → Passcode & devices*
 
   With systemd: `set -a; . /etc/iglu/iglu.env; set +a; iglu-admin home passcode`.
 
-Iglu speaks plain HTTP at home. That is fine in a network that you trust. From outside, use a
-VPN, or a reverse proxy with a certificate ([what it has to do](installing.md#behind-the-firms-reverse-proxy)).
+## Where apps and websites open
+
+VS Code, JupyterLab and the other apps of an igloo, and each website that you host, open on a
+port of their own on Iglu's address, such as `http://192.168.1.20:8801`. The port stays with the
+app or website until you delete it, so you can bookmark it. A browser that Iglu does not know is asked for
+the passcode there too.
+
+Iglu listens on ports 8800 to 8899. If something in front of Iglu filters ports, let these
+through as well as 8787. To use others, set `IGLU_HOME_PORTS`, for example to `9000-9049`. Ports
+that another program has are left out.
+
+If you own a domain and run a reverse proxy, you can have names in place of ports. Set
+`IGLU_BASE_URL` and `IGLU_WORKSPACE_DOMAIN` in the environment, as [Workspaces](workspaces.md) says.
+
+## Secure connection
+
+Iglu speaks plain HTTP at first. That works at once, and it is fine in a network that you trust. HTTPS
+is better: nobody on the network can read along, and browsers then allow the clipboard, previews
+inside VS Code and installing Iglu as an app.
+
+**Home settings → Secure connection** sets it up:
+
+1. **Make a certificate.** Browsers know no certificate for a server at home, so Iglu makes its own.
+2. **Trust it on this device.** The page has the file, and the steps for Windows, macOS, iPhone
+   and iPad, Android and Linux.
+3. **Continue with HTTPS.** Iglu checks that this browser trusts the certificate, and asks for the
+   passcode once more.
+
+Every other device does steps 2 and 3 once. The page shows the address to open there.
+
+**Use HTTPS only** ends plain HTTP. Your other devices are signed out, and enter the passcode
+again over HTTPS. The switch works only on a device that uses HTTPS already, so you cannot lock
+yourself out.
+
+- The certificate is good for your home network and this server only. Nobody can use it to pretend
+  to be your bank, not even with its key, which Iglu keeps encrypted in its database.
+- If you download the certificate over a network that you do not trust, compare its fingerprint with
+  that on another device before you trust it.
+- If the server gets another address in your network, the certificate still works. For a name or a public address that it
+  does not cover, the page offers a new one, which every device has to trust again.
+- Programs on your computer that use Iglu, such as the `iglu` command and AI assistants, have to
+  trust the certificate too, and need the address with `https://`. Most of them use the
+  computer's own list. Node programs may need `NODE_EXTRA_CA_CERTS=<path to iglu.crt>`.
+
+From outside your home, use a VPN, or a reverse proxy with a certificate of its own
+([what it has to do](installing.md#behind-the-firms-reverse-proxy)). Then you don't need this page.
 
 ## Features
 

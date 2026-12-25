@@ -132,6 +132,12 @@ tenant. Each of those can do everything Iglu can.
   name at the home network (DNS rebinding), because it answers to addresses and names that belong to a home, and to no others.
 - **A company cannot be made a home**, nor the other way round: only the first start on an unused database decides that,
   an import refuses it, and a server whose settings and installation disagree does not start.
+- **An igloo's page cannot act as the owner.** Each app and site has a port of its own, and to a browser that is another origin. Cookies are the
+  exception: a browser sends them to every port of a host. So Iglu takes its own out of what it passes to an igloo and out of what an igloo
+  sets, names each port's cookie apart, and accepts a change only from a page on its own origin.
+- **HTTPS at home** comes from a certificate authority that Iglu makes and each device is told to trust. It can vouch only for names that exist
+  in home networks, for private addresses and for the addresses that this Iglu was opened at. So whoever steals its key cannot
+  read what a device says to anybody else.
 - **Proxmox's own certificate** is trusted by its fingerprint, which the owner confirms before the token is sent. Later
   connections accept what that Proxmox's own certificate authority signed, and nothing else.
 
@@ -333,6 +339,8 @@ A test checks that the tests named here exist.
 | A problem report holds only what its sender was shown, about their own igloo, and helpdesk across a barrier does not see it | `internal/problems`, `internal/api/problems.go` | `TestAProblemReportShowsWhatItSends`, `TestALineOfDiagnosticsStaysOneLine`, `TestABarrierHidesProblemReports` |
 | The first start is for the home network, for whoever has the code, and for one time; nothing else is served until it is finished | `internal/api/firststart.go`, `internal/home/near.go`, `cmd/iglu-server/firststart.go` | `TestAServerThatIsNotSetUpServesTheFirstStartOnly`, `TestTheFirstStartIsForTheHomeNetworkAlone`, `TestTheFirstStartAsksForItsCode`, `TestTheFirstStartIsGoneOnceIgluIsSetUp`, `TestAConfiguredServerNeverServesTheFirstStart` |
 | A home's passcode is taken near home only and runs out of tries; nobody but the owner is ever let in, and a company has none | `internal/home`, `internal/api/home.go` | `TestAPasscodeIsTakenFromTheHomeNetworkOnly`, `TestARequestThatAProxyForwardsIsAsFarAsTheFarthestItNames`, `TestThePasscodeOpensIgluAndWrongOnesRunOut`, `TestAHomeStaysOne`, `TestACompanyHasNoHome`, `TestAHomeAndACompanyDoNotMix` |
+| An app or site at home is on an origin of its own, and gets none of Iglu's cookies | `internal/homeports`, `internal/workspace`, `internal/hosting` | `TestAPortAnswersForWhatHasIt`, `TestAnAppAtHomeIsOnAPortOfItsOwn`, `TestASiteAtHomeIsOnAPortOfItsOwn`, `TestABrowserForgetsWhatThePlaceBeforeStored` |
+| The certificate authority of a home vouches for that home only, and HTTPS alone is switched on only over HTTPS | `internal/home/https.go`, `internal/api/homehttps.go` | `TestAHomeVouchesForItselfAndNobodyElse`, `TestTheOwnerSetsUpHTTPS`, `TestPortsLeaveForHTTPSOnceTheOwnerWantsNothingElse` |
 | A Proxmox certificate that no authority signed is used only after somebody confirmed its fingerprint | `internal/proxmox/look.go` | `TestALookAtANewServerAsksForItsCertificateToBeTrustedFirst` |
 | Dependencies are pinned and checked | `go.sum`, `web/package-lock.json` | `make audit`, on every pull request |
 
@@ -383,7 +391,8 @@ These risks are known and accepted, or need the firm to do something:
 | **Tickets leave Iglu.** Reasons and names of data sources go into a tool with its own readers and its own retention | Map only the fields the process needs; restrict who reads the table or the project |
 | **Iglu's Proxmox token can delete or restore everything on the backup, archive and export storages**, because Proxmox asks for that right to plan a backup and once a container is gone, and an archive is an igloo's only copy | Use each for nothing else, and sync them to a second storage that the token cannot reach ([backups](admin/backups.md), [the archive](admin/archive.md), [exports](admin/exports.md#set-up-the-storage)) |
 | **Iglu's Proxmox token can read the configuration of every guest and the firewall rules of the nodes**, without passwords and keys, because Proxmox shows a node's size only with the right to audit it | Keep secrets out of guests' descriptions; use a cluster for Iglu alone if that is too much ([Proxmox](admin/proxmox.md#create-the-api-token)) |
-| **An Iglu at home speaks plain HTTP**, so a device in the same network that can listen in on another's traffic could read the passcode and the session | Keep guests and gadgets in a network of their own; reach Iglu through a VPN such as WireGuard, or put it behind a proxy with a certificate |
+| **An Iglu at home speaks plain HTTP until HTTPS is set up**, so a device in the same network that can listen in on another's traffic could read the passcode and the session. Until then an igloo's page can also sign the browser out, by setting a cookie of Iglu's to nonsense | **Home settings → Secure connection**, then **Use HTTPS only**; keep guests and gadgets in a network of their own |
+| **The certificate of a home is downloaded over plain HTTP**, before there is anything to check it with. Somebody who changes traffic in the network at that moment could hand out another | Do it in your own network, and compare the fingerprint if in doubt |
 | **Whoever holds a device that entered the passcode is the owner of an Iglu at home**, for 180 days after its last use | Lock your devices; **Home settings → Passcode & devices** signs a lost one out |
 | **The keys of an Iglu at home lie on the same computer as its database**, so whoever has the whole disk has the secrets in it | Encrypt the server's disk; keep a copy of `enc-keys` apart from the copies of the database |
 | **While Iglu is down nobody can sign in, and igloos lose the proxy** | Run [two or more servers](admin/high-availability.md), monitor them, and test restoring them |
