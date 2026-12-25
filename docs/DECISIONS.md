@@ -12981,6 +12981,14 @@ The API has over 600 operations, and an assistant reads the description of each 
 - **Setup is shown for Claude Code, Codex and VS Code**, whose commands and files are documented, and for any other assistant the address alone. `iglu login --mcp` prints the setup of assistants that start a program.
 - **A newcomer's welcome waits** while `/connect` or `/device` is open. Its tour leads to another page, and the program that asked would wait in vain.
 
+## D-996: Assistants in Windows igloos (extension §53)
+
+- **Commands are for the PowerShell that every Windows has** (5.1), as jobs are. PowerShell 7 is not part of every template. An igloo's `workspace_kind` and the tool's description tell the assistant which shell it writes for.
+- **Iglu adds to the line what makes it answer as bash does**: output in UTF-8, and the exit code of the last program, for which PowerShell itself always has 1. A program that wrote to an output taken by `2>&1` counts as failed in PowerShell 5.1 whatever its code, and
+  assistants write `2>&1` often, so its own code decides. The record of commands (§12.13) has the line without the addition.
+- **A path may be written in Windows' way or in Iglu's**, and answers have Windows' way, which the commands need.
+- **A file that Windows keeps from being replaced is refused in the system's own words**, such as a program that has it open. A full disk is now told in the same way in both kinds of igloo.
+
 ## D-1010: Locked package settings and the agent's log in Windows igloos (§9.3, §12.18, §19.5)
 
 Chris asked for the twelve features that only Linux igloos had ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). This and the decisions after it take D-926 back, piece by piece.

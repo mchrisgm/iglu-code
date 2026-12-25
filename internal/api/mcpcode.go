@@ -125,30 +125,34 @@ func createIglooTool(s *Server, _ context.Context, _ identity.Session, in struct
 }
 
 // inWork is the end of the descriptions of the tools that take a path.
-const inWork = " A path is relative to /home/dev/work, or begins with /home/dev/."
+const inWork = " A path is relative to the work folder /home/dev/work, or begins with /home/dev/. In a Windows igloo those are " + agentapi.WindowsHome + `\work and ` + agentapi.WindowsHome + `\.`
 
 const devHome = "/home/dev"
 
-// inHome is a path in an igloo as the agent takes it: relative to dev's home.
+// inHome is a path in an igloo as the agent takes it, in both kinds of igloo:
+// relative to dev's home, with slashes.
 func inHome(p string) (string, error) {
-	full := path.Join(agentapi.JobWork, p)
-	switch rest, tilde := strings.CutPrefix(p, "~"); {
-	case tilde && (rest == "" || rest[0] == '/'):
-		full = path.Join(devHome, rest)
-	case path.IsAbs(p):
-		full = path.Clean(p)
+	if rest, tilde := strings.CutPrefix(p, "~"); tilde && (rest == "" || rest[0] == '/' || rest[0] == '\\') {
+		p = devHome + strings.ReplaceAll(rest, `\`, "/")
 	}
+	full := agentapi.InWork(p)
 	if full == devHome {
 		return ".", nil
 	}
 	rel, ok := strings.CutPrefix(full, devHome+"/")
 	if !ok || strings.ContainsRune(rel, 0) {
-		return "", refuse(http.StatusBadRequest, "bad_path", "%s is outside /home/dev. Files elsewhere are reached with run_command.", truncate(p, 200))
+		return "", refuse(http.StatusBadRequest, "bad_path", "%s is outside the igloo's home folder. Files elsewhere are reached with run_command.", truncate(p, 200))
 	}
 	return rel, nil
 }
 
-func atHome(rel string) string { return path.Join(devHome, rel) }
+// atHome is a path in an igloo's home as the programs in it have it.
+func atHome(ig igloos.Igloo, rel string) string {
+	if ig.WorkspaceKind == igloos.KindWindowsVM {
+		return strings.ReplaceAll(path.Join(agentapi.WindowsHome, rel), "/", `\`)
+	}
+	return path.Join(devHome, rel)
+}
 
 // workIn is the agent of one of the person's own igloos, for an assistant that
 // works in it, and counts it as used.
@@ -163,8 +167,6 @@ func (s *Server) workIn(ctx context.Context, named string) (igloos.Igloo, igloos
 		return ig, nil, err
 	case ig.Status != "running" || ig.Ip == nil || ig.NetworkCutAt.Valid:
 		return ig, nil, refuse(http.StatusConflict, "not_running", "%s is %s. Files and commands need a running igloo.", ig.Name, ig.Status)
-	case ig.WorkspaceKind == igloos.KindWindowsVM:
-		return ig, nil, refuse(http.StatusConflict, "windows", "%s is a Windows igloo. An assistant works with files and commands in Linux igloos only.", ig.Name)
 	case downloads.LevelOf(ig.SettingsJson) != "on": // what an assistant reads leaves the igloo
 		return ig, nil, refuse(http.StatusForbidden, "download_off", "%s does not allow downloads without approval, so an assistant may not work in it.", ig.Name)
 	}
@@ -204,7 +206,7 @@ func listFilesTool(s *Server, ctx context.Context, _ identity.Session, in struct
 	if err != nil {
 		return nil, err
 	}
-	_, agent, err := s.workIn(ctx, in.Igloo)
+	ig, agent, err := s.workIn(ctx, in.Igloo)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +214,7 @@ func listFilesTool(s *Server, ctx context.Context, _ identity.Session, in struct
 	if err != nil {
 		return nil, agentSaid(ctx, err)
 	}
-	return map[string]any{"folder": atHome(rel), "entries": list.Entries, "truncated": list.Truncated}, nil
+	return map[string]any{"folder": atHome(ig, rel), "entries": list.Entries, "truncated": list.Truncated}, nil
 }
 
 func readFileTool(s *Server, ctx context.Context, _ identity.Session, in struct {
@@ -225,7 +227,7 @@ func readFileTool(s *Server, ctx context.Context, _ identity.Session, in struct 
 	if err != nil {
 		return nil, err
 	}
-	_, agent, err := s.workIn(ctx, in.Igloo)
+	ig, agent, err := s.workIn(ctx, in.Igloo)
 	if err != nil {
 		return nil, err
 	}
@@ -234,7 +236,7 @@ func readFileTool(s *Server, ctx context.Context, _ identity.Session, in struct 
 		return nil, agentSaid(ctx, err)
 	}
 	if f.Binary {
-		return nil, refuse(http.StatusConflict, "binary", "%s is not a text file. It has %d bytes.", atHome(rel), f.Size)
+		return nil, refuse(http.StatusConflict, "binary", "%s is not a text file. It has %d bytes.", atHome(ig, rel), f.Size)
 	}
 	lines := strings.SplitAfter(agentapi.MaskLog(f.Text), "\n")
 	if lines[len(lines)-1] == "" {
@@ -246,7 +248,7 @@ func readFileTool(s *Server, ctx context.Context, _ identity.Session, in struct 
 	}
 	from := min(max(in.FromLine, 1)-1, len(lines))
 	to := min(from+most, len(lines))
-	return map[string]any{"path": atHome(rel), "size": f.Size, "from_line": from + 1, "to_line": to, "lines": len(lines), "text": strings.Join(lines[from:to], ""),
+	return map[string]any{"path": atHome(ig, rel), "size": f.Size, "from_line": from + 1, "to_line": to, "lines": len(lines), "text": strings.Join(lines[from:to], ""),
 		"only_start_of_file": f.Truncated}, nil
 }
 
@@ -261,12 +263,12 @@ func (s *Server) changeFile(ctx context.Context, igloo, named string, c agentapi
 	}
 	c.Path = rel
 	return mcpPlan{do: func(ctx context.Context) (any, error) {
-		_, agent, err := s.workIn(ctx, igloo)
+		ig, agent, err := s.workIn(ctx, igloo)
 		if err != nil {
 			return nil, err
 		}
 		got, err := agent.ChangeFile(ctx, c)
-		out := map[string]any{"path": atHome(got.Path), "size": got.Size}
+		out := map[string]any{"path": atHome(ig, got.Path), "size": got.Size}
 		if got.Replaced > 0 {
 			out["replaced"] = got.Replaced
 		}
@@ -298,7 +300,7 @@ const commandWait = 45
 
 func runCommandTool(s *Server, _ context.Context, session identity.Session, in struct {
 	Igloo          string `json:"igloo" jsonschema:"The igloo's name or id."`
-	Command        string `json:"command" jsonschema:"The command line, for bash."`
+	Command        string `json:"command" jsonschema:"The command line, for bash, or for Windows PowerShell 5.1 in a Windows igloo."`
 	Folder         string `json:"folder,omitempty" jsonschema:"Where to run it: the work folder, or one in it."`
 	TimeoutMinutes int    `json:"timeout_minutes,omitempty" jsonschema:"When to end it if it still runs. 10 when left out."`
 	WaitSeconds    *int   `json:"wait_seconds,omitempty" jsonschema:"How long this call waits for the end. 45 when left out. Use a few seconds for a server that is to keep running."`
@@ -307,17 +309,18 @@ func runCommandTool(s *Server, _ context.Context, session identity.Session, in s
 	if err != nil {
 		return mcpPlan{}, err
 	}
-	start := agentapi.JobStart{ID: uuid.NewString(), Argv: []string{"bash", "-c", in.Command}, Workdir: atHome(rel), TimeoutSeconds: 600}
+	start := agentapi.JobStart{ID: uuid.NewString(), Workdir: path.Join(devHome, rel), TimeoutSeconds: 600}
 	if in.TimeoutMinutes > 0 {
 		start.TimeoutSeconds = in.TimeoutMinutes * 60
-	}
-	if err := agentapi.CheckJobCommand(start.Argv, start.Workdir, nil); err != nil {
-		return mcpPlan{}, refuse(http.StatusBadRequest, "bad_arguments", "Nothing was run: %s.", err.Error())
 	}
 	return mcpPlan{do: func(ctx context.Context) (any, error) {
 		ig, agent, err := s.workIn(ctx, in.Igloo)
 		if err != nil {
 			return nil, err
+		}
+		start.Argv = agentapi.ShellCommand(ig.WorkspaceKind == igloos.KindWindowsVM, in.Command)
+		if err := agentapi.CheckJobCommand(start.Argv, start.Workdir, nil); err != nil {
+			return nil, refuse(http.StatusBadRequest, "bad_arguments", "Nothing was run: %s.", err.Error())
 		}
 		start.MemoryBytes = igloos.JobMemory(ig.SettingsJson)
 		if start.KeepLogDays, err = s.keepLogDays(ctx, session.UserID); err != nil {

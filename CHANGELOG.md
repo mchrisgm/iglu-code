@@ -20,7 +20,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Backups of Iglu itself (§49): **Home settings → Backups** makes one encrypted file with everything Iglu knows, as a download or every day into a folder, and the first page of a new Iglu offers
   **Restore from a backup**. Igloos that Proxmox lost are listed there and come back from Proxmox's own backups. `iglu-admin backup` makes such a file for a company too. Read [Backups](docs/admin/home.md#backups).
 - AI assistants that work in Iglu as their person ([extension](docs/spec-assistants.md) §50 to §54): point Claude Code, Codex, VS Code or another assistant at
-  `<your Iglu address>/mcp` and sign in. With the new value `full` of the policy field **Iglu for AI assistants** it makes igloos, writes and runs code in them, publishes, shares, and does
+  `<your Iglu address>/mcp` and sign in. With the new value `full` of the policy field **Iglu for AI assistants** it makes igloos, writes and runs code in them (with PowerShell in Windows igloos), publishes, shares, and does
   whatever else the person may, with the same policies and approvals. Admin roles count only if the person ticks them. **Profile → AI assistants** connects and disconnects them, and shows
   what they did. It stays off until an admin allows it for a group, and nothing changes for groups at `read` or `actions`. Read [Iglu for AI assistants](docs/admin/mcp.md).
 - Sign-in with any OpenID Connect provider, such as Okta, PingOne, authentik or Keycloak (§34 of the

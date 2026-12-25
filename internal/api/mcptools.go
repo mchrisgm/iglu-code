@@ -83,7 +83,7 @@ var mcpTools = []mcpTool{
 	mcpAction(mcpTool{work: true, unkept: []string{"content"}, McpTool: withDestructive(mcpTexts("write_file", "Write a file", "Write a whole text file in an igloo, up to 512 KB. It makes the file and its folders, or replaces what the file had."+inWork))}, nil, writeFileTool),
 	mcpAction(mcpTool{work: true, unkept: []string{"old_text", "new_text"}, McpTool: mcpTexts("edit_file", "Edit a file", "Replace text in a file in an igloo. The old text must be in the file exactly once, unless all is true."+inWork)},
 		func(p map[string]*jsonschema.Schema) { p["old_text"].MinLength = new(1) }, editFileTool),
-	mcpAction(mcpTool{work: true, McpTool: withDestructive(mcpTexts("run_command", "Run a command", "Run a shell command line in an igloo with bash, as the igloo's user, with no input. It answers with the output once the command ends. One that takes longer than wait_seconds goes on: read it with command_output, or end it with stop_command."+inWork))},
+	mcpAction(mcpTool{work: true, McpTool: withDestructive(mcpTexts("run_command", "Run a command", "Run a shell command line in an igloo, as the igloo's user, with no input: with bash, or in a Windows igloo (workspace_kind vm_windows) with Windows PowerShell 5.1. It answers with the output once the command ends. One that takes longer than wait_seconds goes on: read it with command_output, or end it with stop_command."+inWork))},
 		func(p map[string]*jsonschema.Schema) {
 			p["command"].MinLength, p["command"].MaxLength = new(1), new(60_000)
 			p["timeout_minutes"].Minimum, p["timeout_minutes"].Maximum = new(1.0), new(60.0)
@@ -119,6 +119,7 @@ type mcpIgloo struct {
 	Status       string    `json:"status"`
 	StatusDetail string    `json:"status_detail,omitempty"`
 	Template     string    `json:"template_id"`
+	Kind         string    `json:"workspace_kind"`
 	JobsRunning  int       `json:"jobs_running,omitempty"`
 	Waiting      *mcpWait  `json:"waiting,omitempty"`
 }

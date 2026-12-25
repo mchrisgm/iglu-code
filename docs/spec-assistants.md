@@ -82,7 +82,7 @@ disconnects each. Suspension and "sign out everywhere" end them all.
 - Output has the igloo's secrets and token shapes masked. With command audit on, a command is recorded
   as one typed in a terminal is.
 - They count as use of the igloo, so it does not stop as idle meanwhile.
-- Linux igloos only.
+- In a Windows igloo `run_command` takes a line for PowerShell, and a path is written as Windows has it.
 
 ## 54. Pages
 
@@ -96,5 +96,3 @@ disconnects each. Suspension and "sign out everywhere" end them all.
 - **Client ID metadata documents.** Iglu would fetch an address that an unknown caller names, and many
   installations have no way out to the internet. Registration does the same without a request.
 - **Files over 128 KB and binary files.** `run_command` moves them inside the igloo.
-- **Files and commands in Windows igloos.** An assistant can make one, start and stop it and run saved
-  jobs in it.

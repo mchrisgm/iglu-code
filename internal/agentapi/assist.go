@@ -23,6 +23,7 @@ const MaxChangedFile = 512 << 10
 // What goes before and after a command line in PowerShell, for it to do as bash does.
 // Its output is UTF-8. It ends with the code of its last program, for which PowerShell
 // itself has 1. A program that wrote to an output that 2>&1 took has not failed.
+// shortcut: a line cannot begin with "using namespace" or "param", which PowerShell takes as the first words only; run a script file for those.
 // Source: https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_automatic_variables?view=powershell-5.1
 const (
 	powerShellStart = `$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false);`
