@@ -155,7 +155,11 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 			csp += "; media-src 'self' https://" + strings.Join(hosts, " https://") + ";"
 		}
 		h.Set("Content-Security-Policy", csp)
-		h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		// A browser keeps HSTS for every port of a host, and a home may have one
+		// without HTTPS.
+		if s.home == nil && s.firstStart == nil {
+			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
 		h.Set("X-Content-Type-Options", "nosniff")

@@ -504,6 +504,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/https": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HTTPS with Iglu's own certificate (home spec §48). */
+        get: operations["getHomeHttps"];
+        /**
+         * Refuse plain HTTP, or answer it again.
+         * @description Refusing it takes a request that itself came over Iglu's own HTTPS, so
+         *     that nobody locks themselves out. It signs the other devices out.
+         */
+        put: operations["setHomeHttps"];
+        /**
+         * Make a certificate for the address that this request uses.
+         * @description The certificate that there is stays if it can vouch for that address.
+         *     If not, a new one takes its place, which every device has to trust again.
+         */
+        post: operations["makeHomeHttps"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/iglu.crt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The certificate that a device has to trust for HTTPS at home.
+         * @description Anybody can have it, over plain HTTP too. It is no secret, and a new device needs it first.
+         */
+        get: operations["getHomeCertificate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/passcode": {
         parameters: {
             query?: never;
@@ -17070,6 +17117,21 @@ export interface components {
             /** @description The GitHub account whose repositories Iglu uses. */
             github?: string;
         };
+        HomeHttps: {
+            /** @description What a device lists Iglu's certificate as. Absent until there is one. */
+            certificate?: string;
+            /** @description Whether it vouches for the address that this request used. */
+            covered: boolean;
+            /**
+             * @description What gave this request HTTPS.
+             * @enum {string}
+             */
+            over: "none" | "iglu" | "proxy";
+            /** @description Whether Iglu refuses plain HTTP. */
+            only: boolean;
+            /** @description Iglu's address with HTTPS, for the host that this request used. */
+            address: string;
+        };
         HomeServer: {
             connected: boolean;
             address?: string;
@@ -22610,6 +22672,102 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getHomeHttps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How it is set up. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeHttps"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setHomeHttps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    only: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeHttps"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    makeHomeHttps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Made. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeHttps"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getHomeCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The certificate, in PEM. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-x509-ca-cert": string;
+                };
+            };
             404: components["responses"]["Error"];
         };
     };

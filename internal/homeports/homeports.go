@@ -36,6 +36,8 @@ type Ports struct {
 	db        *store.DB
 	base      *url.URL
 	listening []int32
+	// OnlyHTTPS says that plain HTTP is not wanted (extension spec §48).
+	OnlyHTTPS func() bool
 }
 
 // Place is what a port serves: an igloo's app, or a site.
@@ -48,7 +50,7 @@ type Place struct {
 // request says which one its browser uses.
 func New(pool *pgxpool.Pool, base string) (*Ports, error) {
 	u, err := url.Parse(base)
-	return &Ports{db: store.Route(pool), base: u}, err
+	return &Ports{db: store.Route(pool), base: u, OnlyHTTPS: func() bool { return false }}, err
 }
 
 // Listen opens the ports from first to last, but for those that something else
@@ -161,6 +163,10 @@ func At(ctx context.Context) (Place, bool) {
 // app's and on one that nothing has.
 func (p *Ports) Handler(apps, sites http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS == nil && p.OnlyHTTPS() {
+			http.Redirect(w, r, "https://"+r.Host+r.URL.RequestURI(), http.StatusTemporaryRedirect) //nolint:gosec // G710: the host that the browser asked
+			return
+		}
 		ctx := Used(r.Context(), p.from(r), r.TLS != nil)
 		next := apps
 		if local, ok := ctx.Value(http.LocalAddrContextKey).(*net.TCPAddr); ok {

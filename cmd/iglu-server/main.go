@@ -1055,6 +1055,16 @@ func run(ctx context.Context, ring *platformlog.Ring, again func()) error {
 	}
 	if cfg.home {
 		homeSvc = home.New(pool, cfg.keys)
+		if err := homeSvc.LoadHTTPS(ctx); err != nil {
+			return err
+		}
+		if cfg.workspace.Ports != nil {
+			cfg.workspace.Ports.OnlyHTTPS = func() bool { return homeSvc.HTTPS().Only() }
+		}
+		// Every port answers HTTPS too, once the owner made a certificate.
+		for i := range portListeners {
+			portListeners[i] = homeSvc.Listener(portListeners[i])
+		}
 		sites.Budgeted = func(context.Context, pgtype.UUID) (bool, error) { return true, nil } // the owner's own power bill
 		go monitor.OnLeader(ctx, "home-policy", 15*time.Second, nil, homePolicy(homeSvc, auditLog))
 	}
@@ -1580,6 +1590,9 @@ func run(ctx context.Context, ring *platformlog.Ring, again func()) error {
 	ln, err := listen()
 	if err != nil {
 		return err
+	}
+	if homeSvc != nil {
+		ln = homeSvc.Listener(ln)
 	}
 	slog.Info("listening", "event", "server.listening", "addr", ln.Addr().String())
 	checks := map[string]api.Check{

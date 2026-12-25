@@ -120,6 +120,24 @@ func TestLinksUseTheAddressOfTheBrowser(t *testing.T) {
 	}
 }
 
+func TestPortsLeaveForHTTPSOnceTheOwnerWantsNothingElse(t *testing.T) {
+	p, _ := newPorts(t)
+	p.OnlyHTTPS = func() bool { return true }
+	h := p.Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }), nil)
+	req := httptest.NewRequest(http.MethodGet, "http://nas:8800/a?b=c", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if got := rec.Header().Get("Location"); rec.Code != http.StatusTemporaryRedirect || got != "https://nas:8800/a?b=c" {
+		t.Errorf("plain HTTP = %d to %q", rec.Code, got)
+	}
+	req.TLS = &tls.ConnectionState{}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTeapot {
+		t.Errorf("HTTPS = %d", rec.Code)
+	}
+}
+
 func TestAPortAnswersForWhatHasIt(t *testing.T) {
 	p, pool := newPorts(t)
 	taken, err := net.Listen("tcp", ":0") //nolint:gosec // G102: as Iglu does

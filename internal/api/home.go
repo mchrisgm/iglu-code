@@ -40,6 +40,9 @@ func overHTTPS(r *http.Request) bool {
 func (s *Server) withAddress(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.home != nil {
+			if s.tooPlain(w, r) {
+				return
+			}
 			at := "http://" + r.Host
 			if overHTTPS(r) {
 				at = "https://" + r.Host

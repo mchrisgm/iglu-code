@@ -253,7 +253,7 @@ func TestTheOwnerSwitchesFeatures(t *testing.T) {
 func TestACompanyHasNoHome(t *testing.T) {
 	s, _ := authServer(t)
 	alice := signIn(t, s, "microsoft", "carol")
-	for _, path := range []string{"/api/home", "/api/home/features"} {
+	for _, path := range []string{"/api/home", "/api/home/features", "/api/home/https", "/iglu.crt"} {
 		if rec := call(s, http.MethodGet, path, alice); rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s at a company = %d, want 404", path, rec.Code)
 		}
