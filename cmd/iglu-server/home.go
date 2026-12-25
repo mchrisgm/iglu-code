@@ -14,6 +14,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/home"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -66,6 +67,35 @@ func homePolicy(svc *home.Service, log *audit.Log) func(context.Context) error {
 			}
 			return log.Write(ctx, audit.Event{Actor: audit.Actor{Display: "Iglu (home)"}, Action: "home.policy", TargetType: "policy", TargetID: home.PolicyName, Outcome: audit.Success})
 		})
+	}
+}
+
+// homeBackup fills the owner's folder for backups, and tells them when that
+// begins to fail (home spec §49.2).
+func homeBackup(svc *home.Service, log *audit.Log, notices *notify.Service) func(context.Context) error {
+	return func(ctx context.Context) error {
+		made, err := svc.BackUpDaily(ctx)
+		if made == nil {
+			return err
+		}
+		if err == nil {
+			return log.Write(ctx, audit.Event{Actor: audit.Actor{Display: "Iglu (home)"}, Action: "home.backup", TargetType: "home", Outcome: audit.Success, Details: map[string]any{"to": made.Folder}})
+		}
+		if !made.News {
+			return err
+		}
+		owner, unknown := svc.Owner(ctx)
+		if unknown != nil {
+			return errors.Join(err, unknown)
+		}
+		_, unsent := notices.Send(ctx, []string{owner.ID}, notify.Notice{
+			Kind:     notify.HomeBackupFailed,
+			Severity: "warning",
+			Title:    "The daily backup of Iglu failed",
+			Body:     "Iglu tries again every 15 minutes. Home settings, Backups, says what is wrong.",
+			Link:     "/home-settings/backups",
+		})
+		return errors.Join(err, unsent)
 	}
 }
 

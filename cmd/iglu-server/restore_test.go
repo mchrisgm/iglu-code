@@ -22,6 +22,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/backup"
 	"github.com/mchrisgm/iglu-code/internal/home"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/release"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
@@ -58,7 +59,9 @@ func backedUp(t *testing.T, env map[string]string) ([]byte, backup.Manifest) {
 		t.Fatal(err)
 	}
 	var file bytes.Buffer
-	m, err := home.New(opened(t, env["IGLU_DATABASE_URL"]), keys).BackUp(t.Context(), &file, passphrase, "v1.2.3", spec, from(env))
+	svc := home.New(opened(t, env["IGLU_DATABASE_URL"]), keys)
+	svc.Getenv = from(env)
+	m, err := svc.BackUp(t.Context(), &file, passphrase)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +135,7 @@ func TestAHomeComesBackFromItsBackup(t *testing.T) {
 	if status, out := sent(t, address, passphrase, false, []byte("a letter to the bank")); status != 400 || out["error"] != "not_a_backup" {
 		t.Errorf("another file = %d %v", status, out)
 	}
-	if status, out := sent(t, address, passphrase, false, file); status != 200 || out["of"] != "Robin" || out["home"] != true || out["version"] != "v1.2.3" || out["address"] != nil {
+	if status, out := sent(t, address, passphrase, false, file); status != 200 || out["of"] != "Robin" || out["home"] != true || out["version"] != release.Version() || out["address"] != nil {
 		t.Errorf("a look = %d %v", status, out)
 	}
 	if status, out := sent(t, address, passphrase, true, file[:len(file)-100]); status != 400 || out["error"] != "damaged" {
@@ -271,7 +274,9 @@ func comesBackWhole(t *testing.T, pool *pgxpool.Pool) {
 	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_MOCK": "1", "IGLU_ENC_KEYS": testKeys}
 	keys, _ := keyring.Parse(testKeys)
 	var file bytes.Buffer
-	m, err := home.New(pool, keys).BackUp(ctx, &file, passphrase, "v1.2.3", testKeys, from(env))
+	svc := home.New(pool, keys)
+	svc.Getenv = from(env)
+	m, err := svc.BackUp(ctx, &file, passphrase)
 	if err != nil {
 		t.Fatal(err)
 	}

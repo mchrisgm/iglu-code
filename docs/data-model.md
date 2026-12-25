@@ -3131,7 +3131,7 @@ Igloos.
 
 ### Table `installation`
 
-What the first start in the browser saved, and the passcode and HTTPS of an Iglu at home.
+What the first start in the browser saved, and the passcode, HTTPS and backups of an Iglu at home.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -3149,6 +3149,10 @@ What the first start in the browser saved, and the passcode and HTTPS of an Iglu
 | `https_key_enc` | `bytea` | no | `'\x'::bytea` |
 | `https_hosts` | `text[]` | no | `'{}'::text[]` |
 | `https_only` | `boolean` | no | `false` |
+| `backup_passphrase_enc` | `bytea` | no | `'\x'::bytea` |
+| `backup_folder` | `text` | no | `''::text` |
+| `backup_at` | `timestamp with time zone` | yes |  |
+| `backup_problem` | `text` | no | `''::text` |
 
 - `PRIMARY KEY (one)`
 - `FOREIGN KEY (owner_id) REFERENCES users(id)`

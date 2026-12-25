@@ -77,3 +77,15 @@ UPDATE installation SET https_ca_pem = @ca_pem, https_key_enc = @key_enc, https_
 -- whose tokens may have crossed the network where somebody could read them.
 WITH ended AS (UPDATE cli_tokens SET revoked_at = now() WHERE @https_only AND revoked_at IS NULL)
 UPDATE installation SET https_only = @https_only WHERE kind = 'home';
+
+-- name: HomeBackups :one
+SELECT backup_passphrase_enc, backup_folder, backup_at, backup_problem FROM installation WHERE kind = 'home';
+
+-- name: SetBackupPassphrase :execrows
+UPDATE installation SET backup_passphrase_enc = @passphrase_enc WHERE kind = 'home';
+
+-- name: SetBackupFolder :exec
+UPDATE installation SET backup_folder = @folder, backup_at = @at, backup_problem = '' WHERE kind = 'home';
+
+-- name: SetBackupOutcome :exec
+UPDATE installation SET backup_at = @at, backup_problem = @problem WHERE kind = 'home';

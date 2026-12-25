@@ -526,6 +526,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How backups of Iglu are set up at home, and how the last daily one went (home spec §49.2). */
+        get: operations["getHomeBackup"];
+        /**
+         * Choose the passphrase of the backups, or the folder that gets one every day.
+         * @description A passphrase needs the passcode too: a backup holds every secret, and
+         *     whoever chooses its passphrase can read them. A folder gets its first
+         *     backup before it is saved, so one that is saved works.
+         */
+        put: operations["setHomeBackup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/backup/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Make a backup of Iglu now, and download it.
+         * @description The file is encrypted with the passphrase of the backups, and holds everything but the disks of the igloos.
+         */
+        get: operations["downloadHomeBackup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/https": {
         parameters: {
             query?: never;
@@ -17158,6 +17201,19 @@ export interface components {
             /** @description The GitHub account whose repositories Iglu uses. */
             github?: string;
         };
+        HomeBackup: {
+            /** @description Whether there is a passphrase. Nothing is backed up without one. */
+            passphrase: boolean;
+            /** @description The folder of the server that gets a backup every day, or empty. */
+            folder: string;
+            /**
+             * Format: date-time
+             * @description When the last daily one was made.
+             */
+            last_at?: string;
+            /** @description Why Iglu could not make one since then. */
+            problem?: string;
+        };
         HomeHttps: {
             /** @description What a device lists Iglu's certificate as. Absent until there is one. */
             certificate?: string;
@@ -22751,6 +22807,88 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    getHomeBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How they are set up. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeBackup"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setHomeBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The passcode there is now. Only a passphrase needs it. */
+                    passcode?: string;
+                    /** @description At least 12 characters. Backups made before keep theirs. */
+                    passphrase?: string;
+                    /** @description A folder of the server, from its root. An empty one ends the daily backups. */
+                    folder?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeBackup"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    downloadHomeBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The backup. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getHomeHttps: {

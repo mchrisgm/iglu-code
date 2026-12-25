@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +23,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -368,6 +371,44 @@ func TestTheHomePolicyFollowsTheCatalogues(t *testing.T) {
 	var allowed bool
 	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM audit_events WHERE action = 'home.policy'), fields->'igloos.allowed_templates' @> '["base"]' FROM policies WHERE name = 'Home'`).Scan(&changes, &allowed); err != nil || changes != 1 || !allowed {
 		t.Errorf("%d changes, the template allowed: %v, %v", changes, allowed, err)
+	}
+}
+
+// The owner hears of a daily backup that fails, once.
+func TestAFailingBackupIsTold(t *testing.T) {
+	ctx := t.Context()
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_MOCK": "1", "IGLU_DEMO": "home", "IGLU_ENC_KEYS": mockKeys()}
+	_, end := begin(t, env)
+	if got := waitFor(t, end); got.err != nil {
+		t.Fatal(got.err)
+	}
+	pool := opened(t, env["IGLU_DATABASE_URL"])
+	keys, _ := keyring.Parse(mockKeys())
+	svc := home.New(pool, keys)
+	svc.Getenv = from(env)
+	if err := svc.SetBackupPassphrase(ctx, passphrase); err != nil {
+		t.Fatal(err)
+	}
+	pass := homeBackup(svc, audit.New(pool, keys), notify.New(pool))
+	folder := filepath.Join(t.TempDir(), "backups")
+	if err := os.WriteFile(folder, nil, 0o600); err != nil { // no folder at all
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE installation SET backup_folder = $1", folder); err != nil {
+		t.Fatal(err)
+	}
+	if first, second := pass(ctx), pass(ctx); first == nil || second == nil {
+		t.Errorf("a folder that is a file: %v, %v", first, second)
+	}
+	if err := os.Remove(folder); err != nil {
+		t.Fatal(err)
+	}
+	if err := pass(ctx); err != nil {
+		t.Error(err)
+	}
+	var told, made int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM notifications WHERE kind = 'home.backup_failed'), (SELECT count(*) FROM audit_events WHERE action = 'home.backup' AND details_json->>'to' = $1)`, folder).Scan(&told, &made); err != nil || told != 1 || made != 1 {
+		t.Errorf("%d notices and %d backups, %v; want one of each", told, made, err)
 	}
 }
 

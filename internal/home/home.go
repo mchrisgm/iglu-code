@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -48,13 +50,18 @@ type Service struct {
 	now  func() time.Time
 	cost int // bcrypt's
 
-	policies *policies.Service
-	https    atomic.Pointer[HTTPS]
+	policies  *policies.Service
+	https     atomic.Pointer[HTTPS]
+	backingUp sync.Mutex
+
+	// Getenv reads the environment of the server, without what the first start
+	// saved. It is os.Getenv outside tests.
+	Getenv func(string) string
 }
 
 // New returns a Service on pool. keys seals the saved values.
 func New(pool *pgxpool.Pool, keys *keyring.Keyring) *Service {
-	return &Service{pool: pool, db: store.Route(pool), keys: keys, now: time.Now, cost: 12, policies: policies.New(pool)}
+	return &Service{pool: pool, db: store.Route(pool), keys: keys, now: time.Now, cost: 12, policies: policies.New(pool), Getenv: os.Getenv}
 }
 
 // Installation is what the first start saved.

@@ -724,6 +724,91 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/home/backup:
+    get:
+      operationId: getHomeBackup
+      summary: How backups of Iglu are set up at home, and how the last daily one went (home spec §49.2).
+      tags: [home]
+      responses:
+        "200":
+          description: How they are set up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeBackup"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: setHomeBackup
+      summary: Choose the passphrase of the backups, or the folder that gets one every day.
+      description: |
+        A passphrase needs the passcode too: a backup holds every secret, and
+        whoever chooses its passphrase can read them. A folder gets its first
+        backup before it is saved, so one that is saved works.
+      tags: [home]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                passcode:
+                  type: string
+                  maxLength: 72
+                  description: The passcode there is now. Only a passphrase needs it.
+                passphrase:
+                  type: string
+                  maxLength: 200
+                  description: At least 12 characters. Backups made before keep theirs.
+                folder:
+                  type: string
+                  maxLength: 500
+                  description: A folder of the server, from its root. An empty one ends the daily backups.
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeBackup"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/home/backup/file:
+    get:
+      operationId: downloadHomeBackup
+      summary: Make a backup of Iglu now, and download it.
+      description: The file is encrypted with the passphrase of the backups, and holds everything but the disks of the igloos.
+      tags: [home]
+      responses:
+        "200":
+          description: The backup.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/home/https:
     get:
       operationId: getHomeHttps
@@ -28724,6 +28809,23 @@ components:
         github:
           type: string
           description: The GitHub account whose repositories Iglu uses.
+    HomeBackup:
+      type: object
+      required: [passphrase, folder]
+      properties:
+        passphrase:
+          type: boolean
+          description: Whether there is a passphrase. Nothing is backed up without one.
+        folder:
+          type: string
+          description: The folder of the server that gets a backup every day, or empty.
+        last_at:
+          type: string
+          format: date-time
+          description: When the last daily one was made.
+        problem:
+          type: string
+          description: Why Iglu could not make one since then.
     HomeHttps:
       type: object
       required: [over, covered, only, address]

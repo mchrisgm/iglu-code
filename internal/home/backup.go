@@ -5,12 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
-	"net/url"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/backup"
+	"github.com/mchrisgm/iglu-code/internal/release"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -21,13 +27,15 @@ var Carried = []string{"IGLU_BASE_URL", "IGLU_WORKSPACE_DOMAIN", "IGLU_ENTRA_CLI
 	"IGLU_GITHUB_CLIENT_SECRET", "IGLU_PVE_TOKEN_SECRET", "IGLU_PVE_CA", "IGLU_DATA_AWS_ACCESS_KEY_ID", "IGLU_DATA_AWS_SECRET_ACCESS_KEY",
 	"IGLU_BOOTSTRAP_ADMIN_UPNS", "IGLU_ALERT_WEBHOOK_SECRET", "IGLU_COLLAB_KEY", "METRICS_TOKEN", "METRICS_ALLOW_CIDRS"}
 
-// BackUp writes a backup of this Iglu to w (§49.1). own is the environment of
-// the server, without what the first start saved, and keys are in the form of
-// IGLU_ENC_KEYS.
-func (s *Service) BackUp(ctx context.Context, w io.Writer, passphrase, version, keys string, own func(string) string) (backup.Manifest, error) {
-	src := backup.Source{Pool: s.pool, Version: version, Keys: keys, Environment: map[string]string{}}
+// BackUp writes a backup of this Iglu to w (§49.1).
+func (s *Service) BackUp(ctx context.Context, w io.Writer, passphrase string) (backup.Manifest, error) {
+	keys, err := Keys(s.Getenv, false)
+	if err != nil {
+		return backup.Manifest{}, err
+	}
+	src := backup.Source{Pool: s.pool, Version: release.Version(), Keys: keys, Environment: map[string]string{}}
 	for _, name := range Carried {
-		if v := own(name); v != "" {
+		if v := s.Getenv(name); v != "" {
 			src.Environment[name] = v
 		}
 	}
@@ -37,7 +45,7 @@ func (s *Service) BackUp(ctx context.Context, w io.Writer, passphrase, version, 
 	}
 	switch {
 	case now == nil:
-		src.Of = own("IGLU_BASE_URL")
+		src.Of = s.Getenv("IGLU_BASE_URL")
 	case now.Home:
 		owner, err := s.Owner(ctx)
 		if err != nil {
@@ -45,85 +53,175 @@ func (s *Service) BackUp(ctx context.Context, w io.Writer, passphrase, version, 
 		}
 		src.Home, src.Of = true, owner.Name
 	default:
-		src.Of = With(own, now.Values)("IGLU_BASE_URL")
+		src.Of = With(s.Getenv, now.Values)("IGLU_BASE_URL")
 	}
 	return backup.Write(ctx, w, passphrase, src)
 }
 
-// Arrive makes what a backup brought the installation of this server, with the
-// values that the environment of its old one had (§49.4). A home is at address
-// from now on.
-func (s *Service) Arrive(ctx context.Context, environment map[string]string, address string) error {
-	now, err := s.Installation(ctx)
-	if err != nil {
-		return err
-	}
-	if now == nil {
-		return s.Save(ctx, Setup{Values: environment})
-	}
-	maps.Copy(now.Values, environment)
-	if now.Home {
-		now.Values["IGLU_BASE_URL"] = address
-		if err := s.keepHTTPS(ctx, address); err != nil {
-			return err
-		}
-	}
-	return s.saveValues(ctx, now.Values)
+// keptBackups is how many the owner's folder holds.
+const keptBackups = 14
+
+// backupLayout names a backup by the time it was made.
+const backupLayout = "iglu-backup-20060102-150405.tar.gz.age"
+
+// BackupName is the name of a backup that is made now.
+func (s *Service) BackupName() string { return s.now().UTC().Format(backupLayout) }
+
+// passphraseContext binds the sealed passphrase to its column.
+var passphraseContext = []byte("installation.backup_passphrase_enc")
+
+// Backups is what the owner of a home set for them.
+type Backups struct {
+	// Passphrase says that there is one.
+	Passphrase bool
+	// Folder gets a backup every day, unless it is empty.
+	Folder string
+	// At is when the last daily one was made, and Problem why a later one was not.
+	At      time.Time
+	Problem string
 }
 
-// keepHTTPS has Iglu refuse plain HTTP only where the devices that trust its
-// certificate can open it.
-func (s *Service) keepHTTPS(ctx context.Context, address string) error {
-	at, err := url.Parse(address)
+// Backups returns what the owner set.
+func (s *Service) Backups(ctx context.Context) (Backups, error) {
+	row, err := s.backups(ctx)
+	return Backups{Passphrase: len(row.BackupPassphraseEnc) > 0, Folder: row.BackupFolder, At: row.BackupAt.Time, Problem: row.BackupProblem}, err
+}
+
+func (s *Service) backups(ctx context.Context) (store.HomeBackupsRow, error) {
+	row, err := store.New(s.db).HomeBackups(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return row, ErrNotHome
+	}
+	if err != nil {
+		return row, fmt.Errorf("home: %w", err)
+	}
+	return row, nil
+}
+
+// SetBackupPassphrase has the backups from now on open with passphrase.
+func (s *Service) SetBackupPassphrase(ctx context.Context, passphrase string) error {
+	if err := backup.CheckPassphrase(passphrase); err != nil {
+		return &WrongError{"backup", "Use a passphrase of at least 12 characters."}
+	}
+	sealed, err := s.keys.Seal([]byte(passphrase), passphraseContext)
 	if err != nil {
 		return fmt.Errorf("home: %w", err)
 	}
-	now, err := s.readHTTPS(ctx)
-	if err != nil || !now.only || now.Covers(at.Hostname()) {
-		return err
+	n, err := store.New(s.db).SetBackupPassphrase(ctx, sealed)
+	if err != nil {
+		return fmt.Errorf("home: %w", err)
 	}
-	return s.OnlyHTTPS(ctx, false)
+	if n == 0 {
+		return ErrNotHome
+	}
+	return nil
 }
 
-func (s *Service) saveValues(ctx context.Context, values map[string]string) error {
-	sealed, err := s.seal(values)
-	if err != nil {
-		return err
-	}
-	if err := store.New(s.db).SetInstallationValues(ctx, sealed); err != nil {
+// SetBackupFolder has folder, which BackUpTo just filled, get a backup every
+// day. An empty one ends that.
+func (s *Service) SetBackupFolder(ctx context.Context, folder string) error {
+	at := pgtype.Timestamptz{Time: s.now(), Valid: folder != ""}
+	if err := store.New(s.db).SetBackupFolder(ctx, store.SetBackupFolderParams{Folder: folder, At: at}); err != nil {
 		return fmt.Errorf("home: %w", err)
 	}
 	return nil
 }
 
-// ReplaceKeys puts other encryption keys into the data folder, for a database
-// that needs them. undo, never nil, puts
-// the old ones back.
-func ReplaceKeys(getenv func(string) string, keys string) (undo func() error, err error) {
-	undo = func() error { return nil }
-	path := keysPath(getenv)
-	old, err := os.ReadFile(path) //nolint:gosec // G304: a path from the server's own environment
-	if err != nil {
-		return undo, fmt.Errorf("the encryption keys: %w", err)
-	}
-	if err := writeKeys(path, []byte(keys+"\n")); err != nil {
-		return undo, fmt.Errorf("the encryption keys: %w", err)
-	}
-	return func() error { return writeKeys(path, old) }, nil
+// Daily is how a daily backup went.
+type Daily struct {
+	Folder string
+	// News is true for a failure that comes after a success.
+	News bool
 }
 
-// writeKeys replaces the file in one step: half a key opens nothing.
-func writeKeys(path string, content []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*") // only its owner can read it
+// BackUpDaily puts a backup into the owner's folder when the last one there is
+// a day old, for a worker that calls it often. It returns nil when none is due.
+func (s *Service) BackUpDaily(ctx context.Context) (*Daily, error) {
+	was, err := s.Backups(ctx)
+	if err != nil || was.Folder == "" || s.now().Sub(was.At) < 23*time.Hour {
+		return nil, err
+	}
+	out := &Daily{Folder: was.Folder}
+	now := store.SetBackupOutcomeParams{At: pgtype.Timestamptz{Time: s.now(), Valid: true}}
+	failed := s.BackUpTo(ctx, was.Folder)
+	if failed != nil {
+		out.News = was.Problem == ""
+		now = store.SetBackupOutcomeParams{At: pgtype.Timestamptz{Time: was.At, Valid: !was.At.IsZero()}, Problem: "Something went wrong. The log of the Iglu server says what."}
+		if wrong, ok := errors.AsType[*WrongError](failed); ok {
+			now.Problem = wrong.Message
+		}
+	}
+	if err := store.New(s.db).SetBackupOutcome(context.WithoutCancel(ctx), now); err != nil {
+		return out, errors.Join(failed, fmt.Errorf("home: %w", err))
+	}
+	return out, failed
+}
+
+// OwnBackUp writes a backup to w that opens with the owner's passphrase.
+func (s *Service) OwnBackUp(ctx context.Context, w io.Writer) (backup.Manifest, error) {
+	row, err := s.backups(ctx)
+	if err != nil {
+		return backup.Manifest{}, err
+	}
+	if len(row.BackupPassphraseEnc) == 0 {
+		return backup.Manifest{}, &WrongError{"backup", "Choose a passphrase for your backups first."}
+	}
+	passphrase, err := s.keys.Open(row.BackupPassphraseEnc, passphraseContext)
+	if err != nil {
+		return backup.Manifest{}, fmt.Errorf("home: the passphrase of the backups: %w", err)
+	}
+	// Each takes 256 MB, so they take turns.
+	s.backingUp.Lock()
+	defer s.backingUp.Unlock()
+	return s.BackUp(ctx, w, string(passphrase))
+}
+
+// BackUpTo puts a backup into folder and takes the oldest away.
+func (s *Service) BackUpTo(ctx context.Context, folder string) error {
+	if !filepath.IsAbs(folder) || filepath.Clean(folder) != folder {
+		return &WrongError{"backup", "Enter a folder of the Iglu server that starts with /, such as /mnt/backups/iglu."}
+	}
+	err := s.writeTo(ctx, folder)
+	if path, ok := errors.AsType[*fs.PathError](err); ok && (strings.HasPrefix(path.Path, folder) || strings.HasPrefix(folder, path.Path)) {
+		return &WrongError{"backup", "Iglu cannot keep a backup in " + folder + ": " + path.Err.Error() + "."}
+	}
+	return err
+}
+
+func (s *Service) writeTo(ctx context.Context, folder string) error {
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return err
+	}
+	// Written aside and renamed, so that a backup is never half there.
+	f, err := os.CreateTemp(folder, "iglu-backup-*.part")
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(content)
-	if err = errors.Join(err, f.Sync(), f.Close()); err == nil {
-		err = os.Rename(f.Name(), path)
+	defer func() { _ = os.Remove(f.Name()) }() // unless it has its name by then
+	_, err = s.OwnBackUp(ctx, f)
+	if err := errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return err
 	}
+	if err := os.Rename(f.Name(), filepath.Join(folder, s.BackupName())); err != nil {
+		return err
+	}
+	return prune(folder)
+}
+
+// prune leaves the newest backups in folder, and every file that is not one.
+func prune(folder string) error {
+	files, err := os.ReadDir(folder) // by name, so by age
 	if err != nil {
-		_ = os.Remove(f.Name())
+		return err
 	}
-	return err
+	files = slices.DeleteFunc(files, func(f fs.DirEntry) bool {
+		_, err := time.Parse(backupLayout, f.Name())
+		return err != nil || !f.Type().IsRegular()
+	})
+	for _, old := range files[:max(0, len(files)-keptBackups)] {
+		if err := os.Remove(filepath.Join(folder, old.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
 }
