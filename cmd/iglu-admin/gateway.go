@@ -14,7 +14,7 @@ import (
 )
 
 // The SNAT rule of deploy/igloo-gateway.nft, as it is written there.
-const snatRule = "ip saddr 10.77.0.0/22 oifname != \"vmbr1\" snat ip to 10.0.5.30\n"
+const snatRule = `ip saddr 10.77.0.0/22 oifname != { "vmbr1", "fwbr*" } snat ip to 10.0.5.30` + "\n"
 
 // gatewayConfig prints the gateway's nftables rules with source address
 // translation as the settings have it (spec §8.7). Iglu pushes nothing to the

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -182,6 +183,18 @@ func TestMoveWorkStartsAStoppedIglooForTheCopyOnly(t *testing.T) {
 	}
 	if status, _ := f.statusOf(t, old); status != "stopped" {
 		t.Errorf("after the refused copy the old igloo is %s", status)
+	}
+
+	// Without a firewall nothing is copied, and it is stopped, not in error.
+	f.Exposed = func(context.Context, netip.Addr) bool { return true }
+	if err := f.moveWork(ctx, next, owner, "next", old, d, func(string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.events(t, next, "move.failed"); len(got) != 2 || !strings.Contains(got[1]["error"].(string), "the firewall of this igloo has no effect") {
+		t.Errorf("move.failed events %v", got)
+	}
+	if status, reason := f.statusOf(t, old); status != "stopped" {
+		t.Errorf("without a firewall the old igloo is %s (%s)", status, reason)
 	}
 }
 
