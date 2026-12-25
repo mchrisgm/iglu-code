@@ -24,7 +24,7 @@ import (
 )
 
 // overSSH connects as Iglu's gateway does (spec §26.3).
-func overSSH(t *testing.T, c *agentapi.Client) *ssh.Client {
+func overSSH(t *testing.T, i *iglu, c *agentapi.Client) *ssh.Client {
 	t.Helper()
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	must(t, err)
@@ -38,10 +38,15 @@ func overSSH(t *testing.T, c *agentapi.Client) *ssh.Client {
 	host, _, _, _, err := ssh.ParseAuthorizedKey([]byte(ready.HostKey))
 	must(t, err)
 	var out *ssh.Client
+	cfg := &ssh.ClientConfig{User: "dev", Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)}, HostKeyCallback: ssh.FixedHostKey(host), Timeout: 10 * time.Second}
 	until(t, 30*time.Second, "nobody can connect", func() (err error) {
-		out, err = ssh.Dial("tcp", "127.0.0.1:22", &ssh.ClientConfig{User: "dev", Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)}, HostKeyCallback: ssh.FixedHostKey(host), Timeout: 10 * time.Second})
+		out, err = ssh.Dial("tcp", netip.AddrPortFrom(i.ip, agentapi.SSHPort).String(), cfg)
 		return err
 	})
+	if other, err := ssh.Dial("tcp", "127.0.0.1:22", cfg); err == nil {
+		_ = other.Close()
+		t.Error("the key works from another address")
+	}
 	t.Cleanup(func() { _ = out.Close() })
 	return out
 }
@@ -171,7 +176,7 @@ func personal(t *testing.T, i *iglu, c *agentapi.Client, settings agentapi.Confi
 		settings.SSH = true
 		_, err := c.ApplyConfig(ctx, settings)
 		must(t, err)
-		over := overSSH(t, c)
+		over := overSSH(t, i, c)
 		if got, code := commanded(t, over, `echo "a  b"& cd& set STAGE& type C:\ProgramData\Iglu\run\personal\KEY_FILE& exit 7`, ""); code != 7 || got != "\"a  b\"\r\n"+agentapi.WindowsHome+"\r\nSTAGE=dev\r\ns3cret in a file" {
 			t.Errorf("a command says %q and ends with %d", got, code)
 		}
