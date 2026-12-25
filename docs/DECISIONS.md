@@ -12889,3 +12889,15 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 - **Asking for either record of a Windows igloo is asking for both.** A policy that wants the desktop recorded would be got round in the terminal, and the other way round. So one setting shows in the dialog, and the notice names both. This amends D-926 and the part of §12.18 in which the recording of the
   screen stands in for commands: it still does for all but PowerShell.
 - **The owner alone gets the terminal.** Guests and support staff would type under the owner's name, since they have no account of their own in Windows. They keep the desktop, whose recording says who was there. A command typed on the desktop is marked so.
+
+## D-1014: Jobs, hosted sites and tunnels in Windows igloos (§23, §24, §12.18)
+
+- **A job or a site's program is a unit of the agent's second process** (D-1013): it runs as the igloo's user in the sign-in that needs no desktop, goes on while the agent restarts, and belongs to a
+  [job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) with its memory limit. So ending it ends all it started. The process keeps the time limit and writes down how the program ended, for the agent that asks next.
+  **Rejected:** Task Scheduler and Windows services, which keep variables or passwords on the disk and tell little about how a program ended.
+- **Ending is at once.** Windows has nothing like SIGTERM that works for every program. A job that is cancelled or runs out of time has no 10 seconds to tidy up, as it has in Linux.
+- **Frozen, for a quarantine, means that every thread in the job object is [suspended](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-suspendthread).** Windows documents no way to freeze a whole job object.
+- **Port 3389 can be neither hosted nor tunnelled, in any igloo.** The recording and the clipboard and file rules of the desktop are in Iglu's own connection to it, which either way would go round.
+- **Folders are kept as in Linux igloos**, `/home/dev/work/…`, and the agent in Windows puts them where they are. People may write them as they like: a path inside the work folder with either kind of slash, or the full one of Windows. The pages now show paths inside the
+  work folder for every igloo, as the notebook picker did.
+- **Names of a hosted folder's files that could be [short names](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file#short-vs-long-names) answer 404 in Windows**, because `.git` is `GIT~1` there as well, and hidden files stay hidden.

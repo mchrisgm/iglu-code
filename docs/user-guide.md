@@ -169,7 +169,10 @@ its desktop in a browser tab. You are signed in already.
 If your firm allows a terminal, **Open** offers one as well: PowerShell in a browser tab, in your folder `work`. A program with a
 window opens only on the desktop.
 
-If copying or files do not work, your firm does not allow them. The igloo has no jobs or hosting of its own.
+If copying or files do not work, your firm does not allow them.
+
+Jobs and hosted sites work as in any other igloo. For a script, choose `powershell` as the program and give it the arguments `-File` and
+the script's name. Folders are inside `C:\Users\iglu\work`.
 
 ## Jobs
 <!-- routes: /jobs -->
