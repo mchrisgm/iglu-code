@@ -458,7 +458,7 @@ Iglu runs. Open this on a computer or phone in your home network:
 Keep this window open meanwhile: the template that igloos are copied from is next.
 DONE
 
-admin() { pct exec "$IGLU" -- sh -c 'set -a; . /etc/iglu/iglu.env; set +a; exec iglu-admin "$@"' iglu-admin "$@"; }
+admin() { pct exec "$IGLU" -- sh -c 'set -a; . /etc/iglu/iglu.env; set +a; exec /usr/local/bin/iglu-admin "$@"' iglu-admin "$@"; }
 # A template trusts one Iglu. A backup that is put back brings the identity of the
 # old one, so the template is made again then.
 while :; do

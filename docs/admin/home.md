@@ -127,7 +127,7 @@ without use, or when you remove it under **Home settings → Passcode & devices*
 - If you forget the passcode, set a new one on the Proxmox server:
 
   ```sh
-  pct exec $(cat /etc/iglu/home/iglu) -- sh -c 'set -a; . /etc/iglu/iglu.env; set +a; iglu-admin home passcode'
+  pct exec $(cat /etc/iglu/home/iglu) -- sh -c 'set -a; . /etc/iglu/iglu.env; set +a; /usr/local/bin/iglu-admin home passcode'
   ```
 
   With Docker Compose:
@@ -313,7 +313,6 @@ A backup goes into a new Iglu, whose database nobody has used:
    and from when, before it changes anything.
 4. Open Iglu, and enter the passcode that you had when the backup was made. Your other devices enter
    it once more too, and AI assistants and the `iglu` command have to be connected again.
-
 5. Run the install script once more. The templates that the old Iglu knew are on the old server, and
    one that was made before the restore does not trust the Iglu that came back.
 
