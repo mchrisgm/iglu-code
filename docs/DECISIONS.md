@@ -12811,3 +12811,19 @@ The same run showed that `deploy/igloo-gateway.nft` had only ever been right on 
   firewall. The node no longer answers there, and drops what comes that way.
 - **That bridge's connections are tracked in a zone of their own**, or its passage settles that the source address stays as it is, and services would not see `network.egress_snat_ip`. Proxmox's guide
   has the same rule for its own address translation.
+
+## D-975: Iglu on a real Proxmox every night, and what that found (§12, §15.3)
+
+`make test-proxmox` installs Proxmox VE with nobody at the keyboard in a virtual machine, sets it up as the guides say, and takes a template and an igloo through their life: built, made, opened, put back to a save point, stopped, started, backed up, restored
+and deleted, with its network tried in between. CI runs it at night and on pull requests that touch what talks to a node, on GitHub's own runners, which have KVM (issue #415). It takes 25 minutes.
+
+- **Proxmox's own unattended installer, with a pinned image.** **Rejected: Debian with Proxmox's packages**, which is another kernel and another set-up than the guides ask for, and a node that is always on, which costs money and keeps what the last run left.
+- **Real parts elsewhere too**: `iglu-hostd`, the gateway and the resolver on the node, authentik for sign-in, and Iglu with the token that `scripts/create-proxmox-role.sh` makes. A run as `root@pam` would have shown none of what follows.
+- **The token may audit the nodes** (role `IgluNodes`). Proxmox leaves the size of a node out for whoever may not, so each igloo waited for a node with room. An igloo that waits for that now says so. The right also shows the configuration of every guest on
+  the nodes, which the threat model now lists.
+- **The token may list the backup jobs, and has `Datastore.Allocate` on the backup storage.** Proxmox asks for both, so no job was ever made. The latter covers every backup there: the guide asks for a storage of Iglu's own. This amends D-245, and D-905, whose runbook gave that right for a recovery only.
+- **A template keeps no network card.** Proxmox refuses to copy one on a bridge that the token may not use, and the build has a bridge of its own. **Rejected: that bridge for the token**, which could then put igloos on a network with a way to the internet around Iglu.
+- **A task that ends with warnings is done**, as in Proxmox's own interface. It warns at each start of a container without nesting. **Not when it deletes a guest**: there a warning means that a disk stayed, with somebody's work on it.
+- **No nesting, as §12.2 says**, though Proxmox suggests it for Debian 12: it shows the host's `/proc` and `/sys` to the container. So units that shut themselves in (`PrivateTmp`, `ProtectSystem` and their kin) do not start in an igloo without docker. Templates
+  mask `systemd-logind`, the one that people noticed: each login waited for it. The guide says how to start a program of one's own.
+- **Not covered**: several nodes, moving igloos, virtual machines and Windows, graphics cards, Proxmox Backup Server.
