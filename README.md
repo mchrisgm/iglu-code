@@ -47,8 +47,8 @@ git and data, and the [threat model](docs/threat-model.md) says what each bounda
 
 ## Setup
 
-For yourself on a home server, read [Iglu at home](docs/admin/home.md): start Iglu, open it in
-a browser and answer a few questions. For a company, in this order. Each guide names what it needs from the one before.
+For yourself on a home server, read [Iglu at home](docs/admin/home.md): run one script on your Proxmox
+server, open the link that it prints and answer a few questions. For a company, in this order. Each guide names what it needs from the one before.
 
 1. **Install Iglu** on a host with Postgres, in containers or under systemd, behind the firm's
    TLS reverse proxy: [Installing](docs/admin/installing.md). It covers DNS and

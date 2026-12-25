@@ -345,6 +345,7 @@ A test checks that the tests named here exist.
 | An app or site at home is on an origin of its own, and gets none of Iglu's cookies | `internal/homeports`, `internal/workspace`, `internal/hosting` | `TestAPortAnswersForWhatHasIt`, `TestAnAppAtHomeIsOnAPortOfItsOwn`, `TestASiteAtHomeIsOnAPortOfItsOwn`, `TestABrowserForgetsWhatThePlaceBeforeStored` |
 | The certificate authority of a home vouches for that home only, and HTTPS alone is switched on only over HTTPS | `internal/home/https.go`, `internal/api/homehttps.go` | `TestAHomeVouchesForItselfAndNobodyElse`, `TestTheOwnerSetsUpHTTPS`, `TestPortsLeaveForHTTPSOnceTheOwnerWantsNothingElse` |
 | A backup opens with its passphrase only, is read as data, and changes nothing unless all of it fits | `internal/backup`, `internal/store/beside.go`, `cmd/iglu-server/restore.go` | `TestABackupPutsEverythingBack`, `TestAFileThatIsNoBackupIsRefused`, `TestADamagedBackupChangesNothing`, `TestAHomeComesBackFromItsBackup`, `TestTheOwnerSetsUpBackups` |
+| On a server that the installer set up, igloos reach the internet through Iglu, and neither the home network nor Proxmox | `scripts/install-home.sh`, `deploy/igloo-gateway.nft` | `make test-proxmox-home` |
 | A Proxmox certificate that no authority signed is used only after somebody confirmed its fingerprint | `internal/proxmox/look.go` | `TestALookAtANewServerAsksForItsCertificateToBeTrustedFirst` |
 | Dependencies are pinned and checked | `go.sum`, `web/package-lock.json` | `make audit`, on every pull request |
 
