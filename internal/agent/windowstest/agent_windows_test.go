@@ -366,7 +366,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	}
 
 	secrets := agentapi.Secrets{
-		Secrets: []agentapi.Secret{{Name: "API_KEY", Value: "s3cret & \"quoted\" %PATH%"}, {Name: "KEY_FILE", Value: "s3cret in a file", File: true}},
+		Secrets: []agentapi.Secret{{Name: "API_KEY", Value: "s3cret & \"quoted\" %PATH%"}, {Name: "KEY_FILE", Value: "s3cret in a file", File: true, Personal: true}},
 		Creds:   []agentapi.Cred{{Name: "nuget", Content: `<configuration><packageSources><clear/><add key="firm" value="https://nuget.firm.example/v3/index.json"/></packageSources></configuration>`}},
 	}
 	keyFile := filepath.Join(agentapi.WindowsRun, "personal", "KEY_FILE")
@@ -485,6 +485,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	terminal(t, i, c, settings)
 	jobs(t, c, i)
 	languages(t, i, c, settings)
+	checks(t, i, c)
 	personal(t, i, c, settings)
 
 	share(t)
@@ -591,6 +592,11 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 `, `set ELECTRON_RUN_AS_NODE=1& "`+code+`\Code.exe"`)
 		if !strings.Contains(got, "this is calc-1") {
 			t.Errorf("Iglu's extension gets %s", got)
+		}
+		// The formatters use the firm's rules (spec §12.21).
+		raw, err := os.ReadFile(filepath.Join(agentapi.WindowsHome, `.vscode\extensions\iglu.iglu-`+strings.Fields(iglu)[0], "package.json"))
+		if err != nil || !strings.Contains(string(raw), `"ruff.configuration": "C:/ProgramData/Iglu/public/code-quality/ruff.toml"`) || strings.Contains(string(raw), "/etc/iglu") {
+			t.Errorf("Iglu's extension has %s, %v", raw, err)
 		}
 	})
 

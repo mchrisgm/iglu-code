@@ -218,10 +218,11 @@ if ($build.languages -contains 'python') {
 # git asks the agent for a credential (spec §10), for the two providers only, and
 # not its own manager. Certificates are Windows' business; lists of revoked ones
 # are mostly out of an igloo's reach. The igloo has one user, but a clone is made
-# by the agent (safe.directory).
+# by the agent (safe.directory). Files keep the line ends that they have in the
+# repository, as in a Linux igloo and as the firm's checks want them (spec §12.21).
 $git = 'C:\Program Files\Git\cmd\git.exe'
 Invoke-Program $git 'config', '--system', '--unset-all', 'credential.helper' 0, 5 # 5: there is none
-$settings = [ordered]@{ 'core.hooksPath' = "$programs\hooks".Replace('\', '/'); 'http.sslBackend' = 'schannel'; 'http.schannelCheckRevoke' = 'best-effort'; 'safe.directory' = '*' }
+$settings = [ordered]@{ 'core.hooksPath' = "$programs\hooks".Replace('\', '/'); 'core.autocrlf' = 'input'; 'http.sslBackend' = 'schannel'; 'http.schannelCheckRevoke' = 'best-effort'; 'safe.directory' = '*' }
 foreach ($server in 'https://github.com', 'https://dev.azure.com') {
     $settings["credential.$server.helper"] = '!"C:/Program Files/Iglu/iglu-agent.exe" git-credential'
     $settings["credential.$server.useHttpPath"] = 'true'
