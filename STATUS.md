@@ -9,7 +9,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 
 ## Open pull requests
 
-- Audit events saved together with the change they record; closes [#113](https://github.com/mchrisgm/iglu-code/issues/113) (§21, D-971).
+- [#435](https://github.com/mchrisgm/iglu-code/pull/435) Audit events saved together with the change they record; closes [#113](https://github.com/mchrisgm/iglu-code/issues/113) (§21, D-971).
 
 ## Merged pull requests
 
