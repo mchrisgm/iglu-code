@@ -12840,6 +12840,38 @@ The check of D-975 lets a second person join the igloo and edit the file that it
 - **The check restarts the node once it is set up**, which Landlock needs, and which shows that what the guides ask for outlives a restart.
 - **Not covered**: JupyterLab, terminals and Windows desktops with guests.
 
+## D-990: An assistant with the access of its person (§26.4, extension §50 to §55)
+
+Asked for on 25 December 2026, in [spec-assistants.md](spec-assistants.md). It replaces "never file contents, never a command" of §26.4 and D-809 for people at `ai.mcp: full`, and nothing for the others.
+
+- **A level of the policy field there is, not a second field.** `full` includes `actions`, so one value says how far an assistant goes. The default stays `off`: with a company sign-in an admin gives it to a group.
+- **The person's rights, minus what would outlive the connection.** Every operation is open unless it is on a list with a reason: signing in, linking accounts, SSH keys, approving devices, keys and tokens. **Rejected: a list of what is open**, which each new page would have to remember.
+- **Admin roles by a right of their own** that the person ticks. Without it the session has no roles, as that of the `iglu` command.
+- **Files and commands need `features.file_download: on`.** D-809 holds this for job logs for the same reason: what an assistant reads leaves the igloo. A firm that approves downloads has not approved these.
+
+## D-991: Iglu signs assistants in itself (extension §51)
+
+Iglu is the OAuth 2.1 authorization server for `/mcp`. The MCP specification of 28 July 2026 asks for protected resource metadata (RFC 9728), PKCE and the `resource` parameter (RFC 8707). **Rejected: the firm's own provider**, which would need an app registration for each assistant, does not exist at home, and knows nothing of Iglu's policies.
+
+- **The tokens are rows of `cli_tokens`**, which have hashes, rotation, the end at suspension and the list in Profile. A connection stores how its person signed in and when, for the admin rules.
+- **Registration keeps nothing.** The client ID is the registration itself, sealed with Iglu's key. So the open endpoint has no table to fill, and a client that comes back after a year is still known. **Rejected: client ID metadata documents**, which the specification prefers: see §55. An assistant uses registration where a server does not offer them.
+- **A code is a row**, because it works once.
+- **Tokens for `/mcp` open `/mcp` only**, and those of the `iglu` command do not open it.
+
+## D-992: Working in an igloo through the agent (extension §53)
+
+- **Commands run as jobs do**: a systemd unit of their own as the dev user, with a time and a memory limit, a log and a stop. They are a second set of runs beside the jobs, which the agent keeps to itself: Iglu has no row for them. **Rejected: the SSH gateway**, which needs a key and may be off.
+- **Iglu asks for the output until the command ends or the wait is over.** An assistant's own time limit is about a minute, so longer ones are read again.
+- **A file is written by the agent inside the dev user's home**, through a handle that cannot leave it, only into a folder that belongs to the dev user, and as theirs. A link is refused instead of followed or replaced.
+
+## D-993: One tool for the rest of Iglu (extension §53)
+
+The API has over 600 operations, and an assistant reads the description of each tool before it starts. So `find_operations`, `describe_operation` and `call_operation` work on `api/openapi.yaml`, which the server has anyway, and send the request through the server's own routes as the person.
+
+- **Every change with it takes two calls.** The tool cannot know what each one means, and the preview shows the operation, its address and its content.
+- **Only JSON and text.** A file to download is for the browser, and the answer says so.
+- **What shows the content of other people's igloos or an igloo's files is left out**, as the rule on downloads would not hold there.
+
 ## D-1010: Locked package settings and the agent's log in Windows igloos (§9.3, §12.18, §19.5)
 
 Chris asked for the twelve features that only Linux igloos had ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). This and the decisions after it take D-926 back, piece by piece.
