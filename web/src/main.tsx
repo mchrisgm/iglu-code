@@ -64,6 +64,7 @@ const CABundlePage = page(() => import('./pages/CABundles'), 'CABundlePage')
 const CABundles = page(() => import('./pages/CABundles'), 'CABundles')
 const SecretPage = page(() => import('./pages/Secrets'), 'SecretPage')
 const Secrets = page(() => import('./pages/Secrets'), 'Secrets')
+const FirstStart = page(() => import('./pages/FirstStart'), 'FirstStart')
 const SetupWizard = page(() => import('./pages/SetupWizard'), 'SetupWizard')
 const SharedViewer = page(() => import('./pages/SharedViewer'), 'SharedViewer')
 const StatusAdmin = page(() => import('./pages/StatusAdmin'), 'StatusAdmin')
@@ -142,6 +143,14 @@ function App() {
       <Route path="/sign-in" element={<SignIn />} />
       <Route path="/mock/sign-in" element={<MockSignIn />} />
       <Route path="/break-glass" element={<BreakGlass />} />
+      <Route
+        path="/set-up/:page?"
+        element={
+          <Suspense>
+            <FirstStart />
+          </Suspense>
+        }
+      />
       <Route path="/design-system" element={<Suspense fallback={<Skeleton label="Opening the design system" />}><DesignSystem /></Suspense>} />
       <Route path="/sites/not-found" element={<SiteNotFound />} />
       <Route path="/desktop/:id" element={<Suspense fallback={<Skeleton label="Opening the desktop" />}><Desktop /></Suspense>} />

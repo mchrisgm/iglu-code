@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react'
 import { setZone } from '../time'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router'
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import { HelpButton, Welcome } from './Onboarding'
 import { Palette } from './Palette'
 import { PageBoundary } from './PageBoundary'
@@ -70,6 +70,7 @@ export function Shell() {
       () => setSignOutFailed(true),
     )
 
+  if (me.status === 'error' && me.error.code === 'not_set_up') return <Navigate to={`/set-up${window.location.hash}`} replace />
   return (
     <>
       <header className="topbar">
