@@ -10,14 +10,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"golang.org/x/crypto/ssh"
-	"golang.org/x/sys/windows/registry"
 
 	"github.com/mchrisgm/iglu-code/internal/agent"
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -74,8 +72,8 @@ func all(t *testing.T, port int, auth ...ssh.AuthMethod) {
 		return
 	}
 	defer c.Close()
-	try(t, c, "who", command("whoami /all"))
-	try(t, c, "variables", command("set"))
+	try(t, c, "who", command("whoami /groups | findstr Label & whoami /user"))
+	try(t, c, "variables", command("set S & set T & set PATH"))
 	try(t, c, "secret", command(`type C:\iglu-ssh-user\secret.txt`))
 	try(t, c, "drives", command(`net use & dir Z:\`))
 	try(t, c, "quotes", command(`echo "a b" & exit 7`))
@@ -131,74 +129,59 @@ func keyFor(t *testing.T, name string) ssh.AuthMethod {
 	return ssh.PublicKeys(signer)
 }
 
+
 func TestLabSSH(t *testing.T) {
 	pub, _, err := ed25519.GenerateKey(rand.Reader)
 	must(t, err)
-	program := build(t, "v1.0.0", base64.StdEncoding.EncodeToString(pub), "../../../cmd/iglu-agent")
+	must(t, os.MkdirAll(`C:\Program Files\Iglu`, 0o755))
+	program := `C:\Program Files\Iglu\iglu-agent.exe`
+	raw, err := os.ReadFile(build(t, "v1.0.0", base64.StdEncoding.EncodeToString(pub), "../../../cmd/iglu-agent"))
+	must(t, err)
+	must(t, os.WriteFile(program, raw, 0o755))
 	ctx := context.Background()
-	t.Log(powershell(t, `Get-Service *ssh* | Format-List Name,Status,StartType | Out-String; Get-ChildItem C:\Windows\System32\OpenSSH, 'C:\Program Files\OpenSSH*' -ErrorAction SilentlyContinue | Select-Object FullName | Out-String; (Get-Item C:\Windows\System32\OpenSSH\sshd.exe).VersionInfo.ProductVersion; Get-ItemProperty HKLM:\SOFTWARE\OpenSSH -ErrorAction SilentlyContinue | Out-String; Get-NetFirewallRule *ssh* | Format-List Name,Enabled | Out-String`))
 	m := &agent.System{Program: program, Units: sshDir + `\units`}
 	must(t, os.MkdirAll(`C:\iglu-ssh-user`, 0o755))
-	must(t, os.MkdirAll(filepath.Dir(program), 0o755))
-	run(t, "icacls", program, "/grant", "*S-1-1-0:RX")
 
-	for _, admin := range []bool{false, true} {
-		t.Logf("=================== admin %v", admin)
-		must(t, m.Account(ctx, "iglu", userPassword, admin))
-		_, err = m.SignIn("iglu", userPassword, admin)
+	for n, v := range []struct {
+		admin    bool
+		detached bool
+		force    string
+	}{{false, false, ""}, {false, true, ""}, {false, true, "ForceCommand \"C:/Program Files/Iglu/iglu-agent.exe\" shell"}, {true, false, "ForceCommand \"C:/Program Files/Iglu/iglu-agent.exe\" shell"}, {true, true, "ForceCommand \"C:/Program Files/Iglu/iglu-agent.exe\" shell"}} {
+		t.Logf("=================== %+v", v)
+		must(t, m.Account(ctx, "iglu", userPassword, v.admin))
+		_, err = m.SignIn("iglu", userPassword, v.admin)
 		must(t, err)
-		must(t, m.SetVars(0, map[string]string{"STAGE": "dev from Iglu"}))
-		must(t, m.SecretFiles("iglu", userPassword, !admin, map[string]map[string]string{`C:\iglu-ssh-user`: {"secret.txt": "a secret in a file"}}))
-		if !admin {
+		must(t, m.SetVars(0, map[string]string{"STAGE": "old"}))
+		must(t, m.SecretFiles("iglu", userPassword, n == 0, map[string]map[string]string{`C:\iglu-ssh-user`: {"secret.txt": "a secret in a file"}}))
+		if n == 0 {
 			share(t)
 		}
 		if err := m.Map(0, agent.Drive{Letter: "Z:", Share: `\\127.0.0.1\iglutest`, User: "iglufiles", Password: filePassword}); err != nil {
 			t.Logf("the drive: %v", err)
 		}
-
-		for _, name := range []string{"user", "system"} {
-			must(t, os.MkdirAll(filepath.Join(sshDir, name), 0o755))
-		}
-		run(t, "icacls", sshDir+`\system`, "/inheritance:r", "/grant", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F")
+		must(t, os.MkdirAll(sshDir+`\user`, 0o755))
 		run(t, "icacls", sshDir+`\user`, "/inheritance:r", "/grant", "*S-1-5-18:(OI)(CI)F", "iglu:(OI)(CI)R")
-
-		// A: Windows' sshd as the user, in their sign-in without a desktop.
 		auth := keyFor(t, "user")
-		must(t, os.WriteFile(sshDir+`\user\conf`, []byte(sshConf(2222, "user", "")), 0o644))
-		log, err := os.Create(sshDir + fmt.Sprintf(`\user-%v.log`, admin))
+		must(t, os.WriteFile(sshDir+`\user\conf`, []byte(sshConf(2222, "user", v.force)), 0o644))
+		log, err := os.Create(sshDir + fmt.Sprintf(`\user-%d.log`, n))
 		must(t, err)
-		must(t, m.StartUnit("sshd", agent.Unit{Args: []string{`C:\Windows\System32\OpenSSH\sshd.exe`, "-D", "-e", "-f", "C:/iglu-ssh/user/conf"}, Dir: `C:\Users\iglu`}, log))
-		time.Sleep(3 * time.Second)
-		t.Log("=== sshd as the user")
-		all(t, 2222, auth)
-		if admin { // the shell of our own
-			k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, `SOFTWARE\OpenSSH`, registry.ALL_ACCESS)
-			must(t, err)
-			must(t, k.SetStringValue("DefaultShell", `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`))
-			t.Log("=== sshd as the user, PowerShell the default")
-			all(t, 2222, auth)
-			must(t, k.DeleteValue("DefaultShell"))
+		u := agent.Unit{Args: []string{`C:\Windows\System32\OpenSSH\sshd.exe`, "-D", "-e", "-f", "C:/iglu-ssh/user/conf"}, Dir: `C:\Users\iglu`}
+		if v.detached {
+			u.Env = map[string]string{"IGLU_LAB_DETACHED": "1"}
 		}
-		running, end := m.UnitState("sshd")
-		t.Logf("sshd as the user: running %v, end %+v", running, end)
+		must(t, m.StartUnit("sshd", u, log))
+		time.Sleep(3 * time.Second)
+		must(t, m.SetVars(0, map[string]string{"STAGE": "new", "SECRET": "new"}))
+		all(t, 2222, auth)
 		must(t, m.StopUnit("sshd"))
 		_ = log.Close()
 		raw, _ := os.ReadFile(log.Name())
-		t.Logf("its log, the start and the end:\n%s\n…\n%s", raw[:min(len(raw), 9000)], raw[max(0, len(raw)-3000):])
-		t.Log(powershell(t, `Get-Process ping,sshd*,ssh-shellhost -ErrorAction SilentlyContinue | Select-Object Id,Name | Out-String`))
-
-		// B: as Windows' own service runs it, with the key and the password.
-		auth = keyFor(t, "system")
-		must(t, os.WriteFile(sshDir+`\system\conf`, []byte(strings.Replace(sshConf(2223, "system", "AuthenticationMethods publickey,password"), "PasswordAuthentication no", "PasswordAuthentication yes", 1)), 0o644))
-		cmd := exec.CommandContext(ctx, `C:\Windows\System32\OpenSSH\sshd.exe`, "-D", "-E", sshDir+fmt.Sprintf(`\system-%v.log`, admin), "-f", "C:/iglu-ssh/system/conf")
-		must(t, cmd.Start())
-		time.Sleep(3 * time.Second)
-		t.Log("=== sshd as LocalSystem")
-		all(t, 2223, auth, ssh.Password(userPassword))
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		raw, _ = os.ReadFile(sshDir + fmt.Sprintf(`\system-%v.log`, admin))
-		t.Logf("its log:\n%s\n…\n%s", raw[:min(len(raw), 6000)], raw[max(0, len(raw)-3000):])
+		for line := range strings.Lines(string(raw)) {
+			if strings.Contains(line, "spawn") || strings.Contains(line, "pty") || strings.Contains(line, "rror") || strings.Contains(line, "xit") {
+				t.Log(strings.TrimSpace(line))
+			}
+		}
+		t.Log(powershell(t, `Get-Process | Where-Object Name -match 'ping|sshd|shellhost|conhost' | Select-Object Id,Name,SessionId | Out-String; exit 0`))
 	}
 	_ = agentapi.DesktopUser
 }

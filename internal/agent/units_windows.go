@@ -380,7 +380,11 @@ func runOnce(u unitStart) (end UnitEnd, _ error) {
 	}
 	cmd := exec.CommandContext(ctx, u.Args[0], u.Args[1:]...) //nolint:gosec // it runs as the user, whose igloo it is
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = u.Dir, env, os.Stdout, os.Stdout
-	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(t), HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	flags := uint32(windows.CREATE_NO_WINDOW)
+	if u.Env["IGLU_LAB_DETACHED"] != "" {
+		flags = windows.DETACHED_PROCESS
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(t), HideWindow: true, CreationFlags: flags}
 	err = cmd.Run()
 	ended, ok := errors.AsType[*exec.ExitError](err)
 	switch {
