@@ -1140,6 +1140,19 @@ type IglooSetup struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type Installation struct {
+	One              bool
+	Kind             string
+	ValuesEnc        []byte
+	SetUpAt          pgtype.Timestamptz
+	OwnerID          pgtype.UUID
+	PasscodeHash     pgtype.Text
+	PasscodeAnywhere bool
+	WrongPasscodes   int32
+	WrongSince       pgtype.Timestamptz
+	FeaturesOff      []string
+}
+
 type InternalCa struct {
 	ID        int16
 	CertPem   string
