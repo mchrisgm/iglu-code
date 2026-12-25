@@ -51,6 +51,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/github"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/home"
+	"github.com/mchrisgm/iglu-code/internal/homeports"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -267,6 +268,9 @@ type config struct {
 	auditFile string
 	// workspace says where igloos' workspaces are served (spec §20).
 	workspace workspace.Config
+	// homePorts are the first and last port of the range that a home without a
+	// workspace domain opens apps and sites on (extension spec §47).
+	homePorts [2]int
 	// auditArchive is the folder purged audit events are archived to
 	// (spec §21); with none, nothing is purged.
 	auditArchive string
@@ -373,9 +377,14 @@ func loadConfig(home bool, getenv func(string) string) (config, []string) {
 	}
 	problems = append(problems, workspaceConfig(&cfg, getenv)...)
 	cfg.shortNameAddr = getenv("IGLU_SHORT_NAME_ADDR")
-	var sshErr error
-	if cfg.sshPort, sshErr = sshPort(getenv("SSH_GATEWAY_PORT")); sshErr != nil {
-		problems = append(problems, sshErr.Error())
+	var err error
+	if cfg.sshPort, err = sshPort(getenv("SSH_GATEWAY_PORT")); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if cfg.home && cfg.workspace.Domain == "" && !cfg.workspace.PathMode {
+		if cfg.homePorts, err = homePorts(getenv("IGLU_HOME_PORTS"), cfg.sshPort); err != nil {
+			problems = append(problems, err.Error())
+		}
 	}
 	switch spec := getenv("IGLU_ENC_KEYS"); {
 	case spec != "":
@@ -1035,6 +1044,15 @@ func run(ctx context.Context, ring *platformlog.Ring, again func()) error {
 	sites.Budgeted, sites.Budget = meter.Budgeted, meter.Stop
 	var homeSvc *home.Service // nil at a company
 	var connections *api.Connections
+	var portListeners []net.Listener // for apps and sites at home, without a domain
+	if cfg.homePorts[1] != 0 {
+		ports, err := homeports.New(pool, cfg.baseURL)
+		if err != nil {
+			return err
+		}
+		portListeners = ports.Listen(ctx, cfg.homePorts[0], cfg.homePorts[1])
+		cfg.workspace.Ports, sites.Ports = ports, ports
+	}
 	if cfg.home {
 		homeSvc = home.New(pool, cfg.keys)
 		sites.Budgeted = func(context.Context, pgtype.UUID) (bool, error) { return true, nil } // the owner's own power bill
@@ -1886,6 +1904,13 @@ func run(ctx context.Context, ring *platformlog.Ring, again func()) error {
 		go func() {
 			if err := listenShortNames(ctx, cfg.shortNameAddr, siteEdge); err != nil {
 				slog.Error("the short-name listener stopped", "event", "hosting.short_names_failed", "error", err.Error())
+			}
+		}()
+	}
+	for _, own := range portListeners {
+		go func() {
+			if err := serve(ctx, own, cfg.workspace.Ports.Handler(edge, sitesEdge)); err != nil {
+				slog.ErrorContext(ctx, "a port for igloos stopped", "event", "home.port_stopped", "addr", own.Addr().String(), "error", err.Error())
 			}
 		}()
 	}
