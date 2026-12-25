@@ -19,8 +19,7 @@ const SystemdUnits = ""
 // swap puts next in the place of the program. Windows does not let go of the
 // file of a program that runs, but lets it be renamed.
 func (p Program) swap(ctx context.Context, next, addr string) error {
-	_ = os.Remove(p.Previous())
-	if err := os.Rename(p.Path, p.Previous()); err != nil {
+	if err := errors.Join(p.clear(p.Previous()), os.Rename(p.Path, p.Previous())); err != nil {
 		return err
 	}
 	err := p.planRestore(ctx, addr)
@@ -33,6 +32,19 @@ func (p Program) swap(ctx context.Context, next, addr string) error {
 		return errors.Join(err, os.Rename(p.Previous(), p.Path))
 	}
 	return nil
+}
+
+// clear makes way for a file. A program that still runs from it, such as a unit of
+// an older agent, keeps it under another name until a later update.
+func (p Program) clear(path string) error {
+	old, _ := filepath.Glob(p.beside(".old-*"))
+	for _, name := range old {
+		_ = os.Remove(name)
+	}
+	if err := os.Remove(path); err == nil || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return os.Rename(path, p.beside(fmt.Sprintf(".old-%d", time.Now().UnixNano())))
 }
 
 // planRestore has the Task Scheduler start Restore now, which waits for
@@ -80,7 +92,9 @@ func (p Program) putBack(ctx context.Context) error {
 		}
 	}
 	failed := p.beside(".failed")
-	_ = os.Remove(failed)
+	if err := p.clear(failed); err != nil {
+		return err
+	}
 	if err := os.Rename(p.Path, failed); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

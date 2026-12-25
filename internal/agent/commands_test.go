@@ -38,7 +38,7 @@ func commandsIn(t *testing.T) (*Commands, *[]agentapi.CommandEvents, *int) {
 	sent, code := new([]agentapi.CommandEvents), new(int)
 	*code = http.StatusNoContent
 	return &Commands{
-		Root: dir, State: filepath.Join(dir, "command-audit.json"), Socket: filepath.Join(dir, "commands.sock"), Group: os.Getgid(), Every: 20 * time.Millisecond,
+		Root: dir, State: filepath.Join(dir, "command-audit.json"), Socket: filepath.Join(dir, "commands.sock"), Group: os.Getgid(), Every: 20 * time.Millisecond, shells: linuxShells, Secrets: func() []string { return secretValues(dir) },
 		Report: func(_ context.Context, b agentapi.CommandEvents) (int, error) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -88,7 +88,7 @@ func TestCommandAuditInstallsItsHookOnlyWhileOn(t *testing.T) {
 		t.Error("zsh is not installed, but got a zshrc")
 	}
 	// The agent keeps the setting over a restart.
-	again := &Commands{Root: c.Root, State: c.State}
+	again := &Commands{Root: c.Root, State: c.State, shells: linuxShells}
 	if again.load(); !again.on {
 		t.Error("the setting was lost with the agent's restart")
 	}
@@ -100,6 +100,39 @@ func TestCommandAuditInstallsItsHookOnlyWhileOn(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(c.Root, hookFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the hook is still there: %v", err)
+	}
+}
+
+// PowerShell reads one file for everybody, which mostly is not there. The newer
+// PowerShell is not in the template.
+func TestCommandAuditInPowerShell(t *testing.T) {
+	c, _, _ := commandsIn(t)
+	c.shells = windowsShells
+	own, seven := filepath.Join(c.Root, windowsShells.files[0]), filepath.Join(c.Root, windowsShells.files[1])
+	if err := os.MkdirAll(filepath.Dir(own), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.set(true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, own); got != "& 'C:\\ProgramData\\Iglu\\public\\command-audit.ps1'\r\n" || !strings.Contains(readFile(t, filepath.Join(c.Root, windowsShells.at)), "iglu-commands") {
+		t.Errorf("profile.ps1 is %q", got)
+	}
+	if _, err := os.Stat(filepath.Dir(seven)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("PowerShell 7 is not installed, but has a folder: %v", err)
+	}
+	// The firm installs PowerShell 7, with a profile of its own.
+	if err := errors.Join(os.MkdirAll(filepath.Dir(seven), 0o750), os.WriteFile(seven, []byte("$a = 1\r\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if c.restore(); !strings.HasPrefix(readFile(t, seven), "$a = 1\r\n& '") {
+		t.Errorf("its profile is %q", readFile(t, seven))
+	}
+	if err := c.set(false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(own); !errors.Is(err, os.ErrNotExist) || readFile(t, seven) != "$a = 1\r\n" {
+		t.Errorf("the hook is left behind: %v, %q", err, readFile(t, seven))
 	}
 }
 
