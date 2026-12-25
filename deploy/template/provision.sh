@@ -87,6 +87,9 @@ apt-get update
 # of its own while an igloo allows them, so Debian's service never starts, not
 # even after a package upgrade.
 systemctl mask ssh.service ssh.socket
+# Proxmox lets a container's units mount nothing unless docker is on, so logind
+# never starts there, and each login would wait 25 seconds for it.
+if systemd-detect-virt -cq; then systemctl mask systemd-logind.service; fi
 apt-get install -y --no-install-recommends \
 	openssh-server \
 	ca-certificates curl git build-essential jq unzip sudo locales nodejs \

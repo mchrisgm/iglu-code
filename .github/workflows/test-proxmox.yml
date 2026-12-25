@@ -4,8 +4,23 @@ name: Real Proxmox
 # GitHub's runner. It takes longer than the main tests, so it runs every night,
 # and on pull requests that touch what talks to a node.
 on:
-  push:
-    branches: [chore/test-proxmox]
+  pull_request:
+    paths:
+      - .github/workflows/test-proxmox.yml
+      - Makefile
+      - deploy/igloo-gateway.nft
+      - deploy/template/**
+      - deploy/test-proxmox/**
+      - deploy/unbound-igloo.conf
+      - internal/agent/**
+      - internal/hostd/**
+      - internal/idptest/**
+      - internal/igloos/**
+      - internal/network/**
+      - internal/proxmox/**
+      - scripts/**
+  schedule:
+    - cron: "47 3 * * *"
   workflow_dispatch:
 
 permissions:

@@ -137,15 +137,8 @@ cp deploy/unbound-igloo.conf /etc/unbound/unbound.conf.d/iglu.conf
 unbound-checkconf
 sed -i 's|^profile unbound |abi <abi/3.0>,\n&|' /etc/apparmor.d/usr.sbin.unbound
 apparmor_parser -r /etc/apparmor.d/usr.sbin.unbound
-systemctl reset-failed unbound
-systemctl restart unbound || { # TEMPORARY
-	grep -n -A1 '^abi' /etc/apparmor.d/usr.sbin.unbound
-	journalctl -b --no-pager | grep -E 'unbound' | tail -12
-	apparmor_parser -R /etc/apparmor.d/usr.sbin.unbound
-	systemctl reset-failed unbound
-	systemctl restart unbound
-	echo "unbound runs without AppArmor only"
-}
+systemctl reset-failed unbound # its package tried to start it too often without that line
+systemctl restart unbound
 systemctl is-active unbound
 install -D -m 0644 deploy/igloo-gateway.nft /etc/nftables.d/iglu-gateway.nft
 echo 'include "/etc/nftables.d/*.nft"' >>/etc/nftables.conf
