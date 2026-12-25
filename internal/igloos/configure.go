@@ -132,9 +132,10 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 		return errors.New("the igloo's record is missing its container")
 	}
 	var agent Agent
-	err := b.do(ctx, "agent", "Checking the agent", func() (err error) {
-		_, agent, err = svc.awaitAgent(ctx, row.ID)
-		return err
+	err := b.do(ctx, "agent", "Checking the agent", func() error {
+		ig, a, err := svc.awaitAgent(ctx, row.ID)
+		agent = a
+		return svc.stopExposed(ctx, ig, err)
 	})
 	if err != nil {
 		return err
@@ -575,6 +576,15 @@ func (s *Service) AgentOf(ig Igloo) (Agent, error) {
 // errExposed is an igloo whose firewall rules have no effect.
 var errExposed = errors.New("the firewall of this igloo has no effect on Proxmox, so it was stopped: an administrator must turn on the firewall of the whole Proxmox cluster (Datacenter, Firewall, Options)")
 
+// stopExposed stops an igloo that awaitAgent found exposed, and passes its
+// error on.
+func (s *Service) stopExposed(ctx context.Context, ig Igloo, err error) error {
+	if errors.Is(err, errExposed) {
+		return errors.Join(err, s.shutDown(ctx, ig))
+	}
+	return err
+}
+
 // Exposed says whether an igloo answers on a port that its firewall drops. The
 // firewall says nothing back, so a refusal comes from the igloo itself.
 // shortcut: a guest that hides its closed ports, as Windows does, looks guarded;
@@ -603,7 +613,7 @@ func (s *Service) statusOf(ctx context.Context, agent Agent) (st agentapi.Status
 // startWait (it starts serving a moment after the igloo starts), and records
 // its version. The agent of an igloo that went back to a save point enrols
 // again meanwhile, so every try reads the igloo's credentials again. An igloo
-// whose firewall Proxmox does not enforce is stopped again.
+// whose firewall has no effect is errExposed, for the caller to stop.
 func (s *Service) awaitAgent(ctx context.Context, id pgtype.UUID) (Igloo, Agent, error) {
 	var ig Igloo
 	var agent Agent
@@ -627,7 +637,7 @@ func (s *Service) awaitAgent(ctx context.Context, id pgtype.UUID) (Igloo, Agent,
 		}
 	}
 	if s.Exposed != nil && s.Exposed(ctx, *ig.Ip) {
-		return ig, nil, errors.Join(errExposed, s.stopIfRunning(ctx, ig))
+		return ig, nil, errExposed
 	}
 	return ig, agent, store.New(s.pool).SetIglooAgentVersion(ctx, agentVersion(id, st))
 }

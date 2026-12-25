@@ -56,6 +56,12 @@ table inet iglu_gateway {
 		iifname "fwbr*" ct zone set 1
 	}
 
+	# What an igloo sends to that bridge's own address, however it learned it.
+	chain input {
+		type filter hook input priority filter; policy accept;
+		iifname "fwbr*" counter drop
+	}
+
 	chain forward {
 		# A gateway that routes nothing else can use "policy drop" here.
 		type filter hook forward priority filter; policy accept;
