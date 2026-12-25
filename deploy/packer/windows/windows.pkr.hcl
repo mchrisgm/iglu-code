@@ -87,7 +87,7 @@ variable "windows_image" {
 
 variable "windows_language" {
   type        = string
-  description = "The language of the installer image, such as en-US."
+  description = "The language of the installer image, such as en-US or de-DE."
 }
 
 variable "password" {
@@ -107,7 +107,7 @@ variable "build_id" {
 
 variable "languages" {
   type        = list(string)
-  description = "The optional ones: python, r."
+  description = "The optional parts: python, r, oracle."
 }
 
 variable "programs" {
@@ -241,9 +241,9 @@ source "proxmox-iso" "windows" {
 build {
   sources = ["source.proxmox-iso.windows"]
 
-  # As LocalSystem, because Windows Update refuses to work for a remote session.
+  # As LocalSystem, by the number that it has in every language, because Windows Update refuses to work for a remote session.
   provisioner "powershell" {
-    elevated_user     = "SYSTEM"
+    elevated_user     = "S-1-5-18"
     elevated_password = ""
     inline            = ["& \"${local.cd}\\setup.ps1\""]
   }
@@ -252,7 +252,7 @@ build {
   }
   # Twice: some updates are offered once others are in.
   provisioner "powershell" {
-    elevated_user     = "SYSTEM"
+    elevated_user     = "S-1-5-18"
     elevated_password = ""
     inline            = ["& \"${local.cd}\\updates.ps1\""]
   }
@@ -260,7 +260,7 @@ build {
     restart_timeout = "60m"
   }
   provisioner "powershell" {
-    elevated_user     = "SYSTEM"
+    elevated_user     = "S-1-5-18"
     elevated_password = ""
     inline            = ["& \"${local.cd}\\updates.ps1\""]
   }
