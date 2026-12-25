@@ -31,7 +31,7 @@ test('an admin reads the runtime catalogue, checks upstream and imports R with i
 
   await page.getByRole('button', { name: 'Check for updates' }).click()
   const upstream = page.getByRole('list', { name: 'New versions upstream' })
-  await expect(upstream).toContainText('Node.js 24.24.0')
+  await expect(upstream).toContainText('Node.js 24.24.0 for Windows')
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
   expect(await overflow(page)).toBe(0)
@@ -40,7 +40,7 @@ test('an admin reads the runtime catalogue, checks upstream and imports R with i
   // One project imports and publishes, so the two never race over the shared mock.
   if (project !== 'desktop') return
   if ((await versions(page, 'R').count()) === 0 || (await versionRow(page, 'R', '4.6.2').count()) === 0) {
-    await upstream.getByRole('button', { name: 'Import R 4.6.2' }).click()
+    await upstream.getByRole('button', { name: 'Import R 4.6.2', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Import R 4.6.2?' })
     await expect(dialog).toContainText('Upstream publishes none')
     await dialog.getByRole('button', { name: 'Import' }).click()
@@ -61,6 +61,29 @@ test('an admin reads the runtime catalogue, checks upstream and imports R with i
   }
   await expect(r).toContainText('Supported')
   await expect(r).toContainText('No known vulnerabilities')
+
+  // Its build for Windows igloos comes later, and is published by itself.
+  if (!(await r.textContent())?.includes('Windows: ')) {
+    if ((await upstream.count()) === 0) await page.getByRole('button', { name: 'Check for updates' }).click()
+    await upstream.getByRole('button', { name: 'Import R 4.6.2 for Windows' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Import R 4.6.2 for Windows?' })
+    const link = 'https://cloud.r-project.org/bin/windows/base/old/4.6.2/R-4.6.2-win.exe'
+    await dialog.getByLabel('Published checksum').fill(createHash('sha256').update(`iglu mock runtime ${link}`).digest('hex'))
+    await dialog.getByRole('button', { name: 'Import' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(r).toContainText('Not published.')
+    await r.scrollIntoViewIfNeeded()
+    await settled(page)
+    expect((await scan(page)).violations).toEqual([])
+    if (process.env.IGLU_SCREENSHOTS === '1') await r.screenshot({ path: `../docs/screenshots/runtime-windows-build-${project}.png` })
+    await r.getByRole('button', { name: 'Publish for Windows R 4.6.2' }).click()
+    const publish = page.getByRole('dialog', { name: 'Publish for Windows R 4.6.2?' })
+    await expect(publish).toContainText('Windows igloos are offered it too.')
+    await publish.getByRole('button', { name: 'Publish for Windows' }).click()
+    await expect(publish).toBeHidden()
+  }
+  await expect(r).toContainText('Windows: No known vulnerabilities')
+  await expect(r).not.toContainText('Not published.')
 
   // An admin pauses the Python rollout and resumes it.
   const pause = rollout.getByRole('button', { name: 'Pause the rollout of Python 3.12.8' })

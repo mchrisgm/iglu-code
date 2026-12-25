@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeVersion } from '../api/client'
-import { byLang, changedLanguages, changesFrom, chosenRuntimes, importRequest, rolloutState, stageLabel, daysToEOL, endingSoon, eolSoon, langName, lineOf, offeredChecksum, pickerLabel, readChecksum, upgradeLabel, usageByGroup, versionWarning } from './runtimeView'
+import { buildsOf, byLang, changedLanguages, changeLabel, changesFrom, chosenRuntimes, importRequest, rolloutState, stageLabel, daysToEOL, endingSoon, eolSoon, langName, lineOf, offeredChecksum, offerName, pickerLabel, readChecksum, upgradeLabel, usageByGroup, versionWarning, waitingFor } from './runtimeView'
 
 const v = (lang: string, version: string, extra: Partial<RuntimeVersion> = {}): RuntimeVersion => ({
   lang,
@@ -23,8 +23,27 @@ describe('runtime view', () => {
   })
 
   it('offers publishing for an unpublished version and every other status otherwise', () => {
-    expect(changesFrom({ status: 'supported', published: false })).toEqual(['current', 'supported', 'blocked'])
-    expect(changesFrom({ status: 'current', published: true })).toEqual(['supported', 'deprecated', 'blocked'])
+    expect(changesFrom(v('python', '3.14.0', { published: false }))).toEqual(['current', 'supported', 'blocked'])
+    expect(changesFrom(v('python', '3.12.8', { status: 'current' }))).toEqual(['supported', 'deprecated', 'blocked'])
+  })
+
+  it('publishes a build that was added to a published version', () => {
+    const windows = { sha256: 'b', signature_ok: true, published: false }
+    const added = v('python', '3.12.8', { status: 'current', artifact_ref: 'a', windows })
+    expect([waitingFor(added), changesFrom(added), changeLabel(added, 'current'), changeLabel(added, 'supported')]).toEqual([
+      'Windows',
+      ['current', 'supported', 'deprecated', 'blocked'],
+      'Publish for Windows',
+      'Make supported',
+    ])
+    expect(buildsOf(added).map((b) => `${b.system} ${b.signature_ok}`)).toEqual(['Linux false', 'Windows true'])
+    expect(changesFrom({ ...added, status: 'deprecated' })).toEqual(['current', 'supported', 'blocked'])
+    // One for Windows igloos alone is published like any other.
+    const alone = v('go', '1.27.5', { published: false, windows })
+    expect([waitingFor(alone), changeLabel(alone, 'supported'), buildsOf(alone).length]).toEqual([undefined, 'Publish as supported', 1])
+    expect(waitingFor({ ...alone, artifact_ref: 'a', windows: { ...windows, published: true } })).toBe('Linux')
+    expect(buildsOf(v('go', '1.27.5'))[0].system).toBeUndefined()
+    expect(offerName({ lang: 'go', version: '1.27.5', platform: 'windows' })).toBe('Go 1.27.5 for Windows')
   })
 
   it('counts days to end of life and warns within 90', () => {
@@ -42,8 +61,8 @@ describe('runtime view', () => {
     expect(readChecksum('b'.repeat(128))).toEqual({ sha512: 'b'.repeat(128) })
     expect(readChecksum('c'.repeat(63))).toBeUndefined()
     expect(readChecksum('z'.repeat(64))).toBeUndefined()
-    expect(offeredChecksum({ lang: 'r', version: '4.6.2', url: 'u', notes_url: 'n' })).toEqual({})
-    expect(offeredChecksum({ lang: 'dotnet', version: '10', url: 'u', notes_url: 'n', sha512: 'f' })).toEqual({ sha512: 'f' })
+    expect(offeredChecksum({ lang: 'r', platform: 'linux', version: '4.6.2', url: 'u', notes_url: 'n' })).toEqual({})
+    expect(offeredChecksum({ lang: 'dotnet', platform: 'linux', version: '10', url: 'u', notes_url: 'n', sha512: 'f' })).toEqual({ sha512: 'f' })
   })
 
   it('lists published versions ending within 90 days, soonest first', () => {
@@ -110,9 +129,9 @@ describe('patch rollouts', () => {
 
 describe('import from address', () => {
   const sum = 'a'.repeat(64)
-  const fields = { lang: 'ruff', version: ' 0.9.0 ', url: ' https://github.com/x/ruff.tar.gz ', checksum: sum, signature_url: '', eol_date: '', notes: ' from the mirror ' }
+  const fields = { lang: 'ruff', platform: 'linux', version: ' 0.9.0 ', url: ' https://github.com/x/ruff.tar.gz ', checksum: sum, signature_url: '', eol_date: '', notes: ' from the mirror ' }
   it('sends only what was filled in', () => {
-    expect(importRequest(fields)).toEqual({ body: { lang: 'ruff', version: '0.9.0', url: 'https://github.com/x/ruff.tar.gz', sha256: sum, notes: 'from the mirror' } })
+    expect(importRequest(fields)).toEqual({ body: { lang: 'ruff', platform: 'linux', version: '0.9.0', url: 'https://github.com/x/ruff.tar.gz', sha256: sum, notes: 'from the mirror' } })
   })
   it('says what is missing or wrong', () => {
     expect(importRequest({ ...fields, lang: '', version: '', url: 'http://x', checksum: 'abc', signature_url: 'ftp://x' }).errors).toEqual({

@@ -25,12 +25,15 @@ test('a Windows igloo is made, and its desktop takes keys, text and files', asyn
   const dialog = page.getByRole('dialog', { name: 'New igloo' })
   await dialog.getByRole('radio', { name: 'Blank workspace' }).check()
   await dialog.getByRole('textbox', { name: 'Name' }).fill(name)
-  await expect(dialog.getByRole('group', { name: 'Languages' })).toBeVisible()
+  const python = dialog.getByRole('combobox', { name: 'Python' })
+  await expect(python.getByRole('option')).toHaveCount(3)
   await dialog.getByRole('radio', { name: 'Windows virtual machine', exact: true }).check()
 
   // What Windows does not have is gone, and its desktop is recorded, as Emil's policy requires.
   await expect(dialog.locator('[data-tour="new-igloo-templates"]').getByRole('radio', { name: /^Windows 11/ })).toBeChecked()
-  await expect(dialog.getByRole('group', { name: 'Languages' })).toHaveCount(0)
+  // Of its languages it is offered those that have a build for Windows.
+  await expect(python.getByRole('option')).toHaveText(['None', '3.12.8 · default'])
+  await expect(python).toHaveValue('3.12.8')
   await expect(dialog.locator('[data-tour="new-igloo-recorded"]')).toContainText('What this igloo’s desktop shows is recorded')
   await expect(dialog.getByRole('checkbox', { name: 'Terminal' })).toBeChecked()
   await dialog.getByRole('combobox', { name: 'Local editor' }).selectOption('ssh_gateway')
@@ -109,6 +112,13 @@ test('a Windows igloo is made, and its desktop takes keys, text and files', asyn
   await expect(terminal.getByText('A real igloo shows its Terminal at this address.')).toBeVisible()
   await terminal.close()
   await card.getByText('Other apps').click()
+
+  // Its languages change as those of any igloo.
+  await card.getByRole('button', { name: 'Edit settings' }).click()
+  const edit = page.getByRole('dialog', { name: `Edit settings of ${name}` })
+  await expect(edit.locator('[data-tour="igloo-languages"]')).toContainText('Python 3.12.8')
+  await edit.getByRole('button', { name: 'Close', exact: true }).first().click()
+  await expect(edit).toBeHidden()
 
   // Its jobs and sites are those of any igloo. Folders may be named as Windows names them.
   await card.getByRole('link', { name, exact: true }).click()
