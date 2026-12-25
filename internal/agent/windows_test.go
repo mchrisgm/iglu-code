@@ -43,6 +43,9 @@ type fakeMachine struct {
 	newKeys  int                          // how many times they got a new key
 	units    map[string]Unit
 	rights   bool // of the sign-in that they run in
+	starts   int
+	ends     map[string]*UnitEnd
+	frozen   []string
 }
 
 func (m *fakeMachine) SignIn(_, _ string, admin bool) (bool, error) {
@@ -58,16 +61,38 @@ func (m *fakeMachine) SignIn(_, _ string, admin bool) (bool, error) {
 	return true, nil
 }
 
-func (m *fakeMachine) StartUnit(name string, u Unit) error {
+func (m *fakeMachine) StartUnit(name string, u Unit, _ *os.File) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if !slices.Contains(m.sessions, 0) {
 		return errors.New("the user is not signed in")
 	}
-	m.units[name] = u
+	if _, ok := m.units[name]; !ok {
+		m.units[name] = u
+		m.starts++
+	}
 	return nil
 }
 
 func (m *fakeMachine) StopUnit(name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	delete(m.units, name)
+	delete(m.ends, name)
+	return nil
+}
+
+func (m *fakeMachine) UnitState(name string) (bool, *UnitEnd) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, running := m.units[name]
+	return running, m.ends[name]
+}
+
+func (m *fakeMachine) FreezeUnit(name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.frozen = append(m.frozen, name)
 	return nil
 }
 

@@ -114,6 +114,16 @@ var logText = regexp.MustCompile(`^time=(\S+) level=([A-Z]+)\S* (.*)$`)
 
 // agentLog is GET /logs/stream in a Windows igloo.
 func (s *Server) agentLog(w http.ResponseWriter, r *http.Request, unit string, since time.Time, follow bool) {
+	if strings.HasPrefix(unit, "iglu-site-") && s.Sites != nil {
+		f, err := os.Open(s.Sites.siteLog(unit))
+		if err != nil {
+			http.Error(w, "that unit has no log", http.StatusNotFound)
+			return
+		}
+		defer func() { _ = f.Close() }()
+		s.fileStream(w, r, f, true, func() bool { return follow }, plainLines(unit))
+		return
+	}
 	if unit != "iglu-agent" {
 		http.Error(w, "that unit's logs are not available", http.StatusBadRequest)
 		return

@@ -29,7 +29,7 @@ func inHome(p string) (string, bool) {
 
 // openHome opens dev's home under root.
 func openHome(root string) (*os.Root, error) {
-	return os.OpenRoot(filepath.Join(root, devHome))
+	return os.OpenRoot(onDisk(root, devHome))
 }
 
 // regular passes on an opened file only if it is a regular file. Open with

@@ -56,6 +56,20 @@ func lchown(*os.Root, string, int, int) error { return nil }
 
 func lchownPath(string, int, int) error { return nil }
 
+func chown(*os.File, int, int) error { return nil }
+
+// onDisk is where a path that Iglu names is. Iglu names a Linux igloo's, whose
+// home folder has its counterpart in Windows; the rest is under root.
+func onDisk(root, name string) string {
+	if name == devHome {
+		return agentapi.WindowsHome
+	}
+	if rel, ok := inHome(name); ok {
+		return filepath.Join(agentapi.WindowsHome, filepath.FromSlash(rel))
+	}
+	return filepath.Join(root, name)
+}
+
 func deviceOf(string) (uint64, bool) { return 0, false }
 
 func diskSpace(root string) (total, used uint64) {

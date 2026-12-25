@@ -177,19 +177,23 @@ func prepare(state string) error {
 }
 
 // equip gives the agent what a Windows igloo has.
-func equip(_ context.Context, srv *agent.Server, iglu string, _ *agent.Callers) {
+func equip(_ context.Context, srv *agent.Server, iglu string, callers *agent.Callers) {
+	m := &agent.System{Program: srv.Update.Path, Units: filepath.Join(srv.Dir, "units")}
 	w := &agent.Windows{
-		Machine: &agent.System{Program: srv.Update.Path, Units: filepath.Join(srv.Dir, "units")}, Broker: srv.Broker,
+		Machine: m, Broker: srv.Broker,
 		Public: agentapi.WindowsPublic, Run: agentapi.WindowsRun, Home: agentapi.WindowsHome, State: srv.Dir,
 		Desktop: net.JoinHostPort("127.0.0.1", "3389"),
 	}
 	srv.Windows, srv.Root, srv.Sync, srv.Files = w, `C:\`, agent.Flush, agent.WindowsFiles()
+	srv.Jobs, srv.Sites = agent.WindowsJobs(iglu, srv.Dir, client(30*time.Second), m), agent.WindowsSites(callers, srv.Dir, m)
 	srv.Commands = agent.WindowsCommands(iglu, srv.Dir, client(30*time.Second), w)
 	srv.Git, srv.Work = agent.WindowsGit(w), agent.Work{Dir: filepath.Join(agentapi.WindowsHome, "work"), Owner: func() (int, int, error) { return 0, 0, nil }}
 }
 
 func resume(ctx context.Context, srv *agent.Server) {
 	go agent.GrowDisk(ctx)
+	srv.Sites.Restore(ctx)
+	srv.Jobs.Restore(ctx)
 	if err := srv.Commands.Listen(ctx); err != nil {
 		slog.Error("typed commands cannot be recorded", "error", err.Error())
 	}
