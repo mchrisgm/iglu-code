@@ -33,6 +33,14 @@ test('link GitHub from the profile, then unlink it', async ({ page }, testInfo) 
   await expect(page.getByText('This is the only account you can sign in with, so it can’t be unlinked.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Unlink Microsoft' })).toHaveCount(0)
 
+  // An old sign-in is asked for again first (the server's own check is in link_test.go).
+  const refusal = { status: 403, json: { error: 'step_up_required', message: 'Sign in again.', details: { sign_in: '/auth/login/company?fresh=true' } } }
+  await page.route('**/api/me/link/github', (route) => route.fulfill(refusal), { times: 1 })
+  await page.getByRole('button', { name: 'Link GitHub' }).click()
+  const again = page.getByRole('dialog', { name: 'Sign in again to continue' })
+  await expect(again.getByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', '/auth/login/company?fresh=true')
+  await again.getByRole('button', { name: 'Cancel' }).click()
+
   // Linking goes to the provider (the mock picker) and comes back here.
   await page.getByRole('button', { name: 'Link GitHub' }).click()
   await expect(page.getByRole('heading', { name: 'Choose who to sign in as' })).toBeVisible()
@@ -61,6 +69,12 @@ test('link GitHub from the profile, then unlink it', async ({ page }, testInfo) 
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(unlinkGitHub).toBeFocused()
+
+  await page.route('**/api/me/identities/github', (route) => route.fulfill(refusal), { times: 1 })
+  await unlinkGitHub.click()
+  await confirm.click()
+  await again.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
 
   await unlinkGitHub.click()
   await confirm.click()

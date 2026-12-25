@@ -3045,7 +3045,10 @@ export interface paths {
          * Start linking another provider's account to the signed-in person.
          * @description Answers with the provider's sign-in address for the page to open. The
          *     callback links the account only for the session that started here.
-         *     Shares the sign-in limit of 20 requests a minute per client.
+         *     A session of the company sign-in needs a recent sign-in (403
+         *     `step_up_required`), because the account opens Iglu for as long as it
+         *     stays linked. Shares the sign-in limit of 20 requests a minute per
+         *     client.
          */
         post: operations["startLink"];
         delete?: never;
@@ -3101,7 +3104,8 @@ export interface paths {
          *     `last_identity` when no other valid account would remain, and with
          *     409 `needs_admin` for a company account, and for another account
          *     whose teams put the person on a side of an information barrier: an
-         *     admin unlinks those.
+         *     admin unlinks those. Needs a recent sign-in, as linking does (403
+         *     `step_up_required`).
          */
         delete: operations["unlinkIdentity"];
         options?: never;

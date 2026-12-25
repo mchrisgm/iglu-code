@@ -233,6 +233,31 @@ func TestUnlinkRemovesAnAccountButNeverTheLast(t *testing.T) {
 	}
 }
 
+func TestLinkingAndUnlinkingNeedARecentCompanySignIn(t *testing.T) {
+	s, pool := authServer(t)
+	company := signIn(t, s, "microsoft", "alice")
+	link(t, s, "github", "alice", company)
+	viaGitHub := signIn(t, s, "github", "alice")
+	if _, err := pool.Exec(t.Context(), `UPDATE sessions SET authenticated_at = now() - interval '11 minutes'`); err != nil {
+		t.Fatal(err)
+	}
+
+	unlinked, _ := unlink(s, "github", company)
+	for what, rec := range map[string]*httptest.ResponseRecorder{
+		"link":   call(s, http.MethodPost, "/api/me/link/github", company),
+		"unlink": unlinked,
+	} {
+		if rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "step_up_required" {
+			t.Errorf("%s with an old sign-in = %d %s", what, rec.Code, rec.Body)
+		}
+	}
+	if n := count(t, pool, "identities"); n != 2 {
+		t.Errorf("identities = %d, want both still linked", n)
+	}
+	// GitHub has no way to ask for a recent sign-in.
+	startLink(t, s, "microsoft", viaGitHub)
+}
+
 func TestUnlinkingTheAccountThisSessionUsedSignsItOut(t *testing.T) {
 	s, _ := authServer(t)
 	viaMicrosoft := signIn(t, s, "microsoft", "alice")

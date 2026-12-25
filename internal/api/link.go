@@ -7,6 +7,8 @@ import (
 	"errors"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"log/slog"
+	"net/http"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/openid"
@@ -22,7 +24,10 @@ func linkState(userID, secret string) string {
 }
 
 // StartLink begins linking another provider's account to the signed-in
-// person (spec §4: only from an already-authenticated session).
+// person (spec §4: only from an already-authenticated session). The account
+// opens Iglu for as long as it stays linked, so this session's sign-in must be
+// recent. GitHub has no way to ask for one, so its sessions link without; what
+// they can add is a company account, which says who it belongs to.
 func (s *Server) StartLink(ctx context.Context, request StartLinkRequestObject) (StartLinkResponseObject, error) {
 	session, ok := currentSession(ctx)
 	if !ok {
@@ -34,6 +39,9 @@ func (s *Server) StartLink(ctx context.Context, request StartLinkRequestObject) 
 	provider, enabled := s.linkable(identity.Provider(request.Provider))
 	if !enabled {
 		return StartLink404JSONResponse(providerNotEnabled), nil
+	}
+	if session.Company && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
+		return stepUpRequired, nil
 	}
 	secret, limited, err := s.beginLogin(ctx)
 	if err != nil {
@@ -48,6 +56,9 @@ func (s *Server) StartLink(ctx context.Context, request StartLinkRequestObject) 
 	}
 	return StartLink200JSONResponse{Location: location}, nil
 }
+
+func (r refused) VisitStartLinkResponse(w http.ResponseWriter) error      { return r.write(w) }
+func (r refused) VisitUnlinkIdentityResponse(w http.ResponseWriter) error { return r.write(w) }
 
 // finishLink is the callback of a trip StartLink began. The state has been
 // checked against this session's user. It always goes back to the Profile
@@ -115,6 +126,9 @@ func (s *Server) UnlinkIdentity(ctx context.Context, request UnlinkIdentityReque
 		} else if on {
 			return UnlinkIdentity409JSONResponse{Error: needsAdmin, Message: "An information barrier counts on the teams of this account, so only an admin can unlink it."}, nil
 		}
+	}
+	if session.Company && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
+		return stepUpRequired, nil
 	}
 	switch err := s.identity.Unlink(ctx, session.UserID, provider); {
 	case errors.Is(err, identity.ErrNotLinked):

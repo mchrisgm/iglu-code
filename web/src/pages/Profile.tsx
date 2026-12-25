@@ -420,6 +420,7 @@ function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNot
   const [linkFailed, setLinkFailed] = useState<string>()
   const [linking, setLinking] = useState<ProviderID>()
   const [unlinking, setUnlinking] = useState<Identity>()
+  const [askSignIn, setAskSignIn] = useState(false)
 
   const link = (provider: ProviderID) => {
     setLinking(provider)
@@ -428,6 +429,7 @@ function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNot
       ({ location }) => window.location.assign(location),
       (error) => {
         setLinking(undefined)
+        if (error instanceof ApiError && error.code === 'step_up_required') return setAskSignIn(true)
         setLinkFailed(
           error instanceof ApiError && error.status === 429
             ? 'Too many attempts. Wait a minute and try again.'
@@ -514,12 +516,13 @@ function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNot
         </ErrorState>
       )}
       {me.identities.length === 1 && <p className="notice">This is the only account you can sign in with, so it can’t be unlinked.</p>}
-      <UnlinkDialog identity={unlinking} current={unlinking?.provider === me.auth_provider} onClose={() => setUnlinking(undefined)} />
+      <UnlinkDialog identity={unlinking} current={unlinking?.provider === me.auth_provider} onClose={() => setUnlinking(undefined)} onStepUp={() => setAskSignIn(true)} />
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} />
     </section>
   )
 }
 
-function UnlinkDialog({ identity, current, onClose }: { identity?: Identity; current: boolean; onClose: () => void }) {
+function UnlinkDialog({ identity, current, onClose, onStepUp }: { identity?: Identity; current: boolean; onClose: () => void; onStepUp: () => void }) {
   const [state, setState] = useState<'idle' | 'working'>('idle')
   const [failed, setFailed] = useState<string>()
   // Keep the last account while the dialog closes, so its text does not vanish first.
@@ -542,6 +545,10 @@ function UnlinkDialog({ identity, current, onClose }: { identity?: Identity; cur
       ({ signed_out }) => window.location.assign(signed_out ? '/sign-in' : `/profile?unlinked=${shown.provider}`),
       (error: unknown) => {
         setState('idle')
+        if (error instanceof ApiError && error.code === 'step_up_required') {
+          onClose()
+          return onStepUp()
+        }
         setFailed((error instanceof ApiError && error.detail) || `Unable to unlink ${name}. Check your connection and try again.`)
       },
     )
