@@ -329,6 +329,14 @@ var windowsPackages = map[string]string{
 	"/.cargo/config.toml": `Users\.cargo\config.toml`,
 }
 
+// windowsExtensions is on drive C: what agentapi.TemplateExtensions is on Linux.
+const windowsExtensions = `Program Files\Iglu\extensions`
+
+// onDrive is where a path of drive C: is.
+func (w *Windows) onDrive(name string) string {
+	return filepath.Join(w.Public, "../../..", filepath.FromSlash(strings.ReplaceAll(name, `\`, "/")))
+}
+
 // onWindows puts the places of a Windows igloo into text made for Linux.
 func (w *Windows) onWindows(s string) string {
 	public, run := filepath.ToSlash(w.Public), filepath.ToSlash(w.Run)
@@ -341,6 +349,7 @@ func (w *Windows) onWindows(s string) string {
 		"/home/dev/", filepath.ToSlash(w.Home)+"/",
 		odbcDrivers["postgres"], "PostgreSQL Unicode(x64)",
 		odbcDrivers["mysql"], "MariaDB ODBC 3.2 Driver",
+		oracleDriver, "Oracle in instantclient_23_26", // its installer names it after its folder
 		dataHelper, `"`+strings.ReplaceAll(agentapi.WindowsPrograms, `\`, "/")+`/iglu-data.exe"`,
 		`"$IGLU_DATA_`, `"$env:IGLU_DATA_`, `,$IGLU_DATA_`, `,$env:IGLU_DATA_`,
 	).Replace(s)
@@ -387,7 +396,7 @@ func (w *Windows) applyConfig(ctx context.Context, cfg agentapi.Config) error {
 	}
 	allowed := any(nil)
 	if cfg.ExtensionsAllowed != nil {
-		b, err := json.Marshal(cfg.ExtensionsAllowed)
+		b, err := allowlist(cfg.ExtensionsAllowed, w.onDrive(windowsExtensions))
 		if err != nil {
 			return err
 		}
@@ -401,9 +410,8 @@ func (w *Windows) applyConfig(ctx context.Context, cfg agentapi.Config) error {
 }
 
 func (w *Windows) packages(cfg agentapi.Config) error {
-	drive := filepath.Join(w.Public, "../../..")
 	for from, to := range windowsPackages {
-		name := filepath.Join(drive, filepath.FromSlash(strings.ReplaceAll(to, `\`, "/")))
+		name := w.onDrive(to)
 		i := slices.IndexFunc(cfg.Packages, func(p agentapi.PackageFile) bool { return p.Path == from })
 		var err error
 		if i < 0 {
@@ -554,6 +562,12 @@ func (w *Windows) applyData(_ context.Context, in agentapi.Data) error {
 		}
 	}
 	files := dataFiles(in.Sources)
+	for _, s := range in.Sources {
+		if s.Type == "oracle" { // Linux igloos have its TNS name alone
+			name := slugEnv(s.Slug)
+			files[odbcINI] += fmt.Sprintf("[IGLU_%s]\nDescription = %s\nDriver = %s\nServerName = IGLU_%s\n", name, s.Name, oracleDriver, name)
+		}
+	}
 	if err := w.dsns(files[odbcINI]); err != nil {
 		return err
 	}

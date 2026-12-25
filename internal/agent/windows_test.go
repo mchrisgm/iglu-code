@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -198,6 +199,10 @@ func TestAWindowsIglooGetsItsSettings(t *testing.T) {
 		Sudo:              true,
 	}
 	m.signIn(2)
+	shipped := filepath.Join(w.Public, "../../..", filepath.FromSlash(strings.ReplaceAll(windowsExtensions, `\`, "/")))
+	if err := errors.Join(os.MkdirAll(filepath.Dir(shipped), 0o750), os.WriteFile(shipped, []byte("iglu.iglu\r\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
 	if code, body := post("/apply-config", cfg); code != http.StatusOK {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -211,7 +216,7 @@ func TestAWindowsIglooGetsItsSettings(t *testing.T) {
 	if got := m.keys[internetSettings]; got["ProxyEnable"] != uint32(1) || got["ProxyServer"] != "10.77.0.1:3128" || got["ProxyOverride"] != except || m.keys[internetPolicy]["ProxySettingsPerUser"] != uint32(0) {
 		t.Errorf("the Internet settings are %v, %v", got, m.keys[internetPolicy])
 	}
-	if got := m.keys[codePolicy]; got["AllowedExtensions"] != `{"ms-python.python":true}` || got["TelemetryLevel"] != "off" {
+	if got := m.keys[codePolicy]; got["AllowedExtensions"] != `{"iglu.iglu":true,"ms-python.python":true}` || got["TelemetryLevel"] != "off" {
 		t.Errorf("VS Code's policy is %v", got)
 	}
 	if !m.admin || m.password != "" {
@@ -246,6 +251,9 @@ func TestAWindowsIglooGetsItsSettings(t *testing.T) {
 	// package manager that is gone goes too.
 	if code, body := post("/apply-config", agentapi.Config{}); code != http.StatusOK {
 		t.Fatalf("%d %s", code, body)
+	}
+	if got := m.keys[codePolicy]["AllowedExtensions"]; got != nil {
+		t.Errorf("without a list, VS Code may have only %v", got)
 	}
 	if got := m.keys[internetSettings]; m.winHTTP != " except " || got["ProxyEnable"] != uint32(0) || got["ProxyServer"] != nil || m.admin {
 		t.Errorf("WinHTTP uses %q, the Internet settings are %v, admin %v", m.winHTTP, got, m.admin)
@@ -391,6 +399,8 @@ func TestDataSourcesOnWindowsAreInTheRegistry(t *testing.T) {
 			Host: "sql01.firm.example", Port: 1433, Database: "Sales"},
 		{Slug: "risk", Name: "Risk", Type: "postgres", Environment: "uat", Classification: "internal", Mode: "read_write", AuthMode: "user_password",
 			Host: "pg.firm.example", Port: 5432, Database: "risk"},
+		{Slug: "ledger", Name: "Ledger", Type: "oracle", Environment: "prod", Classification: "internal", Mode: "read", AuthMode: "user_password",
+			Host: "ora.firm.example", Port: 1521, Database: "LEDGER"},
 		{Slug: "prices", Name: "Prices", Type: "http_api", Environment: "prod", Classification: "public", Mode: "read", AuthMode: "anonymous", URLs: []string{"https://prices.firm.example/v1"}},
 	}
 	if code, body := post("/apply-data", agentapi.Data{Sources: sources}); code != http.StatusNoContent {
@@ -403,6 +413,10 @@ func TestDataSourcesOnWindowsAreInTheRegistry(t *testing.T) {
 	public := filepath.ToSlash(w.Public)
 	if got := m.keys[odbcKey+`\IGLU_RISK`]; got["Driver"] != "PostgreSQL Unicode(x64)" || got["pqopt"] != "sslrootcert="+public+"/ca.pem" {
 		t.Errorf("the PostgreSQL data source is %v", got)
+	}
+	if got := m.keys[odbcKey+`\IGLU_LEDGER`]; got["Driver"] != "Oracle in instantclient_23_26" || got["ServerName"] != "IGLU_LEDGER" || !strings.HasSuffix(m.vars[1]["TNS_ADMIN"], `\data\oracle`) ||
+		!strings.Contains(readFile(t, filepath.Join(w.Public, "data/oracle/tnsnames.ora")), "IGLU_LEDGER =") {
+		t.Errorf("the Oracle data source is %v, its names are in %s", got, m.vars[1]["TNS_ADMIN"])
 	}
 	if pg := readFile(t, filepath.Join(w.Public, "data/pg_service.conf")); !strings.Contains(pg, "sslrootcert="+public+"/ca.pem\n") {
 		t.Errorf("pg_service.conf:\n%s", pg)

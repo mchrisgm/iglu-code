@@ -21,6 +21,8 @@ $virtio = (Get-Volume | Where-Object FileSystemLabel -like 'virtio-win*').DriveL
 Install-Package "$virtio\virtio-win-gt-x64.msi"
 
 # Packer comes in over HTTPS as the Administrator, who gives the password by NTLM.
+# In some languages that account has another name; its number always ends in 500.
+Get-LocalUser | Where-Object { $_.SID -like '*-500' -and $_.Name -ne 'Administrator' } | Rename-LocalUser -NewName Administrator
 $certificate = New-SelfSignedCertificate -DnsName iglu-build -CertStoreLocation Cert:\LocalMachine\My
 Set-Service -Name WinRM -StartupType Automatic
 Start-Service -Name WinRM

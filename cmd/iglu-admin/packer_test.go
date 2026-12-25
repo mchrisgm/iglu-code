@@ -226,7 +226,7 @@ func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
 
 func TestAWindowsTemplateIsBuiltWithPacker(t *testing.T) {
 	const scripts = "deploy/packer/windows/"
-	b := newBuilds(t, "windows", "bin/iglu-agent.exe", "bin/iglu-data.exe", "clients/iglu_data/iglu_data.py", "internal/agent/windows/updates.ps1",
+	b := newBuilds(t, "windows", "bin/iglu-agent.exe", "bin/iglu-data.exe", "bin/clients/iglu.vsix", "clients/iglu_data/iglu_data.py", "internal/agent/windows/updates.ps1",
 		scripts+"bootstrap.ps1", scripts+"setup.ps1", scripts+"scan.ps1", scripts+"seal.ps1", scripts+"start-here.html")
 	b.set("templates.build_token_id", `"iglu-build@pve!packer"`)
 	programs := filepath.Join(t.TempDir(), "office")
@@ -235,7 +235,7 @@ func TestAWindowsTemplateIsBuiltWithPacker(t *testing.T) {
 	}
 	iso := []string{"--windows-iso", "local:iso/Win11_Ent.iso"}
 	for name, args := range map[string][]string{"no installer image": nil, "a path as the image": {"--windows-iso", "/tmp/w.iso"}, "an unknown Windows": append(iso, "--windows", "10"),
-		"a language whose groups have other names": append(iso, "--windows-language", "de-DE"), "an unknown language": append(iso, "--with", "python,perl"),
+		"a language that is none": append(iso, "--windows-language", "German"), "an unknown language": append(iso, "--with", "python,perl"),
 		"a folder without install.ps1": append(iso, "--programs", programs)} {
 		if code, _, errs := b.run(args...); code != 2 || !strings.Contains(errs, "--w") && !strings.Contains(errs, "--programs") {
 			t.Errorf("%s: exit %d, %s", name, code, errs)
@@ -244,7 +244,7 @@ func TestAWindowsTemplateIsBuiltWithPacker(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(programs, "install.ps1"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	code, out, errs := b.run(append(iso, "--with", "python,r", "--programs", programs, "--node-labels", "windows")...)
+	code, out, errs := b.run(append(iso, "--with", "python,r,oracle", "--windows-language", "fr-FR", "--programs", programs, "--node-labels", "windows")...)
 	if code != 0 || !strings.Contains(out, "Registered template windows "+time.Now().UTC().Format("2006.1.")+"1 (number 9100") || !strings.Contains(out, "no findings") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errs)
 	}
@@ -260,6 +260,7 @@ func TestAWindowsTemplateIsBuiltWithPacker(t *testing.T) {
 		Languages                   []string
 		Password, Programs, Windows string
 		Image                       string `json:"windows_image"`
+		Language                    string `json:"windows_language"`
 		ISO                         string `json:"windows_iso"`
 		URL                         string `json:"iglu_url"`
 		KeyFile                     string `json:"enrol_key_file"`
@@ -269,11 +270,11 @@ func TestAWindowsTemplateIsBuiltWithPacker(t *testing.T) {
 		t.Fatal(err)
 	}
 	if vars.Windows != "11" || vars.Image != "Windows 11 Enterprise" || vars.ISO != "local:iso/Win11_Ent.iso" || vars.URL != "https://10.77.0.2:8788" ||
-		strings.Join(vars.Languages, " ") != "python r" || vars.Programs != "office" || len(vars.Password) != 35 {
+		strings.Join(vars.Languages, " ") != "python r oracle" || vars.Language != "fr-FR" || vars.Programs != "office" || len(vars.Password) != 35 {
 		t.Errorf("the variables are %+v", vars)
 	}
 	// The key goes over Packer's own connection: the CD lies on a storage that others may read.
-	if len(vars.CD) != 11 || slices.Contains(vars.CD, vars.KeyFile) || !slices.Contains(vars.CD, programs) || strings.Contains(raw, key) || strings.Contains(out+errs+b.read(t, "args"), vars.Password) {
+	if len(vars.CD) != 12 || slices.Contains(vars.CD, vars.KeyFile) || !slices.Contains(vars.CD, programs) || strings.Contains(raw, key) || strings.Contains(out+errs+b.read(t, "args"), vars.Password) {
 		t.Errorf("the CD has %v", vars.CD)
 	}
 }
