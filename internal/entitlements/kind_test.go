@@ -28,7 +28,7 @@ func TestWindowsHasNoFeatureThatNeedsLinux(t *testing.T) {
 		ents[key] = Field{Value: json.RawMessage(on)}
 	}
 	got := ForKind(ents, KindWindowsVM) // with no size ceilings of its own
-	for key, want := range map[string]string{"features.terminal": "true", "jobs.jobs": `"off"`, "hosting.enabled": "false", "sync.local_ide": `"off"`, "features.sudo": "true"} {
+	for key, want := range map[string]string{"features.terminal": "true", "jobs.jobs": `"scheduled"`, "hosting.enabled": "true", "sync.local_ide": `"off"`, "features.sudo": "true"} {
 		if string(got[key].Value) != want {
 			t.Errorf("%s = %s, want %s", key, got[key].Value, want)
 		}
@@ -36,7 +36,7 @@ func TestWindowsHasNoFeatureThatNeedsLinux(t *testing.T) {
 	if len(got) != len(ents) {
 		t.Errorf("%d fields, want %d", len(got), len(ents))
 	}
-	if vm := ForKind(ents, KindLinuxVM); string(vm["jobs.jobs"].Value) != `"scheduled"` {
-		t.Error("a Linux virtual machine lost its jobs")
+	if vm := ForKind(ents, KindLinuxVM); string(vm["sync.local_ide"].Value) != `"ssh_gateway"` {
+		t.Error("a Linux virtual machine lost its local editor")
 	}
 }

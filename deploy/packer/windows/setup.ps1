@@ -64,6 +64,8 @@ if ($build.languages -contains 'oracle') { # its Instant Client
 if ($build.languages -contains 'python') {
     Invoke-Program (Get-Pinned python.exe 'https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe' `
             6151191BC5710E215E92EDD214056313415330105E563C8028B78054539DABAE) '/quiet', 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0'
+    # What a notebook job runs with (spec §23.1).
+    Invoke-Program 'C:\Program Files\Python314\python.exe' '-m', 'pip', 'install', '--disable-pip-version-check', 'papermill==2.7.0', 'ipykernel==7.4.0'
 }
 if ($build.languages -contains 'r') {
     Invoke-Program (Get-Pinned r.exe 'https://cloud.r-project.org/bin/windows/base/old/4.6.2/R-4.6.2-win.exe' `
@@ -154,9 +156,9 @@ $service = "`"$programs\iglu-agent.exe`" -iglu $($build.iglu_url) -build-id $($b
 New-Service -Name iglu-agent -DisplayName 'Iglu agent' -BinaryPathName $service -StartupType Manual | Out-Null
 Invoke-Program sc.exe 'failure', 'iglu-agent', 'reset=', '0', 'actions=', 'restart/5000'
 Set-Service -Name cloudbase-init -StartupType Manual
-# Iglu reaches the agent, the terminal and the desktop. Which addresses may is up to the
+# Iglu reaches the agent, the terminal, the desktop and the hosted sites. Which addresses may is up to the
 # igloo's firewall on Proxmox (spec §7).
-New-NetFirewallRule -Name iglu -DisplayName 'Iglu' -Direction Inbound -Protocol TCP -LocalPort 8081, 8084, 3389 -Action Allow | Out-Null
+New-NetFirewallRule -Name iglu -DisplayName 'Iglu' -Direction Inbound -Protocol TCP -LocalPort 8081, 8084, 3389, '40000-41999' -Action Allow | Out-Null
 
 function Set-Machine([string]$key, [string]$name, $value) {
     if (-not (Test-Path "HKLM:\$key")) { New-Item -Path "HKLM:\$key" -Force | Out-Null }

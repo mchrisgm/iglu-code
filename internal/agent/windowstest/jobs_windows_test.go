@@ -44,7 +44,7 @@ func (i *iglu) jobEnd(t *testing.T, id string) agentapi.JobEvent {
 // counting is a job that writes a number to a file, over and over, from a program
 // that it starts.
 func counting(id byte, name string) agentapi.JobStart {
-	return powershellJob(id, `powershell -NoProfile -Command 'for ($n = 0; ; $n++) { [IO.File]::WriteAllText("`+name+`", $n); Start-Sleep -Milliseconds 100 }'`)
+	return powershellJob(id, `powershell -NoProfile -Command 'for ($n = 0; ; $n++) { [IO.File]::WriteAllText(''`+name+`'', $n); Start-Sleep -Milliseconds 100 }'`)
 }
 
 // counts says whether such a job goes on.
@@ -163,8 +163,10 @@ while ($true) { $c = $l.AcceptTcpClient(); $s = $c.GetStream(); $null = $s.Read(
 		if code, body := get(agentapi.StaticFirst, "/"); code != 200 || body != "a page" {
 			t.Errorf("the folder answers %d %q", code, body)
 		}
-		if code, _ := get(agentapi.StaticFirst, "/.git/config"); code != 404 {
-			t.Errorf("a hidden folder answers %d", code)
+		for _, hidden := range []string{"/.git/config", "/GIT~1/config", "/x%5C..%5C.git/config", "/index.html::$DATA"} {
+			if code, body := get(agentapi.StaticFirst, hidden); code != 404 {
+				t.Errorf("%s answers %d %q", hidden, code, body)
+			}
 		}
 		apply("hello again")
 		until(t, 30*time.Second, "the changed program does not answer", func() error {

@@ -490,11 +490,13 @@ func TestAJobRunsInAWindowsIgloo(t *testing.T) {
 	run := func(end func()) agentapi.JobEvent {
 		t.Helper()
 		_ = j.removeLog(jobID)
-		if err := j.start(request()); err != nil {
+		req := request()
+		req.Argv = append(req.Argv, agentapi.JobWork+"/a.ipynb")
+		if err := j.start(req); err != nil {
 			t.Fatal(err)
 		}
 		until(t, "it runs", func() bool { on, _ := m.UnitState(unit); return on })
-		if u := m.units[unit]; !slices.Equal(u.Args, request().Argv) || u.Dir != filepath.Join(j.Root, agentapi.JobWork) || u.Env["DESK"] != "fx's\n$desk" || u.Timeout != 90*time.Second || u.Memory != 1<<30 || u.Again {
+		if u := m.units[unit]; !slices.Equal(u.Args, append(request().Argv, filepath.Join(j.Root, agentapi.JobWork, "a.ipynb"))) || u.Dir != filepath.Join(j.Root, agentapi.JobWork) || u.Env["DESK"] != "fx's\n$desk" || u.Timeout != 90*time.Second || u.Memory != 1<<30 || u.Again {
 			t.Fatalf("the unit is %+v", u)
 		}
 		end()

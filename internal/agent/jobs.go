@@ -179,8 +179,14 @@ func (j *Jobs) start(req agentapi.JobStart) error {
 // it returns when the unit has ended.
 func (j *Jobs) unitOf(req agentapi.JobStart) (func(log *os.File) error, error) {
 	if j.Machine != nil {
+		args := slices.Clone(req.Argv)
+		for i, a := range args {
+			if _, ok := inHome(a); ok { // a notebook's path, which Iglu gives as in Linux
+				args[i] = onDisk(j.Root, a)
+			}
+		}
 		return func(log *os.File) error {
-			err := j.Machine.StartUnit(agentapi.JobUnit(req.ID), Unit{Args: req.Argv, Dir: onDisk(j.Root, req.Workdir), Env: req.Env,
+			err := j.Machine.StartUnit(agentapi.JobUnit(req.ID), Unit{Args: args, Dir: onDisk(j.Root, req.Workdir), Env: req.Env,
 				Timeout: time.Duration(req.TimeoutSeconds) * time.Second, Memory: req.MemoryBytes}, log)
 			if err != nil {
 				_, _ = fmt.Fprintln(log, "The job could not be started:", err)
