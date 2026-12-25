@@ -42,6 +42,9 @@ type Jobs struct {
 	Launch func(ctx context.Context, args []string, log *os.File) error
 	// Systemctl runs systemctl on iglu-job-* units only.
 	Systemctl func(ctx context.Context, args ...string) ([]byte, error)
+	// Machine runs the units in a Windows igloo, in place of Launch, Systemctl
+	// and Tmpfs. It is nil in a Linux one.
+	Machine Machine
 	// Report sends an event to Iglu and returns its answer's status.
 	Report func(ctx context.Context, e agentapi.JobEvent) (int, error)
 	// Tmpfs refuses a folder that is not in memory.
@@ -88,6 +91,13 @@ func DefaultJobs(iglu, state string, hc *http.Client) *Jobs {
 	}
 }
 
+// WindowsJobs runs jobs in a Windows igloo.
+func WindowsJobs(iglu, state string, hc *http.Client, m Machine) *Jobs {
+	j := DefaultJobs(iglu, state, hc)
+	j.Machine = m
+	return j
+}
+
 // Restore takes up the runs of before the agent restarted, until ctx ends.
 func (j *Jobs) Restore(ctx context.Context) {
 	j.mu.Lock()
@@ -131,7 +141,7 @@ func (j *Jobs) start(req agentapi.JobStart) error {
 	if _, ok := j.runs[req.ID]; ok {
 		return nil
 	}
-	work, err := openBelow(filepath.Join(j.Root, devHome), filepath.Join(j.Root, req.Workdir))
+	work, err := openBelow(onDisk(j.Root, devHome), onDisk(j.Root, req.Workdir))
 	if err != nil {
 		return &agentapi.Refused{Status: http.StatusConflict, Message: "there is no folder " + req.Workdir + " in it"}
 	}
@@ -144,7 +154,7 @@ func (j *Jobs) start(req agentapi.JobStart) error {
 		return err
 	}
 	r := &jobRun{ID: req.ID, Workdir: req.Workdir, Outputs: req.Outputs, StartedAt: time.Now().UTC()}
-	env, err := j.writeEnv(req)
+	run, err := j.unitOf(req)
 	if err == nil {
 		j.runs[r.ID] = r
 		if err = j.save(); err != nil {
@@ -155,21 +165,41 @@ func (j *Jobs) start(req agentapi.JobStart) error {
 		_ = log.Close()
 		return errors.Join(err, j.removeLog(r.ID))
 	}
-	args := []string{"--quiet", "--pipe", "--service-type=exec", "--uid=dev", "--gid=dev", "--unit=" + agentapi.JobUnit(r.ID),
-		"--description=Iglu job run " + r.ID, "--working-directory=" + req.Workdir,
-		"--property=RuntimeMaxSec=" + strconv.Itoa(req.TimeoutSeconds), "--property=MemoryMax=" + strconv.FormatInt(req.MemoryBytes, 10),
-		"--property=TimeoutStopSec=10", "--", "/bin/bash", "-lc", strings.ReplaceAll(login, "$", "$$"), "job", env}
-	for _, a := range req.Argv {
-		args = append(args, strings.ReplaceAll(a, "$", "$$")) // systemd reads $ in a command line
-	}
 	launched := make(chan error, 1)
 	go func() {
-		launched <- j.Launch(j.life, args, log)
+		launched <- run(log)
 		_ = log.Close()
 	}()
 	go j.watch(r, launched)
 	slog.Info("a job started", "run_id", r.ID)
 	return nil
+}
+
+// unitOf is what runs a job's unit, with its output going to log. In a Linux igloo
+// it returns when the unit has ended.
+func (j *Jobs) unitOf(req agentapi.JobStart) (func(log *os.File) error, error) {
+	if j.Machine != nil {
+		return func(log *os.File) error {
+			err := j.Machine.StartUnit(agentapi.JobUnit(req.ID), Unit{Args: req.Argv, Dir: onDisk(j.Root, req.Workdir), Env: req.Env,
+				Timeout: time.Duration(req.TimeoutSeconds) * time.Second, Memory: req.MemoryBytes}, log)
+			if err != nil {
+				_, _ = fmt.Fprintln(log, "The job could not be started:", err)
+			}
+			return err
+		}, nil
+	}
+	env, err := j.writeEnv(req)
+	if err != nil {
+		return nil, err
+	}
+	args := []string{"--quiet", "--pipe", "--service-type=exec", "--uid=dev", "--gid=dev", "--unit=" + agentapi.JobUnit(req.ID),
+		"--description=Iglu job run " + req.ID, "--working-directory=" + req.Workdir,
+		"--property=RuntimeMaxSec=" + strconv.Itoa(req.TimeoutSeconds), "--property=MemoryMax=" + strconv.FormatInt(req.MemoryBytes, 10),
+		"--property=TimeoutStopSec=10", "--", "/bin/bash", "-lc", strings.ReplaceAll(login, "$", "$$"), "job", env}
+	for _, a := range req.Argv {
+		args = append(args, strings.ReplaceAll(a, "$", "$$")) // systemd reads $ in a command line
+	}
+	return func(log *os.File) error { return j.Launch(j.life, args, log) }, nil
 }
 
 // watch follows a run to its end. launched receives when systemd-run is done
@@ -230,6 +260,9 @@ func (j *Jobs) cancelled(r *jobRun) bool {
 // that ended well, or was stopped, is unloaded at once; one that failed stays
 // until it is reset. failed is what systemd-run said of it.
 func (j *Jobs) outcome(r *jobRun, failed error) (agentapi.JobEvent, bool) {
+	if j.Machine != nil {
+		return j.windowsOutcome(r, failed)
+	}
 	out, err := j.Systemctl(j.life, "show", r.unit(), "--property=LoadState,ActiveState,Result,ExecMainCode,ExecMainStatus")
 	if err != nil {
 		slog.Warn("a job's unit cannot be read", "run_id", r.ID, "error", err.Error())
@@ -270,6 +303,29 @@ func (j *Jobs) outcome(r *jobRun, failed error) (agentapi.JobEvent, bool) {
 	return e, true
 }
 
+// windowsOutcome is outcome in a Windows igloo.
+func (j *Jobs) windowsOutcome(r *jobRun, failed error) (agentapi.JobEvent, bool) {
+	e := agentapi.JobEvent{Run: r.ID, Event: agentapi.JobEnded, Result: "failed"}
+	running, end := j.Machine.UnitState(agentapi.JobUnit(r.ID))
+	switch {
+	case running:
+		return e, false
+	case j.cancelled(r):
+		e.Result = "cancelled"
+	case failed != nil || end != nil && end.NotStarted:
+		e.Reason = "It could not be started. Its log says why."
+	case end == nil:
+		e.Reason = "The igloo restarted, or administrator rights in it changed, before the job ended."
+	case end.TimedOut:
+		e.Result = "timed_out"
+	case end.Code == 0:
+		e.Result, e.ExitCode = "succeeded", new(0)
+	default: // Windows' own codes go far beyond 255
+		e.ExitCode = new(int(min(end.Code, 255)))
+	}
+	return e, true
+}
+
 // end records how a run ended, clears what it left, and tells Iglu.
 func (j *Jobs) end(r *jobRun, e agentapi.JobEvent) {
 	e.Outputs = j.outputs(r)
@@ -280,8 +336,12 @@ func (j *Jobs) end(r *jobRun, e agentapi.JobEvent) {
 	if err != nil {
 		slog.Error("the end of a job's run was not kept", "run_id", r.ID, "error", err.Error())
 	}
-	_, _ = j.Systemctl(j.life, "reset-failed", r.unit()) // unloads a unit that failed; the others are gone
-	_ = os.Remove(j.envFile(r.ID))
+	if j.Machine != nil {
+		_ = j.Machine.StopUnit(agentapi.JobUnit(r.ID)) // forgets it
+	} else {
+		_, _ = j.Systemctl(j.life, "reset-failed", r.unit()) // unloads a unit that failed; the others are gone
+		_ = os.Remove(j.envFile(r.ID))
+	}
 	slog.Info("a job ended", "run_id", r.ID, "result", e.Result)
 	j.deliver(r)
 }
@@ -328,8 +388,14 @@ func (j *Jobs) cancel(id string) {
 }
 
 // stopUnit asks systemd to stop a run's unit: SIGTERM, and SIGKILL ten
-// seconds later. A frozen program wakes for the first.
+// seconds later. A frozen program wakes for the first. Windows ends it at once.
 func (j *Jobs) stopUnit(r *jobRun) {
+	if j.Machine != nil {
+		if err := j.Machine.StopUnit(agentapi.JobUnit(r.ID)); err != nil {
+			slog.Warn("a job was not stopped yet", "run_id", r.ID, "error", err.Error())
+		}
+		return
+	}
 	if out, err := j.Systemctl(j.life, "stop", "--no-block", r.unit()); err != nil {
 		slog.Warn("a job's unit was not stopped yet", "run_id", r.ID, "error", err.Error(), "output", string(out))
 	}
@@ -340,13 +406,17 @@ func (j *Jobs) stopUnit(r *jobRun) {
 func (j *Jobs) freeze(ctx context.Context) error {
 	j.mu.Lock()
 	var units []string
+	var errs []error
 	for _, r := range j.runs {
 		if r.Ended == nil {
+			if j.Machine != nil {
+				errs = append(errs, j.Machine.FreezeUnit(agentapi.JobUnit(r.ID)))
+				continue
+			}
 			units = append(units, r.unit())
 		}
 	}
 	j.mu.Unlock()
-	var errs []error
 	for _, u := range units {
 		if out, err := j.Systemctl(ctx, "kill", "--signal=SIGSTOP", u); err != nil {
 			if state, serr := j.Systemctl(ctx, "is-active", u); serr == nil || strings.HasPrefix(string(state), "activating") {
@@ -396,7 +466,7 @@ func (j *Jobs) writeEnv(req agentapi.JobStart) (inside string, err error) {
 
 // homeOwner is who owns dev's home: dev.
 func homeOwner(root string) (uid, gid int, err error) {
-	info, err := os.Stat(filepath.Join(root, devHome))
+	info, err := os.Stat(onDisk(root, devHome))
 	if err != nil {
 		return 0, 0, err
 	}
@@ -433,7 +503,7 @@ func (j *Jobs) newLog(req agentapi.JobStart) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := f.Chown(uid, gid); err != nil {
+	if err := chown(f, uid, gid); err != nil {
 		return nil, errors.Join(err, f.Close())
 	}
 	return f, nil
@@ -482,7 +552,7 @@ func (j *Jobs) outputs(r *jobRun) []agentapi.JobFile {
 	if len(r.Outputs) == 0 {
 		return out
 	}
-	work, err := openBelow(filepath.Join(j.Root, devHome), filepath.Join(j.Root, r.Workdir))
+	work, err := openBelow(onDisk(j.Root, devHome), onDisk(j.Root, r.Workdir))
 	if err != nil {
 		return out // the folder went
 	}
@@ -616,11 +686,17 @@ func (s *Server) jobStream(w http.ResponseWriter, r *http.Request, run string, f
 	unit := agentapi.JobUnit(run)
 	s.fileStream(w, r, f, true, func() bool {
 		return follow && slices.ContainsFunc(s.Jobs.going(), func(g agentapi.RunningJob) bool { return g.ID == run })
-	}, func(line string) (agentapi.LogLine, bool) {
+	}, plainLines(unit))
+}
+
+// plainLines reads the output of a program, which says neither a line's time nor
+// its level.
+func plainLines(unit string) func(line string) (agentapi.LogLine, bool) {
+	return func(line string) (agentapi.LogLine, bool) {
 		line = strings.TrimSuffix(line, "\r")
 		line = line[strings.LastIndexByte(line, '\r')+1:] // a progress bar writes over itself
 		return agentapi.LogLine{Unit: unit, Level: "INFO", TS: time.Now().UTC(), Msg: line}, true
-	})
+	}
 }
 
 // logFileEvery is how often a followed log file is looked at.
