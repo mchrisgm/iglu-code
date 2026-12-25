@@ -707,3 +707,9 @@ func (s *Service) Once(ctx context.Context, user, key, operation, target string,
 	}
 	return status, body, q.FinishIdempotencyKey(context.WithoutCancel(ctx), store.FinishIdempotencyKeyParams{UserID: uid, Key: key, Status: code, Body: body})
 }
+
+// Used counts what an assistant does in an igloo for its owner as use of it,
+// so that it is not stopped as idle meanwhile.
+func (s *Service) Used(ctx context.Context, ig Igloo) error {
+	return store.New(s.pool).MarkIglooUsed(ctx, store.MarkIglooUsedParams{ID: ig.ID, At: pgtype.Timestamptz{Time: s.Now(), Valid: true}})
+}

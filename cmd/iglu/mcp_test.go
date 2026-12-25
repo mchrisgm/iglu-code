@@ -96,8 +96,13 @@ func TestLoginForAnAssistant(t *testing.T) {
 		t.Errorf("a plain sign-in asked for %q and said %q", s.scopes, out)
 	}
 	out := r.must(t, "login", "--mcp")
-	if want := append(slices.Clone(cliapi.Scopes), "mcp"); s.scopes != strings.Join(want, " ") {
+	if want := append(slices.Clone(cliapi.Scopes), "mcp", "mcp:work"); s.scopes != strings.Join(want, " ") {
 		t.Errorf("asked for %q", s.scopes)
+	}
+	s.older = true
+	r.must(t, "login", "--mcp")
+	if want := append(slices.Clone(cliapi.Scopes), "mcp"); s.scopes != strings.Join(want, " ") {
+		t.Errorf("asked an older server for %q", s.scopes)
 	}
 	if !strings.Contains(out, "goes to the AI service") || !strings.Contains(out, "claude mcp add --scope user iglu -- ") || !strings.Contains(out, `"args":["mcp"]`) {
 		t.Errorf("how to add Iglu: %q", out)

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/cliapi"
@@ -15,8 +16,9 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 )
 
-// cliProvider marks a session that came with a CLI token. It is no sign-in
-// provider, so the session never holds a role (identity.Session.Admin).
+// cliProvider marks a session that came with a CLI token, or with that of an
+// assistant without mcp:admin. It is no sign-in provider, so the session never
+// holds a role (identity.Session.Admin).
 const cliProvider identity.Provider = "cli"
 
 // cliOperations are the only operations a CLI token opens, and the scope
@@ -40,23 +42,23 @@ func cliBearer(r *http.Request) string {
 	return token
 }
 
-// cliSession checks a CLI token for an operation. When it answers false it
-// has refused the request.
-func (s *Server) cliSession(ctx context.Context, w http.ResponseWriter, operation, token string) (identity.Session, bool) {
+// cliSession checks a CLI token for an operation, and puts its session in the
+// context. When it answers false it has refused the request.
+func (s *Server) cliSession(ctx context.Context, w http.ResponseWriter, operation, token string) (context.Context, bool) {
 	if s.cliTokens == nil {
 		WriteError(w, http.StatusUnauthorized, "unauthenticated", "This server does not take CLI tokens.", nil)
-		return identity.Session{}, false
+		return ctx, false
 	}
 	t, err := s.cliTokens.Check(ctx, token)
 	if errors.Is(err, clitoken.ErrNoToken) {
 		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`) // RFC 6750 §3
 		WriteError(w, http.StatusUnauthorized, "unauthenticated", "This sign-in has ended. Run iglu login.", nil)
-		return identity.Session{}, false
+		return ctx, false
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "CLI token check failed", "event", "auth.session_check_failed", "error", err.Error())
 		WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
-		return identity.Session{}, false
+		return ctx, false
 	}
 	if need, ok := cliOperations[operation]; !ok || !slices.Contains(t.Scopes, need) {
 		w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope"`)
@@ -65,9 +67,19 @@ func (s *Server) cliSession(ctx context.Context, w http.ResponseWriter, operatio
 			why = "This computer's sign-in does not cover AI assistants. Run iglu login --mcp."
 		}
 		WriteError(w, http.StatusForbidden, "insufficient_scope", why, nil)
-		return identity.Session{}, false
+		return ctx, false
 	}
-	return identity.Session{Ref: t.ID, UserID: t.UserID, DisplayName: t.DisplayName, Email: t.Email, AuthProvider: cliProvider, SignedInAt: t.SignedInAt}, true
+	noteLogUser(ctx, t.UserID)
+	ctx = context.WithValue(ctx, sessionKey{}, tokenSession(t))
+	return audit.WithSource(context.WithValue(ctx, scopesKey{}, t.Scopes), "cli"), true
+}
+
+// scopesKey is the context key of the scopes of the token a request came with.
+type scopesKey struct{}
+
+// tokenSession is the session of a token, which holds no roles.
+func tokenSession(t clitoken.Token) identity.Session {
+	return identity.Session{Ref: t.ID, UserID: t.UserID, DisplayName: t.DisplayName, Email: t.Email, AuthProvider: cliProvider, SignedInAt: t.SignedInAt}
 }
 
 // oauthRefusal is a refusal of the device flow as its client reads it.
@@ -169,18 +181,30 @@ func (s *Server) recordRevoked(ctx context.Context, r clitoken.Revoked, why stri
 
 // RevokeDeviceToken signs a machine out with its own token.
 func (s *Server) RevokeDeviceToken(ctx context.Context, request RevokeDeviceTokenRequestObject) (RevokeDeviceTokenResponseObject, error) {
-	if s.signInLimited(ctx) {
+	limited, err := s.signOutToken(ctx, request.Body.Token)
+	if limited {
 		return RevokeDeviceToken429JSONResponse{tooManyDevices}, nil
 	}
-	if s.cliTokens != nil && request.Body != nil {
-		r, err := s.cliTokens.SignOut(ctx, request.Body.Token)
-		if err == nil {
-			s.recordRevoked(ctx, r, "logout")
-		} else if !errors.Is(err, clitoken.ErrNoToken) {
-			return nil, err
-		}
+	return RevokeDeviceToken200Response{}, err
+}
+
+// signOutToken ends the sign-in that a token belongs to, and says whether the
+// client has done that too often.
+func (s *Server) signOutToken(ctx context.Context, token string) (limited bool, err error) {
+	if s.signInLimited(ctx) {
+		return true, nil
 	}
-	return RevokeDeviceToken200Response{}, nil
+	if s.cliTokens == nil {
+		return false, nil
+	}
+	r, err := s.cliTokens.SignOut(ctx, token)
+	if errors.Is(err, clitoken.ErrNoToken) {
+		return false, nil
+	}
+	if err == nil {
+		s.recordRevoked(ctx, r, "logout")
+	}
+	return false, err
 }
 
 var noDeviceRequest = ErrorJSONResponse{Error: "not_found", Message: "No sign-in waits under this code. Check it, or run iglu login again: a code works once, for 10 minutes."}
@@ -269,12 +293,21 @@ func (s *Server) ListMyCliTokens(ctx context.Context, _ ListMyCliTokensRequestOb
 		return nil, err
 	}
 	for _, t := range list {
-		row := CliToken{Machine: t.Name, Os: t.OS, Version: t.Version, Scopes: t.Scopes, CreatedAt: t.CreatedAt, LastUsedAt: t.LastUsedAt, ExpiresAt: t.ExpiresAt}
+		row := CliToken{Kind: CliTokenKind(t.Kind), Machine: t.Name, Os: t.OS, Version: t.Version, Scopes: t.Scopes, CreatedAt: t.CreatedAt, LastUsedAt: t.LastUsedAt, ExpiresAt: t.ExpiresAt}
 		if err := row.Id.UnmarshalText([]byte(t.ID)); err != nil {
 			return nil, err
 		}
 		if t.IP.IsValid() {
 			row.Ip = new(t.IP.String())
+		}
+		if slices.Contains(t.Scopes, cliapi.ScopeMCPAdmin) {
+			until, err := s.identity.AdminUntil(ctx, session.UserID, identity.Provider(t.Confirmed.Provider), t.Confirmed.At)
+			if err != nil {
+				return nil, err
+			}
+			if time.Now().Before(until) {
+				row.AdminUntil = &until
+			}
 		}
 		out.Tokens = append(out.Tokens, row)
 	}

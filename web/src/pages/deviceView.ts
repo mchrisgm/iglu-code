@@ -4,7 +4,8 @@ import { ApiError } from '../api/client'
 const scopeText: Record<string, string> = {
   tunnel: 'Open tunnels from that computer to the ports your igloos may expose, and start those igloos',
   'igloos:read': 'List your igloos and their hosted sites',
-  mcp: 'Let AI assistants on that computer use Iglu as you, as far as your policies allow. What they read, such as igloo names and statuses, goes to the AI service they use',
+  mcp: 'Let AI assistants on that computer use Iglu as you, as far as your policies allow. What they read goes to the AI service they use',
+  'mcp:work': 'Let those assistants make, change and delete igloos, write and run code in them, publish and share, if your policies allow it',
 }
 
 /** A scope this page has no words for is shown by its name, never left out. */
