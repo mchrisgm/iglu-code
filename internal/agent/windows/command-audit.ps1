@@ -2,7 +2,8 @@
 # It sends each command typed in a terminal to the agent, which hides secrets
 # in it and reports it to Iglu.
 $given = [Environment]::GetCommandLineArgs()
-if ($global:__iglu -or $given -match '^[-/](c|f|e$|ec|en|noni)' -and -not ($given -match '^[-/]noe')) { return } # a script, not a terminal
+$script = $given -match '^[-/](c|f|e$|ec|en|noni)' -and -not ($given -match '^[-/]noe')
+if ($global:__iglu -or $script -or $Host.Name -ne 'ConsoleHost' -or [Console]::IsOutputRedirected) { return } # not a terminal
 $global:__iglu = @{ Read = $function:PSConsoleHostReadLine }
 function global:__iglu_send([bool]$ok) {
     Set-StrictMode -Off

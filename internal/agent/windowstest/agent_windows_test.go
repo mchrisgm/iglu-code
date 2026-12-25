@@ -66,6 +66,7 @@ type iglu struct {
 	enrolled int
 	releases map[string]string // by SHA-256
 	asked    []agentapi.DataCredentialRequest
+	commands []agentapi.CommandEvent
 }
 
 func (i *iglu) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -94,6 +95,11 @@ func (i *iglu) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(map[string]any{"type": "postgres", "username": "reader", "password": "db-pass", "expires_at": time.Now().Add(time.Hour)})
+	case path == "/internal/command-events" && mine:
+		var b agentapi.CommandEvents
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		i.commands = append(i.commands, b.Events...)
+		w.WriteHeader(http.StatusNoContent)
 	case path == "/internal/git-credential" && mine:
 		answer(map[string]any{"username": "x-access-token", "password": "git-pass", "expires_at": time.Now().Add(time.Hour)})
 	case strings.HasPrefix(path, "/internal/releases/") && mine:
@@ -261,7 +267,7 @@ func template(t *testing.T, i *iglu, program string) {
 	for _, p := range manifest.Dpkg {
 		installed[p.Name] = p.Version != ""
 	}
-	if !slices.Equal(manifest.Apps, []string{"desktop"}) || manifest.Agent != "v1.0.0" || !installed["Git"] || !strings.HasPrefix(manifest.Dpkg[0].Version, "10.0.") || len(manifest.Pip) == 0 {
+	if !slices.Equal(manifest.Apps, []string{"desktop", "terminal"}) || manifest.Agent != "v1.0.0" || !installed["Git"] || !strings.HasPrefix(manifest.Dpkg[0].Version, "10.0.") || len(manifest.Pip) == 0 {
 		t.Errorf("the manifest is %s", raw)
 	}
 	for _, name := range []string{"scan.json", "sbom.cdx.json"} {
@@ -466,6 +472,8 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		t.Logf("the first processes: %+v", ps.Processes[:3])
 	})
 
+	terminal(t, i, c)
+
 	share(t)
 	sources := []agentapi.DataSource{
 		{Slug: "risk", Name: "Risk", Type: "postgres", Environment: "uat", Classification: "internal", Mode: "read", AuthMode: "service", Host: "pg.firm.example", Port: 5432, Database: "risk"},
@@ -484,7 +492,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(handover, "password"), []byte(userPassword), 0o644))
 	var session uint32
 	until(t, 4*time.Minute, "nobody signed in to the desktop", func() error {
-		ids, err := (&agent.System{}).Sessions(agentapi.DesktopUser)
+		ids, err := new(agent.System).Sessions(agentapi.DesktopUser)
 		if err == nil && len(ids) == 0 {
 			err = errors.New("no session")
 		}
@@ -657,6 +665,7 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 	})
 
 	t.Run("an update", func(t *testing.T) {
+		ttyd := listener(t)
 		next := build(t, "v1.1.0", pubKey, "../../../cmd/iglu-agent")
 		f := signed(t, key, "v1.1.0", next)
 		i.mu.Lock()
@@ -679,11 +688,14 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 		if got := inSession(t, session, `"C:\Program Files\Iglu\iglu-agent.exe" -version`); !strings.Contains(got, "v1.1.0") {
 			t.Errorf("the user's git cannot run the new agent: %s", got)
 		}
-		// Iglu gives a new agent a new password, and the desktop that is open goes on.
+		// Iglu gives a new agent a new password, and what is open goes on.
 		_, err = c.SetDesktop(ctx, agentapi.Desktop{Password: userPassword + "2"})
 		must(t, errors.Join(err, c.ApplySecrets(ctx, secrets)))
 		if got := inSession(t, session, "type "+keyFile); got != "s3cret in a file" {
 			t.Errorf("after a new password, the user reads %q", got)
+		}
+		if got := typed(t, "work>", "'stage='+$env:STAGE; 'file='+(Get-Content "+keyFile+"); 'end='+(1+1)\r", "end=2"); listener(t) != ttyd || !strings.Contains(got, "stage=dev") || !strings.Contains(got, "file=s3cret in a file") {
+			t.Errorf("another terminal, or it lacks something: %q", got)
 		}
 	})
 
@@ -714,6 +726,12 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 		until(t, time.Minute, "it does not start", func() error { return is(ctx, c, "v1.1.0") })
 		if i.enrolled != 1 {
 			t.Errorf("it enrolled %d times", i.enrolled)
+		}
+		if got, err := c.ApplyApps(ctx, agentapi.AppsRequest{Apps: []string{"desktop"}}); err != nil || len(got.Apps) != 1 {
+			t.Errorf("the apps are %+v, %v", got, err)
+		}
+		if got := listener(t); got != "" {
+			t.Errorf("the terminal still runs: %s", got)
 		}
 	})
 }
