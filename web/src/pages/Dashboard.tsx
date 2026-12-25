@@ -91,6 +91,15 @@ export function Dashboard() {
     return () => clearInterval(timer)
   }, [every])
 
+  // Igloos need a Proxmox server, which a home's first start can leave for later (home spec §45.3).
+  const [unconnected, setUnconnected] = useState(false)
+  const none = igloos?.length === 0
+  useEffect(() => {
+    // Without an answer the dashboard stays as it is, and making an igloo says what is wrong.
+    if (me.home && none) getJSON<components['schemas']['HomeSettings']>('/api/home').then((h) => setUnconnected(!h.proxmox.connected), () => undefined)
+  }, [me.home, none])
+  const noServer = none && unconnected
+
   // Cards group by project (spec §10.1) once any igloo is in one; without the names they stay one list.
   const inProjects = igloos?.some((i) => i.project_id) ?? false
   useEffect(() => {
@@ -173,7 +182,7 @@ export function Dashboard() {
       )}
       {!me.home && <Offers me={me.id} turn={offersTurn} onOpen={setOffer} onArrived={load} />}
       <MonthSoFar />
-      {igloos && (
+      {igloos && !noServer && (
         <div className="dashboard__quick" role="group" aria-label="Quick start" data-tour="quick-start">
           <span className="rows__meta">Quick start:</span>
           {quickStarts(first?.persona ?? '').map((q) => (
@@ -197,6 +206,17 @@ export function Dashboard() {
         ) : (
           <Skeleton label="Loading your igloos" />
         )
+      ) : noServer ? (
+        <EmptyState
+          title="Connect your Proxmox server"
+          action={
+            <Link to="/home-settings/proxmox" className="btn btn--primary" data-tour="connect-proxmox">
+              Connect Proxmox
+            </Link>
+          }
+        >
+          Igloos are your workspaces, and they run on it. You can make the first one as soon as it is connected.
+        </EmptyState>
       ) : igloos.length === 0 ? (
         <EmptyState title="No igloos yet" action={newButton}>
           You’re signed in as {me.display_name}. An igloo is your own workspace, with your repositories and tools in it.
