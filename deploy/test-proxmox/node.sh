@@ -124,10 +124,13 @@ iface vmbr1 inet static
 IF
 ifreload -a
 
-systemctl disable --now pve-daily-update.timer # it looks for updates right after the start, and holds apt's lock
-systemctl stop pve-daily-update.service
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
+i=0
+until apt-get update -qq; do # the node looks for updates right after its start, and holds the lock for that long
+	i=$((i + 1))
+	[ $i -lt 30 ]
+	sleep 5
+done
 apt-get install -y -qq unbound cifs-utils nfs-common conntrack >/dev/null
 cp deploy/unbound-igloo.conf /etc/unbound/unbound.conf.d/iglu.conf
 : >/etc/unbound/iglu-names.conf
