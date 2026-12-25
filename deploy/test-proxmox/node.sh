@@ -3,6 +3,7 @@
 # on this computer and leaves it running, for `make test-proxmox`.
 #
 #   sudo deploy/test-proxmox/node.sh up FOLDER
+#   sudo deploy/test-proxmox/node.sh bare FOLDER    without anything of Iglu's, for home.sh
 #   sudo deploy/test-proxmox/node.sh down FOLDER
 #
 # It needs KVM, QEMU, socat and Docker, 10 GB of memory and 25 GB of disk, and
@@ -21,7 +22,7 @@ IGLOO_NIC=52:54:00:77:00:02
 NODE=10.0.2.15 # what QEMU's DHCP gives first, and the installer then keeps
 
 die() { echo "node: $*" >&2; exit 1; }
-[ $# -eq 2 ] || die "usage: $0 up|down FOLDER"
+[ $# -eq 2 ] || die "usage: $0 up|bare|down FOLDER"
 HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$2"
 cd "$2"
@@ -60,8 +61,8 @@ await() {
 
 case $1 in
 down) stop; exit ;;
-up) ;;
-*) die "usage: $0 up|down FOLDER" ;;
+up | bare) ;;
+*) die "usage: $0 up|bare|down FOLDER" ;;
 esac
 
 [ -w /dev/kvm ] || die "this computer has no /dev/kvm"
@@ -102,6 +103,10 @@ rm -f unattended.iso
 echo "starting it"
 machine 10.0.2.50 # the node has its address for good, and containers ask for one
 await node true
+if [ "$1" = bare ]; then
+	chown -R "${SUDO_UID:-0}" .
+	exit
+fi
 
 # From here on it is what docs/admin asks an admin to do on a node: the igloos'
 # bridge, the resolver and the gateway (network.md), Iglu's token (proxmox.md),
