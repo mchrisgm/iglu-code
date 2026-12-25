@@ -325,7 +325,7 @@ func build(i *iglu) *vm {
 		v.restart()
 	}
 	v.step(30*time.Minute, fmt.Sprintf(at, "scan.ps1")+`; (Get-Item C:\iglu-build\*.json) | ForEach-Object { "$($_.Name) $($_.Length)" }`)
-	v.step(time.Minute, `Set-Content -NoNewline C:\iglu-build\enrol.key build-key`)
+	v.step(time.Minute, `Set-Content C:\iglu-build\enrol.key build-key`)
 	if !v.step(60*time.Minute, fmt.Sprintf(at, "seal.ps1")) {
 		v.step(time.Minute, logs)
 		return nil

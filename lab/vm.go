@@ -264,6 +264,11 @@ func (v *vm) off() {
 
 func (v *vm) restart() bool {
 	_, _ = v.ask("guest-shutdown", map[string]any{"mode": "reboot"}, 5*time.Second)
-	time.Sleep(40 * time.Second)
+	for n := 0; n < 100; n++ { // until it has gone down
+		if _, err := v.ask("guest-ping", struct{}{}, 3*time.Second); err != nil {
+			break
+		}
+		time.Sleep(time.Second)
+	}
 	return v.up(20 * time.Minute)
 }
