@@ -3,7 +3,7 @@ import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { operations } from '../api/schema'
 import { Button, Checkbox, Dialog, Icon, Select, Skeleton, TextField } from '../components'
 import { words } from './hostingView'
-import { afterRuns, clockIn, cronOf, draftOf, formOf, presets, weekdays, work, type Every, type Form, type Job, type JobLimits, type Param, type ParamKind } from './jobsView'
+import { afterRuns, clockIn, cronOf, draftOf, formOf, presets, weekdays, type Every, type Form, type Job, type JobLimits, type Param, type ParamKind } from './jobsView'
 import { useLoad } from './useLoad'
 
 type Folder = operations['listIglooNotebooks']['responses'][200]['content']['application/json']
@@ -81,7 +81,7 @@ export function JobEditor({ iglooId, running, limits, job, start, onClose, onSav
             autoComplete="off"
             spellCheck={false}
             onChange={(e) => set({ workdir: e.target.value })}
-            help={f.kind === 'notebook' ? 'The notebook’s own folder when empty.' : `A full path inside ${work}, which is used when empty.`}
+            help={f.kind === 'notebook' ? 'The notebook’s own folder when empty.' : 'Inside the work folder, such as reports/q3. When empty, the work folder itself.'}
           />
           <Lines
             label="Environment variables (optional)"
@@ -217,13 +217,13 @@ function NotebookFields({ iglooId, running, form: f, onChange, error, paramsErro
       <div className="job-form__pick">
         <TextField
           label="Notebook"
-          placeholder={`${work}/notebooks/analysis.ipynb`}
+          placeholder="notebooks/analysis.ipynb"
           value={f.notebook}
           autoComplete="off"
           spellCheck={false}
           onChange={(e) => onChange({ notebook: e.target.value })}
           error={error}
-          help={running ? 'Each run keeps its own copy with the results; the notebook itself is not changed.' : 'Start the igloo to pick it from the work folder, or type its full path.'}
+          help={running ? 'Each run keeps its own copy with the results; the notebook itself is not changed.' : 'Start the igloo to pick it from the work folder, or type its path in there.'}
         />
         {running && (
           <Button aria-expanded={picking} onClick={() => setPicking(!picking)}>
@@ -318,7 +318,7 @@ function Listing({ iglooId, folder, onOpen, onPick }: { iglooId: string; folder:
         <ul aria-label="Notebooks and folders">
           {entries.map((e) => (
             <li key={e.name}>
-              <Button variant="ghost" icon={e.folder ? 'chevron' : 'open'} onClick={() => (e.folder ? onOpen(at(e.name)) : onPick(`${work}/${at(e.name)}`))}>
+              <Button variant="ghost" icon={e.folder ? 'chevron' : 'open'} onClick={() => (e.folder ? onOpen(at(e.name)) : onPick(at(e.name)))}>
                 {e.name}
                 {e.folder && <span className="visually-hidden"> (folder)</span>}
               </Button>

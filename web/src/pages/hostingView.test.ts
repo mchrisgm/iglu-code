@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedExposures, keptAwake, keptAwakeNote, draftOf, formOf, hourly, latestEnd, line, sparkPath, suggestName, summary, words, type HostingLimits, type Site, linkTarget } from './hostingView'
+import { allowedExposures, keptAwake, keptAwakeNote, draftOf, formOf, hourly, folderText, inWork, latestEnd, line, sparkPath, suggestName, summary, words, type HostingLimits, type Site, linkTarget } from './hostingView'
 
 const limits: HostingLimits = {
   enabled: true, types: ['live_port', 'static_live'], managed_processes: true, max_exposure: 'iglu_users', audience: 'same_group', audience_groups: [], ports: ['1024-65535'],
@@ -39,8 +39,12 @@ describe('formOf and draftOf', () => {
     const site = { name: 'fx-dash', type: 'live_port', port: 8050, exposure: 'iglu_users', audience: { users: ['u'], groups: [] }, keep_awake: false, wake_on_request: true,
       health_path: '/health', pass_identity: true, allow_embed: true, csp_sources: ['cdn.firm.internal'], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx', env: { A: '1=2' } } } as unknown as Site
     const f = formOf(limits, {}, site)
-    expect(f).toMatchObject({ workdir: '/home/dev/work/fx', env: 'A=1=2', name: 'fx-dash', port: '8050', command: 'python app.py', users: ['u'], healthPath: '/health' })
-    expect(draftOf(f)).toMatchObject({ allow_embed: true, csp_sources: [], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx', env: { A: '1=2' } }, audience: { users: ['u'], groups: [] } })
+    expect(f).toMatchObject({ workdir: 'fx', env: 'A=1=2', name: 'fx-dash', port: '8050', command: 'python app.py', users: ['u'], healthPath: '/health' })
+    expect(draftOf(f)).toMatchObject({ allow_embed: true, csp_sources: [], process: { argv: ['python', 'app.py'], workdir: 'fx', env: { A: '1=2' } }, audience: { users: ['u'], groups: [] } })
+  })
+  it('names folders inside the work folder', () => {
+    expect(['/home/dev/work', '/home/dev/work/a/b', '/home/dev/workers', ''].map(inWork)).toEqual(['.', 'a/b', '/home/dev/workers', ''])
+    expect(folderText('/home/dev/work/a')).toBe('work/a')
   })
 })
 

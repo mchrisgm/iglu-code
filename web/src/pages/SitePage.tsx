@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, getJSON, post, postJSON, readStream, sendJSON } from '../api/client'
 import { Button, Card, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import { HostDialog } from './Hosting'
-import { changeText, hourly, size, sparkPath, stateOf, typeNames, type HostingLimits, type Site, type SiteDetail } from './hostingView'
+import { changeText, folderText, hourly, size, sparkPath, stateOf, typeNames, type HostingLimits, type Site, type SiteDetail } from './hostingView'
 import { splitLines, type LogLine } from './liveLogs'
 import { useLoad } from './useLoad'
 import './hosting.css'
@@ -80,7 +80,7 @@ function SiteView({ detail, reload }: { detail: SiteDetail; reload: () => void }
       </div>
       <p className="igloo-page__facts">
         {typeNames[site.type]}
-        {site.port ? ` · port ${site.port}` : site.folder ? ` · ${site.folder}` : ''}
+        {site.port ? ` · port ${site.port}` : site.folder ? ` · ${folderText(site.folder)}` : ''}
         {site.process && ` · runs ${site.process.argv.join(' ')}`}
       </p>
       {site.state_reason && <p className="notice">{site.state_reason}</p>}
@@ -399,7 +399,7 @@ function AskToPublish({ site, onClose, onAsked }: { site: Site; onClose: () => v
       }
     >
       <p>
-        Files leave this igloo only after an approver agrees. Iglu copies {site.folder} now, and puts that copy online once it is approved.
+        Files leave this igloo only after an approver agrees. Iglu copies {folderText(site.folder ?? '')} now, and puts that copy online once it is approved.
       </p>
       <div className="field">
         <label className="field__label" htmlFor={reasonId}>
@@ -443,7 +443,7 @@ function Versions({ site, versions, onRollback, busy }: { site: Site; versions: 
   return (
     <Card title="Versions" data-tour="site-versions">
       {versions.length === 0 ? (
-        <EmptyState title="Not published yet">Publish copies {site.folder} into a version that stays online while the igloo sleeps.</EmptyState>
+        <EmptyState title="Not published yet">Publish copies {folderText(site.folder ?? '')} into a version that stays online while the igloo sleeps.</EmptyState>
       ) : (
         <ul className="rows" aria-label="Published versions, newest first">
           {versions.map((v) => (

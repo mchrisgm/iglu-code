@@ -23,7 +23,6 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
-	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -204,9 +203,6 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo, 
 		if l.Jobs == "off" {
 			l.Why = "Jobs are off in this igloo's settings."
 		}
-	}
-	if ig.WorkspaceKind == entitlements.KindWindowsVM {
-		l.Jobs, l.Why = "off", "Jobs run in Linux igloos only."
 	}
 	if l.Jobs != "off" && (l.MaxConcurrent < 1 || l.MaxHours < 1) {
 		l.Jobs, l.Why = "off", "Your policies allow jobs, but none at once or for no time. Ask your administrator to raise Jobs at once and Longest job."
@@ -445,6 +441,12 @@ var paramName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 
 // check holds a draft to the limits, and returns it as a row to save.
 func (s *Service) check(l Limits, d Draft) (store.Job, error) {
+	if d.Workdir != "" {
+		d.Workdir = agentapi.InWork(d.Workdir)
+	}
+	if d.Notebook != "" {
+		d.Notebook = agentapi.InWork(d.Notebook)
+	}
 	row := store.Job{Name: strings.TrimSpace(d.Name), Type: d.Type, ParamsJson: []byte("{}"), Enabled: d.Enabled, StartsOn: d.Starts, EndsOn: d.Ends,
 		Concurrency: d.Concurrency, AfterRun: d.AfterRun, NotifyOn: d.NotifyOn, OutputFiles: d.Outputs, Workdir: d.Workdir, Tz: d.TZ}
 	if l.Jobs == "off" {

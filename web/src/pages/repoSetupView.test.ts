@@ -98,13 +98,13 @@ describe('what a repository suggests to host and run', () => {
       name: 'dashboard-8501',
       exposure: 'private',
       command: 'streamlit run "my app.py"',
-      workdir: '/home/dev/work/risk',
+      workdir: 'risk',
     })
     expect(siteStart(site, { dir: 'risk' }, false)).not.toHaveProperty('command')
   })
 
   it('fills in a job in the repository’s folder', () => {
-    expect(jobStart({ name: 'Nightly', run: ['python', 'a b.py'] }, { dir: 'risk' })).toEqual({ name: 'Nightly', program: 'python', args: ['a b.py'], workdir: '/home/dev/work/risk' })
+    expect(jobStart({ name: 'Nightly', run: ['python', 'a b.py'] }, { dir: 'risk' })).toEqual({ name: 'Nightly', program: 'python', args: ['a b.py'], workdir: 'risk' })
   })
 })
 
