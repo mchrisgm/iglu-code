@@ -67,6 +67,9 @@ func (r preprovisionReach) covers(p pending.Person) bool {
 // give (§4.1), roles for an account the admin account rule switches off,
 // or groups on both sides of an information barrier (§5.9).
 func (s *Server) checkInvite(ctx context.Context, user string, held roles.Permissions, d pending.Draft) (*pending.Problem, error) {
+	if s.home != nil {
+		return &pending.Problem{Code: "forbidden", Message: onePerson}, nil
+	}
 	reach, err := s.preprovisionReach(ctx, user, held)
 	if err != nil {
 		return nil, err

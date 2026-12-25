@@ -76,8 +76,12 @@ func (s *Service) SetFeatures(ctx context.Context, off []string) error {
 }
 
 // SyncPolicy makes the "Home" policy what the features and the catalogues say
-// (§46.2), and reports whether it changed.
+// (§46.2), and reports whether it changed. It belongs in a transaction, so that
+// it does not write what a change at the same moment has just replaced.
 func (s *Service) SyncPolicy(ctx context.Context) (bool, error) {
+	if err := store.New(s.db).LockInstallation(ctx); err != nil {
+		return false, fmt.Errorf("home: %w", err)
+	}
 	c, off, err := s.features(ctx)
 	if err != nil {
 		return false, err

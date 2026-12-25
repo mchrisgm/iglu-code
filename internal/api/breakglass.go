@@ -18,6 +18,9 @@ func (s *Server) SignInBreakGlass(ctx context.Context, request SignInBreakGlassR
 	if s.signInLimited(ctx) {
 		return SignInBreakGlass429JSONResponse(tooManySignIns), nil
 	}
+	if s.home != nil {
+		return SignInBreakGlass401JSONResponse{breakGlassRefused}, nil // one person, who has a passcode (D-977)
+	}
 	x := ctx.Value(exchangeKey{}).(exchange)
 	token, err := s.identity.SignInBreakGlass(ctx, request.Body.Password, request.Body.Code,
 		identity.Client{IP: ClientIP(ctx), UserAgent: truncate(x.r.UserAgent(), 512)})

@@ -977,6 +977,9 @@ func assignment(a roles.Assignment) (RoleAssignment, error) {
 
 // CreateRoleAssignment gives a role (spec §4.1).
 func (s *Server) CreateRoleAssignment(ctx context.Context, request CreateRoleAssignmentRequestObject) (CreateRoleAssignmentResponseObject, error) {
+	if s.home != nil {
+		return refused{status: http.StatusForbidden, body: Error{Error: "forbidden", Message: onePerson}}, nil
+	}
 	session, held, err := s.actor(ctx)
 	if err != nil {
 		return nil, err

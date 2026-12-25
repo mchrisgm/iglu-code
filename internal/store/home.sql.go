@@ -158,6 +158,16 @@ func (q *Queries) Installation(ctx context.Context) (InstallationRow, error) {
 	return i, err
 }
 
+const lockInstallation = `-- name: LockInstallation :exec
+SELECT FROM installation FOR UPDATE
+`
+
+// Two that write the policy of a home take turns.
+func (q *Queries) LockInstallation(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockInstallation)
+	return err
+}
+
 const saveInstallation = `-- name: SaveInstallation :execrows
 INSERT INTO installation (kind, values_enc, owner_id, passcode_hash, features_off)
 VALUES ($1, $2, $3, $4, $5)

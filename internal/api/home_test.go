@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -279,6 +280,41 @@ func TestAHomeStaysOne(t *testing.T) {
 	rec := atHome(s, http.MethodPatch, "/api/admin/settings", `{"changes":[{"key":"identity.company_provider","value":"microsoft"}]}`, func(r *http.Request) { r.Header.Set("Origin", "http://"+r.Host) }, device)
 	if rec.Code/100 == 2 || !strings.Contains(rec.Body.String(), "first start") {
 		t.Errorf("setting a company's sign-in at home = %d %s, want a refusal", rec.Code, rec.Body)
+	}
+}
+
+// A home is one person (D-977): several need accounts, which a company has.
+func TestNobodyElseGetsIntoAHome(t *testing.T) {
+	s, pool := homeServer(t)
+	device := enter(t, s)
+	ask := func(path, body string) *httptest.ResponseRecorder {
+		return atHome(s, http.MethodPost, path, body, func(r *http.Request) { r.Header.Set("Origin", "http://"+r.Host) }, device)
+	}
+	if rec := ask("/api/admin/pending-users", `{"email":"sam@firm.example"}`); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "one person") {
+		t.Errorf("an invitation at home = %d %s", rec.Code, rec.Body)
+	}
+	var role, sam string
+	if err := pool.QueryRow(t.Context(), `INSERT INTO users (display_name) VALUES ('Sam') RETURNING id::text, (SELECT id::text FROM roles WHERE name = 'admin')`).Scan(&sam, &role); err != nil {
+		t.Fatal(err)
+	}
+	if rec := ask("/api/admin/role-assignments", `{"role_id":"`+role+`","principal_type":"user","principal_id":"`+sam+`","scope":{"type":"global"}}`); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "one person") {
+		t.Errorf("a role for others at home = %d %s", rec.Code, rec.Body)
+	}
+
+	secret, err := s.identity.SetUpBreakGlass(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	password, _, err := s.identity.EnableBreakGlass(t.Context(), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := identity.TOTPCode(secret, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := ask("/auth/break-glass", `{"password":"`+password+`","code":"`+code+`"}`); rec.Code != http.StatusUnauthorized {
+		t.Errorf("the break-glass account at home = %d %s, want a refusal", rec.Code, rec.Body)
 	}
 }
 

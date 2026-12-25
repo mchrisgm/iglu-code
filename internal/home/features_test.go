@@ -1,11 +1,14 @@
 package home
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/registry"
@@ -150,6 +153,29 @@ func TestASwitchedOffFeatureLeavesThePolicy(t *testing.T) {
 	if err := f.SetFeatures(t.Context(), []string{"dokcer"}); !errors.Is(err, ErrNoFeature) {
 		t.Errorf("an unknown feature: %v, want ErrNoFeature", err)
 	}
+}
+
+// The background pass waits for a change that is being saved. Otherwise it would
+// write the policy from the features as they were, and switch one on again.
+func TestThePolicyWaitsForAChangeOfFeatures(t *testing.T) {
+	f := newFixture(t)
+	f.ready(t)
+	f.sync(t, true)
+	log := audit.New(f.pool, f.keys)
+	if err := log.InTx(t.Context(), func(ctx context.Context) error {
+		if err := f.SetFeatures(ctx, []string{"sudo"}); err != nil {
+			return err
+		}
+		other, stop := context.WithTimeout(t.Context(), 300*time.Millisecond)
+		defer stop()
+		if err := log.InTx(other, func(ctx context.Context) error { _, err := f.SyncPolicy(ctx); return err }); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("the background pass went on: %v", err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.sync(t, false)
 }
 
 func diff(a, b map[string]any) (keys []string) {

@@ -3,6 +3,10 @@
 -- that its environment configures.
 SELECT kind, values_enc, passcode_anywhere, features_off, set_up_at FROM installation;
 
+-- name: LockInstallation :exec
+-- Two that write the policy of a home take turns.
+SELECT FROM installation FOR UPDATE;
+
 -- name: DatabaseInUse :one
 -- Whether anybody has used this database: then it is never set up from the
 -- browser, whatever its environment has lost.

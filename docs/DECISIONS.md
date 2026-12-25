@@ -12847,7 +12847,7 @@ Chris asked for Iglu for one person on a home server: no login, everything on, a
 - **`identity.company_provider` = `home`, one identity of that provider, and the built-in roles that together hold every permission.** Everything that asks for a user, a group or a permission works as at a company, so no check had to learn about homes.
   **Rejected: a switch that skips `authorize()`**, which one forgotten place would turn into a hole at a company too.
 - **Only the first start sets it.** Admin → Settings does not offer it and an import refuses it. A server whose settings and installation disagree does not start, so a home cannot become a company with nobody in it, nor a company a home with a passcode.
-- **Nobody else can be invited, given a role or signed in.** The API refuses it. Several people at home need accounts, which is what the company mode is for.
+- **Nobody else can be invited, given a role or signed in.** The API refuses it, and the break-glass account does not exist here: `iglu-admin home passcode` is the way back in. Several people at home need accounts, which is what the company mode is for.
 - **Rules that need a second person are off**: approval by a second admin, two admins at least, and signing in again before something sensitive, because there is nothing to sign in with. Changing the passcode asks for the present one.
 
 ## D-978: The passcode (§44.2)

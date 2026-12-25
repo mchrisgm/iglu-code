@@ -17,6 +17,9 @@ import (
 // (home spec §44.2).
 const DeviceIdle = 180 * 24 * time.Hour
 
+// onePerson refuses to let somebody else into a home (D-977).
+const onePerson = "This Iglu is for one person at home. Several people need the company setup, where each has an account."
+
 var (
 	notHome       = ErrorJSONResponse{Error: "not_found", Message: "This Iglu is not in home mode."}
 	wrongPasscode = ErrorJSONResponse{Error: "wrong_passcode", Message: "That is not the passcode. Try again."}
@@ -171,14 +174,14 @@ func (s *Server) SetHomeFeatures(ctx context.Context, request SetHomeFeaturesReq
 	if s.home == nil {
 		return SetHomeFeatures404JSONResponse(notHome), nil
 	}
-	err := s.home.SetFeatures(ctx, request.Body.Off)
+	err := s.recording(ctx, audit.Event{Action: "home.features", TargetType: "home", Outcome: audit.Success, Details: map[string]any{"off": request.Body.Off}},
+		func(ctx context.Context) error { return s.home.SetFeatures(ctx, request.Body.Off) })
 	if errors.Is(err, home.ErrNoFeature) {
 		return SetHomeFeatures400JSONResponse{ErrorJSONResponse{Error: "no_feature", Message: "There is no feature with that name."}}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, audit.Event{Action: "home.features", TargetType: "home", Outcome: audit.Success, Details: map[string]any{"off": request.Body.Off}})
 	out, err := s.homeFeatures(ctx)
 	return SetHomeFeatures200JSONResponse(out), err
 }

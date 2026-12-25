@@ -60,7 +60,9 @@ func TestHomePasscodeSetsANewOne(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action = 'home.passcode' AND details_json ? 'host'`).Scan(&events); err != nil || events != 1 {
 		t.Errorf("%d audit events (%v), want 1", events, err)
 	}
-	if code, _, errs := admin(env, "company-provider", "microsoft"); code != 1 || !strings.Contains(errs, "one person at home") {
-		t.Errorf("company-provider at home = %d %q", code, errs)
+	for _, command := range [][]string{{"company-provider", "microsoft"}, {"breakglass", "setup"}, {"breakglass", "enable"}} {
+		if code, _, errs := admin(env, command...); code != 1 || !strings.Contains(errs, "one person at home") {
+			t.Errorf("%v at home = %d %q", command, code, errs)
+		}
 	}
 }
