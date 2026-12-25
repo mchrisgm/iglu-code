@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -93,7 +94,7 @@ func Wrapped(args []string) {
 	switch {
 	case filepath.Base(filepath.Dir(link)) == ".wrappers":
 		code, err = runBehind(link, args)
-	case filepath.Base(link) == "prettier.exe":
+	case strings.EqualFold(filepath.Base(link), "prettier.exe"):
 		folder := filepath.Join(filepath.Dir(link), "..", "prettier")
 		code, err = instead(filepath.Join(folder, "node.exe"), append([]string{filepath.Join(folder, "bin", "prettier.cjs")}, args...))
 	default:
