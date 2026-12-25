@@ -316,7 +316,7 @@ func comesBackWhole(t *testing.T, pool *pgxpool.Pool) {
 	keys, _ := keyring.Parse(testKeys)
 	var file bytes.Buffer
 	svc := home.New(pool, keys)
-	svc.Getenv = from(env)
+	svc.Getenv = from(map[string]string{"IGLU_ENC_KEYS": testKeys, "IGLU_BASE_URL": "https://iglu.firm.example"})
 	m, err := svc.BackUp(ctx, &file, passphrase)
 	if err != nil {
 		t.Fatal(err)
