@@ -64,8 +64,8 @@ What colleagues can use is put aside first, and the new account gets it:
 | Programs and packages that the user installed for themselves: `AppData\Local\Programs`, winget, R's libraries, Miniconda, pipx, npm, pnpm, uv's Pythons and tools, `pip install --user`, Jupyter kernels, Office add-ins, PowerShell modules, the Start menu | The rest of `AppData`: the settings, sign-ins, caches and recent files of every program |
 | The user's list of folders for programs (`Path`) | Their other variables, and settings of programs in the registry |
 
-Then Sysprep makes that Windows ready for new igloos, as when its template was built, and the agent writes over the free space of the disk. This takes from some minutes
-to an hour, depending on how large the disk is.
+Then Sysprep makes that Windows ready for new igloos, as when its template was built. Before and after that the agent writes over the free space of the disk. This takes
+from some minutes to two hours, depending on how large and how fast the disk is.
 
 The author can keep the work folder. Its clones then lose their remotes, their settings and their logs,
 but keep their whole history. While firm data is attached to the igloo, the work folder cannot be kept, because
