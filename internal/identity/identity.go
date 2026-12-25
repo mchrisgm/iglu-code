@@ -486,6 +486,22 @@ func companyProvider(ctx context.Context, q *store.Queries) (Provider, error) {
 	return Provider(p), nil
 }
 
+// AdminUntil is until when admin rights count for something that acts for a
+// person who signed in at provider p at that time, as an AI assistant does: as
+// long as they would in a session of that sign-in. It is the zero time when
+// they do not count at all.
+func (s *Service) AdminUntil(ctx context.Context, userID string, p Provider, at time.Time) (time.Time, error) {
+	company, err := s.Company(ctx)
+	if err != nil || p != company || at.IsZero() {
+		return time.Time{}, err
+	}
+	lifetime, _, err := s.limits(ctx, userID, true)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return at.Add(lifetime), nil
+}
+
 // limits returns the absolute lifetime and idle timeout that hold for one
 // person's sessions, those in which roles count or the others.
 func (s *Service) limits(ctx context.Context, userID string, admin bool) (lifetime, idle time.Duration, err error) {

@@ -55,13 +55,13 @@ var mcpTools = []mcpTool{
 		}, searchTool),
 	mcpRead(mcpTool{McpTool: mcpTexts("list_tutorials", "List tutorials", "List Iglu's tutorials and how far the person is with each.")}, nil, listTutorialsTool),
 	mcpAction(mcpTool{McpTool: mcpTexts("start_igloo", "Start an igloo", "Start one of the person's stopped igloos, or resume a saved one.")}, nil, startIglooTool),
-	mcpAction(mcpTool{McpTool: withDestructive(mcpTexts("finish_igloo", "Finish work in an igloo", "Save one of the person's running igloos and stop it. The preview lists repositories with unpushed work and running jobs."))},
+	mcpAction(mcpTool{asks: true, McpTool: withDestructive(mcpTexts("finish_igloo", "Finish work in an igloo", "Save one of the person's running igloos and stop it. The preview lists repositories with unpushed work and running jobs."))},
 		func(p map[string]*jsonschema.Schema) {
 			p["jobs"].Enum = []any{"wait", "cancel"}
 			p["note"].MaxLength = new(200)
 		}, finishIglooTool),
 	mcpAction(mcpTool{McpTool: mcpTexts("run_job", "Run a job", "Run one of the person's saved jobs now, as it is saved in Iglu. It starts the job's igloo if that is not running.")}, nil, runJobTool),
-	mcpAction(mcpTool{McpTool: mcpTexts("request_access", "Request access", "Ask for access to a data source, or for a feature or limit that the person's policies do not give them. Someone else decides.")},
+	mcpAction(mcpTool{asks: true, McpTool: mcpTexts("request_access", "Request access", "Ask for access to a data source, or for a feature or limit that the person's policies do not give them. Someone else decides.")},
 		func(p map[string]*jsonschema.Schema) {
 			p["mode"].Enum = []any{"read", "write"}
 			p["days"].Minimum = new(1.0)

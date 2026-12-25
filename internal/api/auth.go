@@ -83,10 +83,14 @@ var uploads = map[string]string{"ValidateConfigImport": "application/zip", "Impo
 // read no cookie: each request proves itself (webhooks.go).
 var webhookOperations = map[string]bool{"GitHubWebhook": true, "AzureDevOpsWebhook": true, "JiraWebhook": true, "ServiceNowWebhook": true}
 
-// deviceOperations are the iglu command's sign-in (spec §24.7), in OAuth's
-// own form encoding. A page of another site could send them, and would gain
-// nothing: they read no cookie, and act only on a code or token in the body.
-var deviceOperations = map[string]bool{"StartDeviceLogin": true, "GetDeviceToken": true, "RevokeDeviceToken": true}
+const formEncoding = "application/x-www-form-urlencoded"
+
+// oauthOperations are the sign-in of the iglu command (spec §24.7) and of AI
+// assistants (extension spec §51), with the encoding that OAuth gives each. A
+// page of another site could send them, and would gain nothing: they read no
+// cookie, and act only on a code or token in the body.
+var oauthOperations = map[string]string{"StartDeviceLogin": formEncoding, "GetDeviceToken": formEncoding, "RevokeDeviceToken": formEncoding,
+	"RegisterAssistant": "application/json", "GetAssistantToken": formEncoding, "RevokeAssistantToken": formEncoding}
 
 // guard runs for every route in api/openapi.yaml before its handler. It keeps
 // API answers out of caches, enforces the rules for requests that change
@@ -97,12 +101,15 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 		// A change the server itself is trying or applying (spec §13.1): the
 		// marker is set only by run, and names whose change it is.
 		rp, replaying := ctx.Value(replayKey{}).(replay)
-		device := deviceOperations[operation]
+		encoding, oauth := oauthOperations[operation]
+		// What an assistant does for its person through call_operation, which
+		// alone sets this (mcpops.go).
+		assisted, assisting := ctx.Value(assistedKey{}).(identity.Session)
 		cli := cliBearer(r)
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && !replaying {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !replaying && !assisting {
 			// A browser adds a cookie to another site's request, but never a
 			// CLI token, so a request with one needs no origin.
-			if !device && !webhookOperations[operation] && cli == "" && !sameOrigin(r) {
+			if !oauth && !webhookOperations[operation] && cli == "" && !sameOrigin(r) {
 				WriteError(w, http.StatusForbidden, "bad_origin", "This request did not come from Iglu's own pages.", nil)
 				return nil, nil
 			}
@@ -110,8 +117,8 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 				want := "application/json"
 				if t, ok := uploads[operation]; ok {
 					want = t
-				} else if device {
-					want = "application/x-www-form-urlencoded"
+				} else if oauth {
+					want = encoding
 				}
 				if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != want {
 					WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Send the request body as "+want+".", nil)
@@ -125,13 +132,13 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 		}
 		if replaying {
 			ctx = context.WithValue(ctx, sessionKey{}, rp.session)
+		} else if assisting {
+			ctx = context.WithValue(ctx, sessionKey{}, assisted)
 		} else if cli != "" {
-			session, ok := s.cliSession(ctx, w, operation, cli)
-			if !ok {
+			var ok bool
+			if ctx, ok = s.cliSession(ctx, w, operation, cli); !ok {
 				return nil, nil
 			}
-			ctx = audit.WithSource(context.WithValue(ctx, sessionKey{}, session), "cli")
-			noteLogUser(ctx, session.UserID)
 		} else if c, err := r.Cookie(sessionCookie); err == nil && s.identity != nil {
 			read := s.identity.Session
 			if background(r) {

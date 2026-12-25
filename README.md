@@ -509,8 +509,8 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `hosting.naming_rule` | Site naming rules | hard |
 | `hosting.local_forward` | Local forwarding | hard |
 | `ai.ai_providers` | AI providers | hard |
-| `ai.mcp` | Iglu for AI tools on laptops | hard |
-| `ai.mcp_logs` | Job logs for AI tools | hard |
+| `ai.mcp` | Iglu for AI assistants | hard |
+| `ai.mcp_logs` | Job logs for AI assistants | hard |
 | `secrets.secret_names` | Secrets | hard |
 | `secrets.personal` | Personal secrets | hard |
 | `secrets.max_personal` | Personal secrets per person | hard |

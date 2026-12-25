@@ -63,7 +63,7 @@ func (s *Service) Connect(ctx context.Context, c Connection) (string, error) {
 	}
 	code := secret("iglu_mc_")
 	if err := store.New(s.pool).InsertAssistantCode(ctx, store.InsertAssistantCodeParams{
-		CodeHash: hash(code), UserID: user, Scopes: c.Scopes, ClientHash: hash(c.ClientID), Name: shown(c.Name), RedirectUri: c.RedirectURI,
+		CodeHash: hash(code), UserID: user, Scopes: c.Scopes, ClientHash: hash(c.ClientID), Name: Shown(c.Name), RedirectUri: c.RedirectURI,
 		Challenge: c.Challenge, AuthProvider: c.Confirmed.Provider, AuthenticatedAt: maybe(c.Confirmed.At), ExpiresAt: at(s.now().Add(connectCodeLife)),
 	}); err != nil {
 		return "", fmt.Errorf("clitoken: connect: %w", err)
@@ -113,7 +113,7 @@ func (s *Service) MakeKey(ctx context.Context, a Approval, life time.Duration) (
 	now := s.now()
 	out := Tokens{UserID: a.UserID, Access: secret(keyPrefix), Scopes: a.Scopes, ExpiresIn: life}
 	id, err := store.New(s.pool).InsertAssistantToken(ctx, store.InsertAssistantTokenParams{
-		UserID: user, Kind: Key, Scopes: a.Scopes, TokenHash: hash(out.Access), TokenExpiresAt: at(now.Add(life)), Name: shown(a.Name),
+		UserID: user, Kind: Key, Scopes: a.Scopes, TokenHash: hash(out.Access), TokenExpiresAt: at(now.Add(life)), Name: Shown(a.Name),
 		AuthProvider: a.Confirmed.Provider, AuthenticatedAt: maybe(a.Confirmed.At), Now: at(now), ExpiresAt: at(now.Add(life)),
 	})
 	if err != nil {

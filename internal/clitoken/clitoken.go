@@ -138,7 +138,7 @@ func (s *Service) Begin(ctx context.Context, m Machine, scopes []string) (Device
 		return Device{}, fmt.Errorf("clitoken: begin: %w", err)
 	}
 	if err := store.New(s.pool).InsertDeviceCode(ctx, store.InsertDeviceCodeParams{
-		DeviceHash: hash(d.DeviceCode), UserCode: d.UserCode, Scopes: scopes, Machine: shown(m.Name), Os: shown(m.OS), ClientVersion: shown(m.Version),
+		DeviceHash: hash(d.DeviceCode), UserCode: d.UserCode, Scopes: scopes, Machine: Shown(m.Name), Os: Shown(m.OS), ClientVersion: Shown(m.Version),
 		Ip: addr(m.IP), CreatedAt: at(now), ExpiresAt: at(now.Add(codeLife)),
 	}); err != nil {
 		return Device{}, fmt.Errorf("clitoken: begin: %w", err)
@@ -392,8 +392,8 @@ func checked(scopes []string) ([]string, error) {
 	return slices.Compact(slices.Sorted(slices.Values(scopes))), nil
 }
 
-// shown is a machine's own word about itself, cut to what a page can show.
-func shown(text string) string {
+// Shown is a machine's own word about itself, cut to what a page can show.
+func Shown(text string) string {
 	out := strings.TrimSpace(strings.Map(func(r rune) rune {
 		if !unicode.IsPrint(r) {
 			return -1
