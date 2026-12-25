@@ -12828,3 +12828,14 @@ and deleted, with its network tried in between. CI runs it at night and on pull 
 - **No nesting, as §12.2 says**, though Proxmox suggests it for Debian 12: it shows the host's `/proc` and `/sys` to the container. So units that shut themselves in (`PrivateTmp`, `ProtectSystem` and their kin) do not start in an igloo without docker. Templates
   mask `systemd-logind`, the one that people noticed: each login waited for it. `unattended-upgrades`, which asks for it every second, runs its service only at the stop. The guide says how to start a program of one's own.
 - **Not covered**: several nodes, moving igloos, virtual machines and Windows, graphics cards, Proxmox Backup Server.
+
+## D-976: Two people in one igloo, on a real Proxmox (§12.18, §12.19)
+
+The check of D-975 lets a second person join the igloo and edit the file that its owner has open, each in VS Code in a browser, with the collaboration server beside Iglu (issue #417). It amends D-936.
+
+- **An admin switches Landlock on, node by node.** Proxmox's kernel has Landlock and leaves it out of `CONFIG_LSM`, so no guest's editor ever started on a real node. Linux documents `lsm=` on the kernel's command line for this. The guide has it, and the installer
+  of `iglu-hostd` says when it is off. **Rejected: Iglu changing the command line itself**, because a node must restart for it, and that line decides whether the node starts at all.
+- **Without Landlock a guest still gets no editor.** **Rejected: starting it as another user only**, which leaves it every file in the igloo that is open to all, and every port. A mount namespace of its own is not to be had in a container without nesting.
+- **Linux virtual machines get Debian's kernel 6.12.** Debian 12 starts with 6.1, whose Landlock knows no ports. Debian's security team keeps `linux-image-6.12-amd64` for Debian 12. NVIDIA's modules are built for it too; both were tried in a container, no virtual machine was.
+- **The check restarts the node once it is set up**, which Landlock needs, and which shows that what the guides ask for outlives a restart.
+- **Not covered**: JupyterLab, terminals and Windows desktops with guests.

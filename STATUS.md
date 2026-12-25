@@ -10,7 +10,7 @@ real systems is under "Known gaps" and "Blockers".
 
 ## Open pull requests
 
-- [#443](https://github.com/mchrisgm/iglu-code/pull/443) Iglu works on a real Proxmox VE 9, and CI takes an igloo through its life on one every night; part of [#415](https://github.com/mchrisgm/iglu-code/issues/415) and [#417](https://github.com/mchrisgm/iglu-code/issues/417) (§12, §15.3, D-975).
+- [#444](https://github.com/mchrisgm/iglu-code/pull/444) Guests of live collaboration get their VS Code on Proxmox, and the nightly check lets two people edit one file; part of [#417](https://github.com/mchrisgm/iglu-code/issues/417) (§12.18, §12.19, D-976).
 
 ## Merged pull requests
 
@@ -286,6 +286,7 @@ real systems is under "Known gaps" and "Blockers".
 - [#438](https://github.com/mchrisgm/iglu-code/pull/438) CI builds and starts the collaboration image; part of [#417](https://github.com/mchrisgm/iglu-code/issues/417).
 - [#441](https://github.com/mchrisgm/iglu-code/pull/441) The tour's browser test waits for the last save.
 - [#442](https://github.com/mchrisgm/iglu-code/pull/442) Iglu tries at each start whether Proxmox enforces an igloo's firewall, and the gateway's rules work with that firewall on (§7, §12.1, D-973, D-974).
+- [#443](https://github.com/mchrisgm/iglu-code/pull/443) Iglu works on a real Proxmox VE 9, and CI takes an igloo through its life on one every night; part of [#415](https://github.com/mchrisgm/iglu-code/issues/415) and [#417](https://github.com/mchrisgm/iglu-code/issues/417) (§12, §15.3, D-975).
 
 ## P0 order of work
 
@@ -1165,8 +1166,8 @@ What finished rows leave, with the decision or issue. What Iglu does not offer a
   refusal leaves people without a manager and does not stop sign-in. Step-up with
   `prompt=login` ([#38](https://github.com/mchrisgm/iglu-code/issues/38)).
 
-- What `make test-proxmox` leaves out (D-975): several nodes, moving igloos, and of what P2 added virtual machines, graphics cards, Windows templates
-  ([#415](https://github.com/mchrisgm/iglu-code/issues/415)), live collaboration ([#417](https://github.com/mchrisgm/iglu-code/issues/417)), SMB drives inside a virtual machine, the archive,
+- What `make test-proxmox` leaves out (D-975, D-976): several nodes, moving igloos, and of what P2 added virtual machines, graphics cards, Windows templates
+  ([#415](https://github.com/mchrisgm/iglu-code/issues/415)), live collaboration in JupyterLab, terminals and on desktops ([#417](https://github.com/mchrisgm/iglu-code/issues/417)), SMB drives inside a virtual machine, the archive,
   exports and restore drills; and ServiceNow and Jira ([#411](https://github.com/mchrisgm/iglu-code/issues/411)).
 - What P3 added, with any provider but authentik (D-969). Google Workspace is left for
   later: it says when somebody signed in only when asked in its own way, and sends SCIM to few applications (§43).
