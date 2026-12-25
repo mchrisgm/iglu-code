@@ -3,6 +3,7 @@ import { Link, useOutletContext, useSearchParams } from 'react-router'
 import { ApiError, sendJSON, type Me } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { dateFormat } from '../time'
+import { SwitchedOff } from './atHome'
 import { line } from './hostingView'
 import { bytesText } from './iglooPageView'
 import { JobEditor } from './JobEditor'
@@ -525,7 +526,7 @@ export function MyJobs() {
         )
       ) : jobs.length === 0 ? (
         me?.jobs === false ? (
-          <EmptyState title="Jobs aren’t part of your access">Your policies don’t let you run jobs. Ask your admin if you need one.</EmptyState>
+          <EmptyState title={me.home ? 'Jobs are switched off' : 'Jobs aren’t part of your access'}>{me.home ? <SwitchedOff feature="Jobs" /> : 'Your policies don’t let you run jobs. Ask your admin if you need one.'}</EmptyState>
         ) : (
           <EmptyState
             title="No jobs yet"

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } fro
 import { ApiError, deleteJSON, getJSON, postJSON, sendOnce, tagSource, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Icon, Time, Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { useAtHome } from './atHome'
 import { MonthSoFar } from './MonthSoFar'
 import type { PickedRepo } from './Repositories'
 import { page } from '../page'
@@ -170,7 +171,7 @@ export function Dashboard() {
           ))}
         </ul>
       )}
-      <Offers me={me.id} turn={offersTurn} onOpen={setOffer} onArrived={load} />
+      {!me.home && <Offers me={me.id} turn={offersTurn} onOpen={setOffer} onArrived={load} />}
       <MonthSoFar />
       {igloos && (
         <div className="dashboard__quick" role="group" aria-label="Quick start" data-tour="quick-start">
@@ -271,6 +272,7 @@ type CardProps = {
 }
 
 function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, onTransfer, deepLink, askFinish, onFinishAsked }: CardProps) {
+  const atHome = useAtHome()
   const [doing, setDoing] = useState<Action>()
   const [problem, setProblem] = useState('')
   const [done, setDone] = useState('')
@@ -380,7 +382,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, o
         </dd>
         <dt>Repositories</dt>
         <dd>{repoText(igloo.repos)}</dd>
-        {igloo.policy_versions.length > 0 && (
+        {!atHome && igloo.policy_versions.length > 0 && (
           <>
             <dt>Policies</dt>
             <dd data-tour="igloo-policies">{policyText(igloo.policy_versions)}</dd>
@@ -612,12 +614,12 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, o
                   Export
                 </Button>
               )}
-              {can.savePoints && !igloo.practice && igloo.workspace_kind === 'lxc' && (
+              {!atHome && can.savePoints && !igloo.practice && igloo.workspace_kind === 'lxc' && (
                 <Button variant="ghost" onClick={() => setPublishing(true)} data-tour="igloo-save-as-template">
                   Save as team template
                 </Button>
               )}
-              {(can.savePoints || igloo.status === 'archived') && !igloo.practice && (
+              {!atHome && (can.savePoints || igloo.status === 'archived') && !igloo.practice && (
                 <Button variant="ghost" onClick={onTransfer} data-tour="igloo-transfer">
                   Transfer
                 </Button>
