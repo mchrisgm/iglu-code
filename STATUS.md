@@ -10,7 +10,7 @@ real systems is under "Known gaps" and "Blockers".
 
 ## Open pull requests
 
-- [#444](https://github.com/mchrisgm/iglu-code/pull/444) Guests of live collaboration get their VS Code on Proxmox, and the nightly check lets two people edit one file; part of [#417](https://github.com/mchrisgm/iglu-code/issues/417) (§12.18, §12.19, D-976).
+None.
 
 ## Merged pull requests
 
@@ -287,6 +287,8 @@ real systems is under "Known gaps" and "Blockers".
 - [#441](https://github.com/mchrisgm/iglu-code/pull/441) The tour's browser test waits for the last save.
 - [#442](https://github.com/mchrisgm/iglu-code/pull/442) Iglu tries at each start whether Proxmox enforces an igloo's firewall, and the gateway's rules work with that firewall on (§7, §12.1, D-973, D-974).
 - [#443](https://github.com/mchrisgm/iglu-code/pull/443) Iglu works on a real Proxmox VE 9, and CI takes an igloo through its life on one every night; part of [#415](https://github.com/mchrisgm/iglu-code/issues/415) and [#417](https://github.com/mchrisgm/iglu-code/issues/417) (§12, §15.3, D-975).
+- [#444](https://github.com/mchrisgm/iglu-code/pull/444) Guests of live collaboration get their VS Code on Proxmox, and the nightly check lets two people edit one file; part of [#417](https://github.com/mchrisgm/iglu-code/issues/417) (§12.18, §12.19, D-976).
+- [#445](https://github.com/mchrisgm/iglu-code/pull/445) A group made while all are read no longer ends the server (§5.1).
 
 ## P0 order of work
 
