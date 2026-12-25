@@ -164,8 +164,8 @@ one that had them before, because a program that was installed then may still be
 resetting the igloo does not change that: the person needs a new igloo. Sources that sign in as the person
 themselves work either way.
 
-Windows settles someone's rights when they sign in. A change of the setting counts on the desktop at the next sign-in, and in the terminal
-once the igloo starts again.
+Windows settles someone's rights when they sign in. A change of the setting counts on the desktop at the next sign-in. The terminal
+ends and starts again with the new rights at once.
 
 ### Data
 

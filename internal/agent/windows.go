@@ -93,9 +93,10 @@ type Machine interface {
 	SecretFiles(user, password string, newKey bool, dirs map[string]map[string]string) error
 	// Update installs the security updates there are.
 	Update(ctx context.Context) (agentapi.Patched, error)
-	// SignIn signs the user in without a desktop, unless they are. That is one
-	// more of their sessions until the igloo stops, and units run in it.
-	SignIn(user, password string) error
+	// SignIn signs the user in without a desktop, and says so unless they are, as
+	// an administrator or not. That is one more of their sessions until the igloo
+	// stops, and units run in it. Those of a sign-in with other rights end.
+	SignIn(user, password string, admin bool) (bool, error)
 	// StartUnit starts a unit unless it runs, and StopUnit stops it if it does.
 	StartUnit(name string, u Unit) error
 	StopUnit(name string) error
@@ -245,10 +246,7 @@ func (w *Windows) setDesktop(rw http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		w.keep(agentapi.DesktopPassword, func() { w.password = in.Password })
 		err = errors.Join(w.secretFiles(w.secrets), // the last password opens them
-			w.Machine.SignIn(agentapi.DesktopUser, in.Password))
-	}
-	if err == nil {
-		err = w.terminal() // of an igloo that started again by itself
+			w.signIn(r.Context(), in.Sudo))
 	}
 	w.applying.Unlock()
 	var sum string
@@ -262,6 +260,23 @@ func (w *Windows) setDesktop(rw http.ResponseWriter, r *http.Request) {
 	}
 	rw.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(rw).Encode(agentapi.DesktopReady{CertSHA256: sum})
+}
+
+// signIn has the user signed in without a desktop, with the rights they have now,
+// for the terminal. The caller holds applying.
+func (w *Windows) signIn(ctx context.Context, admin bool) error {
+	password := w.Password()
+	if password == "" {
+		return nil
+	}
+	again, err := w.Machine.SignIn(agentapi.DesktopUser, password, admin)
+	if err != nil {
+		return err
+	}
+	if again {
+		go w.connect(context.WithoutCancel(ctx)) // drives belong to one sign-in
+	}
+	return w.terminal()
 }
 
 // certificate waits for the remote desktop service, which Windows starts late.
@@ -475,7 +490,10 @@ func (w *Windows) applyConfig(ctx context.Context, cfg agentapi.Config) error {
 	if err := w.Machine.SetValues(codePolicy, map[string]any{"AllowedExtensions": allowed, "TelemetryLevel": "off"}); err != nil {
 		return err
 	}
-	return w.Machine.Account(ctx, agentapi.DesktopUser, "", cfg.Sudo)
+	if err := w.Machine.Account(ctx, agentapi.DesktopUser, "", cfg.Sudo); err != nil {
+		return err
+	}
+	return w.signIn(ctx, cfg.Sudo)
 }
 
 func (w *Windows) packages(cfg agentapi.Config) error {
