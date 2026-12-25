@@ -39,7 +39,8 @@ var (
 var Hooks = []hook{
 	{ID: "ruff-check", Name: "ruff check", Entry: "ruff check --force-exclude --config " + ruffConfig, TypesOr: []string{"python", "pyi", "jupyter"}, Fix: "ruff check --fix ."},
 	{ID: "ruff-format", Name: "ruff format", Entry: "ruff format --check --force-exclude --config " + ruffConfig, TypesOr: []string{"python", "pyi", "jupyter"}, Fix: "ruff format ."},
-	{ID: "prettier", Name: "prettier", Entry: "prettier --check --config " + prettierConfig, TypesOr: []string{"javascript", "jsx", "ts", "tsx", "json", "yaml", "markdown", "css", "scss"}, Fix: "prettier --write ."},
+	// pre-commit counts a notebook as JSON, which prettier has no parser for.
+	{ID: "prettier", Name: "prettier", Entry: "prettier --check --ignore-unknown --config " + prettierConfig, TypesOr: []string{"javascript", "jsx", "ts", "tsx", "json", "yaml", "markdown", "css", "scss"}, Fix: "prettier --write ."},
 	{ID: "nbstripout", Name: "notebook outputs (nbstripout)", Entry: "nbstripout", TypesOr: []string{"jupyter"}, Fix: "git add the notebooks again: nbstripout removed their outputs"},
 	{ID: "gitleaks", Name: "secrets (gitleaks)", Entry: "gitleaks git --pre-commit --staged --redact --no-banner --config " + gitleaksConfig, NoFiles: true, Fix: "remove the secret from the staged files"},
 	{ID: "end-of-file-fixer", Name: "end of file", Entry: "end-of-file-fixer", TypesOr: []string{"text"}, Fix: "git add the files again: the check fixed them"},

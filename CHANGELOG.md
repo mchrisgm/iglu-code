@@ -1131,6 +1131,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- With the **prettier** check on, a commit with a notebook in it was always stopped, because prettier has no parser for notebooks. It passes over such files now.
 - Igloos with Rust have `cargo`, `rustc` and the rest of Rust in their terminals, which were installed but not found. A version that a repository pins is used there, as for R and .NET.
   An igloo you already have gets them the next time its languages change, or a repository that pins Rust is read at its start.
 - Guests of live collaboration get their VS Code on Proxmox. **Switch Landlock on, on every node**, which takes a restart: Proxmox's kernel leaves it off, and Iglu does not start a guest's editor without it. A guest reads that an admin must act, instead of waiting for an editor that never comes.
