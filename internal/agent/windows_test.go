@@ -46,6 +46,7 @@ type fakeMachine struct {
 	starts   int
 	ends     map[string]*UnitEnd
 	frozen   []string
+	run      func(u Unit, out *os.File) *UnitEnd // units end at once, if set
 }
 
 func (m *fakeMachine) SignIn(_, _ string, admin bool) (bool, error) {
@@ -61,11 +62,15 @@ func (m *fakeMachine) SignIn(_, _ string, admin bool) (bool, error) {
 	return true, nil
 }
 
-func (m *fakeMachine) StartUnit(name string, u Unit, _ *os.File) error {
+func (m *fakeMachine) StartUnit(name string, u Unit, out *os.File) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !slices.Contains(m.sessions, 0) {
 		return errors.New("the user is not signed in")
+	}
+	if m.run != nil {
+		m.ends = map[string]*UnitEnd{name: m.run(u, out)}
+		return nil
 	}
 	if _, ok := m.units[name]; !ok {
 		m.units[name] = u
@@ -210,7 +215,9 @@ func windowsIgloo(t *testing.T) (*Windows, *fakeMachine, func(path string, in an
 		}
 	}
 	mux := http.NewServeMux()
-	w.routes(&Server{}, mux)
+	server := &Server{SSH: &SSH{State: filepath.Join(w.Public, "ssh"), Now: time.Now, Machine: m}}
+	w.routes(server, mux)
+	mux.HandleFunc("POST /ssh/session", server.sshSession)
 	return w, m, func(path string, in any) (int, string) {
 		t.Helper()
 		raw, err := json.Marshal(in)
@@ -470,6 +477,68 @@ func TestATerminalRunsInWindowsWhileIgluAsksForIt(t *testing.T) {
 	}
 	if code, body := post("/apps/apply", agentapi.AppsRequest{Apps: []string{"desktop"}}); code != http.StatusOK || len(m.units) > 0 || strings.Contains(body, "terminal") {
 		t.Errorf("%d %s, units %v", code, body, m.units)
+	}
+}
+
+func TestTheSSHServerRunsInWindowsWhileALocalEditorMayConnect(t *testing.T) {
+	w, m, post := windowsIgloo(t)
+	w.Desktop, _ = fakeRDP(t)
+	key := agentapi.SSHSession{PublicKey: sessionPublicKey(t)}
+	desktop := agentapi.Desktop{Password: "a-long-password-1!"}
+	if code, body := post("/apply-config", agentapi.Config{SSH: true}); code != http.StatusOK || len(m.units) > 0 {
+		t.Fatalf("%d %s, units %v", code, body, m.units) // the user is not signed in yet
+	}
+	if code, _ := post("/ssh/session", key); code != http.StatusConflict {
+		t.Errorf("a session of a server that does not run: %d", code)
+	}
+	if code, body := post("/desktop", desktop); code != http.StatusOK || !slices.Contains(m.units[sshWinUnit].Args, "ssh") || !m.units[sshWinUnit].Again {
+		t.Fatalf("%d %s, units %v", code, body, m.units)
+	}
+	code, body := post("/ssh/session", key)
+	if host := readFile(t, filepath.Join(w.Public, "ssh", sshHostKey)); code != http.StatusOK || !strings.Contains(body, `"host_key":"ssh-ed25519 `) || !strings.Contains(host, "PRIVATE KEY") {
+		t.Errorf("%d %s", code, body)
+	}
+	if keys := readFile(t, filepath.Join(w.Public, "ssh", sshKeysName)); !strings.HasPrefix(keys, `restrict,pty,from="192.0.2.1",expiry-time="`) {
+		t.Errorf("the keys are %q", keys)
+	}
+	if code, body := post("/apply-config", agentapi.Config{SSH: true}); code != http.StatusOK || m.starts != 1 {
+		t.Errorf("%d %s, started %d times", code, body, m.starts)
+	}
+	if code, body := post("/apply-config", agentapi.Config{}); code != http.StatusOK || len(m.units) > 0 {
+		t.Errorf("%d %s, units %v", code, body, m.units)
+	}
+	if left, err := os.ReadDir(filepath.Join(w.Public, "ssh")); err != nil || len(left) > 0 {
+		t.Errorf("left behind: %v, %v", left, err)
+	}
+}
+
+func TestAProgramRunsAsTheUserOfAWindowsIgloo(t *testing.T) {
+	w, m, post := windowsIgloo(t)
+	w.Desktop, _ = fakeRDP(t)
+	if _, err := w.As(t.Context(), w.Home, []string{"whoami"}); err == nil {
+		t.Error("it ran before the user was signed in")
+	}
+	if code, body := post("/desktop", agentapi.Desktop{Password: "a-long-password-1!"}); code != http.StatusOK {
+		t.Fatalf("%d %s", code, body)
+	}
+	for want, end := range map[string]*UnitEnd{"": {}, "exit status 3": {Code: 3}, "exit status 1": {NotStarted: true}, "it was stopped": nil} {
+		m.run = func(u Unit, out *os.File) *UnitEnd {
+			_, _ = fmt.Fprintf(out, "%s%s in %s", strings.Repeat("x", 70<<10), u.Args[0], u.Dir)
+			return end
+		}
+		out, err := w.As(t.Context(), w.Home, []string{"whoami"})
+		if (err == nil) != (want == "") || err != nil && err.Error() != want || len(out) != 64<<10 || !strings.HasSuffix(string(out), "xwhoami in "+w.Home) {
+			t.Errorf("%q: %v, %d bytes", want, err, len(out))
+		}
+	}
+	m.run = nil // now it stays
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := w.As(ctx, w.Home, []string{"ping", "-t"}); !errors.Is(err, context.DeadlineExceeded) || len(m.units) > 0 {
+		t.Errorf("%v, units %v", err, m.units)
+	}
+	if left, _ := filepath.Glob(filepath.Join(w.State, "as-user-*")); len(left) > 0 {
+		t.Errorf("left behind: %v", left)
 	}
 }
 
