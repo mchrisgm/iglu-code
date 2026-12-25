@@ -44,7 +44,7 @@ func (s *Service) Get(ctx context.Context, id string) (Igloo, error) {
 	if err := uid.Scan(id); err != nil {
 		return Igloo{}, ErrNotFound
 	}
-	ig, err := store.New(s.pool).IglooByID(ctx, uid)
+	ig, err := store.New(store.Route(s.pool)).IglooByID(ctx, uid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Igloo{}, ErrNotFound
 	}
@@ -57,7 +57,7 @@ func (s *Service) Of(ctx context.Context, owner string) ([]Igloo, error) {
 	if err := uid.Scan(owner); err != nil {
 		return nil, err
 	}
-	return store.New(s.pool).IgloosOf(ctx, uid)
+	return store.New(store.Route(s.pool)).IgloosOf(ctx, uid)
 }
 
 // Restart shuts a running igloo down and starts it again, which applies

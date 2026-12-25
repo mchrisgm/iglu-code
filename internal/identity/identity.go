@@ -206,7 +206,7 @@ type Session struct {
 // Service signs people in and out and checks sessions. It is safe for
 // concurrent use.
 type Service struct {
-	pool     *pgxpool.Pool
+	pool     *store.DB
 	keys     *keyring.Keyring
 	timeouts func() (lifetime, idle time.Duration)
 
@@ -248,7 +248,7 @@ type Service struct {
 // lifetime and idle timeout; it is called on every sign-in and session check,
 // so a changed setting applies at once.
 func New(pool *pgxpool.Pool, keys *keyring.Keyring, timeouts func() (lifetime, idle time.Duration)) *Service {
-	return &Service{pool: pool, keys: keys, timeouts: timeouts, now: time.Now, access: map[string]Refreshed{}}
+	return &Service{pool: store.Route(pool), keys: keys, timeouts: timeouts, now: time.Now, access: map[string]Refreshed{}}
 }
 
 // SignIn records a verified sign-in and returns the token for the session

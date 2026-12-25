@@ -64,7 +64,7 @@ func rank(role string) int { return slices.Index([]string{Off, Watch, Pair}, rol
 
 // Service keeps the sessions.
 type Service struct {
-	pool *pgxpool.Pool
+	pool *store.DB
 	// Entitlements are what a person's policies give them.
 	Entitlements func(ctx context.Context, user string) (map[string]json.RawMessage, error)
 	// InScope says whether owner may invite someone under a scope, and People
@@ -89,7 +89,7 @@ type Service struct {
 }
 
 // New returns a Service. The caller sets the other fields.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, Now: time.Now} }
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: store.Route(pool), Now: time.Now} }
 
 // Limits are what the owner's policies let guests do in an igloo.
 type Limits struct {

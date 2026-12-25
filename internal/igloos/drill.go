@@ -64,20 +64,22 @@ func (s *Service) StartDrill(ctx context.Context, by pgtype.UUID) (pgtype.UUID, 
 	case !slices.ContainsFunc(cov.Igloos, hasBackup):
 		return pgtype.UUID{}, &Refusal{"no_backup", "No igloo has a backup yet, so there is nothing to restore."}
 	}
-	d, err := store.New(s.pool).StartDrill(ctx, store.StartDrillParams{RequestedBy: by})
+	d, err := store.New(store.Route(s.pool)).StartDrill(ctx, store.StartDrillParams{RequestedBy: by})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return d.ID, ErrDrillRuns
-	}
-	if err == nil {
-		select {
-		case s.drillWake <- struct{}{}:
-		default:
-		}
 	}
 	return d.ID, err
 }
 
-// DrillWoken is told when someone asked for a drill.
+// WakeDrills has this server look at once for a drill that was asked for.
+func (s *Service) WakeDrills() {
+	select {
+	case s.drillWake <- struct{}{}:
+	default:
+	}
+}
+
+// DrillWoken is told by WakeDrills.
 func (s *Service) DrillWoken() <-chan struct{} { return s.drillWake }
 
 // drillDue reports whether dr.restore_drill asks for a drill now.

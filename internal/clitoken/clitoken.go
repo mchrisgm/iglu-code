@@ -110,12 +110,12 @@ type SignedIn struct {
 
 // Service keeps device sign-ins and CLI tokens.
 type Service struct {
-	pool *pgxpool.Pool
+	pool *store.DB
 	now  func() time.Time
 }
 
 // New returns a Service on pool.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, now: time.Now} }
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: store.Route(pool), now: time.Now} }
 
 // Begin starts a sign-in for a machine that asks for scopes, or for
 // cliapi.Scopes if it names none.
