@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -477,5 +478,78 @@ func TestALongLogIsCutAtItsStart(t *testing.T) {
 	}
 	if text, cut, err := lastOf(f, 0, 100); err != nil || text != "first\nsecond\nthird\n" || cut != 0 {
 		t.Errorf("all of it %q after %d bytes, %v", text, cut, err)
+	}
+}
+
+// Spec §12.18, §23.3: the agent looks after a Windows igloo's jobs itself.
+func TestAJobRunsInAWindowsIgloo(t *testing.T) {
+	m := &fakeMachine{sessions: []uint32{0}, units: map[string]Unit{}, ends: map[string]*UnitEnd{}}
+	j, host := testJobs(t, t.TempDir())
+	j.Machine, j.Launch, j.Systemctl, j.Tmpfs = m, nil, nil, nil
+	const unit = "iglu-job-" + jobID
+	run := func(end func()) agentapi.JobEvent {
+		t.Helper()
+		_ = j.removeLog(jobID)
+		req := request()
+		req.Argv = append(req.Argv, agentapi.JobWork+"/a.ipynb")
+		if err := j.start(req); err != nil {
+			t.Fatal(err)
+		}
+		until(t, "it runs", func() bool { on, _ := m.UnitState(unit); return on })
+		if u := m.units[unit]; !slices.Equal(u.Args, append(request().Argv, filepath.Join(j.Root, agentapi.JobWork, "a.ipynb"))) || u.Dir != filepath.Join(j.Root, agentapi.JobWork) || u.Env["DESK"] != "fx's\n$desk" || u.Timeout != 90*time.Second || u.Memory != 1<<30 || u.Again {
+			t.Fatalf("the unit is %+v", u)
+		}
+		end()
+		return ended(t, j, host)
+	}
+	over := func(end *UnitEnd) func() {
+		return func() {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			delete(m.units, unit)
+			m.ends[unit] = end
+		}
+	}
+	for what, c := range map[string]struct {
+		end    func()
+		result string
+		code   *int
+		reason string
+	}{
+		"ends well":      {over(&UnitEnd{}), "succeeded", new(0), ""},
+		"fails":          {over(&UnitEnd{Code: 3}), "failed", new(3), ""},
+		"crashes":        {over(&UnitEnd{Code: 0xC0000005}), "failed", new(255), ""},
+		"takes too long": {over(&UnitEnd{TimedOut: true, Code: 1}), "timed_out", nil, ""},
+		"is no program":  {over(&UnitEnd{NotStarted: true}), "failed", nil, "It could not be started. Its log says why."},
+		"is cut off":     {over(nil), "failed", nil, "The igloo restarted, or administrator rights in it changed, before the job ended."},
+		"is cancelled":   {func() { j.cancel(jobID) }, "cancelled", nil, ""},
+	} {
+		if e := run(c.end); e.Result != c.result || e.Reason != c.reason || !reflect.DeepEqual(e.ExitCode, c.code) {
+			t.Errorf("a job that %s: %+v", what, e)
+		}
+		if len(m.ends) > 0 {
+			t.Errorf("a job that %s leaves %v", what, m.ends)
+		}
+	}
+	if err := j.start(func() agentapi.JobStart { r := request(); r.ID = "1" + jobID[1:]; return r }()); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.freeze(t.Context()); err != nil || !slices.Equal(m.frozen, []string{"iglu-job-1" + jobID[1:]}) {
+		t.Errorf("frozen: %q, %v", m.frozen, err)
+	}
+
+	// Until Iglu gives the user's password, the log says why nothing runs.
+	m.sessions = nil
+	r := request()
+	r.ID = "2" + jobID[1:]
+	if err := j.start(r); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the end is told", func() bool {
+		e := host.heard()
+		return e[len(e)-1].Run == r.ID && e[len(e)-1].Event == agentapi.JobEnded
+	})
+	if log := readFile(t, filepath.Join(j.Root, agentapi.JobLogDir, r.ID+".log")); !strings.Contains(log, "the user is not signed in") {
+		t.Errorf("the log is %q", log)
 	}
 }

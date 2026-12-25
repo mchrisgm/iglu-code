@@ -164,7 +164,7 @@ func (s *Server) workIn(ctx context.Context, named string) (igloos.Igloo, igloos
 	case ig.Status != "running" || ig.Ip == nil || ig.NetworkCutAt.Valid:
 		return ig, nil, refuse(http.StatusConflict, "not_running", "%s is %s. Files and commands need a running igloo.", ig.Name, ig.Status)
 	case ig.WorkspaceKind == igloos.KindWindowsVM:
-		return ig, nil, refuse(http.StatusConflict, "windows", "%s is a Windows igloo. Assistants work in Linux igloos only.", ig.Name)
+		return ig, nil, refuse(http.StatusConflict, "windows", "%s is a Windows igloo. An assistant works with files and commands in Linux igloos only.", ig.Name)
 	case downloads.LevelOf(ig.SettingsJson) != "on": // what an assistant reads leaves the igloo
 		return ig, nil, refuse(http.StatusForbidden, "download_off", "%s does not allow downloads without approval, so an assistant may not work in it.", ig.Name)
 	}

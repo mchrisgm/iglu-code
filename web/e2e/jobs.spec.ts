@@ -131,7 +131,7 @@ test('a notebook is picked and given parameters, and My jobs, the palette and an
   await editor.getByRole('button', { name: 'Pick a notebook' }).click()
   await editor.getByRole('button', { name: 'notebooks (folder)' }).click()
   await editor.getByRole('button', { name: 'analysis.ipynb' }).click()
-  await expect(editor.getByRole('textbox', { name: 'Notebook' })).toHaveValue('/home/dev/work/notebooks/analysis.ipynb')
+  await expect(editor.getByRole('textbox', { name: 'Notebook' })).toHaveValue('notebooks/analysis.ipynb')
   await editor.getByRole('button', { name: 'Add parameter' }).click()
   const params = editor.getByRole('group', { name: 'Parameters' })
   await params.getByRole('textbox', { name: 'Name' }).fill('days')

@@ -96,4 +96,5 @@ disconnects each. Suspension and "sign out everywhere" end them all.
 - **Client ID metadata documents.** Iglu would fetch an address that an unknown caller names, and many
   installations have no way out to the internet. Registration does the same without a request.
 - **Files over 128 KB and binary files.** `run_command` moves them inside the igloo.
-- **Windows igloos**, whose agent runs no commands.
+- **Files and commands in Windows igloos.** An assistant can make one, start and stop it and run saved
+  jobs in it.

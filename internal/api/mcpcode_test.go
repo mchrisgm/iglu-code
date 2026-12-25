@@ -108,7 +108,7 @@ func TestAnAssistantCodesInItsPersonsIgloo(t *testing.T) {
 		t.Errorf("its output %+v", got)
 	}
 	not(t, c, "command_output", in(map[string]any{"command": "ls -la"}), "not a command line")
-	not(t, c, "run_command", in(map[string]any{"command": "ls", "folder": "/home/dev"}), "/home/dev/work")
+	not(t, c, "run_command", in(map[string]any{"command": "ls", "folder": "/home/dev"}), "the work folder")
 
 	// What it did is use of the igloo, and in the audit log without its text.
 	var active bool

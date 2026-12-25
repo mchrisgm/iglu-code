@@ -22,6 +22,7 @@ import {
   type HostingLink,
   type Site,
   type SiteNameCheck,
+  folderText,
 } from './hostingView'
 import { useLoad } from './useLoad'
 import './hosting.css'
@@ -128,7 +129,7 @@ export function HostingTab({ iglooId, running, setup, open, onOpened }: { iglooI
                   </div>
                   <span className="rows__meta">
                     {typeNames[s.type]}
-                    {s.port ? ` · port ${s.port}` : s.folder ? ` · ${s.folder}` : ''} · {s.summary}
+                    {s.port ? ` · port ${s.port}` : s.folder ? ` · ${folderText(s.folder)}` : ''} · {s.summary}
                   </span>
                 </div>
                 <a href={s.address} target="_blank" rel="noreferrer" className="hosting__address">
@@ -284,7 +285,7 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
             )}
             {limits.managed_processes && f.command.trim() !== '' && (
               <>
-                <TextField label="Working folder (optional)" value={f.workdir} onChange={(e) => set({ workdir: e.target.value })} help="A full path inside /home/dev/work." />
+                <TextField label="Working folder (optional)" value={f.workdir} onChange={(e) => set({ workdir: e.target.value })} help="Inside the work folder, such as dashboards/fx." />
                 <div className="field">
                   <label className="field__label" htmlFor={envId}>
                     Environment variables (optional)
@@ -304,7 +305,7 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
             value={f.folder}
             onChange={(e) => set({ folder: e.target.value })}
             error={errorAt('folder')}
-            help={f.type === 'static_snapshot' ? 'Inside /home/dev/work. Publish copies it; the copy stays online while the igloo sleeps.' : 'Inside /home/dev/work, served as it changes.'}
+            help={f.type === 'static_snapshot' ? 'Inside the work folder, such as reports/q3. Publish copies it; the copy stays online while the igloo sleeps.' : 'Inside the work folder, such as reports/q3. It is served as it changes.'}
           />
           <TextField label="Index file" value={f.indexFile} onChange={(e) => set({ indexFile: e.target.value })} error={errorAt('indexFile')} help="Answers for a folder." />
           <Checkbox label="Single-page app" checked={f.spaFallback} onChange={(e) => set({ spaFallback: e.target.checked })} note="A missing page answers with the index file instead of “not found”." />
