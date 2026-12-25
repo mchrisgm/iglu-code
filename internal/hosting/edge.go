@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/homeports"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/ownpage"
@@ -134,12 +135,18 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	t, err := e.table(ctx)
 	if t == nil {
 		slog.ErrorContext(ctx, "the edge has no routes", "event", "hosting.routes_failed", "error", err.Error())
-		render(w, http.StatusServiceUnavailable, pageNotFound, e.data(""))
+		render(w, http.StatusServiceUnavailable, pageNotFound, e.data(r, ""))
 		return
 	}
 	name, ok := strings.CutSuffix(hostOf(r), "."+t.zone)
-	if t.zone == "" || !ok || strings.Contains(name, ".") {
-		render(w, http.StatusNotFound, pageNotFound, e.data(""))
+	if e.Sites.Ports != nil {
+		at, _ := homeports.At(ctx)
+		name, ok = at.Site, at.Site != ""
+	} else if t.zone == "" || strings.Contains(name, ".") {
+		ok = false
+	}
+	if !ok {
+		render(w, http.StatusNotFound, pageNotFound, e.data(r, ""))
 		return
 	}
 	if to, moved := t.redirects[name]; moved {
@@ -149,10 +156,10 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	site, ok := t.byName[name]
 	if !ok {
-		render(w, http.StatusNotFound, pageNotFound, e.data(""))
+		render(w, http.StatusNotFound, pageNotFound, e.data(r, ""))
 		return
 	}
-	if !e.Sites.Plain {
+	if !e.Sites.Plain && e.Sites.Ports == nil {
 		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
 	}
 	if r.URL.Path == authPath {
@@ -162,16 +169,16 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	v, key, ok := e.visitor(r, site, t.gen)
 	if !ok {
 		if ownpage.Upgrades(r) || r.Method != http.MethodGet && r.Method != http.MethodHead {
-			render(w, http.StatusNotFound, pageNotFound, e.data(""))
+			render(w, http.StatusNotFound, pageNotFound, e.data(r, ""))
 			return
 		}
 		// Sign in on Iglu's origin, which sends the viewer back with a ticket.
 		q := url.Values{"name": {name}, "next": {r.URL.RequestURI()}}
-		http.Redirect(w, r, e.BaseURL+"/sites/open?"+q.Encode(), http.StatusFound)
+		http.Redirect(w, r, e.iglu(ctx)+"/sites/open?"+q.Encode(), http.StatusFound)
 		return
 	}
 	if !v.allowed {
-		render(w, http.StatusNotFound, pageNotFound, e.data(""))
+		render(w, http.StatusNotFound, pageNotFound, e.data(r, ""))
 		return
 	}
 	e.serve(w, r, site, v, key)
@@ -181,7 +188,7 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // The main listener hands such requests to the edge, as it does workspaces.
 func (e *Edge) Owns(r *http.Request) bool {
 	zone := e.Sites.zone()
-	return zone != "" && strings.HasSuffix(hostOf(r), "."+zone)
+	return zone != "" && e.Sites.Ports == nil && strings.HasSuffix(hostOf(r), "."+zone)
 }
 
 // ShortNames serves the optional plain-HTTP listener for short names
@@ -195,7 +202,7 @@ func (e *Edge) ShortNames() http.Handler {
 			if t == nil {
 				slog.ErrorContext(r.Context(), "the edge has no routes", "event", "hosting.routes_failed", "error", err.Error())
 			}
-			render(w, http.StatusNotFound, pageNotFound, e.data(""))
+			render(w, http.StatusNotFound, pageNotFound, e.data(r, ""))
 			return
 		}
 		//nolint:gosec // G710: the host matched nameShape (one DNS label) and goes under the web zone
@@ -214,7 +221,7 @@ func hostOf(r *http.Request) string {
 // serve answers a viewer the site lets in: its state's page, or the site.
 func (e *Edge) serve(w http.ResponseWriter, r *http.Request, site store.Site, v *seen, key string) {
 	ctx := r.Context()
-	data := e.data(site.Name)
+	data := e.data(r, site.Name)
 	switch site.State {
 	case "paused":
 		render(w, http.StatusServiceUnavailable, pagePaused, data)
@@ -270,8 +277,12 @@ func (e *Edge) serve(w http.ResponseWriter, r *http.Request, site store.Site, v 
 // proxy passes the request on with the edge's header rules and counts it.
 func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v *seen, key string, next http.Handler) {
 	ctx := r.Context()
-	if !ownpage.Asks(r, e.Sites.origin(site.Name, e.Sites.zone())) {
-		render(w, http.StatusForbidden, pageNotFound, e.data(""))
+	own := e.Sites.origin(site.Name, e.Sites.zone())
+	if e.Sites.Ports != nil {
+		own = homeports.Origin(r)
+	}
+	if !ownpage.Asks(r, own) {
+		render(w, http.StatusForbidden, pageNotFound, e.data(r, ""))
 		return
 	}
 	if r.Header.Get("Sec-Fetch-User") == "?1" || r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -288,7 +299,7 @@ func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v 
 			r.Header.Set("X-Iglu-Viewer", "upn="+url.QueryEscape(viewer.UPN)+"; name="+url.QueryEscape(viewer.Name))
 		}
 	}
-	rec := &recorder{ResponseWriter: w, status: http.StatusOK, site: site, base: e.BaseURL, own: h.Clone()}
+	rec := &recorder{ResponseWriter: w, status: http.StatusOK, site: site, base: e.iglu(ctx), own: h.Clone()}
 	var out http.ResponseWriter = rec
 	if ownpage.Upgrades(r) {
 		out = &hijacker{recorder: rec, edge: e, key: key, site: site.ID, used: func() { e.used(context.WithoutCancel(ctx), v) }}
@@ -347,7 +358,7 @@ func stripIgluCookies(r *http.Request) {
 	cookies := r.Cookies()
 	r.Header.Del("Cookie")
 	for _, c := range cookies {
-		if !strings.HasPrefix(c.Name, "__Host-iglu") {
+		if !homeports.Ours(c.Name) {
 			r.AddCookie(c)
 		}
 	}
@@ -418,7 +429,7 @@ func clean(h http.Header) {
 		h.Del("Set-Cookie")
 		for _, line := range cookies {
 			c, err := http.ParseSetCookie(line)
-			if err != nil || strings.HasPrefix(c.Name, "__Host-iglu") {
+			if err != nil || homeports.Ours(c.Name) {
 				continue
 			}
 			c.Domain = ""
@@ -459,11 +470,11 @@ func (e *Edge) exchange(w http.ResponseWriter, r *http.Request, site store.Site)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			slog.ErrorContext(ctx, "a site ticket could not be read", "event", "hosting.ticket_failed", "error", err.Error())
 		}
-		render(w, http.StatusNotFound, pageNotFound, e.data(""))
+		render(w, http.StatusNotFound, pageNotFound, e.data(r, ""))
 		return
 	}
 	if session, err := e.Sessions.SessionByKey(ctx, t.SessionHash); err != nil || session.UserID != t.UserID.String() {
-		render(w, http.StatusNotFound, pageNotFound, e.data(""))
+		render(w, http.StatusNotFound, pageNotFound, e.data(r, ""))
 		return
 	}
 	token, sum, err := secret()
@@ -476,11 +487,14 @@ func (e *Edge) exchange(w http.ResponseWriter, r *http.Request, site store.Site)
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "a site session could not be started", "event", "hosting.session_failed", "error", err.Error())
-		render(w, http.StatusInternalServerError, pageDown, e.data(site.Name))
+		render(w, http.StatusInternalServerError, pageDown, e.data(r, site.Name))
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", MaxAge: int(sessionLife.Seconds()),
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	if e.Sites.Ports != nil {
+		homeports.Greet(w, r, site.ID.String())
+	}
+	http.SetCookie(w, &http.Cookie{Name: e.cookie(r), Value: token, Path: "/", MaxAge: int(sessionLife.Seconds()), //nolint:gosec // G124: only a home without HTTPS has a cookie that is not Secure (D-978)
+		HttpOnly: true, Secure: e.Sites.Ports == nil || r.TLS != nil, SameSite: http.SameSiteLaxMode})
 	http.Redirect(w, r, safeNext(t.Next), http.StatusSeeOther)
 }
 
@@ -488,7 +502,7 @@ func (e *Edge) exchange(w http.ResponseWriter, r *http.Request, site store.Site)
 // checked against the session store and the site's audience at most every
 // re-check interval, and again after any change to sites.
 func (e *Edge) visitor(r *http.Request, site store.Site, gen int64) (*seen, string, bool) {
-	c, err := r.Cookie(cookieName)
+	c, err := r.Cookie(e.cookie(r))
 	if err != nil {
 		return nil, "", false
 	}
@@ -582,8 +596,24 @@ func (e *Edge) sweep(now time.Time) {
 	}
 }
 
-func (e *Edge) data(name string) map[string]string {
-	return map[string]string{"Name": name, "Iglu": e.BaseURL}
+func (e *Edge) data(r *http.Request, name string) map[string]string {
+	return map[string]string{"Name": name, "Iglu": e.iglu(r.Context())}
+}
+
+// iglu is Iglu's main origin for the answer to a request.
+func (e *Edge) iglu(ctx context.Context) string {
+	if e.Sites.Ports != nil {
+		return e.Sites.Ports.Iglu(ctx)
+	}
+	return e.BaseURL
+}
+
+// cookie is cookieName, or a port's own name for it.
+func (e *Edge) cookie(r *http.Request) string {
+	if e.Sites.Ports != nil {
+		return homeports.Cookie(r, cookieName)
+	}
+	return cookieName
 }
 
 func truncate(s string, n int) string {

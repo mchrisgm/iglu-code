@@ -634,7 +634,7 @@ func browserSessions(open []workspace.OpenSession) map[string][]live.Session {
 // liveSampler reads what the live operations console shows (spec §19.5):
 // containers from Proxmox, igloos and sign-ins from the database, workers,
 // open workspaces and egress denials from every server's memory.
-func liveSampler(pool *pgxpool.Pool, pve proxmox.API, gpus func(context.Context) (map[string]agentapi.GPU, error), monitor *workers.Monitor, server *servers.Server, platform func(context.Context) (live.Platform, error), siteAddress func(string) string, open func() map[string][]live.Session, relay *live.Relay) *live.Sampler {
+func liveSampler(pool *pgxpool.Pool, pve proxmox.API, gpus func(context.Context) (map[string]agentapi.GPU, error), monitor *workers.Monitor, server *servers.Server, platform func(context.Context) (live.Platform, error), siteAddress func(context.Context, string) string, open func() map[string][]live.Session, relay *live.Relay) *live.Sampler {
 	return live.NewSampler(live.Sources{
 		Resources: pve.Resources,
 		GPUs:      gpus,
@@ -1094,7 +1094,7 @@ func run(ctx context.Context, ring *platformlog.Ring, again func()) error {
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		iglooRecords.Updates = updates(cfg.mock, server)
 		iglooRecords.BaseURL = cfg.baseURL
-		liveConsole = liveSampler(pool, pve, iglooRecords.GPUUse, monitor, server, livePlatform(room, config, controls), func(name string) string { return sites.Address(name) }, func() map[string][]live.Session { return browserSessions(workspaces.OpenSessions()) }, relay)
+		liveConsole = liveSampler(pool, pve, iglooRecords.GPUUse, monitor, server, livePlatform(room, config, controls), func(ctx context.Context, name string) string { return sites.Address(ctx, name) }, func() map[string][]live.Session { return browserSessions(workspaces.OpenSessions()) }, relay)
 		iglooRecords.Internal, iglooRecords.Servers = iglooNet.Internal, iglooNet.Servers
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}

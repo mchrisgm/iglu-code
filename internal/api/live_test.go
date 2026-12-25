@@ -361,7 +361,7 @@ func TestTheLiveSnapshotCarriesAppsDataSitesAndTemplateFlags(t *testing.T) {
 	}
 	s.live = live.NewSampler(live.Sources{
 		Resources: proxmox.NewFake(9000).Resources, Workers: func() []live.Worker { return nil },
-		SiteAddress: func(name string) string { return "https://" + name + ".iglu.test" },
+		SiteAddress: func(_ context.Context, name string) string { return "https://" + name + ".iglu.test" },
 		Sessions: func() map[string][]live.Session {
 			return map[string][]live.Session{iglooID(t, pool, "bobs"): {{Kind: "browser", UserID: userID(t, pool, "Bob Brown"), User: "Bob Brown", App: "vscode", Since: time.Now()}}}
 		},
@@ -441,7 +441,7 @@ func TestTheLiveDrawerShowsConnectionsTrafficAndTheAccessLog(t *testing.T) {
 	}
 	s.hosting.Count(site, bob, hosting.Request{At: time.Now(), Method: "GET", Path: "/report", Status: 200, Ms: 4, Viewer: "Bob Brown"})
 	s.live = live.NewSampler(live.Sources{Resources: proxmox.NewFake(9000).Resources, Workers: func() []live.Worker { return nil },
-		SiteAddress: func(name string) string { return "https://" + name + ".iglu.test/" }}.WithDatabase(store.New(pool)))
+		SiteAddress: func(_ context.Context, name string) string { return "https://" + name + ".iglu.test/" }}.WithDatabase(store.New(pool)))
 
 	s.dataSources = datasources.NewCatalog(pool, func() []netip.Prefix { return nil })
 	s.openData = func(igloo string) map[string]int {
