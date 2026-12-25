@@ -2,11 +2,12 @@
 
 The working log for the Iglu build. Read this first in every session. The specification
 is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 are in
-[docs/spec-without-entra.md](docs/spec-without-entra.md), which extends it.
+[docs/spec-without-entra.md](docs/spec-without-entra.md) and sections 44 to 52 in
+[docs/spec-home.md](docs/spec-home.md), which extend it.
 
-**Current tier:** none. P0, P1, P2, the full audit and P3 (Iglu with Entra optional) are closed.
-**Next task:** none that needs only code. `make test-proxmox` runs every night; what waits for other
-real systems is under "Known gaps" and "Blockers".
+**Current tier:** P4 (Iglu at home). P0, P1, P2, the full audit and P3 (Iglu with Entra optional) are closed.
+**Next task:** the first row of "P4 order of work" that is not done. `make test-proxmox` runs every night;
+what waits for other real systems is under "Known gaps" and "Blockers".
 
 ## Open pull requests
 
@@ -1109,6 +1110,19 @@ How it closed (row 7):
 
 The audit report and the ship checklist are kept with the project's files
 (`audits/p3-audit.md`, `audits/p3-ship-checklist.md`).
+
+## P4 order of work
+
+One person runs Iglu on a home server: no accounts, a setup wizard at the first start, switches for the features,
+backup and restore. The specification is [docs/spec-home.md](docs/spec-home.md). Migrations 00928 to 00939 and
+decisions D-977 to D-989 are for this tier.
+
+| # | Row | Sections | State |
+| --- | --- | --- | --- |
+| 1 | Home mode, the first start, features | §44, §45, §46 | in progress |
+| 2 | Ports for workspaces and sites, HTTPS | §47, §48 | |
+| 3 | Backup and restore | §49 | |
+| 4 | The installer, its test on a real Proxmox VE, the guide, the close of the tier | §50 | |
 
 ## Known gaps
 
