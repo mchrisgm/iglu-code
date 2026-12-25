@@ -37,4 +37,4 @@ jobs:
       - run: make test-proxmox
       # What the node's screen showed, for "base64 -d | file -".
       - if: failure()
-        run: base64 /var/tmp/iglu-test-proxmox/screen.png
+        run: cd /var/tmp/iglu-test-proxmox && if [ -f screen.png ]; then base64 screen.png; fi

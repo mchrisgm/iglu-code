@@ -50,11 +50,11 @@ pveum acl modify "/storage/$STORAGE" -user iglu@pve -role "$ROLE"
 pveum acl modify "/sdn/zones/localnetwork/$BRIDGE" -user iglu@pve -role "$ROLE"
 
 # Igloo backups (spec §15.3): reading and restoring backups needs the backup
-# storage, and Proxmox checks Sys.Modify on "/" alone (not propagated) to manage
-# the cluster's backup jobs.
+# storage, and Proxmox checks Sys.Audit on "/" to list the cluster's backup jobs
+# and Sys.Modify on "/" to change them (not propagated).
 if [ -n "$BACKUP" ]; then
   pveum acl modify "/storage/$BACKUP" -user iglu@pve -role "$ROLE"
-  pveum role add IgluBackupJobs -privs "Sys.Modify" 2>/dev/null || pveum role modify IgluBackupJobs -privs "Sys.Modify"
+  pveum role add IgluBackupJobs -privs "Sys.Audit Sys.Modify" 2>/dev/null || pveum role modify IgluBackupJobs -privs "Sys.Audit Sys.Modify"
   pveum acl modify / -user iglu@pve -role IgluBackupJobs -propagate 0
   # Restore drills (spec §15.3) restore into a pool of their own: dr.drill_pool.
   pveum pool add "$DRILL_POOL" -comment "Iglu restore drills" 2>/dev/null || true

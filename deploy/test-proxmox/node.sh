@@ -40,10 +40,10 @@ machine() {
 	qemu-system-x86_64 -accel kvm -cpu host -smp 4 -m 8192 -display none -daemonize -pidfile qemu.pid \
 		-monitor unix:monitor,server,nowait -serial file:serial.log \
 		-drive file=disk.qcow2,if=virtio,cache=unsafe,discard=unmap \
-		-nic "user,model=virtio-net-pci,dhcpstart=$dhcp,hostfwd=tcp:127.0.0.1:2222-$NODE:22,hostfwd=tcp:127.0.0.1:8006-$NODE:8006,hostfwd=tcp:127.0.0.1:8790-$NODE:8790" \
+		-nic "user,model=virtio-net-pci,dhcpstart=$dhcp,hostfwd=tcp:127.0.0.1:2022-$NODE:22,hostfwd=tcp:127.0.0.1:8006-$NODE:8006,hostfwd=tcp:127.0.0.1:8790-$NODE:8790" \
 		-nic "tap,ifname=iglu0,script=no,downscript=no,model=virtio-net-pci,mac=$IGLOO_NIC" "$@"
 }
-node() { ssh -q -i id -p 2222 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=known_hosts -o ConnectTimeout=5 root@127.0.0.1 "$@"; }
+node() { ssh -q -i id -p 2022 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=known_hosts -o ConnectTimeout=5 root@127.0.0.1 "$@"; }
 
 case $1 in
 down) stop; exit ;;
@@ -154,7 +154,8 @@ IN ACCEPT -source 10.77.0.0/22 -dest 10.77.0.1 -p udp -dport 53
 IN ACCEPT -source 10.77.0.0/22 -dest 10.77.0.1 -p tcp -dport 53
 FW
 
-scripts/create-proxmox-role.sh iglu local-zfs vmbr1 >token
+pvesm set local --content backup,iso,vztmpl
+scripts/create-proxmox-role.sh iglu local-zfs vmbr1 local >token
 scripts/install-hostd.sh install hostd pve "$2" bin/iglu-hostd
 pveam update >/dev/null
 pveam download local "$(pveam available --section system | awk '/debian-12-standard/ { print $2 }')" >/dev/null

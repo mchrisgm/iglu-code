@@ -46,8 +46,8 @@ again with the same arguments. The token's secret stays as it is.
 
 For [igloo backups](backups.md), pass the backup storage as a fourth argument
 (`scripts/create-proxmox-role.sh iglu local-zfs vmbr1 pbs`). The role is then also granted
-on `/storage/<backup storage>`, and a second role, `IgluBackupJobs`, gives `Sys.Modify` on
-`/` without propagation: Proxmox checks exactly that to change the cluster's backup jobs. The
+on `/storage/<backup storage>`, and a second role, `IgluBackupJobs`, gives `Sys.Audit` and
+`Sys.Modify` on `/` without propagation: Proxmox checks those to list and change the cluster's backup jobs. The
 script also makes the pool `iglu-drill` and grants the role on it: [restore
 drills](backups.md#restore-drills) restore into it, apart from the igloos. For another name, put
 `DRILL_POOL=<name>` in front and set `dr.drill_pool` to the same. If you made the token before this

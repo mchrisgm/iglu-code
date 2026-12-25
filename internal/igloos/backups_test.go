@@ -476,6 +476,26 @@ func TestDeletingWithBackupsOffAsksNothingOfTheBackupStorage(t *testing.T) {
 	}
 }
 
+type noBackupJobs struct{ proxmox.API }
+
+func (noBackupJobs) BackupJobs(context.Context) ([]proxmox.BackupJob, error) {
+	return nil, &proxmox.Error{Kind: proxmox.Denied, Op: "GET /cluster/backup"}
+}
+
+// The token's script grants what the jobs need only with a backup storage.
+func TestWithoutABackupStorageTheTokenNeedNotSeeBackupJobs(t *testing.T) {
+	f := newFixture(t, 20000, 20099)
+	f.pve = noBackupJobs{f.pve}
+	f.Settings = settingsMap{"backup.window": "01:00-03:00", "backup.storage": ""}
+	if err := f.SyncBackupJobs(t.Context()); err != nil {
+		t.Errorf("without a backup storage: %v", err)
+	}
+	f.Settings = settingsMap{"backup.window": "01:00-03:00", "backup.storage": "pbs"}
+	if err := f.SyncBackupJobs(t.Context()); err == nil {
+		t.Error("a token that cannot see the jobs goes unnoticed with a backup storage")
+	}
+}
+
 // Deleting removes the igloo's backups, and one of them may be all a new
 // igloo still in the queue is to be built from.
 func TestAnIglooIsKeptWhileAnotherWaitsToBeRestoredFromItsBackup(t *testing.T) {

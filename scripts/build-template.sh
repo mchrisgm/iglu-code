@@ -98,7 +98,7 @@ WORK=$(mktemp -d)
 DEST=$OUT/$TEMPLATE_ID-$VERSION
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
-umask 077
+umask 022 # the container's own root must reach what Proxmox makes; the key stays in $WORK, which is root's alone
 
 echo "building $TEMPLATE_ID $VERSION ($FLAVOUR) as container $VMID from $OSTEMPLATE"
 pct create "$VMID" "$OSTEMPLATE" --hostname "iglu-$TEMPLATE_ID" --pool "$POOL" --unprivileged 1 --features nesting=1 \

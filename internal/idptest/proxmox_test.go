@@ -37,7 +37,7 @@ func (n node) read(t *testing.T, name string) string {
 // run runs a command as root on the node and gives what it printed.
 func (n node) run(t *testing.T, command string) string {
 	t.Helper()
-	ssh := exec.CommandContext(t.Context(), "ssh", "-q", "-i", n.file("id"), "-p", "2222", "-o", "UserKnownHostsFile="+n.file("known_hosts"), "root@127.0.0.1", command)
+	ssh := exec.CommandContext(t.Context(), "ssh", "-q", "-i", n.file("id"), "-p", "2022", "-o", "UserKnownHostsFile="+n.file("known_hosts"), "root@127.0.0.1", command)
 	out, err := ssh.CombinedOutput()
 	if err != nil {
 		t.Fatalf("on the node: %s: %v\n%s", command, err, out)
@@ -93,6 +93,7 @@ func TestIgluOnProxmox(t *testing.T) {
 			status, _ := try(t, http.DefaultClient, http.MethodGet, igluPlain+"/readyz", nil, nil)
 			return status == http.StatusOK
 		})
+		ada.api(http.MethodPatch, "/api/admin/settings", object{"changes": []object{{"key": "backup.storage", "value": "local"}}}, nil)
 	})
 
 	step("a template", func(t *testing.T) {
@@ -139,7 +140,7 @@ func TestIgluOnProxmox(t *testing.T) {
 		ada.api(http.MethodPost, "/api/admin/groups/"+group.ID+"/members", object{"users": []string{me.ID}}, nil)
 		ada.api(http.MethodPost, "/api/admin/policies", object{"name": "Testers", "kind": "grant", "fields": object{
 			"igloos.max_igloos": 2, "igloos.max_running_igloos": 2, "igloos.cores": 2, "igloos.memory_mb": 2048, "igloos.disk_gb": 20, "igloos.allowed_templates": []string{"base"},
-			"features.terminal": true, "features.snapshots": true, "features.reset": true, "saving.save_points_max": 5, "workspace.apps": []string{"vscode", "terminal"},
+			"features.terminal": true, "features.snapshots": true, "features.reset": true, "saving.save_points_max": 5, "backup.schedule": "daily", "workspace.apps": []string{"vscode", "terminal"},
 		}}, &policy)
 		ada.api(http.MethodPost, "/api/admin/groups/"+group.ID+"/policies", object{"policy": policy.ID}, nil)
 
@@ -197,6 +198,25 @@ func TestIgluOnProxmox(t *testing.T) {
 	step("its network is closed", func(t *testing.T) {
 		// The node's SSH and API answer, so a refusal is the firewall's.
 		t.Log("\n" + pve.run(t, "/root/iglu/scripts/verify-network.sh "+vmid+" 10.77.0.2 10.77.0.1:22 10.77.0.1:8006 10.0.2.15:8006"))
+	})
+
+	step("back from a backup", func(t *testing.T) {
+		eventually(t, "the node has a job for the igloo", 11*time.Minute, func() bool { // Iglu looks every ten
+			return strings.Contains(pve.run(t, "pvesh get /cluster/backup --output-format json"), vmid)
+		})
+		inside(t, "echo saved >work/note")
+		pve.run(t, "vzdump "+vmid+" --storage local --mode snapshot --exclude-path /var/lib/iglu --exclude-path /run/iglu") // as the job does at night
+		inside(t, "echo lost >work/note")
+		var list struct{ Backups []struct{ Volid string } }
+		ada.api(http.MethodGet, "/api/igloos/"+igloo.ID+"/backups", nil, &list)
+		if len(list.Backups) != 1 {
+			t.Fatalf("backups %+v", list.Backups)
+		}
+		ada.api(http.MethodPost, "/api/igloos/"+igloo.ID+"/backups/restore", object{"volid": list.Backups[0].Volid, "confirm": true}, &igloo)
+		reaches(t, "running", 5*time.Minute)
+		if got := inside(t, "cat work/note"); got != "saved" {
+			t.Errorf("the note says %q", got)
+		}
 	})
 
 	step("deleted", func(t *testing.T) {

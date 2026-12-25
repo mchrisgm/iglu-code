@@ -32,8 +32,8 @@ one job per schedule, hour of the window and retention, named like `iglu-daily-2
 (daily, hour 2, keeping 7 daily, 4 weekly and 3 monthly), holding the igloos that belong
 there. It changes a job only when its contents change,
 and deletes `iglu-*` jobs it no longer needs; it never touches other jobs. A new igloo
-joins a job within 10 minutes. The API token needs the backup storage and `Sys.Modify`
-on `/` (not propagated) to manage the jobs; `scripts/create-proxmox-role.sh` grants both when
+joins a job within 10 minutes. The API token needs the backup storage, and `Sys.Audit`
+and `Sys.Modify` on `/` (not propagated) to list and change the jobs; `scripts/create-proxmox-role.sh` grants them when
 given the backup storage ([Proxmox](proxmox.md#create-the-api-token)).
 
 A backup is a copy of an igloo that stays. [The archive](archive.md) is where long saved igloos move to.
