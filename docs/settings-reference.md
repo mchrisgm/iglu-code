@@ -3923,7 +3923,7 @@ Send to the webhook from. The lowest severity the alert webhook gets.
 
 ### `audit.command_audit`
 
-Command audit. Whether the commands typed in an igloo's terminals are recorded. A requirement: the strictest value among a person's policies applies.
+Command audit. Whether the commands typed in an igloo's terminals are recorded, and what a Windows igloo's desktop shows. A requirement: the strictest value among a person's policies applies.
 
 | | |
 |---|---|
@@ -3940,7 +3940,7 @@ Command audit. Whether the commands typed in an igloo's terminals are recorded. 
 
 ### `audit.session_recording`
 
-Desktop session recording. Whether Windows desktop sessions are recorded. A requirement: the strictest value among a person's policies applies.
+Desktop session recording. Whether Windows desktop sessions, and the commands typed in Windows igloos, are recorded. A requirement: the strictest value among a person's policies applies.
 
 | | |
 |---|---|

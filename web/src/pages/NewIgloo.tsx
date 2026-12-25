@@ -17,7 +17,7 @@ import { mayCreateRepos, ProjectStart } from './ProjectFields'
 import { CopyFrom } from './CopyFrom'
 import { adjustedText, copyName, diskFor, stopFor, type DuplicateChoices } from './duplicateView'
 import { type ProjectChoices, type ProjectDetail } from './projectView'
-import { busy, desktopRecordingText, kindName, recordingText, statusLabel, type Igloo, type WorkspaceKind } from './iglooView'
+import { busy, windowsRecordingText, kindName, recordingText, statusLabel, type Igloo, type WorkspaceKind } from './iglooView'
 import { changedSettings, choiceWord, cloneProgress, type Drawn, fieldsOf, forKind, progress, quickStart, recording, rstudioWithoutR, ruledName, sections, startOfProject, startTemplate, suggestName, summary, withinSizes, withShippedApps } from './newIglooView'
 import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
@@ -775,7 +775,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
         )}
         {recorded.on && (
           <p className="notice" data-tour="new-igloo-recorded">
-            {kind === 'vm_windows' ? desktopRecordingText(choices.recordings_kept_days) : recordingText(choices.commands_kept_days)}{' '}
+            {kind === 'vm_windows' ? windowsRecordingText(choices.recordings_kept_days, choices.commands_kept_days) : recordingText(choices.commands_kept_days)}{' '}
             {recorded.from && <span className="new-igloo__chip">{recorded.from}</span>}
           </p>
         )}
@@ -1091,7 +1091,7 @@ function Part({ id, title, children }: { id: string; title: string; children: Re
 const kindNote: Record<WorkspaceKind, string> = {
   lxc: 'Starts in seconds and uses only the memory your programs need. Right for most work.',
   vm_linux: 'A computer of its own, with its own kernel. For Docker without limits, kernel modules and a whole GPU. It takes longer to start.',
-  vm_windows: 'For tools that run only on Windows. Its desktop opens in your browser. It has no terminal, jobs or web hosting of its own, and takes longer to start.',
+  vm_windows: 'For tools that run only on Windows. Its desktop opens in your browser. It has no jobs or web hosting of its own, and takes longer to start.',
 }
 
 function Radio({ name, checked, onChange, label, note }: { name: string; checked: boolean; onChange: () => void; label: string; note: string }) {

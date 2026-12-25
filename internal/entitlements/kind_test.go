@@ -28,7 +28,7 @@ func TestWindowsHasNoFeatureThatNeedsLinux(t *testing.T) {
 		ents[key] = Field{Value: json.RawMessage(on)}
 	}
 	got := ForKind(ents, KindWindowsVM) // with no size ceilings of its own
-	for key, want := range map[string]string{"features.terminal": "false", "jobs.jobs": `"off"`, "hosting.enabled": "false", "sync.local_ide": `"off"`, "features.sudo": "true"} {
+	for key, want := range map[string]string{"features.terminal": "true", "jobs.jobs": `"off"`, "hosting.enabled": "false", "sync.local_ide": `"off"`, "features.sudo": "true"} {
 		if string(got[key].Value) != want {
 			t.Errorf("%s = %s, want %s", key, got[key].Value, want)
 		}

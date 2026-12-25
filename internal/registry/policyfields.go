@@ -80,9 +80,9 @@ var policyFields = []Definition{
 		Type: TypeEnum, Allowed: []string{"off", "admin_only", "approval"}, Default: "off", Category: "saving_archive", Subcategory: "Duplicate, transfer and export", Merge: MergeMostPermissive, Control: ControlHard}),
 
 	// Requirements: they are imposed, so the strictest value wins.
-	policy(Definition{Key: "audit.command_audit", Label: "Command audit", Help: "Whether the commands typed in an igloo's terminals are recorded. A requirement: the strictest value among a person's policies applies.",
+	policy(Definition{Key: "audit.command_audit", Label: "Command audit", Help: "Whether the commands typed in an igloo's terminals are recorded, and what a Windows igloo's desktop shows. A requirement: the strictest value among a person's policies applies.",
 		Type: TypeEnum, Allowed: []string{"off", "commands"}, Default: "off", Category: "security_monitoring", Subcategory: "Command audit", Merge: MergeStrictest, Control: ControlAdvisory, Scopes: igloo}),
-	policy(Definition{Key: "audit.session_recording", Label: "Desktop session recording", Help: "Whether Windows desktop sessions are recorded. A requirement: the strictest value among a person's policies applies.",
+	policy(Definition{Key: "audit.session_recording", Label: "Desktop session recording", Help: "Whether Windows desktop sessions, and the commands typed in Windows igloos, are recorded. A requirement: the strictest value among a person's policies applies.",
 		Type: TypeEnum, Allowed: []string{"off", "on"}, Default: "off", Category: "security_monitoring", Subcategory: "Windows desktops", Merge: MergeStrictest, Control: ControlHard, Scopes: igloo}),
 	policy(Definition{Key: "hygiene.secret_scanning", Label: "Secret scanning", Help: "Whether commits are checked for secrets before they leave the igloo: not at all, with a warning, or blocked. A requirement: the strictest value applies.",
 		Type: TypeEnum, Allowed: []string{"off", "warn", "block"}, Default: "off", Category: "security_monitoring", Subcategory: "Secret scanning", Merge: MergeStrictest, Control: ControlAdvisory, Scopes: igloo}),

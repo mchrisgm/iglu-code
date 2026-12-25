@@ -30,6 +30,11 @@ import (
 //go:embed command-audit.sh
 var commandHook string
 
+// powershellHook is the same for PowerShell in Windows igloos (spec §12.18).
+//
+//go:embed windows/command-audit.ps1
+var powershellHook string
+
 const (
 	hookFile = "/etc/iglu/command-audit.sh"
 	// hookLine leaves out sh, which reads /etc/profile too but not the hook.
@@ -39,6 +44,26 @@ const (
 	// maxReport bounds a report's JSON; Iglu's internal listener takes 1 MB.
 	maxReport = 512 << 10
 )
+
+// shells says where a hook goes, below the root of the disk.
+type shells struct {
+	hook, at string
+	// line has a shell read the hook. The shells' own files get it, and the one
+	// named alone has nothing else.
+	line  string
+	files []string
+	alone string
+	// makes is set where a shell that is installed may lack its file.
+	makes bool
+}
+
+var linuxShells = shells{hook: commandHook, at: hookFile, line: hookLine, files: []string{"/etc/bash.bashrc", "/etc/zsh/zshrc"}, alone: "/etc/profile.d/iglu-command-audit.sh"}
+
+// windowsShells are both PowerShells: Windows' own, and the newer one that the
+// firm may install.
+// Source: https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_profiles
+var windowsShells = shells{hook: strings.ReplaceAll(powershellHook, "\n", "\r\n"), at: "ProgramData/Iglu/public/command-audit.ps1", line: "& '" + agentapi.WindowsPublic + "\\command-audit.ps1'\r\n",
+	files: []string{"Windows/System32/WindowsPowerShell/v1.0/profile.ps1", "Program Files/PowerShell/7/profile.ps1"}, makes: true}
 
 // Commands records the commands typed in the igloo's terminals while command
 // audit is on: it keeps the shell hook in place, takes what the hook sends,
@@ -50,6 +75,9 @@ type Commands struct {
 	Socket string
 	Group  int
 	Every  time.Duration
+	// Secrets are what a command must not show.
+	Secrets func() []string
+	shells  shells
 	// Report sends commands to Iglu and returns its answer.
 	Report func(ctx context.Context, b agentapi.CommandEvents) (status int, err error)
 
@@ -66,18 +94,32 @@ type Commands struct {
 // DefaultCommands reports to POST /internal/command-events at iglu with the
 // token from the agent's state folder.
 func DefaultCommands(iglu, state string, hc *http.Client) *Commands {
-	c := &Commands{
-		Root: "/", State: filepath.Join(state, "command-audit.json"), Socket: agentapi.CommandSocket, Every: agentapi.CommandEvery,
-		Report: func(ctx context.Context, b agentapi.CommandEvents) (int, error) {
-			code, _, err := relay(ctx, iglu+"/internal/command-events", state, hc, b)
-			return code, err
-		},
-	}
+	c := commandsTo(iglu, state, hc)
+	c.Root, c.Socket, c.shells = "/", agentapi.CommandSocket, linuxShells
+	c.Secrets = func() []string { return secretValues("/") }
 	if g, err := user.LookupGroup("dev"); err == nil {
 		c.Group, _ = strconv.Atoi(g.Gid)
 	}
 	c.load()
 	return c
+}
+
+// WindowsCommands is DefaultCommands for a Windows igloo.
+func WindowsCommands(iglu, state string, hc *http.Client, w *Windows) *Commands {
+	c := commandsTo(iglu, state, hc)
+	c.Root, c.Socket, c.shells, c.Secrets = `C:\`, `\\.\pipe\iglu-commands`, windowsShells, w.secretValues
+	c.load()
+	return c
+}
+
+func commandsTo(iglu, state string, hc *http.Client) *Commands {
+	return &Commands{
+		State: filepath.Join(state, "command-audit.json"), Every: agentapi.CommandEvery,
+		Report: func(ctx context.Context, b agentapi.CommandEvents) (int, error) {
+			code, _, err := relay(ctx, iglu+"/internal/command-events", state, hc, b)
+			return code, err
+		},
+	}
 }
 
 type commandState struct {
@@ -163,35 +205,45 @@ func (c *Commands) restore() {
 	}
 }
 
-// hook puts the shell hook where bash and zsh read it, or takes it away. The
+// hook puts the shell hook where the shells read it, or takes it away. The
 // caller holds files.
 func (c *Commands) hook(on bool) error {
-	const profile = "/etc/profile.d/iglu-command-audit.sh"
 	var err error
 	if on {
-		_, err = replace(filepath.Join(c.Root, hookFile), []byte(commandHook), 0o644)
-		if err == nil {
-			_, err = replace(filepath.Join(c.Root, profile), []byte(hookLine), 0o644)
+		_, err = replace(filepath.Join(c.Root, c.shells.at), []byte(c.shells.hook), 0o644)
+		if err == nil && c.shells.alone != "" {
+			_, err = replace(filepath.Join(c.Root, c.shells.alone), []byte(c.shells.line), 0o644)
 		}
 	}
-	for _, rc := range []string{"/etc/bash.bashrc", "/etc/zsh/zshrc"} {
+	for _, rc := range c.shells.files {
 		name := filepath.Join(c.Root, rc)
 		text, rerr := os.ReadFile(name) //nolint:gosec // a fixed path under Root
 		if errors.Is(rerr, fs.ErrNotExist) {
-			continue // that shell is not installed
+			if _, there := os.Stat(filepath.Dir(name)); !c.shells.makes || there != nil {
+				continue // that shell is not installed
+			}
+			rerr = nil
 		}
-		want := strings.ReplaceAll(string(text), hookLine, "")
+		want := strings.ReplaceAll(string(text), c.shells.line, "")
 		if on {
-			want += hookLine
+			want += c.shells.line
 		}
 		if err = errors.Join(err, rerr); rerr == nil {
-			_, werr := replace(name, []byte(want), 0o644)
+			var werr error
+			if want == "" && c.shells.makes {
+				_, werr = remove(name)
+			} else {
+				_, werr = replace(name, []byte(want), 0o644)
+			}
 			err = errors.Join(err, werr)
 		}
 	}
 	if !on {
-		_, e1 := remove(filepath.Join(c.Root, profile))
-		_, e2 := remove(filepath.Join(c.Root, hookFile))
+		var e1 error
+		if c.shells.alone != "" {
+			_, e1 = remove(filepath.Join(c.Root, c.shells.alone))
+		}
+		_, e2 := remove(filepath.Join(c.Root, c.shells.at))
 		err = errors.Join(err, e1, e2)
 	}
 	return err
@@ -222,19 +274,8 @@ var defaultRules = func() agentapi.Redactor {
 
 // Listen takes commands from the shell hook and reports them, until ctx ends.
 func (c *Commands) Listen(ctx context.Context) error {
-	if err := os.MkdirAll(filepath.Dir(c.Socket), 0o755); err != nil { //nolint:gosec // /run/iglu holds other files dev reads
-		return err
-	}
-	_ = os.Remove(c.Socket) // left by the last run
-	ln, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: c.Socket, Net: "unixgram"})
+	ln, err := listenCommands(c.Socket, c.Group)
 	if err != nil {
-		return err
-	}
-	if err = os.Chown(c.Socket, -1, c.Group); err == nil {
-		err = os.Chmod(c.Socket, 0o620) //nolint:gosec // G302: the dev group must write to the socket; it cannot read it
-	}
-	if err != nil {
-		_ = ln.Close()
 		return err
 	}
 	c.mu.Lock()
@@ -315,7 +356,7 @@ func (c *Commands) ran(at time.Time, dir, command string, code int) {
 
 // add masks a command and keeps it for the next report.
 func (c *Commands) add(e agentapi.CommandEvent) {
-	mask := c.mask(secretValues(c.Root))
+	mask := c.mask(c.Secrets())
 	e.ID, e.At, e.TTY = uuid.NewString(), e.At.UTC(), storable(e.TTY)
 	e.Dir, e.Command = storable(mask(e.Dir)), storable(mask(e.Command))
 	c.mu.Lock()

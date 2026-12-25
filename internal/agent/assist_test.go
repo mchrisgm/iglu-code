@@ -40,7 +40,7 @@ func over(t *testing.T, c *agentapi.Client, id string) agentapi.CommandState {
 func TestAnAssistantsCommandIsReadAsItGoesAndKeptOnceItEnded(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	log := &Commands{Root: root, on: true}
+	log := &Commands{Root: root, on: true, Secrets: func() []string { return secretValues(root) }}
 	jobs, m := testJobs(t, root)
 	assisted := DefaultAssisted(root, log)
 	assisted.Root, assisted.Tmpfs, assisted.Launch, assisted.Systemctl, assisted.Poll = root, jobs.Tmpfs, jobs.Launch, jobs.Systemctl, jobs.Poll

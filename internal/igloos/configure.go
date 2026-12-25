@@ -158,7 +158,7 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 		return err
 	}
 	err = b.do(ctx, "settings", "Applying the igloo's settings", func() error {
-		return svc.applyConfig(ctx, row.ID, row.OwnerID, agent, row.SettingsJson)
+		return svc.applyConfig(ctx, row.ID, row.OwnerID, row.WorkspaceKind, agent, row.SettingsJson)
 	})
 	if err != nil {
 		return err
@@ -290,8 +290,8 @@ func (s *Service) applyRuntimes(ctx context.Context, id pgtype.UUID, agent Agent
 
 // applyConfig pushes the configuration the igloo's settings call for to its
 // agent and records its hash, which the reconcile loop compares.
-func (s *Service) applyConfig(ctx context.Context, id, owner pgtype.UUID, agent Agent, settings []byte) error {
-	cfg, err := s.agentConfig(ctx, id, owner, settings)
+func (s *Service) applyConfig(ctx context.Context, id, owner pgtype.UUID, kind string, agent Agent, settings []byte) error {
+	cfg, err := s.agentConfig(ctx, id, owner, kind, settings)
 	if err != nil {
 		return err
 	}
@@ -307,7 +307,7 @@ func (s *Service) applyConfig(ctx context.Context, id, owner pgtype.UUID, agent 
 // through the egress proxy on Iglu's igloo-facing address (§7.5). Whether
 // package settings are locked and public registries allowed are the
 // owner's entitlements, not igloo settings.
-func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settings []byte) (agentapi.Config, error) {
+func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, kind string, settings []byte) (agentapi.Config, error) {
 	var v struct {
 		Download string   `json:"features.file_download"`
 		Upload   string   `json:"features.file_upload"`
@@ -317,7 +317,6 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 		Extensions string   `json:"features.extensions"`
 		Allowlist  []string `json:"features.extension_allowlist"`
 		AI         []string `json:"ai.ai_providers"`
-		Audit      string   `json:"audit.command_audit"`
 	}
 	if err := json.Unmarshal(settings, &v); err != nil {
 		return agentapi.Config{}, fmt.Errorf("the igloo's settings cannot be read: %w", err)
@@ -328,13 +327,16 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 	}
 	var locked, public bool
 	var entitledAI []string
-	var audited string
+	audited, err := s.CommandAudit(ctx, store.Igloo{OwnerID: owner, WorkspaceKind: kind, SettingsJson: settings})
+	if err != nil {
+		return agentapi.Config{}, err
+	}
 	if s.Entitlements != nil {
 		ents, err := s.Entitlements.For(ctx, owner.String())
 		if err != nil {
 			return agentapi.Config{}, err
 		}
-		for key, into := range map[string]any{"packages.package_config_locked": &locked, "packages.allow_public_registries": &public, "ai.ai_providers": &entitledAI, "audit.command_audit": &audited} {
+		for key, into := range map[string]any{"packages.package_config_locked": &locked, "packages.allow_public_registries": &public, "ai.ai_providers": &entitledAI} {
 			if f, ok := ents[key]; ok {
 				if err := json.Unmarshal(f.Value, into); err != nil {
 					return agentapi.Config{}, fmt.Errorf("%s: %w", key, err)
@@ -346,7 +348,7 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 	// a file to the size, type and scan rules that apply even when downloads are
 	// on (spec §16.1). So FileDownloads stays off and the Downloads panel serves
 	// every level.
-	cfg := agentapi.Config{FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked, SSH: ssh, CommandAudit: recorded(v.Audit, audited)}
+	cfg := agentapi.Config{FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked, SSH: ssh, CommandAudit: audited}
 	if s.Settings != nil {
 		if err := s.Settings.Decode("audit.command_redaction", &cfg.CommandRedaction); err != nil {
 			return cfg, fmt.Errorf("audit.command_redaction: %w", err)
@@ -395,23 +397,18 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 	return cfg, nil
 }
 
-// recorded says whether command audit is on (spec §12.13): the igloo's own
-// setting asks for it, or its owner's policies require it now.
-func recorded(setting, required string) bool {
-	return setting == "commands" || required == "commands"
-}
-
-// CommandAudit says whether the commands typed in ig's terminals are recorded.
+// CommandAudit says whether the commands typed in ig's terminals are recorded
+// (spec §12.13).
 func (s *Service) CommandAudit(ctx context.Context, ig store.Igloo) (bool, error) {
 	if ig.WorkspaceKind == KindWindowsVM {
-		return false, nil // its sessions are recorded instead
+		return s.SessionRecording(ctx, ig)
 	}
 	return s.audited(ctx, ig, "audit.command_audit", "commands")
 }
 
 // SessionRecording says whether the desktop sessions of ig are recorded (spec
-// §12.18). They are what a Windows igloo has in place of recorded commands, so
-// asking for either is asking for them.
+// §12.18). Commands can be typed on a desktop too, and a terminal opens what a
+// desktop does, so asking for either record of a Windows igloo is asking for both.
 func (s *Service) SessionRecording(ctx context.Context, ig store.Igloo) (bool, error) {
 	on, err := s.audited(ctx, ig, "audit.session_recording", "on")
 	if on || err != nil {

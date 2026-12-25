@@ -88,7 +88,7 @@ func registerMockTemplate(ctx context.Context, pool *pgxpool.Pool) error {
 	if err := q.UpsertTemplate(ctx, store.UpsertTemplateParams{
 		ID: "windows-11", Version: "2026.12.1", Name: "Windows 11", Description: "Windows 11 Enterprise with VS Code, Git, Python, R and database drivers, on its desktop in the browser.",
 		Flavour: "windows", Kind: pgtype.Text{String: igloos.KindWindowsVM, Valid: true}, Status: "current", Vmid: mockWindowsTemplate,
-		Apps: []string{"desktop"}, NodeLabels: []string{"windows"},
+		Apps: []string{"desktop", "terminal"}, NodeLabels: []string{"windows"},
 	}); err != nil {
 		return err
 	}
