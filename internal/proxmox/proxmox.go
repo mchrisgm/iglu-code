@@ -643,7 +643,7 @@ func (c *Client) Wait(ctx context.Context, upid string) error {
 	err = c.until(ctx, upid, "still running after the wait", func() (bool, error) {
 		var st struct{ Status, ExitStatus string }
 		err := c.call(ctx, http.MethodGet, path, nil, &st)
-		if err == nil && st.Status == "stopped" && st.ExitStatus != "OK" {
+		if err == nil && st.Status == "stopped" && st.ExitStatus != "OK" && !strings.HasPrefix(st.ExitStatus, "WARNINGS: ") { // done, with something in its log to read
 			err = &Error{Kind: TaskFailed, Op: "task " + upid, Message: st.ExitStatus}
 		}
 		return st.Status == "stopped", err

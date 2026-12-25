@@ -45,6 +45,22 @@ func (n node) run(t *testing.T, command string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// TEMPORARY
+const look = `
+date; systemctl is-system-running --wait; systemctl list-jobs; systemctl --failed --no-legend --plain
+time su - dev -c true
+systemctl list-timers --all --no-legend
+for u in logrotate e2scrub_reap fstrim man-db systemd-hostnamed systemd-timedated systemd-localed systemd-logind; do systemctl start $u; echo "$u $?"; done
+systemctl --failed --no-legend --plain
+journalctl -b -p 4 --no-pager | tail -n 40
+ls /run/systemd/seats; cat /etc/pam.d/common-session | grep -v '^#'
+systemctl mask --now systemd-logind.service; rm -rf /run/systemd/seats
+time su - dev -c 'systemctl status --no-pager | head -n 3'
+systemctl unmask systemd-logind.service
+systemctl list-unit-files --state=enabled --no-legend
+cut -d' ' -f1 /proc/self/attr/current
+`
+
 // TestIgluOnProxmox makes a template and an igloo on a real Proxmox VE, and
 // takes the igloo through its life. `make test-proxmox` gives it the node.
 func TestIgluOnProxmox(t *testing.T) {
@@ -167,6 +183,7 @@ func TestIgluOnProxmox(t *testing.T) {
 		if err := pool.QueryRow(t.Context(), `SELECT vmid::text FROM igloos WHERE id = $1`, igloo.ID).Scan(&vmid); err != nil {
 			t.Fatal(err)
 		}
+		t.Log(pve.run(t, "cat >/tmp/look.sh <<'SH'\n"+look+"SH\npct push "+vmid+" /tmp/look.sh /root/look.sh; pct exec "+vmid+" -- bash /root/look.sh 2>&1; dmesg | grep -i apparmor | tail -n 12; true")) // TEMPORARY
 	})
 
 	step("its editor opens", func(t *testing.T) {
