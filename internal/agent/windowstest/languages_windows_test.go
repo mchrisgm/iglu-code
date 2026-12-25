@@ -136,7 +136,7 @@ func languages(t *testing.T, i *iglu, c *agentapi.Client, settings agentapi.Conf
 			"New-Item C:\\ProgramData\\jupyter\\x -ErrorAction Stop", "cd app", "python --version", `Rscript -e "cat(R.version.string)"`, "git status --short", "cd ..")
 		for _, want := range []string{"[python --version] Python 3.13.18 (0)", "(python 3.13)", "[node --version] v24.24.0 (0)", "[rustc --version] rustc 1.101.0", "[dotnet --version] 9.0.321 (0)",
 			`[Rscript -e "cat(R.version.string)"] R version 4.6.2`, `[$env:DOTNET_ROOT] C:\ProgramData\Iglu\runtimes\dotnet\9.0.321`, `runtimes\.wrappers\R.exe`, "sys.exit(7)']  (7)", "quit(status = 9)\"]  (9)", "--vanilla] 42 (0)", "| python -] 42 (0)",
-			"cd ..] Hello, world! (0)", "[python --version] Python 3.12.16 (0)", "Iglu: app pins r 4.1.0, which your firm's policy does not allow; 4.5.3 is used.", "R version 4.5.3", "[git status --short]  (0)"} {
+			"cd ..] Hello, world! (0)", "[python --version] Python 3.12.16 (0)", "Iglu: app pins r 4.1.0, which your firm's policy does not allow; 4.5.3 is used.", "R version 4.5.3", "[git status --short] ?? .python-version (0)"} {
 			if !strings.Contains(says, want) {
 				t.Errorf("no %q", want)
 			}
