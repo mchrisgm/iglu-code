@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { ApiError, getJSON, sendJSON } from '../api/client'
+import { copyText } from '../clipboard'
 import type { components } from '../api/schema'
 import { Button, Card, EmptyState, ErrorState, Select, Skeleton, StatusBadge } from '../components'
+import { useAtHome } from './atHome'
 import { AskForData } from './AskForData'
 import { askable, attachable, modeStrength, modeText, mountLine, statusLabel, statusTone, testLine, viaText, waitsForRestart, type Attachment, type DataTest, type MySource, lockedBy, optionFor, type GateTutorial } from './iglooDataView'
 import type { WorkspaceKind } from './iglooView'
@@ -88,11 +91,12 @@ function DataBody({ id, kind, data, reload, running, justAttached, setJustAttach
       setBusy('')
     })
   }
+  const atHome = useAtHome()
   const choices = data.sources ? attachable(data.sources, data.attachments.map((a) => a.source)) : []
   return (
     <div className="data-body">
       {data.attachments.length === 0 ? (
-        <EmptyState title="No data attached">{data.sources ? 'Attach a data source your policies allow below.' : 'Its owner attaches data sources here.'}</EmptyState>
+        <EmptyState title="No data attached">{!data.sources ? 'Its owner attaches data sources here.' : atHome ? <AddOneFirst any={data.sources.length > 0} /> : 'Attach a data source your policies allow below.'}</EmptyState>
       ) : (
         <ul className="data-list" aria-label="Attached data">
           {data.attachments.map((a) => (
@@ -152,7 +156,7 @@ function DataBody({ id, kind, data, reload, running, justAttached, setJustAttach
           Needs a Microsoft account, so it can’t be attached here: {data.sources.filter((s) => s.needs_microsoft).map((s) => s.name).join(', ')}.
         </p>
       )}
-      {data.sources && <AskList sources={data.sources.filter((s) => askable(s).length > 0)} onAsk={setAsking} />}
+      {!atHome && data.sources && <AskList sources={data.sources.filter((s) => askable(s).length > 0)} onAsk={setAsking} />}
       {asked && (
         <p className="notice" role="status">
           {asked}
@@ -185,7 +189,7 @@ function CopySnippet({ attachment }: { attachment: Attachment }) {
   const copy = (s: Snippet) => {
     setCopied('')
     setShown(undefined)
-    navigator.clipboard.writeText(s.code).then(
+    copyText(s.code).then(
       () => setCopied(s.label),
       () => setShown(s),
     )
@@ -249,6 +253,16 @@ function TestFromIgloo({ id, attachment }: { id: string; attachment: Attachment 
   )
 }
 
+/** At home the owner adds the sources too. */
+const AddOneFirst = ({ any }: { any: boolean }) =>
+  any ? (
+    'Attach one below.'
+  ) : (
+    <>
+      Add your NAS, a database or an online service under <Link to="/admin/data-sources">Data sources</Link>. Then you can attach it to any igloo.
+    </>
+  )
+
 /** Sources that need an approval, each with a way to ask for it (spec §8.4). */
 function AskList({ sources, onAsk }: { sources: MySource[]; onAsk: (s: MySource) => void }) {
   if (sources.length === 0) return null
@@ -274,11 +288,12 @@ function AskList({ sources, onAsk }: { sources: MySource[]; onAsk: (s: MySource)
 }
 
 function AttachForm({ id, choices, sources, tutorials, attached }: { id: string; choices: ReturnType<typeof attachable>; sources: MySource[]; tutorials: GateTutorial[]; attached: (slug: string) => void }) {
+  const atHome = useAtHome()
   const [slug, setSlug] = useState(choices[0]?.slug ?? '')
   const [mode, setMode] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
-  if (choices.length === 0) return <p className="igloo-page__muted">Nothing else your policies let you attach without asking.</p>
+  if (choices.length === 0) return <p className="igloo-page__muted">{atHome ? 'Nothing else to attach.' : 'Nothing else your policies let you attach without asking.'}</p>
   const chosen = choices.find((c) => c.slug === slug) ?? choices[0]
   const pickedMode = chosen.modes.find((m) => m === mode) ?? chosen.modes[chosen.modes.length - 1]
   // An option already open wins; otherwise say what would open the one there is.

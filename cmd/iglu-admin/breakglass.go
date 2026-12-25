@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/home"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -56,6 +57,17 @@ func breakGlass(ctx context.Context, args []string, getenv func(string) string, 
 	defer pool.Close()
 	// This tool makes no sessions, so it never reads the timeouts.
 	people := identity.New(pool, keys, func() (time.Duration, time.Duration) { return 0, 0 })
+	if args[0] != "disable" {
+		found, err := home.New(pool, keys).Installation(ctx)
+		if err != nil {
+			say(stderr, "%v", err)
+			return 1
+		}
+		if found != nil && found.Home {
+			say(stderr, "This Iglu is for one person at home, and nobody else signs in. iglu-admin home passcode sets a new passcode.")
+			return 1
+		}
+	}
 	host, _ := os.Hostname()
 	event := audit.Event{Action: "break_glass." + args[0], TargetType: "user", Outcome: audit.Success, Details: map[string]any{"host": host}}
 

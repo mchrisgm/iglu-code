@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, openStream } from '../api/client'
+import { copyText } from '../clipboard'
 import { Button, Checkbox, Select, TextField, Time } from '../components'
 import { bufferMax, highlight, jumpTime, levels, shows, splitLines, type LogLine } from './liveLogs'
 import type { LiveIgloo } from './liveView'
@@ -105,7 +106,7 @@ export function WorkspaceLogs({ igloo: ig, permissions }: { igloo: LiveIgloo; pe
   }
   const asJSON = () => shown.map((l) => JSON.stringify({ source: 'workspace', ...l.line })).join('\n') + '\n'
   const copy = () => {
-    void navigator.clipboard.writeText(asJSON()).then(() => {
+    void copyText(asJSON()).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     })

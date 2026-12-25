@@ -313,6 +313,218 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/passcode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a device's session in home mode (home spec §44.2).
+         * @description Taken from private networks only, unless the owner allows others. The
+         *     session lasts until 180 days after it was last used. Every attempt is
+         *     audited, and the owner gets a notice. Limited to 20 requests a minute
+         *     per client, and to 30 wrong passcodes an hour over all clients.
+         */
+        post: operations["enterPasscode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/first-start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the first start already knows (home spec §45).
+         * @description Iglu answers here, and nowhere else but for its health and its pages,
+         *     until it is set up. Afterwards this answers 404. It answers private
+         *     networks only, and only under an address or a name that a private
+         *     network gives out.
+         */
+        get: operations["getFirstStart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/first-start/proxmox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try a Proxmox server, and list its storages.
+         * @description Changes nothing. The token is sent only to a server whose certificate is trusted.
+         */
+        post: operations["tryFirstStartProxmox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/first-start/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Iglu up.
+         * @description Tries everything before it saves anything, then saves it all or nothing.
+         *     At home the browser that asks is signed in. The server then goes on
+         *     into its normal start, which takes a few seconds.
+         */
+        post: operations["finishFirstStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What Home settings shows.
+         * @description Only the owner of an Iglu in home mode has it; elsewhere it answers 404.
+         */
+        get: operations["getHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The features and which are on (home spec §46.1). */
+        get: operations["getHomeFeatures"];
+        /**
+         * Switch features off, and all others on.
+         * @description Running igloos follow within a minute, as after any change of a policy.
+         */
+        put: operations["setHomeFeatures"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/proxmox/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try a Proxmox server and list its storages.
+         * @description Saves nothing. A server whose certificate nothing vouches for answers with that certificate.
+         */
+        post: operations["lookAtHomeProxmox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/proxmox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Use this Proxmox server from now on.
+         * @description Tries the server, saves it, and starts Iglu again, which takes a few
+         *     seconds. `started_at` of `GET /api/home` tells when that is done.
+         */
+        put: operations["setHomeProxmox"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Use the repositories that a personal access token reaches.
+         * @description The token takes the place of the one before, and may belong to another account.
+         */
+        put: operations["setHomeGithub"];
+        post?: never;
+        /** Forget the GitHub account and its token. */
+        delete: operations["removeHomeGithub"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/passcode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the passcode, or where it is taken from.
+         * @description A new passcode needs the one there is now, so that nobody changes it on
+         *     a device that was left open. `iglu-admin home passcode` sets one without it.
+         */
+        put: operations["setHomePasscode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me": {
         parameters: {
             query?: never;
@@ -16711,15 +16923,129 @@ export interface components {
             };
         };
         /**
-         * @description `oidc` is the firm's own OpenID Connect provider.
+         * @description `oidc` is the firm's own OpenID Connect provider, `home` the passcode of the one person in home mode.
          * @enum {string}
          */
-        ProviderID: "microsoft" | "github" | "oidc";
+        ProviderID: "microsoft" | "github" | "oidc" | "home";
         /**
-         * @description How the session signed in. `breakglass` is the break-glass account (spec §4).
+         * @description How the session signed in. `breakglass` is the break-glass account
+         *     (spec §4), `home` the owner's passcode (home spec §44).
          * @enum {string}
          */
-        SessionProvider: "microsoft" | "github" | "breakglass" | "oidc";
+        SessionProvider: "microsoft" | "github" | "breakglass" | "oidc" | "home";
+        HomePasscode: string;
+        FirstStart: {
+            /** @description Whether the request lacks the setup code, `IGLU_SETUP_CODE` on the server. */
+            code_needed: boolean;
+            /** @description True when every external system is simulated (spec §30). */
+            mock?: boolean;
+            proxmox?: components["schemas"]["HomeServer"];
+            /** @description The switches of home spec §46.1. */
+            features?: components["schemas"]["HomeFeature"][];
+        };
+        ProxmoxTry: {
+            /** @description The address, a name or an IP address. Unset, the server that the environment names. */
+            address?: string;
+            token_id?: string;
+            secret?: string;
+            /** @description The certificate that the person trusts, by its SHA-256 fingerprint. */
+            fingerprint?: string;
+        };
+        ProxmoxLook: {
+            /** @description The address in full. */
+            address: string;
+            /** @description Set when nothing vouches for the server's certificate. Ask the person, then try again with its fingerprint. */
+            certificate?: {
+                fingerprint: string;
+                names: string[];
+                issuer: string;
+                /** Format: date-time */
+                expires_at: string;
+            };
+            version?: string;
+            nodes?: string[];
+            /** @description What the token may use, those that can hold save points first. */
+            storages?: {
+                name: string;
+                kind: string;
+                /** @description Whether it can hold save points, as igloos need. */
+                fits: boolean;
+                /** Format: int64 */
+                free_bytes: number;
+                /** Format: int64 */
+                size_bytes: number;
+            }[];
+        };
+        ProxmoxChoice: {
+            address: string;
+            token_id: string;
+            secret: string;
+            storage: string;
+            fingerprint?: string;
+        };
+        FirstStartAnswers: {
+            /** @description True for one person at home, false for a company. */
+            home: boolean;
+            time_zone: string;
+            /** @description At home, the owner's name. */
+            name?: string;
+            /** @description At home, what each new device is asked for. */
+            passcode?: string;
+            features_off?: string[];
+            /** @description At a company, where people open Iglu. */
+            address?: string;
+            company?: components["schemas"]["FirstStartCompany"];
+            proxmox?: components["schemas"]["ProxmoxChoice"];
+            github_token?: components["schemas"]["GithubToken"];
+        };
+        /** @description A personal access token of GitHub. Kept encrypted, and never sent back. */
+        GithubToken: string;
+        FirstStartCompany: {
+            workspace_domain: string;
+            /** @enum {string} */
+            provider: "microsoft" | "oidc";
+            tenant?: string;
+            provider_name?: string;
+            issuer?: string;
+            client_id: string;
+            client_secret: string;
+            /** @description The first admin's sign-in name at Microsoft, or the group of admins at an OpenID Connect provider. */
+            admin: string;
+        };
+        HomeFeature: {
+            id: string;
+            /** @description The heading it stands under. */
+            group: string;
+            name: string;
+            help: string;
+            on: boolean;
+            /** @description What is missing before it works, such as a graphics card in your server. */
+            needs?: string;
+        };
+        HomeFeatures: {
+            features: components["schemas"]["HomeFeature"][];
+        };
+        HomeSettings: {
+            /**
+             * Format: date-time
+             * @description When this server started. A new Proxmox server is in use once this has changed.
+             */
+            started_at: string;
+            name: string;
+            /** @description Whether the passcode is also taken from addresses outside a private network. */
+            passcode_anywhere: boolean;
+            proxmox: components["schemas"]["HomeServer"];
+            /** @description The GitHub account whose repositories Iglu uses. */
+            github?: string;
+        };
+        HomeServer: {
+            connected: boolean;
+            address?: string;
+            token_id?: string;
+            storage?: string;
+            /** @description Whether the environment sets it, so that it cannot be changed here. */
+            managed: boolean;
+        };
         BreakGlassSignIn: {
             password: string;
             code: string;
@@ -16833,6 +17159,8 @@ export interface components {
             name: string;
         };
         AuthProviders: {
+            /** @description True in home mode, where the page asks for the owner's passcode (`POST /auth/passcode`). */
+            home: boolean;
             /** @description The buttons of the sign-in page, the company sign-in first. */
             providers: components["schemas"]["OfferedProvider"][];
             /** @description Providers with no button, whose accounts people can link on Profile (`identity.link_only_providers`). */
@@ -17055,6 +17383,8 @@ export interface components {
             format: "yaml" | "json";
         };
         Me: {
+            /** @description True in home mode, whose one person has no use for what needs others (home spec §44.3). */
+            home: boolean;
             /** Format: uuid */
             id: string;
             display_name: string;
@@ -21475,6 +21805,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The code of the first start, when the server has one. */
+        SetupCode: string;
         /** @description The `id` Iglu gave the record. */
         ScimID: string;
         /** @description One comparison such as `userName eq "anna@firm.example"`. */
@@ -21932,6 +22264,349 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    enterPasscode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    passcode: components["schemas"]["HomePasscode"];
+                };
+            };
+        };
+        responses: {
+            /** @description Signed in. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getFirstStart: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The code of the first start, when the server has one. */
+                "Iglu-Setup-Code"?: components["parameters"]["SetupCode"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is configured. Without the code that it needs, `code_needed` is all it says. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstStart"];
+                };
+            };
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    tryFirstStartProxmox: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The code of the first start, when the server has one. */
+                "Iglu-Setup-Code"?: components["parameters"]["SetupCode"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProxmoxTry"];
+            };
+        };
+        responses: {
+            /** @description What is there, or the certificate to trust first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxmoxLook"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    finishFirstStart: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The code of the first start, when the server has one. */
+                "Iglu-Setup-Code"?: components["parameters"]["SetupCode"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirstStartAnswers"];
+            };
+        };
+        responses: {
+            /** @description Set up. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Where Iglu is from now on. */
+                        address: string;
+                    };
+                };
+            };
+            /** @description An answer cannot work. `details.page` is the page that asked for it. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeSettings"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getHomeFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every feature. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeFeatures"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setHomeFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    off: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Every feature as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeFeatures"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    lookAtHomeProxmox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProxmoxTry"];
+            };
+        };
+        responses: {
+            /** @description What Iglu found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxmoxLook"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setHomeProxmox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProxmoxChoice"];
+            };
+        };
+        responses: {
+            /** @description Saved. Iglu starts again now. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setHomeGithub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: components["schemas"]["GithubToken"];
+                };
+            };
+        };
+        responses: {
+            /** @description Whose token it is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        login: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    removeHomeGithub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setHomePasscode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    current: components["schemas"]["HomePasscode"];
+                    passcode?: components["schemas"]["HomePasscode"];
+                    /** @description Ask every other device for the new passcode. */
+                    sign_out_others?: boolean;
+                    /** @description Whether it is taken from addresses outside a private network. */
+                    anywhere?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };

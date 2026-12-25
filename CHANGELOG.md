@@ -11,6 +11,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Iglu at home, for one person on their own server (§44 to §46 of the [extension](docs/spec-home.md)): no accounts, a passcode that each device enters once, everything one person can use switched
+  on, and **Home settings** to switch off what is not needed and to connect Proxmox and GitHub. Read [Iglu at home](docs/admin/home.md), or try `make demo-home`.
+- A setup assistant in the browser for a new installation, at home or for a company: start Iglu with the address of its database and nothing else, and open it from a computer in the same network. It tries
+  Proxmox, the sign-in and GitHub before it saves anything, and makes the encryption key. An installation that its environment file configures does not change. `make demo-first-start` shows it.
 - AI assistants that work in Iglu as their person ([extension](docs/spec-assistants.md) §50 to §54): point Claude Code, Codex, VS Code or another assistant at
   `<your Iglu address>/mcp` and sign in. With the new value `full` of the policy field **Iglu for AI assistants** it makes igloos, writes and runs code in them, publishes, shares, and does
   whatever else the person may, with the same policies and approvals. Admin roles count only if the person ticks them. **Profile → AI assistants** connects and disconnects them, and shows

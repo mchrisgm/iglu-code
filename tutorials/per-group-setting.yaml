@@ -4,7 +4,7 @@ title: Set a per-group value from Settings
 summary: Give one group a different value for a setting.
 audience: [admin]
 duration_min: 4
-requires: "'settings.manage' in permissions"
+requires: "!home && 'settings.manage' in permissions"
 steps:
   - title: Find the setting
     target: settings-search

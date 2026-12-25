@@ -127,7 +127,7 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
           Export settings
         </ButtonLink>
         {canClone(status, me?.id === igloo.owner_id) && <CloneRepo igloo={igloo} />}
-        {me?.id === igloo.owner_id && (
+        {!me?.home && me?.id === igloo.owner_id && (
           <Button variant="ghost" onClick={() => setDeep({ action: 'report-problem', editor: false })} data-tour="igloo-report-problem">
             Report a problem
           </Button>
@@ -188,14 +188,14 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
       ) : (
         <>
           {status === 'running' && <Now igloo={live.igloo} off={live.off} />}
-          {me?.id === igloo.owner_id && status !== 'quarantined' && <Together igloo={igloo.id} name={igloo.name} running={status === 'running'} windows={igloo.workspace_kind === 'vm_windows'} />}
+          {!me?.home && me?.id === igloo.owner_id && status !== 'quarantined' && <Together igloo={igloo.id} name={igloo.name} running={status === 'running'} windows={igloo.workspace_kind === 'vm_windows'} />}
           {!!igloo.setup?.steps && <SetupPanel iglooId={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} setup={setup} />}
           <Usage id={igloo.id} />
           <IglooData id={igloo.id} kind={igloo.workspace_kind} owner={me?.id === igloo.owner_id} running={status === 'running'} ask={deep?.action === 'request-access' ? deep.data : undefined} onAsked={done} />
           <div className="igloo-page__columns">
             <Disk key={status} id={igloo.id} running={status === 'running'} />
             <Events id={igloo.id} changes={live.changes} />
-            {me?.id === igloo.owner_id && status !== 'quarantined' && <Sharing igloo={igloo.id} name={igloo.name} />}
+            {!me?.home && me?.id === igloo.owner_id && status !== 'quarantined' && <Sharing igloo={igloo.id} name={igloo.name} />}
           </div>
         </>
       )}

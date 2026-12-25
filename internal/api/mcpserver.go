@@ -40,7 +40,7 @@ func (s *Server) mcpServer() http.Handler {
 		ctx := r.Context()
 		session, err := s.assistantSession(&ctx, r)
 		if errors.Is(err, clitoken.ErrNoToken) {
-			challenge := `Bearer resource_metadata="` + s.baseURL + `/.well-known/oauth-protected-resource` + mcpPath + `", scope="` + strings.Join(cliapi.AssistantScopes, " ") + `"`
+			challenge := `Bearer resource_metadata="` + s.address(r) + `/.well-known/oauth-protected-resource` + mcpPath + `", scope="` + strings.Join(cliapi.AssistantScopes, " ") + `"`
 			if r.Header.Get("Authorization") != "" {
 				challenge += `, error="invalid_token"`
 			}
@@ -78,6 +78,9 @@ func (s *Server) assistantSession(ctx *context.Context, r *http.Request) (identi
 		}
 		if time.Now().Before(until) {
 			session.AuthProvider, session.Company, session.AuthenticatedAt = provider, true, t.Confirmed.At
+			if provider == identity.Home { // a device is asked for the passcode once (home spec §44.1)
+				session.AuthenticatedAt = time.Now()
+			}
 		}
 	}
 	noteLogUser(*ctx, t.UserID)

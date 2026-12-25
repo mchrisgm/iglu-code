@@ -5,6 +5,7 @@ summary: Ask for a locked option and follow your request.
 audience: [everyone]
 duration_min: 3
 prerequisites: [welcome]
+requires: "!home"
 steps:
   - title: Locked options
     body: "Options you can't use yet show a lock and a **Request access** link. Say why you need it; your group owner or approver decides."

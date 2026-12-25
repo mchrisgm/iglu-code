@@ -3,7 +3,8 @@ import { ApiError, getJSON, sendJSON, type AssistantRight, type CliToken, type M
 import { Button, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { dateFormat } from '../time'
 import { AssistantCalls } from './AssistantCalls'
-import { AssistantRights } from './AssistantRights'
+import { AssistantRights, AssistantsOff } from './AssistantRights'
+import { useAtHome } from './atHome'
 import { assistantName, givenRights, keptWork, keyLifetimes, levelText, newKey, rightsLine, setups, type KeyDraft } from './assistantView'
 import { Snippet } from './SshKeys'
 import { StepUp } from './StepUp'
@@ -47,7 +48,7 @@ export function Assistants({ kept }: { kept: unknown }) {
       )}
       {data && !allowed && (
         <p className="notice" data-tour="assistants-off">
-          <Icon name="lock" /> {levelText.off} An admin can allow it with the policy setting Iglu for AI assistants.
+          <Icon name="lock" /> <AssistantsOff />
         </p>
       )}
       {allowed && (
@@ -86,6 +87,9 @@ function Setup({ address }: { address: string }) {
 type Tokens = ReturnType<typeof useLoad<{ tokens: CliToken[] }>>
 
 function Connections({ list, allowed, confirm }: { list: Tokens; allowed: boolean; confirm?: string }) {
+  const atHome = useAtHome()
+  // A device at home was asked for the passcode once, so its rights never rest.
+  const asksAgain = (t: CliToken) => !atHome && t.scopes.includes('mcp:admin')
   const [working, setWorking] = useState('')
   const [outcome, setOutcome] = useState<{ tone: 'ok' | 'error'; text: string }>()
   const [askSignIn, setAskSignIn] = useState<string>()
@@ -152,8 +156,8 @@ function Connections({ list, allowed, confirm }: { list: Tokens; allowed: boolea
                   {assistantName(t)} {t.kind === 'key' && <StatusBadge tone="neutral">Key</StatusBadge>}
                 </div>
                 <div className="rows__meta">
-                  <span>{rightsLine(t.scopes)}</span>
-                  {t.scopes.includes('mcp:admin') &&
+                  <span>{rightsLine(t.scopes, atHome)}</span>
+                  {asksAgain(t) &&
                     (t.admin_until ? (
                       <span>
                         Admin access until <Time at={t.admin_until}>{dateTime.format(new Date(t.admin_until))}</Time>
@@ -171,7 +175,7 @@ function Connections({ list, allowed, confirm }: { list: Tokens; allowed: boolea
                 </div>
               </div>
               <div className="page__actions">
-                {t.scopes.includes('mcp:admin') && (
+                {asksAgain(t) && (
                   <Button onClick={() => confirmAdmin(t.id)} disabled={!!working} aria-label={`Confirm admin access for ${assistantName(t)}`} data-tour="assistant-confirm">
                     Confirm admin access
                   </Button>

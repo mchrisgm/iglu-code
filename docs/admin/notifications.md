@@ -12,6 +12,7 @@ delivery are not part of Iglu.
 | `access_request.pending` | The owners of the requester's groups; when the requester is in no group that someone else owns, everyone whose role gives `access_requests.decide` for the whole organisation | A person asks for access |
 | `access_request.pending` | Everyone whose role gives `access_requests.decide` for the whole organisation | Again, when the group owners have left a request for two business days |
 | `access_request.decided` | The requester | Their request is approved (info) or denied (warning) |
+| `device.new` | The owner of an Iglu [at home](home.md) | A device opens Iglu with the passcode for the first time, with its address (warning, critical so it cannot be muted) |
 | `role.expiring` | The person an assignment gives the role to, and whoever gave it; for a group's assignment, whoever gave it | 7 days and again 1 day before a role assignment ends |
 | `grant.expiring` | The person | A day before a temporary grant from an access request ends |
 | `secret.expiring` | The secret's owner | 7 days and again 1 day before one of their [personal secrets](secrets.md#personal-secrets) expires (warning); a new expiry date counts down again |

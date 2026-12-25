@@ -2,7 +2,8 @@
 
 How IT runs Iglu day to day: who may do what, what they can reach, and what to check. It
 starts with five worked examples that cover most of the work, then lists every admin page.
-To install Iglu first, follow the [README](../README.md#setup).
+To install Iglu first, follow the [README](../README.md#setup). For one person on a home server
+there is [a page of its own](admin/home.md): groups, policies and roles are not needed there.
 
 ## How access works
 
@@ -229,6 +230,7 @@ who hold an admin permission, signed in with their company account, can open it.
 | Guide | What it covers |
 |---|---|
 | [Installing](admin/installing.md) | The host, the environment file, the reverse proxy |
+| [Iglu at home](admin/home.md) | One person on a home server: the first start in the browser, the passcode, features |
 | [Upgrading](admin/upgrading.md) and [which versions work together](compatibility.md) | A new release, going back, agents and iglu-hostd, release channels |
 | [Proxmox](admin/proxmox.md) | Connecting the cluster, how igloos are built and stopped |
 | [Virtual machine igloos](admin/vm-igloos.md) | Allowing them, saving running programs, what differs from containers |

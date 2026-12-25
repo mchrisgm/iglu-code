@@ -4,6 +4,7 @@ title: Manage your team's quotas
 summary: See what your team uses and share out its pooled allowance.
 audience: [group_owner]
 duration_min: 4
+requires: "!home"
 steps:
   - title: Your team's use
     body: "The team quota bars show cores, memory and disk in use against the team's pool."

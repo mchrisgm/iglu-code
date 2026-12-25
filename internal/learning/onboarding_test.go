@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -77,6 +78,32 @@ func TestHelpMapsPagesToSections(t *testing.T) {
 		if got := HelpFor(help, route); got != want {
 			t.Errorf("%s: %q, want %q", route, got, want)
 		}
+	}
+}
+
+// What needs other people is not in the help of a home, nor its settings in a
+// company's (home spec §44.3).
+func TestHelpIsForACompanyOrAHome(t *testing.T) {
+	ids := func(home bool) (out []string) {
+		for _, s := range HelpOf(home) {
+			out = append(out, s.ID)
+			if strings.Contains(s.Body, "<!--") {
+				t.Errorf("%s shows a comment", s.ID)
+			}
+		}
+		return out
+	}
+	company, home := ids(false), ids(true)
+	for _, id := range []string{"my-approvals", "report-a-problem", "shared-with-me"} {
+		if !slices.Contains(company, id) || slices.Contains(home, id) {
+			t.Errorf("%s is for a company alone", id)
+		}
+	}
+	if slices.Contains(company, "home-settings") || !slices.Contains(home, "home-settings") {
+		t.Error("Home settings is for a home alone")
+	}
+	if !slices.Contains(company, "jobs") || !slices.Contains(home, "jobs") {
+		t.Error("Jobs is for both")
 	}
 }
 

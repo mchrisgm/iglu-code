@@ -22,6 +22,9 @@ func passTutorial(t *testing.T, s *Server, who *http.Cookie, id string) {
 	}
 	answers, last := map[string]int{}, 0
 	for i, st := range cat[id].Steps {
+		if st.When == "home" {
+			continue
+		}
 		last = i
 		if st.Quiz != nil {
 			answers[strconv.Itoa(i)] = st.Quiz.Answer

@@ -6,7 +6,7 @@ import { NotFound } from './NotFound'
 import { SignInFrame } from './SignIn'
 import { useLoad } from './useLoad'
 
-const names: Record<ProviderID, string> = { microsoft: 'Microsoft', github: 'GitHub', oidc: 'OpenID Connect' }
+const names: Record<ProviderID, string> = { microsoft: 'Microsoft', github: 'GitHub', oidc: 'OpenID Connect', home: 'Iglu at home' }
 
 /** How the mock OpenID Connect provider can fall short, by the switch the server reads after a person's code. */
 const shortcomings = { 'no-refresh': 'Give no refresh token', 'no-auth-time': 'Leave out when they signed in', 'many-groups': 'Send too many groups' }

@@ -35,6 +35,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/forensics"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/home"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -117,6 +118,14 @@ type Config struct {
 	// Identity signs people in and checks sessions. Nil means nobody can sign
 	// in and every request is anonymous.
 	Identity *identity.Service
+	// Home is the installation of one person at home (home spec §44). Nil means
+	// that this Iglu is a company's.
+	Home *home.Service
+	// Connections changes what that home is connected to.
+	Connections *Connections
+	// FirstStart sets Iglu up from the browser. A server that has one serves
+	// nothing else.
+	FirstStart *Wizard
 	// CLITokens signs the iglu command in (spec §24.7). Nil refuses it.
 	CLITokens *clitoken.Service
 	// Keys seals what the server hands to an AI assistant to hand back: the
@@ -329,6 +338,9 @@ type Server struct {
 	ui             fs.FS
 	identity       *identity.Service
 	cliTokens      *clitoken.Service
+	home           *home.Service
+	connections    *Connections
+	firstStart     *Wizard
 	keys           *keyring.Keyring
 	sshKeys        *sshgate.Keys
 	sshGateway     *sshgate.Address
@@ -452,6 +464,9 @@ func New(cfg Config) *Server {
 		metricsAccess:  cfg.MetricsAccess,
 		identity:       cfg.Identity,
 		cliTokens:      cfg.CLITokens,
+		home:           cfg.Home,
+		connections:    cfg.Connections,
+		firstStart:     cfg.FirstStart,
 		keys:           cfg.Keys,
 		sshKeys:        cfg.SSHKeys,
 		sshGateway:     cfg.SSHGateway,
@@ -565,6 +580,9 @@ func New(cfg Config) *Server {
 		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, Dir: cfg.ForensicDir, Version: Version(), Now: time.Now}
 	}
 	s.handler = s.chain(s.mux)
+	if s.firstStart != nil {
+		s.handler = s.chain(s.firstStartOnly(s.mux))
+	}
 	if s.dataAccess != nil {
 		s.dataCheck = &datasources.Checker{Catalog: s.dataSources, Access: s.dataAccess, Fields: s.entitlements, Decode: s.settings.Decode, NoMicrosoft: cfg.NoMicrosoft}
 		if s.learning != nil {

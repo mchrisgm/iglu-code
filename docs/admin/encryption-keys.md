@@ -14,6 +14,10 @@ every key Iglu works with.
 IGLU_ENC_KEYS="k2:<base64 key>,k1:<base64 key>"
 ```
 
+An Iglu that was set up in the browser made its own key and keeps the same list in the file
+`/var/lib/iglu/enc-keys` instead (or in the folder that `IGLU_DATA_DIR` names). Wherever this page changes
+`IGLU_ENC_KEYS`, change that file.
+
 - `id` is a short name you choose (letters, digits, `-`, `_`). Never reuse one.
 - `key` is 32 random bytes in base64: `openssl rand -base64 32`.
 

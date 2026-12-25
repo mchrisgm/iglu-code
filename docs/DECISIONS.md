@@ -12840,6 +12840,69 @@ The check of D-975 lets a second person join the igloo and edit the file that it
 - **The check restarts the node once it is set up**, which Landlock needs, and which shows that what the guides ask for outlives a restart.
 - **Not covered**: JupyterLab, terminals and Windows desktops with guests.
 
+## D-977: A home is a third company sign-in, with one person in it (§44.1)
+
+Chris asked for Iglu for one person on a home server: no login, everything on, a setup wizard at the first start (docs/spec-home.md).
+
+- **`identity.company_provider` = `home`, one identity of that provider, and the built-in roles that together hold every permission.** Everything that asks for a user, a group or a permission works as at a company, so no check had to learn about homes.
+  **Rejected: a switch that skips `authorize()`**, which one forgotten place would turn into a hole at a company too.
+- **Only the first start sets it.** Admin → Settings does not offer it and an import refuses it. A server whose settings and installation disagree does not start, so a home cannot become a company with nobody in it, nor a company a home with a passcode.
+- **Nobody else can be invited, given a role or signed in.** The API refuses it, and the break-glass account does not exist here: `iglu-admin home passcode` is the way back in. Several people at home need accounts, which is what the company mode is for.
+- **Rules that need a second person are off**: approval by a second admin, two admins at least, and signing in again before something sensitive, because there is nothing to sign in with. Changing the passcode asks for the present one.
+
+## D-978: The passcode (§44.2)
+
+Chris chose "Each device enters a passcode once" over no question at all, which would have given every device and guest in the network a shell on the server.
+
+- **At least 6 characters, without the easiest ones, and 30 wrong ones an hour from all addresses together.** Six digits then take about two years on average. A limit per address alone is worth little against somebody with many devices. When the 30 are used up, devices that are
+  known still get in, so nobody can lock the owner out of their own.
+- **bcrypt, as for the break-glass account.** With a passcode this short, the hash helps little against whoever has the database; what the database holds is sealed with the encryption keys.
+- **Private networks only**, unless the owner allows others in Home settings. The shared range 100.64.0.0/10 counts as private, since Tailscale and its like use it, and so does the server's own IPv6 network, because homes give every device a public IPv6 address. Of a request that a proxy forwards,
+  every address it names has to be near: a tunnel to the internet, such as Cloudflare's, runs on the server itself and would make every visitor look local.
+- **The cookie is `Secure` only over HTTPS**, since a home without a certificate would otherwise have no session. Over HTTPS it is the strict one that a company has. HTTPS at home is §48.
+- **Rejected: passkeys**, which browsers allow only over HTTPS and for a name, and most homes have neither.
+
+## D-979: The first start runs in the server, and its answers stand behind the environment (§45)
+
+- **It appears on an unused database without `IGLU_BASE_URL`.** §3 has Iglu refuse to start without configuration, and it still does wherever there is any. An installation that its environment configures never serves the first start, whatever happens to its database's contents.
+- **The answers are saved as the variables that a company would set**, sealed with the encryption keys, and read behind the real ones. The same code checks both, so there is one list of what can be wrong. **Rejected: a file on the server**, which a container may not be able to write, and which a backup
+  of the database would leave out.
+- **The encryption keys are made in `enc-keys` in the data folder.** They cannot be in the database that they protect. Iglu never makes new ones for a database that is in use: they would open nothing in it.
+- **Everything is tried with the code that starts the server** before anything is saved, in one transaction, and the server then goes on in the same process. There is no half-finished installation, and no restart to explain.
+- **Who may use it:** private networks, an address that belongs to a home (against DNS rebinding), once, and `IGLU_SETUP_CODE` where one is set. The code is optional, because whoever starts Iglu by hand opens the browser right after; the installer (§56) always sets one.
+- **Companies get the same first start**, for the values that used to need the environment file. The eight steps in the app stay as they are.
+
+## D-980: The features are one policy that follows the catalogues (§46)
+
+- **A switch is a set of policy fields, and Iglu keeps one policy, "Home", with those of every feature that is on.** What is off is refused by the same checks as at a company, and changes reach running igloos the same way. **Rejected: a setting for each feature**, a second list of rules beside the policies.
+- **A test fails when a policy field is in neither a feature nor the fixed part**, so a new feature cannot be forgotten at home.
+- **The lists in the policy equal the catalogues, compared every 15 seconds.** The owner may use all that is there. Sizes follow the largest node.
+- **VS Code and the terminal have no switch**: without them an igloo has no use. A feature that waits for something, such as a graphics card, is on and says what it waits for.
+- **Without "Internet access", igloos still reach the public package registries.** Otherwise the switch would mean that nothing can be installed.
+
+## D-981: Proxmox and GitHub without an administrator (§45.3)
+
+- **Proxmox makes its own certificate authority**, which no computer trusts. Iglu shows the fingerprint and the names in the certificate. Once the owner says that it is their server, Iglu trusts that Proxmox's own authority, which it reads over the connection it now trusts, so a certificate that Proxmox renews needs no question; or that certificate alone, if there is no such authority. **Rejected: a switch that skips the check**, with which anybody in the network could take
+  the token. The secret is sent only after the certificate is trusted.
+- **GitHub with a fine-grained personal access token**, because a GitHub App needs an address that GitHub can send people back to, and a home has none. GitHub's form opens with the permissions filled in, through the URL parameters that its documentation lists: contents, pull requests, administration (for new repositories) and
+  workflows to write, statuses and metadata to read. GitHub offers no permission for checks on such tokens, so the list of pull requests may leave out how their checks went.
+- **The token is the owner's GitHub sign-in** in Iglu's tables, sealed like the others. Cloning, pushing and new repositories then need nothing new. It does not renew itself; Iglu says so when GitHub refuses it.
+- **Another Proxmox server is used from the next start**, which Iglu does by itself: too much holds on to the connection to change it while it runs. Igloos keep running meanwhile.
+
+## D-982: What a home does not show (§44.3)
+
+- **Pages for several people are left out of the navigation and refuse nothing by themselves.** The rules are in the API and the "Home" policy; hiding only keeps the app readable.
+- **Help sections and tutorials say who they are for**: a `for` comment in the user guide, and `home` in the conditions of a tutorial. **Rejected: a second guide**, which would fall behind the first.
+- **"Forget this device" stands in for "Sign out"**, beside the list of devices, since signing out is not what somebody at home does each day.
+- **The browser tests of the first start get a server and a database each**, because it happens once per database. They run with `npm --prefix web run e2e:home`, apart from the others.
+
+## D-983: An assistant runs a home as its owner (§46.1, §52)
+
+- **The feature "AI assistants" gives `ai.mcp: full`**, and admin access is offered when an assistant connects. The owner still ticks it, and a key starts without it, as at a company (D-995).
+- **Admin access does not rest at home.** It rests at a company until the person signs in again, and a device at home is asked for the passcode once.
+- **An assistant gets no passcode, Proxmox secret or GitHub token.** These operations are for the owner, like SSH keys and data credentials at a company: a secret that an assistant is told goes to the service behind it.
+- **Iglu names the address that the assistant used.** A home is reached by a name, by an IP address or through a VPN, and an assistant refuses a server that calls itself something else. At a company it is always `IGLU_BASE_URL`.
+
 ## D-990: An assistant with the access of its person (§26.4, extension §50 to §55)
 
 Asked for on 25 December 2026, in [spec-assistants.md](spec-assistants.md). It replaces "never file contents, never a command" of §26.4 and D-809 for people at `ai.mcp: full`, and nothing for the others.

@@ -6,7 +6,7 @@ audience: [analyst]
 duration_min: 5
 prerequisites: [notebook-basics]
 practice: true
-requires: "hosting.enabled"
+requires: "!home && hosting.enabled"
 steps:
   - title: Build the dashboard
     body: "Open `tutorials/05-share-a-dashboard.ipynb` and run it. It starts a small dashboard app."

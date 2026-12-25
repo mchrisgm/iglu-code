@@ -2,7 +2,7 @@
 
 This guide is what the help panel (the **?** in the top bar) shows. Each section names the
 pages it is about in a `routes` comment, so the panel opens at the section for the page you
-are on. Keep sections short and in plain words: they are read in a narrow panel.
+are on. A `for` comment marks one that only a company or only a home sees. Keep sections short and in plain words: they are read in a narrow panel.
 
 Dates and times show in your firm's display time zone. One within a week of now shows how
 far off it is ("in 3 hours"); point at it for the full date and time.
@@ -311,6 +311,7 @@ extensions, `postCreateCommand` and `forwardPorts`, and says which other keys it
 
 ## Team templates
 <!-- routes: /team-templates -->
+<!-- for: company -->
 
 **Team templates** lists the templates that colleagues made for your groups, and how far your own are. To
 start from one, choose **New igloo** and look under **Team templates** in the dialog. If it says that you can't make
@@ -322,6 +323,7 @@ removed, which packages are new and what the scan found. Then you can **Edit** i
 
 ## Shared with me
 <!-- routes: /shared /shared/* /sessions/* -->
+<!-- for: company -->
 
 **Shared with me** lists what other people let you see, with who owns each.
 
@@ -384,6 +386,7 @@ it, use `tar --zstd -xf <file>`.
 
 ## My approvals
 <!-- routes: /approvals -->
+<!-- for: company -->
 
 **Approvals** appears at the top when something waits for you: a request for more access, for
 a data source, to take files out of an igloo or duplicate one, to share a [team template](#team-templates), a change to your firm's settings, or two people
@@ -392,6 +395,7 @@ is there too. The oldest is first. Open one to decide it.
 
 ## Approving downloads
 <!-- routes: /approvals/downloads /approvals/downloads/* -->
+<!-- for: company -->
 
 People ask to take files out of their igloos, or to [duplicate one](#a-copy-of-an-igloo). Open a
 request to see the files, the reason, what the checks found and a preview, then **Approve** or **Reject**. Say why when you
@@ -605,6 +609,7 @@ says it is under review.
 
 ## Report a problem
 <!-- routes: -->
+<!-- for: company -->
 
 Choose **Report a problem** on your igloo's page, at the end of this help, or from search. Say what you did,
 what you expected and what happened instead.
@@ -618,6 +623,7 @@ of **Requests**, with their ticket, and you get a notice when one is closed.
 
 ## Requests and reviews
 <!-- routes: /requests /reviews /mock/tickets /mock/scim -->
+<!-- for: company -->
 
 **Requests** holds what people in your groups have asked for, for you to approve or refuse, and
 your own requests for data and problem reports. A request that your firm decides in its ticketing tool shows
@@ -633,6 +639,24 @@ remove the rest.
 Iglu tells you here when something needs you or has changed: a decision on your request, an
 igloo about to reach its lifetime, a template update. Choose which kinds you hear about at
 the bottom of the page.
+
+## Home settings
+<!-- routes: /home-settings /home-settings/* -->
+<!-- for: home -->
+
+What you set for your own Iglu, a page for each thing:
+
+- **Features** switches off what you don't use. A change reaches your running igloos within a
+  minute. Nothing you made is deleted, so switching a feature on again brings it back.
+- **Passcode & devices** changes your passcode, lists the browsers that entered it, and forgets
+  the ones you no longer use. A browser that was not used for 180 days is forgotten by itself.
+  Forgot the passcode? Run `iglu-admin home passcode` on the server to set a new one.
+- **Proxmox** is the server your igloos run on. Iglu tries the address and the token before it
+  saves them, then starts again, which takes a few seconds.
+- **GitHub** takes a token from GitHub, so that igloos can clone and push your repositories. A
+  token ends on its last day; choose **Use another token** when it does.
+- **Advanced** lists everything else that can be set or looked up, such as templates, network
+  drives, package registries and the audit log.
 
 ## Administration
 <!-- routes: /admin/* -->

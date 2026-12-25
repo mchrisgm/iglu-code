@@ -31,38 +31,40 @@ const (
 
 // GetProtectedResource tells an assistant where to sign in for mcpPath (RFC
 // 9728).
-func (s *Server) GetProtectedResource(context.Context, GetProtectedResourceRequestObject) (GetProtectedResourceResponseObject, error) {
+func (s *Server) GetProtectedResource(ctx context.Context, _ GetProtectedResourceRequestObject) (GetProtectedResourceResponseObject, error) {
 	if s.cliTokens == nil {
 		return GetProtectedResource404JSONResponse{noSignInHere}, nil
 	}
-	return GetProtectedResource200JSONResponse(s.protectedResource()), nil
+	return GetProtectedResource200JSONResponse(s.protectedResource(ctx)), nil
 }
 
 // GetMcpProtectedResource is GetProtectedResource at the address that RFC 9728
 // makes of mcpPath.
-func (s *Server) GetMcpProtectedResource(context.Context, GetMcpProtectedResourceRequestObject) (GetMcpProtectedResourceResponseObject, error) {
+func (s *Server) GetMcpProtectedResource(ctx context.Context, _ GetMcpProtectedResourceRequestObject) (GetMcpProtectedResourceResponseObject, error) {
 	if s.cliTokens == nil {
 		return GetMcpProtectedResource404JSONResponse{noSignInHere}, nil
 	}
-	return GetMcpProtectedResource200JSONResponse(s.protectedResource()), nil
+	return GetMcpProtectedResource200JSONResponse(s.protectedResource(ctx)), nil
 }
 
 var noSignInHere = ErrorJSONResponse{Error: "not_found", Message: "AI assistants cannot sign in to this server."}
 
-func (s *Server) protectedResource() ProtectedResource {
-	return ProtectedResource{Resource: s.baseURL + mcpPath, ResourceName: "Iglu", AuthorizationServers: []string{s.baseURL},
+func (s *Server) protectedResource(ctx context.Context) ProtectedResource {
+	at := s.addressOf(ctx)
+	return ProtectedResource{Resource: at + mcpPath, ResourceName: "Iglu", AuthorizationServers: []string{at},
 		ScopesSupported: cliapi.AssistantScopes, BearerMethodsSupported: []string{"header"}}
 }
 
 // GetAuthorizationServer describes Iglu as the authorization server of
 // mcpPath (RFC 8414).
-func (s *Server) GetAuthorizationServer(context.Context, GetAuthorizationServerRequestObject) (GetAuthorizationServerResponseObject, error) {
+func (s *Server) GetAuthorizationServer(ctx context.Context, _ GetAuthorizationServerRequestObject) (GetAuthorizationServerResponseObject, error) {
 	if s.cliTokens == nil {
 		return GetAuthorizationServer404JSONResponse{noSignInHere}, nil
 	}
+	at := s.addressOf(ctx)
 	return GetAuthorizationServer200JSONResponse{
-		Issuer: s.baseURL, AuthorizationEndpoint: s.baseURL + "/connect", TokenEndpoint: s.baseURL + "/api/oauth/token",
-		RegistrationEndpoint: s.baseURL + "/api/oauth/register", RevocationEndpoint: s.baseURL + "/api/oauth/revoke",
+		Issuer: at, AuthorizationEndpoint: at + "/connect", TokenEndpoint: at + "/api/oauth/token",
+		RegistrationEndpoint: at + "/api/oauth/register", RevocationEndpoint: at + "/api/oauth/revoke",
 		ResponseTypesSupported: []string{"code"}, ResponseModesSupported: []string{"query"}, GrantTypesSupported: assistantGrants,
 		CodeChallengeMethodsSupported: []string{"S256"}, TokenEndpointAuthMethodsSupported: []string{"none"}, RevocationEndpointAuthMethodsSupported: []string{"none"},
 		ScopesSupported: cliapi.AssistantScopes, AuthorizationResponseIssParameterSupported: true,
@@ -150,7 +152,7 @@ var s256 = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 
 // askedToConnect checks an authorization request. A refusal is for the person
 // to read: the request may be made up, so the browser is sent nowhere with it.
-func (s *Server) askedToConnect(a connectAsk) (reg registration, wanted []AssistantRight, no *refused) {
+func (s *Server) askedToConnect(ctx context.Context, a connectAsk) (reg registration, wanted []AssistantRight, no *refused) {
 	refuse := func(why string) (registration, []AssistantRight, *refused) {
 		return registration{}, nil, &refused{status: http.StatusBadRequest, body: Error{Error: "bad_connect_request", Message: why}}
 	}
@@ -170,8 +172,8 @@ func (s *Server) askedToConnect(a connectAsk) (reg registration, wanted []Assist
 	if a.responseType != "code" || a.method != "S256" || !s256.MatchString(a.challenge) {
 		return refuse("This assistant signs in in a way that Iglu does not support. It has to use an authorization code with PKCE (S256).")
 	}
-	if a.resource != "" && strings.TrimSuffix(a.resource, "/") != s.baseURL+mcpPath {
-		return refuse("This assistant asks for another address than this Iglu's, which is " + s.baseURL + mcpPath + ".")
+	if at := s.addressOf(ctx) + mcpPath; a.resource != "" && strings.TrimSuffix(a.resource, "/") != at {
+		return refuse("This assistant asks for another address than this Iglu's, which is " + at + ".")
 	}
 	asked := strings.Fields(a.scope)
 	for _, scope := range cliapi.AssistantScopes {
@@ -237,7 +239,7 @@ func (s *Server) GetConnectRequest(ctx context.Context, request GetConnectReques
 		return noBreakGlassAssistant, nil
 	}
 	p := request.Params
-	reg, wanted, no := s.askedToConnect(connectAsk{deref(p.ResponseType), deref(p.ClientId), deref(p.RedirectUri), deref(p.CodeChallenge), deref(p.CodeChallengeMethod), deref(p.Scope), deref(p.Resource)})
+	reg, wanted, no := s.askedToConnect(ctx, connectAsk{deref(p.ResponseType), deref(p.ClientId), deref(p.RedirectUri), deref(p.CodeChallenge), deref(p.CodeChallengeMethod), deref(p.Scope), deref(p.Resource)})
 	if no != nil {
 		return *no, nil
 	}
@@ -263,13 +265,13 @@ func (s *Server) DecideConnectRequest(ctx context.Context, request DecideConnect
 		return refused{status: http.StatusTooManyRequests, body: Error(tooManySignIns)}, nil
 	}
 	b := request.Body
-	reg, wanted, no := s.askedToConnect(connectAsk{b.ResponseType, b.ClientId, b.RedirectUri, b.CodeChallenge, b.CodeChallengeMethod, deref(b.Scope), deref(b.Resource)})
+	reg, wanted, no := s.askedToConnect(ctx, connectAsk{b.ResponseType, b.ClientId, b.RedirectUri, b.CodeChallenge, b.CodeChallengeMethod, deref(b.Scope), deref(b.Resource)})
 	if no != nil {
 		return *no, nil
 	}
 	back, _, _ := redirectTo(b.RedirectUri) // askedToConnect knows it
 	answer := back.Query()
-	answer.Set("iss", s.baseURL) // RFC 9207
+	answer.Set("iss", s.addressOf(ctx)) // RFC 9207
 	if b.State != nil {
 		answer.Set("state", *b.State)
 	}
@@ -326,8 +328,8 @@ func (s *Server) GetAssistantToken(ctx context.Context, request GetAssistantToke
 	err := error(&clitoken.OAuthError{Code: "unsupported_grant_type", Description: "Send an authorization code or a refresh token."})
 	if b := request.Body; b != nil && s.cliTokens != nil {
 		switch {
-		case b.Resource != nil && strings.TrimSuffix(*b.Resource, "/") != s.baseURL+mcpPath:
-			err = &clitoken.OAuthError{Code: "invalid_target", Description: "This server gives tokens for " + s.baseURL + mcpPath + " only."}
+		case b.Resource != nil && strings.TrimSuffix(*b.Resource, "/") != s.addressOf(ctx)+mcpPath:
+			err = &clitoken.OAuthError{Code: "invalid_target", Description: "This server gives tokens for " + s.addressOf(ctx) + mcpPath + " only."}
 		case b.GrantType == "authorization_code":
 			tokens, err = s.cliTokens.RedeemConnection(ctx, deref(b.Code), deref(b.ClientId), deref(b.RedirectUri), deref(b.CodeVerifier), ClientIP(ctx))
 			if err == nil {

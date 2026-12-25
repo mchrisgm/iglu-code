@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError, getJSON, sendJSON, type SshKey } from '../api/client'
+import { copyText } from '../clipboard'
 import type { components } from '../api/schema'
 import { Button, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { dateFormat } from '../time'
@@ -145,7 +146,7 @@ function Connect({ gateway: g }: { gateway?: Gateway }) {
 export function Snippet({ name, text }: { name: string; text: string }) {
   const [said, setSaid] = useState('')
   const copy = () =>
-    navigator.clipboard.writeText(text).then(
+    copyText(text).then(
       () => setSaid('Copied.'),
       () => setSaid('Your browser did not allow copying. Select the text instead.'),
     )

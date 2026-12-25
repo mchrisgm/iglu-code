@@ -117,7 +117,7 @@ func (s *Server) StartDeviceLogin(ctx context.Context, request StartDeviceLoginR
 	if err != nil {
 		return nil, err
 	}
-	page := s.baseURL + "/device"
+	page := s.addressOf(ctx) + "/device"
 	return StartDeviceLogin200JSONResponse{
 		DeviceCode: d.DeviceCode, UserCode: d.UserCode, VerificationUri: page,
 		VerificationUriComplete: page + "?" + url.Values{"code": {d.UserCode}}.Encode(),

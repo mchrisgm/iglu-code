@@ -36,7 +36,7 @@ export function Templates() {
   return (
     <main className="page">
       <h1>Templates</h1>
-      <p className="page__hint">Each build of a template is a version. New igloos are made from the newest version unless it is blocked. Scans are imported from the Proxmox host. Teams make their own from their igloos; those come after the official ones.</p>
+      <p className="page__hint">Each build of a template is a version. New igloos are made from the newest version unless it is blocked. Scans are imported from the Proxmox host.{!me.home && ' Teams make their own from their igloos; those come after the official ones.'}</p>
       {loaded.status === 'loading' && <Skeleton label="Loading templates" lines={6} />}
       {loaded.status === 'error' &&
         (loaded.error.status === 403 ? (

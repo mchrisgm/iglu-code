@@ -6,27 +6,30 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 /** What a person's policies let an AI assistant do (spec §26.4, extension spec §52). */
 export const levelText: Record<McpLevel, string> = {
   off: 'Your policies don’t let AI assistants use Iglu.',
-  read: 'Your policies let an AI assistant look at your igloos, sites and jobs, but change nothing.',
-  actions: 'Your policies let an AI assistant look at your igloos, sites and jobs, start and finish igloos, run jobs and ask for access. Iglu shows it a preview before each change.',
-  full: 'Your policies let an AI assistant do in Iglu what you can: make igloos, write and run code in them, publish and share.',
+  read: 'An AI assistant can look at your igloos, sites and jobs, but change nothing.',
+  actions: 'An AI assistant can look at your igloos, sites and jobs, start and finish igloos, run jobs and ask for access. Iglu shows it a preview before each change.',
+  full: 'An AI assistant can do in Iglu what you can: make igloos, write and run code in them, publish and share.',
 }
 
 type RightText = { label: string; note?: string }
 
 /** What a right gives an assistant, at the level of the person's policies (extension spec §52). */
-export function rightText(right: AssistantRight, level: McpLevel): RightText {
+export function rightText(right: AssistantRight, level: McpLevel, atHome = false): RightText {
   if (right === 'mcp:work')
     return {
       label: 'Make, change and delete igloos, and write and run code in them',
-      note: 'Also publish sites, and share or transfer your work. Iglu shows it a preview before a change that reaches other people or is hard to undo.',
+      note: atHome
+        ? 'Also publish sites. Iglu shows it a preview before a change that is hard to undo.'
+        : 'Also publish sites, and share or transfer your work. Iglu shows it a preview before a change that reaches other people or is hard to undo.',
     }
+  if (right === 'mcp:admin' && atHome) return { label: 'Change how Iglu is set up', note: 'Such as features, templates and settings. Never the passcode, Proxmox or GitHub.' }
   if (right === 'mcp:admin') return { label: 'Use your admin access', note: 'Before an admin change, you confirm on your profile that it is you.' }
   return level === 'read' ? { label: 'See your igloos, sites and jobs' } : { label: 'See your igloos, sites and jobs, start and finish igloos, and run jobs' }
 }
 
 /** What an assistant may do, in a few words for a list. */
-export const rightsLine = (scopes: string[]): string =>
-  [scopes.includes('mcp:work') ? 'Works in Iglu as you' : 'Sees and starts what you have', scopes.includes('mcp:admin') && 'with your admin access'].filter(Boolean).join(', ')
+export const rightsLine = (scopes: string[], atHome = false): string =>
+  [scopes.includes('mcp:work') ? 'Works in Iglu as you' : 'Sees and starts what you have', scopes.includes('mcp:admin') && (atHome ? 'and changes how it is set up' : 'with your admin access')].filter(Boolean).join(', ')
 
 /** The rights to send: admin work goes through the tools to work with, so it needs that right too. */
 export const givenRights = (offered: AssistantRight[], unticked: AssistantRight[]): AssistantRight[] =>

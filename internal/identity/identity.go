@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -35,6 +36,8 @@ const (
 	GitHub    Provider = "github"
 	// OIDC is the firm's own OpenID Connect provider.
 	OIDC Provider = "oidc"
+	// Home is the passcode of the one person of a home (extension spec §44).
+	Home Provider = "home"
 )
 
 // ErrDenied means the provider vouched for the person but Iglu does not let
@@ -448,8 +451,9 @@ func (s *Service) session(ctx context.Context, id []byte) (Session, time.Time, e
 		return Session{}, time.Time{}, ErrNoSession
 	}
 	authenticated := row.AuthenticatedAt.Time // the zero time when the column is NULL
-	if Provider(row.AuthProvider) == BreakGlass {
-		// It cannot sign in again, and lasts only while the account is on.
+	if p := Provider(row.AuthProvider); p == BreakGlass || p == Home {
+		// Neither can sign in again: break glass lasts only while the account is
+		// on, and a device at home was told the passcode once (§44.1).
 		authenticated = now
 	}
 	return Session{
@@ -556,7 +560,7 @@ func userUUID(userID string) (pgtype.UUID, error) {
 }
 
 func complete(p Profile) bool {
-	return (p.Provider == Microsoft || p.Provider == GitHub || p.Provider == OIDC) && p.Subject != "" && p.Login != "" && p.DisplayName != ""
+	return slices.Contains([]Provider{Microsoft, GitHub, OIDC, Home}, p.Provider) && p.Subject != "" && p.Login != "" && p.DisplayName != ""
 }
 
 // Identities lists the accounts linked to a user, oldest link first.

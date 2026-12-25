@@ -38,7 +38,7 @@ type mcpOperation struct {
 
 // admin says that the operation needs a role, or a group of one's own.
 func (o mcpOperation) admin() bool {
-	return strings.HasPrefix(o.path, "/api/admin/") || strings.HasPrefix(o.path, "/api/groups/")
+	return strings.HasPrefix(o.path, "/api/admin/") || strings.HasPrefix(o.path, "/api/groups/") || strings.HasPrefix(o.path, "/api/home")
 }
 
 // keptAreas are the parts of the API that are for browsers, programs and
@@ -50,12 +50,15 @@ var keptOperations = map[string]string{
 	"startLink": keptSignIn, "unlinkIdentity": keptSignIn, "startAdoPush": keptSignIn, "unlinkAdoPush": keptSignIn, "startSignInTest": keptSignIn,
 	"endMyOtherSessions": keptSignIn, "addMySshKey": keptSignIn, "createAssistantKey": keptSignIn, "confirmMyAssistant": keptSignIn,
 	"createScimToken": keptSignIn, "putMyDataCredential": keptSignIn,
+	"enterPasscode": keptSignIn, "setHomePasscode": keptSignIn, "setHomeProxmox": keptSignIn, "setHomeGithub": keptSignIn, "removeHomeGithub": keptSignIn,
+	"getFirstStart": keptStart, "tryFirstStartProxmox": keptStart, "finishFirstStart": keptStart,
 	"openSharedView": keptOpen, "joinCollabSession": keptOpen,
 	"readSharedFile": keptContent, "previewDownloadFile": keptContent, "readIglooFile": keptContent, "getJobRunLog": keptContent, "getIglooSetupLog": keptContent,
 }
 
 const (
 	keptSignIn  = "It is about how people sign in, or gives out a password or key, so the person does it themselves in Iglu."
+	keptStart   = "It is for an Iglu that nobody has set up yet."
 	keptOpen    = "It opens a page in the person's browser. Tell them where it is in Iglu."
 	keptContent = "It shows what is in files and logs. For the person's own igloos use read_file, run_command or job_log_tail."
 )
