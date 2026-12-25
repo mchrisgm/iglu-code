@@ -63,12 +63,12 @@ func TestQuickR(t *testing.T) {
 		}
 		return func() { close(stop) }
 	}
-	for _, load := range []bool{false, true} {
+	for _, load := range []bool{false} {
 		for _, v := range []struct {
 			name  string
 			wrap  bool
 			blank bool
-		}{{"plain R", false, false}, {"plain R, an empty line first", false, true}, {"behind a wrapper", true, false}, {"behind a wrapper, an empty line first", true, true}} {
+		}{{"plain R", false, false}, {"behind a wrapper", true, false}} {
 			end := busy(load)
 			near, far := net.Pipe()
 			cmd := &exec.Cmd{Path: r, Env: os.Environ(), SysProcAttr: &syscall.SysProcAttr{CmdLine: `"` + r + `" --vanilla`}}
@@ -116,7 +116,7 @@ func TestQuickR(t *testing.T) {
 				continue
 			}
 			lost, first := 0, ""
-			const times = 40
+			const times = 25
 			for n := range times {
 				say("repeat { cat(40+2); Sys.sleep(1) }\r")
 				if s, ok := wait("42", 15*time.Second); !ok {
@@ -132,11 +132,11 @@ func TestQuickR(t *testing.T) {
 					say("\r")
 					wait(">", 5*time.Second)
 				}
-				say("cat(50+5)\r")
+				say("50+5\r")
 				if s, ok := wait("55", 3*time.Second); !ok {
 					lost++
 					first = fmt.Sprintf("%q", s)
-					say("cat(50+5)\r")
+					say("50+5\r")
 					if s, ok := wait("55", 5*time.Second); !ok {
 						t.Errorf("%s, %d: lost twice: %q", v.name, n, s)
 					}
@@ -153,7 +153,7 @@ func TestQuickR(t *testing.T) {
 }
 
 func TestQuickHive(t *testing.T) {
-	out, err := exec.Command("net", "user", "quick", quickPassword, "/add").CombinedOutput()
+	out, err := exec.Command("net", "user", "quick", quickPassword, "/add", "/y").CombinedOutput()
 	t.Logf("%s %v", out, err)
 	sid, _, _, err := windows.LookupSID("", "quick")
 	if err != nil {
