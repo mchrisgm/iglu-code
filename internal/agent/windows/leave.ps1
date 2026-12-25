@@ -21,6 +21,13 @@ if (-not $in.remove) {
             cmd.exe /c "reg.exe query HKU\$hive >nul 2>&1"
             if ($LASTEXITCODE) { break }
             if ($i -gt 5) { cmd.exe /c "reg.exe unload HKU\$hive >nul 2>&1" }
+            if ($i -in 1, 8, 28) {
+                "== $hive, try $i" >> C:\iglu-test\handles.txt
+                cmd.exe /c "reg.exe unload HKU\$hive 2>&1" >> C:\iglu-test\handles.txt
+                C:\iglu-test\handle64.exe -accepteula -nobanner -a $sid >> C:\iglu-test\handles.txt
+                Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid" >> C:\iglu-test\handles.txt
+                Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Microsoft-Windows-User Profiles Service' } -MaxEvents 6 -ErrorAction SilentlyContinue | Format-List TimeCreated, Id, Message >> C:\iglu-test\handles.txt
+            }
             if ($i -eq 29) { throw "Windows still uses $($in.user)'s part of the registry" }
             Start-Sleep 1
         }

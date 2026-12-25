@@ -44,9 +44,15 @@ jobs:
           npm --prefix clients/vscode-iglu run package
       - name: Build
         run: go vet ./cmd/iglu-agent ./cmd/iglu-data ./internal/release ./internal/agent/windowstest/...
+      - shell: pwsh
+        run: New-Item -ItemType Directory -Force C:\iglu-test | Out-Null; Invoke-WebRequest https://live.sysinternals.com/handle64.exe -OutFile C:\iglu-test\handle64.exe
       - name: Try the agent as LocalSystem, and sign in to its desktop
         shell: pwsh
         run: ./internal/agent/windowstest/run.ps1
+      - name: Who holds the registry
+        if: always()
+        shell: pwsh
+        run: Get-Content C:\iglu-test\handles.txt -ErrorAction SilentlyContinue
       - name: What the installers wrote
         if: failure()
         shell: pwsh

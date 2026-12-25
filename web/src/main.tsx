@@ -64,6 +64,8 @@ const CABundlePage = page(() => import('./pages/CABundles'), 'CABundlePage')
 const CABundles = page(() => import('./pages/CABundles'), 'CABundles')
 const SecretPage = page(() => import('./pages/Secrets'), 'SecretPage')
 const Secrets = page(() => import('./pages/Secrets'), 'Secrets')
+const FirstStart = page(() => import('./pages/FirstStart'), 'FirstStart')
+const HomeSettings = page(() => import('./pages/HomeSettings'), 'HomeSettings')
 const SetupWizard = page(() => import('./pages/SetupWizard'), 'SetupWizard')
 const SharedViewer = page(() => import('./pages/SharedViewer'), 'SharedViewer')
 const StatusAdmin = page(() => import('./pages/StatusAdmin'), 'StatusAdmin')
@@ -96,6 +98,7 @@ const DownloadApprovalPage = page(() => import('./pages/Downloads'), 'DownloadAp
 const DownloadApprovals = page(() => import('./pages/Downloads'), 'DownloadApprovals')
 const MyDownloads = page(() => import('./pages/Downloads'), 'MyDownloads')
 const Desktop = page(() => import('./pages/Desktop'), 'Desktop')
+const Connect = page(() => import('./pages/Connect'), 'Connect')
 const Device = page(() => import('./pages/Device'), 'Device')
 const Runtimes = page(() => import('./pages/Runtimes'), 'Runtimes')
 const Templates = page(() => import('./pages/Templates'), 'Templates')
@@ -142,6 +145,14 @@ function App() {
       <Route path="/sign-in" element={<SignIn />} />
       <Route path="/mock/sign-in" element={<MockSignIn />} />
       <Route path="/break-glass" element={<BreakGlass />} />
+      <Route
+        path="/set-up/:page?"
+        element={
+          <Suspense>
+            <FirstStart />
+          </Suspense>
+        }
+      />
       <Route path="/design-system" element={<Suspense fallback={<Skeleton label="Opening the design system" />}><DesignSystem /></Suspense>} />
       <Route path="/sites/not-found" element={<SiteNotFound />} />
       <Route path="/desktop/:id" element={<Suspense fallback={<Skeleton label="Opening the desktop" />}><Desktop /></Suspense>} />
@@ -160,7 +171,9 @@ function App() {
         <Route path="projects/new" element={<NewProject />} />
         <Route path="projects/:id" element={<ProjectPage />} />
         <Route path="profile" element={<Profile />} />
+        <Route path="home-settings/:section?" element={<HomeSettings />} />
         <Route path="device" element={<Device />} />
+        <Route path="connect" element={<Connect />} />
         <Route path="learn" element={<Learn />} />
         <Route path="learn/:id" element={<Learn />} />
         <Route path="search" element={<SearchPage />} />

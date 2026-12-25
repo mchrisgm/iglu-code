@@ -15,6 +15,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
@@ -63,12 +64,14 @@ func (s *Server) CreateAccessRequest(ctx context.Context, request CreateAccessRe
 	return CreateAccessRequest201JSONResponse(out), err
 }
 
-// ListRequestableFields lists what a person can request access to.
+// ListRequestableFields lists what a person can request access to: nothing at
+// home, where nobody else decides and the features have switches (home spec
+// §44.3).
 func (s *Server) ListRequestableFields(ctx context.Context, _ ListRequestableFieldsRequestObject) (ListRequestableFieldsResponseObject, error) {
 	if _, ok := currentSession(ctx); !ok {
 		return ListRequestableFields401JSONResponse{unauthenticated}, nil
 	}
-	defs := definitions(accessrequests.Requestable)
+	defs := definitions(func(f registry.Definition) bool { return s.home == nil && accessrequests.Requestable(f) })
 	return ListRequestableFields200JSONResponse{MaxDays: s.accessRequests.MaxDays(), Fields: defs.Settings, Categories: defs.Categories}, nil
 }
 

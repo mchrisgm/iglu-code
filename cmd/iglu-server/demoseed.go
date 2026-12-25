@@ -805,6 +805,13 @@ func seedDemoFresh(ctx context.Context, pool *pgxpool.Pool) error {
 // §41.1).
 const demoOIDC = "oidc"
 
+// The demos of the home specification (§51): one person at home, and an Iglu
+// that nobody has set up.
+const (
+	demoHome       = "home"
+	demoFirstStart = "first-start"
+)
+
 // seedDemoOIDC moves the people and groups of the lean data from the mock Entra
 // tenant to the mock OpenID Connect provider at issuer, once.
 func seedDemoOIDC(ctx context.Context, pool *pgxpool.Pool, issuer string) error {

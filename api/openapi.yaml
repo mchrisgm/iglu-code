@@ -367,6 +367,348 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /auth/passcode:
+    post:
+      operationId: enterPasscode
+      summary: Start a device's session in home mode (home spec §44.2).
+      description: |
+        Taken from private networks only, unless the owner allows others. The
+        session lasts until 180 days after it was last used. Every attempt is
+        audited, and the owner gets a notice. Limited to 20 requests a minute
+        per client, and to 30 wrong passcodes an hour over all clients.
+      tags: [home]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [passcode]
+              properties:
+                passcode:
+                  $ref: "#/components/schemas/HomePasscode"
+      responses:
+        "204":
+          description: Signed in.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/first-start:
+    get:
+      operationId: getFirstStart
+      parameters:
+        - $ref: "#/components/parameters/SetupCode"
+      summary: What the first start already knows (home spec §45).
+      description: |
+        Iglu answers here, and nowhere else but for its health and its pages,
+        until it is set up. Afterwards this answers 404. It answers private
+        networks only, and only under an address or a name that a private
+        network gives out.
+      tags: [home]
+      security: []
+      responses:
+        "200":
+          description: What is configured. Without the code that it needs, `code_needed` is all it says.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirstStart"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/first-start/proxmox:
+    post:
+      operationId: tryFirstStartProxmox
+      parameters:
+        - $ref: "#/components/parameters/SetupCode"
+      summary: Try a Proxmox server, and list its storages.
+      description: Changes nothing. The token is sent only to a server whose certificate is trusted.
+      tags: [home]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProxmoxTry"
+      responses:
+        "200":
+          description: What is there, or the certificate to trust first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProxmoxLook"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/first-start/finish:
+    post:
+      operationId: finishFirstStart
+      parameters:
+        - $ref: "#/components/parameters/SetupCode"
+      summary: Set Iglu up.
+      description: |
+        Tries everything before it saves anything, then saves it all or nothing.
+        At home the browser that asks is signed in. The server then goes on
+        into its normal start, which takes a few seconds.
+      tags: [home]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FirstStartAnswers"
+      responses:
+        "200":
+          description: Set up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [address]
+                properties:
+                  address:
+                    type: string
+                    description: Where Iglu is from now on.
+        "400":
+          description: An answer cannot work. `details.page` is the page that asked for it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/home:
+    get:
+      operationId: getHome
+      summary: What Home settings shows.
+      description: Only the owner of an Iglu in home mode has it; elsewhere it answers 404.
+      tags: [home]
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeSettings"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/home/features:
+    get:
+      operationId: getHomeFeatures
+      summary: The features and which are on (home spec §46.1).
+      tags: [home]
+      responses:
+        "200":
+          description: Every feature.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeFeatures"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: setHomeFeatures
+      summary: Switch features off, and all others on.
+      description: Running igloos follow within a minute, as after any change of a policy.
+      tags: [home]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: ["off"]
+              properties:
+                "off":
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                    maxLength: 50
+      responses:
+        "200":
+          description: Every feature as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeFeatures"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/home/proxmox/look:
+    post:
+      operationId: lookAtHomeProxmox
+      summary: Try a Proxmox server and list its storages.
+      description: Saves nothing. A server whose certificate nothing vouches for answers with that certificate.
+      tags: [home]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProxmoxTry"
+      responses:
+        "200":
+          description: What Iglu found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProxmoxLook"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/home/proxmox:
+    put:
+      operationId: setHomeProxmox
+      summary: Use this Proxmox server from now on.
+      description: |
+        Tries the server, saves it, and starts Iglu again, which takes a few
+        seconds. `started_at` of `GET /api/home` tells when that is done.
+      tags: [home]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProxmoxChoice"
+      responses:
+        "204":
+          description: Saved. Iglu starts again now.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/home/github:
+    put:
+      operationId: setHomeGithub
+      summary: Use the repositories that a personal access token reaches.
+      description: The token takes the place of the one before, and may belong to another account.
+      tags: [home]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token:
+                  $ref: "#/components/schemas/GithubToken"
+      responses:
+        "200":
+          description: Whose token it is.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [login]
+                properties:
+                  login:
+                    type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: removeHomeGithub
+      summary: Forget the GitHub account and its token.
+      tags: [home]
+      responses:
+        "204":
+          description: Forgotten.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/home/passcode:
+    put:
+      operationId: setHomePasscode
+      summary: Change the passcode, or where it is taken from.
+      description: |
+        A new passcode needs the one there is now, so that nobody changes it on
+        a device that was left open. `iglu-admin home passcode` sets one without it.
+      tags: [home]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [current]
+              properties:
+                current:
+                  $ref: "#/components/schemas/HomePasscode"
+                passcode:
+                  $ref: "#/components/schemas/HomePasscode"
+                sign_out_others:
+                  type: boolean
+                  description: Ask every other device for the new passcode.
+                anywhere:
+                  type: boolean
+                  description: Whether it is taken from addresses outside a private network.
+      responses:
+        "204":
+          description: Changed.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/me:
     get:
       operationId: getMe
@@ -4960,9 +5302,10 @@ paths:
   /api/me/cli-tokens:
     get:
       operationId: listMyCliTokens
-      summary: The machines where the person is signed in with the iglu command.
+      summary: The machines where the person is signed in with the iglu command, and their AI assistants.
       description: |
-        Profile → Command line (spec §24.7), the last used first. Signing in
+        Profile → Command line and AI assistants (spec §24.7, extension spec
+        §51.3), the last used first. `kind` tells them apart. Signing in
         lasts 30 days at most, and ends sooner when it is revoked here, by
         `iglu logout`, by signing out everywhere or by suspension.
       tags: [me]
@@ -4984,7 +5327,7 @@ paths:
   /api/me/cli-tokens/{id}:
     delete:
       operationId: revokeMyCliToken
-      summary: Sign one machine's iglu command out. Its tunnels close.
+      summary: Sign one machine's iglu command out, which closes its tunnels, or disconnect an AI assistant.
       tags: [me]
       parameters:
         - name: id
@@ -5000,14 +5343,38 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/me/cli-tokens/{id}/confirm:
+    post:
+      operationId: confirmMyAssistant
+      summary: Let an AI assistant use the person's admin rights again. Audited.
+      description: |
+        Its admin rights go by the person's own sign-in (extension spec §52),
+        so this gives it the one of this browser. The person has to have
+        signed in recently (403 `step_up_required`).
+      tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "204":
+          description: They count again.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/me/mcp-calls:
     get:
       operationId: listMyMcpCalls
-      summary: What AI tools did for the person with the iglu command.
+      summary: What AI assistants did for the person, and how one connects.
       description: |
-        Profile → Command line (spec §26.4): the newest 50 calls of the last
-        30 days, refused ones too. `mcp` is what the person's policies allow
-        now.
+        Profile → AI assistants (spec §26.4, extension spec §54): the newest
+        50 calls of the last 30 days, refused ones too. `mcp` is what the
+        person's policies allow now, and `rights` what they can give an
+        assistant.
       tags: [me]
       responses:
         "200":
@@ -5016,10 +5383,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [mcp, calls]
+                required: [mcp, address, rights, calls]
                 properties:
                   mcp:
                     $ref: "#/components/schemas/McpLevel"
+                  address: {type: string, description: "Iglu's MCP address, which an assistant is pointed at."}
+                  rights:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AssistantRight"
                   calls:
                     type: array
                     items:
@@ -5243,6 +5615,304 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /.well-known/oauth-protected-resource:
+    get:
+      operationId: getProtectedResource
+      summary: What an AI assistant needs to know to sign in at `/mcp` (RFC 9728).
+      tags: [assistants]
+      security: []
+      responses:
+        "200":
+          description: The metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProtectedResource"
+        "404":
+          $ref: "#/components/responses/Error"
+  /.well-known/oauth-protected-resource/mcp:
+    get:
+      operationId: getMcpProtectedResource
+      summary: The same, where RFC 9728 §3.1 puts it for an address with a path.
+      tags: [assistants]
+      security: []
+      responses:
+        "200":
+          description: The metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProtectedResource"
+        "404":
+          $ref: "#/components/responses/Error"
+  /.well-known/oauth-authorization-server:
+    get:
+      operationId: getAuthorizationServer
+      summary: Iglu as the OAuth 2.1 authorization server of its own `/mcp` (RFC 8414).
+      tags: [assistants]
+      security: []
+      responses:
+        "200":
+          description: The metadata.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [issuer, authorization_endpoint, token_endpoint, registration_endpoint, revocation_endpoint, response_types_supported, response_modes_supported, grant_types_supported, code_challenge_methods_supported, token_endpoint_auth_methods_supported, revocation_endpoint_auth_methods_supported, scopes_supported, authorization_response_iss_parameter_supported]
+                properties:
+                  issuer: {type: string}
+                  authorization_endpoint: {type: string}
+                  token_endpoint: {type: string}
+                  registration_endpoint: {type: string}
+                  revocation_endpoint: {type: string}
+                  response_types_supported: {type: array, items: {type: string}}
+                  response_modes_supported: {type: array, items: {type: string}}
+                  grant_types_supported: {type: array, items: {type: string}}
+                  code_challenge_methods_supported: {type: array, items: {type: string}}
+                  token_endpoint_auth_methods_supported: {type: array, items: {type: string}}
+                  revocation_endpoint_auth_methods_supported: {type: array, items: {type: string}}
+                  scopes_supported: {type: array, items: {type: string}}
+                  authorization_response_iss_parameter_supported: {type: boolean}
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/oauth/register:
+    post:
+      operationId: registerAssistant
+      summary: Register an AI assistant (RFC 7591).
+      description: |
+        Needs no session and keeps nothing: the `client_id` it answers with is
+        the registration itself, sealed (extension spec §51.1). It gives no
+        access. Every client is public, so `token_endpoint_auth_method` is
+        `none` whatever was asked.
+      tags: [assistants]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [redirect_uris]
+              properties:
+                client_name: {type: string, description: "What the person sees when they are asked, cut to 100 characters."}
+                redirect_uris:
+                  type: array
+                  description: One to five addresses, each HTTPS or on the person's own computer.
+                  items: {type: string}
+      responses:
+        "201":
+          description: The registration.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [client_id, client_name, redirect_uris, token_endpoint_auth_method, grant_types, response_types]
+                properties:
+                  client_id: {type: string}
+                  client_name: {type: string}
+                  redirect_uris: {type: array, items: {type: string}}
+                  token_endpoint_auth_method: {type: string}
+                  grant_types: {type: array, items: {type: string}}
+                  response_types: {type: array, items: {type: string}}
+        "400":
+          $ref: "#/components/responses/OAuthError"
+        "429":
+          $ref: "#/components/responses/OAuthError"
+  /api/oauth/token:
+    post:
+      operationId: getAssistantToken
+      summary: Trade an authorization code or a refresh token for tokens for `/mcp`.
+      description: |
+        The token endpoint of OAuth 2.1. A code lasts a minute and works once,
+        with its PKCE verifier (S256). An access token lasts 12 hours. A refresh
+        token works once and gives a new one, until 30 days after the person
+        agreed; one that is used twice ends the connection.
+      tags: [assistants]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type: {type: string, description: "`authorization_code` or `refresh_token`."}
+                client_id: {type: string}
+                code: {type: string}
+                redirect_uri: {type: string}
+                code_verifier: {type: string}
+                refresh_token: {type: string}
+                resource: {type: string, description: "The address of `/mcp`, when given (RFC 8707)."}
+      responses:
+        "200":
+          description: The tokens.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in, refresh_token, scope]
+                properties:
+                  access_token: {type: string}
+                  token_type: {type: string}
+                  expires_in: {type: integer, description: Seconds.}
+                  refresh_token: {type: string}
+                  scope: {type: string, description: "What the person gave, which can be less than what was asked."}
+        "400":
+          $ref: "#/components/responses/OAuthError"
+  /api/oauth/revoke:
+    post:
+      operationId: revokeAssistantToken
+      summary: End a connection with either of its tokens (RFC 7009).
+      tags: [assistants]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string}
+                client_id: {type: string}
+      responses:
+        "200":
+          description: The token does not work, whether it did before or not.
+        "429":
+          $ref: "#/components/responses/OAuthError"
+  /api/oauth/connect:
+    get:
+      operationId: getConnectRequest
+      summary: What an AI assistant asks for on `/connect`.
+      description: |
+        The page passes on the query it was opened with, which is an OAuth
+        authorization request (extension spec §51.1). 400 for one that Iglu
+        cannot answer: the page then shows why, and the browser is sent nowhere.
+      tags: [assistants]
+      parameters:
+        - name: response_type
+          in: query
+          schema: {type: string}
+        - name: client_id
+          in: query
+          schema: {type: string}
+        - name: redirect_uri
+          in: query
+          schema: {type: string}
+        - name: code_challenge
+          in: query
+          schema: {type: string}
+        - name: code_challenge_method
+          in: query
+          schema: {type: string}
+        - name: scope
+          in: query
+          schema: {type: string}
+        - name: resource
+          in: query
+          schema: {type: string}
+        - name: state
+          in: query
+          schema: {type: string}
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectRequest"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: decideConnectRequest
+      summary: Connect the assistant with the ticked rights, or turn it away. Audited.
+      description: The break-glass account cannot connect one (403 `break_glass`).
+      tags: [assistants]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approve, rights, response_type, client_id, redirect_uri, code_challenge, code_challenge_method]
+              properties:
+                approve: {type: boolean}
+                rights:
+                  type: array
+                  description: What the person left ticked. Ignored when they turn it away.
+                  items:
+                    $ref: "#/components/schemas/AssistantRight"
+                response_type: {type: string}
+                client_id: {type: string}
+                redirect_uri: {type: string}
+                code_challenge: {type: string}
+                code_challenge_method: {type: string}
+                scope: {type: string}
+                resource: {type: string}
+                state: {type: string}
+      responses:
+        "200":
+          description: Where the browser goes next, which is back to the assistant.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [location]
+                properties:
+                  location: {type: string}
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/me/assistant-keys:
+    post:
+      operationId: createAssistantKey
+      summary: Make a key for an AI assistant that has no sign-in in the browser. Audited.
+      description: |
+        Profile → AI assistants (extension spec §51.2). The key is a bearer
+        token for `/mcp` and is shown this once. The person has to have signed
+        in recently (403 `step_up_required`).
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, rights, days]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 100}
+                rights:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/AssistantRight"
+                days: {type: integer, minimum: 1, maximum: 365}
+      responses:
+        "201":
+          description: The key.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key, expires_at]
+                properties:
+                  key: {type: string}
+                  expires_at: {type: string, format: date-time}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/device/code:
     post:
       operationId: startDeviceLogin
@@ -5456,8 +6126,9 @@ paths:
         the Model Context Protocol. Needs a CLI token with the `mcp` scope,
         which `iglu login --mcp` asks for, and `ai.mcp` in the person's
         policies; a browser's session gets 403. The action tools are listed
-        only at `ai.mcp: actions`, and `job_log_tail` only with
-        `ai.mcp_logs`.
+        only from `ai.mcp: actions`, `job_log_tail` with `ai.mcp_logs` or
+        `ai.mcp: full`, and the tools to work with only at `full` with the
+        `mcp:work` scope too (extension spec §53).
       tags: [cli]
       security:
         - cliToken: []
@@ -5490,7 +6161,8 @@ paths:
         entitlements and information barriers hold (spec §26.4). An action
         tool answers a first call with a preview and a `preview_token`, and
         acts on a second call with the same arguments, `confirm` true and
-        that token, if nothing in the preview has changed. Policies are
+        that token, if nothing in the preview has changed. At `ai.mcp: full`
+        most act at once (extension spec §53). Policies are
         checked on every call. Every call is audited as `mcp.call`, a refused
         one too. 429 `rate_limited` past `ai.mcp_calls_per_minute`.
       tags: [cli]
@@ -22167,6 +22839,13 @@ components:
         A token an admin made for the identity provider (extension spec §36.2).
         It opens `/scim/v2` and nothing else.
   parameters:
+    SetupCode:
+      name: Iglu-Setup-Code
+      in: header
+      description: The code of the first start, when the server has one.
+      schema:
+        type: string
+        maxLength: 200
     ScimID:
       name: id
       in: path
@@ -27293,12 +27972,44 @@ components:
           format: date-time
           description: When it gives up (capacity.queue_timeout_minutes).
 
+    ProtectedResource:
+      type: object
+      required: [resource, resource_name, authorization_servers, scopes_supported, bearer_methods_supported]
+      properties:
+        resource: {type: string}
+        resource_name: {type: string}
+        authorization_servers: {type: array, items: {type: string}}
+        scopes_supported: {type: array, items: {type: string}}
+        bearer_methods_supported: {type: array, items: {type: string}}
+    AssistantRight:
+      type: string
+      enum: [mcp, "mcp:work", "mcp:admin"]
+      description: |
+        What a person can give an AI assistant (extension spec §52): to use
+        Iglu as `ai.mcp` says short of `full`, to do all that they can do
+        except admin work, and to use their admin roles and group ownership.
+    ConnectRequest:
+      type: object
+      required: [name, redirect_uri, on_this_computer, mcp, rights]
+      properties:
+        name: {type: string, description: "The assistant's own word for itself; empty when it gave none."}
+        redirect_uri: {type: string, description: Where the answer goes.}
+        on_this_computer: {type: boolean, description: "The answer goes to a program on the person's own computer."}
+        mcp:
+          $ref: "#/components/schemas/McpLevel"
+        rights:
+          type: array
+          description: "What it asks for and the person can give; none at `mcp: off`."
+          items:
+            $ref: "#/components/schemas/AssistantRight"
     CliToken:
       type: object
-      required: [id, machine, os, version, scopes, created_at, last_used_at, expires_at]
+      required: [id, kind, machine, os, version, scopes, created_at, last_used_at, expires_at]
       properties:
         id: {type: string, format: uuid}
-        machine: {type: string, description: The computer's name as it gave it; empty when it gave none.}
+        kind: {type: string, enum: [command, app, key], description: "The iglu command, an AI assistant connected in the browser, or a key made for one."}
+        machine: {type: string, description: "The computer's or the assistant's name as it gave it, or the key's; empty when it gave none."}
+        admin_until: {type: string, format: date-time, description: "Until when an assistant's admin rights count without the person confirming them. Absent when it has none, or they do not count."}
         os: {type: string}
         version: {type: string, description: The iglu command's version at sign-in.}
         ip: {type: string}
@@ -27308,7 +28019,7 @@ components:
         expires_at: {type: string, format: date-time}
     McpLevel:
       type: string
-      enum: ["off", read, actions]
+      enum: ["off", read, actions, full]
       description: The `ai.mcp` policy field for a person.
     McpTool:
       type: object
@@ -27321,7 +28032,7 @@ components:
           type: object
           additionalProperties: true
           description: The JSON Schema of the arguments.
-        action: {type: boolean, description: "It changes something, after a preview."}
+        action: {type: boolean, description: "It changes something."}
         destructive: {type: boolean, description: "What it changes may end running work."}
     McpCall:
       type: object
@@ -27337,7 +28048,7 @@ components:
           type: string
           description: "`ok`, `preview`, or the code of the refusal, such as `rate_limited`."
         action: {type: boolean, description: "It changed something."}
-        machine: {type: string, description: "The computer it came from, while it is signed in."}
+        machine: {type: string, description: "The computer or assistant it came from, while it is signed in."}
     EditorSettingsVersion:
       type: object
       required: [id, updated_at, files, extensions]
@@ -27615,12 +28326,251 @@ components:
           additionalProperties: true
     ProviderID:
       type: string
-      description: "`oidc` is the firm's own OpenID Connect provider."
-      enum: [microsoft, github, oidc]
+      description: "`oidc` is the firm's own OpenID Connect provider, `home` the passcode of the one person in home mode."
+      enum: [microsoft, github, oidc, home]
     SessionProvider:
       type: string
-      description: How the session signed in. `breakglass` is the break-glass account (spec §4).
-      enum: [microsoft, github, breakglass, oidc]
+      description: |
+        How the session signed in. `breakglass` is the break-glass account
+        (spec §4), `home` the owner's passcode (home spec §44).
+      enum: [microsoft, github, breakglass, oidc, home]
+    HomePasscode:
+      type: string
+      minLength: 1
+      maxLength: 72
+    FirstStart:
+      type: object
+      required: [code_needed]
+      properties:
+        code_needed:
+          type: boolean
+          description: Whether the request lacks the setup code, `IGLU_SETUP_CODE` on the server.
+        mock:
+          type: boolean
+          description: True when every external system is simulated (spec §30).
+        proxmox:
+          $ref: "#/components/schemas/HomeServer"
+        features:
+          type: array
+          description: The switches of home spec §46.1.
+          items:
+            $ref: "#/components/schemas/HomeFeature"
+    ProxmoxTry:
+      type: object
+      additionalProperties: false
+      properties:
+        address:
+          type: string
+          maxLength: 300
+          description: The address, a name or an IP address. Unset, the server that the environment names.
+        token_id:
+          type: string
+          maxLength: 200
+        secret:
+          type: string
+          maxLength: 200
+        fingerprint:
+          type: string
+          maxLength: 95
+          description: The certificate that the person trusts, by its SHA-256 fingerprint.
+    ProxmoxLook:
+      type: object
+      required: [address]
+      properties:
+        address:
+          type: string
+          description: The address in full.
+        certificate:
+          type: object
+          description: Set when nothing vouches for the server's certificate. Ask the person, then try again with its fingerprint.
+          required: [fingerprint, names, issuer, expires_at]
+          properties:
+            fingerprint:
+              type: string
+            names:
+              type: array
+              items:
+                type: string
+            issuer:
+              type: string
+            expires_at:
+              type: string
+              format: date-time
+        version:
+          type: string
+        nodes:
+          type: array
+          items:
+            type: string
+        storages:
+          type: array
+          description: What the token may use, those that can hold save points first.
+          items:
+            type: object
+            required: [name, kind, fits, free_bytes, size_bytes]
+            properties:
+              name:
+                type: string
+              kind:
+                type: string
+              fits:
+                type: boolean
+                description: Whether it can hold save points, as igloos need.
+              free_bytes:
+                type: integer
+                format: int64
+              size_bytes:
+                type: integer
+                format: int64
+    ProxmoxChoice:
+      type: object
+      additionalProperties: false
+      required: [address, token_id, secret, storage]
+      properties:
+        address:
+          type: string
+          maxLength: 300
+        token_id:
+          type: string
+          maxLength: 200
+        secret:
+          type: string
+          maxLength: 200
+        storage:
+          type: string
+          maxLength: 100
+        fingerprint:
+          type: string
+          maxLength: 95
+    FirstStartAnswers:
+      type: object
+      additionalProperties: false
+      required: [home, time_zone]
+      properties:
+        home:
+          type: boolean
+          description: True for one person at home, false for a company.
+        time_zone:
+          type: string
+          maxLength: 100
+        name:
+          type: string
+          maxLength: 200
+          description: At home, the owner's name.
+        passcode:
+          type: string
+          maxLength: 200
+          description: At home, what each new device is asked for.
+        features_off:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            maxLength: 50
+        address:
+          type: string
+          maxLength: 300
+          description: At a company, where people open Iglu.
+        company:
+          $ref: "#/components/schemas/FirstStartCompany"
+        proxmox:
+          $ref: "#/components/schemas/ProxmoxChoice"
+        github_token:
+          $ref: "#/components/schemas/GithubToken"
+    GithubToken:
+      type: string
+      minLength: 1
+      maxLength: 300
+      description: A personal access token of GitHub. Kept encrypted, and never sent back.
+    FirstStartCompany:
+      type: object
+      additionalProperties: false
+      required: [workspace_domain, provider, client_id, client_secret, admin]
+      properties:
+        workspace_domain:
+          type: string
+          maxLength: 253
+        provider:
+          type: string
+          enum: [microsoft, oidc]
+        tenant:
+          type: string
+          maxLength: 100
+        provider_name:
+          type: string
+          maxLength: 40
+        issuer:
+          type: string
+          maxLength: 300
+        client_id:
+          type: string
+          maxLength: 300
+        client_secret:
+          type: string
+          maxLength: 500
+        admin:
+          type: string
+          maxLength: 300
+          description: The first admin's sign-in name at Microsoft, or the group of admins at an OpenID Connect provider.
+    HomeFeature:
+      type: object
+      required: [id, group, name, help, on]
+      properties:
+        id:
+          type: string
+        group:
+          type: string
+          description: The heading it stands under.
+        name:
+          type: string
+        help:
+          type: string
+        "on":
+          type: boolean
+        needs:
+          type: string
+          description: What is missing before it works, such as a graphics card in your server.
+    HomeFeatures:
+      type: object
+      required: [features]
+      properties:
+        features:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeFeature"
+    HomeSettings:
+      type: object
+      required: [name, passcode_anywhere, proxmox, started_at]
+      properties:
+        started_at:
+          type: string
+          format: date-time
+          description: When this server started. A new Proxmox server is in use once this has changed.
+        name:
+          type: string
+        passcode_anywhere:
+          type: boolean
+          description: Whether the passcode is also taken from addresses outside a private network.
+        proxmox:
+          $ref: "#/components/schemas/HomeServer"
+        github:
+          type: string
+          description: The GitHub account whose repositories Iglu uses.
+    HomeServer:
+      type: object
+      required: [connected, managed]
+      properties:
+        connected:
+          type: boolean
+        address:
+          type: string
+        token_id:
+          type: string
+        storage:
+          type: string
+        managed:
+          type: boolean
+          description: Whether the environment sets it, so that it cannot be changed here.
     BreakGlassSignIn:
       type: object
       additionalProperties: false
@@ -27789,8 +28739,11 @@ components:
           description: The name people know it by.
     AuthProviders:
       type: object
-      required: [providers, link_only, mock]
+      required: [providers, link_only, mock, home]
       properties:
+        home:
+          type: boolean
+          description: True in home mode, where the page asks for the owner's passcode (`POST /auth/passcode`).
         providers:
           type: array
           description: The buttons of the sign-in page, the company sign-in first.
@@ -28168,8 +29121,11 @@ components:
           default: yaml
     Me:
       type: object
-      required: [id, display_name, auth_provider, company_provider, oidc_name, microsoft, identities, permissions, owns_groups, emergency_changes, review_items, approvals]
+      required: [id, display_name, auth_provider, company_provider, oidc_name, microsoft, home, identities, permissions, owns_groups, emergency_changes, review_items, approvals]
       properties:
+        home:
+          type: boolean
+          description: True in home mode, whose one person has no use for what needs others (home spec §44.3).
         id:
           type: string
           format: uuid

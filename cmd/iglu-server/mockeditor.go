@@ -37,6 +37,8 @@ type mockEditors struct {
 	own map[netip.AddrPort]*agentapi.FakeSettings
 	// agents are the agents in the mock igloos, by their address.
 	agents map[netip.AddrPort]*agentapi.FakeAgent
+	// disks are the homes in the mock igloos, by their address.
+	disks map[netip.AddrPort]*agentapi.FakeDisk
 	// inside is who works in each mock igloo beside its owner, by its address,
 	// and rooms where their editors meet (spec §12.19).
 	inside map[netip.AddrPort]*agentapi.FakeInside
@@ -63,7 +65,13 @@ func (m *mockEditors) dial(addr netip.AddrPort, fingerprint, token string) igloo
 	if m.agents[addr] == nil {
 		m.agents[addr] = agentapi.NewFakeAgent(mockOldRelease)
 	}
-	a.Agent, a.Inside = m.agents[addr], m.in(addr)
+	if m.disks == nil {
+		m.disks = map[netip.AddrPort]*agentapi.FakeDisk{}
+	}
+	if m.disks[addr] == nil {
+		m.disks[addr] = agentapi.NewFakeDisk()
+	}
+	a.Agent, a.Inside, a.Disk = m.agents[addr], m.in(addr), m.disks[addr]
 	return a
 }
 

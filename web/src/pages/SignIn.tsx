@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react'
-import { useSearchParams } from 'react-router'
-import { getJSON, type AuthProviders } from '../api/client'
-import { ButtonLink, EmptyState, ErrorState, Icon, Logo, Skeleton } from '../components'
+import { useState, type ReactNode } from 'react'
+import { Navigate, useSearchParams } from 'react-router'
+import { ApiError, getJSON, sendJSON, type AuthProviders } from '../api/client'
+import { Button, ButtonLink, EmptyState, ErrorState, Icon, Logo, Skeleton, TextField } from '../components'
 import { InsecureBar } from './InsecureBar'
 import './sign-in.css'
 import { signInErrorMessage, signInReference } from './signInErrors'
@@ -29,6 +29,8 @@ export function SignIn() {
   const error = signInErrorMessage(code, params.get('provider') === 'oidc' || code === 'provider_down' ? firm : undefined)
   const reference = signInReference(params.get('ref'))
 
+  if (providers.status === 'error' && providers.error.code === 'not_set_up') return <Navigate to="/set-up" replace />
+  if (providers.status === 'ready' && providers.data.home) return <Passcode />
   return (
     <SignInFrame>
       {providers.status === 'ready' && providers.data.insecure_dev && <InsecureBar />}
@@ -78,6 +80,66 @@ export function SignIn() {
           {providers.data.mock && <p className="signin__mock">Mock mode. Sign-in is simulated and no real account is used.</p>}
         </>
       )}
+    </SignInFrame>
+  )
+}
+
+/** What a new device sees at home (home spec §44.2): the passcode once, and it is remembered. */
+function Passcode() {
+  const [passcode, setPasscode] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const enter = () => {
+    if (!passcode) return setError('Enter your passcode.')
+    setBusy(true)
+    setError('')
+    sendJSON('POST', '/auth/passcode', { passcode }).then(
+      () => window.location.assign('/'),
+      (e: unknown) => {
+        setBusy(false)
+        setPasscode('')
+        setError(e instanceof ApiError && e.detail ? e.detail : 'Iglu did not answer. Check your connection and try again.')
+      },
+    )
+  }
+  return (
+    <SignInFrame>
+      <h1>Enter your passcode</h1>
+      <p className="text-secondary">This device is new here. It is asked once, and then remembered.</p>
+      <form
+        className="signin__form"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault()
+          enter()
+        }}
+      >
+        <TextField
+          label="Passcode"
+          type="password"
+          autoComplete="current-password"
+          autoFocus
+          value={passcode}
+          error={error}
+          onChange={(e) => {
+            setError('')
+            setPasscode(e.target.value)
+          }}
+          maxLength={200}
+          data-tour="passcode"
+        />
+        <div>
+          <Button type="submit" variant="primary" loading={busy} data-tour="passcode-enter">
+            Open Iglu
+          </Button>
+        </div>
+      </form>
+      <details className="signin__mock">
+        <summary>Forgot your passcode?</summary>
+        <p>
+          Set a new one on the server with <code>iglu-admin home passcode</code>.
+        </p>
+      </details>
     </SignInFrame>
   )
 }

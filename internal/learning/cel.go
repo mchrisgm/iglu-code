@@ -24,6 +24,9 @@ type Facts struct {
 	Entitlements map[string]json.RawMessage
 	DataAccess   []DataSource
 	Permissions  []string
+	// Home is true where Iglu is one person's (home spec §44): what needs other
+	// people is then not offered.
+	Home bool
 }
 
 // DataSource is one entitled data source, as data_access lists it.
@@ -38,8 +41,8 @@ type DataSource struct {
 }
 
 // The CEL environment is built once: one dyn variable per top-level group
-// of policy fields ("hosting", "workspace", ...) plus data_access and
-// permissions (so admin tutorials go only to admins), and only
+// of policy fields ("hosting", "workspace", ...) plus data_access,
+// permissions (so admin tutorials go only to admins) and home, and only
 // CEL's standard functions and the any() macro (spec §29.3).
 var (
 	envOnce sync.Once
@@ -59,7 +62,8 @@ var anyMacro = parser.NewReceiverMacro("any", 1, func(eh parser.ExprHelper, targ
 
 func celEnv() (*cel.Env, error) {
 	envOnce.Do(func() {
-		opts := []cel.EnvOption{cel.Macros(anyMacro), cel.Variable("data_access", cel.ListType(cel.MapType(cel.StringType, cel.StringType))), cel.Variable("permissions", cel.ListType(cel.StringType))}
+		opts := []cel.EnvOption{cel.Macros(anyMacro), cel.Variable("data_access", cel.ListType(cel.MapType(cel.StringType, cel.StringType))), cel.Variable("permissions", cel.ListType(cel.StringType)),
+			cel.Variable("home", cel.BoolType)}
 		for _, g := range groups() {
 			opts = append(opts, cel.Variable(g, cel.DynType))
 		}
@@ -196,6 +200,7 @@ func (f Facts) activation() map[string]any {
 	}
 	vars["data_access"] = sources
 	vars["permissions"] = append([]string{}, f.Permissions...)
+	vars["home"] = f.Home
 	return vars
 }
 

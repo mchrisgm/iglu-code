@@ -7,9 +7,9 @@ duration_min: 6
 requires: "size(source.providers) > 0"
 steps:
   - title: Why save versions
-    body: "Saving a version keeps a copy of your work as it is now, so you can always go back. Your firm keeps these copies safe."
+    body: "Saving a version keeps a copy of your work as it is now, so you can always go back."
   - title: Save a version
     body: "In JupyterLab or VS Code, open **Source control**, write a sentence about what changed, and click **Commit**."
-  - title: Send it to the firm's copy
+  - title: Send it to the shared copy
     body: "Click **Push** (or **Sync**). No password is needed."
     when: "source.git_push"

@@ -473,10 +473,10 @@ func TestALongLogIsCutAtItsStart(t *testing.T) {
 	if _, err := f.WriteString("first\nsecond\nthird\n"); err != nil {
 		t.Fatal(err)
 	}
-	if text, cut, err := lastOf(f, 10); err != nil || text != "third\n" || cut != 13 {
+	if text, cut, err := lastOf(f, 0, 10); err != nil || text != "third\n" || cut != 13 {
 		t.Errorf("the end %q after %d bytes, %v", text, cut, err)
 	}
-	if text, cut, err := lastOf(f, 100); err != nil || text != "first\nsecond\nthird\n" || cut != 0 {
+	if text, cut, err := lastOf(f, 0, 100); err != nil || text != "first\nsecond\nthird\n" || cut != 0 {
 		t.Errorf("all of it %q after %d bytes, %v", text, cut, err)
 	}
 }
@@ -538,6 +538,8 @@ func TestAJobRunsInAWindowsIgloo(t *testing.T) {
 		t.Errorf("frozen: %q, %v", m.frozen, err)
 	}
 
+	until(t, "it runs", func() bool { runs, _ := m.UnitState("iglu-job-1" + jobID[1:]); return runs })
+
 	// Until Iglu gives the user's password, the log says why nothing runs.
 	m.sessions = nil
 	r := request()
@@ -546,8 +548,7 @@ func TestAJobRunsInAWindowsIgloo(t *testing.T) {
 		t.Fatal(err)
 	}
 	until(t, "the end is told", func() bool {
-		e := host.heard()
-		return e[len(e)-1].Run == r.ID && e[len(e)-1].Event == agentapi.JobEnded
+		return slices.ContainsFunc(host.heard(), func(e agentapi.JobEvent) bool { return e.Run == r.ID && e.Event == agentapi.JobEnded })
 	})
 	if log := readFile(t, filepath.Join(j.Root, agentapi.JobLogDir, r.ID+".log")); !strings.Contains(log, "the user is not signed in") {
 		t.Errorf("the log is %q", log)

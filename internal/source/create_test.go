@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -157,5 +158,33 @@ func TestMockRemembersWhatItMade(t *testing.T) {
 	}
 	if err := m.AddTeam(ctx, "tok", "firm", "missing", "new"); err == nil {
 		t.Error("missing team should fail")
+	}
+}
+
+func TestGitHubCreatesInThePersonsOwnAccountAtHome(t *testing.T) {
+	var asked []string
+	var body map[string]any
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.Method+" "+r.URL.Path)
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"login":"Robin"}`))
+			return
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"name":"garden","full_name":"Robin/garden","private":true,"owner":{"login":"Robin"}}`))
+	}))
+	defer gh.Close()
+	p := NewGitHub(GitHubConfig{APIURL: gh.URL, Personal: true})
+
+	repo, err := p.Create(context.Background(), "tok", NewRepo{Org: "robin", Name: "garden", Visibility: "private"})
+	if err != nil || repo.FullName != "Robin/garden" || body["name"] != "garden" || body["private"] != true {
+		t.Errorf("create: %+v %v, sent %v", repo, err, body)
+	}
+	if _, err := p.Create(context.Background(), "tok", NewRepo{Org: "robins-club", Name: "garden", Visibility: "private"}); err != nil {
+		t.Error(err)
+	}
+	if got := strings.Join(asked, ", "); got != "GET /user, POST /user/repos, GET /user, POST /orgs/robins-club/repos" {
+		t.Errorf("asked %s", got)
 	}
 }

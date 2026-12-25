@@ -362,7 +362,7 @@ func TestEnvironmentValuesAreListedWithoutTheirValues(t *testing.T) {
 		}
 	}
 	want := []string{
-		"IGLU_BASE_URL", "IGLU_DATABASE_URL", "IGLU_ENC_KEYS", "IGLU_ENTRA_CLIENT_SECRET", "IGLU_ENTRA_PUSH_CLIENT_SECRET", "IGLU_OIDC_CLIENT_SECRET", "IGLU_GITHUB_CLIENT_SECRET", "IGLU_GITHUB_APP_KEY_FILE", "IGLU_PVE_TOKEN_SECRET",
+		"IGLU_BASE_URL", "IGLU_DATABASE_URL", "IGLU_ENC_KEYS", "IGLU_DATA_DIR", "IGLU_SETUP_CODE", "IGLU_ENTRA_CLIENT_SECRET", "IGLU_ENTRA_PUSH_CLIENT_SECRET", "IGLU_OIDC_CLIENT_SECRET", "IGLU_GITHUB_CLIENT_SECRET", "IGLU_GITHUB_APP_KEY_FILE", "IGLU_PVE_TOKEN_SECRET", "IGLU_PVE_CA",
 		"IGLU_HOSTD_NODES", "IGLU_HOSTD_CA", "IGLU_HOSTD_CERT", "IGLU_HOSTD_KEY", "IGLU_DATA_AWS_ACCESS_KEY_ID", "IGLU_DATA_AWS_SECRET_ACCESS_KEY",
 		"AZURE_KEYVAULT_URL", "AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_CLIENT_CERTIFICATE_PATH",
 		"IGLU_VAULT_ADDR", "IGLU_VAULT_MOUNT", "IGLU_VAULT_PREFIX", "IGLU_VAULT_ROLE_ID", "IGLU_VAULT_SECRET_ID_FILE", "IGLU_VAULT_CA_FILE", "IGLU_VAULT_NAMESPACE",
@@ -373,7 +373,7 @@ func TestEnvironmentValuesAreListedWithoutTheirValues(t *testing.T) {
 		t.Errorf("names = %v, want %v", names, want)
 	}
 	for _, name := range want {
-		if wantSet := slices.Contains(want[:4], name); set[name] != wantSet {
+		if wantSet := slices.Contains([]string{"IGLU_BASE_URL", "IGLU_DATABASE_URL", "IGLU_ENC_KEYS", "IGLU_ENTRA_CLIENT_SECRET"}, name); set[name] != wantSet {
 			t.Errorf("%s set = %v, want %v", name, set[name], wantSet)
 		}
 	}

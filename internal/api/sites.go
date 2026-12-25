@@ -442,7 +442,7 @@ func (s *Server) OpenSite(ctx context.Context, request OpenSiteRequestObject) (O
 // one sent the person, else the dashboard.
 func returnTo(ctx context.Context) string {
 	x := ctx.Value(exchangeKey{}).(exchange)
-	c, err := x.r.Cookie(returnCookie)
+	c, err := x.cookie(returnCookie)
 	if err != nil {
 		return "/"
 	}

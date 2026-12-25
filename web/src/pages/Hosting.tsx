@@ -26,6 +26,7 @@ import {
 } from './hostingView'
 import { useLoad } from './useLoad'
 import './hosting.css'
+import { SwitchedOff, useAtHome } from './atHome'
 import { Locked } from './Locked'
 import { Nudge } from './Nudge'
 import { siteStart, type IglooSetup } from './repoSetupView'
@@ -34,6 +35,7 @@ type Sites = { sites: Site[]; limits: HostingLimits }
 
 /** The igloo page's Hosting tab (spec §24.6): detected servers, hosting a folder, and the igloo's sites. */
 export function HostingTab({ iglooId, running, setup, open, onOpened }: { iglooId: string; running: boolean; setup?: IglooSetup; open?: HostingLink; onOpened?: () => void }) {
+  const atHome = useAtHome()
   const loaded = useLoad(() => getJSON<Sites>(`/api/igloos/${iglooId}/sites`))
   const [dialog, setDialog] = useState<{ start?: Partial<Form>; site?: Site }>()
   const [refused, setRefused] = useState('')
@@ -60,7 +62,11 @@ export function HostingTab({ iglooId, running, setup, open, onOpened }: { iglooI
   }
   const { sites, limits } = loaded.data
   if (!limits.enabled) {
-    return <EmptyState title="Hosting isn’t part of your access">Your policies don’t let you host sites from igloos. Ask your admin if you need to share an app.</EmptyState>
+    return (
+      <EmptyState title={atHome ? 'Websites are switched off' : 'Hosting isn’t part of your access'}>
+        {atHome ? <SwitchedOff feature="Websites" /> : 'Your policies don’t let you host sites from igloos. Ask your admin if you need to share an app.'}
+      </EmptyState>
+    )
   }
   const full = limits.sites >= limits.max_sites
   // A site its repository suggests stays a suggestion until something is hosted at its port.
@@ -74,7 +80,7 @@ export function HostingTab({ iglooId, running, setup, open, onOpened }: { iglooI
           {refused}
         </p>
       )}
-      {!limits.zone && <p className="notice">Hosting has no web zone yet, so sites can’t get an address. An admin sets one in Settings → Hosting & web names.</p>}
+      {!limits.zone && <p className="notice">Hosting has no web zone yet, so sites can’t get an address. {atHome ? 'Set one under Home settings → Advanced → Settings.' : 'An admin sets one in Settings → Hosting & web names.'}</p>}
       {limits.types.includes('live_port') && <Detected key={String(running)} iglooId={iglooId} running={running} sites={sites} full={full} onName={(p) => setDialog({ start: { type: 'live_port', port: String(p.port), name: suggestName(p) } })} />}
       {limits.types.includes('live_port') && setup && suggestions.length > 0 && (
         <section aria-labelledby="suggested-sites-title" className="hosting__section" data-tour="hosting-suggested">
@@ -112,12 +118,12 @@ export function HostingTab({ iglooId, running, setup, open, onOpened }: { iglooI
           )}
         </div>
         <p className="igloo-page__muted">
-          {limits.sites} of {limits.max_sites} sites you may have. Sites here follow this igloo’s rules: shown to {exposureNames[limits.max_exposure].replace(/^\w/, (c) => c.toLowerCase())} at most.
-          {limits.exposure_why && ` ${limits.exposure_why}`}
+          {limits.sites} of {limits.max_sites} sites you may have.{' '}
+          {atHome ? 'Only you can open them.' : `Sites here follow this igloo’s rules: shown to ${exposureNames[limits.max_exposure].replace(/^\w/, (c) => c.toLowerCase())} at most. ${limits.exposure_why ?? ''}`}
         </p>
         <Locked tutorials={limits.locked_tutorials ?? []} />
         {sites.length === 0 ? (
-          <EmptyState title="No sites yet">Name a server running in the igloo, or host a folder, to share it on the firm network under a web name.</EmptyState>
+          <EmptyState title="No sites yet">Name a server running in the igloo, or host a folder, to {atHome ? 'open it at an address of its own' : 'share it on the firm network under a web name'}.</EmptyState>
         ) : (
           <ul className="rows" aria-label="This igloo’s sites">
             {sites.map((s) => (

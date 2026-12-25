@@ -1,0 +1,150 @@
+/* What the first start and Home settings share: switches in groups, the Proxmox server, the GitHub token. */
+.switches {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.switches__name {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  letter-spacing: 0;
+}
+
+.switches__rows {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.switches__rows > * + * {
+  border-top: 1px solid var(--color-border);
+}
+
+.refusal,
+.connected,
+.certificate p {
+  max-width: none;
+}
+
+.refusal {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-danger-subtle);
+  color: var(--color-danger-subtle-text);
+}
+
+.refusal > .icon,
+.connected > .icon {
+  flex: none;
+  margin-top: 0.2em;
+}
+
+.connected {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-success-subtle);
+  color: var(--color-success-subtle-text);
+}
+
+/* The status region is there before it has anything to say. */
+.proxmox__said {
+  scroll-margin-block: var(--space-4);
+}
+
+.proxmox__said:empty {
+  display: none;
+}
+
+.certificate {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-accent-subtle);
+}
+
+.certificate__title {
+  font-size: var(--text-lg);
+}
+
+.certificate__print {
+  overflow-wrap: anywhere;
+}
+
+.howto > summary {
+  width: fit-content;
+  color: var(--color-accent-text);
+  cursor: pointer;
+}
+
+.howto ol,
+.steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+  padding-left: var(--space-5);
+}
+
+.steps {
+  margin: 0;
+}
+
+.steps__action {
+  display: block;
+  margin-top: var(--space-2);
+}
+
+.command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.command > code {
+  flex: 1 1 16rem;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-subtle);
+  overflow-wrap: anywhere;
+}
+
+/* Home settings: groups of switches side by side where there is room. */
+.home-switches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+  gap: var(--space-5) var(--space-4);
+}
+
+.home-form {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 32rem;
+}
+
+/* Said next to the switch that was just turned, wherever the page is scrolled to. */
+.home-switches__failed {
+  position: sticky;
+  bottom: var(--space-4);
+}
+
+/* The Advanced page: links with what each is for. */
+.pages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pages > li {
+  display: grid;
+  justify-items: start;
+  padding: var(--space-3) var(--space-4);
+}

@@ -21,7 +21,7 @@ import (
 // well as after. A failed write is logged in full.
 func (s *Server) record(ctx context.Context, e audit.Event) {
 	ctx = context.WithoutCancel(ctx) // a dropped connection must not lose the event
-	if e.Action == "auth.login" || e.Action == "auth.break_glass" {
+	if e.Action == "auth.login" || e.Action == "auth.break_glass" || e.Action == "auth.passcode" {
 		provider := e.Actor.Provider
 		// The provider of a refused attempt comes from the address, so only
 		// the known ones become label values.
@@ -100,4 +100,4 @@ func (s *Server) auditActor(ctx context.Context, session identity.Session) audit
 }
 
 // loginProviders are the provider label values of iglu_logins_total.
-var loginProviders = []identity.Provider{identity.Microsoft, identity.GitHub, identity.OIDC, identity.BreakGlass}
+var loginProviders = []identity.Provider{identity.Microsoft, identity.GitHub, identity.OIDC, identity.BreakGlass, identity.Home}

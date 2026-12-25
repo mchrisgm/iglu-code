@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { ApiError, getJSON, sendJSON, sendOnce, type Entitlement, type SettingCategory, type SettingDefinition } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Checkbox, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { useAtHome } from './atHome'
 import { askedGPU, askFor as askForGPU, fits, type GPUOffer, gpuText, noGPU, offerKey, offerText, withFittingGPU } from './gpuView'
 import { estimateText, type CapacityEstimate } from './capacityView'
 import { teamLine } from './quotaView'
@@ -197,6 +198,7 @@ type SetUpProps = {
 
 function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr, copy, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
   const { choices, defaults, requestable } = loaded
+  const atHome = useAtHome()
   // The page's project, or one made in "Start from".
   const [project, setProject] = useState(given)
   const formId = useId()
@@ -556,7 +558,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                       checked={from === 'new'}
                       onChange={() => changed(setFrom)('new')}
                       label="New project with a new repository"
-                      note="Iglu creates the repository at the provider, named by your firm’s rules."
+                      note="Iglu creates the repository at the provider, named by the rules for new repositories."
                     />
                   )}
                   {offered && (
@@ -638,7 +640,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                   <p className="page__hint">
                     {copy
                       ? `Those of ${copy.igloo.name} that you may still have are picked.`
-                      : 'Installed when the igloo first starts. Your firm’s defaults are picked; choose None to leave one out.'}
+                      : 'Installed when the igloo first starts. The defaults are picked; choose None to leave one out.'}
                   </p>
                   {violationOf('runtimes') && (
                     <p className="notice notice--error" role="alert">
@@ -792,7 +794,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
         <Lines title="This igloo will not be able to…" lines={s.wont} />
         {full && (
           <p className="notice notice--error">
-            {fullText(most, !!pr)}
+            {fullText(most, !!pr, atHome)}
           </p>
         )}
         {small && (
@@ -866,10 +868,12 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
 }
 
 /** Why no more igloos can be made. */
-const fullText = (most: number, pr: boolean) =>
+const fullText = (most: number, pr: boolean, atHome: boolean) =>
   pr
     ? most === 0
-      ? 'You may not open pull requests in igloos yet. Request access to Pull request igloos per person.'
+      ? atHome
+        ? 'GitHub is off. Turn it on in Home settings, under Features.'
+        : 'You may not open pull requests in igloos yet. Request access to Pull request igloos per person.'
       : 'You have as many pull request igloos as you may. Delete or keep one to open another.'
     : most === 0
       ? 'You may not make igloos yet. Request access to Igloos per person.'
@@ -892,7 +896,7 @@ function PullRequestStart({ pr, graceHours }: { pr: PickedPR; graceHours?: numbe
       </p>
       {pr.fork && (
         <p className="notice" role="note">
-          This code comes from {pr.fork}, where people outside your firm may have written it. Read it before you run it. Iglu does not use its settings file or run its setup steps.
+          This code comes from {pr.fork}, where someone you don’t know may have written it. Read it before you run it. Iglu does not use its settings file or run its setup steps.
         </p>
       )}
     </div>
@@ -1109,6 +1113,7 @@ function Radio({ name, checked, onChange, label, note }: { name: string; checked
 }
 
 function Lines({ title, lines }: { title: string; lines: { key: string; text: string; from?: string }[] }) {
+  const atHome = useAtHome()
   if (lines.length === 0) return null
   return (
     <>
@@ -1117,7 +1122,7 @@ function Lines({ title, lines }: { title: string; lines: { key: string; text: st
         {lines.map((l) => (
           <li key={l.key}>
             {l.text}
-            {l.from && <span className="new-igloo__chip">{l.from}</span>}
+            {l.from && !atHome && <span className="new-igloo__chip">{l.from}</span>}
           </li>
         ))}
       </ul>
@@ -1141,7 +1146,7 @@ function Field({ field: { def, control }, value, violation, requestable, named, 
       Request access
     </Button>
   )
-  const lockNote = 'Locked by policy.'
+  const lockNote = useAtHome() ? 'Off in Home settings, under Features.' : 'Locked by policy.'
   switch (control.kind) {
     case 'switch':
       return (
@@ -1325,6 +1330,7 @@ type AIChoice = components['schemas']['AIProviderChoice']
 
 /** The AI assistants step (spec §12.11): each provider with the domains it opens and whether it goes through the firm's gateway; the usage policy is ticked once per provider before it can be chosen. */
 function AIProviders({ providers, ackText, value, error, fromRepo, onChange }: { providers: AIChoice[]; ackText: string; value: unknown; error?: string; fromRepo: boolean; onChange: (v: string[]) => void }) {
+  const atHome = useAtHome()
   const list = Array.isArray(value) ? value.map(String) : []
   const [acked, setAcked] = useState(() => new Set(providers.filter((p) => p.acknowledged).map((p) => p.id)))
   const [saving, setSaving] = useState('')
@@ -1352,7 +1358,7 @@ function AIProviders({ providers, ackText, value, error, fromRepo, onChange }: {
         <div key={p.id} className="new-igloo__ai">
           <Checkbox
             label={p.name}
-            note={`${p.description ? `${p.description} ` : ''}Opens ${p.egress_domains.join(', ')}. ${p.via_gateway ? 'Goes through the firm’s AI gateway.' : 'Direct, not through the firm’s AI gateway.'}`}
+            note={`${p.description ? `${p.description} ` : ''}Opens ${p.egress_domains.join(', ')}. ${atHome && !p.via_gateway ? '' : p.via_gateway ? 'Goes through the firm’s AI gateway.' : 'Direct, not through the firm’s AI gateway.'}`}
             checked={list.includes(p.id)}
             disabled={!acked.has(p.id) && !list.includes(p.id)}
             onChange={(e) => onChange(providers.map((x) => x.id).filter((x) => (x === p.id ? e.target.checked : list.includes(x))))}

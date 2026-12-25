@@ -29,10 +29,10 @@ export default defineConfig({
   // privacy.spec.ts signs in as the only privacy officers, Rita and Quinn, whom
   // profile.spec.ts signs out everywhere, so it runs once those are done,
   // alongside four-eyes (it changes nothing that change approval governs).
-  // no-microsoft.spec.ts has a server of its own: playwright.no-microsoft.config.ts.
+  // no-microsoft.spec.ts and home.spec.ts have servers of their own: playwright.no-microsoft.config.ts, playwright.home.config.ts.
   projects: [
-    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: ['four-eyes.spec.ts', 'privacy.spec.ts', 'oidc.spec.ts', 'no-microsoft.spec.ts'] },
-    { name: 'phone-360', use: { viewport: { width: 360, height: 740 } }, testIgnore: ['four-eyes.spec.ts', 'privacy.spec.ts', 'oidc.spec.ts', 'no-microsoft.spec.ts'] },
+    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: ['four-eyes.spec.ts', 'privacy.spec.ts', 'oidc.spec.ts', 'no-microsoft.spec.ts', 'home.spec.ts'] },
+    { name: 'phone-360', use: { viewport: { width: 360, height: 740 } }, testIgnore: ['four-eyes.spec.ts', 'privacy.spec.ts', 'oidc.spec.ts', 'no-microsoft.spec.ts', 'home.spec.ts'] },
     { name: 'four-eyes', use: { viewport: { width: 1280, height: 800 } }, testMatch: 'four-eyes.spec.ts', dependencies: ['desktop', 'phone-360'] },
     { name: 'privacy-desktop', use: { viewport: { width: 1280, height: 800 } }, testMatch: 'privacy.spec.ts', dependencies: ['desktop', 'phone-360'] },
     // oidc.spec.ts changes who may sign in with what, which every other test sees.

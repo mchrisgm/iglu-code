@@ -71,6 +71,7 @@ type packerBuild struct {
 	repo, runtimes, out           string
 	windows                       windowsBuild
 	api, caFile, tokenID, secret  string
+	ca                            string // the same as caFile, as text
 	verifyTLS                     bool
 	internalIP                    string
 	vars                          map[string]any // Packer's, from the settings
@@ -276,6 +277,7 @@ func (b *packerBuild) read(ctx context.Context, decode func(string, any) error, 
 			return err
 		}
 	}
+	b.ca = getenv("IGLU_PVE_CA")
 	if node != "" {
 		buildNode = node
 	}
@@ -501,6 +503,13 @@ func (b *packerBuild) packer(ctx context.Context, work, dir string, stdout io.Wr
 		return 0, err
 	}
 	defer func() { _ = log.Close() }()
+	caFile := b.caFile
+	if caFile == "" && b.ca != "" {
+		caFile = filepath.Join(work, "pve-ca.pem")
+		if err := os.WriteFile(caFile, []byte(b.ca), 0o600); err != nil {
+			return 0, err
+		}
+	}
 	run := func(args ...string) error {
 		cmd := exec.CommandContext(ctx, "packer", args...) //nolint:gosec // G204: fixed verbs, and paths this program made
 		cmd.Dir = work
@@ -510,8 +519,8 @@ func (b *packerBuild) packer(ctx context.Context, work, dir string, stdout io.Wr
 		// Iglu's own secrets are none of Packer's business.
 		cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "IGLU_") || strings.HasPrefix(v, "AZURE_") })
 		cmd.Env = append(cmd.Env, "CHECKPOINT_DISABLE=1", "PROXMOX_USERNAME="+b.tokenID, "PROXMOX_TOKEN="+b.secret)
-		if b.caFile != "" && args[0] == "build" { // beside the system's roots, which Go reads from their folder as well
-			cmd.Env = append(cmd.Env, "SSL_CERT_FILE="+b.caFile)
+		if caFile != "" && args[0] == "build" { // beside the system's roots, which Go reads from their folder as well
+			cmd.Env = append(cmd.Env, "SSL_CERT_FILE="+caFile)
 		}
 		if err := cmd.Run(); err != nil {
 			if errors.Is(err, exec.ErrNotFound) {
@@ -550,7 +559,7 @@ func (b *packerBuild) packer(ctx context.Context, work, dir string, stdout io.Wr
 // unplug takes the network card off a new template: Iglu gives each igloo its
 // own, and its token may not copy one on the build bridge.
 func (b *packerBuild) unplug(ctx context.Context, vmid int) error {
-	pve, err := proxmox.New(proxmox.Config{URL: b.api, TokenID: b.tokenID, Secret: b.secret, VerifyTLS: b.verifyTLS, CAFile: b.caFile})
+	pve, err := proxmox.New(proxmox.Config{URL: b.api, TokenID: b.tokenID, Secret: b.secret, VerifyTLS: b.verifyTLS, CAFile: b.caFile, CA: b.ca})
 	if err == nil {
 		err = pve.Configure(ctx, fmt.Sprint(b.vars["node"]), vmid, url.Values{"delete": {"net0"}})
 	}

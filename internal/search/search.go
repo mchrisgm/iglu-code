@@ -87,6 +87,8 @@ type Service struct {
 	pool   *store.DB
 	mu     sync.Mutex
 	synced bool
+	// Home finds the help for one person at home in place of a company's.
+	Home bool
 }
 
 // New searches the index in pool.
@@ -295,7 +297,7 @@ func (s *Service) sync(ctx context.Context) error {
 			keep = append(keep, typ+":"+id)
 			return q.PutStaticSearchObject(ctx, store.PutStaticSearchObjectParams{ObjectType: typ, ObjectID: id, Title: title, Subtitle: subtitle, Keywords: keywords})
 		}
-		for _, h := range learning.Help() {
+		for _, h := range learning.HelpOf(s.Home) {
 			if err := put(Help, h.ID, h.Title, "Help", h.Body); err != nil {
 				return err
 			}

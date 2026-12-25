@@ -25,6 +25,7 @@ import (
 
 // dialled records how Iglu reached the agent.
 type dialled struct {
+	assistedAgent
 	addr          netip.AddrPort
 	pin, control  string
 	down          bool
@@ -126,6 +127,14 @@ func (d *dialled) SnapshotFolder(ctx context.Context, req agentapi.SnapshotReque
 
 func (d *dialled) ListeningPorts(ctx context.Context) (agentapi.Ports, error) {
 	return agentapi.Fake{}.ListeningPorts(ctx)
+}
+
+// assistedAgent has what assistants ask of an agent, which no test here does.
+type assistedAgent interface {
+	StartCommand(ctx context.Context, j agentapi.JobStart) error
+	CommandState(ctx context.Context, id string, from int64) (agentapi.CommandState, error)
+	StopCommand(ctx context.Context, id string) error
+	ChangeFile(ctx context.Context, c agentapi.FileChange) (agentapi.FileChanged, error)
 }
 
 func (d *dialled) StartJob(ctx context.Context, j agentapi.JobStart) error {

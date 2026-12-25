@@ -276,7 +276,7 @@ func listenEgress(mock bool, ip netip.Addr) (net.Listener, error) {
 // cluster.pve_url is empty (spec §12.1). It refuses settings that cannot work,
 // including a storage that cannot hold save points; Proxmox being
 // unreachable is not fatal, and shows on /readyz instead.
-func connectProxmox(ctx context.Context, mock bool, secret string, read func(key string, into any) error) (proxmox.API, error) {
+func connectProxmox(ctx context.Context, mock bool, secret, ca string, read func(key string, into any) error) (proxmox.API, error) {
 	var (
 		cfg              proxmox.Config
 		storage, vmidSet string
@@ -311,7 +311,7 @@ func connectProxmox(ctx context.Context, mock bool, secret string, read func(key
 		slog.Warn("Proxmox is not connected (cluster.pve_url is empty), so no igloo can be created yet.", "event", "proxmox.not_connected")
 		return nil, nil
 	}
-	cfg.Secret = secret
+	cfg.Secret, cfg.CA = secret, ca
 	if cfg.Secret == "" {
 		return nil, errors.New("cluster.pve_url is set but IGLU_PVE_TOKEN_SECRET is not (the secret of the Proxmox API token)")
 	}

@@ -35,6 +35,14 @@ var alsoAllowed = map[string]roles.Permission{
 }
 
 var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: operation names such as ExportCatalogSecret, not credentials
+	"GetHome":               "settings.manage",
+	"GetHomeFeatures":       "settings.manage",
+	"SetHomeFeatures":       "settings.manage",
+	"SetHomePasscode":       "settings.manage",
+	"LookAtHomeProxmox":     "settings.manage",
+	"SetHomeProxmox":        "settings.manage",
+	"SetHomeGithub":         "settings.manage",
+	"RemoveHomeGithub":      "settings.manage",
 	"ListAuditEvents":       "audit.read",
 	"ExportAuditEvents":     "audit.export",
 	"VerifyAuditChain":      "audit.read",
@@ -969,6 +977,9 @@ func assignment(a roles.Assignment) (RoleAssignment, error) {
 
 // CreateRoleAssignment gives a role (spec §4.1).
 func (s *Server) CreateRoleAssignment(ctx context.Context, request CreateRoleAssignmentRequestObject) (CreateRoleAssignmentResponseObject, error) {
+	if s.home != nil {
+		return refused{status: http.StatusForbidden, body: Error{Error: "forbidden", Message: onePerson}}, nil
+	}
 	session, held, err := s.actor(ctx)
 	if err != nil {
 		return nil, err

@@ -175,7 +175,7 @@ const linkFields = {
 /** Linking a group to a provider's group, whose members then count here (spec §5.1). */
 export function LinkGroup({ group, canOverride, onClose, onLinked }: { group: GroupDetail; canOverride: boolean; onClose: () => void; onLinked: (link: GroupLink) => void }) {
   const microsoft = useMicrosoft()
-  const [provider, setProvider] = useState<GroupLink['provider']>(microsoft ? 'microsoft' : 'oidc')
+  const [provider, setProvider] = useState<keyof typeof linkFields>(microsoft ? 'microsoft' : 'oidc')
   const [ref, setRef] = useState('')
   const [name, setName] = useState('')
   const [chosen, setChosen] = useState(false) // from the SCIM directory, which knows its name
@@ -207,7 +207,7 @@ export function LinkGroup({ group, canOverride, onClose, onLinked }: { group: Gr
     >
       <p>Whoever is in the linked group is a member here for as long as they are in it. Iglu looks again at each sign-in and every 15 minutes.</p>
       <Select label="Link to" value={provider} onChange={(e) => {
-          setProvider(e.target.value as GroupLink['provider'])
+          setProvider(e.target.value as keyof typeof linkFields)
           setRef('')
           setName('')
           setChosen(false)

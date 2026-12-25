@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react'
 import { setZone } from '../time'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router'
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import { HelpButton, Welcome } from './Onboarding'
 import { Palette } from './Palette'
 import { PageBoundary } from './PageBoundary'
@@ -10,7 +10,7 @@ import { TutorialProvider } from './TutorialPlayer'
 import { getJSON, post, sessionEnded, type AdminWarning, type Me } from '../api/client'
 import { Button, ErrorState, Icon, Logo, Skeleton } from '../components'
 import { seesRequests } from './accessView'
-import { adminHome, adminSection, adminSections, opens } from './adminNav'
+import { adminHome, adminSection, adminSections, homeSections, opens } from './adminNav'
 import { ChangeReasonPrompt } from './ChangeReasonPrompt'
 import { bellLabel, countText, unreadEvent } from './notificationView'
 import { returnPath, stepUp } from './roleDraft'
@@ -38,12 +38,14 @@ export function Shell() {
   const [signOutFailed, setSignOutFailed] = useState(false)
   const [welcomeAgain, setWelcomeAgain] = useState(false)
   const signedOut = me.status === 'error' && me.error.status === 401
+  // The iglu command and AI assistants open these pages and wait for the answer.
+  const waitedFor = pathname === '/device' || pathname === '/connect'
   useEffect(() => {
     if (!signedOut) return
-    // The iglu command opens this page in a browser that may not be signed in yet; its code must survive the sign-in.
-    if (pathname === '/device') stepUp.remember(sessionStorage, pathname + search, undefined)
+    // The browser may not be signed in yet: what they ask must survive the sign-in.
+    if (waitedFor) stepUp.remember(sessionStorage, pathname + search, undefined)
     navigate('/sign-in', { replace: true })
-  }, [signedOut, pathname, search, navigate])
+  }, [signedOut, waitedFor, pathname, search, navigate])
 
   // After signing in again for a change (step-up), go back to where it was asked for.
   const ready = me.status === 'ready'
@@ -61,6 +63,14 @@ export function Shell() {
     return () => window.removeEventListener(sessionEnded, heard)
   }, [pathname])
 
+  // One person at home: no other people, and settings in place of an admin area (home spec §44.3).
+  const home = me.status === 'ready' && me.data.home
+  const settings = pathname.startsWith('/home-settings')
+  // Which links there are follows the features, which are switched there.
+  useEffect(() => {
+    if (home) me.refresh()
+  }, [settings])
+
   const status = useStatus(pathname, ready)
   const freezes = useFreezes(pathname, ready)
 
@@ -70,6 +80,7 @@ export function Shell() {
       () => setSignOutFailed(true),
     )
 
+  if (me.status === 'error' && me.error.code === 'not_set_up') return <Navigate to={`/set-up${window.location.hash}`} replace />
   return (
     <>
       <header className="topbar">
@@ -95,9 +106,11 @@ export function Shell() {
                 Team templates
               </Link>
             )}
-            <Link to="/shared" className="topbar__link" aria-current={pathname === '/shared' || pathname.startsWith('/shared/') ? 'page' : undefined} data-tour="shared-link">
-              Shared with me
-            </Link>
+            {!home && (
+              <Link to="/shared" className="topbar__link" aria-current={pathname === '/shared' || pathname.startsWith('/shared/') ? 'page' : undefined} data-tour="shared-link">
+                Shared with me
+              </Link>
+            )}
             <Link to="/usage" className="topbar__link" aria-current={pathname === '/usage' ? 'page' : undefined} data-tour="usage-link">
               Usage
             </Link>
@@ -116,7 +129,12 @@ export function Shell() {
                 Approvals
               </Link>
             )}
-            {adminHome(me.data) && (
+            {home && (
+              <Link to="/home-settings" className="topbar__link" aria-current={settings || pathname.startsWith('/admin/') ? 'page' : undefined} data-tour="home-settings-link">
+                Home settings
+              </Link>
+            )}
+            {!home && adminHome(me.data) && (
               <Link
                 to={adminHome(me.data)!}
                 className="topbar__link"
@@ -135,14 +153,16 @@ export function Shell() {
               Learn
             </Link>
             <StatusDot status={status} />
-            <HelpButton pathname={pathname} onWelcome={() => setWelcomeAgain(true)} />
+            <HelpButton pathname={pathname} home={me.data.home} onWelcome={() => setWelcomeAgain(true)} />
             <Bell pathname={pathname} />
             <Link to="/profile" className="topbar__person" data-tour="profile-link">
               {me.data.display_name}
             </Link>
-            <Button variant="ghost" className="topbar__button" onClick={signOut} data-tour="sign-out-button">
-              Sign out
-            </Button>
+            {!home && (
+              <Button variant="ghost" className="topbar__button" onClick={signOut} data-tour="sign-out-button">
+                Sign out
+              </Button>
+            )}
           </div>
         )}
       </header>
@@ -153,12 +173,21 @@ export function Shell() {
           over.
         </p>
       )}
-      {me.status === 'ready' && me.data.permissions.length > 0 && me.data.auth_provider !== 'breakglass' && (
+      {me.status === 'ready' && !home && me.data.permissions.length > 0 && me.data.auth_provider !== 'breakglass' && (
         <p className="adminbar" data-tour="admin-mode-bar">
           <strong>Admin mode</strong> This session holds admin permissions. It ends after at most 15 minutes without use.
         </p>
       )}
-      {me.status === 'ready' && pathname.startsWith('/admin/') && adminHome(me.data) && (
+      {home && (settings || pathname.startsWith('/admin/')) && (
+        <nav className="sections" aria-label="Home settings" data-tour="home-sections">
+          {homeSections.map((s) => (
+            <Link key={s.to} to={s.to} aria-current={pathname === s.to || (s.name === 'Advanced' && !settings) ? 'page' : undefined}>
+              {s.name}
+            </Link>
+          ))}
+        </nav>
+      )}
+      {me.status === 'ready' && !home && pathname.startsWith('/admin/') && adminHome(me.data) && (
         <nav className="sections" aria-label="Admin" data-tour="admin-sections">
           {adminSections
             .filter((section) => opens(me.data, section))
@@ -169,10 +198,10 @@ export function Shell() {
             ))}
         </nav>
       )}
-      {me.status === 'ready' && pathname.startsWith('/admin/') && me.data.permissions.includes('roles.read') && (
+      {me.status === 'ready' && !home && pathname.startsWith('/admin/') && me.data.permissions.includes('roles.read') && (
         <AdminWarnings pathname={pathname} canAssign={me.data.permissions.includes('roles.assign')} />
       )}
-      {me.status === 'ready' && pathname.startsWith('/admin/') && me.data.permissions.includes('settings.manage') && <SetupCard pathname={pathname} />}
+      {me.status === 'ready' && !home && pathname.startsWith('/admin/') && me.data.permissions.includes('settings.manage') && <SetupCard pathname={pathname} />}
       {freezes.map((f) => (
         <p key={f.id} className="banner banner--info" role="status" data-tour="freeze-banner">
           <Icon name="alert" /> {freezeText(f)}
@@ -205,7 +234,8 @@ export function Shell() {
                 <Outlet context={me.data} />
               </Suspense>
             </PageBoundary>
-            <Welcome again={welcomeAgain} onClosed={() => setWelcomeAgain(false)} />
+            {/* A newcomer's welcome waits for the next page, since its tour would lead away from the question. */}
+            {(!waitedFor || welcomeAgain) && <Welcome again={welcomeAgain} home={me.data.home} onClosed={() => setWelcomeAgain(false)} />}
           </TutorialProvider>
           <ChangeReasonPrompt emergencyAllowed={me.data.emergency_changes} />
         </>
