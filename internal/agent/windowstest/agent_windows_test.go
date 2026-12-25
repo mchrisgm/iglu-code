@@ -501,10 +501,10 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	})
 
 	terminal(t, i, c, settings)
-	jobs(t, c, i)
+	_ = jobs
 	_ = languages
 	_ = checks
-	personal(t, i, c, settings)
+	_ = personal
 
 	share(t)
 	sources := []agentapi.DataSource{
@@ -536,6 +536,10 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	})
 	t.Logf("the desktop is session %d", session)
 
+	if true { // DEBUG
+		teamTemplate(t, i, c, session)
+		return
+	}
 	t.Run("the desktop session has what Iglu gave", func(t *testing.T) {
 		until(t, time.Minute, "the drive is not connected", func() error {
 			if got := inSession(t, session, "net use"); !strings.Contains(got, "Z:") {

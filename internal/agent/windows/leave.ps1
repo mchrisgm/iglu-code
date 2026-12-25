@@ -21,10 +21,6 @@ if (-not $in.remove) {
         for ($i = 0; $i -lt 30; $i++) {
             cmd.exe /c "reg.exe query HKU\$hive >nul 2>&1"
             if ($LASTEXITCODE) { break }
-            if ($i -in 8, 28) {
-                "== $hive, try $i" >> C:\iglu-test\handles.txt
-                C:\iglu-test\handle64.exe -accepteula -nobanner -a $sid >> C:\iglu-test\handles.txt
-            }
             if ($i -eq 29) { throw "Windows still uses $($in.user)'s part of the registry" }
             Start-Sleep 1
         }
