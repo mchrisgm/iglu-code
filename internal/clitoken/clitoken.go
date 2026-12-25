@@ -1,6 +1,8 @@
 // Package clitoken signs the iglu command in (spec §24.7): the OAuth 2.0
 // device authorization flow (RFC 8628) and the tokens it ends in. Its wire
-// format is the RFC's, so any OAuth client library can speak it.
+// format is the RFC's, so any OAuth client library can speak it. The tokens
+// of AI assistants, which connect in the browser, are kept beside them
+// (extension spec §51).
 package clitoken
 
 import (
@@ -98,12 +100,17 @@ type Token struct {
 	ID, UserID, DisplayName, Email string
 	Scopes                         []string
 	SignedInAt                     time.Time
+	// Confirmed is how the person of an assistant showed who they are.
+	Confirmed Confirmed
 }
 
 // SignedIn is a signed-in machine as its person sees it.
 type SignedIn struct {
 	Machine
-	ID                               string
+	ID string
+	// Kind is Command, App or Key.
+	Kind                             string
+	Confirmed                        Confirmed
 	Scopes                           []string
 	CreatedAt, LastUsedAt, ExpiresAt time.Time
 }
@@ -131,7 +138,7 @@ func (s *Service) Begin(ctx context.Context, m Machine, scopes []string) (Device
 		return Device{}, fmt.Errorf("clitoken: begin: %w", err)
 	}
 	if err := store.New(s.pool).InsertDeviceCode(ctx, store.InsertDeviceCodeParams{
-		DeviceHash: hash(d.DeviceCode), UserCode: d.UserCode, Scopes: scopes, Machine: shown(m.Name), Os: shown(m.OS), ClientVersion: shown(m.Version),
+		DeviceHash: hash(d.DeviceCode), UserCode: d.UserCode, Scopes: scopes, Machine: Shown(m.Name), Os: Shown(m.OS), ClientVersion: Shown(m.Version),
 		Ip: addr(m.IP), CreatedAt: at(now), ExpiresAt: at(now.Add(codeLife)),
 	}); err != nil {
 		return Device{}, fmt.Errorf("clitoken: begin: %w", err)
@@ -223,27 +230,33 @@ func (s *Service) Redeem(ctx context.Context, deviceCode string) (Tokens, error)
 // sign-in. Each works once: one that comes back was copied, so the whole
 // sign-in ends (RFC 9700 §4.14.2).
 func (s *Service) Refresh(ctx context.Context, refresh string) (Tokens, error) {
+	return s.refresh(ctx, refresh, nil, AccessPrefix, "Run iglu login.")
+}
+
+// refresh is Refresh for the iglu command, or for the assistant with the
+// client ID that client is the hash of. again says how to sign in anew.
+func (s *Service) refresh(ctx context.Context, refresh string, client []byte, prefix, again string) (Tokens, error) {
 	var out Tokens
 	var refusal *OAuthError
 	now := s.now()
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		t, err := q.LockCLIRefresh(ctx, store.LockCLIRefreshParams{RefreshHash: hash(refresh), Now: at(now)})
+		t, err := q.LockCLIRefresh(ctx, store.LockCLIRefreshParams{RefreshHash: hash(refresh), ClientHash: client, Now: at(now)})
 		if errors.Is(err, pgx.ErrNoRows) {
-			refusal = &OAuthError{Code: "invalid_grant", Description: "This sign-in has ended. Run iglu login."}
+			refusal = &OAuthError{Code: "invalid_grant", Description: "This sign-in has ended. " + again}
 			return nil
 		}
 		if err != nil {
 			return err
 		}
 		if !t.Current {
-			refusal = &OAuthError{Code: "invalid_grant", Description: "This sign-in was used from two places, so it has ended. Run iglu login.",
+			refusal = &OAuthError{Code: "invalid_grant", Description: "This sign-in was used from two places, so it has ended. " + again,
 				Reused: &Revoked{ID: t.ID.String(), UserID: t.UserID.String(), DisplayName: t.DisplayName}}
 			_, err := q.RevokeCLIToken(ctx, store.RevokeCLITokenParams{ID: t.ID, UserID: t.UserID, Now: at(now)})
 			return err
 		}
 		life := min(accessLife, t.ExpiresAt.Time.Sub(now))
-		out = Tokens{ID: t.ID.String(), UserID: t.UserID.String(), Access: secret(AccessPrefix), Refresh: secret("iglu_rt_"), Scopes: t.Scopes, ExpiresIn: life}
+		out = Tokens{ID: t.ID.String(), UserID: t.UserID.String(), Access: secret(prefix), Refresh: secret("iglu_rt_"), Scopes: t.Scopes, ExpiresIn: life}
 		return q.RotateCLIToken(ctx, store.RotateCLITokenParams{ID: t.ID, TokenHash: hash(out.Access), TokenExpiresAt: at(now.Add(life)), RefreshHash: hash(out.Refresh), Now: at(now)})
 	})
 	if err != nil {
@@ -258,8 +271,12 @@ func (s *Service) Refresh(ctx context.Context, refresh string) (Tokens, error) {
 // Check returns whose access token this is and what it may do, or
 // ErrNoToken.
 func (s *Service) Check(ctx context.Context, access string) (Token, error) {
+	return s.check(ctx, access, false)
+}
+
+func (s *Service) check(ctx context.Context, access string, assistant bool) (Token, error) {
 	q, now := store.New(s.pool), s.now()
-	t, err := q.CLIToken(ctx, store.CLITokenParams{TokenHash: hash(access), Now: at(now)})
+	t, err := q.CLIToken(ctx, store.CLITokenParams{TokenHash: hash(access), Assistant: assistant, Now: at(now)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Token{}, ErrNoToken
 	}
@@ -271,10 +288,11 @@ func (s *Service) Check(ctx context.Context, access string) (Token, error) {
 			return Token{}, fmt.Errorf("clitoken: check: %w", err)
 		}
 	}
-	return Token{ID: t.ID.String(), UserID: t.UserID.String(), DisplayName: t.DisplayName, Email: t.Email.String, Scopes: t.Scopes, SignedInAt: t.CreatedAt.Time}, nil
+	return Token{ID: t.ID.String(), UserID: t.UserID.String(), DisplayName: t.DisplayName, Email: t.Email.String, Scopes: t.Scopes, SignedInAt: t.CreatedAt.Time,
+		Confirmed: Confirmed{Provider: t.AuthProvider, At: t.AuthenticatedAt.Time}}, nil
 }
 
-// Of lists a person's signed-in machines, the last used first.
+// Of lists a person's signed-in machines and assistants, the last used first.
 func (s *Service) Of(ctx context.Context, userID string) ([]SignedIn, error) {
 	var id pgtype.UUID
 	if err := id.Scan(userID); err != nil {
@@ -286,7 +304,7 @@ func (s *Service) Of(ctx context.Context, userID string) ([]SignedIn, error) {
 	}
 	out := make([]SignedIn, len(rows))
 	for i, r := range rows {
-		out[i] = SignedIn{ID: r.ID.String(), Machine: machine(r.Machine, r.Os, r.ClientVersion, r.Ip), Scopes: r.Scopes,
+		out[i] = SignedIn{ID: r.ID.String(), Kind: r.Kind, Confirmed: Confirmed{Provider: r.AuthProvider, At: r.AuthenticatedAt.Time}, Machine: machine(r.Machine, r.Os, r.ClientVersion, r.Ip), Scopes: r.Scopes,
 			CreatedAt: r.CreatedAt.Time, LastUsedAt: r.LastUsedAt.Time, ExpiresAt: r.ExpiresAt.Time}
 	}
 	return out, nil
@@ -323,6 +341,9 @@ func (s *Service) SignOut(ctx context.Context, token string) (Revoked, error) {
 func (s *Service) Sweep(ctx context.Context) error {
 	q, now := store.New(s.pool), at(s.now())
 	if err := q.SweepDeviceCodes(ctx, now); err != nil {
+		return fmt.Errorf("clitoken: sweep: %w", err)
+	}
+	if err := q.SweepAssistantCodes(ctx, now); err != nil {
 		return fmt.Errorf("clitoken: sweep: %w", err)
 	}
 	if err := q.SweepCLITokens(ctx, now); err != nil {
@@ -364,15 +385,15 @@ func checked(scopes []string) ([]string, error) {
 		return cliapi.Scopes, nil
 	}
 	for _, scope := range scopes {
-		if scope != cliapi.ScopeMCP && !slices.Contains(cliapi.Scopes, scope) {
+		if scope != cliapi.ScopeMCP && scope != cliapi.ScopeMCPWork && !slices.Contains(cliapi.Scopes, scope) {
 			return nil, &OAuthError{Code: "invalid_scope", Description: "Iglu has no scope of that name for a CLI token."}
 		}
 	}
 	return slices.Compact(slices.Sorted(slices.Values(scopes))), nil
 }
 
-// shown is a machine's own word about itself, cut to what a page can show.
-func shown(text string) string {
+// Shown is a machine's own word about itself, cut to what a page can show.
+func Shown(text string) string {
 	out := strings.TrimSpace(strings.Map(func(r rune) rune {
 		if !unicode.IsPrint(r) {
 			return -1

@@ -68,8 +68,8 @@
   tutorial: cli-localhost
 - version: 0.1.0
   id: iglu-mcp
-  title: Let your AI assistant look after your igloos
-  body: Run `iglu login --mcp` on your computer to let Claude Code or another assistant see your igloos and jobs. What it reads goes to the AI service it uses.
+  title: Let your AI assistant work in Iglu
+  body: Connect Claude Code or another assistant under **Profile → AI assistants**, and tick what it may do there as you. What it reads goes to the AI service it uses.
   requires: "ai.mcp != 'off'"
 - version: 0.1.0
   id: local-editor

@@ -67,6 +67,7 @@ type iglu struct {
 	releases map[string]string // by SHA-256
 	asked    []agentapi.DataCredentialRequest
 	commands []agentapi.CommandEvent
+	jobs     []agentapi.JobEvent
 }
 
 func (i *iglu) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -99,6 +100,11 @@ func (i *iglu) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var b agentapi.CommandEvents
 		_ = json.NewDecoder(r.Body).Decode(&b)
 		i.commands = append(i.commands, b.Events...)
+		w.WriteHeader(http.StatusNoContent)
+	case path == "/internal/job-events" && mine:
+		var e agentapi.JobEvent
+		_ = json.NewDecoder(r.Body).Decode(&e)
+		i.jobs = append(i.jobs, e)
 		w.WriteHeader(http.StatusNoContent)
 	case path == "/internal/git-credential" && mine:
 		answer(map[string]any{"username": "x-access-token", "password": "git-pass", "expires_at": time.Now().Add(time.Hour)})
@@ -474,6 +480,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	})
 
 	terminal(t, i, c, settings)
+	jobs(t, c, i)
 
 	share(t)
 	sources := []agentapi.DataSource{
@@ -668,6 +675,9 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 
 	t.Run("an update", func(t *testing.T) {
 		ttyd := listener(t)
+		long := counting('5', "long.txt")
+		long.TimeoutSeconds = 900 // the check after an update takes two minutes
+		must(t, c.StartJob(ctx, long))
 		next := build(t, "v1.1.0", pubKey, "../../../cmd/iglu-agent")
 		f := signed(t, key, "v1.1.0", next)
 		i.mu.Lock()
@@ -700,6 +710,17 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 		}
 		if got := typed(t, "work>", "'stage='+$env:STAGE; 'file='+(Get-Content "+keyFile+"); 'end='+(1+1)\r", "end=2"); listener(t) != ttyd || !strings.Contains(got, "stage=dev") || !strings.Contains(got, "file=s3cret in a file") {
 			t.Errorf("another terminal, or it lacks something: %q", got)
+		}
+		if !counts(t, "long.txt") {
+			t.Error("a job ended with the agent before it")
+		}
+		must(t, c.FreezeJobs(ctx))
+		if counts(t, "long.txt") {
+			t.Error("a frozen job goes on")
+		}
+		must(t, c.CancelJob(ctx, long.ID))
+		if e := i.jobEnd(t, long.ID); e.Result != "cancelled" {
+			t.Errorf("a job from before the update ended as %+v", e)
 		}
 	})
 

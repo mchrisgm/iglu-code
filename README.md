@@ -78,11 +78,10 @@ In this order. Each guide names what it needs from the one before.
 12. **Settings sync and dotfiles**, for people who want their own editor and shell setup in each
     igloo: [Settings sync and dotfiles](docs/admin/settings-sync.md). A dotfiles script runs with
     the person's own rights in the igloo and no more.
-13. **`iglu mcp`**, for people whose AI assistant, on their own computer, should work with their
-    igloos: [Iglu for AI assistants](docs/admin/command-line.md#iglu-for-ai-assistants). Whatever
-    its tools return, such as igloo names, statuses and the ends of job logs, goes to the AI
-    service that person's assistant uses. A log can hold far more than a name, so logs have a
-    switch of their own.
+13. **AI assistants that work in Iglu as their person**: they make igloos, write and run code in
+    them, and publish and share. People point an assistant at `<your Iglu address>/mcp` and sign in.
+    It is off until you allow it for a group, because what an assistant reads goes to the AI service
+    it uses: [Iglu for AI assistants](docs/admin/mcp.md).
 
 ## Operations
 
@@ -509,8 +508,8 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `hosting.naming_rule` | Site naming rules | hard |
 | `hosting.local_forward` | Local forwarding | hard |
 | `ai.ai_providers` | AI providers | hard |
-| `ai.mcp` | Iglu for AI tools on laptops | hard |
-| `ai.mcp_logs` | Job logs for AI tools | hard |
+| `ai.mcp` | Iglu for AI assistants | hard |
+| `ai.mcp_logs` | Job logs for AI assistants | hard |
 | `secrets.secret_names` | Secrets | hard |
 | `secrets.personal` | Personal secrets | hard |
 | `secrets.max_personal` | Personal secrets per person | hard |
@@ -723,9 +722,7 @@ Iglu is built in three tiers (spec §0). All three are
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote
-MCP endpoint (§26.4), which an AI assistant would reach over HTTPS and sign in to with OAuth:
-`iglu mcp` runs on the person's own computer.
+Kerberos sign-in to data sources (§8.2) is a future option and is not offered.
 
 **Out of scope:** email and Teams delivery of notifications (§22); only the alert
 webhook (§17.4) sends anything outside Iglu.

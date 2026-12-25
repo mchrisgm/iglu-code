@@ -122,7 +122,7 @@ test('a trusted repository fills in the dialog, sets its igloo up, and suggests 
   await page.getByRole('button', { name: 'Add suggested job Nightly refresh' }).click()
   const editor = page.getByRole('dialog', { name: 'New job' })
   await expect(editor.getByRole('textbox', { name: 'Program' })).toHaveValue('python')
-  await expect(editor.getByRole('textbox', { name: 'Working folder (optional)' })).toHaveValue('/home/dev/work/risk-dashboard')
+  await expect(editor.getByRole('textbox', { name: 'Working folder (optional)' })).toHaveValue('risk-dashboard')
   await expect(editor.getByRole('checkbox', { name: 'Run it on a schedule' })).not.toBeChecked()
   await editor.getByRole('button', { name: 'Create job' }).click()
   await expect(page.getByRole('heading', { name: 'Nightly refresh' })).toBeVisible()

@@ -29,7 +29,7 @@ func inHome(p string) (string, bool) {
 
 // openHome opens dev's home under root.
 func openHome(root string) (*os.Root, error) {
-	return os.OpenRoot(filepath.Join(root, devHome))
+	return os.OpenRoot(onDisk(root, devHome))
 }
 
 // regular passes on an opened file only if it is a regular file. Open with
@@ -84,25 +84,33 @@ func replaceIn(r *os.Root, rel string, data []byte, mode os.FileMode) (bool, err
 	if holds(r, rel, data) {
 		return false, nil
 	}
+	return true, putIn(r, rel, data, mode, -1, -1)
+}
+
+// putIn is replaceIn for a file that uid and gid own; -1 is the agent.
+func putIn(r *os.Root, rel string, data []byte, mode os.FileMode, uid, gid int) error {
 	var b [8]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return false, err
+		return err
 	}
 	tmp := filepath.Join(filepath.Dir(rel), "."+filepath.Base(rel)+".iglu-"+hex.EncodeToString(b[:]))
 	f, err := r.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
-		return false, err
+		return err
 	}
 	_, werr := f.Write(data)
+	if uid >= 0 {
+		werr = errors.Join(werr, f.Chown(uid, gid))
+	}
 	err = errors.Join(werr, f.Chmod(mode), f.Close()) // Chmod: the mode passed through the umask
 	if err == nil {
 		err = r.Rename(tmp, rel)
 	}
 	if err != nil {
 		_ = r.Remove(tmp)
-		return false, fmt.Errorf("~/%s cannot be saved: %w", rel, err)
+		return fmt.Errorf("~/%s cannot be saved: %w", rel, err)
 	}
-	return true, nil
+	return nil
 }
 
 // removeIn removes rel inside r, a link itself rather than what it names,

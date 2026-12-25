@@ -88,6 +88,9 @@ type Server struct {
 	SSH *SSH
 	// Jobs runs jobs (spec §23).
 	Jobs *Jobs
+	// Assisted runs the commands of assistants that work as the igloo's owner
+	// (extension spec §53).
+	Assisted *Jobs
 	// Commands records the commands typed in terminals (spec §12.13).
 	Commands *Commands
 	// Update replaces the agent with a newer one (spec §15.4).
@@ -184,6 +187,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /downloads/stage", s.stage)
 	mux.HandleFunc("POST /agent/update", s.update)
 	mux.HandleFunc("POST /editor", s.setEditor)
+	mux.HandleFunc("GET /ports", s.listeningPorts)
+	mux.HandleFunc("POST /tunnel", s.tunnel)
+	mux.HandleFunc("POST /sites/apply", s.applySites)
+	mux.HandleFunc("POST /sites/snapshot", s.snapshot)
+	mux.HandleFunc("POST /jobs/start", s.startJob)
+	mux.HandleFunc("POST /jobs/{id}/cancel", s.cancelJob)
+	mux.HandleFunc("POST /jobs/freeze", s.freezeJobs)
+	mux.HandleFunc("GET /jobs/{id}/log", s.jobLog)
 	if s.Windows != nil {
 		s.Windows.routes(s, mux)
 	} else {
@@ -233,19 +244,15 @@ func (s *Server) linuxRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /gpu", s.gpu)
 	mux.HandleFunc("POST /sanitise", s.sanitise)
 	mux.HandleFunc("GET /shared/log", s.sharedLog)
-	mux.HandleFunc("GET /ports", s.listeningPorts)
-	mux.HandleFunc("POST /tunnel", s.tunnel)
 	mux.HandleFunc("POST /ssh/session", s.sshSession)
 	mux.HandleFunc("POST /settings-sync/export", s.exportSettings)
 	mux.HandleFunc("POST /settings-sync/import", s.importSettings)
 	mux.HandleFunc("POST /settings-sync/extension", s.installExtension)
 	mux.HandleFunc("POST /dotfiles", s.dotfiles)
-	mux.HandleFunc("POST /sites/apply", s.applySites)
-	mux.HandleFunc("POST /sites/snapshot", s.snapshot)
-	mux.HandleFunc("POST /jobs/start", s.startJob)
-	mux.HandleFunc("POST /jobs/{id}/cancel", s.cancelJob)
-	mux.HandleFunc("POST /jobs/freeze", s.freezeJobs)
-	mux.HandleFunc("GET /jobs/{id}/log", s.jobLog)
+	mux.HandleFunc("POST /commands/start", s.startCommand)
+	mux.HandleFunc("GET /commands/{id}", s.commandState)
+	mux.HandleFunc("POST /commands/{id}/cancel", s.stopCommand)
+	mux.HandleFunc("POST /file", s.changeFile)
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {

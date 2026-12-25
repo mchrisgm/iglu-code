@@ -2,7 +2,8 @@
 
 The working log for the Iglu build. Read this first in every session. The specification
 is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 are in
-[docs/spec-without-entra.md](docs/spec-without-entra.md), which extends it.
+[docs/spec-without-entra.md](docs/spec-without-entra.md) and 50 to 55 in
+[docs/spec-assistants.md](docs/spec-assistants.md), which extend it.
 
 **Current tier:** none. P0, P1, P2, the full audit and P3 (Iglu with Entra optional) are closed.
 **Next task:** none that needs only code. `make test-proxmox` runs every night; what waits for other
@@ -1110,6 +1111,20 @@ How it closed (row 7):
 The audit report and the ship checklist are kept with the project's files
 (`audits/p3-audit.md`, `audits/p3-ship-checklist.md`).
 
+## AI assistants that work like their person (P4)
+
+Asked for on 25 December 2026: point an assistant at Iglu over MCP, and it does what its person could.
+The specification is [docs/spec-assistants.md](docs/spec-assistants.md), §50 to §55. Decisions D-990 to D-995, migration 00940.
+
+| Row | What | Spec | State |
+|---|---|---|---|
+| 1 | `/mcp` with sign-in in the browser and keys, the level `full`, files and commands, every operation of the API, the pages | §50 to §55 | in review |
+| 2 | Home mode starts at `full`, and the owner's own sign-in gives admin rights | §52 | [#451](https://github.com/mchrisgm/iglu-code/issues/451), waits for home mode, which is built separately |
+
+**Tried for real:** Claude Code 2.1 connects to the mock server by its browser sign-in and with a key.
+`make test-proxmox` has one write and run a file in an igloo on a real Proxmox VE.
+**Not tried:** Codex, VS Code and other assistants, whose setup lines follow their documentation.
+
 ## Windows igloos (#414)
 
 What only Linux igloos had, in rows of one pull request each ([#414](https://github.com/mchrisgm/iglu-code/issues/414), D-1010 onward,
@@ -1120,8 +1135,8 @@ migrations from 00960). Windows is tried for real on Windows Server 2025 in `.gi
 | 1 | Locked package settings are looked at again; the agent's log in the live console and in problem reports | §9.3, §19.5 | merged ([#447](https://github.com/mchrisgm/iglu-code/pull/447)); D-1010 |
 | 2 | Secrets as files, and sign-in files for package registries | §12.10, §9.3 | merged ([#448](https://github.com/mchrisgm/iglu-code/pull/448)); D-1011 |
 | 3 | The template: VS Code extensions, ODBC drivers for Oracle and SQLite, installer images in other languages | §12.7, §8.6 | merged ([#449](https://github.com/mchrisgm/iglu-code/pull/449)); D-1012 |
-| 4 | A terminal in the browser (PowerShell), and the recording of its commands | §12.15, §12.13 | in review; D-1013 |
-| 5 | Jobs, hosted sites and tunnels | §23, §24 | |
+| 4 | A terminal in the browser (PowerShell), and the recording of its commands | §12.15, §12.13 | merged ([#450](https://github.com/mchrisgm/iglu-code/pull/450)); D-1013 |
+| 5 | Jobs, hosted sites and tunnels | §23, §24 | in review; D-1014 |
 | 6 | An editor over SSH, settings sync and dotfiles | §26 | |
 | 7 | The catalogue of language versions, repository pins and setup steps | §12.22, §11.1 | |
 | 8 | Code-quality hooks and secret scanning at commit | §12.21, §12.12 | |

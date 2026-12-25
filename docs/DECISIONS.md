@@ -12840,6 +12840,49 @@ The check of D-975 lets a second person join the igloo and edit the file that it
 - **The check restarts the node once it is set up**, which Landlock needs, and which shows that what the guides ask for outlives a restart.
 - **Not covered**: JupyterLab, terminals and Windows desktops with guests.
 
+## D-990: An assistant with the access of its person (§26.4, extension §50 to §55)
+
+Asked for on 25 December 2026, in [spec-assistants.md](spec-assistants.md). It replaces "never file contents, never a command" of §26.4 and D-809 for people at `ai.mcp: full`, and nothing for the others.
+
+- **A level of the policy field there is, not a second field.** `full` includes `actions`, so one value says how far an assistant goes. The default stays `off`: with a company sign-in an admin gives it to a group.
+- **The person's rights, minus what would outlive the connection.** Every operation is open unless it is on a list with a reason: signing in, linking accounts, SSH keys, approving devices, keys and tokens. **Rejected: a list of what is open**, which each new page would have to remember.
+- **Admin roles by a right of their own** that the person ticks. Without it the session has no roles, as that of the `iglu` command.
+- **Files and commands need `features.file_download: on`.** D-809 holds this for job logs for the same reason: what an assistant reads leaves the igloo. A firm that approves downloads has not approved these.
+
+## D-991: Iglu signs assistants in itself (extension §51)
+
+Iglu is the OAuth 2.1 authorization server for `/mcp`. The MCP specification of 28 July 2026 asks for protected resource metadata (RFC 9728), PKCE and the `resource` parameter (RFC 8707). **Rejected: the firm's own provider**, which would need an app registration for each assistant, does not exist at home, and knows nothing of Iglu's policies.
+
+- **The tokens are rows of `cli_tokens`**, which have hashes, rotation, the end at suspension and the list in Profile. A connection stores how its person signed in and when, for the admin rules.
+- **Registration keeps nothing.** The client ID is the registration itself, sealed with Iglu's key. So the open endpoint has no table to fill, and a client that comes back after a year is still known. **Rejected: client ID metadata documents**, which the specification prefers: see §55. An assistant uses registration where a server does not offer them.
+- **A code is a row**, because it works once.
+- **Tokens for `/mcp` open `/mcp` only**, and those of the `iglu` command do not open it.
+
+## D-992: Working in an igloo through the agent (extension §53)
+
+- **Commands run as jobs do**: a systemd unit of their own as the dev user, with a time and a memory limit, a log and a stop. They are a second set of runs beside the jobs, which the agent keeps to itself: Iglu has no row for them. **Rejected: the SSH gateway**, which needs a key and may be off.
+- **Iglu asks for the output until the command ends or the wait is over.** An assistant's own time limit is about a minute, so longer ones are read again.
+- **A file is written by the agent inside the dev user's home**, through a handle that cannot leave it, only into a folder that belongs to the dev user, and as theirs. A link is refused instead of followed or replaced.
+
+## D-993: One tool for the rest of Iglu (extension §53)
+
+The API has over 600 operations, and an assistant reads the description of each tool before it starts. So `find_operations`, `describe_operation` and `call_operation` work on `api/openapi.yaml`, which the server has anyway, and send the request through the server's own routes as the person.
+
+- **Every change with it takes two calls.** The tool cannot know what each one means, and the preview shows the operation, its address and its content.
+- **Only JSON and text.** A file to download is for the browser, and the answer says so.
+- **What shows the content of other people's igloos or an igloo's files is left out**, as the rule on downloads would not hold there.
+
+## D-994: What an assistant can leave behind in an igloo (extension §53)
+
+- **An assistant can come back to a command for a day.** Its output is a file of the dev user beside the logs of jobs, and goes when those do.
+- **`write_file` and `edit_file` refuse text that has `[masked]` in it.** That is what an assistant sees in place of a secret, so writing it back would replace the secret with the word.
+
+## D-995: The pages for assistants (extension §54)
+
+- **A key starts without admin access ticked, a sign-in with it.** A key lies in a file for months. A person who just signed in for one assistant sees the tick before they connect.
+- **Setup is shown for Claude Code, Codex and VS Code**, whose commands and files are documented, and for any other assistant the address alone. `iglu login --mcp` prints the setup of assistants that start a program.
+- **A newcomer's welcome waits** while `/connect` or `/device` is open. Its tour leads to another page, and the program that asked would wait in vain.
+
 ## D-1010: Locked package settings and the agent's log in Windows igloos (§9.3, §12.18, §19.5)
 
 Chris asked for the twelve features that only Linux igloos had ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). This and the decisions after it take D-926 back, piece by piece.
@@ -12889,6 +12932,18 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 - **Asking for either record of a Windows igloo is asking for both.** A policy that wants the desktop recorded would be got round in the terminal, and the other way round. So one setting shows in the dialog, and the notice names both. This amends D-926 and the part of §12.18 in which the recording of the
   screen stands in for commands: it still does for all but PowerShell.
 - **The owner alone gets the terminal.** Guests and support staff would type under the owner's name, since they have no account of their own in Windows. They keep the desktop, whose recording says who was there. A command typed on the desktop is marked so.
+
+## D-1014: Jobs, hosted sites and tunnels in Windows igloos (§23, §24, §12.18)
+
+- **A job or a site's program is a unit of the agent's second process** (D-1013): it runs as the igloo's user in the sign-in that needs no desktop, goes on while the agent restarts, and belongs to a
+  [job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) with its memory limit. So ending it ends all it started. The process keeps the time limit and writes down how the program ended, for the agent that asks next.
+  **Rejected:** Task Scheduler and Windows services, which keep variables or passwords on the disk and tell little about how a program ended.
+- **Ending is at once.** Windows has nothing like SIGTERM that works for every program. A job that is cancelled or runs out of time has no 10 seconds to tidy up, as it has in Linux.
+- **Frozen, for a quarantine, means that every thread in the job object is [suspended](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-suspendthread).** Windows documents no way to freeze a whole job object.
+- **Port 3389 can be neither hosted nor tunnelled, in any igloo.** The recording and the clipboard and file rules of the desktop are in Iglu's own connection to it, which either way would go round.
+- **Folders are kept as in Linux igloos**, `/home/dev/work/…`, and the agent in Windows puts them where they are. People may write them as they like: a path inside the work folder with either kind of slash, or the full one of Windows. The pages now show paths inside the
+  work folder for every igloo, as the notebook picker did.
+- **Names of a hosted folder's files that could be [short names](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file#short-vs-long-names) answer 404 in Windows**, because `.git` is `GIT~1` there as well, and hidden files stay hidden.
 
 ## D-1017: Rust's programs in Linux igloos (§12.22)
 

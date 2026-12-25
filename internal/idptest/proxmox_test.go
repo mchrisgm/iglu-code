@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
 )
@@ -24,6 +25,18 @@ import (
 // node is the real Proxmox VE that deploy/test-proxmox/node.sh made. The folder
 // has its SSH key, its API's certificate authority and Iglu's API token.
 type node string
+
+// withKey sends an assistant's key with every request.
+type withKey struct {
+	http.RoundTripper
+	key string
+}
+
+func (w withKey) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Header.Set("Authorization", "Bearer "+w.key)
+	return w.RoundTripper.RoundTrip(req)
+}
 
 func (n node) file(name string) string { return filepath.Join(string(n), name) }
 
@@ -154,6 +167,7 @@ func TestIgluOnProxmox(t *testing.T) {
 			"igloos.max_igloos": 2, "igloos.max_running_igloos": 2, "igloos.cores": 2, "igloos.memory_mb": 2048, "igloos.disk_gb": 20, "igloos.allowed_templates": []string{"base"},
 			"features.terminal": true, "features.snapshots": true, "features.reset": true, "saving.save_points_max": 5, "backup.schedule": "daily", "workspace.apps": []string{"vscode", "terminal"},
 			"collab.collaboration": "pair", "collab.audience": "any_user", "network.network_mode": "allowlist", // without a network no shared editor
+			"ai.mcp": "full", "features.file_download": "on",
 		}}, &policy)
 		ada.api(http.MethodPost, "/api/admin/groups/"+group.ID+"/policies", object{"policy": policy.ID}, nil)
 
@@ -210,6 +224,52 @@ func TestIgluOnProxmox(t *testing.T) {
 			t.Errorf("the file says %q", got)
 		}
 		ada.api(http.MethodPost, "/api/collab-sessions/"+invited.Session.ID+"/end", nil, nil)
+	})
+
+	step("an assistant codes in it", func(t *testing.T) {
+		var made struct{ Key string }
+		ada.api(http.MethodPost, "/api/me/assistant-keys", object{"name": "Test", "rights": []string{"mcp", "mcp:work"}, "days": 1}, &made)
+		client := *iglu.Client()
+		client.Transport = withKey{client.Transport, made.Key}
+		assistant, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: iglu.URL + "/mcp", HTTPClient: &client}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = assistant.Close() }()
+		type answer struct {
+			Command, Output, Result string
+			Running                 bool
+		}
+		use := func(tool string, args object) (out answer) {
+			t.Helper()
+			args["igloo"] = "first"
+			res, err := assistant.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: args})
+			if err != nil {
+				t.Fatalf("%s: %v", tool, err)
+			}
+			said, _ := res.Content[0].(*mcp.TextContent)
+			if res.IsError || json.Unmarshal([]byte(said.Text), &out) != nil {
+				t.Fatalf("%s = %s", tool, said.Text)
+			}
+			return out
+		}
+		use("write_file", object{"path": "hello.sh", "content": "echo \"$(id -un) in $PWD\"\n"})
+		if got := use("run_command", object{"command": "bash hello.sh"}); got.Result != "succeeded" || !strings.Contains(got.Output, "dev in /home/dev/work") {
+			t.Errorf("ran %+v", got)
+		}
+		if got := inside(t, "stat -c %U:%a work/hello.sh"); got != "dev:644" {
+			t.Errorf("its file is %s", got)
+		}
+		server := use("run_command", object{"command": "sleep 4711", "wait_seconds": 0})
+		if !server.Running {
+			t.Errorf("a server %+v", server)
+		}
+		if got := use("stop_command", object{"command": server.Command}); got.Running || got.Result != "cancelled" {
+			t.Errorf("stopped %+v", got)
+		}
+		if got := inside(t, "pgrep -fx \"sleep 4711\" || echo gone"); got != "gone" {
+			t.Errorf("the server still runs as %s", got)
+		}
 	})
 
 	step("back to a save point", func(t *testing.T) {

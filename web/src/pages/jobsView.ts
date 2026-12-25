@@ -1,6 +1,6 @@
 import type { components } from '../api/schema'
 import { dateFormat, dayText } from '../time'
-import { envOf, line } from './hostingView'
+import { envOf, inWork, line } from './hostingView'
 import { durationText } from './liveView'
 
 export type Job = components['schemas']['Job']
@@ -9,8 +9,6 @@ export type JobLimits = components['schemas']['JobLimits']
 export type JobRun = components['schemas']['JobRun']
 export type JobRunStatus = components['schemas']['JobRunStatus']
 
-/** The work folder every job runs in (spec §23.3). */
-export const work = '/home/dev/work'
 
 type Tone = 'running' | 'neutral' | 'info' | 'danger' | 'success'
 
@@ -134,8 +132,6 @@ export const lastText = (j: Job) => (j.last_run ? states[j.last_run.status].labe
 /** What a job runs: its command, words with spaces quoted, or its notebook inside the work folder. */
 export const commandText = (j: Pick<Job, 'type' | 'argv' | 'notebook'>) => (j.type === 'notebook' ? inWork(j.notebook ?? '') : line(j.argv))
 
-/** A path inside the work folder, as people name it. */
-export const inWork = (path: string) => (path.startsWith(`${work}/`) ? path.slice(work.length + 1) : path)
 
 export const afterRuns: Record<string, string> = {
   return_to_previous: 'Return the igloo to how it was',
@@ -197,9 +193,9 @@ export function formOf(l: JobLimits, j?: Job, start?: Partial<Form>): Form {
     kind: j?.type === 'notebook' ? 'notebook' : 'command',
     program: j?.argv[0] ?? '',
     args: j?.argv.slice(1) ?? [],
-    notebook: j?.notebook ?? '',
+    notebook: inWork(j?.notebook ?? ''),
     params: Object.entries(j?.params ?? {}).map(([name, v]) => ({ name, kind: typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'boolean' : 'text', value: String(v) })),
-    workdir: j?.workdir ?? '',
+    workdir: inWork(j?.workdir ?? ''),
     env: Object.entries(j?.env ?? {})
       .map(([k, v]) => `${k}=${v}`)
       .join('\n'),
