@@ -183,6 +183,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /shared/file", s.sharedFile)
 	mux.HandleFunc("POST /downloads/stage", s.stage)
 	mux.HandleFunc("POST /agent/update", s.update)
+	mux.HandleFunc("POST /editor", s.setEditor)
 	if s.Windows != nil {
 		s.Windows.routes(s, mux)
 	} else {
@@ -226,7 +227,6 @@ func (s *Server) linuxRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /patch", s.patch)
 	mux.HandleFunc("POST /runtimes/apply", s.applyRuntimes)
 	mux.HandleFunc("POST /apps/apply", s.applyApps)
-	mux.HandleFunc("POST /editor", s.setEditor)
 	mux.HandleFunc("POST /hooks/apply", s.applyHooks)
 	mux.HandleFunc("POST /collab", s.setCollab)
 	mux.HandleFunc("POST /collab/connect", s.collabConnect)

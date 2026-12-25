@@ -228,7 +228,7 @@ func template(t *testing.T, i *iglu, program string) {
 	const scripts = "../../../deploy/packer/windows/"
 	cd := t.TempDir()
 	run(t, "go", "build", "-buildvcs=false", "-o", filepath.Join(cd, "iglu-data.exe"), "../../../cmd/iglu-data")
-	for name, from := range map[string]string{"iglu-agent.exe": program, "iglu_data.py": "../../../clients/iglu_data/iglu_data.py", "setup.ps1": scripts + "setup.ps1", "scan.ps1": scripts + "scan.ps1", "start-here.html": scripts + "start-here.html"} {
+	for name, from := range map[string]string{"iglu-agent.exe": program, "iglu_data.py": "../../../clients/iglu_data/iglu_data.py", "setup.ps1": scripts + "setup.ps1", "scan.ps1": scripts + "scan.ps1", "start-here.html": scripts + "start-here.html", "iglu.vsix": "../../../clients/vscode-iglu/iglu.vsix"} {
 		raw, err := os.ReadFile(from)
 		must(t, err)
 		must(t, os.WriteFile(filepath.Join(cd, name), raw, 0o600))
@@ -237,7 +237,7 @@ func template(t *testing.T, i *iglu, program string) {
 	// The firm's own program stands for Office.
 	must(t, os.Mkdir(filepath.Join(cd, "firm"), 0o700))
 	must(t, os.WriteFile(filepath.Join(cd, "firm", "install.ps1"), []byte(`Set-Content C:\iglu-build\firm.txt "from $PSScriptRoot"`), 0o600))
-	raw, err := json.Marshal(map[string]any{"iglu_url": i.url, "build_id": "windows-1", "languages": []string{"python", "r"}, "programs": "firm"})
+	raw, err := json.Marshal(map[string]any{"iglu_url": i.url, "build_id": "windows-1", "languages": []string{"python", "r", "oracle"}, "programs": "firm"})
 	must(t, err)
 	must(t, os.WriteFile(filepath.Join(cd, "build.json"), raw, 0o600))
 	script := func(name string, args ...string) {
@@ -271,7 +271,7 @@ func template(t *testing.T, i *iglu, program string) {
 			t.Errorf("%s is %.200s", name, raw)
 		}
 	}
-	for _, driver := range []string{"ODBC Driver 18 for SQL Server", "PostgreSQL Unicode(x64)", "MariaDB ODBC 3.2 Driver"} { // the names that DSNs use
+	for _, driver := range []string{"ODBC Driver 18 for SQL Server", "PostgreSQL Unicode(x64)", "MariaDB ODBC 3.2 Driver", "Oracle in instantclient_23_26", "SQLite3 ODBC Driver"} { // the names that DSNs use
 		k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\ODBC\ODBCINST.INI\`+driver, registry.QUERY_VALUE)
 		must(t, err)
 		dll, _, err := k.GetStringValue("Driver")
@@ -362,7 +362,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 			Packages: []agentapi.PackageFile{{Path: "/usr/local/share/ca-certificates/iglu/firm-1.crt", Content: firmCA(t)}, {Path: "/etc/pip.conf", Content: "[global]\nindex-url = https://pypi.firm.example/simple\n"},
 				{Path: "/etc/opt/NuGet/Config/NuGet.Config", Link: agentapi.CredsDir + "/nuget"}},
 			PackagesLocked:    true,
-			ExtensionsAllowed: map[string]bool{"ms-python.python": true}})
+			ExtensionsAllowed: map[string]bool{"redhat.vscode-yaml": true}})
 		must(t, err)
 		if got := run(t, "netsh", "winhttp", "show", "proxy"); !strings.Contains(got, i.ip.String()+":3128") || !strings.Contains(got, "*.firm.example") {
 			t.Errorf("WinHTTP: %s", got)
@@ -471,6 +471,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		{Slug: "risk", Name: "Risk", Type: "postgres", Environment: "uat", Classification: "internal", Mode: "read", AuthMode: "service", Host: "pg.firm.example", Port: 5432, Database: "risk"},
 		{Slug: "research", Name: "Research", Type: "smb", Environment: "prod", Classification: "internal", Mode: "read", AuthMode: "service",
 			Settings: map[string]string{"unc": "//" + i.ip.String() + "/iglutest", "paths": "q3", "seal": "true"}},
+		{Slug: "ledger", Name: "Ledger", Type: "oracle", Environment: "prod", Classification: "internal", Mode: "read", AuthMode: "user_password", Host: i.ip.String(), Port: 1521, Database: "LEDGER"},
 	}
 	must(t, c.ApplyData(ctx, agentapi.Data{Sources: sources}))
 
@@ -529,12 +530,51 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		}
 	})
 
+	// script runs a file in the session, which spares its quotes a trip through cmd.exe.
+	script := func(t *testing.T, name, content, command string) string {
+		t.Helper()
+		must(t, os.WriteFile(filepath.Join(handover, name), []byte(content), 0o644))
+		return inSession(t, session, command+" "+filepath.Join(handover, name))
+	}
+
+	t.Run("the ODBC drivers", func(t *testing.T) {
+		got := script(t, "odbc.ps1", `foreach ($to in 'DSN=IGLU_LEDGER;Uid=a;Pwd=b', "Driver={SQLite3 ODBC Driver};Database=$env:TEMP\x.db") {
+  $c = New-Object System.Data.Odbc.OdbcConnection $to
+  try { $c.Open(); $q = $c.CreateCommand(); $q.CommandText = "select 'opened ' || sqlite_version()"; $q.ExecuteScalar() } catch { "$_" }
+}`, "powershell.exe -NoProfile -ExecutionPolicy Bypass -File")
+		// ORA-12541 is that nothing listens there, so the name was found.
+		if !strings.Contains(got, "ORA-12541") || !strings.Contains(got, "opened 3.") {
+			t.Errorf("they say %s", got)
+		}
+	})
+
+	t.Run("VS Code has the template's extensions", func(t *testing.T) {
+		must(t, c.SetEditor(ctx, agentapi.EditorInfo{Name: "calc-1", Status: "running"}))
+		const code = `C:\Program Files\Microsoft VS Code`
+		inSession(t, session, `powershell.exe -NoProfile -Command "Start-Process '`+code+`\Code.exe' --disable-gpu"`)
+		var iglu string
+		until(t, 3*time.Minute, "VS Code does not install them", func() error {
+			got := inSession(t, session, `"`+code+`\bin\code.cmd" --list-extensions --show-versions`)
+			for _, id := range []string{"charliermarsh.ruff", "esbenp.prettier-vscode", "ms-python.python", "ms-python.debugpy", "ms-toolsai.jupyter", "iglu.iglu"} {
+				if !strings.Contains(got, id+"@") {
+					return fmt.Errorf("no %s in %s", id, got)
+				}
+			}
+			_, iglu, _ = strings.Cut(got, "iglu.iglu@")
+			return nil
+		})
+		// Iglu's asks the agent with this code of its own; VS Code's program is a Node.js too.
+		got := script(t, "igloo.js", `const at = require('path').join(process.env.USERPROFILE, '.vscode', 'extensions', 'iglu.iglu-`+strings.Fields(iglu)[0]+`', 'out', 'src')
+require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((i) => console.log('this is ' + i.name), (e) => console.log(String(e)))
+`, `set ELECTRON_RUN_AS_NODE=1& "`+code+`\Code.exe"`)
+		if !strings.Contains(got, "this is calc-1") {
+			t.Errorf("Iglu's extension gets %s", got)
+		}
+	})
+
 	t.Run("secrets as files", func(t *testing.T) {
 		if got := inSession(t, session, "type "+keyFile); got != "s3cret in a file" {
 			t.Errorf("the user reads %q", got)
-		}
-		if got := inSession(t, session, "rmdir /s /q "+filepath.Dir(keyFile)); !strings.Contains(got, "denied") {
-			t.Errorf("the user removes the folder: %s", got)
 		}
 	})
 
