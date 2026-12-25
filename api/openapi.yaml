@@ -400,6 +400,104 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /api/first-start:
+    parameters:
+      - $ref: "#/components/parameters/SetupCode"
+    get:
+      operationId: getFirstStart
+      summary: What the first start already knows (home spec §45).
+      description: |
+        Iglu answers here, and nowhere else but for its health and its pages,
+        until it is set up. Afterwards this answers 404. It answers private
+        networks only, and only under an address or a name that a private
+        network gives out.
+      tags: [home]
+      security: []
+      responses:
+        "200":
+          description: What is configured. Without the code that it needs, `code_needed` is all it says.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirstStart"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/first-start/proxmox:
+    parameters:
+      - $ref: "#/components/parameters/SetupCode"
+    post:
+      operationId: tryFirstStartProxmox
+      summary: Try a Proxmox server, and list its storages.
+      description: Changes nothing. The token is sent only to a server whose certificate is trusted.
+      tags: [home]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProxmoxTry"
+      responses:
+        "200":
+          description: What is there, or the certificate to trust first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProxmoxLook"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/first-start/finish:
+    parameters:
+      - $ref: "#/components/parameters/SetupCode"
+    post:
+      operationId: finishFirstStart
+      summary: Set Iglu up.
+      description: |
+        Tries everything before it saves anything, then saves it all or nothing.
+        At home the browser that asks is signed in. The server then goes on
+        into its normal start, which takes a few seconds.
+      tags: [home]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FirstStartAnswers"
+      responses:
+        "200":
+          description: Set up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [address]
+                properties:
+                  address:
+                    type: string
+                    description: Where Iglu is from now on.
+        "400":
+          description: An answer cannot work. `details.page` is the page that asked for it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/home:
     get:
       operationId: getHome
@@ -22301,6 +22399,13 @@ components:
         A token an admin made for the identity provider (extension spec §36.2).
         It opens `/scim/v2` and nothing else.
   parameters:
+    SetupCode:
+      name: Iglu-Setup-Code
+      in: header
+      description: The code of the first start, when the server has one.
+      schema:
+        type: string
+        maxLength: 200
     ScimID:
       name: id
       in: path
@@ -27723,6 +27828,173 @@ components:
       type: string
       minLength: 1
       maxLength: 72
+    FirstStart:
+      type: object
+      required: [code_needed]
+      properties:
+        code_needed:
+          type: boolean
+          description: Whether the request lacks the setup code, `IGLU_SETUP_CODE` on the server.
+        mock:
+          type: boolean
+          description: True when every external system is simulated (spec §30).
+        proxmox:
+          $ref: "#/components/schemas/HomeServer"
+        features:
+          type: array
+          description: The switches of home spec §46.1.
+          items:
+            $ref: "#/components/schemas/HomeFeature"
+    ProxmoxTry:
+      type: object
+      additionalProperties: false
+      properties:
+        address:
+          type: string
+          maxLength: 300
+          description: The address, a name or an IP address. Unset, the server that the environment names.
+        token_id:
+          type: string
+          maxLength: 200
+        secret:
+          type: string
+          maxLength: 200
+        fingerprint:
+          type: string
+          maxLength: 95
+          description: The certificate that the person trusts, by its SHA-256 fingerprint.
+    ProxmoxLook:
+      type: object
+      required: [address]
+      properties:
+        address:
+          type: string
+          description: The address in full.
+        certificate:
+          type: object
+          description: Set when nothing vouches for the server's certificate. Ask the person, then try again with its fingerprint.
+          required: [fingerprint, names, issuer, expires_at]
+          properties:
+            fingerprint:
+              type: string
+            names:
+              type: array
+              items:
+                type: string
+            issuer:
+              type: string
+            expires_at:
+              type: string
+              format: date-time
+        version:
+          type: string
+        nodes:
+          type: array
+          items:
+            type: string
+        storages:
+          type: array
+          description: What the token may use, those that can hold save points first.
+          items:
+            type: object
+            required: [name, kind, fits, free_bytes, size_bytes]
+            properties:
+              name:
+                type: string
+              kind:
+                type: string
+              fits:
+                type: boolean
+                description: Whether it can hold save points, as igloos need.
+              free_bytes:
+                type: integer
+                format: int64
+              size_bytes:
+                type: integer
+                format: int64
+    ProxmoxChoice:
+      type: object
+      additionalProperties: false
+      required: [address, token_id, secret, storage]
+      properties:
+        address:
+          type: string
+          maxLength: 300
+        token_id:
+          type: string
+          maxLength: 200
+        secret:
+          type: string
+          maxLength: 200
+        storage:
+          type: string
+          maxLength: 100
+        fingerprint:
+          type: string
+          maxLength: 95
+    FirstStartAnswers:
+      type: object
+      additionalProperties: false
+      required: [home, time_zone]
+      properties:
+        home:
+          type: boolean
+          description: True for one person at home, false for a company.
+        time_zone:
+          type: string
+          maxLength: 100
+        name:
+          type: string
+          maxLength: 200
+          description: At home, the owner's name.
+        passcode:
+          type: string
+          maxLength: 200
+          description: At home, what each new device is asked for.
+        features_off:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            maxLength: 50
+        address:
+          type: string
+          maxLength: 300
+          description: At a company, where people open Iglu.
+        company:
+          $ref: "#/components/schemas/FirstStartCompany"
+        proxmox:
+          $ref: "#/components/schemas/ProxmoxChoice"
+    FirstStartCompany:
+      type: object
+      additionalProperties: false
+      required: [workspace_domain, provider, client_id, client_secret, admin]
+      properties:
+        workspace_domain:
+          type: string
+          maxLength: 253
+        provider:
+          type: string
+          enum: [microsoft, oidc]
+        tenant:
+          type: string
+          maxLength: 100
+        provider_name:
+          type: string
+          maxLength: 40
+        issuer:
+          type: string
+          maxLength: 300
+        client_id:
+          type: string
+          maxLength: 300
+        client_secret:
+          type: string
+          maxLength: 500
+        admin:
+          type: string
+          maxLength: 300
+          description: The first admin's sign-in name at Microsoft, or the group of admins at an OpenID Connect provider.
     HomeFeature:
       type: object
       required: [id, group, name, help, on]

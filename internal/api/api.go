@@ -121,6 +121,9 @@ type Config struct {
 	// Home is the installation of one person at home (home spec §44). Nil means
 	// that this Iglu is a company's.
 	Home *home.Service
+	// FirstStart sets Iglu up from the browser. A server that has one serves
+	// nothing else.
+	FirstStart *Wizard
 	// CLITokens signs the iglu command in (spec §24.7). Nil refuses it.
 	CLITokens *clitoken.Service
 	// Keys seals what the server hands to an AI assistant to hand back: the
@@ -334,6 +337,7 @@ type Server struct {
 	identity       *identity.Service
 	cliTokens      *clitoken.Service
 	home           *home.Service
+	firstStart     *Wizard
 	keys           *keyring.Keyring
 	sshKeys        *sshgate.Keys
 	sshGateway     *sshgate.Address
@@ -458,6 +462,7 @@ func New(cfg Config) *Server {
 		identity:       cfg.Identity,
 		cliTokens:      cfg.CLITokens,
 		home:           cfg.Home,
+		firstStart:     cfg.FirstStart,
 		keys:           cfg.Keys,
 		sshKeys:        cfg.SSHKeys,
 		sshGateway:     cfg.SSHGateway,
@@ -570,6 +575,9 @@ func New(cfg Config) *Server {
 		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, Dir: cfg.ForensicDir, Version: Version(), Now: time.Now}
 	}
 	s.handler = s.chain(s.mux)
+	if s.firstStart != nil {
+		s.handler = s.chain(s.firstStartOnly(s.mux))
+	}
 	if s.dataAccess != nil {
 		s.dataCheck = &datasources.Checker{Catalog: s.dataSources, Access: s.dataAccess, Fields: s.entitlements, Decode: s.settings.Decode, NoMicrosoft: cfg.NoMicrosoft}
 		if s.learning != nil {

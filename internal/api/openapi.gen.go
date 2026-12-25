@@ -2368,6 +2368,24 @@ func (e FirstDayPersona) Valid() bool {
 	}
 }
 
+// Defines values for FirstStartCompanyProvider.
+const (
+	FirstStartCompanyProviderMicrosoft FirstStartCompanyProvider = "microsoft"
+	FirstStartCompanyProviderOidc      FirstStartCompanyProvider = "oidc"
+)
+
+// Valid indicates whether the value is a known member of the FirstStartCompanyProvider enum.
+func (e FirstStartCompanyProvider) Valid() bool {
+	switch e {
+	case FirstStartCompanyProviderMicrosoft:
+		return true
+	case FirstStartCompanyProviderOidc:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FreezeScope.
 const (
 	FreezeScopeAll       FreezeScope = "all"
@@ -11772,6 +11790,54 @@ type FirstDayWelcome struct {
 	Message   string             `json:"message"`
 }
 
+// FirstStart defines model for FirstStart.
+type FirstStart struct {
+	// CodeNeeded Whether the request lacks the setup code, `IGLU_SETUP_CODE` on the server.
+	CodeNeeded bool `json:"code_needed"`
+
+	// Features The switches of home spec §46.1.
+	Features *[]HomeFeature `json:"features,omitempty"`
+
+	// Mock True when every external system is simulated (spec §30).
+	Mock    *bool       `json:"mock,omitempty"`
+	Proxmox *HomeServer `json:"proxmox,omitempty"`
+}
+
+// FirstStartAnswers defines model for FirstStartAnswers.
+type FirstStartAnswers struct {
+	// Address At a company, where people open Iglu.
+	Address     *string            `json:"address,omitempty"`
+	Company     *FirstStartCompany `json:"company,omitempty"`
+	FeaturesOff *[]string          `json:"features_off,omitempty"`
+
+	// Home True for one person at home, false for a company.
+	Home bool `json:"home"`
+
+	// Name At home, the owner's name.
+	Name *string `json:"name,omitempty"`
+
+	// Passcode At home, what each new device is asked for.
+	Passcode *string        `json:"passcode,omitempty"`
+	Proxmox  *ProxmoxChoice `json:"proxmox,omitempty"`
+	TimeZone string         `json:"time_zone"`
+}
+
+// FirstStartCompany defines model for FirstStartCompany.
+type FirstStartCompany struct {
+	// Admin The first admin's sign-in name at Microsoft, or the group of admins at an OpenID Connect provider.
+	Admin           string                    `json:"admin"`
+	ClientId        string                    `json:"client_id"`
+	ClientSecret    string                    `json:"client_secret"`
+	Issuer          *string                   `json:"issuer,omitempty"`
+	Provider        FirstStartCompanyProvider `json:"provider"`
+	ProviderName    *string                   `json:"provider_name,omitempty"`
+	Tenant          *string                   `json:"tenant,omitempty"`
+	WorkspaceDomain string                    `json:"workspace_domain"`
+}
+
+// FirstStartCompanyProvider defines model for FirstStartCompany.Provider.
+type FirstStartCompanyProvider string
+
 // FolderUsage defines model for FolderUsage.
 type FolderUsage struct {
 	Bytes int64  `json:"bytes"`
@@ -15255,6 +15321,52 @@ type ProvisionedIgloo struct {
 // ProvisionedIglooStatus `waiting` is a new igloo waiting for capacity (see `waiting`).
 type ProvisionedIglooStatus string
 
+// ProxmoxChoice defines model for ProxmoxChoice.
+type ProxmoxChoice struct {
+	Address     string  `json:"address"`
+	Fingerprint *string `json:"fingerprint,omitempty"`
+	Secret      string  `json:"secret"`
+	Storage     string  `json:"storage"`
+	TokenId     string  `json:"token_id"`
+}
+
+// ProxmoxLook defines model for ProxmoxLook.
+type ProxmoxLook struct {
+	// Address The address in full.
+	Address string `json:"address"`
+
+	// Certificate Set when nothing vouches for the server's certificate. Ask the person, then try again with its fingerprint.
+	Certificate *struct {
+		ExpiresAt   time.Time `json:"expires_at"`
+		Fingerprint string    `json:"fingerprint"`
+		Issuer      string    `json:"issuer"`
+		Names       []string  `json:"names"`
+	} `json:"certificate,omitempty"`
+	Nodes *[]string `json:"nodes,omitempty"`
+
+	// Storages What the token may use, those that can hold save points first.
+	Storages *[]struct {
+		// Fits Whether it can hold save points, as igloos need.
+		Fits      bool   `json:"fits"`
+		FreeBytes int64  `json:"free_bytes"`
+		Kind      string `json:"kind"`
+		Name      string `json:"name"`
+		SizeBytes int64  `json:"size_bytes"`
+	} `json:"storages,omitempty"`
+	Version *string `json:"version,omitempty"`
+}
+
+// ProxmoxTry defines model for ProxmoxTry.
+type ProxmoxTry struct {
+	// Address The address, a name or an IP address. Unset, the server that the environment names.
+	Address *string `json:"address,omitempty"`
+
+	// Fingerprint The certificate that the person trusts, by its SHA-256 fingerprint.
+	Fingerprint *string `json:"fingerprint,omitempty"`
+	Secret      *string `json:"secret,omitempty"`
+	TokenId     *string `json:"token_id,omitempty"`
+}
+
 // PublishTemplateChoices defines model for PublishTemplateChoices.
 type PublishTemplateChoices struct {
 	// BasedOn The official template and version the igloo came from.
@@ -18386,6 +18498,9 @@ type ScimStart = int
 
 // SettingKey defines model for SettingKey.
 type SettingKey = string
+
+// SetupCode defines model for SetupCode.
+type SetupCode = string
 
 // SetupStepNumber defines model for SetupStepNumber.
 type SetupStepNumber = int
@@ -22480,6 +22595,24 @@ type ListDownloadManifestParams struct {
 	LeftOut *bool `form:"left_out,omitempty" json:"left_out,omitempty"`
 }
 
+// GetFirstStartParams defines parameters for GetFirstStart.
+type GetFirstStartParams struct {
+	// IgluSetupCode The code of the first start, when the server has one.
+	IgluSetupCode *SetupCode `json:"Iglu-Setup-Code,omitempty"`
+}
+
+// FinishFirstStartParams defines parameters for FinishFirstStart.
+type FinishFirstStartParams struct {
+	// IgluSetupCode The code of the first start, when the server has one.
+	IgluSetupCode *SetupCode `json:"Iglu-Setup-Code,omitempty"`
+}
+
+// TryFirstStartProxmoxParams defines parameters for TryFirstStartProxmox.
+type TryFirstStartProxmoxParams struct {
+	// IgluSetupCode The code of the first start, when the server has one.
+	IgluSetupCode *SetupCode `json:"Iglu-Setup-Code,omitempty"`
+}
+
 // InvitePendingMemberJSONBody defines body for InvitePendingMember for application/json ContentType.
 type InvitePendingMemberJSONBody struct {
 	ActiveFrom *openapi_types.Date `json:"active_from,omitempty"`
@@ -23813,6 +23946,12 @@ type GetDeviceTokenFormdataRequestBody GetDeviceTokenFormdataBody
 
 // DecideDownloadRequestJSONRequestBody defines body for DecideDownloadRequest for application/json ContentType.
 type DecideDownloadRequestJSONRequestBody DecideDownloadRequestJSONBody
+
+// FinishFirstStartJSONRequestBody defines body for FinishFirstStart for application/json ContentType.
+type FinishFirstStartJSONRequestBody = FirstStartAnswers
+
+// TryFirstStartProxmoxJSONRequestBody defines body for TryFirstStartProxmox for application/json ContentType.
+type TryFirstStartProxmoxJSONRequestBody = ProxmoxTry
 
 // InvitePendingMemberJSONRequestBody defines body for InvitePendingMember for application/json ContentType.
 type InvitePendingMemberJSONRequestBody InvitePendingMemberJSONBody
@@ -25588,6 +25727,15 @@ type ServerInterface interface {
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(w http.ResponseWriter, r *http.Request)
+	// GetFirstStart What the first start already knows (home spec §45).
+	// (GET /api/first-start)
+	GetFirstStart(w http.ResponseWriter, r *http.Request, params GetFirstStartParams)
+	// FinishFirstStart Set Iglu up.
+	// (POST /api/first-start/finish)
+	FinishFirstStart(w http.ResponseWriter, r *http.Request, params FinishFirstStartParams)
+	// TryFirstStartProxmox Try a Proxmox server, and list its storages.
+	// (POST /api/first-start/proxmox)
+	TryFirstStartProxmox(w http.ResponseWriter, r *http.Request, params TryFirstStartProxmoxParams)
 	// ListFreezes Freezes in force or scheduled, for the banner every signed-in page shows.
 	// (GET /api/freezes)
 	ListFreezes(w http.ResponseWriter, r *http.Request)
@@ -42343,6 +42491,129 @@ func (siw *ServerInterfaceWrapper) GetEntitlements(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetFirstStart operation middleware
+func (siw *ServerInterfaceWrapper) GetFirstStart(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetFirstStartParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Setup-Code" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Setup-Code")]; found {
+		var IgluSetupCode SetupCode
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Setup-Code", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Setup-Code", valueList[0], &IgluSetupCode, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Setup-Code", Err: err})
+			return
+		}
+
+		params.IgluSetupCode = &IgluSetupCode
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFirstStart(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FinishFirstStart operation middleware
+func (siw *ServerInterfaceWrapper) FinishFirstStart(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FinishFirstStartParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Setup-Code" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Setup-Code")]; found {
+		var IgluSetupCode SetupCode
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Setup-Code", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Setup-Code", valueList[0], &IgluSetupCode, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Setup-Code", Err: err})
+			return
+		}
+
+		params.IgluSetupCode = &IgluSetupCode
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishFirstStart(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TryFirstStartProxmox operation middleware
+func (siw *ServerInterfaceWrapper) TryFirstStartProxmox(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params TryFirstStartProxmoxParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Setup-Code" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Setup-Code")]; found {
+		var IgluSetupCode SetupCode
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Setup-Code", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Setup-Code", valueList[0], &IgluSetupCode, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Setup-Code", Err: err})
+			return
+		}
+
+		params.IgluSetupCode = &IgluSetupCode
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TryFirstStartProxmox(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListFreezes operation middleware
 func (siw *ServerInterfaceWrapper) ListFreezes(w http.ResponseWriter, r *http.Request) {
 
@@ -49498,6 +49769,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/break-glass", wrapper.SignInBreakGlass)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/passcode", wrapper.EnterPasscode)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/first-start", wrapper.GetFirstStart)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/first-start/proxmox", wrapper.TryFirstStartProxmox)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/first-start/finish", wrapper.FinishFirstStart)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/home", wrapper.GetHome)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/home/features", wrapper.GetHomeFeatures)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/features", wrapper.SetHomeFeatures)
@@ -80923,6 +81197,231 @@ func (response GetEntitlements401JSONResponse) VisitGetEntitlementsResponse(w ht
 	return err
 }
 
+type GetFirstStartRequestObject struct {
+	Params GetFirstStartParams
+}
+
+type GetFirstStartResponseObject interface {
+	VisitGetFirstStartResponse(w http.ResponseWriter) error
+}
+
+type GetFirstStart200JSONResponse FirstStart
+
+func (response GetFirstStart200JSONResponse) VisitGetFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFirstStart404JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetFirstStart404JSONResponse) VisitGetFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFirstStart429JSONResponse Error
+
+func (response GetFirstStart429JSONResponse) VisitGetFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishFirstStartRequestObject struct {
+	Params FinishFirstStartParams
+	Body   *FinishFirstStartJSONRequestBody
+}
+
+type FinishFirstStartResponseObject interface {
+	VisitFinishFirstStartResponse(w http.ResponseWriter) error
+}
+
+type FinishFirstStart200JSONResponse struct {
+	// Address Where Iglu is from now on.
+	Address string `json:"address"`
+}
+
+func (response FinishFirstStart200JSONResponse) VisitFinishFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishFirstStart400JSONResponse Error
+
+func (response FinishFirstStart400JSONResponse) VisitFinishFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishFirstStart401JSONResponse struct{ ErrorJSONResponse }
+
+func (response FinishFirstStart401JSONResponse) VisitFinishFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishFirstStart404JSONResponse Error
+
+func (response FinishFirstStart404JSONResponse) VisitFinishFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishFirstStart409JSONResponse Error
+
+func (response FinishFirstStart409JSONResponse) VisitFinishFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishFirstStart429JSONResponse Error
+
+func (response FinishFirstStart429JSONResponse) VisitFinishFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TryFirstStartProxmoxRequestObject struct {
+	Params TryFirstStartProxmoxParams
+	Body   *TryFirstStartProxmoxJSONRequestBody
+}
+
+type TryFirstStartProxmoxResponseObject interface {
+	VisitTryFirstStartProxmoxResponse(w http.ResponseWriter) error
+}
+
+type TryFirstStartProxmox200JSONResponse ProxmoxLook
+
+func (response TryFirstStartProxmox200JSONResponse) VisitTryFirstStartProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TryFirstStartProxmox400JSONResponse struct{ ErrorJSONResponse }
+
+func (response TryFirstStartProxmox400JSONResponse) VisitTryFirstStartProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TryFirstStartProxmox401JSONResponse Error
+
+func (response TryFirstStartProxmox401JSONResponse) VisitTryFirstStartProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TryFirstStartProxmox404JSONResponse Error
+
+func (response TryFirstStartProxmox404JSONResponse) VisitTryFirstStartProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TryFirstStartProxmox429JSONResponse Error
+
+func (response TryFirstStartProxmox429JSONResponse) VisitTryFirstStartProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListFreezesRequestObject struct {
 }
 
@@ -98047,6 +98546,15 @@ type StrictServerInterface interface {
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(ctx context.Context, request GetEntitlementsRequestObject) (GetEntitlementsResponseObject, error)
+	// GetFirstStart What the first start already knows (home spec §45).
+	// (GET /api/first-start)
+	GetFirstStart(ctx context.Context, request GetFirstStartRequestObject) (GetFirstStartResponseObject, error)
+	// FinishFirstStart Set Iglu up.
+	// (POST /api/first-start/finish)
+	FinishFirstStart(ctx context.Context, request FinishFirstStartRequestObject) (FinishFirstStartResponseObject, error)
+	// TryFirstStartProxmox Try a Proxmox server, and list its storages.
+	// (POST /api/first-start/proxmox)
+	TryFirstStartProxmox(ctx context.Context, request TryFirstStartProxmoxRequestObject) (TryFirstStartProxmoxResponseObject, error)
 	// ListFreezes Freezes in force or scheduled, for the banner every signed-in page shows.
 	// (GET /api/freezes)
 	ListFreezes(ctx context.Context, request ListFreezesRequestObject) (ListFreezesResponseObject, error)
@@ -109988,6 +110496,98 @@ func (sh *strictHandler) GetEntitlements(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetEntitlementsResponseObject); ok {
 		if err := validResponse.VisitGetEntitlementsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFirstStart operation middleware
+func (sh *strictHandler) GetFirstStart(w http.ResponseWriter, r *http.Request, params GetFirstStartParams) {
+	var request GetFirstStartRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetFirstStart(ctx, request.(GetFirstStartRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFirstStart")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFirstStartResponseObject); ok {
+		if err := validResponse.VisitGetFirstStartResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FinishFirstStart operation middleware
+func (sh *strictHandler) FinishFirstStart(w http.ResponseWriter, r *http.Request, params FinishFirstStartParams) {
+	var request FinishFirstStartRequestObject
+
+	request.Params = params
+
+	var body FinishFirstStartJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FinishFirstStart(ctx, request.(FinishFirstStartRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishFirstStart")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishFirstStartResponseObject); ok {
+		if err := validResponse.VisitFinishFirstStartResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TryFirstStartProxmox operation middleware
+func (sh *strictHandler) TryFirstStartProxmox(w http.ResponseWriter, r *http.Request, params TryFirstStartProxmoxParams) {
+	var request TryFirstStartProxmoxRequestObject
+
+	request.Params = params
+
+	var body TryFirstStartProxmoxJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TryFirstStartProxmox(ctx, request.(TryFirstStartProxmoxRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TryFirstStartProxmox")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TryFirstStartProxmoxResponseObject); ok {
+		if err := validResponse.VisitTryFirstStartProxmoxResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -136,7 +136,7 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 				}
 			}
 		}
-		x := exchange{w: w, r: r, plain: s.home != nil && !overHTTPS(r)}
+		x := exchange{w: w, r: r, plain: (s.home != nil || s.firstStart != nil) && !overHTTPS(r)}
 		ctx = context.WithValue(ctx, exchangeKey{}, x)
 		if m := iglooPath.FindStringSubmatch(r.URL.Path); m != nil {
 			noteLogIgloo(ctx, m[1])

@@ -336,6 +336,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/first-start": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The code of the first start, when the server has one. */
+                "Iglu-Setup-Code"?: components["parameters"]["SetupCode"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the first start already knows (home spec §45).
+         * @description Iglu answers here, and nowhere else but for its health and its pages,
+         *     until it is set up. Afterwards this answers 404. It answers private
+         *     networks only, and only under an address or a name that a private
+         *     network gives out.
+         */
+        get: operations["getFirstStart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/first-start/proxmox": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The code of the first start, when the server has one. */
+                "Iglu-Setup-Code"?: components["parameters"]["SetupCode"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try a Proxmox server, and list its storages.
+         * @description Changes nothing. The token is sent only to a server whose certificate is trusted.
+         */
+        post: operations["tryFirstStartProxmox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/first-start/finish": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The code of the first start, when the server has one. */
+                "Iglu-Setup-Code"?: components["parameters"]["SetupCode"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Iglu up.
+         * @description Tries everything before it saves anything, then saves it all or nothing.
+         *     At home the browser that asks is signed in. The server then goes on
+         *     into its normal start, which takes a few seconds.
+         */
+        post: operations["finishFirstStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home": {
         parameters: {
             query?: never;
@@ -16584,6 +16658,81 @@ export interface components {
          */
         SessionProvider: "microsoft" | "github" | "breakglass" | "oidc" | "home";
         HomePasscode: string;
+        FirstStart: {
+            /** @description Whether the request lacks the setup code, `IGLU_SETUP_CODE` on the server. */
+            code_needed: boolean;
+            /** @description True when every external system is simulated (spec §30). */
+            mock?: boolean;
+            proxmox?: components["schemas"]["HomeServer"];
+            /** @description The switches of home spec §46.1. */
+            features?: components["schemas"]["HomeFeature"][];
+        };
+        ProxmoxTry: {
+            /** @description The address, a name or an IP address. Unset, the server that the environment names. */
+            address?: string;
+            token_id?: string;
+            secret?: string;
+            /** @description The certificate that the person trusts, by its SHA-256 fingerprint. */
+            fingerprint?: string;
+        };
+        ProxmoxLook: {
+            /** @description The address in full. */
+            address: string;
+            /** @description Set when nothing vouches for the server's certificate. Ask the person, then try again with its fingerprint. */
+            certificate?: {
+                fingerprint: string;
+                names: string[];
+                issuer: string;
+                /** Format: date-time */
+                expires_at: string;
+            };
+            version?: string;
+            nodes?: string[];
+            /** @description What the token may use, those that can hold save points first. */
+            storages?: {
+                name: string;
+                kind: string;
+                /** @description Whether it can hold save points, as igloos need. */
+                fits: boolean;
+                /** Format: int64 */
+                free_bytes: number;
+                /** Format: int64 */
+                size_bytes: number;
+            }[];
+        };
+        ProxmoxChoice: {
+            address: string;
+            token_id: string;
+            secret: string;
+            storage: string;
+            fingerprint?: string;
+        };
+        FirstStartAnswers: {
+            /** @description True for one person at home, false for a company. */
+            home: boolean;
+            time_zone: string;
+            /** @description At home, the owner's name. */
+            name?: string;
+            /** @description At home, what each new device is asked for. */
+            passcode?: string;
+            features_off?: string[];
+            /** @description At a company, where people open Iglu. */
+            address?: string;
+            company?: components["schemas"]["FirstStartCompany"];
+            proxmox?: components["schemas"]["ProxmoxChoice"];
+        };
+        FirstStartCompany: {
+            workspace_domain: string;
+            /** @enum {string} */
+            provider: "microsoft" | "oidc";
+            tenant?: string;
+            provider_name?: string;
+            issuer?: string;
+            client_id: string;
+            client_secret: string;
+            /** @description The first admin's sign-in name at Microsoft, or the group of admins at an OpenID Connect provider. */
+            admin: string;
+        };
         HomeFeature: {
             id: string;
             /** @description The heading it stands under. */
@@ -21372,6 +21521,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The code of the first start, when the server has one. */
+        SetupCode: string;
         /** @description The `id` Iglu gave the record. */
         ScimID: string;
         /** @description One comparison such as `userName eq "anna@firm.example"`. */
@@ -21857,6 +22008,105 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getFirstStart: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The code of the first start, when the server has one. */
+                "Iglu-Setup-Code"?: components["parameters"]["SetupCode"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is configured. Without the code that it needs, `code_needed` is all it says. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstStart"];
+                };
+            };
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    tryFirstStartProxmox: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The code of the first start, when the server has one. */
+                "Iglu-Setup-Code"?: components["parameters"]["SetupCode"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProxmoxTry"];
+            };
+        };
+        responses: {
+            /** @description What is there, or the certificate to trust first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxmoxLook"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    finishFirstStart: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The code of the first start, when the server has one. */
+                "Iglu-Setup-Code"?: components["parameters"]["SetupCode"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirstStartAnswers"];
+            };
+        };
+        responses: {
+            /** @description Set up. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Where Iglu is from now on. */
+                        address: string;
+                    };
+                };
+            };
+            /** @description An answer cannot work. `details.page` is the page that asked for it. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
