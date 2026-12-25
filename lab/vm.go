@@ -60,7 +60,7 @@ func (v *vm) boot(mac string, cds ...string) {
 	fwd := fmt.Sprintf("user,id=n0,hostfwd=tcp:127.0.0.1:%d-%s:8081,hostfwd=tcp:127.0.0.1:%d-%s:3389", v.agent, v.ip, v.rdp, v.ip)
 	args := []string{
 		"-name", v.name, "-machine", "q35,accel=kvm,smm=on", "-smp", "4", "-m", "8192",
-		"-cpu", "host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_vpindex,hv_runtime,hv_synic,hv_stimer,hv_reset,hv_frequencies",
+		"-cpu", "host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_vpindex,hv_runtime,hv_synic,hv_stimer,hv_time,hv_reset,hv_frequencies",
 		"-global", "driver=cfi.pflash01,property=secure,value=on",
 		"-drive", "if=pflash,unit=0,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd",
 		"-drive", "if=pflash,unit=1,format=raw,file=" + v.vars,
