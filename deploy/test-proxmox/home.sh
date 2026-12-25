@@ -17,12 +17,15 @@ die() { echo "home: $*" >&2; exit 1; }
 step() { echo; echo "=== $(date +%T) $*"; }
 pve() { ssh -q -i "$FOLDER/id" -p 2022 -o UserKnownHostsFile="$FOLDER/known_hosts" root@127.0.0.1 "$@"; }
 trouble() {
-	[ $? != 0 ] || return 0
+	status=$?
+	[ -z "$neighbour" ] || kill "$neighbour" 2>/dev/null || true
+	[ $status != 0 ] || return 0
 	# shellcheck disable=SC2016 # for the node's shell
 	pve 'tail -n 60 /etc/iglu/home/install.log; pct list; qm list; systemctl --failed --no-pager
 		id=$(cat /etc/iglu/home/iglu) && pct exec $id -- sh -c "systemctl --failed --no-pager; journalctl -b -u iglu-server -u unbound -n 60 --no-pager"' >&2 || true
 }
 
+neighbour=""
 sudo "$HERE/node.sh" bare "$FOLDER"
 trap trouble EXIT
 
@@ -40,9 +43,18 @@ step "what the igloo reaches"
 igloo=$(pve "basename -s .conf \$(grep -lE '^tags:.*\biglu\b' /etc/pve/lxc/*.conf)")
 inside() { pve "pct exec $igloo -- su - dev -c '$1'"; }
 inside "curl -fsS -o /dev/null --max-time 20 https://pypi.org/simple/pip/" || die "the igloo does not reach the internet"
-for place in https://10.77.0.1:8006 https://10.0.2.15:8006; do
-	if inside "curl -kfsS -o /dev/null --max-time 5 --noproxy \"*\" $place || curl -kfsS -o /dev/null --max-time 5 $place"; then die "the igloo reaches $place"; fi
-done
+# 10.0.2.2 is this computer, as the node sees it: another one in the home network.
+python3 -m http.server 8099 --bind 127.0.0.1 --directory "$HERE" >/dev/null 2>&1 &
+neighbour=$!
+pve "curl -fsS -o /dev/null --retry 5 --retry-connrefused http://10.0.2.2:8099/" || die "the node does not reach its neighbour, so nothing shows whether the igloo does"
+apart() {
+	inside true || die "the igloo does not answer"
+	for place in https://10.77.0.1:8006 https://10.0.2.15:8006 http://10.0.2.2:8099; do
+		if inside "curl -ksS -o /dev/null --max-time 5 --noproxy \"*\" $place"; then die "the igloo reaches $place"; fi
+		if inside "curl -kfsS -o /dev/null --max-time 5 $place"; then die "the igloo reaches $place through Iglu"; fi
+	done
+}
+apart
 
 step "installing it again, which changes nothing"
 state() { pve "pct list; pct config $igloo; cat /etc/iglu/home/template /etc/iglu/gateway.nft /etc/pve/firewall/cluster.fw; md5sum /etc/iglu/home/token"; }
@@ -54,8 +66,8 @@ grep -q '^Everything is ready' "$FOLDER/install.txt" || die "the second run did 
 step "taking it away, first with an igloo and then without"
 pve "$INSTALL --uninstall"
 pve "pct status $igloo" | grep -q running || die "the igloo went too"
-if inside "curl -kfsS -o /dev/null --max-time 5 https://10.0.2.15:8006"; then die "the igloo reaches the home network without Iglu"; fi
+apart
 pve "pct stop $igloo && pct destroy $igloo --purge && $INSTALL --uninstall"
-left=$(pve "pct list | tail -n +2; pveum user list | grep iglu; pveum pool list | grep iglu; pveum role list | grep Iglu; ip -br link | grep vmbr1; ls /etc/iglu/home; systemctl list-unit-files | grep iglu; nft list tables | grep iglu" 2>/dev/null || true)
+left=$(pve "pct list | tail -n +2; pveum user list | grep iglu; pveum pool list | grep iglu; pveum role list | grep Iglu; ip -br link | grep vmbr1; ls -d /etc/iglu/home /etc/iglu-hostd /usr/local/sbin/iglu-hostd; grep -i iglu /etc/pve/firewall/cluster.fw; systemctl list-unit-files | grep iglu; nft list tables | grep iglu" 2>/dev/null || true)
 [ -z "$left" ] || die "this is left of Iglu: $left"
 echo "Nothing is left."
