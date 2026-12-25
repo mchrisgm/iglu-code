@@ -1,0 +1,21 @@
+# Answers Proxmox VE's installer for `make test-proxmox`; node.sh adds an SSH key.
+# https://pve.proxmox.com/wiki/Automated_Installation. The password is for this
+# test only.
+[global]
+keyboard = "en-us"
+country = "us"
+timezone = "UTC"
+fqdn = "pve.iglu.test"
+mailto = "root@iglu.test"
+root-password = "iglu-test-only"
+reboot-mode = "power-off"
+root-ssh-keys = ["@KEY@"]
+
+[network]
+source = "from-dhcp"
+
+# Igloos need a storage with snapshots: this makes local-zfs.
+[disk-setup]
+filesystem = "zfs"
+zfs.raid = "raid0"
+disk-list = ["vda"]
