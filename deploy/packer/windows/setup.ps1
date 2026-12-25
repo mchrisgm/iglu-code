@@ -186,6 +186,7 @@ Import-Certificate -FilePath "$PSScriptRoot\iglu-internal-ca.pem" -CertStoreLoca
 $shipped = 'C:\Program Files\Microsoft VS Code\bootstrap\extensions'
 New-Item -ItemType Directory -Force $shipped | Out-Null
 Copy-Item "$PSScriptRoot\iglu.vsix" $shipped
+Set-ItemProperty "$shipped\iglu.vsix" IsReadOnly $false # Windows copies that from the CD too
 # It has the editor format with the firm's rules (spec §12.21), which are elsewhere here.
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $vsix = [IO.Compression.ZipFile]::Open("$shipped\iglu.vsix", 'Update')
