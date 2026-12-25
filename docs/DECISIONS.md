@@ -12915,6 +12915,21 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 - **Settings sync writes the files of the VS Code on the desktop** and asks its command line about extensions. Extensions come from Microsoft's marketplace through Iglu's proxy. VS Code in Windows can use another one only as [Microsoft's private marketplace](https://code.visualstudio.com/docs/enterprise/extensions), which needs a service of the firm's own and signed-in GitHub accounts.
 - **For dotfiles a PowerShell script with the same name goes first**, since most `install.sh` files expect Linux or macOS. Without one, Git's Bash runs what the person chose. A script's programs end with it, where on Linux they may go on: it is a unit with an end (D-1014).
 
+## D-1016: Language versions, pins and setup steps in Windows igloos (§12.22, §11.1, §12.18)
+
+- **One row in the catalogue has both builds of a version**, for Linux and for Windows. Policies name versions, not builds, and a status, an end of life or a block means the version. Each build has its own
+  hash, signature check, scan and publication, so one that is added to a published version waits for an approval of its own.
+  **Rejected:** a row for each build, which would have an admin block 3.12.7 twice, and leave igloos on it when they forget the second.
+- **Builds come from where the Linux ones do**, except R's: Posit builds none for Windows, so CRAN's installer it is, from `cloud.r-project.org`. **Rust is the GNU build**, which brings its linker. The other needs
+  Visual Studio's, whose licence is the firm's to settle.
+- **mise switches the same languages as on Linux**, through its shims, and is in the template with its variables set for the machine. Its downloads are off.
+- **The wrappers for R, .NET and Rust are hard links to the agent's own program**, which sees by which name it was started. A `.cmd` file would not do: programs that start `Rscript` or `dotnet` look for an `.exe`, and
+  batch files change some arguments on the way. The link starts the real program in a job object, so stopping one stops the other.
+- **R's installer runs into the version's folder** without questions, and its uninstaller takes it away again. Everything else is unpacked with Windows' own `tar`. The builds of Python have pip as a module only, so the agent makes `pip.exe` for the folder.
+- **What a person runs cannot change a version.** The folders are writable for the system and administrators only, and the agent starts nothing in a folder that others write to, because Python would load modules from there.
+- **A template from before this has no `/runtimes/apply`.** Building an igloo with a chosen version then fails with that reason, rather than giving people an igloo without what they chose. For pins Iglu logs it and goes on, as before.
+- **Setup steps are units like jobs** (D-1014), run as the igloo's user. A single line of `devcontainer.json` is for a POSIX shell, so Git's Bash runs it.
+
 ## D-1017: Rust's programs in Linux igloos (§12.22)
 
 - **What was wrong.** An igloo with Rust had no `cargo` and no `rustc` on its PATH. mise links a Rust version
