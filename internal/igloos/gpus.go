@@ -319,8 +319,8 @@ func (s *Service) checkGPU(ctx context.Context, template, version string, settin
 		return err
 	}
 	switch {
-	case ask.mode == GPUDedicated && t.Kind != KindLinuxVM:
-		return &Refusal{Code: "gpu_kind", Message: "Only a Linux virtual machine igloo can have a whole GPU. Choose its template, or a shared GPU or a slice for a container."}
+	case ask.mode == GPUDedicated && !IsVM(t.Kind):
+		return &Refusal{Code: "gpu_kind", Message: "Only a virtual machine igloo can have a whole GPU. Choose its template, or a shared GPU or a slice for a container."}
 	case ask.mode != GPUDedicated && t.Kind != KindContainer:
 		return &Refusal{Code: "gpu_kind", Message: "A virtual machine igloo takes a whole GPU. Shared ones and slices are for containers."}
 	case ask.mode != GPUDedicated && t.GpuDriver == "":

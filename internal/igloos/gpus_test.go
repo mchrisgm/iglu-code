@@ -266,6 +266,7 @@ func TestSettingsMustFitAGPUThereIs(t *testing.T) {
 	f.built(t, &dialled{})
 	f.cards(t)
 	f.use(t, "pve-mock", t4, GPUShared, "")
+	f.use(t, "pve2", forVMs, GPUDedicated, "")
 	two := asking(GPUShared, "Tesla T4")
 	two["gpu.max_per_igloo"] = json.RawMessage("2")
 	several := asking(GPUShared, "Tesla T4")
@@ -282,6 +283,7 @@ func TestSettingsMustFitAGPUThereIs(t *testing.T) {
 		"an unused card":     {asking(GPUSlices, bigCard), "", "gpu_none"},
 		"whole in container": {asking(GPUDedicated, "Tesla T4"), "", "gpu_kind"},
 		"shared in a VM":     {asking(GPUShared, "Tesla T4"), `UPDATE templates SET kind = 'vm_linux'`, "gpu_kind"},
+		"whole in Windows":   {asking(GPUDedicated, "Tesla V100"), `UPDATE templates SET kind = 'vm_windows'`, ""},
 		"no GPU software":    {asking(GPUShared, "Tesla T4"), `UPDATE templates SET kind = 'lxc', gpu_driver = ''`, "gpu_template"},
 	} {
 		if c.change != "" {
