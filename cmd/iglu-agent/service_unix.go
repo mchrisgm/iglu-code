@@ -29,6 +29,8 @@ const (
 	defaultState     = "/var/lib/iglu"
 )
 
+var ownElsewhere []string // the agent's folder has it all
+
 // logTo is where the agent logs: journald keeps stdout.
 func logTo() io.Writer { return os.Stdout }
 

@@ -1,0 +1,26 @@
+diff --git a/deploy/packer/windows/setup.ps1 b/deploy/packer/windows/setup.ps1
+index 5b948a46..847b5a59 100644
+--- a/deploy/packer/windows/setup.ps1
++++ b/deploy/packer/windows/setup.ps1
+@@ -101,18 +101,18 @@ allow_reboot=false
+ stop_service_on_exit=false
+ check_latest_version=false
+ logdir=$cloudbase\log\
++user_data_plugins=cloudbaseinit.plugins.common.userdataplugins.cloudconfig.CloudConfigPlugin
++cloud_config_plugins=hostname
+ "@
+ Set-Content -Encoding Ascii "$cloudbase\conf\cloudbase-init.conf" @"
+ $common
+ logfile=cloudbase-init.log
+-plugins=cloudbaseinit.plugins.common.networkconfig.NetworkConfigPlugin
++plugins=cloudbaseinit.plugins.common.networkconfig.NetworkConfigPlugin,cloudbaseinit.plugins.common.userdata.UserDataPlugin
+ "@
+ Set-Content -Encoding Ascii "$cloudbase\conf\cloudbase-init-unattend.conf" @"
+ $common
+ logfile=cloudbase-init-unattend.log
+ plugins=cloudbaseinit.plugins.common.userdata.UserDataPlugin
+-user_data_plugins=cloudbaseinit.plugins.common.userdataplugins.cloudconfig.CloudConfigPlugin
+-cloud_config_plugins=hostname
+ "@
+ 
+ # Iglu's own programs. Copied, not moved, so that they get this folder's rights.

@@ -131,6 +131,8 @@ Set-Content C:\iglu-test\sysprep.txt ran`), 0o600))
 			}
 			return nil
 		})
+		// The next igloo has another network card, so the agent finds that its state is not its own.
+		must(t, os.WriteFile(filepath.Join(agentapi.WindowsState, "mac"), []byte("02:00:00:00:00:01"), 0o600))
 		run(t, "sc.exe", "start", "iglu-agent")
 		until(t, time.Minute, "it does not enrol", func() error {
 			i.mu.Lock()

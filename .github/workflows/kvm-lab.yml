@@ -8,6 +8,10 @@ jobs:
   windows:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        named: [false, true]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,6 +35,8 @@ jobs:
           sudo chmod 666 /dev/kvm; sudo aa-teardown || true
           sudo mkdir -p /mnt/lab; sudo chown "$USER" /mnt/lab
           ls /usr/share/OVMF; command -v xfreerdp3 xfreerdp nbdcopy swtpm; df -h
+      - if: matrix.named
+        run: git apply lab/name.patch
       - name: Build
         run: |
           mkdir -p bin/clients

@@ -235,7 +235,7 @@ func left(disk string, words ...string) {
 
 const logs = `foreach ($f in 'C:\ProgramData\Iglu\state\agent.log','C:\Windows\Panther\setuperr.log','C:\Windows\Panther\UnattendGC\setuperr.log','C:\Windows\System32\Sysprep\Panther\setuperr.log','C:\Program Files\Cloudbase Solutions\Cloudbase-Init\log\cloudbase-init-unattend.log','C:\Program Files\Cloudbase Solutions\Cloudbase-Init\log\cloudbase-init.log') { "== $f"; Get-Content $f -Tail 40 -ErrorAction SilentlyContinue }`
 
-const state = `$cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'; "host $env:COMPUTERNAME, build $($cv.CurrentBuild).$($cv.UBR)"; (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState; ` +
+const state = `$cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'; "host $env:COMPUTERNAME, next $((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters').'NV Hostname'), build $($cv.CurrentBuild).$($cv.UBR)"; (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState; ` +
 	`Get-LocalUser | ForEach-Object { "$($_.Name) $($_.SID) $($_.Enabled)" }; Get-Service iglu-agent, cloudbase-init, TermService, WSearch | ForEach-Object { "$($_.Name) $($_.Status) $($_.StartType)" }; (Get-NetIPAddress -AddressFamily IPv4).IPAddress -join ' '; Get-Volume -DriveLetter C | Format-List Size, SizeRemaining; dir C:\Users | ForEach-Object Name`
 
 func main() {
@@ -354,13 +354,13 @@ func igloos(i *iglu, base *vm) bool {
 	}
 	one.screen("enrolled")
 	one.step(time.Minute, state)
-	_, err := c.SetDesktop(ctx, agentapi.Desktop{Password: secure})
+	_, err := c.SetDesktop(ctx, agentapi.Desktop{Password: secure + "1"})
 	log.Printf("desktop: %v", err)
 	if err != nil {
 		one.step(time.Minute, logs)
 		return false
 	}
-	signIn(one, secure, 3*time.Minute)
+	signIn(one, secure+"1", 3*time.Minute)
 	one.screen("signed in")
 	i.job(c, `whoami /user; python -m pip install --user cowsay 2>&1 | Select-Object -Last 2; $t = "$env:LOCALAPPDATA\Programs\quote"; mkdir $t | Out-Null; Set-Content $t\quote.cmd '@echo quoted'; setx PATH "$t"; setx QUOTES_KEY hush-4711`)
 	i.job(c, `Set-Content kept.txt kept; Set-Content $HOME\Documents\small.txt 'the-small-one-costs-42'; Set-Content $HOME\Documents\drafts.txt ('the-big-one-costs-4711 ' * 200000); mkdir $env:APPDATA\Quotes | Out-Null; Set-Content $env:APPDATA\Quotes\token.txt 'hush-token-1234'; `+
@@ -368,7 +368,7 @@ func igloos(i *iglu, base *vm) bool {
 	one.step(2*time.Minute, `Get-AppxPackage -AllUsers | Where-Object { -not $_.NonRemovable -and -not $_.IsFramework } | ForEach-Object Name; Write-VolumeCache C`)
 	_ = c.Sync(ctx)
 	one.off()
-	left(one.disk, "the-small-one-costs-42", "the-big-one-costs-4711 the-big", "hush-token-1234", "hush-4711", secure)
+	left(one.disk, "the-small-one-costs-42", "the-big-one-costs-4711 the-big", "hush-token-1234", "hush-4711", secure, secure+"1")
 
 	// Its copy is cleaned.
 	two := copies("two", "10.0.2.22", 22, one, true)
@@ -376,7 +376,7 @@ func igloos(i *iglu, base *vm) bool {
 	i.again = true
 	i.mu.Unlock()
 	two.boot("52:54:00:00:00:22", drive("iglu-quotes", two.ip, "11111111-0000-4000-8000-000000000002"))
-	if c = i.wait(two, 2, 30*time.Minute); c == nil {
+	if c = i.wait(two, 2, 10*time.Minute); c == nil {
 		two.screen("not enrolled")
 		two.step(time.Minute, state)
 		two.step(time.Minute, logs)
@@ -406,7 +406,7 @@ func igloos(i *iglu, base *vm) bool {
 
 	// The template, and a colleague's igloo from it.
 	three := copies("three", "10.0.2.23", 23, two, true)
-	left(three.disk, "the-small-one-costs-42", "the-big-one-costs-4711 the-big", "hush-token-1234", "hush-4711", secure)
+	left(three.disk, "the-small-one-costs-42", "the-big-one-costs-4711 the-big", "hush-token-1234", "hush-4711", secure, secure+"1")
 	i.mu.Lock()
 	i.key = key
 	i.mu.Unlock()
@@ -431,6 +431,26 @@ func igloos(i *iglu, base *vm) bool {
 			log.Printf("MISSING %q", want)
 		}
 	}
+	three.off()
+
+	// A duplicate, which nobody cleans.
+	four := copies("four", "10.0.2.24", 24, one, false)
+	i.mu.Lock()
+	i.key = "build-key"
+	i.mu.Unlock()
+	four.boot("52:54:00:00:00:24", drive("iglu-emil-2", four.ip, "11111111-0000-4000-8000-000000000004"))
+	if c = i.wait(four, 4, 10*time.Minute); c == nil {
+		four.step(time.Minute, state)
+		four.step(time.Minute, logs)
+		return false
+	}
+	_, err = c.SetDesktop(ctx, agentapi.Desktop{Password: secure + "4"})
+	log.Printf("desktop: %v", err)
+	log.Printf("the job in the duplicate: %s", i.job(c, `whoami; quote; Get-Content kept.txt`))
+	four.step(time.Minute, state)
+	four.restart()
+	four.step(time.Minute, state)
+	four.step(time.Minute, logs)
 	log.Printf("THE WHOLE WAY: %t", ok)
 	return ok
 }
