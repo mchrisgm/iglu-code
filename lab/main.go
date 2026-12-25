@@ -1,0 +1,421 @@
+//go:build linux
+
+// A throwaway rehearsal: Windows Server from Microsoft's own image, the template's build,
+// an igloo, a team template of it, and an igloo of that.
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"math/big"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+)
+
+const host = "10.0.2.2"
+
+type iglu struct {
+	mu       sync.Mutex
+	ca       string
+	key      string
+	again    bool
+	enrolled int
+	last     agentapi.EnrolRequest
+	creds    agentapi.Credentials
+	jobs     []agentapi.JobEvent
+}
+
+func must(err error) {
+	if err != nil {
+		log.Panic(err)
+	}
+}
+
+func (i *iglu) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	mine := r.Header.Get("Authorization") == "Bearer "+i.creds.Token
+	switch path := r.URL.Path; {
+	case path == "/internal/enrol":
+		var ask agentapi.EnrolRequest
+		_ = json.NewDecoder(r.Body).Decode(&ask)
+		if ask.Again && !i.again || !ask.Again && ask.EnrolKey != i.key {
+			if !ask.Again {
+				log.Printf("enrolment refused: %+v", ask)
+			}
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		i.enrolled++
+		i.last = ask
+		i.creds = agentapi.Credentials{Token: fmt.Sprintf("token-%d", i.enrolled), Control: fmt.Sprintf("control-token-of-igloo-%d", i.enrolled)}
+		log.Printf("enrolled: %+v", ask)
+		_ = json.NewEncoder(w).Encode(i.creds)
+	case path == "/internal/servers":
+		_ = json.NewEncoder(w).Encode(map[string]any{"addresses": []string{host}})
+	case path == "/internal/job-events" && mine:
+		var e agentapi.JobEvent
+		_ = json.NewDecoder(r.Body).Decode(&e)
+		i.jobs = append(i.jobs, e)
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func serve() *iglu {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	must(err)
+	ca := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Iglu internal CA (lab)"}, NotBefore: time.Now().Add(-48 * time.Hour), NotAfter: time.Now().Add(240 * time.Hour),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign}
+	caDER, err := x509.CreateCertificate(rand.Reader, ca, ca, &key.PublicKey, key)
+	must(err)
+	leaf := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "iglu"}, NotBefore: time.Now().Add(-48 * time.Hour), NotAfter: time.Now().Add(240 * time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, IPAddresses: []net.IP{net.ParseIP(host)}}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leaf, ca, &key.PublicKey, key)
+	must(err)
+	i := &iglu{key: "build-key", ca: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}))}
+	l, err := tls.Listen("tcp", ":8788", &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{leafDER}, PrivateKey: key}}})
+	must(err)
+	go func() { _ = http.Serve(l, i) }()
+	return i
+}
+
+// wait waits for the agent to enrol for the nth time, and gives a client of it.
+func (i *iglu) wait(v *vm, n int, limit time.Duration) *agentapi.Client {
+	began := time.Now()
+	for time.Since(began) < limit {
+		i.mu.Lock()
+		got, last, creds := i.enrolled, i.last, i.creds
+		i.mu.Unlock()
+		if got >= n {
+			log.Printf("%s enrolled after %s", v.name, time.Since(began).Round(time.Second))
+			c := agentapi.NewClient(netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), uint16(v.agent)), last.CertSHA256, creds.Control)
+			for time.Since(began) < limit {
+				if err := c.Heartbeat(context.Background()); err == nil {
+					return c
+				} else if time.Since(began) > limit-10*time.Second {
+					log.Print(err)
+				}
+				time.Sleep(3 * time.Second)
+			}
+		}
+		time.Sleep(3 * time.Second)
+	}
+	return nil
+}
+
+// job runs PowerShell as the user, and gives what it says.
+func (i *iglu) job(c *agentapi.Client, script string) string {
+	id := make([]byte, 16)
+	_, _ = rand.Read(id)
+	h := fmt.Sprintf("%x", id)
+	u := h[:8] + "-" + h[8:12] + "-4" + h[13:16] + "-9" + h[17:20] + "-" + h[20:]
+	j := agentapi.JobStart{ID: u, Argv: []string{"powershell", "-NoProfile", "-NonInteractive", "-Command", script}, Workdir: agentapi.JobWork, Env: map[string]string{}, Outputs: []string{}, TimeoutSeconds: 600, MemoryBytes: 2 << 30, KeepLogDays: 30}
+	if err := c.StartJob(context.Background(), j); err != nil {
+		return "the job did not start: " + err.Error()
+	}
+	for n := 0; n < 200; n++ {
+		time.Sleep(3 * time.Second)
+		i.mu.Lock()
+		for _, e := range i.jobs {
+			if e.Run == u && e.Event == agentapi.JobEnded {
+				i.mu.Unlock()
+				raw, err := c.JobLog(context.Background(), u)
+				log.Printf("the user> %s\n%s\n(%s, %v)", script, raw, e.Result, err)
+				return string(raw)
+			}
+		}
+		i.mu.Unlock()
+	}
+	return "the job does not end"
+}
+
+// secure is a password that guests take.
+const secure = "Correct-Horse-7-Battery"
+
+// drive makes the cloud-init drive of an igloo, as Proxmox writes it for Windows.
+func drive(name, ip, id string) string {
+	from := filepath.Join(dir, "ci-"+name)
+	must(os.MkdirAll(from+"/openstack/latest", 0o755))
+	must(os.MkdirAll(from+"/openstack/content", 0o755))
+	write := func(at, text string) { must(os.WriteFile(filepath.Join(from, "openstack", at), []byte(text), 0o644)) }
+	write("latest/meta_data.json", `{"uuid":"`+id+`","network_config":{"content_path":"/content/0000"}}`)
+	write("content/0000", "auto eth0\niface eth0 inet static\n        address "+ip+"\n        netmask 255.255.255.0\n        gateway 10.0.2.2\n        dns-nameservers 10.0.2.3\n")
+	write("latest/user_data", "#cloud-config\nhostname: "+name+"\nmanage_etc_hosts: true\nchpasswd:\n  expire: False\nusers:\n  - default\npackage_upgrade: true\n")
+	iso := filepath.Join(dir, name+"-ci.iso")
+	sh("genisoimage", "-quiet", "-J", "-r", "-V", "config-2", "-o", iso, from)
+	return iso
+}
+
+// copies makes a machine from another's disks.
+func copies(name, ip string, port int, of *vm, full bool) *vm {
+	v := &vm{name: name, ip: ip, agent: 18000 + port, rdp: 13000 + port, disk: filepath.Join(dir, name+".qcow2"), vars: filepath.Join(dir, name+".vars"), tpm: filepath.Join(dir, name+"-tpm")}
+	began := time.Now()
+	if full {
+		sh("qemu-img", "convert", "-O", "qcow2", of.disk, v.disk)
+	} else {
+		sh("qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b", of.disk, v.disk)
+	}
+	sh("cp", of.vars, v.vars)
+	sh("cp", "-r", of.tpm, v.tpm)
+	info, _ := os.Stat(v.disk)
+	log.Printf("%s was made in %s, %d MB\n%s", name, time.Since(began).Round(time.Second), info.Size()>>20, sh("df", "-h", dir))
+	return v
+}
+
+// left searches a whole disk for what should be gone.
+func left(disk string, words ...string) {
+	began := time.Now()
+	cmd := exec.Command("nbdcopy", "--", "[", "qemu-nbd", "--read-only", "--persistent", "-f", "qcow2", disk, "]", "-")
+	cmd.Stderr = os.Stderr
+	from, err := cmd.StdoutPipe()
+	must(err)
+	must(cmd.Start())
+	found, first := map[string]int{}, map[string]string{}
+	var size int64
+	block, keep := make([]byte, 8<<20), 0
+	for {
+		n, err := io.ReadFull(from, block[keep:])
+		have := block[:keep+n]
+		for _, w := range words {
+			wide := make([]byte, 0, 2*len(w))
+			for _, r := range []byte(w) {
+				wide = append(wide, r, 0)
+			}
+			for kind, p := range map[string][]byte{"plain": []byte(w), "wide": wide} {
+				for at := 0; ; {
+					n := bytes.Index(have[at:], p)
+					if n < 0 {
+						break
+					}
+					at += n + len(p)
+					found[kind+" "+w]++
+					if len(first[kind+" "+w]) < 600 {
+						around := have[max(0, at-len(p)-120):min(len(have), at+60)]
+						first[kind+" "+w] += fmt.Sprintf("\n   at %d: %q", size-int64(keep)+int64(at-len(p)), bytes.ReplaceAll(around, []byte{0}, nil))
+					}
+				}
+			}
+		}
+		size += int64(n)
+		if err != nil {
+			break
+		}
+		keep = copy(block, have[len(have)-200:])
+	}
+	log.Printf("LEFT in %s, %d GB read in %s, %v: %d kinds", filepath.Base(disk), size>>30, time.Since(began).Round(time.Second), cmd.Wait(), len(found))
+	for k, n := range found {
+		log.Printf("LEFT in %s: %d of %q%s", filepath.Base(disk), n, k, first[k])
+	}
+}
+
+const logs = `foreach ($f in 'C:\ProgramData\Iglu\state\agent.log','C:\Windows\Panther\setuperr.log','C:\Windows\Panther\UnattendGC\setuperr.log','C:\Windows\System32\Sysprep\Panther\setuperr.log','C:\Program Files\Cloudbase Solutions\Cloudbase-Init\log\cloudbase-init-unattend.log','C:\Program Files\Cloudbase Solutions\Cloudbase-Init\log\cloudbase-init.log') { "== $f"; Get-Content $f -Tail 40 -ErrorAction SilentlyContinue }`
+
+const state = `$cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'; "host $env:COMPUTERNAME, build $($cv.CurrentBuild).$($cv.UBR)"; (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState; ` +
+	`Get-LocalUser | ForEach-Object { "$($_.Name) $($_.SID) $($_.Enabled)" }; Get-Service iglu-agent, cloudbase-init, TermService, WSearch | ForEach-Object { "$($_.Name) $($_.Status) $($_.StartType)" }; (Get-NetIPAddress -AddressFamily IPv4).IPAddress -join ' '; Get-Volume -DriveLetter C | Format-List Size, SizeRemaining; dir C:\Users | ForEach-Object Name`
+
+func main() {
+	log.SetFlags(log.Ltime)
+	i := serve()
+	base := build(i)
+	if base == nil {
+		os.Exit(1)
+	}
+	if !igloos(i, base) {
+		os.Exit(1)
+	}
+}
+
+func build(i *iglu) *vm {
+	cd := filepath.Join(dir, "iglu-cd")
+	must(os.MkdirAll(cd, 0o755))
+	const scripts = "deploy/packer/windows/"
+	for _, from := range []string{scripts + "bootstrap.ps1", scripts + "setup.ps1", scripts + "scan.ps1", scripts + "seal.ps1", scripts + "start-here.html", scripts + "pins.ps1", scripts + "inventory.ps1", scripts + "sysprep.ps1",
+		"internal/agent/windows/updates.ps1", "deploy/template/iglu-hooks/pre-commit", "clients/iglu_data/iglu_data.py", "bin/iglu-agent.exe", "bin/iglu-data.exe", "bin/clients/iglu.vsix"} {
+		sh("cp", from, cd)
+	}
+	must(os.WriteFile(filepath.Join(cd, "iglu-internal-ca.pem"), []byte(i.ca), 0o644))
+	fill := func(name, to string) {
+		raw, err := os.ReadFile(scripts + name)
+		must(err)
+		text := string(raw)
+		if a, rest, ok := strings.Cut(text, "%{ for i, letter in [\"D\", \"E\", \"F\", \"G\"] ~}\n"); ok {
+			item, tail, _ := strings.Cut(rest, "%{ endfor ~}\n")
+			for n, l := range []string{"D", "E", "F", "G"} {
+				a += strings.NewReplacer("${i + 1}", fmt.Sprint(n+1), "${letter}", l).Replace(item)
+			}
+			text = a + tail
+		}
+		text = strings.NewReplacer("${language}", "en-US", "${password}", secure, "${image}", os.Getenv("IMAGE"), "${drivers}", "2k25").Replace(text)
+		must(os.WriteFile(filepath.Join(cd, to), []byte(text), 0o644))
+	}
+	fill("autounattend.xml", "Autounattend.xml")
+	fill("unattend.xml", "unattend.xml")
+	raw, _ := json.Marshal(map[string]any{"iglu_url": "https://" + host + ":8788", "build_id": "windows-lab-1", "languages": []string{"python"}, "programs": ""})
+	must(os.WriteFile(filepath.Join(cd, "build.json"), raw, 0o644))
+	sh("genisoimage", "-quiet", "-J", "-joliet-long", "-r", "-V", "IGLU", "-o", dir+"/iglu.iso", cd)
+
+	v := &vm{name: "build", ip: "10.0.2.15", agent: 18001, rdp: 13001, disk: dir + "/build.qcow2", vars: dir + "/build.vars", tpm: dir + "/build-tpm"}
+	sh("qemu-img", "create", "-q", "-f", "qcow2", v.disk, "64G")
+	sh("cp", "/usr/share/OVMF/OVMF_VARS_4M.ms.fd", v.vars)
+	must(os.MkdirAll(v.tpm, 0o755))
+	v.boot("52:54:00:00:00:01", dir+"/windows.iso", dir+"/virtio.iso", dir+"/iglu.iso")
+	for n := 0; n < 25; n++ { // the image waits for a key
+		time.Sleep(time.Second)
+		v.monitor(`{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"spc"}]}}`)
+	}
+	v.screen("installer")
+	if !v.up(90 * time.Minute) {
+		return nil
+	}
+	v.step(time.Minute, state)
+	const at = `& ((Get-Volume -FileSystemLabel IGLU).DriveLetter + ':\%s')`
+	if !v.step(60*time.Minute, fmt.Sprintf(at, "setup.ps1")) {
+		v.step(time.Minute, logs)
+		return nil
+	}
+	if !v.restart() {
+		return nil
+	}
+	if os.Getenv("UPDATES") != "" {
+		v.step(120*time.Minute, fmt.Sprintf(at, "updates.ps1"))
+		v.restart()
+	}
+	v.step(30*time.Minute, fmt.Sprintf(at, "scan.ps1")+`; (Get-Item C:\iglu-build\*.json) | ForEach-Object { "$($_.Name) $($_.Length)" }`)
+	v.step(time.Minute, `Set-Content -NoNewline C:\iglu-build\enrol.key build-key`)
+	if !v.step(60*time.Minute, fmt.Sprintf(at, "seal.ps1")) {
+		v.step(time.Minute, logs)
+		return nil
+	}
+	v.step(time.Minute, state)
+	v.off()
+	return v
+}
+
+func igloos(i *iglu, base *vm) bool {
+	ctx := context.Background()
+
+	// An igloo from the template.
+	one := copies("one", "10.0.2.21", 21, base, false)
+	one.boot("52:54:00:00:00:21", drive("iglu-emil-1", one.ip, "11111111-0000-4000-8000-000000000001"))
+	c := i.wait(one, 1, 40*time.Minute)
+	if c == nil {
+		one.screen("not enrolled")
+		one.step(time.Minute, state)
+		one.step(time.Minute, logs)
+		return false
+	}
+	one.screen("enrolled")
+	one.step(time.Minute, state)
+	_, err := c.SetDesktop(ctx, agentapi.Desktop{Password: secure})
+	log.Printf("desktop: %v", err)
+	if err != nil {
+		one.step(time.Minute, logs)
+		return false
+	}
+	signIn(one, secure, 3*time.Minute)
+	one.screen("signed in")
+	i.job(c, `whoami /user; python -m pip install --user cowsay 2>&1 | Select-Object -Last 2; $t = "$env:LOCALAPPDATA\Programs\quote"; mkdir $t | Out-Null; Set-Content $t\quote.cmd '@echo quoted'; setx PATH "$t"; setx QUOTES_KEY hush-4711`)
+	i.job(c, `Set-Content kept.txt kept; Set-Content $HOME\Documents\small.txt 'the-small-one-costs-42'; Set-Content $HOME\Documents\drafts.txt ('the-big-one-costs-4711 ' * 200000); mkdir $env:APPDATA\Quotes | Out-Null; Set-Content $env:APPDATA\Quotes\token.txt 'hush-token-1234'; `+
+		`git init -q app; cd app; git config user.name A; git config user.email a@firm.example; Set-Content a.txt a; git add .; git commit -q -m first; git remote add origin https://git.firm.example/x.git; git log --oneline; Add-AppxPackage -Register -DisableDevelopmentMode (Get-ChildItem 'C:\Windows\SystemApps\*\AppxManifest.xml' | Select-Object -First 1); (Get-AppxPackage | Measure-Object).Count`)
+	one.step(2*time.Minute, `Get-AppxPackage -AllUsers | Where-Object { -not $_.NonRemovable -and -not $_.IsFramework } | ForEach-Object Name; Write-VolumeCache C`)
+	_ = c.Sync(ctx)
+	one.off()
+	left(one.disk, "the-small-one-costs-42", "the-big-one-costs-4711 the-big", "hush-token-1234", "hush-4711", secure)
+
+	// Its copy is cleaned.
+	two := copies("two", "10.0.2.22", 22, one, true)
+	i.mu.Lock()
+	i.again = true
+	i.mu.Unlock()
+	two.boot("52:54:00:00:00:22", drive("iglu-quotes", two.ip, "11111111-0000-4000-8000-000000000002"))
+	if c = i.wait(two, 2, 30*time.Minute); c == nil {
+		two.screen("not enrolled")
+		two.step(time.Minute, state)
+		two.step(time.Minute, logs)
+		return false
+	}
+	i.mu.Lock()
+	i.again = false
+	mac := i.last.MAC
+	i.mu.Unlock()
+	two.step(time.Minute, state)
+	const key = "team-key-team-key-team-key-team-key-team-key"
+	began := time.Now()
+	report, err := c.Sanitise(ctx, agentapi.SanitiseRequest{MAC: mac, KeepWork: true, BuildID: "team-quotes-1", EnrolKey: key, CA: i.ca})
+	log.Printf("CLEANED in %s: %v\n%+v", time.Since(began).Round(time.Second), err, report.Items)
+	if report.Contents != nil {
+		log.Printf("%d programs, %d Python packages, %d bytes of parts", len(report.Contents.Programs), len(report.Contents.Pip), len(report.Contents.SBOM))
+	}
+	two.step(time.Minute, state)
+	two.step(time.Minute, logs)
+	if err != nil {
+		two.screen("not cleaned")
+		if !errors.Is(err, io.EOF) {
+			return false
+		}
+	}
+	two.off()
+
+	// The template, and a colleague's igloo from it.
+	three := copies("three", "10.0.2.23", 23, two, true)
+	left(three.disk, "the-small-one-costs-42", "the-big-one-costs-4711 the-big", "hush-token-1234", "hush-4711", secure)
+	i.mu.Lock()
+	i.key = key
+	i.mu.Unlock()
+	three.boot("52:54:00:00:00:23", drive("iglu-bob-1", three.ip, "11111111-0000-4000-8000-000000000003"))
+	if c = i.wait(three, 3, 40*time.Minute); c == nil {
+		three.screen("not enrolled")
+		three.step(time.Minute, state)
+		three.step(time.Minute, logs)
+		return false
+	}
+	three.step(time.Minute, state)
+	_, err = c.SetDesktop(ctx, agentapi.Desktop{Password: secure + "2"})
+	log.Printf("desktop: %v", err)
+	signIn(three, secure+"2", 2*time.Minute)
+	three.screen("signed in")
+	got := i.job(c, `whoami /user; quote; python -c "import cowsay; print('cowsay is there')"; Get-Content kept.txt; Set-Content kept.txt mine; Get-Content kept.txt; "key $($env:QUOTES_KEY)."; git -C app log --format=%s; "remotes $(git -C app remote)."; (Get-Acl app).Owner; Get-ChildItem $HOME\Documents -Recurse -File; Test-Path $env:APPDATA\Quotes`)
+	three.step(time.Minute, logs)
+	ok := true
+	for _, want := range []string{"quoted", "cowsay is there", "kept", "mine", "key .", "first", "remotes .", "False"} {
+		if !strings.Contains(got, want) {
+			ok = false
+			log.Printf("MISSING %q", want)
+		}
+	}
+	log.Printf("THE WHOLE WAY: %t", ok)
+	return ok
+}
+
+// signIn opens the desktop with a real remote desktop client for a while.
+func signIn(v *vm, password string, long time.Duration) {
+	ctx, cancel := context.WithTimeout(context.Background(), long)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "xvfb-run", "-a", os.Getenv("RDP"), fmt.Sprintf("/v:127.0.0.1:%d", v.rdp), "/u:iglu", "/p:"+password, "/cert:ignore", "/w:1024", "/h:768").CombinedOutput()
+	s := string(out)
+	log.Printf("the desktop client: %v\n%s", err, s[max(0, len(s)-1500):])
+	v.step(time.Minute, `query user; dir C:\Users\iglu | ForEach-Object Name`)
+}

@@ -1,0 +1,250 @@
+//go:build linux
+
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf16"
+)
+
+const dir = "/mnt/lab"
+
+type vm struct {
+	name, ip        string
+	agent, rdp      int
+	cmd             *exec.Cmd
+	gone            chan struct{}
+	qga, qmp        string
+	disk, vars, tpm string
+}
+
+func sh(name string, args ...string) string {
+	out, err := exec.Command(name, args...).CombinedOutput()
+	if err != nil {
+		log.Fatalf("%s %s: %v\n%s", name, strings.Join(args, " "), err, out)
+	}
+	return string(out)
+}
+
+// boot starts a virtual machine with Proxmox's devices.
+func (v *vm) boot(mac string, cds ...string) {
+	run := filepath.Join(dir, v.name)
+	must(os.MkdirAll(run, 0o755))
+	v.qga, v.qmp = filepath.Join(run, "qga"), filepath.Join(run, "qmp")
+	_ = os.Remove(v.qga)
+	_ = os.Remove(v.qmp)
+	tpmSock := filepath.Join(run, "tpm.sock")
+	tpm := exec.Command("swtpm", "socket", "--tpmstate", "dir="+v.tpm, "--ctrl", "type=unixio,path="+tpmSock, "--tpm2")
+	must(tpm.Start())
+	go func() { _ = tpm.Wait() }()
+	for i := 0; i < 50; i++ {
+		if _, err := os.Stat(tpmSock); err == nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	fwd := fmt.Sprintf("user,id=n0,hostfwd=tcp:127.0.0.1:%d-%s:8081,hostfwd=tcp:127.0.0.1:%d-%s:3389", v.agent, v.ip, v.rdp, v.ip)
+	args := []string{
+		"-name", v.name, "-machine", "q35,accel=kvm,smm=on", "-smp", "4", "-m", "8192",
+		"-cpu", "host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_vpindex,hv_runtime,hv_synic,hv_stimer,hv_reset,hv_frequencies",
+		"-global", "driver=cfi.pflash01,property=secure,value=on",
+		"-drive", "if=pflash,unit=0,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd",
+		"-drive", "if=pflash,unit=1,format=raw,file=" + v.vars,
+		"-chardev", "socket,id=chrtpm,path=" + tpmSock, "-tpmdev", "emulator,id=tpm0,chardev=chrtpm", "-device", "tpm-tis,tpmdev=tpm0",
+		"-device", "virtio-scsi-pci,id=scsihw0", "-drive", "file=" + v.disk + ",if=none,id=d0,format=qcow2,discard=unmap,detect-zeroes=unmap,cache=unsafe",
+		"-device", "scsi-hd,bus=scsihw0.0,drive=d0,bootindex=1,rotation_rate=1",
+		"-netdev", fwd, "-device", "virtio-net-pci,netdev=n0,mac=" + mac,
+		"-device", "virtio-serial", "-chardev", "socket,path=" + v.qga + ",server=on,wait=off,id=qga0", "-device", "virtserialport,chardev=qga0,name=org.qemu.guest_agent.0",
+		"-qmp", "unix:" + v.qmp + ",server=on,wait=off", "-display", "none", "-vga", "std", "-device", "qemu-xhci", "-device", "usb-tablet",
+		"-rtc", "base=localtime,driftfix=slew",
+	}
+	for i, cd := range cds {
+		args = append(args, "-drive", fmt.Sprintf("file=%s,if=none,id=cd%d,media=cdrom,readonly=on", cd, i), "-device", fmt.Sprintf("ide-cd,drive=cd%d,bus=ide.%d,bootindex=%d", i, i, i+2))
+	}
+	v.cmd = exec.Command("qemu-system-x86_64", args...)
+	v.cmd.Stdout, v.cmd.Stderr = os.Stdout, os.Stderr
+	must(v.cmd.Start())
+	v.gone = make(chan struct{})
+	go func(c *exec.Cmd, gone chan struct{}) { log.Printf("%s ended: %v", v.name, c.Wait()); close(gone) }(v.cmd, v.gone)
+}
+
+func (v *vm) monitor(cmds ...string) {
+	c, err := net.Dial("unix", v.qmp)
+	if err != nil {
+		log.Print(err)
+		return
+	}
+	defer c.Close()
+	r := bufio.NewReader(c)
+	_, _ = r.ReadString('\n')
+	for _, x := range append([]string{`{"execute":"qmp_capabilities"}`}, cmds...) {
+		_, _ = fmt.Fprintln(c, x)
+		_ = c.SetReadDeadline(time.Now().Add(20 * time.Second))
+		for {
+			line, err := r.ReadString('\n')
+			if err != nil || strings.Contains(line, `"return"`) || strings.Contains(line, `"error"`) {
+				if strings.Contains(line, `"error"`) {
+					log.Print(line)
+				}
+				break
+			}
+		}
+	}
+}
+
+// screen prints what the machine shows, small, for "base64 -d".
+func (v *vm) screen(why string) {
+	at := filepath.Join(dir, v.name, "screen")
+	v.monitor(fmt.Sprintf(`{"execute":"screendump","arguments":{"filename":"%s.ppm"}}`, at))
+	time.Sleep(time.Second)
+	if out, err := exec.Command("convert", at+".ppm", "-resize", "640x", "-colors", "32", at+".png").CombinedOutput(); err != nil {
+		log.Printf("no screen: %v %s", err, out)
+		return
+	}
+	raw, _ := os.ReadFile(at + ".png")
+	fmt.Printf("SCREEN %s %s %s\n", v.name, why, base64.StdEncoding.EncodeToString(raw))
+}
+
+// ask speaks to the guest agent.
+func (v *vm) ask(name string, args any, wait time.Duration) (json.RawMessage, error) {
+	c, err := net.DialTimeout("unix", v.qga, 5*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(wait))
+	id := time.Now().UnixNano() % 1e9
+	if _, err := fmt.Fprintf(c, "\xff{\"execute\":\"guest-sync-delimited\",\"arguments\":{\"id\":%d}}\n", id); err != nil {
+		return nil, err
+	}
+	r := bufio.NewReader(c)
+	for {
+		if _, err := r.ReadBytes(0xff); err != nil {
+			return nil, err
+		}
+		line, err := r.ReadString('\n')
+		if err != nil {
+			return nil, err
+		}
+		if strings.Contains(line, strconv.FormatInt(id, 10)) {
+			break
+		}
+	}
+	raw, _ := json.Marshal(map[string]any{"execute": name, "arguments": args})
+	if _, err := c.Write(append(raw, '\n')); err != nil {
+		return nil, err
+	}
+	line, err := r.ReadBytes('\n')
+	if err != nil {
+		return nil, err
+	}
+	var got struct {
+		Return json.RawMessage
+		Error  *struct{ Desc string }
+	}
+	if err := json.Unmarshal(line, &got); err != nil {
+		return nil, err
+	}
+	if got.Error != nil {
+		return nil, errors.New(got.Error.Desc)
+	}
+	return got.Return, nil
+}
+
+// up waits for the guest agent.
+func (v *vm) up(limit time.Duration) bool {
+	began := time.Now()
+	for n := 0; time.Since(began) < limit; n++ {
+		select {
+		case <-v.gone:
+			log.Printf("%s is gone", v.name)
+			return false
+		default:
+		}
+		if _, err := v.ask("guest-ping", struct{}{}, 5*time.Second); err == nil {
+			log.Printf("%s answers after %s", v.name, time.Since(began).Round(time.Second))
+			return true
+		}
+		if n%60 == 59 {
+			v.screen("waiting")
+		}
+		time.Sleep(5 * time.Second)
+	}
+	v.screen("does not answer")
+	return false
+}
+
+// ps runs PowerShell as LocalSystem in the machine.
+func (v *vm) ps(limit time.Duration, script string) (string, error) {
+	var b bytes.Buffer
+	for _, u := range utf16.Encode([]rune("$ProgressPreference='SilentlyContinue'; " + script)) {
+		_ = binary.Write(&b, binary.LittleEndian, u)
+	}
+	raw, err := v.ask("guest-exec", map[string]any{"path": "powershell.exe", "arg": []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", base64.StdEncoding.EncodeToString(b.Bytes())}, "capture-output": true}, 30*time.Second)
+	if err != nil {
+		return "", err
+	}
+	var started struct{ PID int }
+	must(json.Unmarshal(raw, &started))
+	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(3 * time.Second) {
+		raw, err := v.ask("guest-exec-status", map[string]any{"pid": started.PID}, 30*time.Second)
+		if err != nil {
+			log.Printf("asking after a program: %v", err)
+			continue
+		}
+		var got struct {
+			Exited   bool
+			ExitCode int
+			Out      []byte `json:"out-data"`
+			Err      []byte `json:"err-data"`
+		}
+		must(json.Unmarshal(raw, &got))
+		if got.Exited {
+			out := strings.TrimSpace(string(got.Out) + string(got.Err))
+			if got.ExitCode != 0 {
+				return out, fmt.Errorf("it ended with %d", got.ExitCode)
+			}
+			return out, nil
+		}
+	}
+	return "", errors.New("it takes too long")
+}
+
+// step runs a script and prints what it says.
+func (v *vm) step(limit time.Duration, script string) bool {
+	began := time.Now()
+	out, err := v.ps(limit, script)
+	log.Printf("%s> %s\n%s\n(%s, %v)", v.name, script, out, time.Since(began).Round(time.Second), err)
+	return err == nil
+}
+
+func (v *vm) off() {
+	_, _ = v.ask("guest-shutdown", map[string]any{"mode": "powerdown"}, 5*time.Second)
+	select {
+	case <-v.gone:
+	case <-time.After(10 * time.Minute):
+		v.screen("does not stop")
+		_ = v.cmd.Process.Kill()
+		<-v.gone
+	}
+}
+
+func (v *vm) restart() bool {
+	_, _ = v.ask("guest-shutdown", map[string]any{"mode": "reboot"}, 5*time.Second)
+	time.Sleep(40 * time.Second)
+	return v.up(20 * time.Minute)
+}

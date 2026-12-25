@@ -1,0 +1,57 @@
+name: KVM lab
+on:
+  push:
+    branches: [chore/kvm-lab]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/vscode-iglu/package-lock.json
+      - name: Room, KVM and tools
+        run: |
+          df -h; free -g; nproc; grep -m1 "model name" /proc/cpuinfo
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo swapoff -a; sudo rm -f /mnt/swapfile
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm genisoimage xvfb xauth imagemagick wimtools libnbd-bin
+          sudo apt-get install -y -qq --no-install-recommends freerdp3-x11 || sudo apt-get install -y -qq --no-install-recommends freerdp2-x11
+          sudo chmod 666 /dev/kvm; sudo aa-teardown || true
+          sudo mkdir -p /mnt/lab; sudo chown "$USER" /mnt/lab
+          ls /usr/share/OVMF; command -v xfreerdp3 xfreerdp nbdcopy swtpm; df -h
+      - name: Build
+        run: |
+          mkdir -p bin/clients
+          GOOS=windows go build -trimpath -o bin/ ./cmd/iglu-agent ./cmd/iglu-data
+          npm --prefix clients/vscode-iglu ci
+          npm --prefix clients/vscode-iglu run package
+          cp clients/vscode-iglu/iglu.vsix bin/clients/iglu.vsix
+          go build -o /tmp/lab ./lab
+      - name: Images
+        run: |
+          cd /mnt/lab
+          curl -fsSL -o windows.iso 'https://go.microsoft.com/fwlink/?linkid=2345730&clcid=0x409&culture=en-us&country=us' &
+          curl -fsSL --retry 3 -o virtio.iso https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.302-1/virtio-win-0.1.302.iso
+          wait %1
+          echo "303f7ae40dad495d6ae474fdc571df58958a4dbc5c37a522d80f9a203867949d  virtio.iso" | sha256sum -c
+          mkdir iso; sudo mount -o loop,ro windows.iso iso
+          wiminfo iso/sources/install.wim | grep -E "^(Index|Name|Display Name)"
+          echo "IMAGE=$(wiminfo iso/sources/install.wim | sed -nE 's/^Name: +//p' | grep -iE 'standard' | grep -vi core | head -1)" >> "$GITHUB_ENV"
+          sudo umount iso; df -h /mnt/lab
+      - name: The whole way
+        run: |
+          echo "the image is $IMAGE"
+          export RDP=$(command -v xfreerdp3 || command -v xfreerdp)
+          /tmp/lab
