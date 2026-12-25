@@ -25,10 +25,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: free -g; df -h; nproc; ls -l /dev/kvm; sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils socat
-      - run: sudo deploy/test-proxmox/node.sh up /mnt/iglu-pve
-      - if: always()
-        run: df -h; free -g; sudo ls -la /mnt/iglu-pve; sudo tail -c 3000 /mnt/iglu-pve/serial.log; sudo chmod -R a+r /mnt/iglu-pve || true
-      # What the node's screen shows, for "base64 -d | file -".
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils socat r-base-core python3-build python3-venv
+      - run: make test-proxmox
+      # What the node's screen showed, for "base64 -d | file -".
       - if: failure()
-        run: sudo base64 /mnt/iglu-pve/screen.png
+        run: base64 /var/tmp/iglu-test-proxmox/screen.png
