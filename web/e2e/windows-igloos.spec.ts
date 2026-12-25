@@ -9,15 +9,31 @@ const checked = async (page: Page, name: string, project: string) => {
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png` })
 }
 
+const home = (page: Page, person: string) =>
+  // The other screen size may be signing the same person in at this very moment.
+  expect(async () => {
+    await signInAs(page, 'Microsoft', person)
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  }).toPass({ timeout: 40_000 })
+
+/** Takes a team template away, as the owner of its group, and comes back as Emil. */
+async function clearTemplate(page: Page, name: string) {
+  await home(page, 'Jane Jones')
+  await expect(() =>
+    page.evaluate(async (name) => {
+      const { templates } = (await (await fetch('/api/team-templates')).json()) as { templates: { id: string; name: string; versions: { version: string }[] }[] }
+      for (const t of templates.filter((t) => t.name === name))
+        for (const v of t.versions) await fetch(`/api/team-templates/${t.id}/versions/${v.version}`, { method: 'DELETE' })
+    }, name),
+  ).toPass({ timeout: 10_000 }) // the API answers one address only so often
+  await home(page, 'Emil Ek')
+}
+
 test('a Windows igloo is made, and its desktop takes keys, text and files', async ({ page, context, browser }, testInfo) => {
   test.slow()
   const project = testInfo.project.name
   const name = `${project}-model`
-  // The other screen size may be signing Emil in at this very moment.
-  await expect(async () => {
-    await signInAs(page, 'Microsoft', 'Emil Ek')
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
-  }).toPass({ timeout: 40_000 })
+  await home(page, 'Emil Ek')
   await removeIgloo(page, name)
   await page.reload()
 
@@ -156,6 +172,37 @@ test('a Windows igloo is made, and its desktop takes keys, text and files', asyn
   await expect(desk.getByRole('button', { name: 'Connect again' })).toBeVisible()
   await checked(desk, 'windows-desktop-ended', project)
   await desk.close()
+
+  // Colleagues get its programs as a team template, which stands with the Windows ones.
+  const team = `excel-${project === 'desktop' ? 'desk' : 'phone'}`
+  await clearTemplate(page, team)
+  await card.getByText('More', { exact: true }).click()
+  await card.getByRole('button', { name: 'Save as team template' }).click()
+  const saving = page.getByRole('dialog', { name: `Save ${name} as a team template` })
+  await saving.getByRole('textbox', { name: 'Name', exact: true }).fill(team)
+  await saving.getByRole('combobox', { name: 'Group it belongs to' }).selectOption({ label: 'Excel Modelling' })
+  await saving.getByText('What Iglu removes from the copy').click()
+  await expect(saving.getByText('In Windows, also everything in Documents')).toBeVisible()
+  await saving.getByText('In Windows, also everything in Documents').scrollIntoViewIfNeeded()
+  await checked(page, 'windows-team-template', project)
+  await saving.getByRole('button', { name: 'Save as team template' }).click()
+  await saving.getByRole('link', { name: 'See how far it is' }).click()
+  const publish = page.locator('[data-tour="team-template-publish"]').filter({ hasText: team })
+  await expect(publish).toContainText('Waiting for approval', { timeout: 60_000 })
+  await home(page, 'Jane Jones')
+  await page.getByRole('link', { name: 'Approvals', exact: true }).click()
+  await page.getByRole('link', { name: `Emil Ek: share the team template ${team}` }).click()
+  await publish.getByRole('button', { name: 'Approve' }).click()
+  await expect(publish).toContainText('Published', { timeout: 15_000 })
+  await home(page, 'Emil Ek')
+  await page.getByRole('button', { name: 'New igloo' }).click()
+  await dialog.getByRole('radio', { name: 'Blank workspace' }).check()
+  const teams = dialog.getByRole('group', { name: 'Team templates' })
+  await expect(teams.getByRole('radio', { name: new RegExp(`^${team}`) })).toHaveCount(0)
+  await dialog.getByRole('radio', { name: 'Windows virtual machine', exact: true }).check()
+  await expect(teams).toContainText('Made by Emil Ek in Excel Modelling, based on windows-11')
+  await page.keyboard.press('Escape')
+  await clearTemplate(page, team)
   await removeIgloo(page, name)
 
   // A command auditor watches what it showed, after saying why.

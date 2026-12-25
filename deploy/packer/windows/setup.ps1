@@ -184,6 +184,13 @@ if ($baked) {
     if ($LASTEXITCODE) { throw 'the language versions could not be put in' }
 }
 Copy-Item "$PSScriptRoot\pins.ps1" $programs
+# What the agent makes a team template with (spec §12.16): the last steps of this build,
+# and syft, which lists the parts of programs without the internet.
+New-Item -ItemType Directory -Force "$programs\publish" | Out-Null
+Copy-Item "$PSScriptRoot\inventory.ps1", "$PSScriptRoot\sysprep.ps1", "$PSScriptRoot\unattend.xml" "$programs\publish"
+Expand-Archive -Force (Get-Pinned syft.zip 'https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_windows_amd64.zip' `
+        DED1DC54FFA38B527EC49D075AE3725ED1B772582C0388A848CFDAEBBAE73D5F) "$work\syft"
+Copy-Item "$work\syft\syft.exe" "$programs\publish"
 # The agent is the SSH server for editors on people's own computers (spec §26.3), so
 # Windows' own stays off. Its program for file transfers is an option of Windows 11.
 if (-not (Test-Path "$env:windir\System32\OpenSSH\sftp-server.exe")) {

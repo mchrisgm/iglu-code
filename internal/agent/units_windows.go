@@ -53,14 +53,9 @@ func (m *System) SignIn(user, password string, admin bool) (bool, error) {
 		if m.own.IsElevated() == admin {
 			return false, nil
 		}
-		units, _ := filepath.Glob(m.unitFile("*"))
-		for _, name := range units {
-			if err := m.StopUnit(strings.TrimSuffix(filepath.Base(name), ".json")); err != nil {
-				return false, err
-			}
+		if err := m.signOut(); err != nil {
+			return false, err
 		}
-		_ = m.own.Close()
-		m.own = 0
 	}
 	t, _, err := signIn(user, password) // never signed out: it ends with the igloo
 	if err != nil {
@@ -78,6 +73,21 @@ func (m *System) SignIn(user, password string, admin bool) (bool, error) {
 	}
 	m.own = t
 	return true, nil
+}
+
+// signOut ends the sign-in without a desktop and the units in it. The caller holds mu.
+func (m *System) signOut() error {
+	units, _ := filepath.Glob(m.unitFile("*"))
+	for _, name := range units {
+		if err := m.StopUnit(strings.TrimSuffix(filepath.Base(name), ".json")); err != nil {
+			return err
+		}
+	}
+	if m.own != 0 {
+		_ = m.own.Close()
+		m.own = 0
+	}
+	return nil
 }
 
 // kept is the sign-in that a unit of the agent before this one still has.
@@ -379,18 +389,21 @@ func runOnce(u unitStart) (end UnitEnd, _ error) {
 		defer cancel()
 	}
 	cmd := exec.CommandContext(ctx, u.Args[0], u.Args[1:]...) //nolint:gosec // it runs as the user, whose igloo it is
-	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = u.Dir, env, os.Stdout, os.Stdout
+	// Through a pipe, which this process copies: one can only append to a log, and Git's
+	// Bash writes to no such file.
+	log := struct{ io.Writer }{os.Stdout}
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = u.Dir, env, log, log
+	cmd.WaitDelay = 2 * time.Second // for what it started and left behind, which ends with the unit
 	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(t), HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 	err = cmd.Run()
-	ended, ok := errors.AsType[*exec.ExitError](err)
 	switch {
 	case ctx.Err() != nil:
 		end.TimedOut = true
-	case ok:
-		end.Code = uint32(ended.ExitCode()) //nolint:gosec // G115: Windows' codes have 32 bits
-	case err != nil:
+	case cmd.ProcessState == nil:
 		end.NotStarted = true
 		_, _ = fmt.Fprintln(os.Stdout, "The program could not be started:", err)
+	default:
+		end.Code = uint32(cmd.ProcessState.ExitCode()) //nolint:gosec // G115: Windows' codes have 32 bits
 	}
 	return end, nil
 }

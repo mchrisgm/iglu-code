@@ -121,6 +121,8 @@ var (
 	updatesScript string
 	//go:embed windows/grow.ps1
 	growScript string
+	//go:embed windows/leave.ps1
+	leaveScript string
 )
 
 // powershell runs one of the scripts above with in as JSON on its input, so no
@@ -166,7 +168,10 @@ func (*System) Account(ctx context.Context, user, password string, admin bool) e
 	if password == "" {
 		return nil
 	}
-	return makeProfile(user)
+	if err := makeProfile(user); err != nil {
+		return err
+	}
+	return moveIn(filepath.Join(agentapi.WindowsState, keptHome), agentapi.WindowsHome)
 }
 
 var (

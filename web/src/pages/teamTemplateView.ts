@@ -50,6 +50,7 @@ const cleanedName: Record<components['schemas']['CleanedFiles']['kind'], string>
   temporary_files: 'Caches, logs, containers and temporary files',
   work: 'The work folder and clones',
   git_remotes: 'Links and settings of the clones that stay',
+  program_settings: 'Settings and data of Windows programs',
 }
 
 /** What was taken out of the copy of one kind: counts, never names. */

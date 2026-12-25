@@ -26187,7 +26187,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [history, ssh, git_credentials, sign_ins, dotfiles, editor_settings, personal_secrets, agent_token, temporary_files, work, git_remotes]
+          enum: [history, ssh, git_credentials, sign_ins, dotfiles, editor_settings, personal_secrets, agent_token, temporary_files, work, git_remotes, program_settings]
         files:
           type: integer
         bytes:

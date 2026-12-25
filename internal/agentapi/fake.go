@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -139,6 +140,9 @@ func (f Fake) Sanitise(_ context.Context, req SanitiseRequest) (SanitiseReport, 
 		{What: CleanSecrets, Files: 1, Bytes: 40}, {What: CleanAgent, Files: 6, Bytes: 2_730}, {What: CleanTemp, Files: 1_804, Bytes: 312_000_000},
 		{What: CleanWork}, {What: CleanGitRemotes, Files: 3, Bytes: 1_120},
 	}}
+	// Iglu looks at it in the answer of a Windows igloo alone.
+	out.Contents = &Contents{Programs: []Installed{{Name: "DBeaver", Version: "26.0.1"}}, Pip: []Installed{{Name: "polars", Version: "1.32.0"}},
+		SBOM: json.RawMessage(`{"bomFormat": "CycloneDX", "specVersion": "1.6", "components": []}`)}
 	if !req.KeepWork { // the clones went with the folder
 		out.Items[9].Files, out.Items[9].Bytes = 640, 88_000_000
 		out.Items[10] = SanitiseItem{What: CleanGitRemotes}

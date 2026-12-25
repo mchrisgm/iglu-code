@@ -612,7 +612,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, o
                   Export
                 </Button>
               )}
-              {can.savePoints && !igloo.practice && igloo.workspace_kind === 'lxc' && (
+              {can.savePoints && !igloo.practice && igloo.workspace_kind !== 'vm_linux' && (
                 <Button variant="ghost" onClick={() => setPublishing(true)} data-tour="igloo-save-as-template">
                   Save as team template
                 </Button>
