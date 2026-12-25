@@ -82,7 +82,7 @@ export function HttpsSettings() {
             <div className="switches__rows">
               <Switch
                 label="Use HTTPS only"
-                note="A device that comes without HTTPS then gets the certificate and the steps instead of Iglu. Switching this on signs your other devices out: they enter the passcode again, over HTTPS."
+                note="A device that comes without HTTPS then gets the certificate and the steps instead of Iglu. Switching this on signs your other devices and your AI assistants out: they sign in again, over HTTPS."
                 checked={now.only}
                 disabled={busy}
                 onChange={() => change('PUT', { only: !now.only }, (got) => (got.only ? 'Iglu now takes HTTPS only.' : 'Iglu also works without HTTPS again.'))}

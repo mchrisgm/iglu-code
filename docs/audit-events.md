@@ -35,7 +35,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `auth.passcode` | user | Someone enters the passcode of [an Iglu at home](admin/home.md) on a device (`success`), or is refused (`denied`). A refused attempt has no user. | `reason` when refused: `wrong`, `too_many` (30 wrong ones in an hour) or `not_near` (from outside the home network) |
 | `first_start.finish` | installation | Somebody sets Iglu up [in the browser](admin/home.md#the-first-start). The actor is the owner at home, and nobody for a company. | `kind`: `home` or `company`; `proxmox`: whether a server was connected |
 | `home.features` | home | The owner switches features on or off. | `off`: the ones that are off now |
-| `home.https` | home | The owner makes a certificate for HTTPS, or has Iglu refuse plain HTTP or answer it again. | `host`: the address that the certificate is for; or `only`: whether plain HTTP is refused. Refusing it signs the other devices out |
+| `home.https` | home | The owner makes a certificate for HTTPS, or has Iglu refuse plain HTTP or answer it again. | `host`: the address that the certificate is for; or `only`: whether plain HTTP is refused. Refusing it signs the other devices, the assistants and the `iglu` command out |
 | `home.passcode` | home | The owner changes the passcode or where it is taken from (`success`), or gives the present one wrong (`denied`); or somebody runs `iglu-admin home passcode`, with no actor. | `passcode`: whether it changed; `signed_out_others`, `anywhere`; from the command, `host` |
 | `home.proxmox` | home | The owner connects a Proxmox server. | `address`, `storage` |
 | `home.github` | home | The owner connects GitHub with a token. | `login` |

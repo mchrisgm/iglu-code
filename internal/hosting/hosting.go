@@ -85,10 +85,10 @@ type Service struct {
 	// Plain and Port shape site addresses for mock mode: http, and the
 	// edge's own port. On the LAN sites are https on the default port.
 	Plain bool
+	Port  string
 	// Ports gives each site a port in place of a name, at home (extension spec
 	// §47). Nil gives none.
 	Ports *homeports.Ports
-	Port  string
 	// Keys seals published snapshots' files (spec §24.2).
 	Keys  Sealer
 	snaps snapshots

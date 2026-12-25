@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/clitoken"
 )
 
 const secureOrigin = "https://192.168.1.20:8080"
@@ -74,6 +76,10 @@ func TestTheOwnerSetsUpHTTPS(t *testing.T) {
 	if got := state(overTLS, secure); got.Over != HomeHttpsOverIglu || got.Only {
 		t.Errorf("over HTTPS = %+v", got)
 	}
+	s.cliTokens = clitoken.New(pool)
+	if rec := nearby(s, http.MethodPost, "/api/me/assistant-keys", `{"name":"laptop","days":365,"rights":["mcp"]}`, nil, device); rec.Code != http.StatusCreated {
+		t.Fatalf("an assistant's key = %d %s", rec.Code, rec.Body)
+	}
 	if rec := nearby(s, http.MethodPut, "/api/home/https", `{"only":true}`, overTLS, secure); rec.Code != http.StatusOK || !decode[SetHomeHttps200JSONResponse](t, rec).Only {
 		t.Fatalf("HTTPS only = %d %s", rec.Code, rec.Body)
 	}
@@ -97,6 +103,10 @@ func TestTheOwnerSetsUpHTTPS(t *testing.T) {
 	copied.Name = "__Host-iglu"
 	if rec := nearby(s, http.MethodGet, "/api/me", "", overTLS, &copied); rec.Code != http.StatusUnauthorized {
 		t.Errorf("a session from before over HTTPS = %d, want 401", rec.Code)
+	}
+	var keys int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM cli_tokens WHERE revoked_at IS NULL`).Scan(&keys); err != nil || keys != 0 {
+		t.Errorf("%d keys from before still work, %v", keys, err)
 	}
 	if rec := nearby(s, http.MethodGet, "/api/me", "", overTLS, secure); rec.Code != http.StatusOK {
 		t.Errorf("this device = %d, want 200", rec.Code)

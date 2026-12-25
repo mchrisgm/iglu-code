@@ -233,9 +233,12 @@ func (q *Queries) SetFeaturesOff(ctx context.Context, featuresOff []string) (int
 }
 
 const setHTTPSOnly = `-- name: SetHTTPSOnly :exec
+WITH ended AS (UPDATE cli_tokens SET revoked_at = now() WHERE $1 AND revoked_at IS NULL)
 UPDATE installation SET https_only = $1 WHERE kind = 'home'
 `
 
+// Refusing plain HTTP ends the sign-ins of assistants and of the iglu command,
+// whose tokens may have crossed the network where somebody could read them.
 func (q *Queries) SetHTTPSOnly(ctx context.Context, httpsOnly bool) error {
 	_, err := q.db.Exec(ctx, setHTTPSOnly, httpsOnly)
 	return err

@@ -115,8 +115,8 @@ inside VS Code and installing Iglu as an app.
 
 Every other device does steps 2 and 3 once. The page shows the address to open there.
 
-**Use HTTPS only** ends plain HTTP. Your other devices are signed out, and enter the passcode
-again over HTTPS. The switch works only on a device that uses HTTPS already, so you cannot lock
+**Use HTTPS only** ends plain HTTP. Your other devices, AI assistants and the `iglu` command are
+signed out, and sign in again over HTTPS. The switch works only on a device that uses HTTPS already, so you cannot lock
 yourself out.
 
 - The certificate is good for your home network and this server only. Nobody can use it to pretend
