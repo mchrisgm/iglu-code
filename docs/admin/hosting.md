@@ -78,7 +78,7 @@ a rule keep their names.
 - **Live port.** The owner picks a port from the servers the agent sees listening, or
   types one. Apps that listen only on `127.0.0.1` work as they are: the agent relays
   its relay port (40000–40999) to them.
-- **Live folder.** The agent serves a folder under `/home/dev/work` on a port from
+- **Live folder.** The agent serves a folder inside the work folder on a port from
   41000–41999: the site's index file (`index.html` unless changed) for a folder and, with
   **Single-page app** on, the root one for unknown paths without an extension (published
   snapshots follow the same two options), never a listing, never a dotfile, and no symlink out
@@ -89,7 +89,9 @@ a rule keep their names.
   again when the igloo resumes. Its logs are in the journal. The host dialog asks for the
   folder and the variables once a start command is given.
 - Each served site gets one firewall rule: Iglu's host may reach its relay or static
-  port, nothing else. Ports 22, 8080–8089, 8788 and 40000–41999 can never be hosted.
+  port, nothing else. Ports 22, 3389, 8080–8089, 8788 and 40000–41999 can never be hosted.
+- In a [Windows igloo](windows-igloos.md#jobs-sites-and-tunnels) the agent starts a managed process as the igloo's user
+  and starts it again five seconds after it ends. Its log is a file of at most 10 MB in the agent's own folder.
 
 ## What the edge does to traffic
 

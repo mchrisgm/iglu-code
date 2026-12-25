@@ -3,10 +3,10 @@ import { Link, useOutletContext, useSearchParams } from 'react-router'
 import { ApiError, sendJSON, type Me } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { dateFormat } from '../time'
-import { line } from './hostingView'
+import { folderText, inWork, line } from './hostingView'
 import { bytesText } from './iglooPageView'
 import { JobEditor } from './JobEditor'
-import { afterRuns, commandText, daysText, draftOf, formOf, going, inWork, jobTarget, lastText, nextText, notifyText, runWords, stateOf, whenText, type Form as JobForm, type Job, type JobLimits, type JobRun } from './jobsView'
+import { afterRuns, commandText, daysText, draftOf, formOf, going, jobTarget, lastText, nextText, notifyText, runWords, stateOf, whenText, type Form as JobForm, type Job, type JobLimits, type JobRun } from './jobsView'
 import { RunLog } from './RunLog'
 import { jobStart, type IglooSetup } from './repoSetupView'
 import { StepUp } from './StepUp'
@@ -323,7 +323,7 @@ function JobDetails({ job: j, owner, off, running, downloads, act, run, onRun, o
     ...(Object.keys(j.params).length > 0 ? ([['Parameters', Object.entries(j.params).map(([k, v]) => `${k} = ${String(v)}`).join(', ')]] as [string, ReactNode][]) : []),
     ['Runs', [whenText(j), daysText(j)].filter(Boolean).join('. ')],
     ...(j.next_run_at ? ([['Next run', nextText(j)]] as [string, ReactNode][]) : []),
-    ['Working folder', <code key="w">{j.workdir}</code>],
+    ['Working folder', <code key="w">{folderText(j.workdir)}</code>],
     ['Stopped after', `${j.timeout_minutes} minutes`],
     ['Afterwards', afterRuns[j.after_run]],
     ['Notifies you', notifyText(j.notify_on)],

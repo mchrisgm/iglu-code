@@ -64,6 +64,14 @@ func lchown(r *os.Root, name string, uid, gid int) error { return r.Lchown(name,
 
 func lchownPath(name string, uid, gid int) error { return os.Lchown(name, uid, gid) }
 
+func chown(f *os.File, uid, gid int) error { return f.Chown(uid, gid) }
+
+// shortName is for Windows, whose files have a second name.
+func shortName(string) bool { return false }
+
+// onDisk is where a path that Iglu names is, under root.
+func onDisk(root, name string) string { return filepath.Join(root, name) }
+
 // deviceOf is a terminal's device number as /proc/<pid>/stat has it.
 func deviceOf(tty string) (uint64, bool) {
 	var st unix.Stat_t

@@ -67,6 +67,24 @@ func (j JobStart) Check() error {
 	return errors.Join(CheckJobCommand(j.Argv, j.Workdir, j.Env), CheckJobOutputs(j.Outputs))
 }
 
+// InWork is a file or folder as people name it, in the form that Iglu keeps for
+// both kinds of igloo: a full path, one of Windows too, or one inside the work
+// folder with slashes of either kind.
+func InWork(p string) string {
+	if strings.HasPrefix(p, "/") {
+		return path.Clean(p)
+	}
+	p = strings.ReplaceAll(p, `\`, "/")
+	home := strings.ReplaceAll(WindowsHome, `\`, "/") + "/"
+	switch {
+	case len(p) >= len(home) && strings.EqualFold(p[:len(home)], home):
+		return path.Join(path.Dir(JobWork), p[len(home):])
+	case len(p) > 2 && p[1:3] == ":/": // elsewhere in Windows
+		return p
+	}
+	return path.Join(JobWork, p)
+}
+
 // CheckJobCommand refuses a program, a folder or variables that a job, or the
 // process Iglu keeps running for a hosted site, cannot have. Iglu checks with
 // it when one is saved, and the agent each time it is sent.
@@ -89,7 +107,7 @@ func CheckJobCommand(argv []string, workdir string, env map[string]string) error
 	case len(argv) > 256 || size > 64<<10:
 		return errors.New("a command takes at most 256 arguments, and 64 KB of them")
 	case workdir != JobWork && !strings.HasPrefix(workdir, JobWork+"/") || path.Clean(workdir) != workdir || strings.ContainsAny(workdir, "\x00\r\n"):
-		return fmt.Errorf("the folder must be %s or one inside it", JobWork)
+		return errors.New("the folder must be the work folder or one inside it")
 	case len(env) > 64:
 		return errors.New("at most 64 environment variables can be set")
 	}

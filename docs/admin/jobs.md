@@ -37,7 +37,7 @@ listed as skipped with the reason, and a job's time limit is cut to the policy's
    has its run skipped.
 3. The agent starts the program in a systemd unit of its own, `iglu-job-<run>`, with the run's
    time limit and at most 90% of the igloo's memory. It is handed over as a program and a list
-   of arguments. No shell reads them.
+   of arguments. No shell reads them. In a [Windows igloo](windows-igloos.md#jobs-sites-and-tunnels) it runs with the same limits as the igloo's user.
 4. The agent reports the start, a heartbeat every 30 seconds, and the end. A run nobody has
    heard of for 10 minutes is recorded as failed.
 5. When the igloo's last job ends, the igloo goes back to how it was, stays, or is saved and
@@ -50,7 +50,7 @@ set for a time in that hour still runs exactly once.
 
 ## Logs and output files
 
-A run's output is written in the igloo, in `/home/dev/.iglu/jobs/<run>.log`. Iglu keeps no
+A run's output is written in the igloo, in `.iglu/jobs/<run>.log` in the user's folder. Iglu keeps no
 copy. The job's page reads the last 10 MB through the agent, with the igloo's secrets masked,
 so the igloo must be running. Files a run made are listed with their sizes; taking one out of
 the igloo follows [Downloads](downloads.md), and so does the log.
@@ -85,4 +85,4 @@ transferred while the hold lasts, and Iglu's own clean-up leaves them alone.
 | The igloo said nothing about the job for 10 minutes. | The agent stopped or cannot reach Iglu: see the igloo's agent log in the live console. |
 | Iglu was not running when it was due. | The server was down for longer than the grace time. |
 
-A notebook job needs papermill, which the `python-data` template has.
+A notebook job needs papermill, which the `python-data` template has, and a Windows template made `--with python`.
