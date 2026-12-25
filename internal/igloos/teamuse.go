@@ -16,7 +16,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
-	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -377,10 +376,7 @@ func (p *Provisioner) rescanTemplates(ctx context.Context) error {
 
 func (p *Provisioner) rescan(ctx context.Context, t store.TeamTemplateRescansRow) error {
 	svc := p.svc
-	if t.Kind == KindWindowsVM && t.PartsJson == nil {
-		return errNoParts
-	}
-	scan, err := p.scanOn(ctx, hostapi.ScanRequest{VMID: int(t.Vmid), SBOM: t.PartsJson})
+	scan, err := p.scanOn(ctx, int(t.Vmid), t.Kind, t.PartsJson)
 	if err != nil {
 		return err
 	}

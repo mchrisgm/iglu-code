@@ -284,12 +284,13 @@ func (p *Provisioner) cleanCopy(ctx context.Context, x store.TemplatePublish, c 
 		return fmt.Errorf("the copy could not be cleaned: %w", err)
 	}
 	cleaned := store.SetPublishCleanedParams{ID: x.ID, EnrolKeyHash: keyHash(key)}
-	if in := report.Contents; in != nil {
-		report.Contents = nil
-		base, err := q.TemplateBase(ctx, store.TemplateBaseParams{ID: x.BasedOnTemplateID, Version: x.BasedOnVersion})
-		if err != nil {
-			return err
-		}
+	in := report.Contents
+	report.Contents = nil
+	base, err := q.TemplateBase(ctx, store.TemplateBaseParams{ID: x.BasedOnTemplateID, Version: x.BasedOnVersion})
+	if err != nil {
+		return err
+	}
+	if in != nil && base.Kind == KindWindowsVM { // a container's disk is read by its node, whatever its agent says
 		if cleaned.ManifestJson, err = manifestOf(in.Programs, in.Pip, base.PackageManifestJson); err != nil {
 			return err
 		}
@@ -374,13 +375,7 @@ func (p *Provisioner) scanTemplate(ctx context.Context, x store.TemplatePublish)
 	if err != nil {
 		return err
 	}
-	windows := base.Kind == KindWindowsVM
-	var scan hostapi.TemplateScan
-	if windows && x.SbomJson == nil {
-		scan.Problem = errNoParts.Error()
-	} else {
-		scan, err = p.scanOn(ctx, hostapi.ScanRequest{VMID: int(x.TemplateVmid.Int32), SBOM: x.SbomJson})
-	}
+	scan, err := p.scanOn(ctx, int(x.TemplateVmid.Int32), base.Kind, x.SbomJson)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -452,11 +447,15 @@ func (p *Provisioner) scanTemplate(ctx context.Context, x store.TemplatePublish)
 	return nil
 }
 
-// errNoParts is why a Windows team template is not scanned.
-var errNoParts = errors.New("the copy could not list the parts of its programs, so there was nothing to scan")
-
-// scanOn has the node of a template scan it.
-func (p *Provisioner) scanOn(ctx context.Context, req hostapi.ScanRequest) (hostapi.TemplateScan, error) {
+// scanOn has the node of a template scan it, or the list of the parts of a
+// Windows one.
+func (p *Provisioner) scanOn(ctx context.Context, vmid int, kind string, parts []byte) (hostapi.TemplateScan, error) {
+	req := hostapi.ScanRequest{VMID: vmid}
+	if kind == KindWindowsVM {
+		if req.SBOM = parts; parts == nil {
+			return hostapi.TemplateScan{Problem: "The copy could not list the parts of its programs, so there was nothing to scan."}, nil
+		}
+	}
 	if p.svc.Drives == nil {
 		return hostapi.TemplateScan{}, hostapi.ErrNoHelper
 	}
@@ -464,9 +463,9 @@ func (p *Provisioner) scanOn(ctx context.Context, req hostapi.ScanRequest) (host
 	if err != nil {
 		return hostapi.TemplateScan{}, err
 	}
-	i := slices.IndexFunc(guests, func(g proxmox.Resource) bool { return g.VMID == req.VMID })
+	i := slices.IndexFunc(guests, func(g proxmox.Resource) bool { return g.VMID == vmid })
 	if i < 0 {
-		return hostapi.TemplateScan{}, fmt.Errorf("guest %d is not on the cluster", req.VMID)
+		return hostapi.TemplateScan{}, fmt.Errorf("guest %d is not on the cluster", vmid)
 	}
 	host, err := p.svc.Drives.Hosts.For(guests[i].Node)
 	if err != nil {
