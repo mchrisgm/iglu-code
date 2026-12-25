@@ -185,6 +185,8 @@ func (v *vm) up(limit time.Duration) bool {
 			return true
 		}
 		if n%60 == 59 {
+			v.monitor(`{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"shift"}]}}`) // the screen may be asleep
+			time.Sleep(3 * time.Second)
 			v.screen("waiting")
 		}
 		time.Sleep(5 * time.Second)
