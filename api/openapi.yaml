@@ -6336,7 +6336,7 @@ paths:
               properties:
                 unit:
                   type: string
-                  description: iglu-agent, code-server, iglu-static, iglu-site-NAME or iglu-job-NAME.
+                  description: iglu-agent, code-server, iglu-static, iglu-site-NAME or iglu-job-NAME. A Windows igloo has iglu-agent only.
                   maxLength: 80
                 reason:
                   type: string
