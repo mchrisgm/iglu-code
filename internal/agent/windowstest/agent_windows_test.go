@@ -481,6 +481,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 
 	terminal(t, i, c, settings)
 	jobs(t, c, i)
+	personal(t, i, c, settings)
 
 	share(t)
 	sources := []agentapi.DataSource{
@@ -674,7 +675,7 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 	})
 
 	t.Run("an update", func(t *testing.T) {
-		ttyd := listener(t)
+		ttyd, over := listener(t), overSSH(t, i, c)
 		long := counting('5', "long.txt")
 		long.TimeoutSeconds = 900 // the check after an update takes two minutes
 		must(t, c.StartJob(ctx, long))
@@ -703,7 +704,7 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 		// Iglu gives a new agent a new password, and what is open goes on.
 		_, err = c.SetDesktop(ctx, agentapi.Desktop{Password: userPassword + "2"})
 		must(t, err)
-		_, err = c.ApplyConfig(ctx, agentapi.Config{Env: map[string]string{"STAGE": "dev"}})
+		_, err = c.ApplyConfig(ctx, agentapi.Config{Env: map[string]string{"STAGE": "dev"}, SSH: true})
 		must(t, errors.Join(err, c.ApplySecrets(ctx, secrets)))
 		if got := inSession(t, session, "type "+keyFile); got != "s3cret in a file" {
 			t.Errorf("after a new password, the user reads %q", got)
@@ -711,6 +712,10 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 		if got := typed(t, "work>", "'stage='+$env:STAGE; 'file='+(Get-Content "+keyFile+"); 'end='+(1+1)\r", "end=2"); listener(t) != ttyd || !strings.Contains(got, "stage=dev") || !strings.Contains(got, "file=s3cret in a file") {
 			t.Errorf("another terminal, or it lacks something: %q", got)
 		}
+		if got, _ := commanded(t, over, "type "+keyFile, ""); got != "s3cret in a file" {
+			t.Errorf("a connection from before the update gives %q", got)
+		}
+		closed(ctx, t, c, agentapi.Config{Env: map[string]string{"STAGE": "dev"}})
 		if !counts(t, "long.txt") {
 			t.Error("a job ended with the agent before it")
 		}

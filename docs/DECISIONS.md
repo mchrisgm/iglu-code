@@ -12945,6 +12945,19 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
   work folder for every igloo, as the notebook picker did.
 - **Names of a hosted folder's files that could be [short names](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file#short-vs-long-names) answer 404 in Windows**, because `.git` is `GIT~1` there as well, and hidden files stay hidden.
 
+## D-1015: An editor over SSH, settings sync and dotfiles in Windows igloos (§26, §12.18)
+
+- **The agent's program is the SSH server** (`iglu-agent ssh`), with Go's `x/crypto/ssh`. It runs as the igloo's user in the sign-in that needs no desktop (D-1013), so what people start has their drives and
+  encrypted files. **Rejected:** Windows' own OpenSSH, which was tried in both ways. As a service it signs a person in with a key and no password, and then
+  [Windows gives them neither network drives nor encrypted files](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh-server-configuration). Started as the user, it opened no terminal on Windows Server 2025, and
+  gave every command the variables from when it had started.
+- **It takes what the Linux igloo's server takes**: Ed25519 keys from Iglu, each for one minute and from one address, no passwords, and no forwarding. The gateway did not change. It runs with the rights of the
+  user, who can therefore read the host key. That opens nothing: the key says only which igloo answers, Iglu gets it anew over the agent's own TLS for each connection, and the igloo is the user's.
+- **Terminals are Windows' [pseudo consoles](https://learn.microsoft.com/en-us/windows/console/creating-a-pseudoconsole-session)** with PowerShell in them, whose hook records commands as on the desktop. Commands go to `cmd.exe`, as with Windows' own server, because VS Code and `scp` expect that.
+- **File transfers use Windows' own `sftp-server.exe`.** Windows Server has it, and the template adds it to Windows 11. The service that comes with it is switched off.
+- **Settings sync writes the files of the VS Code on the desktop** and asks its command line about extensions. Extensions come from Microsoft's marketplace through Iglu's proxy. VS Code in Windows can use another one only as [Microsoft's private marketplace](https://code.visualstudio.com/docs/enterprise/extensions), which needs a service of the firm's own and signed-in GitHub accounts.
+- **For dotfiles a PowerShell script with the same name goes first**, since most `install.sh` files expect Linux or macOS. Without one, Git's Bash runs what the person chose. A script's programs end with it, where on Linux they may go on: it is a unit with an end (D-1014).
+
 ## D-1017: Rust's programs in Linux igloos (§12.22)
 
 - **What was wrong.** An igloo with Rust had no `cargo` and no `rustc` on its PATH. mise links a Rust version

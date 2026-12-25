@@ -353,3 +353,33 @@ func TestDotfilesSaysWhyACloneFailed(t *testing.T) {
 		t.Errorf("the next try = %+v", got)
 	}
 }
+
+func TestAWindowsIglooRunsTheScriptMadeForIt(t *testing.T) {
+	p := newPersonal(t)
+	p.Windows = &Windows{Public: `/ProgramData/Iglu/public`}
+	var ran []string
+	p.Dev = func(_ context.Context, _ string, argv []string) ([]byte, error) {
+		ran = argv
+		return nil, nil
+	}
+	req := agentapi.DotfilesRequest{Script: "setup/install.sh"}
+	for _, step := range []struct{ file, script, runs string }{
+		{"setup/install.sh", "setup/install.sh", "/Program Files/Git/bin/bash.exe ./setup/install.sh"},
+		{"setup/install.ps1", "setup/install.ps1", "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./setup/install.ps1"},
+	} {
+		p.write(t, dotfilesDir+"/"+step.file, "script", 0o600)
+		home, err := openHome(p.Files.Root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Git.Run = func(context.Context, []string, []string, io.Writer) ([]byte, error) { return nil, nil } // it is there already
+		got := p.applyDotfiles(t.Context(), home, req)
+		_ = home.Close()
+		if got.Script != step.script || got.Problem != "" || strings.Join(ran, " ") != step.runs {
+			t.Errorf("%+v ran %q", got, ran)
+		}
+	}
+	if _, err := p.asEditor(t.Context(), "--list-extensions"); err != nil || strings.Join(ran, " ") != "/Program Files/Microsoft VS Code/bin/code.cmd --list-extensions" {
+		t.Errorf("%v, ran %q", err, ran)
+	}
+}

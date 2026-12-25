@@ -123,6 +123,8 @@ func subcommand(_ context.Context, args []string) (bool, error) {
 		return true, agent.RunUnit(os.Stdin)
 	case "shell":
 		return true, agent.Shell()
+	case "ssh":
+		return true, agent.ServeSSH()
 	}
 	return false, nil
 }
@@ -186,6 +188,7 @@ func equip(_ context.Context, srv *agent.Server, iglu string, callers *agent.Cal
 	}
 	srv.Windows, srv.Root, srv.Sync, srv.Files = w, `C:\`, agent.Flush, agent.WindowsFiles()
 	srv.Jobs, srv.Sites = agent.WindowsJobs(iglu, srv.Dir, client(30*time.Second), m), agent.WindowsSites(callers, srv.Dir, m)
+	srv.Dev, srv.SSH = w.As, &agent.SSH{State: agentapi.WindowsPublic + `\ssh`, Now: time.Now, Machine: m}
 	srv.Commands = agent.WindowsCommands(iglu, srv.Dir, client(30*time.Second), w)
 	srv.Git, srv.Work = agent.WindowsGit(w), agent.Work{Dir: filepath.Join(agentapi.WindowsHome, "work"), Owner: func() (int, int, error) { return 0, 0, nil }}
 }

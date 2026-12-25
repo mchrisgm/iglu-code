@@ -32,6 +32,7 @@ older agents do not have, and Iglu works with the current number and the one bef
 | 1 | A Windows igloo has secrets as files, sign-ins for package registries, and the registries of Maven, Gradle, cargo and R | Those are missing in the igloo. Secrets that are variables arrive |
 | 1 | The agent of a Windows igloo answers Iglu's extension in VS Code, and makes an ODBC data source for Oracle | The extension says that the igloo's agent does not answer. An Oracle source has no ODBC name there |
 | 1 | A Windows igloo has PowerShell in the browser, and records the commands typed in PowerShell | The igloo has its desktop alone, whose screen is recorded. No typed commands arrive |
+| 1 | A Windows igloo takes an editor over SSH, and has settings sync and dotfiles | Iglu refuses the connection and says to move the igloo to the newest template. The igloo's events say that its template is older than settings sync and dotfiles |
 | 1 | A Windows igloo runs jobs, hosted sites and tunnels | A job there fails, and its run says to move the igloo to the template's newest version. Sites do not come online, and tunnels do not open |
 | 1 | The programs of Rust are on PATH, and the agent runs the version of Rust a repository pins | No `cargo` or `rustc` in a terminal. In an igloo with a repository that pins Rust, no repository gets the versions it pins |
 

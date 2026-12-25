@@ -38,7 +38,7 @@ export function withinSizes(settings: Record<string, unknown>, ents: Map<string,
 }
 
 // What a Windows igloo does not have (spec §12.18, D-926). Recording its desktop records its commands too.
-const notInWindows = /^(features\.docker|workspace\.(apps|default_app)|(sync|gpu)\..+|audit\.command_audit|hygiene\.secret_scanning)$/
+const notInWindows = /^(features\.docker|workspace\.(apps|default_app)|gpu\..+|audit\.command_audit|hygiene\.secret_scanning)$/
 
 /** The fields an igloo of this kind has: only a virtual machine's memory can be saved, and only a Windows desktop recorded. */
 export const fieldsOf = (fields: SettingDefinition[], kind: WorkspaceKind) =>

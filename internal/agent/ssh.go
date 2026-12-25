@@ -27,13 +27,17 @@ import (
 // exists only while the igloo's sync.local_ide is on. It takes a key and
 // nothing else, and for dev only; the keys it takes are the ones Iglu sends
 // for one session each, never dev's own authorized_keys, and each works only
-// from the address of the server that sent it.
+// from the address of the server that sent it. In Windows the agent is the server
+// too (SSHServer).
 type SSH struct {
 	// Root prefixes the system paths; "/" in an igloo.
 	Root string
-	// State is where the igloo's host key is kept, with the agent's secrets.
+	// State is where the igloo's host key is kept, with the agent's secrets. In
+	// Windows it is a folder that the user may read, who runs the server.
 	State string
 	Now   func() time.Time
+	// Machine is Windows itself, or nil.
+	Machine Machine
 	// Systemctl runs systemctl on iglu-sshd.service only.
 	Systemctl func(ctx context.Context, args ...string) ([]byte, error)
 
@@ -60,7 +64,16 @@ const (
 	sshdBinary  = "/usr/sbin/sshd"
 	sshKeysFile = "/run/iglu-ssh/authorized_keys"
 	sshHostKey  = "ssh_host_ed25519_key"
+	sshKeysName = "authorized_keys" // beside the host key, in Windows
+	sshWinUnit  = "ssh"
 )
+
+func (s *SSH) keysFile() string {
+	if s.Machine != nil {
+		return filepath.Join(s.State, sshKeysName)
+	}
+	return filepath.Join(s.Root, sshKeysFile)
+}
 
 // sshdUnit runs beside Debian's own ssh.service, which the template turns
 // off. sshd needs /run/sshd, which that service would have made.
@@ -117,6 +130,9 @@ var errNoSSHD = errors.New("this igloo's template has no SSH server")
 func (s *SSH) apply(ctx context.Context, cfg agentapi.Config) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.Machine != nil {
+		return s.inWindows(cfg.SSH)
+	}
 	unit, config := filepath.Join(s.Root, unitDir, sshUnit), filepath.Join(s.Root, sshdConfig)
 	if !cfg.SSH {
 		s.keys = nil
@@ -161,6 +177,17 @@ func (s *SSH) apply(ctx context.Context, cfg agentapi.Config) error {
 	return nil
 }
 
+// inWindows is apply in a Windows igloo. The server runs once the user is signed in
+// (Windows.ssh), if there is a host key.
+func (s *SSH) inWindows(on bool) error {
+	if on {
+		_, err := s.hostKey()
+		return err
+	}
+	s.keys = nil
+	return errors.Join(s.Machine.StopUnit(sshWinUnit), removeIfThere(s.keysFile()), removeIfThere(filepath.Join(s.State, sshHostKey)))
+}
+
 func (s *SSH) reload(ctx context.Context) error {
 	if out, err := s.Systemctl(ctx, "daemon-reload"); err != nil {
 		return fmt.Errorf("systemctl daemon-reload: %w: %s", err, out)
@@ -187,7 +214,7 @@ func (s *SSH) hostKey() (ssh.PublicKey, error) {
 			return nil, err
 		}
 		raw = pem.EncodeToMemory(block)
-		if err := writeFile(name, raw); err != nil {
+		if _, err := replace(name, raw, 0o600); err != nil {
 			return nil, err
 		}
 	} else if err != nil {
@@ -211,11 +238,8 @@ func (s *SSH) session(ctx context.Context, public string, from netip.Addr) (agen
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := os.Stat(filepath.Join(s.Root, sshdBinary)); err != nil {
-		return agentapi.SSHReady{}, errNoSSHD
-	}
-	if out, err := s.Systemctl(ctx, "is-active", sshUnit); err != nil {
-		return agentapi.SSHReady{}, fmt.Errorf("%w: systemd reports it %s", errSSHDown, bytes.TrimSpace(out))
+	if err := s.up(ctx); err != nil {
+		return agentapi.SSHReady{}, err
 	}
 	host, err := s.hostKey()
 	if err != nil {
@@ -237,6 +261,23 @@ func (s *SSH) session(ctx context.Context, public string, from netip.Addr) (agen
 	return agentapi.SSHReady{HostKey: string(bytes.TrimSpace(ssh.MarshalAuthorizedKey(host)))}, nil
 }
 
+// up says why nobody can connect, if so.
+func (s *SSH) up(ctx context.Context) error {
+	if s.Machine != nil {
+		if running, _ := s.Machine.UnitState(sshWinUnit); !running {
+			return errSSHDown
+		}
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(s.Root, sshdBinary)); err != nil {
+		return errNoSSHD
+	}
+	if out, err := s.Systemctl(ctx, "is-active", sshUnit); err != nil {
+		return fmt.Errorf("%w: systemd reports it %s", errSSHDown, bytes.TrimSpace(out))
+	}
+	return nil
+}
+
 // writeKeys writes the keys that may still be used. sshd reads the file as
 // dev, so it is readable; it and its folder belong to root.
 func (s *SSH) writeKeys() error {
@@ -249,11 +290,10 @@ func (s *SSH) writeKeys() error {
 		}
 	}
 	s.keys = kept
-	name := filepath.Join(s.Root, sshKeysFile)
 	if len(kept) == 0 {
-		return removeIfThere(name)
+		return removeIfThere(s.keysFile())
 	}
-	_, err := replace(name, b.Bytes(), 0o644)
+	_, err := replace(s.keysFile(), b.Bytes(), 0o644)
 	return err
 }
 

@@ -272,8 +272,9 @@ func (g *Gateway) reach(ctx context.Context, ig store.Igloo, gone chan struct{})
 // notReady turns the agent's answers that the person can act on into words.
 func notReady(ig store.Igloo, err error) error {
 	r, ok := errors.AsType[*agentapi.Refused](err)
+	older := ok && r.Status == http.StatusNotFound && ig.WorkspaceKind == igloos.KindWindowsVM // whose agent learned it later
 	switch {
-	case ok && r.Status == http.StatusNotImplemented:
+	case older, ok && r.Status == http.StatusNotImplemented:
 		return tunnel.Refuse("no_ssh_server", fmt.Sprintf("%s was made from a template without an SSH server. Move it to the newest template in Iglu.", ig.Name))
 	case ok && (r.Status == http.StatusConflict || r.Status == http.StatusNotFound):
 		return tunnel.Refuse("starting", fmt.Sprintf("The SSH server of %s is not up yet. Try again in a minute.", ig.Name))
