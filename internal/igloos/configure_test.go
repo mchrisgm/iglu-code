@@ -34,6 +34,7 @@ type dialled struct {
 	freezeErr     error
 	editor        []agentapi.EditorInfo
 	editorHash    string
+	editorErr     error
 	inside        []agentapi.Collab // what SetCollab was told
 	insideHash    string
 	old           bool // from before protocols were numbered
@@ -268,6 +269,9 @@ func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 }
 
 func (d *dialled) SetEditor(_ context.Context, info agentapi.EditorInfo) error {
+	if d.editorErr != nil {
+		return d.editorErr
+	}
 	d.editor = append(d.editor, info)
 	d.editorHash = agentapi.EditorHash(info)
 	return nil
