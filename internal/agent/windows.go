@@ -294,7 +294,9 @@ func (w *Windows) applyApps(rw http.ResponseWriter, r *http.Request) {
 		_, err = replace(w.appsFile(), raw, 0o600)
 	}
 	if err == nil {
+		w.applying.Lock()
 		err = w.terminal()
+		w.applying.Unlock()
 	}
 	if err != nil {
 		slog.Error("the workspace apps were not applied", "error", err.Error())
@@ -315,14 +317,19 @@ func (w *Windows) hasTerminal() bool {
 }
 
 // terminal makes the terminal in the browser what Iglu last asked for (spec
-// §12.15): ttyd, as in a Linux igloo, with PowerShell in it.
+// §12.15): ttyd, as in a Linux igloo, with PowerShell in it. It waits for the
+// user's password. The caller holds applying.
 func (w *Windows) terminal() error {
 	if !w.hasTerminal() {
 		return w.Machine.StopUnit("terminal")
 	}
+	if w.Password() == "" {
+		return nil
+	}
 	work := filepath.Join(w.Home, "work")
 	return w.Machine.StartUnit("terminal", Unit{Again: true, Dir: work, Args: []string{
 		agentapi.WindowsPrograms + `\ttyd.exe`, "--port", strconv.Itoa(agentapi.AppPorts["terminal"]), "--writable",
+		"--check-origin", // websites open in browsers on the desktop
 		"--cwd", work, // it crashes without
 		agentapi.WindowsPrograms + `\iglu-agent.exe`, "shell"}})
 }

@@ -412,6 +412,33 @@ func TestIgluLearnsThatAWindowsIglooHasNothingYet(t *testing.T) {
 	}
 }
 
+func TestATerminalRunsInWindowsWhileIgluAsksForIt(t *testing.T) {
+	w, m, post := windowsIgloo(t)
+	w.Desktop, _ = fakeRDP(t)
+	desktop := agentapi.Desktop{Password: "a-long-password-1!"}
+	with := agentapi.AppsRequest{Apps: []string{"desktop", "terminal"}}
+	if code, body := post("/desktop", desktop); code != http.StatusOK || m.units["terminal"].Args != nil {
+		t.Fatalf("%d %s, units %v", code, body, m.units)
+	}
+	if code, body := post("/apps/apply", with); code != http.StatusOK || !strings.Contains(body, `"app":"terminal","active":false`) { // nothing listens here
+		t.Errorf("%d %s", code, body)
+	}
+	if u := m.units["terminal"]; !u.Again || u.Dir != filepath.Join(w.Home, "work") || !slices.Contains(u.Args, "8084") {
+		t.Errorf("the terminal is %+v", u)
+	}
+	// After a restart of the igloo it waits for the user's sign-in.
+	m.sessions, m.units, w.password = nil, map[string]Unit{}, ""
+	if code, body := post("/apps/apply", with); code != http.StatusOK || len(m.units) > 0 {
+		t.Errorf("%d %s, units %v", code, body, m.units)
+	}
+	if code, body := post("/desktop", desktop); code != http.StatusOK || len(m.units) != 1 {
+		t.Errorf("%d %s, units %v", code, body, m.units)
+	}
+	if code, body := post("/apps/apply", agentapi.AppsRequest{Apps: []string{"desktop"}}); code != http.StatusOK || len(m.units) > 0 || strings.Contains(body, "terminal") {
+		t.Errorf("%d %s, units %v", code, body, m.units)
+	}
+}
+
 func TestDataSourcesOnWindowsAreInTheRegistry(t *testing.T) {
 	w, m, post := windowsIgloo(t)
 	m.keys[odbcDriversKey+`\`+odbcDrivers["mssql"]] = map[string]any{"Driver": `C:\Windows\system32\msodbcsql18.dll`}
