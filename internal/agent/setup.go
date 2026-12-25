@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"syscall"
 
@@ -74,7 +73,7 @@ func (s *Server) setupStep(req agentapi.SetupStep) (repoconfig.Step, error) {
 // readWork reads a file of the work folder, up to one byte past most,
 // whatever dev has put in its place.
 func (s *Server) readWork(name string, most int64) ([]byte, error) {
-	work, err := openBelow(filepath.Join(s.Files.Root, devHome), filepath.Join(s.Files.Root, agentapi.JobWork))
+	work, err := openBelow(onDisk(s.Files.Root, devHome), onDisk(s.Files.Root, agentapi.JobWork))
 	if err != nil {
 		return nil, err
 	}

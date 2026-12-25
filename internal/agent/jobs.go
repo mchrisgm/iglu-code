@@ -185,6 +185,9 @@ func (j *Jobs) unitOf(req agentapi.JobStart) (func(log *os.File) error, error) {
 				args[i] = onDisk(j.Root, a)
 			}
 		}
+		if args[0] == "/bin/sh" { // a setup step of devcontainer.json that is a line (internal/repoconfig)
+			args[0] = `C:\` + windowsBash
+		}
 		return func(log *os.File) error {
 			err := j.Machine.StartUnit(agentapi.JobUnit(req.ID), Unit{Args: args, Dir: onDisk(j.Root, req.Workdir), Env: req.Env,
 				Timeout: time.Duration(req.TimeoutSeconds) * time.Second, Memory: req.MemoryBytes}, log)

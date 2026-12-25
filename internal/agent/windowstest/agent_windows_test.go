@@ -65,6 +65,7 @@ type iglu struct {
 	token    string
 	enrolled int
 	releases map[string]string // by SHA-256
+	sums     map[string]string // of the language versions
 	asked    []agentapi.DataCredentialRequest
 	commands []agentapi.CommandEvent
 	jobs     []agentapi.JobEvent
@@ -108,8 +109,8 @@ func (i *iglu) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	case path == "/internal/git-credential" && mine:
 		answer(map[string]any{"username": "x-access-token", "password": "git-pass", "expires_at": time.Now().Add(time.Hour)})
-	case strings.HasPrefix(path, "/internal/releases/") && mine:
-		http.ServeFile(w, r, i.releases[strings.TrimPrefix(path, "/internal/releases/")])
+	case (strings.HasPrefix(path, "/internal/releases/") || strings.HasPrefix(path, "/internal/runtimes/")) && mine:
+		http.ServeFile(w, r, i.releases[filepath.Base(path)])
 	case strings.HasPrefix(path, "/firm/"):
 		if user, pass, _ := r.BasicAuth(); user != "x-access-token" || pass != "git-pass" {
 			w.Header().Set("WWW-Authenticate", `Basic realm="git"`)
@@ -142,7 +143,7 @@ func startIglu(t *testing.T) *iglu {
 	leafDER, err := x509.CreateCertificate(rand.Reader, leaf, ca, &key.PublicKey, key)
 	must(t, err)
 
-	i := &iglu{url: "https://" + ip.String() + ":8788", ip: ip, releases: map[string]string{}, repo: t.TempDir(),
+	i := &iglu{url: "https://" + ip.String() + ":8788", ip: ip, releases: map[string]string{}, sums: map[string]string{}, repo: t.TempDir(),
 		ca: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}))}
 	l, err := tls.Listen("tcp", ip.String()+":8788", &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{leafDER}, PrivateKey: key}}})
 	must(t, err)
@@ -240,7 +241,7 @@ func template(t *testing.T, i *iglu, program string) {
 	const scripts = "../../../deploy/packer/windows/"
 	cd := t.TempDir()
 	run(t, "go", "build", "-buildvcs=false", "-o", filepath.Join(cd, "iglu-data.exe"), "../../../cmd/iglu-data")
-	for name, from := range map[string]string{"iglu-agent.exe": program, "iglu_data.py": "../../../clients/iglu_data/iglu_data.py", "setup.ps1": scripts + "setup.ps1", "scan.ps1": scripts + "scan.ps1", "start-here.html": scripts + "start-here.html", "iglu.vsix": "../../../clients/vscode-iglu/iglu.vsix"} {
+	for name, from := range map[string]string{"iglu-agent.exe": program, "iglu_data.py": "../../../clients/iglu_data/iglu_data.py", "setup.ps1": scripts + "setup.ps1", "scan.ps1": scripts + "scan.ps1", "pins.ps1": scripts + "pins.ps1", "start-here.html": scripts + "start-here.html", "iglu.vsix": "../../../clients/vscode-iglu/iglu.vsix"} {
 		raw, err := os.ReadFile(from)
 		must(t, err)
 		must(t, os.WriteFile(filepath.Join(cd, name), raw, 0o600))
@@ -249,6 +250,7 @@ func template(t *testing.T, i *iglu, program string) {
 	// The firm's own program stands for Office.
 	must(t, os.Mkdir(filepath.Join(cd, "firm"), 0o700))
 	must(t, os.WriteFile(filepath.Join(cd, "firm", "install.ps1"), []byte(`Set-Content C:\iglu-build\firm.txt "from $PSScriptRoot"`), 0o600))
+	i.bake(t, filepath.Join(cd, "languages"))
 	raw, err := json.Marshal(map[string]any{"iglu_url": i.url, "build_id": "windows-1", "languages": []string{"python", "r", "oracle"}, "programs": "firm"})
 	must(t, err)
 	must(t, os.WriteFile(filepath.Join(cd, "build.json"), raw, 0o600))
@@ -312,6 +314,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	must(t, err)
 	pubKey := base64.StdEncoding.EncodeToString(pub)
 
+	i.store(t)
 	template(t, i, build(t, "v1.0.0", pubKey, "../../../cmd/iglu-agent"))
 	must(t, os.WriteFile(filepath.Join(agentapi.WindowsState, "enrol.key"), []byte("build-key\n"), 0o600)) // seal.ps1 does this
 	run(t, "git", "config", "--system", "credential."+i.url+".helper", `!"C:/Program Files/Iglu/iglu-agent.exe" git-credential`)
@@ -481,6 +484,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 
 	terminal(t, i, c, settings)
 	jobs(t, c, i)
+	languages(t, i, c, settings)
 	personal(t, i, c, settings)
 
 	share(t)
@@ -677,6 +681,7 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 	t.Run("an update", func(t *testing.T) {
 		ttyd, over := listener(t), overSSH(t, i, c)
 		long := counting('5', "long.txt")
+		long.TimeoutSeconds = 900 // the check after an update takes two minutes
 		must(t, c.StartJob(ctx, long))
 		next := build(t, "v1.1.0", pubKey, "../../../cmd/iglu-agent")
 		f := signed(t, key, "v1.1.0", next)

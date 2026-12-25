@@ -843,7 +843,10 @@ func WindowsGit(w *Windows) Git {
 		if err != nil {
 			return nil, err
 		}
-		program, err := exec.LookPath(argv[0])
+		program := `C:\` + windowsBash
+		if argv[0] != "sh" { // which Git keeps to itself
+			program, err = exec.LookPath(argv[0])
+		}
 		if err != nil {
 			return nil, err
 		}

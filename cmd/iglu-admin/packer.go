@@ -135,7 +135,7 @@ func buildTemplate(ctx context.Context, args []string, getenv func(string) strin
 	flags.StringVar(&b.description, "description", "", "one line shown in the setup dialog (default: the previous version's)")
 	flags.StringVar(&b.labels, "node-labels", "", "labels a node needs to run its igloos, comma-separated, such as gpu,fast-disk")
 	flags.StringVar(&b.repo, "repo", ".", "a copy of the Iglu repository, after make build clients")
-	flags.StringVar(&b.runtimes, "runtimes", "", `a folder written by "iglu-admin runtimes export", to bake its language versions in`)
+	flags.StringVar(&b.runtimes, "runtimes", "", `a folder written by "iglu-admin runtimes export" (for windows, with --windows), to bake its language versions in`)
 	flags.StringVar(&b.out, "out", "", "the folder for the build's log, manifest, SBOM and scan (default: iglu-templates/ID-VERSION in your home folder)")
 	flags.StringVar(&node, "node", "", "the Proxmox node to build on (default: the setting templates.build_node)")
 	flags.StringVar(&b.windows.iso, "windows-iso", "", "windows: Microsoft's installer image on Proxmox, such as local:iso/windows-11-enterprise.iso (required)")
@@ -363,6 +363,21 @@ func (b *packerBuild) prepare(work string, ca []byte) (string, error) {
 	return key, nil
 }
 
+// baked is the folder of the language versions to bake in, with no link in its path.
+func (b *packerBuild) baked() (string, error) {
+	from, err := filepath.EvalSymlinks(b.runtimes)
+	if err == nil {
+		from, err = filepath.Abs(from)
+	}
+	if err == nil {
+		_, err = os.Stat(filepath.Join(from, agentapi.RuntimesList))
+	}
+	if err != nil {
+		return "", fmt.Errorf(`%w; write the folder with "iglu-admin runtimes export"`, err)
+	}
+	return from, nil
+}
+
 // gatherWindows names what the Windows build has on its CD (spec §12.18), and
 // makes the password of its Administrator.
 func (b *packerBuild) gatherWindows(work, iglu string) (map[string][]byte, error) {
@@ -371,7 +386,7 @@ func (b *packerBuild) gatherWindows(work, iglu string) (map[string][]byte, error
 	}
 	scripts := filepath.Join(b.repo, "deploy", "packer", "windows")
 	cd := []string{
-		filepath.Join(scripts, "bootstrap.ps1"), filepath.Join(scripts, "setup.ps1"), filepath.Join(scripts, "scan.ps1"), filepath.Join(scripts, "seal.ps1"), filepath.Join(scripts, "start-here.html"),
+		filepath.Join(scripts, "bootstrap.ps1"), filepath.Join(scripts, "setup.ps1"), filepath.Join(scripts, "scan.ps1"), filepath.Join(scripts, "seal.ps1"), filepath.Join(scripts, "start-here.html"), filepath.Join(scripts, "pins.ps1"),
 		filepath.Join(b.repo, "internal", "agent", "windows", "updates.ps1"),
 		filepath.Join(b.repo, "clients", "iglu_data", "iglu_data.py"),
 		filepath.Join(b.repo, "bin", "iglu-agent.exe"), filepath.Join(b.repo, "bin", "iglu-data.exe"), filepath.Join(b.repo, "bin", "clients", "iglu.vsix"),
@@ -386,6 +401,13 @@ func (b *packerBuild) gatherWindows(work, iglu string) (map[string][]byte, error
 	if b.windows.programs != "" {
 		b.vars["programs"] = filepath.Base(b.windows.programs)
 		cd = append(cd, b.windows.programs)
+	}
+	if b.runtimes != "" { // setup.ps1 knows the folder by its list
+		from, err := b.baked()
+		if err != nil {
+			return nil, err
+		}
+		cd = append(cd, from)
 	}
 	random := make([]byte, 24)
 	_, _ = rand.Read(random) // never fails
@@ -434,15 +456,12 @@ func (b *packerBuild) gatherLinux(work, iglu string) (map[string][]byte, error) 
 		}
 	}
 	if b.runtimes != "" {
-		from, err := filepath.Abs(b.runtimes)
-		if err == nil {
-			_, err = os.Stat(filepath.Join(from, agentapi.RuntimesList))
-		}
+		from, err := b.baked()
 		if err == nil {
 			err = os.Symlink(from, filepath.Join(files, "runtimes"))
 		}
 		if err != nil {
-			return nil, fmt.Errorf(`%w; write the folder with "iglu-admin runtimes export"`, err)
+			return nil, err
 		}
 	}
 
