@@ -12157,7 +12157,7 @@ simulated tool that follows these pages.
 
 ## D-926: What Windows igloos do not have yet (§12.18)
 
-- Terminal, Docker, jobs, hosting, tunnels, a local editor, settings sync, dotfiles, the runtimes catalogue, repository pins
+- (Being taken back since D-1010, one feature after the other.) Terminal, Docker, jobs, hosting, tunnels, a local editor, settings sync, dotfiles, the runtimes catalogue, repository pins
   and setup steps, git hooks (code quality and secret scanning), logs in the console, team templates and graphics cards are for Linux
   igloos ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). The spec names none of them for Windows.
 - **The server turns them off** in `entitlements.ForKind`, whatever the policies say, and the web app hides them. A setting that is shown and does
@@ -12839,3 +12839,14 @@ The check of D-975 lets a second person join the igloo and edit the file that it
 - **Linux virtual machines get Debian's kernel 6.12.** Debian 12 starts with 6.1, whose Landlock knows no ports. Debian's security team keeps `linux-image-6.12-amd64` for Debian 12. NVIDIA's modules are built for it too; both were tried in a container, no virtual machine was.
 - **The check restarts the node once it is set up**, which Landlock needs, and which shows that what the guides ask for outlives a restart.
 - **Not covered**: JupyterLab, terminals and Windows desktops with guests.
+
+## D-1010: Locked package settings and the agent's log in Windows igloos (§9.3, §12.18, §19.5)
+
+Chris asked for the twelve features that only Linux igloos had ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). This and the decisions after it take D-926 back, piece by piece.
+
+- **The same lock, on the files that Windows' versions of the tools read**, as their documentation gives them: pip, uv, npm, conda and NuGet. Those are the tools whose settings for the machine Iglu writes there. A lock for any other tool would leave it with no registry at all.
+- **The files are read-only, not another user's.** What a person's folder holds is theirs in Windows, whatever its access list says, so an access list would add little. The agent looks every five minutes, and at each sign-in to the desktop.
+  The lock stays advisory, as on Linux (the egress proxy is what holds).
+- **NuGet reads `Program Files (x86)\NuGet\Config` for the whole machine**, so its file goes there. Iglu had written one that nothing read.
+- **The agent's log is its log file**, since a service in Windows has no journal. It starts again when the agent does and the file is over 10 MB, and what came before is not read. **Rejected: Windows' event log**, which would need a
+  source of its own, and another format to read. Other programs of Windows keep their logs in the Event Viewer.

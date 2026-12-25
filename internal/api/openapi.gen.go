@@ -20211,7 +20211,7 @@ type StreamWorkspaceLogsJSONBody struct {
 	// Since Read from this time; without it, from the last 200 lines.
 	Since *time.Time `json:"since,omitempty"`
 
-	// Unit iglu-agent, code-server, iglu-static, iglu-site-NAME or iglu-job-NAME.
+	// Unit iglu-agent, code-server, iglu-static, iglu-site-NAME or iglu-job-NAME. A Windows igloo has iglu-agent only.
 	Unit string `json:"unit"`
 }
 

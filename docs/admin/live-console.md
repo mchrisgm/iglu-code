@@ -201,7 +201,8 @@ server, a running job by its name, or a site or job by its unit (`iglu-site-NAME
 `iglu-job-RUN`). A job's log has no times, so it can't be read from one. Type a reason
 (10 to 500 characters) and, if you like, a time to read from; without one the session
 starts with the last 200 lines. The igloo's agent then follows the service's journal,
-with the igloo's secret values, tokens and passwords masked.
+with the igloo's secret values, tokens and passwords masked. A [Windows igloo](windows-igloos.md) has the Iglu agent's
+log alone.
 
 Each **Read logs** is one session of up to an hour:
 

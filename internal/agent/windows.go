@@ -106,7 +106,13 @@ func (w *Windows) routes(s *Server, mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /desktop", w.setDesktop)
 	mux.HandleFunc("POST /apply-config", func(rw http.ResponseWriter, r *http.Request) {
-		give(w, rw, r, 4<<20, agentapi.DesktopConfig, w.applyConfig, func(c agentapi.Config) { w.cfg = c })
+		apply := func(ctx context.Context, cfg agentapi.Config) error {
+			if err := w.applyConfig(ctx, cfg); err != nil {
+				return err
+			}
+			return s.setLock(cfg.PackagesLocked)
+		}
+		give(w, rw, r, 4<<20, agentapi.DesktopConfig, apply, func(c agentapi.Config) { w.cfg = c })
 	})
 	mux.HandleFunc("POST /apply-secrets", func(rw http.ResponseWriter, r *http.Request) {
 		give(w, rw, r, 1<<20, agentapi.DesktopSecrets, w.applySecrets, func(in agentapi.Secrets) { w.secrets = in.Secrets })
@@ -114,6 +120,7 @@ func (w *Windows) routes(s *Server, mux *http.ServeMux) {
 	mux.HandleFunc("POST /apply-data", func(rw http.ResponseWriter, r *http.Request) {
 		give(w, rw, r, 1<<20, agentapi.DesktopData, w.applyData, func(d agentapi.Data) { w.sources = d.Sources })
 	})
+	mux.HandleFunc("GET /logs/stream", s.logStream)
 	mux.HandleFunc("POST /apps/apply", w.applyApps)
 	mux.HandleFunc("POST /patch", w.update(s))
 }
@@ -186,6 +193,17 @@ func (w *Windows) Password() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.password
+}
+
+// secretValues are what a log or a list of programs must not show.
+func (w *Windows) secretValues() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := []string{w.password}
+	for _, s := range w.secrets {
+		out = append(out, s.Value)
+	}
+	return out
 }
 
 // setDesktop is POST /desktop: the user gets the new password, and the answer
@@ -289,15 +307,15 @@ const (
 	activation = `SOFTWARE\Microsoft\Windows NT\CurrentVersion\SoftwareProtectionPlatform`
 )
 
-// windowsPackages is where the package managers of Windows read the machine's
-// settings, by the path Iglu writes on Linux. The rest of PackagePaths has no
-// use here.
+// windowsPackages is where on drive C: the package managers of Windows read the
+// machine's settings, by the path Iglu writes on Linux. The rest of
+// PackagePaths has no use here.
 var windowsPackages = map[string]string{
-	"/etc/pip.conf":                      `pip\pip.ini`,
-	"/etc/uv/uv.toml":                    `uv\uv.toml`,
-	"/etc/conda/.condarc":                `conda\.condarc`,
-	"/etc/npmrc":                         `Iglu\public\npmrc`,
-	"/etc/opt/NuGet/Config/NuGet.Config": `Iglu\public\NuGet.Config`,
+	"/etc/pip.conf":                      `ProgramData\pip\pip.ini`,
+	"/etc/uv/uv.toml":                    `ProgramData\uv\uv.toml`,
+	"/etc/conda/.condarc":                `ProgramData\conda\.condarc`,
+	"/etc/npmrc":                         `ProgramData\Iglu\public\npmrc`,
+	"/etc/opt/NuGet/Config/NuGet.Config": `Program Files (x86)\NuGet\Config\NuGet.Config`,
 }
 
 // onWindows puts the places of a Windows igloo into text made for Linux.
@@ -370,9 +388,9 @@ func (w *Windows) applyConfig(ctx context.Context, cfg agentapi.Config) error {
 }
 
 func (w *Windows) packages(cfg agentapi.Config) error {
-	programData := filepath.Dir(filepath.Dir(w.Public))
+	drive := filepath.Join(w.Public, "../../..")
 	for from, to := range windowsPackages {
-		name := filepath.Join(programData, filepath.FromSlash(strings.ReplaceAll(to, `\`, "/")))
+		name := filepath.Join(drive, filepath.FromSlash(strings.ReplaceAll(to, `\`, "/")))
 		i := slices.IndexFunc(cfg.Packages, func(p agentapi.PackageFile) bool { return p.Path == from && p.Link == "" })
 		var err error
 		if i < 0 {

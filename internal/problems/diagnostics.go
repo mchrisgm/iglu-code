@@ -96,11 +96,7 @@ func (s *Service) diagnose(ctx context.Context, browser string, svc *igloos.Serv
 	}
 
 	head(fmt.Sprintf("Agent log, the last %d lines", agentapi.LogBacklog))
-	switch {
-	case ig.WorkspaceKind == igloos.KindWindowsVM: // whose agent hands out no logs
-		line("Iglu cannot read the log of a Windows igloo.")
-		return b.String(), nil
-	case ig.Status != "running":
+	if ig.Status != "running" {
 		line("The igloo is not running, so its log cannot be read.")
 		return b.String(), nil
 	}

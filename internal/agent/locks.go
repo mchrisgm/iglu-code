@@ -38,6 +38,25 @@ var userOverrides = []override{
 	{".Rprofile", "# " + lockNote + "\n"},
 }
 
+// windowsOverrides are the same in a Windows igloo, for the tools whose
+// system-wide file windowsPackages has. Each is where the tool's own
+// documentation says it reads: pip reads two.
+var windowsOverrides = []override{
+	{"pip/pip.ini", "# " + lockNote + "\n"},
+	{"AppData/Roaming/pip/pip.ini", "# " + lockNote + "\n"},
+	{"AppData/Roaming/uv/uv.toml", "# " + lockNote + "\n"},
+	{".npmrc", "# " + lockNote + "\n"},
+	{".condarc", "# " + lockNote + "\n"},
+	{"AppData/Roaming/NuGet/NuGet.Config", "<!-- " + lockNote + " -->\n<configuration/>\n"},
+}
+
+func (f Files) locked() []override {
+	if f.Windows {
+		return windowsOverrides
+	}
+	return userOverrides
+}
+
 // setAside is the suffix a user's own file gets when the lock arrives; it
 // comes back when the lock goes.
 const setAside = ".before-iglu-lock"
@@ -67,7 +86,7 @@ func (f Files) enforce(keep bool) ([]string, error) {
 	}
 	var fixed []string
 	var failed error
-	for _, o := range userOverrides {
+	for _, o := range f.locked() {
 		if f.isOurs(home, o) {
 			continue
 		}
@@ -160,7 +179,7 @@ func (f Files) unlock() error {
 		return err
 	}
 	defer func() { _ = home.Close() }()
-	for _, o := range userOverrides {
+	for _, o := range f.locked() {
 		if f.isOurs(home, o) {
 			f.mutable(home, o.path)
 			if err := home.Remove(o.path); err != nil {
@@ -208,17 +227,12 @@ func mkdirs(home *os.Root, dir string, owner fs.FileInfo) error {
 			return err
 		}
 		if owned {
-			if err := home.Lchown(at, uid, gid); err != nil {
+			if err := lchown(home, at, uid, gid); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
-}
-
-func ownedByAgent(info fs.FileInfo) bool {
-	uid, _, ok := ownerOf(info)
-	return ok && uid == os.Getuid()
 }
 
 // lockState is whether package configuration is locked, and the drift

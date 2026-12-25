@@ -45,6 +45,10 @@ const GitSocket = agentapi.WindowsRun + `\git.sock`
 
 func ownerOf(fs.FileInfo) (uid, gid int, ok bool) { return 0, 0, true }
 
+// ownedByAgent leaves it to the file's content: every file in the profile is
+// the user's to change, and what changed is put back.
+func ownedByAgent(fs.FileInfo) bool { return true }
+
 func changedAt(info fs.FileInfo) time.Time { return info.ModTime() }
 
 func lchown(*os.Root, string, int, int) error { return nil }
@@ -64,7 +68,14 @@ func diskSpace(root string) (total, used uint64) {
 
 func allocated(info fs.FileInfo) uint64 { return uint64(info.Size()) } //nolint:gosec // sizes are never negative
 
-func immutable(*os.File, bool) error { return errors.ErrUnsupported }
+// immutable makes a file read-only, which tools and editors keep to. Its user can
+// take that away, as Windows has nothing here that only the agent could.
+func immutable(f *os.File, on bool) error {
+	if on {
+		return f.Chmod(0o444)
+	}
+	return f.Chmod(0o644)
+}
 
 func onTmpfs(dir string) error { return fmt.Errorf("%s: %w", dir, errors.ErrUnsupported) }
 

@@ -56,13 +56,20 @@ func (s *Server) logStream(w http.ResponseWriter, r *http.Request) {
 		s.jobStream(w, r, run, q.Get("follow") == "1")
 		return
 	}
-	args := []string{"--no-pager", "--output=json", "--unit=" + unit + ".service"}
+	var since time.Time
 	if v := q.Get("since"); v != "" {
-		since, err := time.Parse(time.RFC3339, v)
-		if err != nil {
+		var err error
+		if since, err = time.Parse(time.RFC3339, v); err != nil {
 			http.Error(w, "since must be an RFC 3339 time", http.StatusBadRequest)
 			return
 		}
+	}
+	if s.Windows != nil {
+		s.agentLog(w, r, unit, since, q.Get("follow") == "1")
+		return
+	}
+	args := []string{"--no-pager", "--output=json", "--unit=" + unit + ".service"}
+	if !since.IsZero() {
 		args = append(args, "--since=@"+strconv.FormatInt(since.Unix(), 10))
 	} else {
 		args = append(args, "--lines="+strconv.Itoa(agentapi.LogBacklog))
@@ -96,6 +103,37 @@ func (s *Server) logStream(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
+}
+
+// LogFile is the agent's log in its state folder in a Windows igloo, which has no
+// journal. The file from before the last restart is beside it with .1 at its end.
+const LogFile = "agent.log"
+
+// logText is one line of slog's text output.
+var logText = regexp.MustCompile(`^time=(\S+) level=([A-Z]+)\S* (.*)$`)
+
+// agentLog is GET /logs/stream in a Windows igloo.
+func (s *Server) agentLog(w http.ResponseWriter, r *http.Request, unit string, since time.Time, follow bool) {
+	if unit != "iglu-agent" {
+		http.Error(w, "that unit's logs are not available", http.StatusBadRequest)
+		return
+	}
+	f, err := os.Open(filepath.Join(s.Windows.State, LogFile))
+	if err != nil {
+		slog.Error("the agent's log cannot be read", "error", err.Error())
+		http.Error(w, "the log cannot be read", http.StatusInternalServerError)
+		return
+	}
+	defer func() { _ = f.Close() }()
+	s.fileStream(w, r, f, since.IsZero(), func() bool { return follow }, func(line string) (agentapi.LogLine, bool) {
+		l := agentapi.LogLine{Unit: unit, Level: "INFO", TS: time.Now().UTC(), Msg: strings.TrimSuffix(line, "\r")}
+		if m := logText.FindStringSubmatch(l.Msg); m != nil {
+			if at, err := time.Parse(time.RFC3339, m[1]); err == nil {
+				l.TS, l.Level, l.Msg = at.UTC(), m[2], m[3]
+			}
+		}
+		return l, !l.TS.Before(since)
+	})
 }
 
 // journalLine reads one entry of journalctl --output=json. MESSAGE is a
@@ -156,9 +194,14 @@ func priorityLevel(p string) string {
 // with a single-quoted value in which ' is written '\”.
 var secretFile = regexp.MustCompile(`(?s)export [A-Z][A-Z0-9_]*='((?:[^']|'\\'')*)'\n`)
 
-// secretValues are the values in the secrets file, read at each stream so a
+// secretValues are the values the agent was given, read at each stream so a
 // restart or a new secret is masked at once.
-func (s *Server) secretValues() []string { return secretValues(s.Files.Root) }
+func (s *Server) secretValues() []string {
+	if s.Windows != nil {
+		return s.Windows.secretValues()
+	}
+	return secretValues(s.Files.Root)
+}
 
 func secretValues(root string) []string {
 	raw, err := os.ReadFile(filepath.Join(root, agentapi.SecretsFile)) //nolint:gosec // a fixed path under root

@@ -27078,7 +27078,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description iglu-agent, code-server, iglu-static, iglu-site-NAME or iglu-job-NAME. */
+                    /** @description iglu-agent, code-server, iglu-static, iglu-site-NAME or iglu-job-NAME. A Windows igloo has iglu-agent only. */
                     unit: string;
                     reason: string;
                     /** @default false */

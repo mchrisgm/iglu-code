@@ -524,3 +524,123 @@ func TestTheUsersProgramsGetNoDrivePassword(t *testing.T) {
 		}
 	}
 }
+
+// A policy's lock holds in a Windows igloo too: for the tools that have a
+// system-wide file there, and with what was changed put back and reported.
+func TestAWindowsIgloosLockedPackageSettingsAreCheckedAgain(t *testing.T) {
+	w, _, _ := windowsIgloo(t)
+	s := &Server{Windows: w, Files: Files{Home: w.Home, Windows: true}}
+	mux := http.NewServeMux()
+	w.routes(s, mux)
+	give := func(cfg agentapi.Config) {
+		t.Helper()
+		raw, err := json.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		if mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/apply-config", bytes.NewReader(raw))); rec.Code != http.StatusOK {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+	}
+	mine := filepath.Join(w.Home, "AppData/Roaming/pip/pip.ini")
+	if err := os.MkdirAll(filepath.Dir(mine), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mine, []byte("[global]\nindex-url = https://pypi.org/simple\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := agentapi.Config{PackagesLocked: true, Packages: []agentapi.PackageFile{{Path: "/etc/opt/NuGet/Config/NuGet.Config", Content: "<configuration/>"}}}
+	give(cfg)
+	for _, o := range windowsOverrides {
+		if got := readFile(t, filepath.Join(w.Home, o.path)); got != o.content {
+			t.Errorf("%s has %q", o.path, got)
+		}
+	}
+	if got := readFile(t, filepath.Join(w.Public, "../../../Program Files (x86)/NuGet/Config/NuGet.Config")); got != "<configuration/>" {
+		t.Errorf("NuGet's file for the computer has %q", got)
+	}
+	if err := os.Remove(filepath.Join(w.Home, ".npmrc")); err != nil {
+		t.Fatal(err)
+	}
+	s.RecheckLocks()
+	if got := s.takeDrift(); !slices.Equal(got, []string{"~/.npmrc"}) {
+		t.Errorf("changed settings: %v", got)
+	}
+
+	cfg.PackagesLocked = false
+	give(cfg)
+	if got := readFile(t, mine); !strings.Contains(got, "pypi.org") {
+		t.Errorf("the user's own settings did not come back: %q", got)
+	}
+	if got := readFile(t, filepath.Join(w.Home, ".npmrc")); got != "" {
+		t.Errorf("the lock left %q", got)
+	}
+}
+
+func TestAWindowsIglooStreamsTheAgentsLog(t *testing.T) {
+	w, _, post := windowsIgloo(t)
+	if code, body := post("/apply-secrets", agentapi.Secrets{Secrets: []agentapi.Secret{{Name: "API_KEY", Value: "s3cr3t-value"}}}); code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	name := filepath.Join(w.State, LogFile)
+	add := func(text string) {
+		t.Helper()
+		f, err := os.OpenFile(name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // under the test's own folder
+		if err == nil {
+			_, err = f.WriteString(text)
+			_ = f.Close()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("time=2026-12-25T10:00:00.000+02:00 level=INFO msg=\"the agent is serving\" addr=:8081\n" +
+		"time=2026-12-25T10:00:05.000+02:00 level=ERROR msg=\"a drive was not connected\" error=\"s3cr3t-value was refused\"\n")
+	mux := http.NewServeMux()
+	w.routes(&Server{Windows: w}, mux)
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	read := func(query string) (*json.Decoder, int) {
+		t.Helper()
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/logs/stream?"+query, nil)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = res.Body.Close() })
+		return json.NewDecoder(res.Body), res.StatusCode
+	}
+	next := func(d *json.Decoder) (l agentapi.LogLine) {
+		t.Helper()
+		if err := d.Decode(&l); err != nil && err != io.EOF {
+			t.Fatal(err)
+		}
+		return l
+	}
+
+	d, _ := read("unit=iglu-agent")
+	if l := next(d); l.Level != "INFO" || l.Unit != "iglu-agent" || !l.TS.Equal(time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)) || l.Msg != `msg="the agent is serving" addr=:8081` {
+		t.Errorf("the first line is %+v", l)
+	}
+	if l := next(d); l.Level != "ERROR" || !strings.Contains(l.Msg, "[masked] was refused") {
+		t.Errorf("the second line is %+v", l)
+	}
+	if l := next(d); l.Msg != "" {
+		t.Errorf("the stream goes on with %+v", l)
+	}
+	d, _ = read("unit=iglu-agent&follow=1&since=2026-12-25T08:00:03Z")
+	if l := next(d); l.Level != "ERROR" {
+		t.Errorf("the first line since then is %+v", l)
+	}
+	add("time=2026-12-25T10:01:00.000+02:00 level=WARN msg=later\n")
+	if l := next(d); l.Level != "WARN" || l.Msg != "msg=later" {
+		t.Errorf("what was added is %+v", l)
+	}
+	if _, code := read("unit=code-server"); code != http.StatusBadRequest {
+		t.Errorf("a unit that Windows does not have: %d", code)
+	}
+}

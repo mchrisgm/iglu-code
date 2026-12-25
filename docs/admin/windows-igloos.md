@@ -189,12 +189,12 @@ depends on how much moves on the screen, so watch the folder's volume in the fir
   ([repo-setup.md](repo-setup.md));
 - [code-quality hooks](code-quality.md) and secret scanning at commit. Set both up as checks of the repository instead;
 - [secrets](secrets.md) as files. Those that are environment variables work;
-- [graphics cards](gpu.md), and [team templates](team-templates.md);
-- logs in the live console. The agent's own log is `C:\ProgramData\Iglu\state\agent.log`.
+- [graphics cards](gpu.md), and [team templates](team-templates.md).
 
 Their settings are hidden for Windows igloos and have no effect on them
 ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). The firm's list of allowed VS Code extensions
-does apply. What holds for [virtual machine igloos](vm-igloos.md#what-else-is-different) holds here too.
+does apply, and so do [locked package settings](packages.md#in-windows-igloos). The
+[live console](live-console.md) reads the agent's log. What holds for [virtual machine igloos](vm-igloos.md#what-else-is-different) holds here too.
 
 ## When something is wrong
 

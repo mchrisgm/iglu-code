@@ -49,6 +49,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   needs `guacd` beside Iglu (the Compose profile `windows`), a template that `iglu-admin template build --flavour windows` makes from
   your own installer image, and licences from Microsoft: the README's *Licensing decisions for IT* prepares that. Read
   [Windows igloos](docs/admin/windows-igloos.md).
+- More in Windows igloos (§12.18): **locked package settings** are put back when somebody changes them, and Iglu's audit log says so. The agent's log opens in the live console, and is part of a
+  problem report. NuGet gets the registries of a profile, which it had not found there.
 - Graphics cards (§12.17): igloos can use the NVIDIA cards of your nodes. Under **Admin → Cluster** you choose for each
   card whether containers share it, whether it is split into slices, or whether one virtual machine gets all of
   it. Policies say who may ask for which model, how many, and for how many hours. The New igloo dialog shows how many are free;

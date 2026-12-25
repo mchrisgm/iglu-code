@@ -525,6 +525,11 @@ func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow
 	if err != nil {
 		return nil, nil, fmt.Errorf("agent: %w", err)
 	}
+	if cfg.PackagesLocked && len(st.PackageDrift) > 0 {
+		if err := r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift}); err != nil {
+			return nil, nil, err
+		}
+	}
 	if t.WorkspaceKind == KindWindowsVM {
 		if err := r.desktop(ctx, t, agent, settings, st.Desktop); err != nil {
 			return nil, nil, err
@@ -549,11 +554,6 @@ func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow
 	}
 	if err := r.recordSecretEvents(ctx, t, st.SecretEvents); err != nil {
 		return nil, nil, err
-	}
-	if cfg.PackagesLocked && len(st.PackageDrift) > 0 {
-		if err := r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift}); err != nil {
-			return nil, nil, err
-		}
 	}
 	return agent, driveProblems(st), r.inside(ctx, t, agent, st)
 }

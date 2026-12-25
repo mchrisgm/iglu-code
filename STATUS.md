@@ -1110,6 +1110,23 @@ How it closed (row 7):
 The audit report and the ship checklist are kept with the project's files
 (`audits/p3-audit.md`, `audits/p3-ship-checklist.md`).
 
+## Windows igloos (#414)
+
+What only Linux igloos had, in rows of one pull request each ([#414](https://github.com/mchrisgm/iglu-code/issues/414), D-1010 onward,
+migrations from 00960). Windows is tried for real on Windows Server 2025 in `.github/workflows/windows.yml`.
+
+| Row | What | Spec | State |
+|---|---|---|---|
+| 1 | Locked package settings are looked at again; the agent's log in the live console and in problem reports | §9.3, §19.5 | in review; D-1010 |
+| 2 | Secrets as files, and sign-in files for package registries | §12.10, §9.3 | next |
+| 3 | The template: VS Code extensions, ODBC drivers for Oracle and SQLite, installer images in other languages | §12.7, §8.6 | |
+| 4 | A terminal in the browser (PowerShell), and the recording of its commands | §12.15, §12.13 | |
+| 5 | Jobs, hosted sites and tunnels | §23, §24 | |
+| 6 | An editor over SSH, settings sync and dotfiles | §26 | |
+| 7 | The catalogue of language versions, repository pins and setup steps | §12.22, §11.1 | |
+| 8 | Code-quality hooks and secret scanning at commit | §12.21, §12.12 | |
+| 9 | Graphics cards, and team templates made from a Windows igloo | §12.17, §12.16 | |
+
 ## Known gaps
 
 What finished rows leave, with the decision or issue. What Iglu does not offer at all is in the README's
@@ -1149,7 +1166,7 @@ What finished rows leave, with the decision or issue. What Iglu does not offer a
 
 - How busy a slice of a graphics card is cannot be measured from inside an igloo, so the rule for idle
   cards finds a slice only while no program has it open ([#409](https://github.com/mchrisgm/iglu-code/issues/409)).
-- Windows igloos lack what D-926 lists, such as jobs and team templates ([#414](https://github.com/mchrisgm/iglu-code/issues/414)).
+- Windows igloos lack what is left of D-926: see "Windows igloos (#414)" above.
 - A virtual machine has no NFS drives, and no drive with a shared account where its owner is or was an
   administrator (D-943).
 - The `iglu` command is not signed for Windows and macOS, so both warn before it first runs
