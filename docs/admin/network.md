@@ -40,9 +40,15 @@ The resolver is yours to run: it should answer public names and only the interna
 names in the data source catalogue. With unbound:
 
 1. Install [`deploy/unbound-igloo.conf`](../../deploy/unbound-igloo.conf) on the host
-   that holds `network.igloo_dns`, with your address and subnet. On a Proxmox VE 9 node also delete
-   `/etc/unbound/unbound.conf.d/remote-control.conf`: the node does not let unbound open the socket that this
-   file asks for, and unbound then does not start.
+   that holds `network.igloo_dns`, with your address and subnet. On a Proxmox VE 9 node unbound does not
+   start at first ("Cannot create local socket"): Debian's AppArmor profile does not say for which AppArmor it
+   was written, and Proxmox's kernel then lets unbound open no local socket. Say it, and start unbound:
+
+   ```sh
+   sed -i 's|^profile unbound |abi <abi/3.0>,\n&|' /etc/apparmor.d/usr.sbin.unbound
+   apparmor_parser -r /etc/apparmor.d/usr.sbin.unbound
+   systemctl reset-failed unbound && systemctl restart unbound
+   ```
 2. On the Iglu host (with `IGLU_DATABASE_URL` set), make the list of names, giving the
    internal DNS servers that answer them:
 

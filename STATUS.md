@@ -11,8 +11,6 @@ other real systems is under "Known gaps" and "Blockers".
 ## Open pull requests
 
 - [#442](https://github.com/mchrisgm/iglu-code/pull/442) Iglu tries at each start whether Proxmox enforces an igloo's firewall, and the gateway's rules work with that firewall on (§7, §12.1, D-973, D-974).
-- [#441](https://github.com/mchrisgm/iglu-code/pull/441) The tour's browser test waits for the last save.
-- [#438](https://github.com/mchrisgm/iglu-code/pull/438) CI builds and starts the collaboration image; part of [#417](https://github.com/mchrisgm/iglu-code/issues/417).
 
 ## Merged pull requests
 
@@ -285,6 +283,8 @@ other real systems is under "Known gaps" and "Blockers".
 - [#437](https://github.com/mchrisgm/iglu-code/pull/437) A recent sign-in before linking or unlinking an account; closes [#41](https://github.com/mchrisgm/iglu-code/issues/41) (§4.1, §4.5).
 - [#439](https://github.com/mchrisgm/iglu-code/pull/439) Iglu says what Entra leaves out; part of [#27](https://github.com/mchrisgm/iglu-code/issues/27) and [#38](https://github.com/mchrisgm/iglu-code/issues/38).
 - [#440](https://github.com/mchrisgm/iglu-code/pull/440) Another Entra or GitHub client ID suspends nobody; closes [#434](https://github.com/mchrisgm/iglu-code/issues/434) (§4, §34.3, D-972).
+- [#438](https://github.com/mchrisgm/iglu-code/pull/438) CI builds and starts the collaboration image; part of [#417](https://github.com/mchrisgm/iglu-code/issues/417).
+- [#441](https://github.com/mchrisgm/iglu-code/pull/441) The tour's browser test waits for the last save.
 
 ## P0 order of work
 

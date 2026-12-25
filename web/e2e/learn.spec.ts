@@ -33,8 +33,11 @@ test('a person takes the welcome tour from the learning centre', async ({ page }
 
   await panel.getByRole('button', { name: 'Next' }).click()
   await expect(panel.getByRole('heading', { name: 'Make a new igloo' })).toBeVisible()
+  // Saves wait for one another, so once this one is there, the next is the last.
+  const back = page.waitForResponse((r) => r.url().includes('/progress') && r.request().method() === 'PUT' && r.request().postDataJSON()?.step === 0)
   await panel.getByRole('button', { name: 'Back' }).click()
   await expect(panel.getByRole('heading', { name: 'Your dashboard' })).toBeVisible()
+  await back
 
   // Pause folds the panel to a chip that keeps the place.
   await panel.getByRole('button', { name: 'Pause' }).click()
