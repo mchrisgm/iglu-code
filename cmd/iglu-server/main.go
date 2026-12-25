@@ -50,6 +50,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/github"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/home"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -731,7 +732,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	} else if differs {
 		slog.Warn("ROLE_MAP no longer matches the role assignments stored in Iglu. The stored ones count: ROLE_MAP is read only at the first start. Remove it from the environment, or change the assignments in Iglu.", "event", "roles.role_map_drift")
 	}
-	if cfg.mock {
+	if cfg.mock && cfg.home {
+		if err := seedMockBackups(ctx, pool); err != nil {
+			return err
+		}
+	} else if cfg.mock {
 		if cfg.demo != demoOIDC {
 			// The demo's just-in-time role: Maya, on call, can activate security.
 			if err := roles.GiveEligibleOnce(ctx, pool, "mock_on_call", "security", mock.OnCallGroup); err != nil {
@@ -752,6 +757,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))
 	}
 	if err := config.Load(ctx); err != nil {
+		return err
+	}
+	if err := sameKind(cfg, config.Decode); err != nil {
 		return err
 	}
 	// Every background worker beats here, for /readyz and System status (spec §19.1).
@@ -781,7 +789,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	if err != nil {
 		return err
 	}
-	if fake, ok := pve.(*proxmox.Fake); ok && cfg.demo == "1" {
+	if fake, ok := pve.(*proxmox.Fake); ok && (cfg.demo == "1" || cfg.home) {
 		fake.AddTemplate(demoPythonTemplate)
 		fake.AddTemplate(demoBlockedTemplate)
 		if err := restoreDemoContainers(ctx, pool, fake); err != nil {
@@ -828,11 +836,18 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return days
 	}
-	sessions := identity.New(pool, cfg.keys, func() (time.Duration, time.Duration) { return sessionTimeouts(config) })
+	timeouts := func() (lifetime, idle time.Duration) { return sessionTimeouts(config) }
+	if cfg.home {
+		timeouts = deviceTimeouts
+	}
+	sessions := identity.New(pool, cfg.keys, timeouts)
 	sessions.KeepAdmins = access.KeepAdmins
 	// A session that holds a role is an admin session, with stricter limits.
 	sessions.Limits = func(ctx context.Context, userID string, admin bool) (time.Duration, time.Duration, error) {
-		lifetime, idle := sessionTimeouts(config)
+		lifetime, idle := timeouts()
+		if cfg.home { // where every session is an admin's
+			return lifetime, idle, nil
+		}
 		return access.SessionLimits(ctx, userID, admin, lifetime, idle, adminSessionLifetime(config))
 	}
 	go monitor.OnLeader(ctx, "limits", time.Minute, nil, server.ForgetLimits)
@@ -998,6 +1013,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents), NoMicrosoft: noMicrosoft}
 	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
 	sites.Budgeted, sites.Budget = meter.Budgeted, meter.Stop
+	var homeSvc *home.Service // nil at a company
+	if cfg.home {
+		homeSvc = home.New(pool, cfg.keys)
+		sites.Budgeted = func(context.Context, pgtype.UUID) (bool, error) { return true, nil } // the owner's own power bill
+		go monitor.OnLeader(ctx, "home-policy", 15*time.Second, nil, homePolicy(homeSvc, auditLog))
+	}
 	sites.Everywhere = siteRequests(edgeLogs, many)
 	sites.DLP, sites.Ask, downloadRequests.Publish = downloadRequests.Scanner, downloadRequests.Submit, sites.PublishApproved
 	// One instance: credentials kept for a session live in its memory, for the broker.
@@ -1601,6 +1622,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err := seedDemoOIDC(ctx, pool, cmp.Or(oidcSettings(config).Issuer, mock.MockIssuer)); err != nil {
 			return err
 		}
+	case cfg.demo == demoHome && iglooRecords != nil:
+		if err := errors.Join(room.Sample(ctx, pve.Resources, proxmox.FakeStorage, time.Now()), seedDemoHome(ctx, pool, homeSvc, iglooRecords)); err != nil {
+			return err
+		}
 	case cfg.demo == "1" && iglooRecords != nil:
 		// Sampled now, or the demo's igloos queue until the first sample.
 		if err := room.Sample(ctx, pve.Resources, proxmox.FakeStorage, time.Now()); err != nil {
@@ -1707,6 +1732,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
 		Identity:       sessions,
+		Home:           homeSvc,
 		CLITokens:      cliTokens,
 		Keys:           cfg.keys,
 		SSHKeys:        sshgate.NewKeys(pool),

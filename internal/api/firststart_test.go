@@ -111,7 +111,7 @@ func TestTheFirstStartAsksForItsCode(t *testing.T) {
 
 func TestAProxmoxServerIsTriedBeforeItIsUsed(t *testing.T) {
 	var asked home.Server
-	s := firstStart(t, Wizard{Proxmox: home.Server{Address: "https://set.lan:8006", TokenID: "set", Secret: "set"},
+	s := firstStart(t, Wizard{Proxmox: home.Server{Address: "https://set.lan:8006", TokenID: "iglu@pve!set", Secret: "set"},
 		Look: func(_ context.Context, server home.Server, trusted string) (proxmox.Found, error) {
 			asked = server
 			switch {
@@ -143,18 +143,19 @@ func TestAProxmoxServerIsTriedBeforeItIsUsed(t *testing.T) {
 	// The installer's token never comes to the browser, and goes to no server of
 	// the browser's choosing.
 	try(`{"fingerprint":"AA:BB"}`)
-	if asked != (home.Server{Address: "https://set.lan:8006", TokenID: "set", Secret: "set"}) {
+	if asked != (home.Server{Address: "https://set.lan:8006", TokenID: "iglu@pve!set", Secret: "set"}) {
 		t.Errorf("the configured server: asked %+v", asked)
 	}
 	says(t, try(`{"address":"https://evil.lan:8006"}`), http.StatusBadRequest, "incomplete")
 
-	says(t, try(`{"address":"other.lan","token_id":"a","secret":"b"}`), http.StatusBadRequest, "other_name")
-	if e := says(t, try(`{"address":"pve.lan","token_id":"a","secret":"wrong"}`), http.StatusBadRequest, "token_refused"); strings.Contains(e.Message, "s3cret") {
+	says(t, try(`{"address":"other.lan","token_id":"iglu@pve!a","secret":"b"}`), http.StatusBadRequest, "other_name")
+	if e := says(t, try(`{"address":"pve.lan","token_id":"iglu@pve!a","secret":"wrong"}`), http.StatusBadRequest, "token_refused"); strings.Contains(e.Message, "s3cret") {
 		t.Error("Proxmox's own words reach the browser")
 	}
-	says(t, try(`{"address":"off.lan","token_id":"a","secret":"b"}`), http.StatusBadRequest, "unreachable")
-	says(t, try(`{"address":"http://pve.lan:8006","token_id":"a","secret":"b"}`), http.StatusBadRequest, "bad_address")
-	says(t, try(`{"address":"pve lan","token_id":"a","secret":"b"}`), http.StatusBadRequest, "bad_address")
+	says(t, try(`{"address":"off.lan","token_id":"iglu@pve!a","secret":"b"}`), http.StatusBadRequest, "unreachable")
+	says(t, try(`{"address":"pve.lan","token_id":"iglu","secret":"b"}`), http.StatusBadRequest, "bad_token_id")
+	says(t, try(`{"address":"http://pve.lan:8006","token_id":"iglu@pve!a","secret":"b"}`), http.StatusBadRequest, "bad_address")
+	says(t, try(`{"address":"pve lan","token_id":"iglu@pve!a","secret":"b"}`), http.StatusBadRequest, "bad_address")
 }
 
 func TestFinishingSignsTheOwnerIn(t *testing.T) {
@@ -204,7 +205,7 @@ func TestFinishingSignsTheOwnerIn(t *testing.T) {
 		t.Errorf("%d audit events, %v", audited, err)
 	}
 
-	rec = finish(`{"home":false,"time_zone":"UTC","address":"https://iglu.firm.example/","company":{"workspace_domain":"ws.iglu.firm.example","provider":"oidc","issuer":"https://id.firm.example","client_id":"iglu","client_secret":"x","admin":"iglu-admins"},"proxmox":{"address":"pve.lan","token_id":"a","secret":"b","storage":"tank"}}`)
+	rec = finish(`{"home":false,"time_zone":"UTC","address":"https://iglu.firm.example/","company":{"workspace_domain":"ws.iglu.firm.example","provider":"oidc","issuer":"https://id.firm.example","client_id":"iglu","client_secret":"x","admin":"iglu-admins"},"proxmox":{"address":"pve.lan","token_id":"iglu@pve!a","secret":"b","storage":"tank"}}`)
 	if got := decode[FinishFirstStart200JSONResponse](t, rec); got.Address != "https://iglu.firm.example" || cookie(rec, "iglu") != nil {
 		t.Errorf("a company = %+v", got)
 	}

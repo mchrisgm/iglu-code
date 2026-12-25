@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -122,12 +123,18 @@ func (s *Server) TryFirstStartProxmox(ctx context.Context, request TryFirstStart
 	return TryFirstStartProxmox200JSONResponse(out), nil
 }
 
+// tokenID is <user>@<realm>!<token>, as Proxmox shows it.
+var tokenID = regexp.MustCompile(`^[^\s@!]+@[^\s@!]+![^\s@!]+$`)
+
 // lookAt tries a Proxmox server and puts what it found, or what is wrong, in
 // words.
 func lookAt(ctx context.Context, look func(context.Context, home.Server, string) (proxmox.Found, error), server home.Server, trusted string) (ProxmoxLook, *ErrorJSONResponse) {
 	server.TokenID, server.Secret = strings.TrimSpace(server.TokenID), strings.TrimSpace(server.Secret)
 	if strings.TrimSpace(server.Address) == "" || server.TokenID == "" || server.Secret == "" {
 		return ProxmoxLook{}, &ErrorJSONResponse{Error: "incomplete", Message: "Enter the address of your Proxmox server, and the ID and the secret of an API token."}
+	}
+	if !tokenID.MatchString(server.TokenID) {
+		return ProxmoxLook{}, &ErrorJSONResponse{Error: "bad_token_id", Message: "That is not the ID of an API token. It has three parts, such as iglu@pve!iglu."}
 	}
 	address, ok := proxmoxAddress(server.Address)
 	if !ok {

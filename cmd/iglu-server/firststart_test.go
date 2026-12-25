@@ -272,3 +272,47 @@ func TestAnswersAreTriedBeforeTheyAreSaved(t *testing.T) {
 		t.Errorf("%d rows were kept, %v", kept, err)
 	}
 }
+
+func TestAHomeAndACompanyDoNotMix(t *testing.T) {
+	for _, c := range []struct {
+		home     bool
+		provider string
+		starts   bool
+	}{{true, "home", true}, {false, "microsoft", true}, {false, "oidc", true}, {false, "home", false}, {true, "microsoft", false}} {
+		err := sameKind(config{home: c.home}, func(_ string, into any) error { *into.(*identity.Provider) = identity.Provider(c.provider); return nil })
+		if (err == nil) != c.starts {
+			t.Errorf("home %v with the provider %s: %v", c.home, c.provider, err)
+		}
+	}
+}
+
+// A new entry in a catalogue may be used at once, and the audit log says that
+// the policy changed.
+func TestTheHomePolicyFollowsTheCatalogues(t *testing.T) {
+	ctx := t.Context()
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_MOCK": "1", "IGLU_DEMO": "home"}
+	_, end := begin(t, env)
+	if got := waitFor(t, end); got.err != nil {
+		t.Fatal(got.err)
+	}
+	pool, err := store.Open(ctx, env["IGLU_DATABASE_URL"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if err := registerMockTemplate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	keys, _ := keyring.Parse(mockKeys())
+	pass := homePolicy(home.New(pool, keys), audit.New(pool, keys))
+	for range 2 {
+		if err := pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var changes int
+	var allowed bool
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM audit_events WHERE action = 'home.policy'), fields->'igloos.allowed_templates' @> '["base"]' FROM policies WHERE name = 'Home'`).Scan(&changes, &allowed); err != nil || changes != 1 || !allowed {
+		t.Errorf("%d changes, the template allowed: %v, %v", changes, allowed, err)
+	}
+}
