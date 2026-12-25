@@ -12835,7 +12835,7 @@ The check of D-975 lets a second person join the igloo and edit the file that it
 
 - **An admin switches Landlock on, node by node.** Proxmox's kernel has Landlock and leaves it out of `CONFIG_LSM`, so no guest's editor ever started on a real node. Linux documents `lsm=` on the kernel's command line for this. The guide has it, and the installer
   of `iglu-hostd` says when it is off. **Rejected: Iglu changing the command line itself**, because a node must restart for it, and that line decides whether the node starts at all.
-- **Without Landlock a guest still gets no editor.** **Rejected: starting it as another user only**, which leaves it every file in the igloo that is open to all, and every port. A mount namespace of its own is not to be had in a container without nesting.
+- **Without Landlock a guest still gets no editor**, and reads that an admin must act, instead of "Your editor is starting" for ever. **Rejected: starting it as another user only**, which leaves it every file in the igloo that is open to all, and every port. A mount namespace of its own is not to be had in a container without nesting.
 - **Linux virtual machines get Debian's kernel 6.12.** Debian 12 starts with 6.1, whose Landlock knows no ports. Debian's security team keeps `linux-image-6.12-amd64` for Debian 12. NVIDIA's modules are built for it too; both were tried in a container, no virtual machine was.
 - **The check restarts the node once it is set up**, which Landlock needs, and which shows that what the guides ask for outlives a restart.
 - **Not covered**: JupyterLab, terminals and Windows desktops with guests.

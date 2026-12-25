@@ -173,7 +173,7 @@ The session itself is deleted when it ends: the audit log is the history.
 | VS Code is missing among a guest's apps | `collab.server_url` and `IGLU_COLLAB_KEY` are both needed. The igloo's network mode must not be `none` |
 | A guest's VS Code stays empty | Has the owner VS Code open in this igloo? Was the igloo made from a template built before live collaboration? Does the server run, with the same key? The agent's log says `agent.collab_unreachable` when it does not answer |
 | JupyterLab tells a guest that only people who may run code can work on files | The igloo has another version of `jupyter-server-ydoc` than 3.0, which Iglu cannot guard. Build a new version of its template |
-| A guest's VS Code is **starting** for minutes | Landlock is off on the node ([step 4](#4-switch-landlock-on-on-every-proxmox-node)). In the igloo, `journalctl -u 'iglu-guest-*'` says so |
+| A guest reads that the server is **not set up to give guests an editor** | Landlock is off on the node ([step 4](#4-switch-landlock-on-on-every-proxmox-node)). In the igloo, `journalctl -u 'iglu-guest-*'` says so too |
 
 ## Mock mode
 

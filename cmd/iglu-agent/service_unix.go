@@ -64,6 +64,7 @@ func equip(ctx context.Context, srv *agent.Server, iglu string, callers *agent.C
 	srv.Drives = agent.DefaultDrives(state, srv.Broker)
 	srv.SSH = agent.DefaultSSH(state)
 	srv.Guests = agent.DefaultGuests()
+	srv.Guests.Kernel = agent.EditorKernel
 	srv.Dev, srv.StopDev = agent.AsDev, agent.StopDev
 	srv.Jobs = agent.DefaultJobs(iglu, state, client(30*time.Second))
 	srv.Commands = agent.DefaultCommands(iglu, state, client(30*time.Second))

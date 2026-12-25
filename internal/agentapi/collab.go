@@ -69,7 +69,8 @@ func (c *Client) SetCollab(ctx context.Context, req Collab) error {
 
 // PersonConn implements POST /collab/connect: a connection to person's own
 // editor or terminal ("vscode" or "terminal"), for as long as ctx lasts. A
-// *Refused with status 404 means that it does not run.
+// *Refused with status 404 means that it does not run, one with 412 that it
+// cannot on this node's kernel.
 func (c *Client) PersonConn(ctx context.Context, person, app string) (Stream, error) {
 	return c.stream(ctx, "/collab/connect?"+url.Values{"person": {person}, "app": {app}}.Encode())
 }
