@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -110,29 +109,26 @@ func TestEFS(t *testing.T) {
 	time.Sleep(15 * time.Second)
 	t.Logf("in the session: %q", inSession(t, session, `type `+key+` & type `+creds+`\npmrc & cipher /c `+key))
 	t.Logf("changes: %q", inSession(t, session, `echo x> `+personal+`\mine & dir `+personal+` & rmdir /s /q `+creds+` & mkdir `+agentapi.WindowsRun+`\evil`))
-	must(t, give(one, "plain-text-three"))
-	t.Logf("written while signed in: %q", inSession(t, session, `type `+key))
+	who := func(what, pass string) {
+		out, err := agent.RunAs("iglu", pass, "cipher /flushcache & type "+key)
+		t.Logf("%s, a new sign-in reads %q, %v", what, out, err)
+		t.Logf("%s, the open session reads %q, after flushing %q", what, inSession(t, session, "type "+key), inSession(t, session, "cipher /flushcache & type "+key))
+	}
+	must(t, give(one, "three"))
+	who("same password", one)
 	must(t, m.Account(ctx, "iglu", two, false))
-	if err := give(two, "plain-text-four"); err != nil {
-		t.Errorf("after a new password: %v", err)
-	}
-	t.Logf("the open session after a new password: %q", inSession(t, session, `type `+key))
-	out, _ := exec.Command("reg", "query", `HKU\`+sid(t)+`\Software\Microsoft\Windows NT\CurrentVersion\EFS`, "/s").CombinedOutput()
+	who("after a new password, old files", two)
+	must(t, give(two, "four"))
+	who("after a new password, old key", two)
+	agent.NewKey = true
+	must(t, give(two, "five"))
+	who("after a new password, new key", two)
+	const three = "Not-A-Real-Pass-3!"
+	must(t, m.Account(ctx, "iglu", three, false))
+	must(t, give(three, "six"))
+	who("third password", three)
+	out, _ := exec.Command("reg", "query", `HKU\`+sid(t)+`\Software\Microsoft\SystemCertificates\My\Certificates`).CombinedOutput()
 	t.Logf("%s", out)
-	if err := give(two, "plain-text-five"); err != nil {
-		t.Errorf("after a new password, again: %v", err)
-	}
-	for i := range 3 {
-		pass := fmt.Sprintf("Not-A-Real-Pass-%d!", 10+i)
-		must(t, m.Account(ctx, "iglu", pass, false))
-		if err := give(pass, "more"); err != nil {
-			t.Errorf("password %d: %v", i, err)
-		}
-	}
-	must(t, m.SecretFiles("iglu", "", map[string]map[string]string{personal: {}, creds: nil}))
-	if _, err := os.Stat(personal); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("still there: %v", err)
-	}
 }
 
 func sid(t *testing.T) string {

@@ -1,76 +1,66 @@
 $ErrorActionPreference = 'Continue'
-$lab = "$HOME\lab"; New-Item -ItemType Directory -Force $lab, C:\labcreds | Out-Null
+$lab = "$HOME\lab"; New-Item -ItemType Directory -Force $lab, C:\labcreds, C:\lab | Out-Null
 function Part($name, $block) { "::group::$name"; try { & $block 2>&1 | Out-String -Width 300 } catch { "FAILED: $_" }; '::endgroup::' }
 
-Part 'NuGet reads a link' {
-  $dir = "${env:ProgramFiles(x86)}\NuGet\Config"; New-Item -ItemType Directory -Force $dir | Out-Null
-  Set-Content C:\labcreds\nuget '<configuration><packageSources><clear/><add key="firm" value="https://nuget.firm.example/v3/index.json"/></packageSources></configuration>'
-  New-Item -ItemType SymbolicLink -Path "$dir\NuGet.Config" -Target C:\labcreds\nuget -Force | Out-Null
-  Get-ChildItem $dir
-  dotnet nuget list source
+Part 'cargo type' {
+  Set-Content -NoNewline -Path C:\labcreds\cargo -Value 'Basic dTpw'
+  Get-ChildItem C:\labcreds
+  cmd /c type C:\labcreds\cargo
+  python -c "import subprocess; print(subprocess.run(['cmd','/c','type','C:\\labcreds\\cargo'], capture_output=True))"
 }
-Part 'Maven' {
-  mvn --version
-  Set-Content C:\labcreds\maven '<settings><mirrors><mirror><id>iglu-x</id><mirrorOf>*</mirrorOf><url>http://127.0.0.1:9000/maven</url></mirror></mirrors></settings>'
-  $env:MAVEN_ARGS = '-gs C:\labcreds\maven'
-  New-Item -ItemType Directory -Force $lab\mvn | Out-Null; Set-Location $lab\mvn
-  Set-Content pom.xml '<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion><groupId>a</groupId><artifactId>b</artifactId><version>1</version></project>'
-  mvn -B -X package | Select-String 'settings|127.0.0.1' | Select-Object -First 12
+Part 'SQLite ODBC' {
+  curl.exe -sSL -o C:\lab\sqliteodbc.exe http://www.ch-werner.de/sqliteodbc/sqliteodbc_w64.exe
+  (Get-FileHash C:\lab\sqliteodbc.exe).Hash
+  $p = Start-Process C:\lab\sqliteodbc.exe -ArgumentList '/S' -PassThru
+  if (-not $p.WaitForExit(90000)) { 'it still runs'; Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle } else { "exit $($p.ExitCode)" }
+  Get-OdbcDriver -Platform 64-bit | Format-Table Name, @{n='dll';e={$_.Attribute['Driver']}}
+  Get-ChildItem 'C:\Program Files\SQLite*' -Recurse | Select-Object -First 30 FullName
+  $c = New-Object System.Data.Odbc.OdbcConnection 'Driver={SQLite3 ODBC Driver};Database=C:\lab\x.db'
+  $c.Open(); $q = $c.CreateCommand(); $q.CommandText = 'select sqlite_version()'; $q.ExecuteScalar(); $c.Close()
 }
-Part 'Gradle' {
-  gradle --version
-  New-Item -ItemType Directory -Force $HOME\.gradle\init.d, $lab\gradle | Out-Null; Set-Location $lab\gradle
-  Set-Content C:\labcreds\gradle "username=u`npassword=p"
-  Set-Content $HOME\.gradle\init.d\iglu.init.gradle "println 'the init script runs, readable: ' + new File('C:/labcreds/gradle').canRead()"
-  Set-Content settings.gradle ''; gradle -q help | Select-Object -First 5
+Part 'Oracle ODBC' {
+  $b = 'https://download.oracle.com/otn_software/nt/instantclient/2326400'
+  foreach ($n in 'basiclite', 'odbc') { curl.exe -sSL -o "C:\lab\$n.zip" "$b/instantclient-$n-windows.x64-23.26.4.0.0.zip"; (Get-FileHash "C:\lab\$n.zip").Hash; Expand-Archive "C:\lab\$n.zip" C:\Oracle -Force }
+  Get-ChildItem C:\Oracle -Recurse | Select-Object -First 60 FullName, Length
+  $dir = (Get-ChildItem C:\Oracle -Directory -Filter 'instantclient_*' | Select-Object -First 1).FullName
+  Push-Location $dir
+  $p = Start-Process "$dir\odbc_install.exe" -WorkingDirectory $dir -PassThru -RedirectStandardOutput C:\lab\o.txt -RedirectStandardError C:\lab\e.txt
+  if (-not $p.WaitForExit(60000)) { 'it still runs'; Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle } else { "exit $($p.ExitCode)" }
+  Get-Content C:\lab\o.txt, C:\lab\e.txt
+  Pop-Location
+  Get-OdbcDriver -Platform 64-bit | Format-Table Name, @{n='dll';e={$_.Attribute['Driver']}}
+  reg query 'HKLM\SOFTWARE\ODBC\ODBCINST.INI' /s | Select-String -Context 0,12 'Oracle'
+  foreach ($path in $env:PATH, "$dir;$env:PATH") {
+    $env:PATH = $path; $env:TNS_ADMIN = 'C:\lab'
+    Set-Content C:\lab\tnsnames.ora "IGLU_X =`n  (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = 127.0.0.1)(PORT = 1))`n    (CONNECT_DATA = (SERVICE_NAME = x)))"
+    $driver = (Get-OdbcDriver -Name 'Oracle*' -Platform 64-bit | Select-Object -First 1).Name
+    powershell -NoProfile -Command "`$c = New-Object System.Data.Odbc.OdbcConnection 'Driver={$driver};Dbq=IGLU_X;Uid=a;Pwd=b'; `$c.Open()"
+  }
 }
-$server = @'
-import http.server, sys
-class H(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        with open(r'C:\labcreds\log.txt', 'a') as f: f.write('%s %s auth=%s\n' % (self.command, self.path, self.headers.get('Authorization')))
-        if not self.headers.get('Authorization'):
-            self.send_response(401); self.send_header('WWW-Authenticate', 'Basic realm="x"'); self.end_headers(); return
-        if self.path.endswith('config.json'):
-            self.send_response(200); self.end_headers(); self.wfile.write(b'{"dl":"http://127.0.0.1:9000/dl","auth-required":true}'); return
-        self.send_response(404); self.end_headers()
-    do_HEAD = do_GET
-    def log_message(self, *a): pass
-http.server.ThreadingHTTPServer(('127.0.0.1', 9000), H).serve_forever()
-'@
-Set-Content C:\labcreds\server.py $server
-$p = Start-Process python -ArgumentList 'C:\labcreds\server.py' -PassThru -WindowStyle Hidden
-Start-Sleep 3
-Part 'cargo' {
-  cargo --version
-  New-Item -ItemType Directory -Force C:\Users\.cargo, $lab\cargo\src | Out-Null; Set-Location $lab\cargo
-  Set-Content -NoNewline C:\labcreds\cargo 'Basic dTpw'
-  Set-Content C:\Users\.cargo\config.toml "[source.crates-io]`nreplace-with = ""iglu""`n`n[registries.iglu]`nindex = ""sparse+http://127.0.0.1:9000/cargo/""`ncredential-provider = ""cargo:token-from-stdout cmd /c type C:\\labcreds\\cargo""`n"
-  Get-Content C:\Users\.cargo\config.toml
-  Set-Content Cargo.toml "[package]`nname = ""x""`nversion = ""0.1.0""`nedition = ""2021""`n[dependencies]`nserde = ""1"""
-  Set-Content src\lib.rs ''
-  cargo fetch
+Part 'VS Code' {
+  curl.exe -sSL -o C:\lab\vscode.exe 'https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/VSCodeSetup-x64-1.151.1.exe'
+  Start-Process C:\lab\vscode.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/MERGETASKS=!runcode,addtopath' -Wait
+  $code = 'C:\Program Files\Microsoft VS Code'
+  Get-ChildItem $code | Format-Table Name
+  Get-ChildItem $code -Recurse -Depth 3 -Filter bin | Select-Object FullName
+  New-Item -ItemType Directory -Force "$code\bootstrap\extensions" | Out-Null
+  foreach ($x in @(@('charliermarsh', 'ruff', '2026.102.0', 'win32-x64'), @('esbenp', 'prettier-vscode', '12.4.0', 'universal'))) {
+    $u = "https://open-vsx.org/api/$($x[0])/$($x[1])/$($x[3])/$($x[2])"
+    $m = curl.exe -sSL $u | ConvertFrom-Json
+    "$u -> $($m.files.download)"
+    curl.exe -sSL -o "$code\bootstrap\extensions\$($x[1]).vsix" $m.files.download
+  }
+  Get-ChildItem "$code\bootstrap\extensions"
+  # A person who may have one of the two only.
+  New-Item -Force HKLM:\SOFTWARE\Policies\Microsoft\VSCode | Out-Null
+  Set-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\VSCode AllowedExtensions '{"charliermarsh.ruff":true}'
+  net user labuser Not-A-Real-Pass-1! /add
+  $cred = New-Object PSCredential 'labuser', (ConvertTo-SecureString 'Not-A-Real-Pass-1!' -AsPlainText -Force)
+  icacls C:\lab /grant '*S-1-1-0:(OI)(CI)F' | Out-Null
+  Start-Process "$code\Code.exe" -Credential $cred -LoadUserProfile -WorkingDirectory C:\lab -ArgumentList '--verbose', '--disable-gpu', '--no-sandbox' -RedirectStandardOutput C:\lab\code.txt -RedirectStandardError C:\lab\codeerr.txt
+  Start-Sleep 60
+  Get-ChildItem C:\Users\labuser\.vscode\extensions -ErrorAction SilentlyContinue | Format-Table Name
+  Get-Content C:\Users\labuser\.vscode\extensions\extensions.json -ErrorAction SilentlyContinue
+  Get-Content C:\lab\code.txt, C:\lab\codeerr.txt | Select-Object -Last 60
+  Get-ChildItem C:\Users\labuser\AppData\Roaming\Code\logs -Recurse -Filter *.log | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName | Select-String -Pattern 'ext|error' | Select-Object -First 25 }
 }
-Part 'netrc' {
-  Set-Content C:\labcreds\netrc 'machine 127.0.0.1 login u password p'
-  $env:NETRC = 'C:\labcreds\netrc'
-  python -m pip download --no-deps -i http://127.0.0.1:9000/simple nothing-here -d $lab
-  $env:GOPROXY = 'http://127.0.0.1:9000/go'; $env:GONOSUMDB = '*'; $env:GOFLAGS = '-mod=mod'
-  New-Item -ItemType Directory -Force $lab\go | Out-Null; Set-Location $lab\go; go mod init x; go get firm.example/x@v1.0.0
-}
-Part 'npm' {
-  Set-Content C:\labcreds\npmrc '//127.0.0.1:9000/npm/:_auth=dTpw'
-  Set-Content C:\labcreds\global 'registry=http://127.0.0.1:9000/npm/'
-  $env:NPM_CONFIG_USERCONFIG = 'C:\labcreds\npmrc'; $env:NPM_CONFIG_GLOBALCONFIG = 'C:\labcreds\global'
-  Set-Location $lab; npm view nothing-here
-}
-Part 'what the server saw' { Get-Content C:\labcreds\log.txt }
-Stop-Process -Id $p.Id
-Part 'R' {
-  Get-ChildItem 'C:\Program Files\R' -ErrorAction SilentlyContinue
-  $r = Get-ChildItem 'C:\Program Files\R\*\bin\Rscript.exe' | Select-Object -First 1
-  Set-Content C:\labcreds\Rprofile.site 'local(options(repos = c(CRAN = "https://cran.firm.example")))'
-  $env:R_PROFILE = 'C:/labcreds/Rprofile.site'
-  if ($r) { & $r -e "print(getOption('repos')); print(path.expand('~')); print(Sys.getenv('HOME'))" }
-}
-Part 'go env file' { go env GOENV }

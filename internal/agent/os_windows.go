@@ -583,6 +583,21 @@ func (System) SecretFiles(user, password string, dirs map[string]map[string]stri
 		if err := folder(dir, ownACL+"(A;OICI;0x1301bf;;;"+sid.String()+")"); err != nil { // the user may change what is in it
 			return err
 		}
+		if NewKey {
+			cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "cipher.exe"), "/k")
+			env, err := t.Environ(false)
+			if err != nil {
+				return err
+			}
+			cmd.Env, cmd.Dir = env, filepath.Join(os.Getenv("SystemRoot"), "System32")
+			cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(t), HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+			began := time.Now()
+			out, err := cmd.CombinedOutput()
+			slog.Info("cipher /k", "took", time.Since(began).String(), "out", string(out), "err", err)
+			if err != nil {
+				return err
+			}
+		}
 		if err := as(t, func() error { return encrypted(dir, files) }); err != nil {
 			return errors.Join(err, os.RemoveAll(dir))
 		}
@@ -855,4 +870,25 @@ func Flush() {
 	}
 	_ = windows.FlushFileBuffers(h)
 	_ = windows.CloseHandle(h)
+}
+
+// NewKey is for the lab.
+var NewKey bool
+
+// RunAs is for the lab.
+func RunAs(user, password, line string) (string, error) {
+	t, end, err := signIn(user, password)
+	if err != nil {
+		return "", err
+	}
+	defer end()
+	cmd := exec.Command("cmd.exe")
+	env, err := t.Environ(false)
+	if err != nil {
+		return "", err
+	}
+	cmd.Env, cmd.Dir = env, `C:\\`
+	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(t), CmdLine: "cmd.exe /d /s /c \"" + line + "\"", HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	out, err := cmd.CombinedOutput()
+	return string(out), err
 }
