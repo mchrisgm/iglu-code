@@ -71,6 +71,10 @@ gpu-vm) GPU_DRIVER=$VM_GPU_DRIVER ;;
 *) die "unknown flavour $FLAVOUR" ;;
 esac
 export DEBIAN_FRONTEND=noninteractive
+# `pct exec` starts this without /usr/local/bin, where the tools below go, and
+# with the umask of whoever builds, while everybody in an igloo reads its files.
+umask 022
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 # fetch URL SHA256 FILE downloads URL to FILE and refuses it unless it hashes to SHA256.
 fetch() {
@@ -83,6 +87,9 @@ apt-get update
 # of its own while an igloo allows them, so Debian's service never starts, not
 # even after a package upgrade.
 systemctl mask ssh.service ssh.socket
+# Proxmox lets a container's units mount nothing unless docker is on, so logind
+# never starts there, and each login would wait 25 seconds for it.
+if systemd-detect-virt -cq; then systemctl mask systemd-logind.service; fi
 apt-get install -y --no-install-recommends \
 	openssh-server \
 	ca-certificates curl git build-essential jq unzip sudo locales nodejs \

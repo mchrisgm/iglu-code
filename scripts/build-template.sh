@@ -19,7 +19,8 @@
 # and optionally VMID (default: the next free id), STORAGE (local-lvm),
 # BRIDGE (vmbr0; the build needs the internet through it, with DHCP),
 # OSTEMPLATE (default: the newest debian-12-standard in local:vztmpl),
-# TEMPLATE_ID (default: FLAVOUR) and OUT (default /root/iglu-templates). The
+# POOL (iglu; Iglu's token sees only what is in it), TEMPLATE_ID (default:
+# FLAVOUR) and OUT (default /root/iglu-templates). The
 # flavour gpu is for nodes with one version of NVIDIA's driver: GPU_DRIVER
 # (default: this node's), 580 or newer (spec §12.17).
 #
@@ -71,6 +72,7 @@ case $TEMPLATE_ID in [a-z0-9]*) ;; *) die "TEMPLATE_ID must start with a lower-c
 case $TEMPLATE_ID in *[!a-z0-9-]*) die "TEMPLATE_ID may hold lower-case letters, digits and hyphens" ;; esac
 STORAGE=${STORAGE:-local-lvm}
 BRIDGE=${BRIDGE:-vmbr0}
+POOL=${POOL:-iglu}
 OUT=${OUT:-/root/iglu-templates}
 LIST=/etc/iglu/templates.list # vmid, template id and version of each build, for scan-template.sh --all
 
@@ -96,10 +98,10 @@ WORK=$(mktemp -d)
 DEST=$OUT/$TEMPLATE_ID-$VERSION
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
-umask 077
+umask 022 # the container's own root must reach what Proxmox makes; the key stays in $WORK, which is root's alone
 
 echo "building $TEMPLATE_ID $VERSION ($FLAVOUR) as container $VMID from $OSTEMPLATE"
-pct create "$VMID" "$OSTEMPLATE" --hostname "iglu-$TEMPLATE_ID" --unprivileged 1 --features nesting=1 \
+pct create "$VMID" "$OSTEMPLATE" --hostname "iglu-$TEMPLATE_ID" --pool "$POOL" --unprivileged 1 --features nesting=1 \
 	--cores 2 --memory 4096 --rootfs "$STORAGE:16" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp" \
 	--description "Iglu template $TEMPLATE_ID $VERSION ($FLAVOUR), build $BUILD_ID"
 pct start "$VMID"
@@ -139,6 +141,7 @@ if command -v syft >/dev/null 2>&1; then
 	syft "dir:$root" -o "cyclonedx-json=$DEST/sbom.cdx.json" -q || echo "syft failed; Iglu will derive the SBOM from the manifest" >&2
 	pct unmount "$VMID"
 fi
+pct set "$VMID" --delete net0 # Iglu gives each igloo its own, and its token may not use this bridge
 pct template "$VMID"
 mkdir -p "$(dirname "$LIST")"
 echo "$VMID $TEMPLATE_ID $VERSION" >>"$LIST"

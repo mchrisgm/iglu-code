@@ -38,14 +38,14 @@ IGLU_URL=https://<network.iglu_internal_ip>:8788 AGENT=bin/iglu-agent CA=iglu-in
 ```
 
 `CA` comes from `iglu-admin internal-ca` on the Iglu host. Optional variables: `VMID`
-(default: the next free id), `STORAGE` (`local-lvm`), `BRIDGE` (`vmbr0`; the build
+(default: the next free id), `POOL` (`iglu`, the pool Iglu's token sees), `STORAGE` (`local-lvm`), `BRIDGE` (`vmbr0`; the build
 downloads packages through it, with DHCP), `OSTEMPLATE`, `TEMPLATE_ID` (default: the
 flavour), `GPU_DRIVER` (for `gpu`; default this node's), `OUT` (`/root/iglu-templates`), `CLIENTS` (`bin/clients`) and `DATA_HELPER` (the `iglu-data` binary, default beside `AGENT`; `make build` puts both in `bin/`). The version defaults to the year, month and
 build number, such as `2026.12.1`; give a second argument to choose it.
 
 The script creates an unprivileged container, runs `deploy/template/provision.sh` in
 it, writes the package manifest (and an SBOM if `syft` is installed on the node), empties
-the machine ID, turns the container into a template and adds it to
+the machine ID, removes its network card, turns the container into a template and adds it to
 `/etc/iglu/templates.list` for the nightly rescan. It prints the vmid, the build ID, the
 enrolment key and the `iglu-admin template register` command to run on the Iglu host
 with the manifest folder. The key is printed once and not kept on the node.
@@ -58,6 +58,10 @@ Downloads are pinned to a version and SHA-256 at the top of `provision.sh`: code
 gitleaks, mise, uv, ttyd, RStudio Server, the Oracle Instant Client and the key of NVIDIA's repository. Debian,
 Microsoft and NVIDIA packages are checked by apt against their repositories' signing keys. To move to a newer version,
 change the version and its hash together.
+
+A program that you add to the template, or that somebody with `sudo` installs, may come with a systemd unit that shuts itself in,
+with `PrivateTmp`, `ProtectSystem` or the like. In a container igloo without docker it fails with `status=226/NAMESPACE`, because Proxmox lets nothing be
+mounted there. Turn those options off for that unit in `/etc/systemd/system/<unit>.d/iglu.conf`.
 
 The image also holds what other features need: the git credential helper, the `iglu-data`
 helpers for [data sources](data-sources.md) and the tools the firm's
@@ -82,7 +86,7 @@ igloos download their languages at first start.
 ### Monthly rebuild
 
 Rebuild every flavour once a month, so templates carry the current defaults and Debian
-updates. One line per flavour in `/etc/cron.d/iglu-template-rebuild` on the node, with an
+updates. Set `POOL` too if Iglu's pool is not `iglu`. One line per flavour in `/etc/cron.d/iglu-template-rebuild` on the node, with an
 SSH key that may run the export on the Iglu host:
 
 ```sh

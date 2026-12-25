@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,6 +28,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/pki"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -199,6 +201,9 @@ func buildTemplate(ctx context.Context, args []string, getenv func(string) strin
 	}
 	_, _ = fmt.Fprintf(stdout, "Building template %s %s (%s) on %s. The log is %s.\n", b.id, b.version, b.flavour, b.vars["node"], filepath.Join(b.out, "build.log"))
 	vmid, err := b.packer(ctx, work, filepath.Join(b.repo, "deploy", "packer", kind.dir), stdout)
+	if err == nil {
+		err = b.unplug(ctx, vmid)
+	}
 	if err != nil {
 		return fail(err)
 	}
@@ -521,4 +526,17 @@ func (b *packerBuild) packer(ctx context.Context, work, dir string, stdout io.Wr
 		return 0, fmt.Errorf("packer's template number: %w", err)
 	}
 	return vmid, nil
+}
+
+// unplug takes the network card off a new template: Iglu gives each igloo its
+// own, and its token may not copy one on the build bridge.
+func (b *packerBuild) unplug(ctx context.Context, vmid int) error {
+	pve, err := proxmox.New(proxmox.Config{URL: b.api, TokenID: b.tokenID, Secret: b.secret, VerifyTLS: b.verifyTLS, CAFile: b.caFile})
+	if err == nil {
+		err = pve.Configure(ctx, fmt.Sprint(b.vars["node"]), vmid, url.Values{"delete": {"net0"}})
+	}
+	if err != nil {
+		return fmt.Errorf("taking the network card off template %d: %w; delete it on Proxmox and build again", vmid, err)
+	}
+	return nil
 }
