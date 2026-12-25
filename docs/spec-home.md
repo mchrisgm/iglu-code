@@ -45,9 +45,11 @@ The owner holds every permission in the catalogue. Three rules that need a secon
 
 ### 44.3 What the owner sees
 
-The app is the same, without the parts that need other people: approvals, reviews and access requests, sharing and live collaboration, people, roles, groups, policies, barriers, invitations, budgets, the warning about too few admins, the bar that says "Admin mode", and accounts on the profile page. Their addresses still work for whoever types them, because hiding is not a rule. "Sign out" becomes "Forget this device".
+The app is the same, without the parts that need other people: approvals, reviews and access requests, sharing and live collaboration, people, roles, groups, policies, barriers, invitations, budgets, the warning about too few admins, the bar that says "Admin mode", and accounts on the profile page. Their addresses still work for whoever types them, because hiding is not a rule. "Sign out" is not in the top bar: its place is "Forget this device", beside the list of devices.
 
-"Home settings" stands in the navigation: features (§46), passcode and devices, Proxmox, and backups (§49), each a page a person can read without knowing Iglu's terms.
+"Home settings" stands in the navigation: features (§46), passcode and devices, Proxmox, GitHub, and backups (§49), each a page a person can read without knowing Iglu's terms. The last page, "Advanced", leads to the pages of the admin area that one person can use, such as templates, data sources and all settings.
+
+Texts, tutorials and help say nothing about colleagues, approvals or a firm at home. A tutorial can test `home` in its conditions, and a section of the help can be for a home or for a company alone.
 
 ## 45. The first start
 
@@ -205,6 +207,8 @@ All of it in `api/openapi.yaml`.
 | `GET /api/home` | what Home settings shows |
 | `GET`, `PUT /api/home/features` | the switches |
 | `PUT /api/home/passcode` | changes it |
+| `POST /api/home/proxmox/look`, `PUT /api/home/proxmox` | tests and changes the connection |
+| `PUT`, `DELETE /api/home/github` | connects and disconnects GitHub |
 | `GET`, `PUT /api/home/backup`, `POST /api/home/backup/download` | §49.2 |
 
 ### 51.3 Security rules
