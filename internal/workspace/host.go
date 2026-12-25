@@ -405,6 +405,9 @@ func (s *Service) reverse(target *url.URL, ig store.Igloo, v Visitor) *httputil.
 			if app != "vscode" || strings.HasSuffix(strings.ToLower(pr.Out.URL.Path), "/vscode-remote-resource") || isPage(pr.Out) {
 				pr.Out.Header.Del("Accept-Encoding") // so it arrives as it is, not compressed
 			}
+			if app == "terminal" { // Windows' ttyd takes its own page's only; ServeHTTP has checked it
+				pr.Out.Header.Set("Origin", "http://"+target.Host)
+			}
 			if app == "jupyterlab" {
 				// Jupyter compares it with the igloo's address. ServeHTTP has checked it.
 				pr.Out.Header.Del("Origin")

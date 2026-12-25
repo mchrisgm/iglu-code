@@ -12874,3 +12874,18 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 - **Installer images in every language.** Windows Setup translates the English names of accounts and groups in an answer file
   ([Microsoft's documentation](https://learn.microsoft.com/windows-hardware/customize/desktop/unattend/microsoft-windows-shell-setup-useraccounts-localaccounts-localaccount-group)). Where the administrator has another name, the build renames the account, found by its number, because Packer signs in as `Administrator`.
   The system's own account goes by its number as well. Only the parts were tried, on an English Windows Server; Setup in another language was not ([#415](https://github.com/mchrisgm/iglu-code/issues/415)).
+
+## D-1013: PowerShell in the browser, and the recording of its commands (§12.13, §12.15, §12.18)
+
+- **The same ttyd as in Linux igloos, in its author's build for Windows.** It takes connections from its own page only (`--check-origin`), because a website that somebody opens on the desktop could otherwise
+  type into it. **Rejected:** a terminal of our own over ConPTY, which would bring a second page to look after; and OpenSSH behind a web client, for the same reason.
+- **The agent signs the igloo's user in once more, without a desktop**, with the password that it gets at each start, and keeps that sign-in until the igloo stops. So the terminal has the user's drives, variables and encrypted files while nobody has the desktop
+  open, and later jobs will have them too. The sign-in is one more of their "sessions" in the agent, number 0, which Windows never gives to a desktop. An administrator has their full rights in it at once, as over Windows' own SSH: there is no screen to ask them on. When their rights change, Iglu signs them in anew and what ran with the old ones ends.
+- **What runs there is looked after by a second process of the agent** (`iglu-agent unit`), as systemd does on Linux. The terminal goes on while the agent restarts or updates itself, and a new agent takes the sign-in over from that process. Ending it ends everything the program
+  started, by a job object of Windows. An update moves a program aside that still runs, and removes it later.
+- **The hook is one line in PowerShell's profile for everybody**, for Windows PowerShell and for PowerShell 7. It wraps `PSConsoleHostReadLine`, which
+  [PowerShell calls for each line](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_psconsolehostreadline), and sends what bash's hook sends, through a named pipe. The template allows local scripts (`RemoteSigned`), as Windows Server does by itself and Windows 11 does not.
+  **Rejected:** PowerShell's own script block logging, which records every line of every module but neither folder nor exit code, and keeps secrets in Windows' event log on the igloo's disk.
+- **Asking for either record of a Windows igloo is asking for both.** A policy that wants the desktop recorded would be got round in the terminal, and the other way round. So one setting shows in the dialog, and the notice names both. This amends D-926 and the part of §12.18 in which the recording of the
+  screen stands in for commands: it still does for all but PowerShell.
+- **The owner alone gets the terminal.** Guests and support staff would type under the owner's name, since they have no account of their own in Windows. They keep the desktop, whose recording says who was there. A command typed on the desktop is marked so.

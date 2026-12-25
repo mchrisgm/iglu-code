@@ -88,6 +88,10 @@ func terminal(t *testing.T, i *iglu, c *agentapi.Client) {
 		if got := typed(t, prompt, "'admin='+([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(544)\r", "admin=(True|False)"); !strings.Contains(got, "admin=False") {
 			t.Errorf("the user has too many rights: %q", got)
 		}
+		if ws, _, err := websocket.Dial(ctx, "ws://"+terminalAddress+"/ws", &websocket.DialOptions{Subprotocols: []string{"tty"}, HTTPHeader: http.Header{"Origin": {"https://evil.example"}}}); err == nil { //nolint:bodyclose // the library closes it
+			_, _, err = ws.Read(ctx)
+			t.Errorf("a website on the desktop opens it: %v", err)
+		}
 		typed(t, prompt, "Start-Sleep 80\r", "80", "\x03", prompt, "'still='+(2+2)\r", "still=4", "exit\r", "") // Ctrl+C
 	})
 

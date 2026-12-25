@@ -103,6 +103,39 @@ func TestCommandAuditInstallsItsHookOnlyWhileOn(t *testing.T) {
 	}
 }
 
+// PowerShell reads one file for everybody, which mostly is not there. The newer
+// PowerShell is not in the template.
+func TestCommandAuditInPowerShell(t *testing.T) {
+	c, _, _ := commandsIn(t)
+	c.shells = windowsShells
+	own, seven := filepath.Join(c.Root, windowsShells.files[0]), filepath.Join(c.Root, windowsShells.files[1])
+	if err := os.MkdirAll(filepath.Dir(own), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.set(true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, own); got != "& 'C:\\ProgramData\\Iglu\\public\\command-audit.ps1'\r\n" || !strings.Contains(readFile(t, filepath.Join(c.Root, windowsShells.at)), "iglu-commands") {
+		t.Errorf("profile.ps1 is %q", got)
+	}
+	if _, err := os.Stat(filepath.Dir(seven)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("PowerShell 7 is not installed, but has a folder: %v", err)
+	}
+	// The firm installs PowerShell 7, with a profile of its own.
+	if err := errors.Join(os.MkdirAll(filepath.Dir(seven), 0o750), os.WriteFile(seven, []byte("$a = 1\r\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if c.restore(); !strings.HasPrefix(readFile(t, seven), "$a = 1\r\n& '") {
+		t.Errorf("its profile is %q", readFile(t, seven))
+	}
+	if err := c.set(false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(own); !errors.Is(err, os.ErrNotExist) || readFile(t, seven) != "$a = 1\r\n" {
+		t.Errorf("the hook is left behind: %v, %q", err, readFile(t, seven))
+	}
+}
+
 func TestCommandsTypedInBashAreReportedRedacted(t *testing.T) {
 	c, sent, _ := commandsIn(t)
 	if err := c.set(true, append([]string{`CUST\d+`}, agentapi.DefaultRedaction...)); err != nil {

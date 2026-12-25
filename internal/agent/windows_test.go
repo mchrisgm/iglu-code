@@ -42,15 +42,20 @@ type fakeMachine struct {
 	opens    string                       // the password that opens them
 	newKeys  int                          // how many times they got a new key
 	units    map[string]Unit
+	rights   bool // of the sign-in that they run in
 }
 
-func (m *fakeMachine) SignIn(_, _ string) error {
+func (m *fakeMachine) SignIn(_, _ string, admin bool) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if slices.Contains(m.sessions, 0) && m.rights == admin {
+		return false, nil
+	}
 	if !slices.Contains(m.sessions, 0) {
 		m.sessions = append(m.sessions, 0)
 	}
-	return nil
+	m.rights, m.units = admin, map[string]Unit{}
+	return true, nil
 }
 
 func (m *fakeMachine) StartUnit(name string, u Unit) error {
@@ -409,6 +414,37 @@ func TestIgluLearnsThatAWindowsIglooHasNothingYet(t *testing.T) {
 	}
 	if apps := w.apps(t.Context()); len(apps) != 1 || apps[0].App != "desktop" || !apps[0].Active {
 		t.Errorf("apps %+v", apps)
+	}
+}
+
+func TestATerminalRunsInWindowsWhileIgluAsksForIt(t *testing.T) {
+	w, m, post := windowsIgloo(t)
+	w.Desktop, _ = fakeRDP(t)
+	desktop := agentapi.Desktop{Password: "a-long-password-1!"}
+	with := agentapi.AppsRequest{Apps: []string{"desktop", "terminal"}}
+	if code, body := post("/desktop", desktop); code != http.StatusOK || m.units["terminal"].Args != nil {
+		t.Fatalf("%d %s, units %v", code, body, m.units)
+	}
+	if code, body := post("/apps/apply", with); code != http.StatusOK || !strings.Contains(body, `"app":"terminal","active":false`) { // nothing listens here
+		t.Errorf("%d %s", code, body)
+	}
+	if u := m.units["terminal"]; !u.Again || u.Dir != filepath.Join(w.Home, "work") || !slices.Contains(u.Args, "8084") {
+		t.Errorf("the terminal is %+v", u)
+	}
+	// After a restart of the igloo it waits for the user's sign-in.
+	m.sessions, m.units, w.password = nil, map[string]Unit{}, ""
+	if code, body := post("/apps/apply", with); code != http.StatusOK || len(m.units) > 0 {
+		t.Errorf("%d %s, units %v", code, body, m.units)
+	}
+	if code, body := post("/desktop", desktop); code != http.StatusOK || len(m.units) != 1 {
+		t.Errorf("%d %s, units %v", code, body, m.units)
+	}
+	// Rights that change count at once, in a terminal that starts again.
+	if code, body := post("/apply-config", agentapi.Config{Sudo: true}); code != http.StatusOK || !m.rights || len(m.units) != 1 {
+		t.Errorf("%d %s, an administrator's sign-in: %v, units %v", code, body, m.rights, m.units)
+	}
+	if code, body := post("/apps/apply", agentapi.AppsRequest{Apps: []string{"desktop"}}); code != http.StatusOK || len(m.units) > 0 || strings.Contains(body, "terminal") {
+		t.Errorf("%d %s, units %v", code, body, m.units)
 	}
 }
 

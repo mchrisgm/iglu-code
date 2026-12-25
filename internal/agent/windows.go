@@ -93,9 +93,10 @@ type Machine interface {
 	SecretFiles(user, password string, newKey bool, dirs map[string]map[string]string) error
 	// Update installs the security updates there are.
 	Update(ctx context.Context) (agentapi.Patched, error)
-	// SignIn signs the user in without a desktop, unless they are. That is one
-	// more of their sessions until the igloo stops, and units run in it.
-	SignIn(user, password string) error
+	// SignIn signs the user in without a desktop, and says so unless they are, as
+	// an administrator or not. That is one more of their sessions until the igloo
+	// stops, and units run in it. Those of a sign-in with other rights end.
+	SignIn(user, password string, admin bool) (bool, error)
 	// StartUnit starts a unit unless it runs, and StopUnit stops it if it does.
 	StartUnit(name string, u Unit) error
 	StopUnit(name string) error
@@ -245,10 +246,7 @@ func (w *Windows) setDesktop(rw http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		w.keep(agentapi.DesktopPassword, func() { w.password = in.Password })
 		err = errors.Join(w.secretFiles(w.secrets), // the last password opens them
-			w.Machine.SignIn(agentapi.DesktopUser, in.Password))
-	}
-	if err == nil {
-		err = w.terminal() // of an igloo that started again by itself
+			w.signIn(r.Context(), in.Sudo))
 	}
 	w.applying.Unlock()
 	var sum string
@@ -262,6 +260,23 @@ func (w *Windows) setDesktop(rw http.ResponseWriter, r *http.Request) {
 	}
 	rw.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(rw).Encode(agentapi.DesktopReady{CertSHA256: sum})
+}
+
+// signIn has the user signed in without a desktop, with the rights they have now,
+// for the terminal. The caller holds applying.
+func (w *Windows) signIn(ctx context.Context, admin bool) error {
+	password := w.Password()
+	if password == "" {
+		return nil
+	}
+	again, err := w.Machine.SignIn(agentapi.DesktopUser, password, admin)
+	if err != nil {
+		return err
+	}
+	if again {
+		go w.connect(context.WithoutCancel(ctx)) // drives belong to one sign-in
+	}
+	return w.terminal()
 }
 
 // certificate waits for the remote desktop service, which Windows starts late.
@@ -294,7 +309,9 @@ func (w *Windows) applyApps(rw http.ResponseWriter, r *http.Request) {
 		_, err = replace(w.appsFile(), raw, 0o600)
 	}
 	if err == nil {
+		w.applying.Lock()
 		err = w.terminal()
+		w.applying.Unlock()
 	}
 	if err != nil {
 		slog.Error("the workspace apps were not applied", "error", err.Error())
@@ -315,15 +332,20 @@ func (w *Windows) hasTerminal() bool {
 }
 
 // terminal makes the terminal in the browser what Iglu last asked for (spec
-// §12.15): ttyd, as in a Linux igloo, with PowerShell in it.
+// §12.15): ttyd, as in a Linux igloo, with PowerShell in it. It waits for the
+// user's password. The caller holds applying.
 func (w *Windows) terminal() error {
 	if !w.hasTerminal() {
 		return w.Machine.StopUnit("terminal")
 	}
+	if w.Password() == "" {
+		return nil
+	}
 	work := filepath.Join(w.Home, "work")
 	return w.Machine.StartUnit("terminal", Unit{Again: true, Dir: work, Args: []string{
 		agentapi.WindowsPrograms + `\ttyd.exe`, "--port", strconv.Itoa(agentapi.AppPorts["terminal"]), "--writable",
-		"--cwd", work, // it crashes without
+		"--check-origin", // websites open in browsers on the desktop
+		"--cwd", work,    // it crashes without
 		agentapi.WindowsPrograms + `\iglu-agent.exe`, "shell"}})
 }
 
@@ -468,7 +490,10 @@ func (w *Windows) applyConfig(ctx context.Context, cfg agentapi.Config) error {
 	if err := w.Machine.SetValues(codePolicy, map[string]any{"AllowedExtensions": allowed, "TelemetryLevel": "off"}); err != nil {
 		return err
 	}
-	return w.Machine.Account(ctx, agentapi.DesktopUser, "", cfg.Sudo)
+	if err := w.Machine.Account(ctx, agentapi.DesktopUser, "", cfg.Sudo); err != nil {
+		return err
+	}
+	return w.signIn(ctx, cfg.Sudo)
 }
 
 func (w *Windows) packages(cfg agentapi.Config) error {

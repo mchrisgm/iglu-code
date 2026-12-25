@@ -41,36 +41,46 @@ func (m *System) tokenOf(session uint32) (t windows.Token, err error) {
 
 // SignIn implements Machine. An administrator gets their full rights, as over
 // SSH: there is no desktop to ask them on.
-func (m *System) SignIn(user, password string) error {
+func (m *System) SignIn(user, password string, admin bool) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.own != 0 {
-		return nil
+	if m.own == 0 {
+		m.own = m.kept()
 	}
-	if m.own = m.kept(); m.own != 0 {
-		return nil
+	if m.own != 0 {
+		if m.own.IsElevated() == admin {
+			return false, nil
+		}
+		units, _ := filepath.Glob(m.unitFile("*"))
+		for _, name := range units {
+			if err := m.StopUnit(strings.TrimSuffix(filepath.Base(name), ".json")); err != nil {
+				return false, err
+			}
+		}
+		_ = m.own.Close()
+		m.own = 0
 	}
 	t, _, err := signIn(user, password) // never signed out: it ends with the igloo
 	if err != nil {
-		return err
+		return false, err
 	}
 	const limited = 3
 	var kind, n uint32
 	if err := windows.GetTokenInformation(t, windows.TokenElevationType, (*byte)(unsafe.Pointer(&kind)), uint32(unsafe.Sizeof(kind)), &n); err != nil {
-		return err
+		return false, err
 	}
 	if kind == limited {
 		if t, err = t.GetLinkedToken(); err != nil {
-			return err
+			return false, err
 		}
 	}
 	m.own = t
-	return nil
+	return true, nil
 }
 
 // kept is the sign-in that a unit of the agent before this one still has.
 func (m *System) kept() windows.Token {
-	files, _ := filepath.Glob(filepath.Join(m.Units, "*.json"))
+	files, _ := filepath.Glob(m.unitFile("*"))
 	for _, name := range files {
 		at, h := readUnit(name)
 		if h == 0 {
@@ -221,8 +231,8 @@ func RunUnit(in io.Reader) error {
 // Shell is a terminal's shell (iglu-agent shell): PowerShell with the variables
 // that the user has now, which the program around it does not know.
 func Shell() error {
-	t, err := windows.OpenCurrentProcessToken()
-	if err != nil {
+	var t windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY|windows.TOKEN_DUPLICATE, &t); err != nil {
 		return err
 	}
 	env, err := t.Environ(false)

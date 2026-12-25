@@ -493,6 +493,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	var session uint32
 	until(t, 4*time.Minute, "nobody signed in to the desktop", func() error {
 		ids, err := new(agent.System).Sessions(agentapi.DesktopUser)
+		ids = slices.DeleteFunc(ids, func(id uint32) bool { return id == 0 }) // the terminal's
 		if err == nil && len(ids) == 0 {
 			err = errors.New("no session")
 		}
@@ -690,6 +691,8 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 		}
 		// Iglu gives a new agent a new password, and what is open goes on.
 		_, err = c.SetDesktop(ctx, agentapi.Desktop{Password: userPassword + "2"})
+		must(t, err)
+		_, err = c.ApplyConfig(ctx, agentapi.Config{Env: map[string]string{"STAGE": "dev"}})
 		must(t, errors.Join(err, c.ApplySecrets(ctx, secrets)))
 		if got := inSession(t, session, "type "+keyFile); got != "s3cret in a file" {
 			t.Errorf("after a new password, the user reads %q", got)

@@ -64,6 +64,9 @@ The igloo's agent runs each app as a systemd unit as `dev`, enabled so it starts
 | `rstudio` | `iglu-rstudio.service`, `rserver` in single-user mode as `dev` | `/etc/rstudio/rserver.conf`: `www-port=8083`, `www-address=0.0.0.0`, `auth-none=1`, `server-user=dev`; `/etc/rstudio/rsession.conf`: `allow-file-downloads`, `allow-file-uploads` |
 | `terminal` | `iglu-terminal.service` | `ttyd --port 8084 --interface eth0 --writable bash -l` |
 
+In a [Windows igloo](windows-igloos.md) the desktop always runs, and the agent itself runs `ttyd` with PowerShell when `features.terminal`
+is on. Nothing is chosen there.
+
 Apps that are not chosen are stopped and disabled. Iglu pushes the list when an igloo is
 built and at each start. The reconcile loop pushes it whenever Edit settings, the
 template or the policy changes it, so adding or removing an app needs no restart. Each
