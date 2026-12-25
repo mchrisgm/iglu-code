@@ -1125,7 +1125,7 @@ migrations from 00960). Windows is tried for real on Windows Server 2025 in `.gi
 | 6 | An editor over SSH, settings sync and dotfiles | §26 | in review; D-1015 |
 | 7 | The catalogue of language versions, repository pins and setup steps | §12.22, §11.1 | in review; D-1016, migration 00960 |
 | 8 | Code-quality hooks and secret scanning at commit | §12.21, §12.12 | in review; D-1018 |
-| 9 | Graphics cards, and team templates made from a Windows igloo | §12.17, §12.16 | |
+| 9 | Graphics cards, and team templates made from a Windows igloo | §12.17, §12.16 | in review; D-1019 |
 
 ## Known gaps
 
@@ -1166,7 +1166,7 @@ What finished rows leave, with the decision or issue. What Iglu does not offer a
 
 - How busy a slice of a graphics card is cannot be measured from inside an igloo, so the rule for idle
   cards finds a slice only while no program has it open ([#409](https://github.com/mchrisgm/iglu-code/issues/409)).
-- Windows igloos lack what is left of D-926: see "Windows igloos (#414)" above.
+- Windows igloos have no part of a graphics card, only a whole one (D-1019). Linux virtual machine igloos cannot become team templates.
 - A virtual machine has no NFS drives, and no drive with a shared account where its owner is or was an
   administrator (D-943).
 - The `iglu` command is not signed for Windows and macOS, so both warn before it first runs

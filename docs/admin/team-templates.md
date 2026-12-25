@@ -25,14 +25,15 @@ template and say which of their groups it belongs to and which others may use it
 **Everyone** is not offered. An
 [information barrier](barriers.md) between the groups, or between one of them and the author, refuses it.
 
-1. Iglu copies the igloo's disk to a new container. The igloo itself is not changed, but it cannot
+1. Iglu copies the igloo's disk to a new container or virtual machine. The igloo itself is not changed, but it cannot
    start until the copy is made. An igloo that was started again since the request is not copied: the
    publishing fails and says so.
 2. The copy starts with a firewall that lets it reach Iglu alone. Its agent removes what is personal
    and the igloo's own identity, and gets an enrolment key for the template.
 3. Iglu copies the clean copy once more and makes that a Proxmox template. What was deleted stays
    readable in the free space of a disk, so the first copy is thrown away.
-4. The node's [`iglu-hostd`](iglu-hostd.md) lists the packages and scans them.
+4. The node's [`iglu-hostd`](iglu-hostd.md) lists the packages and scans them. In a Windows igloo the copy lists its
+   own programs before it is packed, and the node compares that list with the known vulnerabilities.
 5. An owner of **each** group approves or denies it, under **Approvals** or **Team templates**. Nobody
    answers for a template of their own. When nobody else owns a group, someone with
    `catalog.templates.manage` answers for it.
@@ -53,6 +54,18 @@ shows an error after about 20 minutes: its owner chooses **Retry** on its card a
 | Temporary files | `/tmp`, `/var/tmp`, `~/.cache`, the system journal |
 | Containers | Everything that Docker or Podman keeps: images, containers and volumes. Counted with the temporary files |
 | Work | `/home/dev/work`, and clones elsewhere in the home folder. Tools that install themselves as a clone below a hidden folder, such as pyenv, stay |
+
+**In a Windows igloo** the user's account goes too, with its whole folder and its part of the registry. The next igloo has an account of its own.
+What colleagues can use is put aside first, and the new account gets it:
+
+| Stays | Goes |
+|---|---|
+| Programs installed for everybody, and everything outside the user's folder | Documents, Desktop, Downloads, Pictures, OneDrive and Windows' other folders for a person's files, also when the author keeps the work folder |
+| Programs and packages that the user installed for themselves: `AppData\Local\Programs`, winget, R's libraries, Miniconda, pipx, npm, pnpm, uv's Pythons and tools, `pip install --user`, Jupyter kernels, Office add-ins, PowerShell modules, the Start menu | The rest of `AppData`: the settings, sign-ins, caches and recent files of every program |
+| The user's list of folders for programs (`Path`) | Their other variables, and settings of programs in the registry |
+
+Then Sysprep makes that Windows ready for new igloos, as when its template was built, and the agent writes over the free space of the disk. This takes from some minutes
+to an hour, depending on how large the disk is.
 
 The author can keep the work folder. Its clones then lose their remotes, their settings and their logs,
 but keep their whole history. While firm data is attached to the igloo, the work folder cannot be kept, because
@@ -118,7 +131,7 @@ Team templates are not in a [configuration export](config-export.md): they are d
 - `iglu-hostd` of this release ([Upgrading](upgrading.md#iglu-hostd)).
 - The Iglu token's rights from `scripts/create-proxmox-role.sh`. Copies are made in
   `cluster.pve_pool`, on `cluster.pve_storage`, and each needs the igloo's whole disk twice while it is made.
-- Only containers can become team templates. A virtual machine igloo is refused.
+- For a Windows igloo, a Windows template built with this release or a later one. An igloo from an older one is refused, and so is a Linux virtual machine igloo.
 
 ## When something fails
 
@@ -129,7 +142,9 @@ Team templates are not in a [configuration export](config-export.md): they are d
 | "Waiting for the template, which is being scanned or backed up" on a new igloo | Proxmox has the template locked. The igloo goes on by itself |
 | "~/… is a link, so Iglu cannot clean what it leads to" | The author makes it a real folder in the igloo and publishes again |
 | "The node's iglu-hostd could not scan it" | `journalctl -u iglu-hostd` on that node says why |
-| "container … is not in the pool" | Something else has that number, so Iglu left it alone. Look at it in Proxmox |
+| "its template is too old" | The igloo's Windows template was built before this was possible. Build it again, and make the igloo anew from the new version |
+| "Windows could not be made ready for new igloos" | Sysprep refused, and the message ends with what it wrote. Often an update waits for a restart. The author restarts the igloo and publishes again |
+| "guest … is not in the pool" | Something else has that number, so Iglu left it alone. Look at it in Proxmox |
 
 The server logs `team_template.started`, `team_template.published`, `team_template.failed` and `team_template.removed`. The audit log
 has everything from the request to the deletion ([audit events](../audit-events.md)).
