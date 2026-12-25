@@ -1,7 +1,7 @@
 id: download-a-file
 version: 1
 title: Download a file (and what approval means)
-summary: Take a file out of your igloo, with approval where your firm asks for it.
+summary: Take a file out of your igloo, with approval where that is asked for.
 audience: [everyone]
 duration_min: 4
 requires: "features.file_download != 'off'"

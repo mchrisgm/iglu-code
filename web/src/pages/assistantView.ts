@@ -6,8 +6,8 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 /** What a person's policies let an AI assistant do with iglu mcp (spec §26.4). */
 export const levelText: Record<McpLevel, string> = {
   off: 'Your policies don’t let AI assistants use Iglu.',
-  read: 'Your policies let an AI assistant look at your igloos, sites and jobs, but change nothing.',
-  actions: 'Your policies let an AI assistant look at your igloos, sites and jobs, start and finish igloos, run jobs and ask for access. Iglu shows it a preview before each change.',
+  read: 'An AI assistant can look at your igloos, sites and jobs, but change nothing.',
+  actions: 'An AI assistant can look at your igloos, sites and jobs, start and finish igloos, run jobs and ask for access. Iglu shows it a preview before each change.',
 }
 
 /** A tool by its name in plain words: list_igloos is List igloos. */

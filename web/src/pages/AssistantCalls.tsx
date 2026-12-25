@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { getJSON, type McpCall, type McpLevel } from '../api/client'
 import { Button, ErrorState, Skeleton, StatusBadge, Time } from '../components'
 import { dateFormat } from '../time'
+import { SwitchedOff, useAtHome } from './atHome'
 import { callArguments, callResult, levelText, toolTitle } from './assistantView'
 import { useLoad } from './useLoad'
 
@@ -10,6 +11,7 @@ const few = 5
 
 /** Profile → Command line: what AI assistants did for the person with iglu mcp (spec §26.4). */
 export function AssistantCalls() {
+  const atHome = useAtHome()
   const activity = useLoad(() => getJSON<{ mcp: McpLevel; calls: McpCall[] }>('/api/me/mcp-calls'))
   const [all, setAll] = useState(false)
   // The Shell sends a signed-out person to sign in.
@@ -26,7 +28,7 @@ export function AssistantCalls() {
       )}
       {mcp && (
         <p className="page__hint">
-          {levelText[mcp]}
+          {mcp === 'off' && atHome ? <SwitchedOff feature="AI assistants" /> : levelText[mcp]}
           {mcp !== 'off' && (
             <>
               {' '}
