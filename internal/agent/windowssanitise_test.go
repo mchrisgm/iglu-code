@@ -13,7 +13,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
 
-// EndUser, RemoveUser, Contents and Generalise note the order they are asked in.
+// EndUser, RemoveUser, Contents, Generalise and Overwrite note the order they are asked in.
 func (m *fakeMachine) EndUser(context.Context, string, string) error {
 	m.publishing = append(m.publishing, "end user")
 	return nil
@@ -32,6 +32,11 @@ func (m *fakeMachine) Contents(context.Context) (*agentapi.Contents, error) {
 func (m *fakeMachine) Generalise(context.Context) error {
 	m.publishing = append(m.publishing, "generalise")
 	return m.unready
+}
+
+func (m *fakeMachine) Overwrite(context.Context) error {
+	m.publishing = append(m.publishing, "overwrite")
+	return nil
 }
 
 // livedInWindows is a Windows igloo that a person has worked in.
@@ -75,7 +80,7 @@ func TestAWindowsIglooIsCleanedForATeamTemplate(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("%d %s", code, body)
 	}
-	if want := []string{"end user", "remove user", req.CA, "contents", "generalise"}; !slices.Equal(m.publishing, want) {
+	if want := []string{"end user", "remove user", req.CA, "overwrite", "contents", "generalise", "overwrite"}; !slices.Equal(m.publishing, want) {
 		t.Errorf("the steps are %q", m.publishing)
 	}
 	if got.Contents == nil || got.Contents.Programs[0].Name != "Git" {

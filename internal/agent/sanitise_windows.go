@@ -218,25 +218,24 @@ func (m *System) Generalise(ctx context.Context) error {
 	if err != nil {
 		return cannotClean{"Windows could not be made ready for new igloos. Restart the igloo, so that updates finish, save it and publish again. " + err.Error()}
 	}
-	if err := overwrite(agentapi.WindowsState); err != nil {
-		return fmt.Errorf("the free space: %w", err)
-	}
-	_, err = powershell(ctx, `Optimize-Volume -DriveLetter C -ReTrim`, struct{}{})
-	if err != nil {
-		slog.Warn("the storage keeps the free space", "error", err.Error())
-	}
 	return nil
 }
 
-// overwrite writes over what was deleted from the disk that dir is on. Proxmox copies a
-// virtual machine's disk block by block, and an administrator of an igloo made from it
-// could read there what this one held. Zeros take no room on the storage.
-func overwrite(dir string) error {
-	tmp, err := os.MkdirTemp(dir, "free-")
-	if err != nil {
-		return err
+// Overwrite implements Machine. Proxmox copies a virtual machine's disk block by block,
+// and an administrator of an igloo made from it could read there what this one held.
+// Zeros take no room on the storage.
+func (*System) Overwrite(ctx context.Context) error {
+	tmp, err := os.MkdirTemp(agentapi.WindowsState, "free-")
+	if err == nil {
+		err = errors.Join(fill(tmp), os.RemoveAll(tmp))
 	}
-	return errors.Join(fill(tmp), os.RemoveAll(tmp))
+	if err != nil {
+		return fmt.Errorf("the free space: %w", err)
+	}
+	if _, err := powershell(ctx, `Optimize-Volume -DriveLetter C -ReTrim`, struct{}{}); err != nil {
+		slog.Warn("the storage keeps the free space", "error", err.Error())
+	}
+	return nil
 }
 
 func fill(dir string) error {

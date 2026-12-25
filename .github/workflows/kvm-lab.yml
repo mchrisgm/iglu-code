@@ -12,8 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25 }
-          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11 }
+          - { windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false }
+          - { windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: true }
+          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,7 +38,10 @@ jobs:
           sudo chmod 666 /dev/kvm; sudo aa-teardown || true
           sudo mkdir -p /mnt/lab; sudo chown "$USER" /mnt/lab
           ls /usr/share/OVMF; command -v xfreerdp3 xfreerdp nbdcopy swtpm; df -h
-      - run: git apply lab/name.patch
+      - if: matrix.once
+        run: |
+          sed -i '/^\t\/\/ Now, because a file/,/^\t}$/d' internal/agent/windowssanitise.go
+          git diff; test "$(grep -c Machine.Overwrite internal/agent/windowssanitise.go)" = 1
       - name: Build
         run: |
           mkdir -p bin/clients

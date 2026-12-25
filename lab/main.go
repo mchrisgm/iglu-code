@@ -188,7 +188,7 @@ func copies(name, ip string, port int, of *vm, full bool) *vm {
 }
 
 // left searches a whole disk for what should be gone.
-func left(disk string, words ...string) {
+func left(disk string, words ...string) (runs [][2]int64) {
 	began := time.Now()
 	cmd := exec.Command("nbdcopy", "--", "[", "qemu-nbd", "--read-only", "--persistent", "-f", "qcow2", disk, "]", "-")
 	cmd.Stderr = os.Stderr
@@ -214,6 +214,13 @@ func left(disk string, words ...string) {
 					}
 					at += n + len(p)
 					found[kind+" "+w]++
+					if at := size - int64(keep) + int64(at-len(p)); w == draft { // where it goes on
+						if n := len(runs) - 1; n >= 0 && at-runs[n][1] < 200 {
+							runs[n][1] = at
+						} else {
+							runs = append(runs, [2]int64{at, at})
+						}
+					}
 					if len(first[kind+" "+w]) < 600 {
 						around := have[max(0, at-len(p)-120):min(len(have), at+60)]
 						first[kind+" "+w] += fmt.Sprintf("\n   at %d: %q", size-int64(keep)+int64(at-len(p)), bytes.ReplaceAll(around, []byte{0}, nil))
@@ -231,7 +238,14 @@ func left(disk string, words ...string) {
 	for k, n := range found {
 		log.Printf("LEFT in %s: %d of %q%s", filepath.Base(disk), n, k, first[k])
 	}
+	for _, r := range runs[:min(len(runs), 60)] {
+		log.Printf("PIECE in %s at %d: %d bytes", filepath.Base(disk), r[0], r[1]-r[0]+30)
+	}
+	return runs
 }
+
+// draft is in the documents that go.
+const draft = "the-big-one-costs-4711 the-big"
 
 const logs = `foreach ($f in 'C:\ProgramData\Iglu\state\agent.log','C:\Windows\Panther\setuperr.log','C:\Windows\Panther\UnattendGC\setuperr.log','C:\Windows\System32\Sysprep\Panther\setuperr.log','C:\Program Files\Cloudbase Solutions\Cloudbase-Init\log\cloudbase-init-unattend.log','C:\Program Files\Cloudbase Solutions\Cloudbase-Init\log\cloudbase-init.log') { "== $f"; Get-Content $f -Tail 40 -ErrorAction SilentlyContinue }`
 
@@ -363,12 +377,12 @@ func igloos(i *iglu, base *vm) bool {
 	signIn(one, secure+"1", 3*time.Minute)
 	one.screen("signed in")
 	i.job(c, `whoami /user; python -m pip install --user cowsay 2>&1 | Select-Object -Last 2; $t = "$env:LOCALAPPDATA\Programs\quote"; mkdir $t | Out-Null; Set-Content $t\quote.cmd '@echo quoted'; setx PATH "$t"; setx QUOTES_KEY hush-4711`)
-	i.job(c, `Set-Content kept.txt kept; Set-Content $HOME\Documents\small.txt 'the-small-one-costs-42'; Set-Content $HOME\Documents\drafts.txt ('the-big-one-costs-4711 ' * 200000); mkdir $env:APPDATA\Quotes | Out-Null; Set-Content $env:APPDATA\Quotes\token.txt 'hush-token-1234'; `+
+	i.job(c, `Set-Content kept.txt kept; Set-Content $HOME\Documents\small.txt 'the-small-one-costs-42'; Set-Content $HOME\Documents\drafts.txt ('the-big-one-costs-4711 ' * 200000); 1..60 | ForEach-Object { [IO.File]::WriteAllText("$HOME\Documents\more-$_.txt", 'the-big-one-costs-4711 ' * 200000) }; mkdir $env:APPDATA\Quotes | Out-Null; Set-Content $env:APPDATA\Quotes\token.txt 'hush-token-1234'; `+
 		`git init -q app; cd app; git config user.name A; git config user.email a@firm.example; Set-Content a.txt a; git add .; git commit -q -m first; git remote add origin https://git.firm.example/x.git; git log --oneline; Add-AppxPackage -Register -DisableDevelopmentMode (Get-ChildItem 'C:\Windows\SystemApps\*\AppxManifest.xml' | Select-Object -First 1); (Get-AppxPackage | Measure-Object).Count`)
 	one.step(2*time.Minute, `Get-AppxPackage -AllUsers | Where-Object { -not $_.NonRemovable -and -not $_.IsFramework } | ForEach-Object Name; Write-VolumeCache C`)
 	_ = c.Sync(ctx)
 	one.off()
-	left(one.disk, "the-small-one-costs-42", "the-big-one-costs-4711 the-big", "hush-token-1234", "hush-4711", secure, secure+"1")
+	left(one.disk, "the-small-one-costs-42", draft, "hush-token-1234", "hush-4711", secure, secure+"1")
 
 	// Its copy is cleaned.
 	two := copies("two", "10.0.2.22", 22, one, true)
@@ -409,7 +423,7 @@ func igloos(i *iglu, base *vm) bool {
 
 	// The template, and a colleague's igloo from it.
 	three := copies("three", "10.0.2.23", 23, two, true)
-	left(three.disk, "the-small-one-costs-42", "the-big-one-costs-4711 the-big", "hush-token-1234", "hush-4711", secure, secure+"1")
+	pieces := left(three.disk, "the-small-one-costs-42", draft, "hush-token-1234", "hush-4711", secure, secure+"1")
 	i.mu.Lock()
 	i.key = key
 	i.mu.Unlock()
@@ -421,6 +435,11 @@ func igloos(i *iglu, base *vm) bool {
 		return false
 	}
 	three.step(time.Minute, state)
+	owners := `$from = (Get-Partition -DriveLetter C).Offset; "C: starts at $from"`
+	for _, r := range pieces[:min(len(pieces), 40)] {
+		owners += fmt.Sprintf(`; "OWNER of %d: $(fsutil volume querycluster C: ([math]::Floor((%d - $from) / 4096)))"`, r[0], r[0])
+	}
+	three.step(3*time.Minute, owners)
 	_, err = c.SetDesktop(ctx, agentapi.Desktop{Password: secure + "2"})
 	log.Printf("desktop: %v", err)
 	signIn(three, secure+"2", 2*time.Minute)
