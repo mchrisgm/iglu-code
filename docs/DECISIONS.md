@@ -12917,3 +12917,16 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 - **Registry sign-ins use the same files, names and content as on Linux**, so what an admin sees in a profile's preview is true for both. Tools find them by the variables they document (`NETRC`, `NPM_CONFIG_USERCONFIG`), by a link for NuGet, and by `MAVEN_ARGS=-gs …` for
   Maven, because where Maven keeps its own settings depends on who installed it. Cargo reads `config.toml` in every folder above a project, so its file is in `C:\Users`, where only administrators write.
 - **Maven, cargo, go and R are locked too**, now that their registries arrive.
+
+## D-1012: What a Windows template comes with (§12.7, §12.18, §12.20, §8.6)
+
+- **VS Code installs the extensions itself**, from the folder `bootstrap\extensions` in its program folder, when somebody first opens it. Tried on Windows Server 2025 with the version in the template. **Rejected:** installing them for one user in the
+  template, because the igloo's user is made with the igloo; and an extensions folder for the whole machine, which VS Code offers only as a command-line option.
+- **Their names are in `C:\Program Files\Iglu\extensions`**, which the agent adds to the firm's allowed extensions, as on Linux.
+  A newer Iglu brings no newer extension to an igloo that exists: that comes with the next template.
+- **The agent's local socket is a named pipe for editors**, because Node.js opens no socket files in Windows. Only the igloo's user, administrators and the system may open it, and only from the igloo itself. The socket file stays for `iglu-data` and git.
+- **Oracle's driver is an option (`--with oracle`)**, as it is in only one of the Linux flavours: it is large, and the firm takes on Oracle's licence for it. Its data sources go by the TNS name that the agent writes already, and each gets an ODBC name in Windows, where Excel looks for one.
+- **SQLite's driver is the one everybody uses, by Christian Werner.** Its site has no HTTPS, so its SHA-256 in `setup.ps1` is what vouches for it. **Rejected:** building it ourselves, which would add a C compiler to the template's build.
+- **Installer images in every language.** Windows Setup translates the English names of accounts and groups in an answer file
+  ([Microsoft's documentation](https://learn.microsoft.com/windows-hardware/customize/desktop/unattend/microsoft-windows-shell-setup-useraccounts-localaccounts-localaccount-group)). Where the administrator has another name, the build renames the account, found by its number, because Packer signs in as `Administrator`.
+  The system's own account goes by its number as well. Only the parts were tried, on an English Windows Server; Setup in another language was not ([#415](https://github.com/mchrisgm/iglu-code/issues/415)).

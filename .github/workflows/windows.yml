@@ -8,6 +8,7 @@ on:
     paths: &paths
       - .github/workflows/windows.yml
       - clients/iglu_data/**
+      - clients/vscode-iglu/**
       - cmd/iglu-agent/**
       - cmd/iglu-data/**
       - deploy/packer/windows/**
@@ -37,6 +38,16 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/vscode-iglu/package-lock.json
+      - name: Package Iglu's VS Code extension, as make clients does
+        run: |
+          npm --prefix clients/vscode-iglu ci
+          if ($LASTEXITCODE) { exit 1 }
+          npm --prefix clients/vscode-iglu run package
       - name: Build
         run: go vet ./cmd/iglu-agent ./cmd/iglu-data ./internal/release ./internal/agent/windowstest/...
       - name: Try the agent as LocalSystem, and sign in to its desktop

@@ -60,8 +60,8 @@ var (
 	templateVersion = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]*$`)
 	// An ISO image as Proxmox names it.
 	isoVolume = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]*:iso/[^/\s]+\.(?i:iso)$`)
-	// shortcut: English alone, whose built-in accounts and groups the answer files name; look them up by SID to take other languages.
-	windowsLanguage = regexp.MustCompile(`^en-[A-Z]{2}$`)
+	// The answer files' names of accounts and groups are English in every language: Setup translates them.
+	windowsLanguage = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z][a-z]{3})?-[A-Z]{2}$`)
 )
 
 // packerBuild is one build: what the flags and the settings say.
@@ -93,11 +93,11 @@ func (w *windowsBuild) check() error {
 	case windowsImages[w.release] == "":
 		return errors.New("--windows is 11, 2025 or 2022")
 	case !windowsLanguage.MatchString(w.language):
-		return errors.New("--windows-language is that of the installer image, an English one such as en-US or en-GB")
+		return errors.New("--windows-language is that of the installer image, such as en-US or de-DE")
 	}
 	for _, l := range w.with() {
-		if l != "python" && l != "r" {
-			return errors.New("--with takes python and r, comma-separated")
+		if l != "python" && l != "r" && l != "oracle" {
+			return errors.New("--with takes python, r and oracle, comma-separated")
 		}
 	}
 	if w.programs == "" {
@@ -117,7 +117,7 @@ func (w *windowsBuild) check() error {
 	return nil
 }
 
-// with are the optional languages.
+// with are the optional parts.
 func (w *windowsBuild) with() []string {
 	return slices.DeleteFunc(strings.Split(w.languages, ","), func(l string) bool { return l == "" })
 }
@@ -143,7 +143,7 @@ func buildTemplate(ctx context.Context, args []string, getenv func(string) strin
 	flags.StringVar(&b.windows.release, "windows", "11", "windows: 11, 2025 or 2022")
 	flags.StringVar(&b.windows.image, "windows-image", "", `windows: the edition's name inside the installer image (default: "Windows 11 Enterprise", or the Standard edition of a server with its desktop)`)
 	flags.StringVar(&b.windows.language, "windows-language", "en-US", "windows: the language of the installer image")
-	flags.StringVar(&b.windows.languages, "with", "", "windows: python, r or both, comma-separated")
+	flags.StringVar(&b.windows.languages, "with", "", "windows: python, r and oracle (its ODBC driver), comma-separated")
 	flags.StringVar(&b.windows.programs, "programs", "", "windows: a folder whose install.ps1 installs your own programs, such as Office")
 	if err := flags.Parse(args); err != nil {
 		return 2
@@ -376,11 +376,11 @@ func (b *packerBuild) gatherWindows(work, iglu string) (map[string][]byte, error
 		filepath.Join(scripts, "bootstrap.ps1"), filepath.Join(scripts, "setup.ps1"), filepath.Join(scripts, "scan.ps1"), filepath.Join(scripts, "seal.ps1"), filepath.Join(scripts, "start-here.html"),
 		filepath.Join(b.repo, "internal", "agent", "windows", "updates.ps1"),
 		filepath.Join(b.repo, "clients", "iglu_data", "iglu_data.py"),
-		filepath.Join(b.repo, "bin", "iglu-agent.exe"), filepath.Join(b.repo, "bin", "iglu-data.exe"),
+		filepath.Join(b.repo, "bin", "iglu-agent.exe"), filepath.Join(b.repo, "bin", "iglu-data.exe"), filepath.Join(b.repo, "bin", "clients", "iglu.vsix"),
 	}
 	for _, from := range cd {
 		if _, err := os.Stat(from); err != nil {
-			return nil, fmt.Errorf("%w; run make build in %s first", err, b.repo)
+			return nil, fmt.Errorf("%w; run make build clients in %s first", err, b.repo)
 		}
 	}
 	cd = append(cd, filepath.Join(work, "files", "iglu-internal-ca.pem"))

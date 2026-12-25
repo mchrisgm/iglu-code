@@ -189,26 +189,25 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		stop(ctx, srv)
 		_ = hs.Shutdown(ctx)
 		_ = gs.Shutdown(ctx)
-		if sock != nil {
-			_ = sock.Shutdown(ctx)
-		}
+		_ = sock.Shutdown(ctx)
 	})
 }
 
 // serveSocket serves the local socket for the editor extensions and iglu-data
 // (spec §12.20). Without it the agent still serves Iglu.
 func serveSocket(srv *agent.Server) *http.Server {
-	l, err := listenEditorSocket()
+	ls, err := listenEditorSockets()
 	if err != nil {
 		slog.Error("the editor socket is not served", "error", err.Error())
-		return nil
 	}
 	hs := &http.Server{Handler: srv.Socket(), ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		if err := hs.Serve(l); !errors.Is(err, http.ErrServerClosed) {
-			slog.Error("the editor socket stopped", "error", err.Error())
-		}
-	}()
+	for _, l := range ls {
+		go func() {
+			if err := hs.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+				slog.Error("the editor socket stopped", "error", err.Error())
+			}
+		}()
+	}
 	return hs
 }
 
