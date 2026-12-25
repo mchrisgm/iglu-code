@@ -13143,7 +13143,8 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 - **Sysprep runs again.** Without it every igloo of the template would have the same security identifier, keys of the machine, certificate of the remote desktop and number for the activation server.
   The template brings what this needs, in the folder `publish`, so an igloo of an older template is refused with that reason.
 - **The agent writes over the free space.** Proxmox copies the disk of a virtual machine block by block, so the second copy, which leaves deleted files behind in a container, does not do so here. Zeros take no room on a storage with
-  discard. The paging file needs nothing: its key goes at each restart.
+  discard. It does so right after the account is gone, and again at the end. Once was not enough: one rehearsal of two found 60 KB of a deleted document on the template's disk. Something that Windows made after the deletion must have taken that place without filling it, though nobody saw which file it was.
+  The unused end of a file that Windows made before, while the igloo was in use, can still hold a piece of a file deleted until then. The paging file needs nothing: its key goes at each restart.
 - **The copy lists its own programs, with syft, and the node compares the list with known vulnerabilities.** `iglu-hostd` would otherwise have to mount a disk that a person wrote, with a driver for NTFS in the kernel of the node.
   Trivy inside the copy does not do, because it wants a list from the internet as soon as it meets a program in Java, and the copy reaches Iglu alone. The list is taken from Windows igloos only. An author who is an administrator could falsify it, as they could prepare the
   igloo in other ways: [the guide](admin/team-templates.md#what-is-removed) says whom to give both rights.
