@@ -51,7 +51,7 @@ func livedInWindows(t *testing.T) (*personal, *fakeMachine) {
 		"AppData/Roaming/Code/User/settings.json": "{}", "AppData/Roaming/pip/pip.ini": "index-url = https://a:b@x",
 		"AppData/Roaming/uv/data/tools/ruff/ruff.exe": "MZ", "AppData/Roaming/uv/data/credentials/credentials.toml": "password",
 		"AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/ConsoleHost_history.txt": "secret",
-		"AppData/Roaming/Microsoft/AddIns/tool.xlam": "PK",
+		"AppData/Roaming/Microsoft/AddIns/tool.xlam":                                      "PK",
 	} {
 		put(t, filepath.Join(w.Home, name), text)
 	}
