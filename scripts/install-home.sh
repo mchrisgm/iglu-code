@@ -45,6 +45,8 @@ agree() {
 	read -r answer
 	case $answer in y | Y | yes | Yes) ;; *) die "nothing was changed" ;; esac
 }
+# Changes to the network that wait for the owner would take effect with this script's.
+nothing_waits() { [ ! -e /etc/network/interfaces.new ] || die "this server has changes to its network that wait for you: apply or revert them first, under $NODE, System, Network"; }
 # igloos lists the containers and virtual machines that Iglu made for its owner.
 igloos() { grep -lE '^tags:.*\biglu\b' /etc/pve/lxc/*.conf /etc/pve/qemu-server/*.conf 2>/dev/null || true; }
 
@@ -71,7 +73,8 @@ NODE=$(basename "$(readlink -f /etc/pve/local)")
 
 uninstall() {
 	[ -d "$STATE" ] || die "this script did not install Iglu here"
-	left=$(igloos)
+	left=$(igloos) bridge=$(kept bridge)
+	[ -n "$left" ] || [ -z "$bridge" ] || nothing_waits
 	echo "This takes Iglu away from this server: its container with all that Iglu knows,"
 	echo "its token, iglu-hostd, the templates and the network for igloos."
 	if [ -n "$left" ]; then
@@ -93,8 +96,12 @@ uninstall() {
 			pct destroy "$id" --purge
 		fi
 	done
-	awk '{ print $1, $2 }' /etc/iglu/templates.list 2>/dev/null | while read -r id name; do
-		if is "$id" "iglu-$name"; then pct destroy "$id" --purge </dev/null; fi
+	# The last template may be half made, and is in no list then.
+	{ echo "$(kept template) data-plus"; awk '{ print $1, $2 }' /etc/iglu/templates.list 2>/dev/null || true; } | while read -r id name; do
+		if is "$id" "iglu-$name"; then
+			pct stop "$id" >/dev/null 2>&1 </dev/null || true
+			pct destroy "$id" --purge </dev/null
+		fi
 	done
 	rm -f /etc/iglu/templates.list
 
@@ -110,16 +117,15 @@ uninstall() {
 	done
 	pveum pool delete iglu-drill 2>/dev/null || true
 
-	bridge=$(kept bridge)
 	if [ -n "$left" ]; then
 		# The gateway goes on keeping them away from the home network and this server.
-		find "$STATE" -mindepth 1 -maxdepth 1 ! -name bridge ! -name forwards -exec rm -rf {} +
+		find "$STATE" -mindepth 1 -maxdepth 1 ! -name bridge -exec rm -rf {} +
 	else
 		systemctl disable --now iglu-gateway 2>/dev/null || true
 		rm -f /etc/systemd/system/iglu-gateway.service /etc/iglu/gateway.nft
 		pveum pool delete "$POOL" 2>/dev/null || true
 		for set in iglu_infra iglu_services; do pvesh delete "/cluster/firewall/ipset/$set" --force 1 2>/dev/null || true; done
-		if [ -n "$bridge" ]; then
+		if [ -n "$bridge" ] && grep -qsw "iface $bridge" /etc/network/interfaces; then
 			pvesh delete "/nodes/$NODE/network/$bridge"
 			pvesh set "/nodes/$NODE/network"
 		fi
@@ -168,6 +174,11 @@ BUILD=1
 if [ -x "$HERE/bin/iglu-server" ] && [ -r "$HERE/bin/clients/iglu.vsix" ] && [ "$(cat "$HERE/bin/.source" 2>/dev/null || echo "$SOURCE")" = "$SOURCE" ]; then BUILD=0; fi
 
 firewall_on() { grep -qsE '^enable: *[1-9]' /etc/pve/firewall/cluster.fw; }
+# asleep lists what the owner's own rules would begin to do to this server.
+asleep() {
+	cat /etc/pve/firewall/cluster.fw "/etc/pve/nodes/$NODE/host.fw" 2>/dev/null |
+		awk '/^\[/ { on = tolower($1) ~ /^\[(rules|options)\]/ } on && /^(IN|OUT|FORWARD|GROUP)[ \t]|^policy_(out|forward): *(DROP|REJECT)/ { print "      " $0 }'
+}
 
 # What will happen.
 
@@ -184,7 +195,7 @@ else
 	fi
 	if [ -z "$BRIDGE" ]; then
 		[ -z "$(ip -4 route show to match "$HOME_NET" | grep -v '^default')$(ip -4 route show to root "$HOME_NET")" ] || die "this server uses addresses in $HOME_NET already, which igloos need for themselves"
-		[ ! -e /etc/network/interfaces.new ] || die "this server has changes to its network that wait for you: apply or revert them first, under $NODE, System, Network"
+		nothing_waits
 		n=1
 		while [ -e "/sys/class/net/vmbr$n" ] || grep -qsw "vmbr$n" /etc/network/interfaces; do n=$((n + 1)); done
 		BRIDGE=vmbr$n
@@ -196,8 +207,15 @@ else
 	[ $BUILD = 0 ] || echo "  - build Iglu from this copy, in a container that is deleted afterwards"
 	echo "  - make a network for igloos: the bridge $BRIDGE with $HOME_NET, apart from yours"
 	if ! firewall_on; then
-		echo "  - turn on Proxmox's firewall, which keeps igloos apart. All that reaches this server"
-		echo "    today still does"
+		echo "  - turn on Proxmox's firewall, which keeps igloos apart"
+		rules=$(asleep)
+		if [ -z "$rules" ]; then
+			echo "    All that reaches this server today still does"
+		else
+			echo "    NOTE: these rules for the server itself did nothing until now, and will. Make sure"
+			echo "    that they let you in:"
+			echo "$rules"
+		fi
 		guests=$(grep -lsE '^enable: *[1-9]' /etc/pve/firewall/[0-9]*.fw | sed 's|.*/\(.*\)\.fw|\1|' | tr '\n' ' ')
 		[ -z "$guests" ] || echo "    NOTE: these have firewall rules that did nothing until now, and will: $guests"
 	fi
@@ -208,7 +226,8 @@ else
 	echo
 	echo "Disks go to $STORAGE, which has $FREE GB left."
 	if [ -n "$BACKUP_STORAGE" ]; then
-		echo "Nightly backups of igloos go to $BACKUP_STORAGE. Iglu can see all backups there."
+		echo "Nightly backups of igloos go to $BACKUP_STORAGE. Iglu can then read and delete every backup"
+		echo "there, your other guests' too. If you don't want that, name another with --backup-storage."
 	else
 		echo "There is no storage for nightly backups of igloos but this server's own disk. Add one to"
 		echo "Proxmox and run this again, or choose it with --backup-storage."
@@ -231,7 +250,7 @@ cd "$HERE"
 # image NAME gives the newest container image of that name, and fetches it first.
 image() {
 	pveam update >>"$LOG" 2>&1 || true
-	name=$(pveam available --section system | awk -v name="$1" '$2 ~ "^" name "_" { print $2 }' | sort -V | tail -n 1)
+	name=$(pveam available --section system | awk -v name="$1" '$2 ~ "^" name "_.*_amd64[.]" { print $2 }' | sort -V | tail -n 1)
 	[ -n "$name" ] || die "Proxmox offers no image $1"
 	pveam list local | grep -q "/$name " || quietly pveam download local "$name"
 	echo "local:vztmpl/$name"
@@ -248,12 +267,15 @@ online() {
 
 if ! firewall_on || [ ! -e /etc/iglu/gateway.nft ]; then say "Making the network for igloos"; fi
 if [ ! -e "/sys/class/net/$BRIDGE" ]; then
-	quietly pvesh create "/nodes/$NODE/network" --iface "$BRIDGE" --type bridge --cidr 10.77.0.1/22 --autostart 1 --comments "igloos (Iglu)"
+	# An earlier run may have stopped between the two.
+	if ! grep -qsw "$BRIDGE" /etc/network/interfaces /etc/network/interfaces.new; then
+		nothing_waits
+		quietly pvesh create "/nodes/$NODE/network" --iface "$BRIDGE" --type bridge --cidr 10.77.0.1/22 --autostart 1 --comments "igloos (Iglu)"
+	fi
 	quietly pvesh set "/nodes/$NODE/network"
 fi
-# This server forwards for igloos what Iglu allows them, and for nobody else if it
-# did not do that before.
-[ -n "$(kept forwards)" ] || keep forwards "$(cat /proc/sys/net/ipv4/ip_forward)"
+# This server forwards for igloos what Iglu allows them, and for nobody else unless
+# its owner has turned that on, which is what ip_forward says.
 {
 	sed -e "s/vmbr1/$BRIDGE/g" -e '/elements = { 10\.20\.0\.15 }/d' -e 's/snat ip to 10\.0\.5\.30/masquerade/' deploy/igloo-gateway.nft
 	cat <<NFT
@@ -267,7 +289,7 @@ table inet iglu_gateway {
 		iifname "$BRIDGE" counter drop
 	}
 NFT
-	[ "$(kept forwards)" = 1 ] || cat <<NFT
+	[ "$(cat /proc/sys/net/ipv4/ip_forward)" = 1 ] || cat <<NFT
 	chain lan_forward {
 		type filter hook forward priority filter; policy accept;
 		iifname "$LAN" oifname != "$LAN" ct state new counter drop
@@ -303,7 +325,8 @@ firewall_on || quietly pvesh set /cluster/firewall/options --policy_in ACCEPT --
 
 say "Making Iglu's user in Proxmox"
 [ -n "$(kept token)" ] || pveum user token remove iglu@pve iglu >/dev/null 2>&1 || true
-secret=$(IGLU_DATA=1 IGLU_GPU=1 scripts/create-proxmox-role.sh "$POOL" "$STORAGE" "$BRIDGE" "$BACKUP_STORAGE" 2>>"$LOG" | grep -oE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' || true)
+IGLU_DATA=1 IGLU_GPU=1 scripts/create-proxmox-role.sh "$POOL" "$STORAGE" "$BRIDGE" "$BACKUP_STORAGE" >"$WORK/role" 2>>"$LOG" || die "Iglu's user could not be made: see $LOG"
+secret=$(grep -oE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' "$WORK/role" || true)
 [ -z "$secret" ] || (umask 077 && keep token "$secret")
 [ -n "$(kept token)" ] || die "Proxmox gave no token: see $LOG"
 
@@ -324,6 +347,8 @@ if [ $BUILD = 1 ]; then
 	source_tar | pct exec "$id" -- sh -c 'mkdir -p /root/iglu && tar -C /root/iglu -x'
 	quietly pct exec "$id" -- sh /root/iglu/deploy/home/build.sh
 	rm -rf bin
+	mkdir bin
+	echo unfinished >bin/.source # for a run that stops in the next line
 	pct exec "$id" -- tar -C /root/iglu -c bin | tar -x --no-same-owner
 	echo "$SOURCE" >bin/.source
 	quietly pct stop "$id"
