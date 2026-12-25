@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"reflect"
 	"strings"
 	"sync"
@@ -110,6 +111,61 @@ func TestAPatchRollsOutToRunningIgloosAndTheOldPatchGoesAtFinish(t *testing.T) {
 	}
 	if !reflect.DeepEqual(left, []string{"3.12.8"}) {
 		t.Errorf("installed after Finish %v", left)
+	}
+}
+
+// A Windows igloo is given builds for Windows alone (spec §12.18, §12.22): a pin gets the
+// newest one that is published, and a patch without one passes it by. A template
+// from before the catalogue follows no pin, and an igloo that was to have a version is told so.
+func TestAWindowsIglooGetsBuildsForWindows(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20100, 20199)
+	allowed := `{"python": ["3.12.*"]}`
+	e := ents{"runtimes.allowed": allowed}
+	maps.Copy(e, generous)
+	id, d, r := f.running(t, e)
+	linux, windows := strings.Repeat("c", 64), strings.Repeat("d", 64)
+	f.exec(t, `INSERT INTO runtimes (lang, version, status, artifact_ref, sha256, signature_ok, published_at, windows_sha256, windows_published_at) VALUES
+		('python', '3.12.7', 'supported', '`+linux+`', '`+linux+`', false, now(), '`+windows+`', now()),
+		('python', '3.12.8', 'supported', '`+linux+`', '`+linux+`', false, now(), '`+windows+`', NULL),
+		('python', '3.12.9', 'current', '`+linux+`', '`+linux+`', false, now(), '', NULL)`)
+	f.exec(t, `UPDATE igloos SET workspace_kind = 'vm_windows', settings_json = settings_json || jsonb_build_object('runtimes.allowed', '`+allowed+`'::jsonb) WHERE id = $1`, id)
+	f.exec(t, `INSERT INTO runtime_rollouts (lang, version, stage) VALUES ('python', '3.12.9', 100)`)
+	d.repoPins = agentapi.Pins{Repos: map[string]map[string]string{"app": {"python": "3.12"}}}
+	pins := func() {
+		t.Helper()
+		if _, err := f.RefreshPins(ctx, id.String(), audit.Event{Actor: audit.Actor{UserID: f.owner}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	d.runtimesErr = &agentapi.Refused{Status: http.StatusNotFound}
+	pins()
+	if _, err := installLanguages(ctx, d, agentapi.RuntimesRequest{}); !errors.Is(err, errNoLanguages) {
+		t.Errorf("an old template: %v", err)
+	}
+	d.runtimes, d.runtimesErr = nil, nil
+	pins()
+	if len(d.runtimes) != 1 || !reflect.DeepEqual(d.runtimes[0].Runtimes, []agentapi.Runtime{{Lang: "python", Version: "3.12.7", SHA256: windows}}) {
+		t.Fatalf("for the pin the agent was asked %+v", d.runtimes)
+	}
+
+	f.exec(t, `UPDATE igloos SET runtimes_json = '{"python": {"version": "3.12.7", "source": "policy"}}' WHERE id = $1`, id)
+	pass := func() {
+		t.Helper()
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+		r.patched(t)
+	}
+	pass()
+	if len(d.runtimes) != 1 || f.audits(t, "igloo.runtime.patch", "failure") != 0 {
+		t.Errorf("a patch without a build for Windows: asked %+v", d.runtimes[1:])
+	}
+	f.exec(t, `UPDATE runtimes SET windows_sha256 = '`+windows+`', windows_published_at = now() WHERE version = '3.12.9'`)
+	pass()
+	if len(d.runtimes) != 2 || d.runtimes[1].Defaults["python"] != "3.12.9" {
+		t.Errorf("a patch with one: asked %+v", d.runtimes[1:])
 	}
 }
 
