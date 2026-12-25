@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -306,6 +307,38 @@ func TestAGroupIsChangedByVersionAndDeletedWhenNothingHangsBelow(t *testing.T) {
 	// Its owner is free again.
 	if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, omar); err != nil {
 		t.Errorf("delete a former owner: %v", err)
+	}
+}
+
+// meanwhile runs after once, when the first query is through.
+type meanwhile struct {
+	store.DBTX
+	after func()
+}
+
+func (m *meanwhile) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	rows, err := m.DBTX.Query(ctx, sql, args...)
+	if after := m.after; after != nil {
+		m.after = nil
+		after()
+	}
+	return rows, err
+}
+
+// It used to end the whole server, when a stream checked its reader again.
+func TestAGroupMadeWhileTheGroupsAreRead(t *testing.T) {
+	s, pool := newService(t)
+	ctx := context.Background()
+	owner := person(t, pool, "Ada")
+	desk := must(t)(s.Create(ctx, Draft{Name: "Desk", Owners: []string{owner}}))
+	all, err := load(ctx, store.New(&meanwhile{pool, func() {
+		must(t)(s.Create(ctx, Draft{Name: "New", Owners: []string{owner}, Parents: []string{desk.ID}}))
+	}}))
+	if err != nil || len(all) != 2 || len(all[desk.ID].Owners) != 1 || len(all[desk.ID].Children) != 0 {
+		t.Errorf("read %v, %v; want the groups as they were before", all, err)
+	}
+	if all, err = load(ctx, store.New(pool)); err != nil || len(all) != 3 || len(all[desk.ID].Children) != 1 {
+		t.Errorf("the next read has %v, %v", all, err)
 	}
 }
 
