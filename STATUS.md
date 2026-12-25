@@ -1137,8 +1137,8 @@ migrations from 00960). Windows is tried for real on Windows Server 2025 in `.gi
 | 3 | The template: VS Code extensions, ODBC drivers for Oracle and SQLite, installer images in other languages | §12.7, §8.6 | merged ([#449](https://github.com/mchrisgm/iglu-code/pull/449)); D-1012 |
 | 4 | A terminal in the browser (PowerShell), and the recording of its commands | §12.15, §12.13 | merged ([#450](https://github.com/mchrisgm/iglu-code/pull/450)); D-1013 |
 | 5 | Jobs, hosted sites and tunnels | §23, §24 | merged ([#455](https://github.com/mchrisgm/iglu-code/pull/455)); D-1014 |
-| 6 | An editor over SSH, settings sync and dotfiles | §26 | in review; D-1015 |
-| 7 | The catalogue of language versions, repository pins and setup steps | §12.22, §11.1 | |
+| 6 | An editor over SSH, settings sync and dotfiles | §26 | merged ([#456](https://github.com/mchrisgm/iglu-code/pull/456)); D-1015 |
+| 7 | The catalogue of language versions, repository pins and setup steps | §12.22, §11.1 | in review; D-1016, migration 00960 |
 | 8 | Code-quality hooks and secret scanning at commit | §12.21, §12.12 | |
 | 9 | Graphics cards, and team templates made from a Windows igloo | §12.17, §12.16 | |
 

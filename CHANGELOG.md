@@ -57,7 +57,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   problem report. NuGet gets the registries of a profile, which it had not found there. **Secrets arrive as files too**, encrypted by Windows, and package registries that need
   a sign-in work, now also for Maven, Gradle, cargo and R. Templates come with **VS Code extensions**, Iglu's own among them, and with ODBC drivers for **SQLite** and, with
   `--with oracle`, for **Oracle**. They can be made from an installer image **in any language**. With **Terminal** in the policy people get **PowerShell in the browser**, and where
-  a Windows igloo is recorded, the commands typed in PowerShell are now recorded beside the screen. **Jobs, hosted sites and tunnels** work there too, whether or not somebody has the desktop open, and so do **an editor on the person's own computer** over SSH, **settings sync** and **dotfiles**. Build your Windows templates again to get these.
+  a Windows igloo is recorded, the commands typed in PowerShell are now recorded beside the screen. **Jobs, hosted sites and tunnels** work there too, whether or not somebody has the desktop open, and so do **an editor on the person's own computer** over SSH, **settings sync** and **dotfiles**. People pick **language versions** from the catalogue, which can now hold a build for Windows beside the one for Linux, igloos follow the versions a repository pins, and the **setup steps** of a `.iglu.yml` run. Build your Windows templates again to get these, **before you publish the first build for Windows**. If you set `runtimes.download_hosts` yourself, add `cloud.r-project.org` for R.
 - Graphics cards (§12.17): igloos can use the NVIDIA cards of your nodes. Under **Admin → Cluster** you choose for each
   card whether containers share it, whether it is split into slices, or whether one virtual machine gets all of
   it. Policies say who may ask for which model, how many, and for how many hours. The New igloo dialog shows how many are free;
@@ -1182,7 +1182,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   them all, so workspaces, SSH, desktops and hosted sites could not work there. **Load the new rules on the gateway** ([Network](docs/admin/network.md)) (#386).
 - Two filters changed at the same moment on Usage or Alerts both count (#397).
 - A repository's setup steps run again after a reset only if an administrator still trusts the repository.
-- A setup that may not run in a Windows igloo ends with the reason. It had stayed "pending".
 - The new owner of an igloo is warned before its archive is deleted, as the old one would have been.
 - Someone whose GPU access is withdrawn a second time gets the warning and the half hour again, instead of being stopped at once.
 - An igloo that went back to an older disk gets the current agent again from the running rollout.
