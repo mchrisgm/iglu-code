@@ -149,10 +149,12 @@ func TestIgluOnProxmox(t *testing.T) {
 			return igloo.Status == "error" || igloo.Status == "running"
 		})
 		if !strings.Contains(igloo.Error, "the firewall of this igloo has no effect") {
+			t.Log(pve.run(t, "pct list; ip -br link; cat /etc/pve/lxc/*.conf")) // TEMPORARY
 			t.Fatalf("without the cluster's firewall an igloo is %s (%s)", igloo.Status, igloo.Error)
 		}
 		ada.api(http.MethodDelete, "/api/igloos/"+igloo.ID+"?confirm=unguarded", nil, nil)
 		pve.run(t, "pvesh set /cluster/firewall/options --enable 1")
+		t.Log(pve.run(t, "sleep 12; pve-firewall status; sysctl net.ipv4.conf.all.arp_ignore net.ipv4.conf.all.rp_filter net.ipv4.conf.vmbr1.rp_filter net.bridge.bridge-nf-call-iptables")) // TEMPORARY
 
 		create("first")
 		reaches(t, "running", 5*time.Minute)

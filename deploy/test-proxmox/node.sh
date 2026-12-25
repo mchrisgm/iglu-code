@@ -128,9 +128,17 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq unbound cifs-utils nfs-common conntrack >/dev/null
 cp deploy/unbound-igloo.conf /etc/unbound/unbound.conf.d/iglu.conf
+rm /etc/unbound/unbound.conf.d/remote-control.conf
 : >/etc/unbound/iglu-names.conf
 unbound-checkconf
-systemctl restart unbound || { ip -br addr; journalctl -u unbound --no-pager -n 40; sleep 3; systemctl restart unbound; } # TEMPORARY
+systemctl restart unbound || { # TEMPORARY
+	journalctl -b --no-pager | grep -E "unbound" | tail -8
+	echo "network unix," >/etc/apparmor.d/local/usr.sbin.unbound
+	apparmor_parser -r /etc/apparmor.d/usr.sbin.unbound
+	systemctl reset-failed unbound
+	systemctl restart unbound
+	echo "unbound runs with AppArmor's exception only"
+}
 install -D -m 0644 deploy/igloo-gateway.nft /etc/nftables.d/iglu-gateway.nft
 echo 'include "/etc/nftables.d/*.nft"' >>/etc/nftables.conf
 systemctl enable --now nftables
