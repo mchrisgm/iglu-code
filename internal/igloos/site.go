@@ -74,7 +74,7 @@ func (s *Service) siteIgloos(ctx context.Context, anyStorage bool) ([]SiteIgloo,
 			return nil, err
 		}
 	}
-	unread := func(err error) bool { return err != nil && !(anyStorage && errors.Is(err, errNoStorage)) }
+	unread := func(err error) bool { return err != nil && (!anyStorage || !errors.Is(err, errNoStorage)) }
 	backups, via, err := s.backupsOn(ctx, storage)
 	if unread(err) {
 		return nil, err
