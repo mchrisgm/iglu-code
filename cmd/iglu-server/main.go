@@ -688,7 +688,13 @@ const (
 )
 
 func run(ctx context.Context, ring *platformlog.Ring) error {
-	cfg, problems := loadConfig(false, os.Getenv)
+	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
+	listen := func() (net.Listener, error) { return net.Listen("tcp", mainAddr) } //nolint:gosec // G102: see above
+	getenv, atHome, err := configured(ctx, os.Getenv, listen)
+	if err != nil || ctx.Err() != nil {
+		return err
+	}
+	cfg, problems := loadConfig(atHome, getenv)
 	if len(problems) > 0 {
 		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))
 	}
@@ -703,11 +709,6 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		slog.Warn("IGLU_ALLOW_INSECURE_DEV is set: Iglu accepts a plain-HTTP address. Never run this with real users or data.", "event", "server.insecure_dev")
 	}
 
-	if cfg.demo != "" {
-		if err := demoDatabase(ctx, cfg.databaseURL); err != nil {
-			return err
-		}
-	}
 	pool, err := store.Open(ctx, cfg.databaseURL)
 	if err != nil {
 		return err
@@ -747,7 +748,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	config := settings.New(pool)
 	room := capacity.New(pool) // the cluster's sampled capacity (spec §12.9)
-	if problems := config.Seed(ctx, os.Getenv); len(problems) > 0 {
+	if problems := config.Seed(ctx, getenv); len(problems) > 0 {
 		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))
 	}
 	if err := config.Load(ctx); err != nil {
@@ -850,7 +851,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	firmDirectory := newDirectory(cfg, pool, config, auditLog, notices, access)
 	sessions.SignedIn, sessions.Admit = firmDirectory.SignedIn, firmDirectory.Admit
 	go monitor.OnLeader(ctx, "scim-directory", time.Minute, nil, firmDirectory.Tend)
-	encryption, err := checkEncryption(ctx, cfg, pool, config.Decode, auditLog)
+	encryption, err := checkEncryption(ctx, cfg, getenv, pool, config.Decode, auditLog)
 	if err != nil {
 		return err
 	}
@@ -886,7 +887,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 		return server.CheckFolders(map[string]string{"download staging": staging, "runtimes": store, "desktops": desktops,
-			"forensic bundles": forensicDir(cfg.mock, os.Getenv), "audit archive": os.Getenv("AUDIT_ARCHIVE_DIR")})
+			"forensic bundles": forensicDir(cfg.mock, getenv), "audit archive": getenv("AUDIT_ARCHIVE_DIR")})
 	})
 	downloadRequests := downloads.New(pool, staging, func() time.Duration {
 		hours := 72
@@ -1500,8 +1501,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	go monitor.OnLeader(ctx, "branch-protection", 15*time.Second, nil, branchGuard.Tick)
 
-	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
-	ln, err := net.Listen("tcp", mainAddr) //nolint:gosec // G102: see above
+	ln, err := listen()
 	if err != nil {
 		return err
 	}
@@ -1716,7 +1716,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		BaseURL:        cfg.baseURL,
 		Roles:          access,
 		Settings:       config,
-		Environment:    api.Environment(os.Getenv),
+		Environment:    api.Environment(getenv),
 		Groups:         memberships,
 		Quotas:         pools,
 		Capacity:       room,
@@ -1760,7 +1760,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Changes:         changeRequests,
 		AccessRequests:  requests,
 		AccessReviews:   reviews,
-		ForensicDir:     forensicDir(cfg.mock, os.Getenv),
+		ForensicDir:     forensicDir(cfg.mock, getenv),
 		Encryption:      encryption,
 		Export:          exporter,
 		ConfigGit:       configGit,

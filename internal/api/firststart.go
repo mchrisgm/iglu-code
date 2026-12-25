@@ -123,7 +123,7 @@ func (s *Server) TryFirstStartProxmox(ctx context.Context, request TryFirstStart
 }
 
 // lookAt tries a Proxmox server and puts what it found, or what is wrong, in
-// words. Proxmox's own go to the log: they may repeat what was sent.
+// words.
 func lookAt(ctx context.Context, look func(context.Context, home.Server, string) (proxmox.Found, error), server home.Server, trusted string) (ProxmoxLook, *ErrorJSONResponse) {
 	server.TokenID, server.Secret = strings.TrimSpace(server.TokenID), strings.TrimSpace(server.Secret)
 	if strings.TrimSpace(server.Address) == "" || server.TokenID == "" || server.Secret == "" {
@@ -162,13 +162,23 @@ func lookAt(ctx context.Context, look func(context.Context, home.Server, string)
 		return out, nil
 	}
 	slog.WarnContext(ctx, "a Proxmox server was tried in vain", "event", "proxmox.look_failed", "error", err.Error())
+	code, message := ProxmoxProblem(err)
+	return ProxmoxLook{}, &ErrorJSONResponse{Error: code, Message: message}
+}
+
+// ProxmoxProblem says why a first look at a Proxmox server failed, for the
+// person who typed its address. Proxmox's own words may repeat what was sent.
+func ProxmoxProblem(err error) (code, message string) {
+	if _, ok := errors.AsType[*proxmox.UntrustedError](err); ok {
+		return "untrusted", "Nothing vouches for the certificate of that server. Test the connection, and trust it if its fingerprint is the right one."
+	}
 	if other, ok := errors.AsType[*proxmox.OtherNameError](err); ok {
-		return ProxmoxLook{}, &ErrorJSONResponse{Error: "other_name", Message: "The certificate of that server is for other addresses. Use one of these: " + strings.Join(other.Names, ", ") + "."}
+		return "other_name", "The certificate of that server is for other addresses. Use one of these: " + strings.Join(other.Names, ", ") + "."
 	}
 	if pe, ok := errors.AsType[*proxmox.Error](err); ok && pe.Kind == proxmox.Denied {
-		return ProxmoxLook{}, &ErrorJSONResponse{Error: "token_refused", Message: "Proxmox does not accept this token. Check its ID and its secret."}
+		return "token_refused", "Proxmox does not accept this token. Check its ID and its secret."
 	}
-	return ProxmoxLook{}, &ErrorJSONResponse{Error: "unreachable", Message: "Iglu cannot reach a Proxmox server at that address. Check the address, and that Iglu's server may connect to it."}
+	return "unreachable", "Iglu cannot reach a Proxmox server at that address. Check the address, and that Iglu's server may connect to it."
 }
 
 // proxmoxAddress makes an API address of what a person types: Proxmox listens
