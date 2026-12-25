@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -18,10 +19,12 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/entra"
+	"github.com/mchrisgm/iglu-code/internal/github"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/home"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	mockpkg "github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/openid"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
@@ -77,9 +80,9 @@ func configured(ctx context.Context, getenv func(string) string, listen func() (
 		return nil, false, fmt.Errorf("the encryption keys: %w", err)
 	}
 	if first {
-		f := &firstStart{pool: pool, keys: keys, getenv: home.With(getenv, map[string]string{"IGLU_ENC_KEYS": spec}), mock: mock, look: lookAtProxmox}
+		f := &firstStart{pool: pool, keys: keys, getenv: home.With(getenv, map[string]string{"IGLU_ENC_KEYS": spec}), mock: mock, look: lookAtProxmox, github: github.NewToken("")}
 		if mock {
-			f.look = mockLook
+			f.look, f.github = mockLook, mockpkg.GitHubToken{}
 		}
 		if err := f.run(ctx, demo == demoHome, listen); err != nil || ctx.Err() != nil {
 			return nil, false, err
@@ -103,6 +106,7 @@ type firstStart struct {
 	getenv func(string) string
 	mock   bool
 	look   func(ctx context.Context, server home.Server, trusted string) (proxmox.Found, error)
+	github personalGitHub
 }
 
 // installationPoll is how soon the server goes on once Iglu is set up. It asks
@@ -178,6 +182,14 @@ func (f *firstStart) finish(ctx context.Context, a home.Answers, trusted string)
 		}
 		a.Proxmox = &connected
 	}
+	if a.Home && a.GitHubToken != "" {
+		account, err := f.github.Profile(ctx, a.GitHubToken)
+		if err != nil {
+			_, message := api.GitHubProblem(err)
+			return &home.WrongError{Page: "github", Message: message}
+		}
+		a.GitHub = &account
+	}
 	env := home.With(f.getenv, a.Values())
 	cfg, problems := loadConfig(a.Home, env)
 	if len(problems) > 0 {
@@ -248,6 +260,9 @@ func iglooNetwork(read func(key string, into any) error) error {
 		return &home.WrongError{Page: "server", Message: "The network for igloos is not set up right. " + err.Error() + "."}
 	}
 	ln, err := net.Listen("tcp", netip.AddrPortFrom(network.Internal, internalPort).String())
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return nil // by this server itself, which is connected to a Proxmox already
+	}
 	if err != nil {
 		slog.Error("the igloo network is missing", "event", "server.no_igloo_network", "error", err.Error())
 		return &home.WrongError{Page: "server", Message: fmt.Sprintf("Igloos need a network of their own, and this computer is not on it: it has no address %s. The installer of Iglu makes that network. Skip Proxmox for now, and connect it in the settings later.", network.Internal)}
@@ -278,7 +293,7 @@ func signInWorks(ctx context.Context, c home.Company, cfg config, set *settings.
 }
 
 // demoAnswers set up the home of make demo-home.
-var demoAnswers = home.Answers{Home: true, Address: "http://localhost" + mainAddr, TimeZone: "Europe/London", Name: "Robin", Passcode: "246810"}
+var demoAnswers = home.Answers{Home: true, Address: "http://localhost" + mainAddr, TimeZone: "Europe/London", Name: "Robin", Passcode: "246810", GitHubToken: "github_pat_demo"}
 
 // mockFingerprint is that of the mock Proxmox's certificate, which has to be
 // trusted like a real one.

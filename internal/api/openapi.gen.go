@@ -11810,6 +11810,9 @@ type FirstStartAnswers struct {
 	Company     *FirstStartCompany `json:"company,omitempty"`
 	FeaturesOff *[]string          `json:"features_off,omitempty"`
 
+	// GithubToken A personal access token of GitHub. Kept encrypted, and never sent back.
+	GithubToken *GithubToken `json:"github_token,omitempty"`
+
 	// Home True for one person at home, false for a company.
 	Home bool `json:"home"`
 
@@ -11947,6 +11950,9 @@ type GitCredentialRequest struct {
 	Path     string `json:"path"`
 	Protocol string `json:"protocol"`
 }
+
+// GithubToken A personal access token of GitHub. Kept encrypted, and never sent back.
+type GithubToken = string
 
 // Gpu A graphics card as Admin → Cluster shows it (spec §12.17).
 type Gpu struct {
@@ -12490,6 +12496,9 @@ type HomeSettings struct {
 	// PasscodeAnywhere Whether the passcode is also taken from addresses outside a private network.
 	PasscodeAnywhere bool       `json:"passcode_anywhere"`
 	Proxmox          HomeServer `json:"proxmox"`
+
+	// StartedAt When this server started. A new Proxmox server is in use once this has changed.
+	StartedAt time.Time `json:"started_at"`
 }
 
 // HostingLimits defines model for HostingLimits.
@@ -22685,6 +22694,12 @@ type SetHomeFeaturesJSONBody struct {
 	Off []string `json:"off"`
 }
 
+// SetHomeGithubJSONBody defines body for SetHomeGithub for application/json ContentType.
+type SetHomeGithubJSONBody struct {
+	// Token A personal access token of GitHub. Kept encrypted, and never sent back.
+	Token GithubToken `json:"token"`
+}
+
 // SetHomePasscodeJSONBody defines body for SetHomePasscode for application/json ContentType.
 type SetHomePasscodeJSONBody struct {
 	// Anywhere Whether it is taken from addresses outside a private network.
@@ -23959,8 +23974,17 @@ type InvitePendingMemberJSONRequestBody InvitePendingMemberJSONBody
 // SetHomeFeaturesJSONRequestBody defines body for SetHomeFeatures for application/json ContentType.
 type SetHomeFeaturesJSONRequestBody SetHomeFeaturesJSONBody
 
+// SetHomeGithubJSONRequestBody defines body for SetHomeGithub for application/json ContentType.
+type SetHomeGithubJSONRequestBody SetHomeGithubJSONBody
+
 // SetHomePasscodeJSONRequestBody defines body for SetHomePasscode for application/json ContentType.
 type SetHomePasscodeJSONRequestBody SetHomePasscodeJSONBody
+
+// SetHomeProxmoxJSONRequestBody defines body for SetHomeProxmox for application/json ContentType.
+type SetHomeProxmoxJSONRequestBody = ProxmoxChoice
+
+// LookAtHomeProxmoxJSONRequestBody defines body for LookAtHomeProxmox for application/json ContentType.
+type LookAtHomeProxmoxJSONRequestBody = ProxmoxTry
 
 // CreateIglooJSONRequestBody defines body for CreateIgloo for application/json ContentType.
 type CreateIglooJSONRequestBody = NewIgloo
@@ -25760,9 +25784,21 @@ type ServerInterface interface {
 	// SetHomeFeatures Switch features off, and all others on.
 	// (PUT /api/home/features)
 	SetHomeFeatures(w http.ResponseWriter, r *http.Request)
+	// RemoveHomeGithub Forget the GitHub account and its token.
+	// (DELETE /api/home/github)
+	RemoveHomeGithub(w http.ResponseWriter, r *http.Request)
+	// SetHomeGithub Use the repositories that a personal access token reaches.
+	// (PUT /api/home/github)
+	SetHomeGithub(w http.ResponseWriter, r *http.Request)
 	// SetHomePasscode Change the passcode, or where it is taken from.
 	// (PUT /api/home/passcode)
 	SetHomePasscode(w http.ResponseWriter, r *http.Request)
+	// SetHomeProxmox Use this Proxmox server from now on.
+	// (PUT /api/home/proxmox)
+	SetHomeProxmox(w http.ResponseWriter, r *http.Request)
+	// LookAtHomeProxmox Try a Proxmox server and list its storages.
+	// (POST /api/home/proxmox/look)
+	LookAtHomeProxmox(w http.ResponseWriter, r *http.Request)
 	// ListIgloos List the signed-in person's igloos.
 	// (GET /api/igloos)
 	ListIgloos(w http.ResponseWriter, r *http.Request)
@@ -42902,11 +42938,67 @@ func (siw *ServerInterfaceWrapper) SetHomeFeatures(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// RemoveHomeGithub operation middleware
+func (siw *ServerInterfaceWrapper) RemoveHomeGithub(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveHomeGithub(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetHomeGithub operation middleware
+func (siw *ServerInterfaceWrapper) SetHomeGithub(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetHomeGithub(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetHomePasscode operation middleware
 func (siw *ServerInterfaceWrapper) SetHomePasscode(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetHomePasscode(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetHomeProxmox operation middleware
+func (siw *ServerInterfaceWrapper) SetHomeProxmox(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetHomeProxmox(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LookAtHomeProxmox operation middleware
+func (siw *ServerInterfaceWrapper) LookAtHomeProxmox(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LookAtHomeProxmox(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -49775,6 +49867,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/home", wrapper.GetHome)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/home/features", wrapper.GetHomeFeatures)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/features", wrapper.SetHomeFeatures)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/home/proxmox/look", wrapper.LookAtHomeProxmox)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/proxmox", wrapper.SetHomeProxmox)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/home/github", wrapper.RemoveHomeGithub)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/github", wrapper.SetHomeGithub)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/passcode", wrapper.SetHomePasscode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entitlements", wrapper.GetEntitlements)
@@ -81904,6 +82000,143 @@ func (response SetHomeFeatures404JSONResponse) VisitSetHomeFeaturesResponse(w ht
 	return err
 }
 
+type RemoveHomeGithubRequestObject struct {
+}
+
+type RemoveHomeGithubResponseObject interface {
+	VisitRemoveHomeGithubResponse(w http.ResponseWriter) error
+}
+
+type RemoveHomeGithub204Response struct {
+}
+
+func (response RemoveHomeGithub204Response) VisitRemoveHomeGithubResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveHomeGithub401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RemoveHomeGithub401JSONResponse) VisitRemoveHomeGithubResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveHomeGithub403JSONResponse Error
+
+func (response RemoveHomeGithub403JSONResponse) VisitRemoveHomeGithubResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveHomeGithub404JSONResponse Error
+
+func (response RemoveHomeGithub404JSONResponse) VisitRemoveHomeGithubResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeGithubRequestObject struct {
+	Body *SetHomeGithubJSONRequestBody
+}
+
+type SetHomeGithubResponseObject interface {
+	VisitSetHomeGithubResponse(w http.ResponseWriter) error
+}
+
+type SetHomeGithub200JSONResponse struct {
+	Login string `json:"login"`
+}
+
+func (response SetHomeGithub200JSONResponse) VisitSetHomeGithubResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeGithub400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetHomeGithub400JSONResponse) VisitSetHomeGithubResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeGithub401JSONResponse Error
+
+func (response SetHomeGithub401JSONResponse) VisitSetHomeGithubResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeGithub403JSONResponse Error
+
+func (response SetHomeGithub403JSONResponse) VisitSetHomeGithubResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeGithub404JSONResponse Error
+
+func (response SetHomeGithub404JSONResponse) VisitSetHomeGithubResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SetHomePasscodeRequestObject struct {
 	Body *SetHomePasscodeJSONRequestBody
 }
@@ -81986,6 +82219,170 @@ func (response SetHomePasscode429JSONResponse) VisitSetHomePasscodeResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeProxmoxRequestObject struct {
+	Body *SetHomeProxmoxJSONRequestBody
+}
+
+type SetHomeProxmoxResponseObject interface {
+	VisitSetHomeProxmoxResponse(w http.ResponseWriter) error
+}
+
+type SetHomeProxmox204Response struct {
+}
+
+func (response SetHomeProxmox204Response) VisitSetHomeProxmoxResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetHomeProxmox400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetHomeProxmox400JSONResponse) VisitSetHomeProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeProxmox401JSONResponse Error
+
+func (response SetHomeProxmox401JSONResponse) VisitSetHomeProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeProxmox403JSONResponse Error
+
+func (response SetHomeProxmox403JSONResponse) VisitSetHomeProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeProxmox404JSONResponse Error
+
+func (response SetHomeProxmox404JSONResponse) VisitSetHomeProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeProxmox409JSONResponse Error
+
+func (response SetHomeProxmox409JSONResponse) VisitSetHomeProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookAtHomeProxmoxRequestObject struct {
+	Body *LookAtHomeProxmoxJSONRequestBody
+}
+
+type LookAtHomeProxmoxResponseObject interface {
+	VisitLookAtHomeProxmoxResponse(w http.ResponseWriter) error
+}
+
+type LookAtHomeProxmox200JSONResponse ProxmoxLook
+
+func (response LookAtHomeProxmox200JSONResponse) VisitLookAtHomeProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookAtHomeProxmox400JSONResponse struct{ ErrorJSONResponse }
+
+func (response LookAtHomeProxmox400JSONResponse) VisitLookAtHomeProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookAtHomeProxmox401JSONResponse Error
+
+func (response LookAtHomeProxmox401JSONResponse) VisitLookAtHomeProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookAtHomeProxmox403JSONResponse Error
+
+func (response LookAtHomeProxmox403JSONResponse) VisitLookAtHomeProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookAtHomeProxmox404JSONResponse Error
+
+func (response LookAtHomeProxmox404JSONResponse) VisitLookAtHomeProxmoxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -98579,9 +98976,21 @@ type StrictServerInterface interface {
 	// SetHomeFeatures Switch features off, and all others on.
 	// (PUT /api/home/features)
 	SetHomeFeatures(ctx context.Context, request SetHomeFeaturesRequestObject) (SetHomeFeaturesResponseObject, error)
+	// RemoveHomeGithub Forget the GitHub account and its token.
+	// (DELETE /api/home/github)
+	RemoveHomeGithub(ctx context.Context, request RemoveHomeGithubRequestObject) (RemoveHomeGithubResponseObject, error)
+	// SetHomeGithub Use the repositories that a personal access token reaches.
+	// (PUT /api/home/github)
+	SetHomeGithub(ctx context.Context, request SetHomeGithubRequestObject) (SetHomeGithubResponseObject, error)
 	// SetHomePasscode Change the passcode, or where it is taken from.
 	// (PUT /api/home/passcode)
 	SetHomePasscode(ctx context.Context, request SetHomePasscodeRequestObject) (SetHomePasscodeResponseObject, error)
+	// SetHomeProxmox Use this Proxmox server from now on.
+	// (PUT /api/home/proxmox)
+	SetHomeProxmox(ctx context.Context, request SetHomeProxmoxRequestObject) (SetHomeProxmoxResponseObject, error)
+	// LookAtHomeProxmox Try a Proxmox server and list its storages.
+	// (POST /api/home/proxmox/look)
+	LookAtHomeProxmox(ctx context.Context, request LookAtHomeProxmoxRequestObject) (LookAtHomeProxmoxResponseObject, error)
 	// ListIgloos List the signed-in person's igloos.
 	// (GET /api/igloos)
 	ListIgloos(ctx context.Context, request ListIgloosRequestObject) (ListIgloosResponseObject, error)
@@ -110810,6 +111219,61 @@ func (sh *strictHandler) SetHomeFeatures(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+// RemoveHomeGithub operation middleware
+func (sh *strictHandler) RemoveHomeGithub(w http.ResponseWriter, r *http.Request) {
+	var request RemoveHomeGithubRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveHomeGithub(ctx, request.(RemoveHomeGithubRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveHomeGithub")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveHomeGithubResponseObject); ok {
+		if err := validResponse.VisitRemoveHomeGithubResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetHomeGithub operation middleware
+func (sh *strictHandler) SetHomeGithub(w http.ResponseWriter, r *http.Request) {
+	var request SetHomeGithubRequestObject
+
+	var body SetHomeGithubJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetHomeGithub(ctx, request.(SetHomeGithubRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetHomeGithub")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetHomeGithubResponseObject); ok {
+		if err := validResponse.VisitSetHomeGithubResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // SetHomePasscode operation middleware
 func (sh *strictHandler) SetHomePasscode(w http.ResponseWriter, r *http.Request) {
 	var request SetHomePasscodeRequestObject
@@ -110834,6 +111298,68 @@ func (sh *strictHandler) SetHomePasscode(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetHomePasscodeResponseObject); ok {
 		if err := validResponse.VisitSetHomePasscodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetHomeProxmox operation middleware
+func (sh *strictHandler) SetHomeProxmox(w http.ResponseWriter, r *http.Request) {
+	var request SetHomeProxmoxRequestObject
+
+	var body SetHomeProxmoxJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetHomeProxmox(ctx, request.(SetHomeProxmoxRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetHomeProxmox")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetHomeProxmoxResponseObject); ok {
+		if err := validResponse.VisitSetHomeProxmoxResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LookAtHomeProxmox operation middleware
+func (sh *strictHandler) LookAtHomeProxmox(w http.ResponseWriter, r *http.Request) {
+	var request LookAtHomeProxmoxRequestObject
+
+	var body LookAtHomeProxmoxJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LookAtHomeProxmox(ctx, request.(LookAtHomeProxmoxRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LookAtHomeProxmox")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LookAtHomeProxmoxResponseObject); ok {
+		if err := validResponse.VisitLookAtHomeProxmoxResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

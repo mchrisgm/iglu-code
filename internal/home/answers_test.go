@@ -27,13 +27,15 @@ func TestWhatIsMissingIsSaidOnItsPage(t *testing.T) {
 		change func(*Answers)
 		page   string
 	}{
-		"no name":             {func(a *Answers) { a.Name = "  " }, "you"},
-		"a long name":         {func(a *Answers) { a.Name = string(make([]rune, 81)) }, "you"},
-		"an easy passcode":    {func(a *Answers) { a.Passcode = "123456" }, "you"},
-		"no such time zone":   {func(a *Answers) { a.TimeZone = "Mars/Olympus" }, "you"},
-		"no such feature":     {func(a *Answers) { a.FeaturesOff = []string{"rockets"} }, "features"},
-		"no server":           {func(a *Answers) { a.Proxmox = &Server{TokenID: "iglu@pve!iglu", Secret: "x", Storage: "tank"} }, "server"},
-		"no storage":          {func(a *Answers) { a.Proxmox = &Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "x"} }, "server"},
+		"no name":           {func(a *Answers) { a.Name = "  " }, "you"},
+		"a long name":       {func(a *Answers) { a.Name = string(make([]rune, 81)) }, "you"},
+		"an easy passcode":  {func(a *Answers) { a.Passcode = "123456" }, "you"},
+		"no such time zone": {func(a *Answers) { a.TimeZone = "Mars/Olympus" }, "you"},
+		"no such feature":   {func(a *Answers) { a.FeaturesOff = []string{"rockets"} }, "features"},
+		"no server":         {func(a *Answers) { a.Proxmox = &Server{TokenID: "iglu@pve!iglu", Secret: "x", Storage: "tank"} }, "server"},
+		"no storage": {func(a *Answers) {
+			a.Proxmox = &Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "x"}
+		}, "server"},
 		"a company's address": {func(a *Answers) { *a = aCompany(); a.Address = "" }, "address"},
 		"no first admin":      {func(a *Answers) { *a = aCompany(); a.Company.Admin = "" }, "signin"},
 		"no tenant":           {func(a *Answers) { *a = aCompany(); a.Company.Tenant = "" }, "signin"},

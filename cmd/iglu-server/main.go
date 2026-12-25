@@ -674,11 +674,30 @@ func main() {
 	slog.SetDefault(api.NewLogger(io.MultiWriter(os.Stdout, ring)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	ctx, end := context.WithCancelCause(ctx)
 
-	if err := run(ctx, ring); err != nil {
+	err := run(ctx, ring, func() { end(errStartAgain) })
+	if errors.Is(context.Cause(ctx), errStartAgain) {
+		err = startAgain()
+	}
+	if err != nil {
 		slog.Error("server stopped", "event", "server.stopped", "error", err.Error())
 		os.Exit(1)
 	}
+}
+
+// errStartAgain ends a server whose configuration has changed.
+var errStartAgain = errors.New("start again")
+
+// startAgain replaces this process by a new one of the same program, so that
+// nothing outside has to watch over a server that only read new settings.
+func startAgain() error {
+	slog.Info("Iglu starts again with its new configuration", "event", "server.start_again")
+	program, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return syscall.Exec(program, os.Args, os.Environ()) //nolint:gosec // G204: this same program
 }
 
 // The live console's Egress, Data and Edge sources each keep this many
@@ -688,7 +707,8 @@ const (
 	consoleLogRate  = 200
 )
 
-func run(ctx context.Context, ring *platformlog.Ring) error {
+// run serves until ctx ends. A change that needs a new start calls again.
+func run(ctx context.Context, ring *platformlog.Ring, again func()) error {
 	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
 	listen := func() (net.Listener, error) { return net.Listen("tcp", mainAddr) } //nolint:gosec // G102: see above
 	getenv, atHome, err := configured(ctx, os.Getenv, listen)
@@ -1014,6 +1034,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
 	sites.Budgeted, sites.Budget = meter.Budgeted, meter.Stop
 	var homeSvc *home.Service // nil at a company
+	var connections *api.Connections
 	if cfg.home {
 		homeSvc = home.New(pool, cfg.keys)
 		sites.Budgeted = func(context.Context, pgtype.UUID) (bool, error) { return true, nil } // the owner's own power bill
@@ -1358,7 +1379,16 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		api.PushApp
 		identity.PushApp
 	}
-	if cfg.mock {
+	var ownGitHub personalGitHub // set at home, where nobody signs in with GitHub
+	switch {
+	case cfg.home && cfg.mock:
+		mockPulls = &source.MockPulls{}
+		ownGitHub = mock.GitHubToken{}
+		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made, Pulls: mockPulls, Owner: mock.HomeLogin}
+	case cfg.home:
+		ownGitHub = github.NewToken("")
+		repoSources[source.GitHub] = source.NewGitHub(source.GitHubConfig{Personal: true})
+	case cfg.mock:
 		mockPulls = &source.MockPulls{}
 		if !noMicrosoft {
 			pushApp = mock.PushApp{}
@@ -1368,7 +1398,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		providers[identity.GitHub] = mock.IdP(identity.GitHub)
 		providers[identity.OIDC] = mock.OIDC{Issuer: func() string { return oidcSettings(config).Issuer }}
 		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made, Pulls: mockPulls}
-	} else {
+	default:
 		var tenant, pushClient string
 		var githubOrgs, adoOrgs []string
 		if err := errors.Join(
@@ -1437,6 +1467,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	for name, provider := range providers {
 		if r, ok := provider.(identity.Refresher); ok {
 			refreshers[name] = r
+		}
+	}
+	if ownGitHub != nil {
+		refreshers[identity.GitHub] = ownGitHub
+		connections = &api.Connections{Managed: os.Getenv("IGLU_PVE_TOKEN_SECRET") != "", Look: lookAtProxmox, SaveProxmox: homeProxmox(pool, homeSvc, cfg.mock, config.Decode), Restart: again, GitHub: ownGitHub.Profile}
+		if cfg.mock {
+			connections.Look = mockLook
 		}
 	}
 	if iglooRecords != nil && iglooRecords.Data != nil {
@@ -1733,6 +1770,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		UI:             webui.Files(),
 		Identity:       sessions,
 		Home:           homeSvc,
+		Connections:    connections,
 		CLITokens:      cliTokens,
 		Keys:           cfg.keys,
 		SSHKeys:        sshgate.NewKeys(pool),

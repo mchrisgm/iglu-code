@@ -121,6 +121,8 @@ type Config struct {
 	// Home is the installation of one person at home (home spec §44). Nil means
 	// that this Iglu is a company's.
 	Home *home.Service
+	// Connections changes what that home is connected to.
+	Connections *Connections
 	// FirstStart sets Iglu up from the browser. A server that has one serves
 	// nothing else.
 	FirstStart *Wizard
@@ -337,6 +339,7 @@ type Server struct {
 	identity       *identity.Service
 	cliTokens      *clitoken.Service
 	home           *home.Service
+	connections    *Connections
 	firstStart     *Wizard
 	keys           *keyring.Keyring
 	sshKeys        *sshgate.Keys
@@ -462,6 +465,7 @@ func New(cfg Config) *Server {
 		identity:       cfg.Identity,
 		cliTokens:      cfg.CLITokens,
 		home:           cfg.Home,
+		connections:    cfg.Connections,
 		firstStart:     cfg.FirstStart,
 		keys:           cfg.Keys,
 		sshKeys:        cfg.SSHKeys,

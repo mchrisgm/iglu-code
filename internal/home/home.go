@@ -111,15 +111,11 @@ type Setup struct {
 
 // Save stores what the first start collected, once.
 func (s *Service) Save(ctx context.Context, setup Setup) error {
-	raw, err := json.Marshal(setup.Values)
+	values, err := s.seal(setup.Values)
 	if err != nil {
-		return fmt.Errorf("home: %w", err)
+		return err
 	}
-	sealed, err := s.keys.Seal(raw, valuesContext)
-	if err != nil {
-		return fmt.Errorf("home: %w", err)
-	}
-	row := store.SaveInstallationParams{Kind: "company", ValuesEnc: sealed, FeaturesOff: []string{}}
+	row := store.SaveInstallationParams{Kind: "company", ValuesEnc: values, FeaturesOff: []string{}}
 	if setup.Home {
 		row.Kind = "home"
 		if row.PasscodeHash, err = s.hash(setup.Passcode); err != nil {
@@ -138,6 +134,18 @@ func (s *Service) Save(ctx context.Context, setup Setup) error {
 		return ErrSetUp
 	}
 	return nil
+}
+
+func (s *Service) seal(values map[string]string) ([]byte, error) {
+	raw, err := json.Marshal(values)
+	if err != nil {
+		return nil, fmt.Errorf("home: %w", err)
+	}
+	out, err := s.keys.Seal(raw, valuesContext)
+	if err != nil {
+		return nil, fmt.Errorf("home: %w", err)
+	}
+	return out, nil
 }
 
 func (s *Service) hash(passcode string) (pgtype.Text, error) {

@@ -38,6 +38,7 @@ var ErrNotSetUp = errors.New("Iglu is not set up yet: open it in a browser") //n
 
 var (
 	alreadySetUp = ErrorJSONResponse{Error: "not_found", Message: "This Iglu is set up already."}
+	badTokenID   = ErrorJSONResponse{Error: "bad_token_id", Message: "That is not the ID of an API token. It has three parts, such as iglu@pve!iglu."}
 	wrongCode    = ErrorJSONResponse{Error: "wrong_code", Message: "That is not the setup code. The installer printed it, and it is IGLU_SETUP_CODE on the server."}
 )
 
@@ -134,7 +135,7 @@ func lookAt(ctx context.Context, look func(context.Context, home.Server, string)
 		return ProxmoxLook{}, &ErrorJSONResponse{Error: "incomplete", Message: "Enter the address of your Proxmox server, and the ID and the secret of an API token."}
 	}
 	if !tokenID.MatchString(server.TokenID) {
-		return ProxmoxLook{}, &ErrorJSONResponse{Error: "bad_token_id", Message: "That is not the ID of an API token. It has three parts, such as iglu@pve!iglu."}
+		return ProxmoxLook{}, &badTokenID
 	}
 	address, ok := proxmoxAddress(server.Address)
 	if !ok {
@@ -205,6 +206,11 @@ func proxmoxAddress(typed string) (string, bool) {
 	return "https://" + u.Host, true
 }
 
+func (p ProxmoxChoice) server() home.Server {
+	address, _ := proxmoxAddress(p.Address)
+	return home.Server{Address: cmp.Or(address, p.Address), TokenID: strings.TrimSpace(p.TokenId), Secret: strings.TrimSpace(p.Secret), Storage: p.Storage}
+}
+
 // FinishFirstStart sets Iglu up, all or nothing, and signs the owner of a home in.
 func (s *Server) FinishFirstStart(ctx context.Context, request FinishFirstStartRequestObject) (FinishFirstStartResponseObject, error) {
 	if s.firstStart == nil {
@@ -229,6 +235,7 @@ func (s *Server) FinishFirstStart(ctx context.Context, request FinishFirstStartR
 		}
 		answers.Address, answers.Name = scheme+"://"+x.r.Host, strings.TrimSpace(deref(b.Name))
 		answers.Passcode, answers.FeaturesOff = deref(b.Passcode), deref(b.FeaturesOff)
+		answers.GitHubToken = strings.TrimSpace(deref(b.GithubToken))
 	} else {
 		answers.Address = strings.TrimSuffix(strings.TrimSpace(deref(b.Address)), "/")
 		if c := b.Company; c != nil {
@@ -239,9 +246,8 @@ func (s *Server) FinishFirstStart(ctx context.Context, request FinishFirstStartR
 	}
 	var trusted string
 	if p := b.Proxmox; p != nil {
-		address, _ := proxmoxAddress(p.Address)
-		answers.Proxmox = &home.Server{Address: cmp.Or(address, p.Address), TokenID: strings.TrimSpace(p.TokenId), Secret: strings.TrimSpace(p.Secret), Storage: p.Storage}
-		trusted = deref(p.Fingerprint)
+		server := p.server()
+		answers.Proxmox, trusted = &server, deref(p.Fingerprint)
 	}
 
 	var token string

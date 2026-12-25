@@ -36,6 +36,10 @@ type Answers struct {
 
 	// Proxmox is nil when it can wait.
 	Proxmox *Server
+	// GitHubToken is a personal access token of the owner's, if they gave one,
+	// and GitHub the account it is for, which SetUp connects.
+	GitHubToken string
+	GitHub      *identity.Profile
 }
 
 // Company is how a company's people sign in and where their workspaces are.
@@ -187,6 +191,9 @@ func (s *Service) SetUp(ctx context.Context, a Answers) (owner string, err error
 	}
 	if err := settings.New(s.pool).Set(ctx, "identity.link_only_providers", json.RawMessage(`["github"]`)); err != nil {
 		return "", err
+	}
+	if a.GitHub != nil {
+		return setup.OwnerID, s.ConnectGitHub(ctx, people, *a.GitHub)
 	}
 	_, err = s.SyncPolicy(ctx)
 	return setup.OwnerID, err

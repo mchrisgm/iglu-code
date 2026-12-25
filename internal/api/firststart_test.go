@@ -173,7 +173,7 @@ func TestFinishingSignsTheOwnerIn(t *testing.T) {
 		_, err := s.identity.SignIn(ctx, home.OwnerProfile(a.Name), identity.Client{})
 		return err
 	}})
-	const answers = `{"home":true,"time_zone":"Europe/London","name":"Chris","passcode":"246810","features_off":["docker"]}`
+	const answers = `{"home":true,"time_zone":"Europe/London","name":"Chris","passcode":"246810","features_off":["docker"],"github_token":" github_pat_1 "}`
 	finish := func(body string) *httptest.ResponseRecorder {
 		return atHome(s, http.MethodPost, "/api/first-start/finish", body, nil)
 	}
@@ -194,14 +194,14 @@ func TestFinishingSignsTheOwnerIn(t *testing.T) {
 	if got := decode[FinishFirstStart200JSONResponse](t, rec); got.Address != homeOrigin {
 		t.Errorf("Iglu is at %q", got.Address)
 	}
-	if with.Address != homeOrigin || with.Name != "Chris" || with.Passcode != "246810" || len(with.FeaturesOff) != 1 || with.Proxmox != nil {
+	if with.Address != homeOrigin || with.Name != "Chris" || with.Passcode != "246810" || len(with.FeaturesOff) != 1 || with.Proxmox != nil || with.GitHubToken != "github_pat_1" {
 		t.Errorf("the answers = %+v", with)
 	}
 	if session, err := s.identity.Session(ctx, device.Value); err != nil || session.DisplayName != "Chris" {
 		t.Errorf("the session = %+v, %v", session, err)
 	}
 	var audited int
-	if err := s.export.Pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action = 'first_start.finish' AND details_json::text NOT LIKE '%246810%'`).Scan(&audited); err != nil || audited != 1 {
+	if err := s.export.Pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action = 'first_start.finish' AND details_json::text NOT LIKE '%246810%' AND details_json::text NOT LIKE '%pat%'`).Scan(&audited); err != nil || audited != 1 {
 		t.Errorf("%d audit events, %v", audited, err)
 	}
 

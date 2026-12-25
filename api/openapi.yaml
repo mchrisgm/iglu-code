@@ -566,6 +566,109 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/home/proxmox/look:
+    post:
+      operationId: lookAtHomeProxmox
+      summary: Try a Proxmox server and list its storages.
+      description: Saves nothing. A server whose certificate nothing vouches for answers with that certificate.
+      tags: [home]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProxmoxTry"
+      responses:
+        "200":
+          description: What Iglu found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProxmoxLook"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/home/proxmox:
+    put:
+      operationId: setHomeProxmox
+      summary: Use this Proxmox server from now on.
+      description: |
+        Tries the server, saves it, and starts Iglu again, which takes a few
+        seconds. `started_at` of `GET /api/home` tells when that is done.
+      tags: [home]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProxmoxChoice"
+      responses:
+        "204":
+          description: Saved. Iglu starts again now.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/home/github:
+    put:
+      operationId: setHomeGithub
+      summary: Use the repositories that a personal access token reaches.
+      description: The token takes the place of the one before, and may belong to another account.
+      tags: [home]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token:
+                  $ref: "#/components/schemas/GithubToken"
+      responses:
+        "200":
+          description: Whose token it is.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [login]
+                properties:
+                  login:
+                    type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: removeHomeGithub
+      summary: Forget the GitHub account and its token.
+      tags: [home]
+      responses:
+        "204":
+          description: Forgotten.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/home/passcode:
     put:
       operationId: setHomePasscode
@@ -27965,6 +28068,13 @@ components:
           $ref: "#/components/schemas/FirstStartCompany"
         proxmox:
           $ref: "#/components/schemas/ProxmoxChoice"
+        github_token:
+          $ref: "#/components/schemas/GithubToken"
+    GithubToken:
+      type: string
+      minLength: 1
+      maxLength: 300
+      description: A personal access token of GitHub. Kept encrypted, and never sent back.
     FirstStartCompany:
       type: object
       additionalProperties: false
@@ -28023,8 +28133,12 @@ components:
             $ref: "#/components/schemas/HomeFeature"
     HomeSettings:
       type: object
-      required: [name, passcode_anywhere, proxmox]
+      required: [name, passcode_anywhere, proxmox, started_at]
       properties:
+        started_at:
+          type: string
+          format: date-time
+          description: When this server started. A new Proxmox server is in use once this has changed.
         name:
           type: string
         passcode_anywhere:

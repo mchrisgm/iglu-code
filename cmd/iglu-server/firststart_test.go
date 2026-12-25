@@ -18,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/home"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -228,7 +229,7 @@ func TestAnswersAreTriedBeforeTheyAreSaved(t *testing.T) {
 	issuer := httptest.NewServer(http.NotFoundHandler())
 	defer issuer.Close()
 	found := proxmox.Found{Version: "9.3.1", Storages: []proxmox.Storage{{Name: "tank", Fits: true}, {Name: "local"}}}
-	f := &firstStart{pool: pool, keys: keys, getenv: func(k string) string {
+	f := &firstStart{pool: pool, keys: keys, github: mock.GitHubToken{}, getenv: func(k string) string {
 		return map[string]string{"IGLU_DATABASE_URL": url, "IGLU_ENC_KEYS": testKeys}[k]
 	},
 		look: func(_ context.Context, _ home.Server, trusted string) (proxmox.Found, error) {
@@ -239,6 +240,8 @@ func TestAnswersAreTriedBeforeTheyAreSaved(t *testing.T) {
 		}}
 	atHome := home.Answers{Home: true, Address: "http://127.0.0.1:8787", TimeZone: "UTC", Name: "Robin", Passcode: "246810"}
 	with := func(p home.Server) home.Answers { a := atHome; a.Proxmox = &p; return a }
+	withToken := atHome
+	withToken.GitHubToken = "wrong"
 	pve := home.Server{Address: "https://127.0.0.1:1", TokenID: "iglu@pve!iglu", Secret: "s", Storage: "tank"}
 	local := pve
 	local.Storage = "local"
@@ -256,6 +259,7 @@ func TestAnswersAreTriedBeforeTheyAreSaved(t *testing.T) {
 		"a certificate nobody trusted":   {with(pve), "", "server", "trust it"},
 		"a storage without save points":  {with(local), "AA", "server", "save points"},
 		"no network for igloos":          {with(pve), "AA", "server", "network"},
+		"a token that GitHub refuses":    {withToken, "", "github", "GitHub"},
 		"a company without HTTPS":        {plain, "", "address", "https"},
 		"a workspace domain of one word": {nameless, "", "address", "ws.iglu.firm.example"},
 		"a provider that does not work":  {firm, "", "signin", ""},
@@ -314,5 +318,51 @@ func TestTheHomePolicyFollowsTheCatalogues(t *testing.T) {
 	var allowed bool
 	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM audit_events WHERE action = 'home.policy'), fields->'igloos.allowed_templates' @> '["base"]' FROM policies WHERE name = 'Home'`).Scan(&changes, &allowed); err != nil || changes != 1 || !allowed {
 		t.Errorf("%d changes, the template allowed: %v, %v", changes, allowed, err)
+	}
+}
+
+func TestAnotherProxmoxServerIsUsedFromTheNextStart(t *testing.T) {
+	ctx := t.Context()
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_MOCK": "1", "IGLU_DEMO": "home"}
+	_, end := begin(t, env)
+	if got := waitFor(t, end); got.err != nil || got.getenv("IGLU_PVE_TOKEN_SECRET") != "" {
+		t.Fatal(got.err)
+	}
+	pool, err := store.Open(ctx, env["IGLU_DATABASE_URL"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	keys, _ := keyring.Parse(mockKeys())
+	inUse := settings.New(pool)
+	if err := inUse.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	save := homeProxmox(pool, home.New(pool, keys), true, inUse.Decode)
+	server := home.Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "s3cret", Storage: "local"}
+	if err := save(ctx, server, mockFingerprint); err == nil {
+		t.Error("a storage without save points is saved")
+	}
+	server.Storage = proxmox.FakeStorage
+	if err := audit.New(pool, keys).InTx(ctx, func(ctx context.Context) error { return save(ctx, server, mockFingerprint) }); err != nil {
+		t.Fatal(err)
+	}
+	address := func(from *settings.Service) (out string) {
+		t.Helper()
+		if err := from.Decode("cluster.pve_url", &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got := address(inUse); got != "" {
+		t.Errorf("the running server is on %s already", got)
+	}
+	_, end = begin(t, env)
+	next := settings.New(pool)
+	if err := next.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitFor(t, end); got.err != nil || got.getenv("IGLU_PVE_TOKEN_SECRET") != "s3cret" || address(next) != server.Address {
+		t.Errorf("the next start: %v, %s", got.err, address(next))
 	}
 }

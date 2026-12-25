@@ -116,7 +116,7 @@ func (s *Server) GetHome(ctx context.Context, _ GetHomeRequestObject) (GetHomeRe
 	if err != nil {
 		return nil, err
 	}
-	out := GetHome200JSONResponse{Name: owner.Name, PasscodeAnywhere: now != nil && now.PasscodeAnywhere}
+	out := GetHome200JSONResponse{Name: owner.Name, PasscodeAnywhere: now != nil && now.PasscodeAnywhere, StartedAt: startedAt}
 	var address, tokenID, storage string
 	if err := errors.Join(s.settings.Decode("cluster.pve_url", &address), s.settings.Decode("cluster.pve_token_id", &tokenID),
 		s.settings.Decode("cluster.pve_storage", &storage)); err != nil {
@@ -125,6 +125,7 @@ func (s *Server) GetHome(ctx context.Context, _ GetHomeRequestObject) (GetHomeRe
 	if address != "" {
 		out.Proxmox = HomeServer{Connected: true, Address: &address, TokenId: &tokenID, Storage: &storage}
 	}
+	out.Proxmox.Managed = s.connections != nil && s.connections.Managed
 	accounts, err := s.identity.Identities(ctx, owner.ID)
 	if err != nil {
 		return nil, err

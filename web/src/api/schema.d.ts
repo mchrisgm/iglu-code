@@ -451,6 +451,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/proxmox/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try a Proxmox server and list its storages.
+         * @description Saves nothing. A server whose certificate nothing vouches for answers with that certificate.
+         */
+        post: operations["lookAtHomeProxmox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/proxmox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Use this Proxmox server from now on.
+         * @description Tries the server, saves it, and starts Iglu again, which takes a few
+         *     seconds. `started_at` of `GET /api/home` tells when that is done.
+         */
+        put: operations["setHomeProxmox"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Use the repositories that a personal access token reaches.
+         * @description The token takes the place of the one before, and may belong to another account.
+         */
+        put: operations["setHomeGithub"];
+        post?: never;
+        /** Forget the GitHub account and its token. */
+        delete: operations["removeHomeGithub"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/passcode": {
         parameters: {
             query?: never;
@@ -16720,7 +16782,10 @@ export interface components {
             address?: string;
             company?: components["schemas"]["FirstStartCompany"];
             proxmox?: components["schemas"]["ProxmoxChoice"];
+            github_token?: components["schemas"]["GithubToken"];
         };
+        /** @description A personal access token of GitHub. Kept encrypted, and never sent back. */
+        GithubToken: string;
         FirstStartCompany: {
             workspace_domain: string;
             /** @enum {string} */
@@ -16747,6 +16812,11 @@ export interface components {
             features: components["schemas"]["HomeFeature"][];
         };
         HomeSettings: {
+            /**
+             * Format: date-time
+             * @description When this server started. A new Proxmox server is in use once this has changed.
+             */
+            started_at: string;
             name: string;
             /** @description Whether the passcode is also taken from addresses outside a private network. */
             passcode_anywhere: boolean;
@@ -22179,6 +22249,114 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    lookAtHomeProxmox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProxmoxTry"];
+            };
+        };
+        responses: {
+            /** @description What Iglu found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxmoxLook"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setHomeProxmox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProxmoxChoice"];
+            };
+        };
+        responses: {
+            /** @description Saved. Iglu starts again now. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setHomeGithub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: components["schemas"]["GithubToken"];
+                };
+            };
+        };
+        responses: {
+            /** @description Whose token it is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        login: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    removeHomeGithub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

@@ -29,7 +29,7 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	ctx := context.Background()
-	f := &fixture{url: storetest.NewDatabase(t), now: time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)}
+	f := &fixture{url: storetest.NewDatabase(t), now: time.Now()}
 	pool, err := store.Open(ctx, f.url)
 	if err != nil {
 		t.Fatal(err)
