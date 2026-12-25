@@ -62,7 +62,7 @@ var linuxShells = shells{hook: commandHook, at: hookFile, line: hookLine, files:
 // windowsShells are both PowerShells: Windows' own, and the newer one that the
 // firm may install.
 // Source: https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_profiles
-var windowsShells = shells{hook: strings.ReplaceAll(powershellHook, "\n", "\r\n"), at: "ProgramData/Iglu/public/command-audit.ps1", line: ". '" + agentapi.WindowsPublic + "\\command-audit.ps1'\r\n",
+var windowsShells = shells{hook: strings.ReplaceAll(powershellHook, "\n", "\r\n"), at: "ProgramData/Iglu/public/command-audit.ps1", line: "& '" + agentapi.WindowsPublic + "\\command-audit.ps1'\r\n",
 	files: []string{"Windows/System32/WindowsPowerShell/v1.0/profile.ps1", "Program Files/PowerShell/7/profile.ps1"}, makes: true}
 
 // Commands records the commands typed in the igloo's terminals while command

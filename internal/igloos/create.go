@@ -123,7 +123,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			return Igloo{}, err
 		}
 	}
-	if template.Kind == KindWindowsVM { // its template names its only app (D-925), and has its languages
+	if template.Kind == KindWindowsVM { // its template names its apps (D-925), and has its languages
 		n.Runtimes = nil
 		n.Settings = maps.Clone(n.Settings)
 		delete(n.Settings, "workspace.apps")

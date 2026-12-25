@@ -333,8 +333,8 @@ func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrol
 	if t.Kind == KindWindowsVM && (t.Manifest == nil || t.Manifest.Apps == nil) {
 		apps = []string{"desktop"}
 	}
-	if (t.Kind == KindWindowsVM) != slices.Contains(apps, "desktop") || t.Kind == KindWindowsVM && len(apps) > 1 {
-		return errors.New("a Windows template ships the app desktop and nothing else, and no other template ships it")
+	if (t.Kind == KindWindowsVM) != slices.Contains(apps, "desktop") || t.Kind == KindWindowsVM && slices.ContainsFunc(apps, func(a string) bool { return a != "desktop" && a != "terminal" }) {
+		return errors.New("a Windows template ships the app desktop and at most the app terminal beside it, and no other template ships a desktop")
 	}
 	if t.SBOM != nil && t.Manifest == nil {
 		return errors.New("an SBOM needs the manifest of the same build")

@@ -36,12 +36,9 @@ func checkApps(apps []string) error {
 // (spec §12.15): the igloo's workspace.apps setting, its workspace.default_app
 // first, less what the template does not ship and, unless features.terminal
 // is on, the terminal. An igloo whose setting names none gets code-server
-// (D-432). Windows has its desktop and nothing else, whatever the setting says
+// (D-432). Windows always has its desktop, and the setting chooses nothing there
 // (D-925).
 func AppsOf(settings []byte, shipped []string) []string {
-	if slices.Equal(shipped, []string{"desktop"}) {
-		return []string{"desktop"}
-	}
 	var s struct {
 		Apps     []string `json:"workspace.apps"`
 		Default  string   `json:"workspace.default_app"`
@@ -50,6 +47,9 @@ func AppsOf(settings []byte, shipped []string) []string {
 	_ = json.Unmarshal(settings, &s) // settings were checked when stored
 	if len(s.Apps) == 0 {
 		s.Apps = []string{"vscode"}
+	}
+	if slices.Contains(shipped, "desktop") {
+		s.Apps, s.Default = []string{"desktop", "terminal"}, ""
 	}
 	if i := slices.Index(s.Apps, s.Default); i > 0 {
 		s.Apps = append([]string{s.Default}, slices.Delete(slices.Clone(s.Apps), i, i+1)...)
