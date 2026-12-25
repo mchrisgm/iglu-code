@@ -153,10 +153,12 @@ test-idp: db-up build ## Sign-in, SCIM and secrets against a real authentik and 
 		go test -tags idp -count=1 -timeout 15m -v ./internal/idptest || { $(TEST_IDP) logs --tail 50; exit 1; }
 
 # Slowest of all: a whole node installs itself first. FOLDER is where it lives.
+TEST_COLLAB := docker compose -f deploy/docker-compose.yml --profile collab
 test-proxmox: FOLDER ?= /var/tmp/iglu-test-proxmox
 test-proxmox: db-up build clients ## A template and an igloo on a real Proxmox VE, in a virtual machine that needs KVM and root
-	trap '$(TEST_IDP) down --volumes; sudo deploy/test-proxmox/node.sh down $(FOLDER)' EXIT; \
-		$(TEST_IDP) up -d --wait authentik-server authentik-worker && sudo deploy/test-proxmox/node.sh up $(FOLDER) && \
+	export IGLU_COLLAB_KEY=$$(openssl rand -hex 32); \
+	trap '$(TEST_IDP) down --volumes; $(TEST_COLLAB) stop collab; sudo deploy/test-proxmox/node.sh down $(FOLDER)' EXIT; \
+		$(TEST_IDP) up -d --wait authentik-server authentik-worker && $(TEST_COLLAB) up -d --build collab && sudo deploy/test-proxmox/node.sh up $(FOLDER) && \
 		IGLU_TEST_NODE=$(FOLDER) go test -tags idp -count=1 -timeout 40m -v -run TestIgluOnProxmox ./internal/idptest || { $(TEST_IDP) logs --tail 50; exit 1; }
 
 audit: web-deps clients-deps ## Known vulnerabilities: reachable ones in Go, any in the npm tree
