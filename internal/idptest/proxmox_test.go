@@ -265,7 +265,8 @@ func TestIgluOnProxmox(t *testing.T) {
 		eventually(t, "both igloos are gone", 2*time.Minute, func() bool {
 			return ada.status(http.MethodGet, "/api/igloos/"+igloo.ID, nil) == http.StatusNotFound && ada.status(http.MethodGet, "/api/igloos/"+unguarded, nil) == http.StatusNotFound
 		})
-		if left := pve.run(t, "pct list"); strings.Count(left, "\n") != 1 { // a heading and the template
+		// Beside the template there may be a restore drill, which Iglu starts by itself.
+		if left := pve.run(t, "pct list"); strings.Contains(left, "iglu-first") || strings.Contains(left, "iglu-unguarded") {
 			t.Errorf("a container is still there:\n%s", left)
 		}
 	})
