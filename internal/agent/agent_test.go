@@ -225,24 +225,38 @@ func TestACopiedDiskForgetsTheIglooItCameFrom(t *testing.T) {
 	keep("control.sha256")
 	keep("token")
 	keep("jobs/run-1.json")
+	keep("../ssh/" + sshHostKey) // Windows has it elsewhere, and these in the same folder
+	stays := []string{"enrol.key", "build-id", "home/tools/tool.exe"}
+	for _, name := range append(stays, LogFile) {
+		keep(name)
+	}
 
-	if err := Claim(dir, "02:aa:bb:cc:dd:01"); err != nil {
+	ssh := filepath.Join(dir, "..", "ssh")
+	if err := Claim(dir, "02:aa:bb:cc:dd:01", ssh); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := Enrolled(dir); !ok || err != nil {
 		t.Fatalf("a restart forgot the enrolment: %v", err)
 	}
 
-	if err := Claim(dir, "02:aa:bb:cc:dd:02"); err != nil {
+	if err := Claim(dir, "02:aa:bb:cc:dd:02", ssh); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := Enrolled(dir); ok || err != nil {
 		t.Errorf("the copy counts as enrolled: %v", err)
 	}
-	for _, name := range []string{"token", "jobs"} {
+	for _, name := range []string{"token", "jobs", "../ssh"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("the copy kept %s: %v", name, err)
 		}
+	}
+	for _, name := range stays {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("the copy lost %s: %v", name, err)
+		}
+	}
+	if info, err := os.Stat(filepath.Join(dir, LogFile)); err != nil || info.Size() != 0 { // the agent has it open
+		t.Errorf("the log of the igloo it came from: %v", err)
 	}
 	keep("token")
 	if err := Claim(dir, "02:aa:bb:cc:dd:02"); err != nil {
