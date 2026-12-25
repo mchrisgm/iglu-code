@@ -115,7 +115,39 @@ Expand-Archive -Force (Get-Pinned mise.zip 'https://github.com/jdx/mise/releases
         8770A22F4506C69FCE25B1E0CA0704129AFFA40546AC25C371BAED54684DB286) $work
 Copy-Item -Recurse "$work\mise\bin" "$programs\mise"
 $versions = 'C:\ProgramData\Iglu\runtimes'
+# Git's hooks check commits and pushes with the firm's rules (spec §12.12, §12.21), by
+# the script and with the versions of deploy/template/provision.sh. Each Python tool has
+# an environment of its own; copied files get the rights of the folder they come to.
+$tools = "$programs\tools"
+New-Item -ItemType Directory -Force $tools, "$programs\prettier", "$programs\hooks" | Out-Null
+Expand-Archive -Force (Get-Pinned uv.zip 'https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip' `
+        4599E5FCAB7F4EB1C1524C2EAD0A95F825971B5D32015CDC22477193B4B7E27F) "$work\uv"
+Expand-Archive -Force (Get-Pinned gitleaks.zip 'https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip' `
+        D29144DEFF3A68AA93CED33DDDF84B7FDC26070ADD4AA0F4513094C8332AFC4E) "$work\gitleaks"
+Copy-Item "$work\uv\uv.exe", "$work\uv\uvx.exe", "$work\gitleaks\gitleaks.exe" $tools
+Copy-Item (Get-Pinned jq.exe 'https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-windows-amd64.exe' `
+        A6FC67FEDAF9128A3309A1E2EBB8B986AECCF70122EE46D2CB4849E423F0C627) $tools
+$env:UV_TOOL_DIR = "$programs\tool-envs"
+$env:UV_TOOL_BIN_DIR = $tools
+$env:UV_PYTHON_INSTALL_DIR = "$programs\tool-python"
+$env:UV_PYTHON_INSTALL_REGISTRY = '0'
+$env:UV_CACHE_DIR = "$work\uv-cache"
+$env:UV_LINK_MODE = 'copy'
+$env:UV_COMPILE_BYTECODE = '1'
+foreach ($tool in 'pre-commit==4.7.0', 'pre-commit-hooks==6.0.0', 'ruff==0.17.8', 'nbstripout==0.9.2') {
+    Invoke-Program "$tools\uv.exe" 'tool', 'install', '--managed-python', '--python', '3.12', $tool
+}
+Copy-Item (Get-Pinned node.exe 'https://nodejs.org/dist/v24.24.0/win-x64/node.exe' `
+        48D1892809AC34D21AED7B21B3FBF6D6A4273B34A6637215E02F2D8FCEFCB38E) "$programs\prettier"
+Invoke-Program "$env:windir\System32\tar.exe" '-xzf', (Get-Pinned prettier.tgz 'https://registry.npmjs.org/prettier/-/prettier-3.10.3.tgz' `
+        FFA3B7561988ECF005BF73684C2A04364470F11C8C12834224BC8915D797467C), '--strip-components=1', '-C', "`"$programs\prettier`""
+New-Item -ItemType HardLink -Path "$tools\prettier.exe" -Target "$programs\iglu-agent.exe" | Out-Null # Wrapped, in internal/agent
+$hook = [IO.File]::ReadAllText("$PSScriptRoot\pre-commit").Replace("`r`n", "`n") # Git's shell reads no other line ends
+foreach ($name in 'pre-commit', 'pre-push') { [IO.File]::WriteAllText("$programs\hooks\$name", $hook) }
 $variables = @{
+    IGLU_CODE_QUALITY      = 'C:/ProgramData/Iglu/public/code-quality'
+    IGLU_HOOKS_SPOOL       = 'C:/ProgramData/Iglu/hooks'
+    IGLU_SCAN              = 'C:/ProgramData/Iglu/run/scan'
     MISE_DATA_DIR          = 'C:\ProgramData\Iglu\mise'
     MISE_SYSTEM_CONFIG_DIR = 'C:\ProgramData\Iglu\public\mise'
     MISE_AUTO_INSTALL      = '0' # versions come from Iglu alone
@@ -126,7 +158,7 @@ $variables = @{
 }
 $machine = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
 $path = (Get-Item $machine).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
-$variables.Path = "$versions\.wrappers;$($variables.MISE_DATA_DIR)\shims;$path;$programs\mise"
+$variables.Path = "$versions\.wrappers;$($variables.MISE_DATA_DIR)\shims;$path;$programs\mise;$tools"
 foreach ($name in $variables.Keys) {
     Set-ItemProperty $machine -Name $name -Value $variables[$name] -Type $(if ($name -eq 'Path') { 'ExpandString' } else { 'String' })
 }
@@ -154,6 +186,17 @@ Import-Certificate -FilePath "$PSScriptRoot\iglu-internal-ca.pem" -CertStoreLoca
 $shipped = 'C:\Program Files\Microsoft VS Code\bootstrap\extensions'
 New-Item -ItemType Directory -Force $shipped | Out-Null
 Copy-Item "$PSScriptRoot\iglu.vsix" $shipped
+# It has the editor format with the firm's rules (spec §12.21), which are elsewhere here.
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$vsix = [IO.Compression.ZipFile]::Open("$shipped\iglu.vsix", 'Update')
+$from = [IO.StreamReader]::new($vsix.GetEntry('extension/package.json').Open())
+$package = $from.ReadToEnd().Replace('/etc/iglu/code-quality/', "$($variables.IGLU_CODE_QUALITY)/")
+$from.Dispose()
+$vsix.GetEntry('extension/package.json').Delete()
+$to = [IO.StreamWriter]::new($vsix.CreateEntry('extension/package.json').Open())
+$to.Write($package)
+$to.Dispose()
+$vsix.Dispose()
 Set-Content -Encoding Ascii "$programs\extensions" 'iglu.iglu'
 function Add-Extension([string]$id, [string]$path, [string]$sha256) {
     Copy-Item (Get-Pinned "$id.vsix" "https://open-vsx.org/api/$path" $sha256) $shipped
@@ -175,10 +218,11 @@ if ($build.languages -contains 'python') {
 # git asks the agent for a credential (spec §10), for the two providers only, and
 # not its own manager. Certificates are Windows' business; lists of revoked ones
 # are mostly out of an igloo's reach. The igloo has one user, but a clone is made
-# by the agent (safe.directory).
+# by the agent (safe.directory). Files keep the line ends that they have in the
+# repository, as in a Linux igloo and as the firm's checks want them (spec §12.21).
 $git = 'C:\Program Files\Git\cmd\git.exe'
 Invoke-Program $git 'config', '--system', '--unset-all', 'credential.helper' 0, 5 # 5: there is none
-$settings = [ordered]@{ 'http.sslBackend' = 'schannel'; 'http.schannelCheckRevoke' = 'best-effort'; 'safe.directory' = '*' }
+$settings = [ordered]@{ 'core.hooksPath' = "$programs\hooks".Replace('\', '/'); 'core.autocrlf' = 'input'; 'http.sslBackend' = 'schannel'; 'http.schannelCheckRevoke' = 'best-effort'; 'safe.directory' = '*' }
 foreach ($server in 'https://github.com', 'https://dev.azure.com') {
     $settings["credential.$server.helper"] = '!"C:/Program Files/Iglu/iglu-agent.exe" git-credential'
     $settings["credential.$server.useHttpPath"] = 'true'

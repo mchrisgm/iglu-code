@@ -144,9 +144,9 @@ A company serves every workspace and site under a name of its own, which needs w
 Browsers keep some abilities for pages with HTTPS: the clipboard, previews inside VS Code, installing Iglu as an app. A home server has no certificate that browsers know.
 
 - Iglu works over plain HTTP on the home network from the first minute. Its cookies then lack the `Secure` flag and the `__Host-` prefix, which browsers refuse without HTTPS.
-- "Secure connection" in Home settings switches HTTPS on. Iglu makes a certificate authority of its own, which is limited to its own names and to private addresses, and a certificate from it. The page has the file to install and says how for Windows, macOS, iOS, Android and Linux.
-- The same ports then answer both: HTTPS gets Iglu, and plain HTTP gets a redirect, or the page with the certificate for a device that does not trust it yet.
-- HTTPS is switched on only by a request that itself came over HTTPS, so that nobody locks themselves out.
+- "Secure connection" in Home settings switches HTTPS on. Iglu makes a certificate authority of its own, which is limited to names of home networks, private addresses and the addresses it was opened at, and a certificate from it. The page has the file to install and says how for Windows, macOS, iOS, Android and Linux.
+- The same ports then answer both. **Use HTTPS only** ends plain HTTP: a device that still comes that way is taken to HTTPS, or to the page with the certificate if it does not trust it yet.
+- That switch works only for a request that itself came over HTTPS, so that nobody locks themselves out.
 
 ## 49. Backup and restore
 
@@ -189,7 +189,7 @@ Every step is one that the admin guide describes, done by the same scripts. It c
 
 ### 57.1 Data model
 
-`installation` has at most one row: the sealed values, the passcode's hash, the features that are off, whether passcodes are taken from outside, the nightly backup, and when it was set up.
+`installation` has at most one row: the sealed values, the passcode's hash, the features that are off, whether passcodes are taken from outside, the certificate for HTTPS with its sealed key, the nightly backup, and when it was set up.
 
 `home_ports` has a row for each port that is given: the port, and the igloo and app or the site that has it.
 
@@ -209,6 +209,8 @@ All of it in `api/openapi.yaml`.
 | `PUT /api/home/passcode` | changes it |
 | `POST /api/home/proxmox/look`, `PUT /api/home/proxmox` | tests and changes the connection |
 | `PUT`, `DELETE /api/home/github` | connects and disconnects GitHub |
+| `GET`, `POST`, `PUT /api/home/https` | shows HTTPS, makes the certificate for the address in use, and ends plain HTTP |
+| `GET /iglu.crt` | the certificate, for a device that has to trust it |
 | `GET`, `PUT /api/home/backup`, `POST /api/home/backup/download` | §49.2 |
 
 ### 57.3 Security rules

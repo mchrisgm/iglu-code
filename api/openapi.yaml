@@ -390,8 +390,18 @@ paths:
                 passcode:
                   $ref: "#/components/schemas/HomePasscode"
       responses:
-        "204":
+        "200":
           description: Signed in.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [location]
+                properties:
+                  location:
+                    type: string
+                    description: The page of Iglu to go on to, such as the sign-in of a hosted site that the device came from.
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -667,6 +677,93 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/home/https:
+    get:
+      operationId: getHomeHttps
+      summary: HTTPS with Iglu's own certificate (home spec §48).
+      tags: [home]
+      responses:
+        "200":
+          description: How it is set up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeHttps"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: makeHomeHttps
+      summary: Make a certificate for the address that this request uses.
+      description: |
+        The certificate that there is stays if it can vouch for that address.
+        If not, a new one takes its place, which every device has to trust again.
+      tags: [home]
+      responses:
+        "200":
+          description: Made.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeHttps"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: setHomeHttps
+      summary: Refuse plain HTTP, or answer it again.
+      description: |
+        Refusing it takes a request that itself came over Iglu's own HTTPS, so
+        that nobody locks themselves out. It signs the other devices out.
+      tags: [home]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [only]
+              properties:
+                only:
+                  type: boolean
+      responses:
+        "200":
+          description: Changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeHttps"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /iglu.crt:
+    get:
+      operationId: getHomeCertificate
+      summary: The certificate that a device has to trust for HTTPS at home.
+      description: Anybody can have it, over plain HTTP too. It is no secret, and a new device needs it first.
+      tags: [home]
+      responses:
+        "200":
+          description: The certificate, in PEM.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/x-x509-ca-cert:
+              schema:
+                type: string
+                format: binary
         "404":
           $ref: "#/components/responses/Error"
   /api/home/passcode:
@@ -28556,6 +28653,26 @@ components:
         github:
           type: string
           description: The GitHub account whose repositories Iglu uses.
+    HomeHttps:
+      type: object
+      required: [over, covered, only, address]
+      properties:
+        certificate:
+          type: string
+          description: What a device lists Iglu's certificate as. Absent until there is one.
+        covered:
+          type: boolean
+          description: Whether it vouches for the address that this request used.
+        over:
+          type: string
+          enum: [none, iglu, proxy]
+          description: What gave this request HTTPS.
+        only:
+          type: boolean
+          description: Whether Iglu refuses plain HTTP.
+        address:
+          type: string
+          description: Iglu's address with HTTPS, for the host that this request used.
     HomeServer:
       type: object
       required: [connected, managed]

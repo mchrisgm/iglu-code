@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -48,6 +49,7 @@ type Service struct {
 	cost int // bcrypt's
 
 	policies *policies.Service
+	https    atomic.Pointer[HTTPS]
 }
 
 // New returns a Service on pool. keys seals the saved values.

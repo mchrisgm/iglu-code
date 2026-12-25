@@ -243,6 +243,7 @@ ids of their own that are not listed.
 | Groups | `group-add`, `group-delete`, `group-edit`, `group-facts`, `group-invite`, `group-link`, `group-members-csv`, `group-members`, `group-pending`, `groups-list`, `groups-new`, `groups-search` |
 | History | `export-yaml`, `history-compare`, `history-diff`, `history-rollback-confirm`, `history-rollback`, `history-versions`, `object-budget`, `object-history`, `object-quotas`, `object-tabs` |
 | Home Connections | `home-github-disconnect`, `home-github-replace`, `home-github-save`, `home-github`, `home-proxmox-change`, `home-proxmox-save`, `home-proxmox` |
+| Home Https | `home-https-make`, `home-https-only`, `home-https`, `https-certificate`, `https-device`, `https-go` |
 | Home Passcode | `home-forget-device`, `home-passcode-again`, `home-passcode-anywhere-save`, `home-passcode-anywhere`, `home-passcode-new`, `home-passcode-now`, `home-passcode-others`, `home-passcode-save`, `home-passcode` |
 | Home Settings | `home-advanced`, `home-features` |
 | Hosting | `host-audience`, `host-dialog`, `host-name`, `host-save`, `host-summary`, `hosting-detected`, `hosting-folder`, `hosting-sites`, `hosting-suggested`, `igloo-hosting` |

@@ -178,6 +178,9 @@ func (w *Windows) routes(s *Server, mux *http.ServeMux) {
 			}
 		})
 	}
+	if s.CodeQuality != "" { // as for the languages
+		mux.HandleFunc("POST /hooks/apply", s.applyHooks)
+	}
 	mux.HandleFunc("POST /patch", w.update(s))
 }
 
@@ -713,7 +716,7 @@ func (w *Windows) applySecrets(_ context.Context, in agentapi.Secrets) error {
 // secretFiles writes the secrets that are files, and the registry sign-ins, where
 // Linux igloos have them under /run/iglu.
 func (w *Windows) secretFiles(in agentapi.Secrets) error {
-	personal, creds := map[string]string{}, map[string]string{}
+	personal, creds, scan := map[string]string{}, map[string]string{}, map[string]string{}
 	for _, sec := range in.Secrets {
 		if sec.File {
 			personal[sec.Name] = sec.Value
@@ -722,10 +725,13 @@ func (w *Windows) secretFiles(in agentapi.Secrets) error {
 	for _, c := range in.Creds {
 		creds[c.Name] = c.Content
 	}
+	if c := personalScan(in.Secrets); c != "" { // for the scan of commits (codequality.go)
+		scan["gitleaks.toml"] = strings.ReplaceAll(c, agentapi.CodeQualityDir, filepath.ToSlash(filepath.Join(w.Public, "code-quality")))
+	}
 	password := w.Password()
 	err := w.Machine.SecretFiles(agentapi.DesktopUser, password, w.keyed != password, map[string]map[string]string{
-		filepath.Join(w.Run, "personal"): personal, filepath.Join(w.Run, "creds"): creds})
-	if err == nil && len(personal)+len(creds) > 0 {
+		filepath.Join(w.Run, "personal"): personal, filepath.Join(w.Run, "creds"): creds, filepath.Join(w.Run, "scan"): scan})
+	if err == nil && len(personal)+len(creds)+len(scan) > 0 {
 		w.keyed = password
 	}
 	return err

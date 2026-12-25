@@ -152,7 +152,7 @@ var Tables = map[string]Table{
 	"ticket_links":             {"the approver's user id, or their name in the ticketing tool; linked to a request, so its requester", "The tickets of requests in ServiceNow or Jira", "Iglu, the ticketing tool", "privacy.retention_downloads_days once closed, or until the request is gone"},
 	"tunnels":                  {"user id, igloo id, port, bytes, a hash that names the browser sign-in of an open desktop", "Connections into igloos from the person's computer: the iglu command's tunnels, SSH and Windows desktops", "The iglu command, the person's SSH client and browser", "privacy.retention_usage_months"},
 	"vm_credentials":           {"linked to an igloo, so its owner; the password of its Windows user (encrypted), which nobody is shown", "Signing in to a Windows igloo's desktop", "Iglu", withIgloo},
-	"installation":             {"the owner's id, a hash of their passcode; the first admin's sign-in name, among sealed values", "What the first start in the browser saved, and the passcode of an Iglu at home", "Whoever set Iglu up; the owner", "As long as Iglu is installed"},
+	"installation":             {"the owner's id, a hash of their passcode; the first admin's sign-in name, among sealed values", "What the first start in the browser saved, and the passcode and HTTPS of an Iglu at home", "Whoever set Iglu up; the owner", "As long as Iglu is installed"},
 	"igloo_exports":            {"user ids of the owner and the admin, the admin's reason, the igloo's name and settings", "Full exports of igloos on the export storage", "Admins", "Until an admin deletes the export; it stops the owner's erasure"},
 	"templates":                {"for a team template: who published it, the groups they were in, their note", "What igloos are made from", "Admins, the person", "The row stays for the igloos made from it; erasing the person empties their name"},
 	"template_publishes":       {"user id, the igloo's name, their note, counts of what was cleaned", "Team templates being made from an igloo", "The person", "90 days if it was not published; else " + withAccount},
@@ -179,7 +179,7 @@ var Tables = map[string]Table{
 var Impersonal = []string{
 	"ai_providers", "anomaly_rules", "barrier_sides", "budget_events", "ca_bundles", "capacity_nodes", "capacity_samples", "change_approval_state",
 	"code_quality_profiles", "config_signing_keys", "custom_tutorials", "desktop_files_gone", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
-	"gpus", "group_parents", "group_policies", "group_quota_samples", "group_spend", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
+	"gpus", "group_parents", "group_policies", "group_quota_samples", "group_spend", "home_ports", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
 	"package_registries", "privacy_purge_runs", "branch_protection_profiles", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "scim_errors", "scim_groups", "server_keys",
 	"setup_progress", "site_health_checks", "status_days", "storage_checks", "team_template_groups", "ticket_integrations", "ticket_mappings", "tutorial_images", "upgrade_checks", "upgrades",
 }

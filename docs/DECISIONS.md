@@ -12903,6 +12903,27 @@ Chris chose "Each device enters a passcode once" over no question at all, which 
 - **An assistant gets no passcode, Proxmox secret or GitHub token.** These operations are for the owner, like SSH keys and data credentials at a company: a secret that an assistant is told goes to the service behind it.
 - **Iglu names the address that the assistant used.** A home is reached by a name, by an IP address or through a VPN, and an assistant refuses a server that calls itself something else. At a company it is always `IGLU_BASE_URL`.
 
+## D-984: A port for each app and site at home (§47)
+
+- **A port is an origin of its own**, so the rules of D-142 hold without DNS. It is given at the first use, under a lock, and is a row of `home_ports`. Ports that nobody had go first, then the one that was given longest ago, so an old bookmark rarely opens something else.
+- **The browser forgets what the place before stored** on the port, through `Clear-Site-Data`, which browsers follow only over HTTPS. Without HTTPS they keep no service worker either, the one thing that could answer for the next place.
+- **Cookies are shared by all ports of a host.** Iglu's own are taken out of every request to an igloo and out of every answer from one, and each port's cookie has the port in its name. What stays: over plain HTTP a page can write a
+  cookie with the name of Iglu's for a narrower path, which browsers send first, and so sign the browser out. It learns nothing by that, and over HTTPS the prefix `__Host-` allows no such path.
+- **What else reaches the whole host** is taken out of answers too: `Clear-Site-Data`, which would end every cookie of the host, and `Strict-Transport-Security`, which would end plain HTTP for every program on it.
+- **Links use the address of the request** and not `IGLU_BASE_URL`, because a home is reached by a name, by its address and through a VPN. What runs without a request, such as a notice, uses the address of the first start.
+- **100 ports, and at most 1000.** Iglu listens on all of them from the start: opening one when it is needed would fail later, when somebody waits for it. Ports that another program has are left out and logged. **Rejected: one port with paths**, where every app would share one origin.
+
+## D-985: HTTPS with an authority of one's own (§48)
+
+- **Iglu makes the authority, with the code of the one for its agents** (D-121). **Rejected: Let's Encrypt**, which needs a domain; and a certificate without an authority, which iPhones do not let anybody trust and which every new address would need again.
+- **Critical name constraints** limit it to `.local`, `.lan`, `.home`, `.home.arpa`, `.internal`, `.localhost`, private addresses and the hosts that the owner opened Iglu at. A device that does not understand them refuses the certificate. The key is sealed in `installation.https_key_enc`.
+- **Certificates are made when a browser asks**, for the name it wants or the address it came to. They last a year, which Apple's limit allows, are renewed a month before, and are kept in memory only. The authority lasts ten years. A new private address needs nothing new on any device.
+- **The same port answers both.** The first byte of a connection tells TLS from HTTP. A second port would need another bookmark, another rule in a firewall and another origin.
+- **HTTPS only is a choice, and only over HTTPS.** Plain requests then get 403 `https_only`, except for the pages, which hold nothing, the certificate and the health checks. Other devices, assistants and the `iglu` command are signed out, since their cookies and keys may have travelled in the clear.
+- **No `Strict-Transport-Security` at home.** The owner could not go back to plain HTTP, and other programs on the same host would lose it too.
+- **The certificate is downloaded over plain HTTP**, because the device cannot check it yet. That trusts the network for that moment, as the passcode did before.
+- **HTTP/1.1 only**, since Iglu's listener hands Go's server connections that are decrypted already. In a home network that is no loss.
+
 ## D-990: An assistant with the access of its person (§26.4, extension §50 to §55)
 
 Asked for on 25 December 2026, in [spec-assistants.md](spec-assistants.md). It replaces "never file contents, never a command" of §26.4 and D-809 for people at `ai.mcp: full`, and nothing for the others.
@@ -13048,3 +13069,18 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
   `.mise.local.toml`. One that an earlier version wrote for Rust stays and does no harm.
 - Tried with the real Rust 1.101.0: the agent installed it, and a crate with a dependency built, ran, and passed
   `cargo clippy`, for a user without `~/.cargo`.
+
+## D-1018: Checks at commit and push in Windows igloos (§12.21, §12.12, §12.18)
+
+- **The same dispatcher runs in both.** Git for Windows brings a shell for hooks, so the script of the Linux template does its work there unchanged, with the folders in three variables that the
+  script already read. **Rejected:** a second one in PowerShell or Go, which would have to be kept the same as the first.
+- **The template brings the tools**, in the versions of the Linux template: pre-commit, pre-commit-hooks, ruff and nbstripout with a Python of their own that `uv` installs, gitleaks, jq, and Prettier with a Node.js of its own.
+  They are last on the PATH, after what a person or a repository chose.
+- **`prettier.exe` is a hard link to the agent's program**, as the wrappers of D-1016 are. npm would make a `prettier.cmd`, and `cmd.exe` reads a file named `a&b.js`, which pre-commit hands to it, as a command of its own.
+  A repository from outside the firm could then run something at a commit.
+- **Files keep the line ends of the repository** (`core.autocrlf` is `input` for the machine). With the `true` that Git's installer sets, a clone has Windows' line ends, and `prettier --check` fails every file that Linux igloos and the CI pass.
+  A person can change it for themselves, and a repository for its files in `.gitattributes`.
+- **A repository on another drive gets a copy of the firm's config in its `.git` folder** for the check. pre-commit makes the path of its config relative to the repository, which Windows cannot do from one drive to another, so commits on a network drive would have stopped.
+- **The rules that hold a person's own secrets are an encrypted file**, as their secrets are (D-1011).
+- **Iglu's extension names the firm's files by their Linux paths**, and Prettier's extension fills in no variables. The template's build writes the paths of Windows into the copy that it ships.
+- **An igloo from an older template goes on without the checks**, as Windows igloos did, and Iglu does not report it each time. The hooks advise people. The hard controls are on the git host.

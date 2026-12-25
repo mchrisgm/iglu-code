@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/homeports"
 	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
 
@@ -40,6 +41,8 @@ func (s *Server) OpenIgloo(ctx context.Context, request OpenIglooRequestObject) 
 		return OpenIgloo404JSONResponse(noIgloo.body), nil
 	case errors.Is(err, workspace.ErrNoOrigin):
 		return OpenIgloo409JSONResponse(noOrigin), nil
+	case errors.Is(err, homeports.ErrNoneFree):
+		return OpenIgloo409JSONResponse(Error{Error: "no_port", Message: homeports.NoneFree}), nil
 	case err != nil:
 		return nil, err
 	}

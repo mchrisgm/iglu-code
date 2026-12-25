@@ -65,3 +65,15 @@ SELECT
     (SELECT coalesce(max(storage_gb), 0) FROM capacity_nodes)::bigint AS storage_gb,
     (SELECT coalesce(max(gpus), 0) FROM capacity_nodes)::int AS gpus,
     EXISTS (SELECT 1 FROM settings WHERE key = 'backup.storage' AND value_json <> '""') AS backup_storage;
+
+-- name: HomeHTTPS :one
+SELECT https_ca_pem, https_key_enc, https_hosts, https_only FROM installation WHERE kind = 'home';
+
+-- name: SetHomeCertificate :exec
+UPDATE installation SET https_ca_pem = @ca_pem, https_key_enc = @key_enc, https_hosts = @hosts WHERE kind = 'home';
+
+-- name: SetHTTPSOnly :exec
+-- Refusing plain HTTP ends the sign-ins of assistants and of the iglu command,
+-- whose tokens may have crossed the network where somebody could read them.
+WITH ended AS (UPDATE cli_tokens SET revoked_at = now() WHERE @https_only AND revoked_at IS NULL)
+UPDATE installation SET https_only = @https_only WHERE kind = 'home';

@@ -324,7 +324,7 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
           spellCheck={false}
           onChange={(e) => set({ name: e.target.value.toLowerCase() })}
           error={errorAt('name') ?? (check && !check.available ? check.problem : undefined)}
-          help={check?.available ? `Its address: ${check.address}` : '3 to 40 lowercase letters, digits and hyphens.'}
+          help={check?.available ? (check.address ? `Its address: ${check.address}` : 'This name is free.') : '3 to 40 lowercase letters, digits and hyphens.'}
           data-tour="host-name"
         />
         <Select label="Who can open it" value={f.exposure} onChange={(e) => set(withEnd(limits, f, e.target.value))} error={errorAt('exposure')} help={limits.exposure_why}>

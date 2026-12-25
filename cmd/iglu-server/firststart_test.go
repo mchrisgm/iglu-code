@@ -32,9 +32,21 @@ import (
 func TestAHomeNeedsNoDomainAndNoHTTPS(t *testing.T) {
 	env := map[string]string{"IGLU_DATABASE_URL": "postgres://iglu@db/iglu", "IGLU_ENC_KEYS": testKeys, "IGLU_BASE_URL": "http://192.168.1.20:8787", "IGLU_PVE_CA": "pem"}
 	read := func(k string) string { return env[k] }
-	if cfg, problems := loadConfig(true, read); len(problems) != 0 || !cfg.home || cfg.baseURL != env["IGLU_BASE_URL"] || cfg.pveCA != "pem" {
+	if cfg, problems := loadConfig(true, read); len(problems) != 0 || !cfg.home || cfg.baseURL != env["IGLU_BASE_URL"] || cfg.pveCA != "pem" || cfg.homePorts != [2]int{8800, 8899} {
 		t.Errorf("a home: %+v, problems %q", cfg, problems)
 	}
+	for ports, want := range map[string][2]int{"9000-9049": {9000, 9049}, "9000-9000": {9000, 9000}, "8700-8799": {}, "2222-2300": {}, "9049-9000": {}, "0-100": {}, "9000": {}, "1-65535": {}, "9000-99999": {}} {
+		env["IGLU_HOME_PORTS"] = ports
+		cfg, problems := loadConfig(true, read)
+		if refused := len(problems) == 1 && strings.Contains(problems[0], "IGLU_HOME_PORTS"); cfg.homePorts != want || refused != (want == [2]int{}) {
+			t.Errorf("IGLU_HOME_PORTS=%s: %v, problems %q", ports, cfg.homePorts, problems)
+		}
+	}
+	env["IGLU_HOME_PORTS"], env["IGLU_WORKSPACE_DOMAIN"] = "", "ws.home.example"
+	if cfg, problems := loadConfig(true, read); len(problems) != 0 || cfg.homePorts != [2]int{} || cfg.workspace.Domain != "ws.home.example" {
+		t.Errorf("a home with a domain: %v, problems %q", cfg.homePorts, problems)
+	}
+	delete(env, "IGLU_WORKSPACE_DOMAIN")
 	_, problems := loadConfig(false, read)
 	if all := strings.Join(problems, "\n"); len(problems) != 2 || !strings.Contains(all, "IGLU_BASE_URL") || !strings.Contains(all, "IGLU_WORKSPACE_DOMAIN") {
 		t.Errorf("a company: %q", problems)

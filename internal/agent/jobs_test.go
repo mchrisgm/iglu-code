@@ -548,8 +548,7 @@ func TestAJobRunsInAWindowsIgloo(t *testing.T) {
 		t.Fatal(err)
 	}
 	until(t, "the end is told", func() bool {
-		e := host.heard()
-		return e[len(e)-1].Run == r.ID && e[len(e)-1].Event == agentapi.JobEnded
+		return slices.ContainsFunc(host.heard(), func(e agentapi.JobEvent) bool { return e.Run == r.ID && e.Event == agentapi.JobEnded })
 	})
 	if log := readFile(t, filepath.Join(j.Root, agentapi.JobLogDir, r.ID+".log")); !strings.Contains(log, "the user is not signed in") {
 		t.Errorf("the log is %q", log)

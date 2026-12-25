@@ -93,8 +93,8 @@ function Passcode() {
     if (!passcode) return setError('Enter your passcode.')
     setBusy(true)
     setError('')
-    sendJSON('POST', '/auth/passcode', { passcode }).then(
-      () => window.location.assign('/'),
+    sendJSON<{ location: string }>('POST', '/auth/passcode', { passcode }).then(
+      ({ location }) => window.location.assign(location),
       (e: unknown) => {
         setBusy(false)
         setPasscode('')

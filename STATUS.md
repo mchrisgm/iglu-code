@@ -1120,12 +1120,12 @@ decisions D-977 to D-989 are for this tier.
 
 | # | Row | Sections | State |
 | --- | --- | --- | --- |
-| 1 | Home mode, the first start, features | §44, §45, §46 | in review, [#459](https://github.com/mchrisgm/iglu-code/pull/459); D-977 to D-983, migration 00928 |
-| 2 | Ports for workspaces and sites, HTTPS | §47, §48 | next |
-| 3 | Backup and restore | §49 | |
+| 1 | Home mode, the first start, features | §44, §45, §46 | done, [#459](https://github.com/mchrisgm/iglu-code/pull/459); D-977 to D-983, migration 00928 |
+| 2 | Ports for workspaces and sites, HTTPS | §47, §48 | in review, [#461](https://github.com/mchrisgm/iglu-code/pull/461); D-984, D-985, migrations 00929 and 00930 |
+| 3 | Backup and restore | §49 | next |
 | 4 | The installer, its test on a real Proxmox VE, the guide, the close of the tier | §56 | |
 
-What holds the acceptance criteria of §57.5 so far (8 to 10 and 12 come with rows 2 to 4):
+What holds the acceptance criteria of §57.5 so far (9, 10 and 12 come with rows 3 and 4):
 
 | # | Held by |
 |---|---|
@@ -1136,6 +1136,7 @@ What holds the acceptance criteria of §57.5 so far (8 to 10 and 12 come with ro
 | 5 | `TestSettingUpAHomeMakesItsOwner` |
 | 6 | `TestASwitchedOffFeatureLeavesThePolicy`, `TestTheOwnerSwitchesFeatures`, `home.spec.ts` |
 | 7 | `TestTheHomePolicyFollowsTheCatalogues` |
+| 8 | `TestAPortAnswersForWhatHasIt`, `TestAnIglooAtHomeOpensOnAPort`, `home.spec.ts` |
 | 11 | `TestAConfiguredServerNeverServesTheFirstStart` |
 
 ## AI assistants that work like their person (P4)
@@ -1146,7 +1147,7 @@ The specification is [docs/spec-assistants.md](docs/spec-assistants.md), §50 to
 | Row | What | Spec | State |
 |---|---|---|---|
 | 1 | `/mcp` with sign-in in the browser and keys, the level `full`, files and commands, every operation of the API, the pages | §50 to §55 | done, [#452](https://github.com/mchrisgm/iglu-code/pull/452) |
-| 2 | Home mode starts at `full`, and the owner's own sign-in gives admin rights | §52 | in review, [#459](https://github.com/mchrisgm/iglu-code/pull/459); D-983, [#451](https://github.com/mchrisgm/iglu-code/issues/451) |
+| 2 | Home mode starts at `full`, and the owner's own sign-in gives admin rights | §52 | done, [#459](https://github.com/mchrisgm/iglu-code/pull/459); D-983, [#451](https://github.com/mchrisgm/iglu-code/issues/451) |
 
 **Tried for real:** Claude Code 2.1 connects to the mock server by its browser sign-in and with a key.
 `make test-proxmox` has one write and run a file in an igloo on a real Proxmox VE.
@@ -1165,8 +1166,8 @@ migrations from 00960). Windows is tried for real on Windows Server 2025 in `.gi
 | 4 | A terminal in the browser (PowerShell), and the recording of its commands | §12.15, §12.13 | merged ([#450](https://github.com/mchrisgm/iglu-code/pull/450)); D-1013 |
 | 5 | Jobs, hosted sites and tunnels | §23, §24 | merged ([#455](https://github.com/mchrisgm/iglu-code/pull/455)); D-1014 |
 | 6 | An editor over SSH, settings sync and dotfiles | §26 | merged ([#456](https://github.com/mchrisgm/iglu-code/pull/456)); D-1015 |
-| 7 | The catalogue of language versions, repository pins and setup steps | §12.22, §11.1 | in review; D-1016, migration 00960 |
-| 8 | Code-quality hooks and secret scanning at commit | §12.21, §12.12 | |
+| 7 | The catalogue of language versions, repository pins and setup steps | §12.22, §11.1 | merged ([#460](https://github.com/mchrisgm/iglu-code/pull/460)); D-1016, migration 00960 |
+| 8 | Code-quality hooks and secret scanning at commit | §12.21, §12.12 | in review; D-1018 |
 | 9 | Graphics cards, and team templates made from a Windows igloo | §12.17, §12.16 | |
 
 ## Known gaps
@@ -1208,7 +1209,6 @@ What finished rows leave, with the decision or issue. What Iglu does not offer a
 
 - How busy a slice of a graphics card is cannot be measured from inside an igloo, so the rule for idle
   cards finds a slice only while no program has it open ([#409](https://github.com/mchrisgm/iglu-code/issues/409)).
-- A home without a domain cannot open workspaces or sites until row 2 of P4 is done.
 - Windows igloos lack what is left of D-926: see "Windows igloos (#414)" above.
 - A virtual machine has no NFS drives, and no drive with a shared account where its owner is or was an
   administrator (D-943).

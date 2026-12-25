@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -81,14 +82,25 @@ func WindowsRuntimes(iglu, state string, hc *http.Client, w *Windows) Runtimes {
 	}
 }
 
-// Wrapped runs the version of R, .NET or Rust that the current folder asks for, when
-// this program was started as one of the links in .wrappers. It does not return then.
+// Wrapped runs what this program stands in for, when it was started as a link to it, and
+// does not return then: the version of R, .NET or Rust that the current folder asks for
+// (.wrappers), or Prettier. A .cmd file would have cmd.exe read the names of a
+// repository's files, which the firm's checks hand to Prettier, for commands of its own.
 func Wrapped(args []string) {
 	link, err := os.Executable()
-	if err != nil || filepath.Base(filepath.Dir(link)) != ".wrappers" {
+	if err != nil {
 		return
 	}
-	code, err := runBehind(link, args)
+	var code int
+	switch {
+	case filepath.Base(filepath.Dir(link)) == ".wrappers":
+		code, err = runBehind(link, args)
+	case strings.EqualFold(filepath.Base(link), "prettier.exe"):
+		folder := filepath.Join(filepath.Dir(link), "..", "prettier")
+		code, err = instead(filepath.Join(folder, "node.exe"), append([]string{filepath.Join(folder, "bin", "prettier.cjs")}, args...))
+	default:
+		return
+	}
 	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "Iglu:", err)
 		code = 1
@@ -113,6 +125,11 @@ func runBehind(link string, args []string) (int, error) {
 			return 0, err
 		}
 	}
+	return instead(program, args)
+}
+
+// instead runs a program in place of this one.
+func instead(program string, args []string) (int, error) {
 	cmd := exec.Command(program, args...) //nolint:gosec,noctx // the person's own command, as themselves
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	signal.Notify(make(chan os.Signal, 1), os.Interrupt) // Ctrl+C is for that program: R stops its calculation alone
