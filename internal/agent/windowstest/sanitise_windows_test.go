@@ -121,7 +121,7 @@ Set-Content C:\iglu-test\sysprep.txt ran`), 0o600))
 
 	t.Run("an igloo from it", func(t *testing.T) {
 		i.mu.Lock()
-		i.key = req.EnrolKey
+		i.key, i.jobs = req.EnrolKey, nil // a new igloo has run nothing
 		i.mu.Unlock()
 		must(t, os.Remove(`C:\iglu-test\filler`))
 		run(t, "sc.exe", "stop", "iglu-agent")
