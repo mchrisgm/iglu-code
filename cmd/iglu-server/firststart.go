@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/api"
@@ -54,6 +55,15 @@ func configured(ctx context.Context, getenv func(string) string, listen func() (
 		return nil, false, err
 	}
 	defer pool.Close()
+	if getenv("IGLU_BASE_URL") != "" {
+		// Without an installation the environment configures this Iglu. Nothing is
+		// migrated then until its configuration is read: with a mistake in it, the
+		// version before this one still runs.
+		_, err := store.New(pool).Installation(ctx)
+		if pg, ok := errors.AsType[*pgconn.PgError](err); errors.Is(err, pgx.ErrNoRows) || ok && pg.Code == "42P01" { // no such table
+			return getenv, false, nil
+		}
+	}
 	if err := store.Prepare(ctx, pool); err != nil {
 		return nil, false, err
 	}
@@ -202,6 +212,10 @@ func (f *firstStart) finish(ctx context.Context, a home.Answers, trusted string)
 	if err := config.Load(ctx); err != nil {
 		return err
 	}
+	if err := sameKind(cfg, config.Decode); err != nil {
+		// Only the environment stands before the answers.
+		return wrongAnswer("COMPANY_PROVIDER is set to a sign-in that does not go with your choice: remove it and start Iglu again")
+	}
 	if pve, err := connectProxmox(ctx, cfg.mock, cfg.pveTokenSecret, cfg.pveCA, config.Decode); err != nil {
 		return &home.WrongError{Page: "server", Message: "Iglu cannot use this Proxmox server: " + err.Error() + "."}
 	} else if pve != nil && !cfg.mock {
@@ -293,7 +307,7 @@ func signInWorks(ctx context.Context, c home.Company, cfg config, set *settings.
 }
 
 // demoAnswers set up the home of make demo-home.
-var demoAnswers = home.Answers{Home: true, Address: "http://localhost" + mainAddr, TimeZone: "Europe/London", Name: "Robin", Passcode: "246810", GitHubToken: "github_pat_demo"}
+var demoAnswers = home.Answers{Home: true, Address: "http://localhost" + mainAddr, TimeZone: "Europe/London", Name: "Robin", Passcode: "246810", GitHubToken: "github_pat_demo"} //nolint:gosec // G101: made up
 
 // mockFingerprint is that of the mock Proxmox's certificate, which has to be
 // trusted like a real one.

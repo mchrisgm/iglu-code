@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/home"
@@ -191,6 +193,14 @@ func TestAConfiguredServerNeverServesTheFirstStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
+	// Its configuration is not read yet, and one with a mistake must not have
+	// moved the database to this version.
+	if err := store.CheckMigrations(t.Context(), pool); err == nil {
+		t.Error("the database is migrated before the configuration is read")
+	}
+	if err := store.Prepare(t.Context(), pool); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(t.Context(), "INSERT INTO users (display_name) VALUES ('Maya')"); err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +252,7 @@ func TestAnswersAreTriedBeforeTheyAreSaved(t *testing.T) {
 	with := func(p home.Server) home.Answers { a := atHome; a.Proxmox = &p; return a }
 	withToken := atHome
 	withToken.GitHubToken = "wrong"
-	pve := home.Server{Address: "https://127.0.0.1:1", TokenID: "iglu@pve!iglu", Secret: "s", Storage: "tank"}
+	pve := home.Server{Address: "https://127.0.0.1:1", TokenID: "iglu@pve!iglu", Secret: "s", Storage: "tank"} //nolint:gosec // G101: made up
 	local := pve
 	local.Storage = "local"
 	firm := home.Answers{Address: "https://iglu.firm.example", TimeZone: "UTC", Company: home.Company{WorkspaceDomain: "ws.iglu.firm.example",
@@ -274,6 +284,34 @@ func TestAnswersAreTriedBeforeTheyAreSaved(t *testing.T) {
 	var kept int
 	if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM installation) + (SELECT count(*) FROM settings) + (SELECT count(*) FROM users)").Scan(&kept); err != nil || kept != 0 {
 		t.Errorf("%d rows were kept, %v", kept, err)
+	}
+}
+
+// A sign-in provider left in the environment stands before the answers. The
+// server would never start with it, and the first start runs only once.
+func TestAnAnswerThatTheEnvironmentContradictsIsRefused(t *testing.T) {
+	ctx := t.Context()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	keys, _ := keyring.Parse(testKeys)
+	f := &firstStart{pool: pool, keys: keys, getenv: func(k string) string {
+		return map[string]string{"IGLU_DATABASE_URL": "postgres://unused", "IGLU_ENC_KEYS": testKeys, "COMPANY_PROVIDER": "microsoft"}[k]
+	}}
+	err = audit.New(pool, keys).InTx(ctx, func(ctx context.Context) error {
+		return f.finish(ctx, home.Answers{Home: true, Address: "http://127.0.0.1:8787", TimeZone: "UTC", Name: "Robin", Passcode: "246810"}, "")
+	})
+	var wrong *home.WrongError
+	if !errors.As(err, &wrong) || wrong.Page != "ready" || !strings.Contains(wrong.Message, "COMPANY_PROVIDER") {
+		t.Errorf("a home with a company's provider in the environment: %v", err)
+	}
+	if _, err := store.New(pool).Installation(ctx); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("an installation was kept: %v", err)
 	}
 }
 
@@ -339,7 +377,7 @@ func TestAnotherProxmoxServerIsUsedFromTheNextStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	save := homeProxmox(pool, home.New(pool, keys), true, inUse.Decode)
-	server := home.Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "s3cret", Storage: "local"}
+	server := home.Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "s3cret", Storage: "local"} //nolint:gosec // G101: made up
 	if err := save(ctx, server, mockFingerprint); err == nil {
 		t.Error("a storage without save points is saved")
 	}
