@@ -180,11 +180,12 @@ One file that holds everything Iglu itself knows: the database, and the keys tha
 `scripts/install-home.sh`, run on the Proxmox server, takes a new home server to the link that opens the first start:
 
 - it checks the version of Proxmox VE, the free space and that nothing of Iglu is there yet, says what it will do, and asks;
+- it builds Iglu from the copy that it came with, in a container that it deletes afterwards;
 - it makes the network for igloos, the gateway with its firewall and its resolver, Iglu's role and token, a container for Iglu with its database, and `iglu-hostd`;
-- it builds the first template;
-- it prints the link, with the setup code.
+- it prints the link, with the setup code;
+- it builds the first template, while the owner answers the assistant.
 
-Every step is one that the admin guide describes, done by the same scripts. It can be run again after a failure, and `--uninstall` takes away what it made, after a yes, except for igloos.
+Every step is one that the admin guide describes, done by the same scripts. It can be run again after a failure, and from a newer copy to update Iglu. `--uninstall` takes away what it made, after a yes, except for igloos and their network.
 
 ## 57. Data model, API and tests
 

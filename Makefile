@@ -13,7 +13,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 TEST_DB_DEFAULT := postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable
 export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 
-.PHONY: build programs lint test test-go test-web test-idp test-proxmox audit generate db-up db-down web-deps web-build demo demo-fresh demo-oidc demo-home demo-first-start clients-deps clients
+.PHONY: build programs lint test test-go test-web test-idp test-proxmox test-proxmox-home audit generate db-up db-down web-deps web-build demo demo-fresh demo-oidc demo-home demo-first-start clients-deps clients
 
 build: web-build programs ## Static binaries in ./bin, with the web app embedded
 
@@ -172,6 +172,10 @@ test-proxmox: db-up build clients ## A template and an igloo on a real Proxmox V
 	trap '$(TEST_IDP) down --volumes; $(TEST_COLLAB) stop collab; sudo deploy/test-proxmox/node.sh down $(FOLDER)' EXIT; \
 		$(TEST_IDP) up -d --wait authentik-server authentik-worker && $(TEST_COLLAB) up -d --build collab && sudo deploy/test-proxmox/node.sh up $(FOLDER) && \
 		IGLU_TEST_NODE=$(FOLDER) go test -tags idp -count=1 -timeout 40m -v -run TestIgluOnProxmox ./internal/idptest || { $(TEST_IDP) logs --tail 50; exit 1; }
+
+test-proxmox-home: FOLDER ?= /var/tmp/iglu-test-proxmox
+test-proxmox-home: web-deps ## The installer for one person at home on a real Proxmox VE, from the script to an igloo in the browser
+	trap 'sudo deploy/test-proxmox/node.sh down $(FOLDER)' EXIT; deploy/test-proxmox/home.sh $(FOLDER)
 
 audit: web-deps clients-deps ## Known vulnerabilities: reachable ones in Go, any in the npm tree
 	@# Build govulncheck with this module's Go, or it cannot load our packages.

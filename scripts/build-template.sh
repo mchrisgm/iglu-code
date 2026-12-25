@@ -87,7 +87,7 @@ case $VERSION in [0-9A-Za-z]*) ;; *) die "VERSION must start with a letter or di
 case $VERSION in *[!0-9A-Za-z.+-]*) die "VERSION may hold letters, digits, dots, plus and hyphens" ;; esac
 VMID=${VMID:-$(pvesh get /cluster/nextid)}
 if [ -z "${OSTEMPLATE:-}" ]; then
-	OSTEMPLATE=$(pveam list local | awk '$1 ~ /debian-12-standard_/ {print $1}' | sort -V | tail -n 1)
+	OSTEMPLATE=$(pveam list local | awk '$1 ~ /debian-12-standard_.*_amd64[.]/ {print $1}' | sort -V | tail -n 1)
 	[ -n "$OSTEMPLATE" ] || die "no debian-12-standard template in local; run: pveam update && pveam available --section system, then pveam download local <name>"
 fi
 

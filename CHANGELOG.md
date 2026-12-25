@@ -19,6 +19,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - HTTPS at home (§48): **Home settings → Secure connection** makes a certificate, says how each kind of device comes to trust it, and can end plain HTTP. Read [Secure connection](docs/admin/home.md#secure-connection).
 - Backups of Iglu itself (§49): **Home settings → Backups** makes one encrypted file with everything Iglu knows, as a download or every day into a folder, and the first page of a new Iglu offers
   **Restore from a backup**. Igloos that Proxmox lost are listed there and come back from Proxmox's own backups. `iglu-admin backup` makes such a file for a company too. Read [Backups](docs/admin/home.md#backups).
+- An installer for a server at home (§56): `scripts/install-home.sh` on a Proxmox VE server makes the network for igloos, a container with Iglu and its database, and the first template, and prints the link that opens
+  the setup assistant. Run it again to update, or with `--uninstall` to take it away. Read [Install](docs/admin/home.md#install).
 - AI assistants that work in Iglu as their person ([extension](docs/spec-assistants.md) §50 to §54): point Claude Code, Codex, VS Code or another assistant at
   `<your Iglu address>/mcp` and sign in. With the new value `full` of the policy field **Iglu for AI assistants** it makes igloos, writes and runs code in them, publishes, shares, and does
   whatever else the person may, with the same policies and approvals. Admin roles count only if the person ticks them. **Profile → AI assistants** connects and disconnects them, and shows
