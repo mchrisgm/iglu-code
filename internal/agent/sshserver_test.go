@@ -43,7 +43,7 @@ func sshIgloo(t *testing.T) (s *SSH, connect func() (*ssh.Client, error)) {
 			if line == "missing" {
 				return nil, errors.New("no such program")
 			}
-			return exec.Command("/bin/sh", "-c", line), nil
+			return exec.Command("/bin/sh", "-c", line), nil //nolint:gosec // G204: the lines of these tests
 		},
 		Console: func(_ *exec.Cmd, screen io.ReadWriter, sizes <-chan ConsoleSize) (int, error) {
 			b := make([]byte, 5)

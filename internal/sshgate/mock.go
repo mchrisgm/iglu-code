@@ -82,15 +82,13 @@ func (m *Mock) Dial(ctx context.Context, addr netip.AddrPort) (net.Conn, error) 
 
 func (m *Mock) serve(conn net.Conn, addr netip.Addr) {
 	defer func() { _ = conn.Close() }()
-	var prompt string
 	config := &ssh.ServerConfig{PublicKeyCallback: func(meta ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		if meta.User() != "dev" || m.let[addr].key != string(key.Marshal()) {
 			return nil, errors.New("not the session's key")
 		}
-		prompt = m.let[addr].prompt
-		return nil, nil //nolint:nilnil // no permissions to set
+		return &ssh.Permissions{Extensions: map[string]string{"prompt": m.let[addr].prompt}}, nil
 	}}
 	m.mu.Lock()
 	config.AddHostKey(m.host)
@@ -107,7 +105,7 @@ func (m *Mock) serve(conn net.Conn, addr netip.Addr) {
 			continue
 		}
 		if c, asks, err := ch.Accept(); err == nil {
-			go mockSession(c, asks, prompt)
+			go mockSession(c, asks, server.Permissions.Extensions["prompt"])
 		}
 	}
 }
