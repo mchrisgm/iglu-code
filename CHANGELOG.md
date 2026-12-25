@@ -1143,6 +1143,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- The igloos of a Windows template connect to Iglu. The template's last step took all rights from the key that they enrol with, so their agent could not read it. Build your Windows templates again.
 - An Iglu in a container scans the language versions that you import. With Trivy added as [the guide says](docs/admin/installing.md), each scan ended with "could not be unpacked", because Iglu's image has no `tar`, and the version could not be published.
 - With the **prettier** check on, a commit with a notebook in it was always stopped, because prettier has no parser for notebooks. It passes over such files now.
 - Igloos with Rust have `cargo`, `rustc` and the rest of Rust in their terminals, which were installed but not found. A version that a repository pins is used there, as for R and .NET.
