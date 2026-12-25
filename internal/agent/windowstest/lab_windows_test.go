@@ -138,6 +138,8 @@ func TestLab(t *testing.T) {
 		must(t, is(ctx, c, "v1.1.0"))
 		// Iglu gives a new agent a new password, and what is open goes on.
 		_, err = c.SetDesktop(ctx, agentapi.Desktop{Password: userPassword + "2"})
+		must(t, err)
+		_, err = c.ApplyConfig(ctx, agentapi.Config{Env: map[string]string{"STAGE": "dev"}})
 		must(t, errors.Join(err, c.ApplySecrets(ctx, secrets)))
 		if got := typed(t, "work>", "'stage='+$env:STAGE; 'file='+(Get-Content "+keyFile+"); 'end='+(1+1)\r", "end=2"); listener(t) != ttyd || !strings.Contains(got, "stage=dev") || !strings.Contains(got, "file=s3cret in a file") {
 			t.Errorf("another terminal, or it lacks something: %q", got)
