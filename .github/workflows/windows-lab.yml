@@ -21,35 +21,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  agent:
+  runtimes:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
-      # Actions are pinned by commit; the comment names the release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: clients/vscode-iglu/package-lock.json
-      - name: Package Iglu's VS Code extension, as make clients does
-        run: |
-          npm --prefix clients/vscode-iglu ci
-          if ($LASTEXITCODE) { exit 1 }
-          npm --prefix clients/vscode-iglu run package
-      - name: Build
-        run: go vet ./cmd/iglu-agent ./cmd/iglu-data ./internal/release ./internal/agent/windowstest/...
-      - name: Try the agent as LocalSystem, and sign in to its desktop
-        shell: pwsh
-        run: ./internal/agent/windowstest/run.ps1
-      - name: What the installers wrote
-        if: failure()
-        shell: pwsh
-        run: >-
-          Get-ChildItem C:\Windows\SystemTemp, C:\Windows\Temp -Filter *.log -ErrorAction SilentlyContinue |
-          Sort-Object LastWriteTime | Select-Object -Last 4 | ForEach-Object { "::group::$_"; Get-Content -Tail 300 $_; '::endgroup::' }
+      - shell: pwsh
+        run: ./lab/run-runtimes.ps1
