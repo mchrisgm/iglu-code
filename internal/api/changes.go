@@ -702,7 +702,10 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		}
 	}()
 	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
-	in := store.WithTx(ctx, tx)
+	in, write := store.WithTx(ctx, tx), func() error { return nil }
+	if s.audit != nil {
+		in, write = s.audit.Keep(ctx, tx)
+	}
 
 	target := r.URL.RequestURI()
 	before := s.viewOf(in, rp, g, path, body)
@@ -740,6 +743,19 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		if err == nil {
 			err = errors.Join(s.keepVersion(in, g.kind, d.TargetID, d.After, rec.body.Bytes(), cr.ID, session.UserID), rp.keepAll(cr.ID))
 		}
+		if err == nil && !direct {
+			e := changeEvent("change_request.apply", cr) // no second person saw it (§13.1)
+			if mode == changes.Emergency {
+				e.Action = "change_request.emergency"
+				if number != "" {
+					e.Details["change_number"] = number
+				}
+			}
+			s.record(in, e)
+		}
+		if err == nil {
+			err = write()
+		}
 		if err == nil {
 			err = tx.Commit(ctx)
 		}
@@ -747,15 +763,7 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			return fail("applying", err)
 		}
 		s.committed(ctx)
-		if !direct && (mode == changes.Off || mode == changes.Bootstrap) {
-			s.record(ctx, changeEvent("change_request.apply", cr)) // no second person saw it (§13.1)
-		}
 		if mode == changes.Emergency {
-			e := changeEvent("change_request.emergency", cr)
-			if number != "" {
-				e.Details["change_number"] = number
-			}
-			s.record(ctx, e)
 			s.tell(ctx, s.holders(ctx, "changes.approve", session.UserID), notify.Notice{
 				Kind:     notify.ChangeRequestPending,
 				Title:    session.DisplayName + " made an emergency change",
@@ -773,14 +781,19 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return fail("undoing the trial", err)
 	}
 	d.TargetID = segment(path, g.target) // a new object's id from the trial names nothing
-	cr, err := s.changes.Create(ctx, d)
-	if err == nil {
-		err = s.changes.StampProposed(ctx, cr)
-	}
+	var cr changes.Request
+	err = s.together(ctx, func(ctx context.Context) (err error) {
+		if cr, err = s.changes.Create(ctx, d); err == nil {
+			err = s.changes.StampProposed(ctx, cr)
+		}
+		if err == nil {
+			s.record(ctx, changeEvent("change_request.propose", cr))
+		}
+		return err
+	})
 	if err != nil {
 		return fail("storing the request", err)
 	}
-	s.record(ctx, changeEvent("change_request.propose", cr))
 	asks := ticketing.ChangeRequest
 	if ticketing.Exempt(cr.Kind) {
 		asks = ""
@@ -1053,12 +1066,20 @@ func (s *Server) RejectChangeRequest(ctx context.Context, request RejectChangeRe
 }
 
 func (s *Server) rejectChange(ctx context.Context, id, by, comment string) (changes.Request, *refused, error) {
-	err := s.changes.InTx(ctx, func(ctx context.Context) error {
+	var cr changes.Request
+	err := s.changeTogether(ctx, func(ctx context.Context) error {
 		open, err := s.changes.Open(ctx, id, by)
 		if p, ok := errors.AsType[*changes.Problem](err); err != nil && (!ok || p.Code != "stale") {
 			return err // a stale request can still be turned down
 		}
-		return s.changes.Decide(ctx, open, changes.Rejected, by, comment, "", nil)
+		if err := s.changes.Decide(ctx, open, changes.Rejected, by, comment, "", nil); err != nil {
+			return err
+		}
+		if cr, err = s.changes.Get(ctx, id); err != nil {
+			return err
+		}
+		s.record(ctx, changeEvent("change_request.reject", cr))
+		return nil
 	})
 	if r, ok := changeRefusal(err); ok {
 		return changes.Request{}, &r, nil
@@ -1066,13 +1087,14 @@ func (s *Server) rejectChange(ctx context.Context, id, by, comment string) (chan
 	if err != nil {
 		return changes.Request{}, nil, err
 	}
-	cr, err := s.changes.Get(ctx, id)
-	if err != nil {
-		return cr, nil, err
-	}
-	s.record(ctx, changeEvent("change_request.reject", cr))
 	s.tellAuthor(ctx, cr, "Your change was rejected", "warning")
 	return cr, nil, nil
+}
+
+// changeTogether is together for a change that needs its transaction with or
+// without an audit log: it locks the request it decides.
+func (s *Server) changeTogether(ctx context.Context, change func(ctx context.Context) error) error {
+	return s.together(ctx, func(ctx context.Context) error { return s.changes.InTx(ctx, change) })
 }
 
 // ReviewChangeRequest records a second person's look at a change that
@@ -1130,7 +1152,7 @@ func (s *Server) applyChange(ctx context.Context, id, by, comment string) (chang
 	// stored after the transaction is undone, and answered with 409.
 	var stale string
 	var refusal json.RawMessage
-	err := s.changes.InTx(ctx, func(in context.Context) error {
+	err := s.changeTogether(ctx, func(in context.Context) error {
 		cr, err := s.changes.Open(in, id, by)
 		if err != nil {
 			return err

@@ -237,7 +237,13 @@ func (s *Server) StartRestoreDrill(ctx context.Context, _ StartRestoreDrillReque
 	if err := by.Scan(session.UserID); err != nil {
 		return nil, err
 	}
-	id, err := s.igloos.StartDrill(ctx, by)
+	err := s.together(ctx, func(ctx context.Context) error {
+		id, err := s.igloos.StartDrill(ctx, by)
+		if err == nil {
+			s.record(ctx, audit.Event{Action: "backup.drill.start", TargetType: "restore_drill", TargetID: id.String(), Outcome: audit.Success, Details: map[string]any{"scheduled": false}})
+		}
+		return err
+	})
 	var no *igloos.Refusal
 	if errors.As(err, &no) {
 		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: no.Code, Message: no.Message}})
@@ -245,7 +251,7 @@ func (s *Server) StartRestoreDrill(ctx context.Context, _ StartRestoreDrillReque
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, audit.Event{Action: "backup.drill.start", TargetType: "restore_drill", TargetID: id.String(), Outcome: audit.Success, Details: map[string]any{"scheduled": false}})
+	s.igloos.WakeDrills()
 	return StartRestoreDrill204Response{}, nil
 }
 

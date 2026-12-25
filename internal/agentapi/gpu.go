@@ -12,7 +12,8 @@ type GPU struct {
 	// Cards is how many cards or slices there are; 0 without a GPU.
 	Cards int `json:"cards"`
 	// Use is the share of the last moments a program ran on them, 0 to 1; nil
-	// where the driver does not say, as for a slice.
+	// where the driver does not say, as for a slice that a program has open. An
+	// empty slice has 0.
 	Use *float64 `json:"use,omitempty"`
 	// Memory and MemoryMax are bytes.
 	Memory    uint64 `json:"memory"`

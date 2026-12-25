@@ -51,12 +51,12 @@ type Key struct {
 
 // Keys keeps people's public keys.
 type Keys struct {
-	pool *pgxpool.Pool
+	pool *store.DB
 	now  func() time.Time
 }
 
 // NewKeys returns the keys in pool.
-func NewKeys(pool *pgxpool.Pool) *Keys { return &Keys{pool: pool, now: time.Now} }
+func NewKeys(pool *pgxpool.Pool) *Keys { return &Keys{pool: store.Route(pool), now: time.Now} }
 
 // Of lists a person's keys, the oldest first, expired ones too.
 func (k *Keys) Of(ctx context.Context, user string) ([]Key, error) {

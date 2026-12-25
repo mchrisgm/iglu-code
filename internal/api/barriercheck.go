@@ -34,12 +34,9 @@ func (s *Server) stopped(ctx context.Context, session identity.Session, stop *ba
 		*rp.stops = append(*rp.stops, func(ctx context.Context) error { return s.stopped(ctx, session, stop, other, purpose, details) })
 		return nil
 	}
-	if err := s.barriers.Stopped(ctx, stop, session.UserID, other, purpose); err != nil {
-		return err
-	}
 	details["other"], details["purpose"] = other, purpose
-	s.record(ctx, audit.Event{Action: "barrier.blocked", TargetType: "barrier", TargetID: stop.BarrierID, Outcome: audit.Denied, Details: details})
-	return nil
+	return s.recording(ctx, audit.Event{Action: "barrier.blocked", TargetType: "barrier", TargetID: stop.BarrierID, Outcome: audit.Denied, Details: details},
+		func(ctx context.Context) error { return s.barriers.Stopped(ctx, stop, session.UserID, other, purpose) })
 }
 
 // barrierBetween is barrierStop without the record, for hiding people a

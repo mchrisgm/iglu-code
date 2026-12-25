@@ -387,11 +387,6 @@ func TestStartingADrillNeedsABackupAndNoOtherDrill(t *testing.T) {
 	if _, err := f.StartDrill(ctx, pgtype.UUID{}); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case <-f.DrillWoken():
-	default:
-		t.Error("nobody was told")
-	}
 	refused("drill_running")
 }
 

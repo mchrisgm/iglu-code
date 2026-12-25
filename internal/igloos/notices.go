@@ -92,7 +92,7 @@ func (s *Service) tell(ctx context.Context, id pgtype.UUID, notice func(name str
 	if s.Notices == nil {
 		return
 	}
-	ig, err := store.New(s.pool).IglooByID(ctx, id)
+	ig, err := store.New(store.Route(s.pool)).IglooByID(ctx, id)
 	if err == nil {
 		n := notice(ig.Name)
 		n.Link = "/?igloo=" + id.String()

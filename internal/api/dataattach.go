@@ -193,18 +193,22 @@ func (s *Server) attach(ctx context.Context, u dataUse, slug, mode string) (Iglo
 	if no != nil {
 		return IglooDataAttachment{}, refusedErr{dataChoiceRefused(no)}
 	}
-	at, err := s.dataAccess.Attach(ctx, u.IglooID, src, use)
-	if err != nil {
-		return IglooDataAttachment{}, err
-	}
 	details := map[string]any{"source": src.Slug, "mode": use.Mode, "auth_mode": use.AuthMode}
 	if use.Grant != nil {
 		details["grant_id"] = use.Grant.ID
 	} else if use.Rule != nil {
 		details["rule"] = use.Rule
 	}
-	s.record(ctx, audit.Event{Action: "data.attach", TargetType: "igloo", TargetID: u.IglooID, Outcome: audit.Success, Details: details})
-	return attachmentRow(u.Igloo.Kind, src, at, use, nil), nil
+	var row IglooDataAttachment
+	err = s.recording(ctx, audit.Event{Action: "data.attach", TargetType: "igloo", TargetID: u.IglooID, Outcome: audit.Success, Details: details},
+		func(ctx context.Context) error {
+			at, err := s.dataAccess.Attach(ctx, u.IglooID, src, use)
+			if err == nil {
+				row = attachmentRow(u.Igloo.Kind, src, at, use, nil)
+			}
+			return err
+		})
+	return row, err
 }
 
 // TestIglooData tries an attached source from inside the running igloo

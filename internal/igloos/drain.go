@@ -232,7 +232,7 @@ func (s *Service) DrainNodes(ctx context.Context) error {
 // restart on another node, or move there in the case of a VM (spec §15.3
 // "after notifying").
 func (s *Service) WarnDrain(ctx context.Context, node string, at time.Time) error {
-	igs, err := store.New(s.pool).IgloosOnNode(ctx, node)
+	igs, err := store.New(store.Route(s.pool)).IgloosOnNode(ctx, node)
 	if err != nil {
 		return err
 	}

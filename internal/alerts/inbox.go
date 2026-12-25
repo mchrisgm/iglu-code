@@ -74,7 +74,7 @@ func (s *Service) List(ctx context.Context, v Viewer, f Filter) ([]Seen, error) 
 
 func (s *Service) list(ctx context.Context, v Viewer, p store.ListAlertsParams) ([]Seen, error) {
 	p.Viewer, p.Everywhere, p.CostCentres, p.Groups, p.Barred, p.Opened = uuid(v.ID), v.Everywhere, append([]string{}, v.CostCentres...), uuids(v.Groups), uuids(v.Barred), uuids(v.Opened)
-	rows, err := store.New(s.pool).ListAlerts(ctx, p)
+	rows, err := store.New(s.db).ListAlerts(ctx, p)
 	if err != nil {
 		return nil, fmt.Errorf("alerts: list: %w", err)
 	}
@@ -190,7 +190,7 @@ func Open(ctx context.Context, q *store.Queries, v Viewer) (Unresolved, error) {
 
 // Open is Open on the service's database.
 func (s *Service) Open(ctx context.Context, v Viewer) (Unresolved, error) {
-	return Open(ctx, store.New(s.pool), v)
+	return Open(ctx, store.New(s.db), v)
 }
 
 // SetStatus acknowledges an alert, or closes it as resolved, with a note, or
@@ -231,7 +231,7 @@ func (s *Service) change(ctx context.Context, v Viewer, id string, do func(*stor
 	if _, err := s.Get(ctx, v, id); err != nil {
 		return Seen{}, err
 	}
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		a, err := q.AlertForChange(ctx, uuid(id))
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -285,7 +285,7 @@ func (s *Service) assignees(ctx context.Context, a Seen) ([]Ref, error) {
 		}
 		fit = append(fit, u)
 	}
-	rows, err := store.New(s.pool).UserNames(ctx, uuids(fit))
+	rows, err := store.New(s.db).UserNames(ctx, uuids(fit))
 	if err != nil {
 		return nil, fmt.Errorf("alerts: assignees: %w", err)
 	}

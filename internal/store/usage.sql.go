@@ -161,8 +161,8 @@ func (q *Queries) FoldUsage(ctx context.Context, arg FoldUsageParams) error {
 
 const gPUUseByModel = `-- name: GPUUseByModel :many
 SELECT gpu_model, (avg(gpu_used) / 100)::float8 AS used FROM usage_samples
-WHERE minute = (SELECT max(minute) FROM usage_samples) AND minute > now() - interval '5 minutes' AND running AND gpu_used IS NOT NULL
-GROUP BY gpu_model ORDER BY gpu_model
+WHERE minute = (SELECT max(minute) FROM usage_samples) AND minute > now() - interval '5 minutes' AND running
+GROUP BY gpu_model HAVING count(gpu_used) > 0 AND NOT bool_or(gpu_used IS NULL AND gpu_memory_used IS NOT NULL) ORDER BY gpu_model
 `
 
 type GPUUseByModelRow struct {
@@ -171,8 +171,8 @@ type GPUUseByModelRow struct {
 }
 
 // How busy the GPUs of running igloos were in the newest minute, by model, 0 to
-// 1 (spec §19.2). A model whose driver does not say is left out, and so is a
-// minute long past.
+// 1 (spec §19.2). A model whose driver does not say is left out, as when a
+// program has one of its slices open, and so is a minute long past.
 func (q *Queries) GPUUseByModel(ctx context.Context) ([]GPUUseByModelRow, error) {
 	rows, err := q.db.Query(ctx, gPUUseByModel)
 	if err != nil {
@@ -195,7 +195,7 @@ func (q *Queries) GPUUseByModel(ctx context.Context) ([]GPUUseByModelRow, error)
 
 const iglooGPUUse = `-- name: IglooGPUUse :many
 SELECT floor(extract(epoch FROM minute - $1::timestamptz) / $2::int)::int AS period,
-       coalesce(avg(gpu_used) / 100, -1)::float8 AS used, coalesce(avg(gpu_memory_used) / 100, -1)::float8 AS memory
+       (CASE WHEN bool_or(gpu_used IS NULL AND gpu_memory_used IS NOT NULL) THEN -1 ELSE coalesce(avg(gpu_used) / 100, -1) END)::float8 AS used, coalesce(avg(gpu_memory_used) / 100, -1)::float8 AS memory
 FROM usage_samples WHERE igloo_id = $3 AND minute >= $1::timestamptz AND gpus > 0 AND running
 GROUP BY period ORDER BY period
 `
@@ -213,7 +213,8 @@ type IglooGPUUseRow struct {
 }
 
 // An igloo's use of its GPUs, 0 to 1, averaged over periods of @seconds from
-// @since on, by the number of the period; -1 where nobody could say.
+// @since on, by the number of the period; -1 where nobody could say, as when a
+// program had a slice open in it.
 func (q *Queries) IglooGPUUse(ctx context.Context, arg IglooGPUUseParams) ([]IglooGPUUseRow, error) {
 	rows, err := q.db.Query(ctx, iglooGPUUse, arg.Since, arg.Seconds, arg.IglooID)
 	if err != nil {

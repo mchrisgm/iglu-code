@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -744,5 +745,24 @@ func TestAGitHubSignInKeepsTheMicrosoftNameAndEmail(t *testing.T) {
 	got, err = f.Session(ctx, f.signIn(t, renamed))
 	if err != nil || got.DisplayName != "Robert Brown" {
 		t.Errorf("a GitHub-only rename: %q %v", got.DisplayName, err)
+	}
+}
+
+// The SCIM directory is locked before any account, so it hears of a sign-in
+// only once that is saved, also when the sign-in is part of its caller's transaction.
+func TestTheDirectoryHearsOfASignInAfterItsCommit(t *testing.T) {
+	f := newFixture(t)
+	told := 0
+	f.SignedIn = func(context.Context, Profile) error { told++; return nil }
+	person := Profile{Provider: OIDC, Subject: "https://idp.firm.example alice", Login: "alice", DisplayName: "Alice Adams"}
+	f.signIn(t, person)
+	if told != 1 {
+		t.Errorf("a sign-in of its own: told %d times, want 1", told)
+	}
+	if err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
+		_, err := f.SignIn(store.WithTx(t.Context(), tx), person, laptop)
+		return err
+	}); err != nil || told != 1 {
+		t.Errorf("in a caller's transaction: told %d times (%v), want that left to the caller", told, err)
 	}
 }

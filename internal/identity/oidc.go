@@ -33,7 +33,7 @@ func issuerOf(subject string) string {
 // OIDCAccountsElsewhere counts the accounts in use at another OIDC provider
 // than issuer (extension spec §34.6).
 func (s *Service) OIDCAccountsElsewhere(ctx context.Context, issuer string) (int64, error) {
-	n, err := store.New(store.Route(s.pool)).CountOIDCAccountsElsewhere(ctx, issuer)
+	n, err := store.New(s.pool).CountOIDCAccountsElsewhere(ctx, issuer)
 	if err != nil {
 		return 0, fmt.Errorf("identity: oidc accounts: %w", err)
 	}
@@ -44,7 +44,7 @@ func (s *Service) OIDCAccountsElsewhere(ctx context.Context, issuer string) (int
 // transaction ctx carries if it has one, and returns how many there were.
 // Nobody is suspended: whoever has another account keeps it.
 func (s *Service) DisableOIDCAccountsElsewhere(ctx context.Context, issuer string) (int64, error) {
-	n, err := store.New(store.Route(s.pool)).DisableOIDCAccountsElsewhere(ctx, issuer)
+	n, err := store.New(s.pool).DisableOIDCAccountsElsewhere(ctx, issuer)
 	if err != nil {
 		return 0, fmt.Errorf("identity: disable oidc accounts: %w", err)
 	}
@@ -53,7 +53,7 @@ func (s *Service) DisableOIDCAccountsElsewhere(ctx context.Context, issuer strin
 
 // OIDCTokens counts the accounts whose provider Iglu asks every 15 minutes.
 func (s *Service) OIDCTokens(ctx context.Context) (int64, error) {
-	n, err := store.New(store.Route(s.pool)).CountOIDCTokens(ctx)
+	n, err := store.New(s.pool).CountOIDCTokens(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("identity: oidc tokens: %w", err)
 	}
@@ -71,7 +71,7 @@ func (s *Service) AnotherOIDCClient(ctx context.Context, by string) error {
 	var id pgtype.UUID
 	err := id.Scan(by)
 	if err == nil {
-		err = store.New(store.Route(s.pool)).AnotherClient(ctx, store.AnotherClientParams{Provider: string(OIDC), By: id, Until: timestamp(s.now().Add(newClientGrace))})
+		err = store.New(s.pool).AnotherClient(ctx, store.AnotherClientParams{Provider: string(OIDC), By: id, Until: timestamp(s.now().Add(newClientGrace))})
 	}
 	if err != nil {
 		return fmt.Errorf("identity: another oidc client: %w", err)

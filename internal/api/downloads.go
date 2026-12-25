@@ -277,14 +277,13 @@ func (s *Server) DecideDownloadRequest(ctx context.Context, request DecideDownlo
 		return no, err
 	}
 	b := request.Body
-	req, err := s.downloads.Decide(ctx, request.Download.String(), by, b.Approve, deref(b.Comment))
+	req, err := s.decideDownload(ctx, request.Download.String(), by, b.Approve, deref(b.Comment))
 	if r, ok := downloadRefusal(err); ok {
 		return r, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	s.downloadDecided(ctx, req, b.Approve, deref(b.Comment))
 	row, err := s.withDecisions(ctx, req)
 	if err != nil {
 		return nil, err
@@ -292,7 +291,23 @@ func (s *Server) DecideDownloadRequest(ctx context.Context, request DecideDownlo
 	return DecideDownloadRequest200JSONResponse(row), nil
 }
 
-func (s *Server) downloadDecided(ctx context.Context, req downloads.Request, approve bool, comment string) {
+// decideDownload saves a decision with its audit event, then does what follows
+// from it.
+func (s *Server) decideDownload(ctx context.Context, id string, by downloads.Approver, approve bool, comment string) (downloads.Request, error) {
+	var req downloads.Request
+	err := s.together(ctx, func(ctx context.Context) (err error) {
+		if req, err = s.downloads.Decide(ctx, id, by, approve, comment); err == nil {
+			s.record(ctx, downloadDecided(req, approve, comment))
+		}
+		return err
+	})
+	if err != nil {
+		return downloads.Request{}, err
+	}
+	return s.downloads.Decided(ctx, req, comment)
+}
+
+func downloadDecided(req downloads.Request, approve bool, comment string) audit.Event {
 	actions := [2]string{"download.reject", "download.approve"}
 	switch req.Kind {
 	case downloads.Duplicate:
@@ -306,7 +321,7 @@ func (s *Server) downloadDecided(ctx context.Context, req downloads.Request, app
 	}
 	e := downloadEvent(action, req)
 	e.Details["comment"] = comment
-	s.record(ctx, e)
+	return e
 }
 
 // PreviewDownloadFile previews one file for the requester or an approver.

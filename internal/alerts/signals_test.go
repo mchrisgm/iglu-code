@@ -88,6 +88,13 @@ func TestEachBuiltInRule(t *testing.T) {
 			f.exec(t, `UPDATE usage_samples SET gpus = 1, gpu_used = $1`, percent)
 		}
 	}
+	slice := func(opened int) step { // in so many minutes a program had it open, which leaves it without a figure
+		return func(t *testing.T, f *fixture) {
+			f.busy(t, 61, 1)
+			f.exec(t, `UPDATE usage_samples SET gpus = 1, gpu_used = 0, gpu_memory_used = 0.1`)
+			f.exec(t, `UPDATE usage_samples SET gpu_used = NULL WHERE minute IN (SELECT minute FROM usage_samples ORDER BY minute DESC LIMIT $1)`, opened)
+		}
+	}
 	quota := func(share float64) step {
 		return func(_ *testing.T, f *fixture) {
 			f.svc.Pools = func(_ context.Context, _ time.Time, _ time.Duration, min float64) ([]quotas.HotPool, error) {
@@ -125,6 +132,7 @@ func TestEachBuiltInRule(t *testing.T) {
 		{"site-traffic-spike", func(t *testing.T, f *fixture) { f.requests(t, f.site(t), f.now, 1000, 50) }, func(t *testing.T, f *fixture) { f.exec(t, `UPDATE site_request_hours SET errors = 60`) },
 			"The hosted site risk-app answered 6% of 1000 requests in 1 hour with an error."},
 		{"gpu-idle", gpu(5), gpu(4), "Used only 4% of its GPUs on average for 1 hour."},
+		{"gpu-idle", slice(1), slice(0), "Used only 0% of its GPUs on average for 1 hour."},
 		{"barrier-attempts", many(barrier, 3), many(barrier, 1), "Information barriers stopped this person 4 times in 1 day."},
 		{"team-quota-pressure", quota(0.89), quota(0.95), "Quant used 95% or more of its cores for 1 hour."},
 		{"backup-gap", func(t *testing.T, f *fixture) { f.exec(t, `UPDATE igloos SET backup_gap_since = $1`, f.at(48*60)) }, func(t *testing.T, f *fixture) { f.exec(t, `UPDATE igloos SET backup_gap_since = $1`, f.at(49*60)) },

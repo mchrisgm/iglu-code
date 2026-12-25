@@ -96,7 +96,7 @@ an igloo's badge says how many it has, in the colour of the worst. Both open the
 follow what you may see on the Alerts page. Without `alerts.read` there is no trace of them.
 
 For an igloo with a [graphics card](gpu.md), **GPU** says how many it has and how busy they are. On a shared
-card that includes what other igloos do. A slice shows no use, as NVIDIA does not measure it.
+card that includes what other igloos do. A slice shows 0% while no program has it open, and otherwise no use, as `nvidia-smi` does not say it.
 
 Open [desktops of Windows igloos](windows-igloos.md) are in the drawer too, with who looks at each. **Close desktop** needs `igloos.control`.
 

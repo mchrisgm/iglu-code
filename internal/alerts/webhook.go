@@ -70,7 +70,7 @@ func (s *Service) Send(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	q := store.New(s.pool)
+	q := store.New(s.db)
 	if url == "" {
 		if err := q.DropAlertWebhooks(ctx); err != nil {
 			return fmt.Errorf("alerts: webhook: %w", err)

@@ -5,11 +5,15 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 [docs/spec-without-entra.md](docs/spec-without-entra.md), which extends it.
 
 **Current tier:** none. P0, P1, P2, the full audit and P3 (Iglu with Entra optional) are closed.
-**Next task:** none is planned. What waits for real systems is under "Known gaps" and "Blockers".
+**Next task:** a nightly check of Iglu on a real Proxmox ([#415](https://github.com/mchrisgm/iglu-code/issues/415), [#417](https://github.com/mchrisgm/iglu-code/issues/417)). What waits for
+other real systems is under "Known gaps" and "Blockers".
 
 ## Open pull requests
 
-- [#433](https://github.com/mchrisgm/iglu-code/pull/433) P3 row 7: Iglu with no Microsoft at all, the tests against real servers and the close of P3 (§38, §41).
+- [#437](https://github.com/mchrisgm/iglu-code/pull/437) A recent sign-in before linking or unlinking an account; closes [#41](https://github.com/mchrisgm/iglu-code/issues/41) (§4.1, §4.5).
+- [#438](https://github.com/mchrisgm/iglu-code/pull/438) CI builds and starts the collaboration image; part of [#417](https://github.com/mchrisgm/iglu-code/issues/417).
+- [#439](https://github.com/mchrisgm/iglu-code/pull/439) Iglu says what Entra leaves out; part of [#27](https://github.com/mchrisgm/iglu-code/issues/27) and [#38](https://github.com/mchrisgm/iglu-code/issues/38).
+- [#440](https://github.com/mchrisgm/iglu-code/pull/440) Another Entra or GitHub client ID suspends nobody; closes [#434](https://github.com/mchrisgm/iglu-code/issues/434) (§4, §34.3, D-972).
 
 ## Merged pull requests
 
@@ -276,6 +280,9 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 - [#432](https://github.com/mchrisgm/iglu-code/pull/432) P3 row 6: HashiCorp Vault and OpenBao as the secrets store (§37).
 - [#427](https://github.com/mchrisgm/iglu-code/pull/427) A desktop recording plays again from its end.
 - [#429](https://github.com/mchrisgm/iglu-code/pull/429) An igloo is locked before what hangs on it, so that deleting one cannot block the end of its transfer offer.
+- [#433](https://github.com/mchrisgm/iglu-code/pull/433) P3 row 7: Iglu with no Microsoft at all, the tests against real servers and the close of P3 (§38, §41).
+- [#436](https://github.com/mchrisgm/iglu-code/pull/436) The agent finds a slice of a graphics card that no program has open; part of [#409](https://github.com/mchrisgm/iglu-code/issues/409) (§12.17).
+- [#435](https://github.com/mchrisgm/iglu-code/pull/435) Audit events saved together with the change they record; closes [#113](https://github.com/mchrisgm/iglu-code/issues/113) (§21, D-971).
 
 ## P0 order of work
 
@@ -1044,9 +1051,9 @@ as in P2. Rows 1 to 5 go in order. An installation that signs in with Microsoft 
 | 4 | SCIM: the endpoint, tokens, people, groups, health; the mock directory | §36.1 to §36.3, §36.5, §36.8 | 3 | merged, [#430](https://github.com/mchrisgm/iglu-code/pull/430) |
 | 5 | SCIM: leavers, invitations, the manager, `identity.scim_required` | §36.4, §36.6 | 4 | merged, [#431](https://github.com/mchrisgm/iglu-code/pull/431) |
 | 6 | HashiCorp Vault and OpenBao as the secrets store | §37 | none | merged, [#432](https://github.com/mchrisgm/iglu-code/pull/432) |
-| 7 | Iglu with no Microsoft at all, a setup guide per provider, `make test-idp` against authentik and OpenBao, the tier close | §38, §41 | 5, 6 | in review, [#433](https://github.com/mchrisgm/iglu-code/pull/433); D-966 to D-970 |
+| 7 | Iglu with no Microsoft at all, a setup guide per provider, `make test-idp` against authentik and OpenBao, the tier close | §38, §41 | 5, 6 | merged, [#433](https://github.com/mchrisgm/iglu-code/pull/433); D-966 to D-970 |
 
-Next free numbers: migration 00927, decision D-971.
+Next free numbers: migration 00928, decision D-973.
 
 ## P3 tier summary
 
@@ -1104,8 +1111,8 @@ What finished rows leave, with the decision or issue. What Iglu does not offer a
 
 **Accepted limits**
 
-- Audit events are written after the change, in their own transaction, so a crash
-  between the two loses the event ([#113](https://github.com/mchrisgm/iglu-code/issues/113), D-108).
+- The audit event of work outside Iglu's database (a repository at the provider, an export) and of
+  the timed jobs is written right after it, so a crash between the two loses the event (D-971).
 - When the database fails while a new repository is being linked to its project, the owner
   links it by hand (D-188).
 - A backup that Proxmox finishes while its igloo is being deleted stays in the storage, and a
@@ -1134,8 +1141,8 @@ What finished rows leave, with the decision or issue. What Iglu does not offer a
 - In the lean mock mode, the seeded igloo is reported missing after a restart, since the mock
   Proxmox keeps nothing (D-620).
 
-- How busy a slice of a graphics card is cannot be measured, so the rule for idle cards does not see
-  slices ([#409](https://github.com/mchrisgm/iglu-code/issues/409)).
+- How busy a slice of a graphics card is cannot be measured from inside an igloo, so the rule for idle
+  cards finds a slice only while no program has it open ([#409](https://github.com/mchrisgm/iglu-code/issues/409)).
 - Windows igloos lack what D-926 lists, such as jobs and team templates ([#414](https://github.com/mchrisgm/iglu-code/issues/414)).
 - A virtual machine has no NFS drives, and no drive with a shared account where its owner is or was an
   administrator (D-943).

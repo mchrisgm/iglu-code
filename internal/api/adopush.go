@@ -163,14 +163,17 @@ func (s *Server) FinishAdoPush(ctx context.Context, request FinishAdoPushRequest
 	if err != nil {
 		return fail("failed", "code exchange failed: "+err.Error())
 	}
-	switch err := s.identity.LinkPush(ctx, session.UserID, subject, refresh, manage); {
+	err = s.recording(ctx, audit.Event{Action: "identity.ado_push_link", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success},
+		func(ctx context.Context) error {
+			return s.identity.LinkPush(ctx, session.UserID, subject, refresh, manage)
+		})
+	switch {
 	case errors.Is(err, identity.ErrOtherAccount):
 		return fail("other_account", "consented with another Microsoft account")
 	case err != nil:
 		slog.ErrorContext(ctx, "azure devops push link failed", "event", "auth.ado_push_failed", "user_id", session.UserID, "error", err.Error())
 		return fail("failed", "internal error")
 	}
-	s.record(ctx, audit.Event{Action: "identity.ado_push_link", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success})
 	return done("push_linked=1")
 }
 

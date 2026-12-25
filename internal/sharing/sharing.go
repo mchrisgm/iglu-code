@@ -55,7 +55,7 @@ type Settings interface {
 
 // Service keeps shares and support sessions.
 type Service struct {
-	pool     *pgxpool.Pool
+	pool     *store.DB
 	settings Settings
 	groups   *groups.Service
 	// Entitlements are what a person's policies give them.
@@ -72,7 +72,7 @@ type Service struct {
 
 // New returns a Service.
 func New(pool *pgxpool.Pool, settings Settings, g *groups.Service) *Service {
-	return &Service{pool: pool, settings: settings, groups: g, Now: time.Now}
+	return &Service{pool: store.Route(pool), settings: settings, groups: g, Now: time.Now}
 }
 
 // Limits are what an owner's policies let them share.
@@ -349,7 +349,7 @@ func (s *Service) views(ctx context.Context, user string, only pgtype.UUID, open
 	if err := me.Scan(user); err != nil {
 		return nil, fmt.Errorf("sharing: user id: %w", err)
 	}
-	q, now := s.queries(), at(s.Now())
+	q, now := store.New(s.pool), at(s.Now())
 	shares, err := q.SharesWith(ctx, store.SharesWithParams{Grantee: me, Now: now, ID: only})
 	if err != nil {
 		return nil, fmt.Errorf("sharing: with me: %w", err)
@@ -425,17 +425,13 @@ func (s *Service) StartSupport(ctx context.Context, in Support) (View, error) {
 		return View{}, refuse("minutes", "Support access lasts at most 2 hours.")
 	}
 	now := s.Now()
-	row, err := s.queries().PutSupportSession(ctx, store.PutSupportSessionParams{IglooID: in.Igloo, UserID: user, Level: in.Level, Reason: in.Reason,
+	row, err := store.New(s.pool).PutSupportSession(ctx, store.PutSupportSessionParams{IglooID: in.Igloo, UserID: user, Level: in.Level, Reason: in.Reason,
 		SecurityInvestigation: in.Security, CreatedAt: at(now), ExpiresAt: at(now.Add(in.For))})
 	if err != nil {
 		return View{}, fmt.Errorf("sharing: support: %w", err)
 	}
 	return s.View(ctx, in.User, row.ID.String(), false)
 }
-
-// queries are in the caller's transaction, when there is one: a change that
-// waits for approval is tried in one that is undone.
-func (s *Service) queries() *store.Queries { return store.New(store.Route(s.pool)) }
 
 // EndSupport ends a support session of user's early and returns its igloo.
 func (s *Service) EndSupport(ctx context.Context, user, id string) (igloo string, err error) {

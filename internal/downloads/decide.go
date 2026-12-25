@@ -57,7 +57,6 @@ func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bo
 	if !approve && comment == "" {
 		return Request{}, invalid("comment", "Say why you reject it, so the requester knows what to change.")
 	}
-	var settled string
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		row, err := q.LockDownloadRequest(ctx, pgUUID(id))
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -96,7 +95,6 @@ func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bo
 			}
 		}
 		if !approve {
-			settled = "rejected"
 			return q.DecideDownload(ctx, store.DecideDownloadParams{ID: row.ID, Status: "rejected"})
 		}
 		count, err := q.CountDownloadApprovals(ctx, row.ID)
@@ -112,7 +110,6 @@ func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bo
 		if row.Kind == Duplicate {
 			rules.LinkMaxUses, lasts = 1, duplicateFor
 		}
-		settled = "approved"
 		return q.DecideDownload(ctx, store.DecideDownloadParams{ID: row.ID, Status: "approved",
 			LinkExpiresAt: pgtype.Timestamptz{Time: s.Now().Add(lasts), Valid: true},
 			UsesLeft:      pgtype.Int4{Int32: int32(max(rules.LinkMaxUses, 1)), Valid: true}, //nolint:gosec // G115: a policy number, far below 2^31
@@ -121,19 +118,28 @@ func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bo
 	if err != nil {
 		return Request{}, err
 	}
-	if settled != "" {
-		metrics.Downloads.WithLabelValues(settled).Inc()
+	return s.Get(ctx, id)
+}
+
+// Decided does what follows from a decision that Decide saved: it publishes an
+// approved site, or tells the requester. A request that needs another approval
+// is left as it is.
+func (s *Service) Decided(ctx context.Context, req Request, comment string) (Request, error) {
+	settled := req.Status
+	if settled != "approved" && settled != "rejected" {
+		return req, nil
 	}
+	metrics.Downloads.WithLabelValues(settled).Inc()
 	// The decision is saved; the rest must not depend on the caller staying connected.
 	ctx = context.WithoutCancel(ctx)
-	req, err := s.Get(ctx, id)
-	if err == nil && settled == "approved" && req.SiteID != "" {
+	comment = strings.TrimSpace(comment)
+	if settled == "approved" && req.SiteID != "" {
 		if err := s.publish(ctx, req, comment); err != nil {
-			slog.ErrorContext(ctx, "an approved site was not published; Iglu will try again", "event", "downloads.publish_failed", "request", id, "error", err.Error())
+			slog.ErrorContext(ctx, "an approved site was not published; Iglu will try again", "event", "downloads.publish_failed", "request", req.ID, "error", err.Error())
 		}
-		return s.Get(ctx, id)
+		return s.Get(ctx, req.ID)
 	}
-	if err == nil && settled != "" && s.Notify != nil {
+	if s.Notify != nil {
 		n := notify.Notice{Kind: notify.DownloadDecided, Title: "Your download from " + req.IglooName + " was approved", Link: "/downloads", Body: comment}
 		if settled == "rejected" {
 			n.Title, n.Severity = "Your download from "+req.IglooName+" was rejected", "warning"
@@ -156,9 +162,9 @@ func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bo
 	}
 	if settled == "rejected" {
 		// Rejected files are kept 7 days (spec §16.2 step 8), then swept.
-		slog.InfoContext(ctx, "a download request was rejected", "event", "downloads.rejected", "request", id)
+		slog.InfoContext(ctx, "a download request was rejected", "event", "downloads.rejected", "request", req.ID)
 	}
-	return req, err
+	return req, nil
 }
 
 // publish puts an approved request's files on its site and tells the owner.

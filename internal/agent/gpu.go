@@ -69,23 +69,36 @@ func smi(ctx context.Context) ([]byte, error) {
 	return exec.CommandContext(ctx, path, "-q", "-x").Output() //nolint:gosec // found on root's own path
 }
 
+// emptySlice is less memory than any program takes that opens a slice. NVIDIA's
+// MIG user guide shows 11 to 44 MiB in use on empty ones, and 153 and more for
+// its smallest example.
+const emptySlice = 100
+
 // gpuUse adds up the cards. Of a split card an igloo has only its slices,
-// which have memory but no use of their own.
+// which have memory but no use of their own: only that no program has one open
+// can be told, from its memory.
+// shortcut: a program that keeps a slice open and does nothing is not found;
+// ask NVIDIA's DCGM on the node when that matters (issue #409).
 func gpuUse(log nvidia.Log) agentapi.GPU {
 	var g agentapi.GPU
 	const mib = 1 << 20
-	add := func(m nvidia.Memory) {
-		used, _ := nvidia.Number(m.Used)
+	add := func(m nvidia.Memory) (empty bool) {
+		used, ok := nvidia.Number(m.Used)
 		total, _ := nvidia.Number(m.Total)
 		g.Cards++
 		g.Memory += uint64(used) * mib     //nolint:gosec // Number is never negative
 		g.MemoryMax += uint64(total) * mib //nolint:gosec // as above
+		return ok && used < emptySlice
 	}
-	busy, known := 0.0, 0
+	busy, known, empty, opened := 0.0, 0, false, false
 	for _, c := range log.GPUs {
 		if c.MIG == "Enabled" {
 			for _, p := range c.Slices {
-				add(p.Memory)
+				if add(p.Memory) {
+					empty = true
+				} else {
+					opened = true
+				}
 			}
 			continue
 		}
@@ -95,8 +108,8 @@ func gpuUse(log nvidia.Log) agentapi.GPU {
 			known++
 		}
 	}
-	if known > 0 {
-		busy /= float64(known)
+	if known > 0 || empty && !opened {
+		busy /= float64(max(known, 1))
 		g.Use = &busy
 	}
 	return g

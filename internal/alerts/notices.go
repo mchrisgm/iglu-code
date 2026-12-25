@@ -19,7 +19,7 @@ var severityWords = map[string]string{"low": "Low alert", "medium": "Medium aler
 
 // tell sends each new alert to the people it is for, once (spec §17.4).
 func (s *Service) tell(ctx context.Context) error {
-	q := store.New(s.pool)
+	q := store.New(s.db)
 	rows, err := q.AlertsToTell(ctx)
 	if err != nil {
 		return fmt.Errorf("alerts: to tell: %w", err)
@@ -167,11 +167,11 @@ func (s *Service) tellOwner(ctx context.Context, a store.Alert) error {
 	}
 	// An alert the owner knows of is among the igloo's events (spec §19.3).
 	raw, _ := json.Marshal(map[string]string{"what": a.RuleName, "error": e.Summary}) // two strings
-	return store.New(s.pool).AlertOnTimeline(ctx, store.AlertOnTimelineParams{IglooID: a.IglooID, DataJson: raw})
+	return store.New(s.db).AlertOnTimeline(ctx, store.AlertOnTimelineParams{IglooID: a.IglooID, DataJson: raw})
 }
 
 func (s *Service) tellTeam(ctx context.Context, on Subject, e Evidence) error {
-	owners, err := store.New(s.pool).GroupOwnerIDs(ctx, uuid(on.Group))
+	owners, err := store.New(s.db).GroupOwnerIDs(ctx, uuid(on.Group))
 	if err != nil {
 		return err
 	}

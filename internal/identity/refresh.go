@@ -276,8 +276,9 @@ func (s *Service) refreshUnless(ctx context.Context, providers map[Provider]Refr
 		return ErrNoToken
 	}
 	var did RefreshResult
-	// As in refreshNext: once the provider is asked, the answer is saved.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	// As in refreshNext: once the provider is asked, the answer is saved,
+	// whatever becomes of a change the caller is in the middle of.
+	ctx, cancel := context.WithTimeout(store.Apart(context.WithoutCancel(ctx)), time.Minute)
 	defer cancel()
 	err := s.inTx(ctx, "refresh one account", func(q *store.Queries) error {
 		row, err := q.TokenOfUser(ctx, store.TokenOfUserParams{UserID: user, Provider: string(provider)})
@@ -436,7 +437,7 @@ func (s *Service) ResourceToken(ctx context.Context, providers map[Provider]Refr
 		return held.AccessToken, held.AccessExpiry, nil
 	}
 	var got Refreshed
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	ctx, cancel := context.WithTimeout(store.Apart(context.WithoutCancel(ctx)), time.Minute) // as in refreshUnless
 	defer cancel()
 	err = s.inTx(ctx, "redeem a resource token", func(q *store.Queries) error {
 		row, err := q.TokenOfUser(ctx, store.TokenOfUserParams{UserID: user, Provider: string(Microsoft)})
