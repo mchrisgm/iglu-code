@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force C:\lab, C:\labuser | Out-Null
 $pw = 'Lab-' + [guid]::NewGuid()
-net user labber $pw /add | Out-Null
+New-LocalUser labber -Password (ConvertTo-SecureString $pw -AsPlainText -Force) | Out-Null; Add-LocalGroupMember -SID S-1-5-32-545 -Member labber
 icacls C:\labuser /grant 'labber:(OI)(CI)F' | Out-Null
 Copy-Item lab\*.ps1 C:\labuser
 icacls C:\labuser\*.ps1 /grant 'labber:R' | Out-Null
