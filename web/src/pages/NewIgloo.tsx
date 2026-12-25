@@ -18,7 +18,7 @@ import { CopyFrom } from './CopyFrom'
 import { adjustedText, copyName, diskFor, stopFor, type DuplicateChoices } from './duplicateView'
 import { type ProjectChoices, type ProjectDetail } from './projectView'
 import { busy, windowsRecordingText, kindName, recordingText, statusLabel, type Igloo, type WorkspaceKind } from './iglooView'
-import { changedSettings, choiceWord, cloneProgress, type Drawn, fieldsOf, forKind, progress, quickStart, recording, rstudioWithoutR, ruledName, sections, startOfProject, startTemplate, suggestName, summary, withinSizes, withShippedApps } from './newIglooView'
+import { changedSettings, choiceWord, cloneProgress, type Drawn, fieldsOf, forKind, offersFor, pickedVersions, progress, quickStart, recording, rstudioWithoutR, ruledName, sections, startOfProject, startTemplate, suggestName, summary, withinSizes, withShippedApps } from './newIglooView'
 import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { madeBy } from './teamTemplateView'
@@ -211,8 +211,8 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
     return {
       settings: editing ? settings : withinSizes(settings, forKind(loaded.ents, kindOf(template))),
       template,
-      // The Languages picker (spec §12.22): each language's default picked first, or what the copied igloo has.
-      langs: Object.fromEntries(choices.languages.map((l) => [l.lang, (copy ? copy.choices.runtimes[l.lang] : l.default) ?? ''])),
+      // The Languages picker (spec §12.22): each language's default stands until one is picked, or what the copied igloo has.
+      langs: copy ? Object.fromEntries(offersFor(choices, kindOf(template)).map((l) => [l.lang, copy.choices.runtimes[l.lang] ?? ''])) : {},
       data: {},
     }
   })
@@ -236,6 +236,8 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
   const templateId = editing?.template_id ?? template
   const shipped = choices.templates.find((t) => t.id === templateId)?.apps
   const kind = editing?.workspace_kind ?? kindOf(template)
+  const languages = offersFor(choices, kind)
+  const versions = pickedVersions(languages, langs)
   const ents = useMemo(() => forKind(loaded.ents, kind), [loaded.ents, kind])
   const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
   const kinds = [...new Set(usable.map((t) => t.kind))]
@@ -444,7 +446,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
     const both = {
       name,
       settings: chosen(),
-      runtimes: kind === 'vm_windows' ? undefined : chosenRuntimes(langs),
+      runtimes: chosenRuntimes(versions),
       data: Object.entries(dataPicks).map(([source, mode]) => ({ source, mode })),
     }
     const body = copy
@@ -486,11 +488,9 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
     settings,
   )
   const recorded = recording(settings, ents, kind)
-  // A Windows template has its languages in it (spec §12.18).
-  const languages = kind === 'vm_windows' ? [] : choices.languages
   const sectionList = [
     ...(editing
-      ? [...(teams.length ? [{ id: 'billing', name: 'Billing' }] : []), ...(kind === 'vm_windows' ? [] : [{ id: 'languages', name: 'Languages' }])]
+      ? [...(teams.length ? [{ id: 'billing', name: 'Billing' }] : []), { id: 'languages', name: 'Languages' }]
       : [
           { id: 'start', name: copy ? 'Copy from' : 'Start from' },
           { id: 'basics', name: 'Basics' },
@@ -627,7 +627,6 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                 used={useFile}
                 onUse={(on) => changed(setLeftOut)(on || !first ? '' : repoKey(first))}
                 onRetry={readFile}
-                windows={kind === 'vm_windows'}
                 settingOf={(key) => ({ label: (key === 'data' ? 'Data' : (settingDef(key) ?? choices.fields.find((d) => d.key === key))?.label) ?? key, askable: !!settingDef(key) })}
                 onAsk={askFor}
               />
@@ -651,7 +650,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                       <div key={l.lang} className="new-igloo__field">
                         <Select
                           label={langName(l.lang)}
-                          value={langs[l.lang] ?? ''}
+                          value={versions[l.lang]}
                           onChange={(e) => changed((v: Choice['langs']) => setPart('langs', v))({ ...langs, [l.lang]: e.target.value })}
                           data-tour={`new-igloo-language-${l.lang}`}
                         >
@@ -695,9 +694,9 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
             <BillTo teams={teams} value={billTo} fallback={choices.billing?.default?.id} running={editing.status === 'running'} onChange={changed(setBillTo)} />
           </Part>
         )}
-        {editing && kind !== 'vm_windows' && (
+        {editing && (
           <Part id={anchor('languages')} title="Languages">
-            <Languages igloo={editing} offers={choices.languages} onUpgraded={(igloo) => onSaved({ igloo, restart: [] })} />
+            <Languages igloo={editing} offers={languages} onUpgraded={(igloo) => onSaved({ igloo, restart: [] })} />
           </Part>
         )}
         {kind !== 'vm_windows' && rstudioWithoutR(settings['workspace.apps'], shipped, choices.languages) && (

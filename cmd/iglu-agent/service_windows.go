@@ -180,11 +180,7 @@ func towards(addr netip.Addr) (*net.Interface, error) {
 }
 
 func prepare(state string) error {
-	err := errors.Join(agent.Private(state, false), agent.Private(agentapi.WindowsRun, true))
-	for _, dir := range append([]string{agentapi.WindowsPublic}, agent.LanguageFolders...) {
-		err = errors.Join(err, agent.Readable(dir))
-	}
-	return err
+	return errors.Join(agent.Private(state, false), agent.Private(agentapi.WindowsRun, true), agent.Readable(agentapi.WindowsPublic), agent.PrepareLanguages())
 }
 
 // equip gives the agent what a Windows igloo has.

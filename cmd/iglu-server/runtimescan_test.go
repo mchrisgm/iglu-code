@@ -2,6 +2,8 @@ package main
 
 import (
 	"archive/tar"
+	"archive/zip"
+	"bytes"
 	"compress/gzip"
 	"encoding/json"
 	"os"
@@ -19,6 +21,7 @@ func TestARuntimeIsUnpackedAndScannedWithTrivy(t *testing.T) {
 dir="$7"
 [ "$1 $2 $3 $4 $5 $6" = "rootfs --format json --scanners vuln --quiet" ] || { echo "unexpected $*" >&2; exit 2; }
 n=$(find "$dir" -type f | wc -l)
+printf %s "$n" >"${0%/*}/files"
 printf '{"SchemaVersion":2,"Results":[{"Vulnerabilities":[{"VulnerabilityID":"CVE-2026-1","PkgName":"openssl","InstalledVersion":"3.0.1","FixedVersion":"3.0.2","Severity":"CRITICAL"}]}],"Files":%s}' "$n"
 `
 	if err := os.WriteFile(filepath.Join(bin, "trivy"), []byte(script), 0o755); err != nil { //nolint:gosec // a test script must be executable
@@ -50,6 +53,27 @@ printf '{"SchemaVersion":2,"Results":[{"Vulnerabilities":[{"VulnerabilityID":"CV
 	}
 	if left, _ := os.ReadDir(store); len(left) != 1 {
 		t.Errorf("the scratch folder stays: %v", left)
+	}
+
+	// The builds for Windows are ZIP files, and R's is an installer.
+	var windows bytes.Buffer
+	zw := zip.NewWriter(&windows)
+	for _, name := range []string{"node/node.exe", "node/package.json"} {
+		if _, err := zw.Create(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = zw.Close()
+	for body, files := range map[string]string{windows.String(): "2", "MZ an installer": "0"} {
+		if err := os.WriteFile(artifact, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := scanRuntime(t.Context(), artifact); err != nil {
+			t.Error(err)
+		}
+		if n, _ := os.ReadFile(filepath.Join(bin, "files")); string(n) != files { //nolint:gosec // a test folder
+			t.Errorf("%.2s: %s files, not %s", body, n, files)
+		}
 	}
 
 	if err := os.WriteFile(artifact, []byte("not an archive"), 0o600); err != nil {

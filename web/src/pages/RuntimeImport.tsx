@@ -3,7 +3,7 @@ import { ApiError, sendJSON } from '../api/client'
 import { Button, Dialog, Select, TextField } from '../components'
 import { catalogueLangs, importRequest, langName, type ImportFields } from './runtimeView'
 
-const empty: ImportFields = { lang: '', version: '', url: '', checksum: '', signature_url: '', eol_date: '', notes: '' }
+const empty: ImportFields = { lang: '', platform: 'linux', version: '', url: '', checksum: '', signature_url: '', eol_date: '', notes: '' }
 
 /** Imports a tool or an older version the upstream check does not offer, from its address (spec §12.22). */
 export function RuntimeImport({ onDone, onStepUp }: { onDone: () => void; onStepUp: () => void }) {
@@ -77,6 +77,10 @@ export function RuntimeImport({ onDone, onStepUp }: { onDone: () => void; onStep
                 {langName(l)}
               </option>
             ))}
+          </Select>
+          <Select label="Build for" {...field('platform')}>
+            <option value="linux">Linux igloos</option>
+            <option value="windows">Windows igloos</option>
           </Select>
           <TextField label="Version" autoComplete="off" spellCheck={false} {...field('version')} />
           <TextField label="Artifact address" type="url" autoComplete="off" spellCheck={false} help="On a host in runtimes.download_hosts." {...field('url')} />
