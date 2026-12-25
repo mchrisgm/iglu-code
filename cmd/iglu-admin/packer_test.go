@@ -3,6 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"encoding/pem"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -45,6 +49,30 @@ type builds struct {
 	set  func(key, value string)
 	run  func(extra ...string) (code int, stdout, stderr string)
 	seen string // what the fake Packer was given
+	pve  string // the fake Proxmox
+}
+
+// fakePVE stands in for a Proxmox on which Packer made VM 9100: it keeps the
+// changes to that VM's configuration.
+func fakePVE(t *testing.T, seen string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api2/json/cluster/resources":
+			_, _ = io.WriteString(w, `{"data": [{"type": "qemu", "vmid": 9100, "node": "pve2"}]}`)
+		case "PUT /api2/json/nodes/pve2/qemu/9100/config":
+			body, _ := io.ReadAll(r.Body)
+			if err := os.WriteFile(filepath.Join(seen, "config"), append(body, " "+r.Header.Get("Authorization")...), 0o600); err != nil {
+				t.Error(err)
+			}
+			_, _ = io.WriteString(w, `{"data": null}`)
+		default:
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = io.WriteString(w, `{"data": null, "message": "Configuration file 'nodes/pve2/lxc/9100.conf' does not exist"}`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
 }
 
 func newBuilds(t *testing.T, flavour string, files ...string) builds {
@@ -66,12 +94,17 @@ func newBuilds(t *testing.T, flavour string, files ...string) builds {
 			t.Fatal(err)
 		}
 	}
-	set("cluster.pve_url", `"https://pve1.firm.example:8006"`)
 	set("cluster.pve_storage", `"local-zfs"`)
 	set("network.iglu_internal_ip", `"10.77.0.2"`)
 	set("templates.build_node", `"pve2"`)
 
 	repo, bin, seen := t.TempDir(), t.TempDir(), t.TempDir()
+	pve, ca := fakePVE(t, seen), filepath.Join(seen, "pve.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: pve.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	set("cluster.pve_url", `"`+pve.URL+`"`)
+	set("cluster.pve_ca_file", `"`+ca+`"`)
 	for _, name := range files {
 		if err := os.MkdirAll(filepath.Join(repo, filepath.Dir(name)), 0o750); err != nil {
 			t.Fatal(err)
@@ -87,7 +120,7 @@ func newBuilds(t *testing.T, flavour string, files ...string) builds {
 	t.Setenv("SEEN", seen)
 	t.Setenv("IGLU_ENC_KEYS", oldKey)
 	env := map[string]string{"IGLU_DATABASE_URL": url, "IGLU_ENC_KEYS": oldKey, "IGLU_PVE_BUILD_TOKEN_SECRET": "the-build-secret"}
-	return builds{pool: pool, set: set, seen: seen, run: func(extra ...string) (int, string, string) {
+	return builds{pool: pool, set: set, seen: seen, pve: pve.URL, run: func(extra ...string) (int, string, string) {
 		return admin(env, append([]string{"template", "build", "--flavour", flavour, "--repo", repo, "--out", filepath.Join(seen, "out")}, extra...)...)
 	}}
 }
@@ -125,6 +158,9 @@ func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "a template was created: 9100") || !strings.Contains(out, "Registered template linux-vm "+time.Now().UTC().Format("2006.1.")+"1 (number 9100") || !strings.Contains(out, "no findings") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errs)
 	}
+	if got := read("config"); got != "delete=net0 PVEAPIToken=iglu-build@pve!packer=the-build-secret" {
+		t.Errorf("the template keeps its network card, which Iglu's token may not copy: %s", got)
+	}
 	key := strings.TrimSpace(read("files/enrol.key"))
 	var kind, name string
 	var known, scanned bool
@@ -150,7 +186,7 @@ func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
 	if err := json.Unmarshal([]byte(read("vars.pkrvars.json")), &vars); err != nil {
 		t.Fatal(err)
 	}
-	for k, want := range map[string]any{"proxmox_url": "https://pve1.firm.example:8006/api2/json", "skip_tls_verify": false, "node": "pve2", "pool": "iglu",
+	for k, want := range map[string]any{"proxmox_url": b.pve + "/api2/json", "skip_tls_verify": false, "node": "pve2", "pool": "iglu",
 		"storage": "local-zfs", "bridge": "vmbr0", "iso_storage": "local", "iso_mirror": "https://cdimage.debian.org/cdimage/archive", "name": "iglu-linux-vm"} {
 		if vars[k] != want {
 			t.Errorf("%s = %v, want %v", k, vars[k], want)

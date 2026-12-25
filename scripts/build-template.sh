@@ -141,6 +141,7 @@ if command -v syft >/dev/null 2>&1; then
 	syft "dir:$root" -o "cyclonedx-json=$DEST/sbom.cdx.json" -q || echo "syft failed; Iglu will derive the SBOM from the manifest" >&2
 	pct unmount "$VMID"
 fi
+pct set "$VMID" --delete net0 # Iglu gives each igloo its own, and its token may not use this bridge
 pct template "$VMID"
 mkdir -p "$(dirname "$LIST")"
 echo "$VMID $TEMPLATE_ID $VERSION" >>"$LIST"
