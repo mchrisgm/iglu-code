@@ -54,6 +54,9 @@ type API interface {
 	// Resize grows a guest's disk (rootfs, mpN or scsi0) to size, such as "20G".
 	Resize(ctx context.Context, node string, vmid int, disk, size string) (string, error)
 	Start(ctx context.Context, node string, vmid int) (string, error)
+	// Running tells whether a guest runs now. Resources may be ten seconds
+	// behind, so whoever acts on a guest being off asks this.
+	Running(ctx context.Context, node string, vmid int) (bool, error)
 	// Shutdown asks the guest to shut down, and stops it after timeout. For a
 	// container that is off already it starts no task, and neither does Stop.
 	Shutdown(ctx context.Context, node string, vmid int, timeout time.Duration) (string, error)
@@ -555,6 +558,13 @@ func (c *Client) Start(ctx context.Context, node string, vmid int) (string, erro
 	return c.guestTask(ctx, http.MethodPost, node, vmid, "/status/start", nil)
 }
 
+// Running implements API.
+func (c *Client) Running(ctx context.Context, node string, vmid int) (bool, error) {
+	var st struct{ Status string }
+	err := c.guest(ctx, http.MethodGet, node, vmid, "/status/current", nil, &st)
+	return st.Status == "running", err
+}
+
 // Shutdown implements API.
 func (c *Client) Shutdown(ctx context.Context, node string, vmid int, timeout time.Duration) (string, error) {
 	form := url.Values{"timeout": {strconv.Itoa(int(timeout.Seconds()))}, "forceStop": {"1"}}
@@ -720,9 +730,8 @@ func (c *Client) settle(ctx context.Context, upid string) error {
 // state, has left node (a migration requested from it).
 func (c *Client) settled(ctx context.Context, node string, vmid int, want string) (bool, error) {
 	if want != "" {
-		var st struct{ Status string }
-		err := c.guest(ctx, http.MethodGet, node, vmid, "/status/current", nil, &st)
-		return st.Status == want, err
+		running, err := c.Running(ctx, node, vmid)
+		return err == nil && running == (want == "running"), err
 	}
 	guests, err := c.Resources(ctx, "vm")
 	for _, g := range guests {
