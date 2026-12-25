@@ -32,7 +32,9 @@ func checks(t *testing.T, i *iglu, c *agentapi.Client) {
 		}
 	}
 	const stopped, wentOn = "Iglu: the firm's code-quality checks stopped this commit.", "The commit goes ahead"
-	file := func(name, content string) string { return `[IO.File]::WriteAllText("$PWD\` + name + `", "` + content + "\")" }
+	file := func(name, content string) string {
+		return `[IO.File]::WriteAllText("$PWD\` + name + `", "` + content + "\")"
+	}
 
 	t.Run("commits are checked", func(t *testing.T) {
 		apply(t, "enforce", "block")
