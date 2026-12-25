@@ -1577,6 +1577,7 @@ var globalSettings = []Definition{
 		Control:     ControlHard,
 		Restart:     RestartNone,
 		Since:       "0.1.0",
+		EnvSeed:     "BACKUP_STORAGE",
 	},
 	{
 		Key:         "saving.archive_storage",
