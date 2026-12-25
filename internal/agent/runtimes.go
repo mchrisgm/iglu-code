@@ -274,6 +274,9 @@ func (rt Runtimes) patiently(do func() error) error {
 // version went, and what an install left that was cut short. Nothing else may
 // install meanwhile.
 func (rt Runtimes) Sweep(ctx context.Context) {
+	if rt.Root == "" {
+		return
+	}
 	folders, _ := filepath.Glob(filepath.Join(rt.Root, "[a-z]*", "*")) // the pattern is fixed
 	for _, dest := range folders {
 		if _, err := os.Stat(filepath.Join(dest, marker)); err == nil {

@@ -100,6 +100,7 @@ var mockPolicies = []struct {
 		"igloos.allowed_templates": []string{"gpu", "linux-vm"}}},
 	{"Windows-Workspaces", "A Windows desktop, with every session recorded.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 4, "igloos.max_running_igloos": 2, "workspace.kinds": []string{"lxc", "vm_windows"}, "workspace.windows_templates": []string{"windows-11"},
+		"runtimes.allowed": map[string][]string{"python": {"3.13.*", "3.12.*"}, "node": {"22.*"}}, "runtimes.defaults": map[string]string{"python": "3.12"},
 		"workspace.vm_sizes":   map[string]int{"cores": 4, "memory_mb": 16384, "disk_gb": 120},
 		"features.file_upload": "on", "features.file_download": "on", "audit.session_recording": "on",
 		"sync.settings_sync": true, "sync.dotfiles": true, "sync.local_ide": "ssh_gateway",

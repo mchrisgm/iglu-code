@@ -126,7 +126,7 @@ func (s *Service) switchBlocked(ctx context.Context, ig Igloo, agent Agent, due 
 			delete(chosen, lang)
 		}
 	}
-	if _, err := agent.ApplyRuntimes(ctx, req); err != nil {
+	if _, err := installLanguages(ctx, agent, req); err != nil {
 		return fmt.Errorf("the blocked language versions could not be switched: %w", err)
 	}
 	raw, err := json.Marshal(chosen)

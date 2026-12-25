@@ -782,7 +782,7 @@ var globalSettings = []Definition{
 		Elem: TypeDomain,
 		Default: []string{"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "nodejs.org", "go.dev", "dl.google.com",
 			"api.adoptium.net", "cdn.posit.co", "builds.dotnet.microsoft.com", "dotnetcli.azureedge.net", "static.rust-lang.org",
-			"registry.npmjs.org", "files.pythonhosted.org", "raw.githubusercontent.com", "peps.python.org"},
+			"registry.npmjs.org", "files.pythonhosted.org", "raw.githubusercontent.com", "peps.python.org", "cloud.r-project.org"},
 		Category:    "languages_tools_quality",
 		Subcategory: "Runtimes",
 		Scopes:      []Scope{ScopeGlobal},

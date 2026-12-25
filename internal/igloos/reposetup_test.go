@@ -317,7 +317,7 @@ func TestTheRepositorysExtensionsStayOffThePersonsList(t *testing.T) {
 }
 
 // Iglu may have stopped trusting the repository since the igloo was made
-// (spec §11.1), and Windows igloos run no steps: both say so, and nothing runs.
+// (spec §11.1): the setup says so, and nothing runs. Windows igloos run steps too.
 func TestStepsThatMayNotRunEndTheSetup(t *testing.T) {
 	trusted := ents{"source.repo_config": `"trusted_only"`}
 	for name, c := range map[string]struct {
@@ -329,7 +329,7 @@ func TestStepsThatMayNotRunEndTheSetup(t *testing.T) {
 		"trusted":           {trusted, `["firm/*"]`, KindContainer, ""},
 		"no longer listed":  {trusted, `["firm/other"]`, KindContainer, "no longer uses the settings file of firm/app"},
 		"off in the policy": {ents{"source.repo_config": `"off"`}, `["firm/*"]`, KindContainer, "no longer uses the settings file of firm/app"},
-		"on Windows":        {trusted, `["firm/*"]`, KindWindowsVM, "for Linux igloos"},
+		"on Windows":        {trusted, `["firm/*"]`, KindWindowsVM, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t, 20000, 20099)

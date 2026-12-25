@@ -238,8 +238,10 @@ type runtimeVersion struct {
 	Status      string `json:"status,omitempty" yaml:"status,omitempty"`
 	Sha256      string `json:"sha256" yaml:"sha256"`
 	SignatureOK bool   `json:"signature_ok" yaml:"signature_ok"`
-	EOLDate     string `json:"eol_date,omitempty" yaml:"eol_date,omitempty"`
-	Notes       string `json:"notes,omitempty" yaml:"notes,omitempty"`
+	// WindowsSha256 is of the build for Windows igloos, if there is one.
+	WindowsSha256 string `json:"windows_sha256,omitempty" yaml:"windows_sha256,omitempty"`
+	EOLDate       string `json:"eol_date,omitempty" yaml:"eol_date,omitempty"`
+	Notes         string `json:"notes,omitempty" yaml:"notes,omitempty"`
 }
 
 // catalogueFiles writes every object of kind, or only the one with id only.
@@ -443,8 +445,8 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 				byLang[r.Lang] = f
 				add("runtimes", r.Lang, f)
 			}
-			v := runtimeVersion{Version: r.Version, Sha256: r.Sha256, SignatureOK: r.SignatureOk, Notes: r.Notes}
-			if r.PublishedAt.Valid {
+			v := runtimeVersion{Version: r.Version, Sha256: r.Sha256, SignatureOK: r.SignatureOk, WindowsSha256: r.WindowsSha256, Notes: r.Notes}
+			if r.PublishedAt.Valid || r.WindowsPublishedAt.Valid {
 				v.Status = r.Status
 			}
 			if r.EolDate.Valid {

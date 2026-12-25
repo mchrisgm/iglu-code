@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -112,7 +113,10 @@ func (s *Service) honourPins(ctx context.Context, id, owner pgtype.UUID, agent A
 	// shortcut: an R, .NET or Rust pin taken out of a repository keeps its selection
 	// until the repository pins again; nothing is sent when nothing is pinned.
 	if len(added) > 0 || len(req.Overrides) > 0 || len(req.Selected) > 0 {
-		if _, err := agent.ApplyRuntimes(ctx, req); err != nil {
+		if _, err := installLanguages(ctx, agent, req); errors.Is(err, errNoLanguages) {
+			slog.WarnContext(ctx, "a repository's pins were not honoured", "event", "runtime.pins_skipped", "igloo_id", id.String(), "error", err.Error())
+			return nil // the clone works without them, as it did when the template was built
+		} else if err != nil {
 			return fmt.Errorf("the repository's language versions could not be installed: %w", err)
 		}
 		for _, v := range added {
