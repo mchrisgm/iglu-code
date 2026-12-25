@@ -120,6 +120,9 @@ $variables = @{
     MISE_SYSTEM_CONFIG_DIR = 'C:\ProgramData\Iglu\public\mise'
     MISE_AUTO_INSTALL      = '0' # versions come from Iglu alone
     MISE_OFFLINE           = '1'
+    # The kernels of those versions. Jupyter reads C:\ProgramData\jupyter only where it is
+    # told that others cannot write there, which the agent sees to.
+    JUPYTER_USE_PROGRAMDATA = '1'
 }
 $machine = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
 $path = (Get-Item $machine).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
