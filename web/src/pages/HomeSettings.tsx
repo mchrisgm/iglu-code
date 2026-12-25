@@ -4,6 +4,7 @@ import { getJSON, sendJSON, type Me } from '../api/client'
 import { ErrorState, Skeleton } from '../components'
 import { adminSections, opens } from './adminNav'
 import { FeatureSwitches } from './FeatureSwitches'
+import { BackupSettings } from './HomeBackups'
 import { GitHubSettings, ProxmoxSettings } from './HomeConnections'
 import { HttpsSettings } from './HomeHttps'
 import { PasscodeSettings } from './HomePasscode'
@@ -27,6 +28,8 @@ export function HomeSettings() {
       return <GitHubSettings />
     case 'https':
       return <HttpsSettings />
+    case 'backups':
+      return <BackupSettings />
     case 'advanced':
       return <Advanced me={me} />
     default:

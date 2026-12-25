@@ -3,7 +3,9 @@ import { Navigate, useNavigate, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, ErrorState, Icon, Skeleton, TextField } from '../components'
-import { AddressPage, FeaturesPage, GitHubPage, ReadyPage, ServerPage, SignInPage, WhoPage, YouPage, type PageProps } from './FirstStartPages'
+import { Finishing, Frame } from './FirstStartFrame'
+import { AddressPage, FeaturesPage, GitHubPage, ReadyPage, ServerPage, SignInPage, WelcomePage, WhoPage, YouPage, type PageProps } from './FirstStartPages'
+import { Restore } from './FirstStartRestore'
 import { bodyOf, codeFrom, firstOpen, forget, keep, keepCode, kept, pagesOf, problems, type Answers, type Page, type Secrets } from './firstStartView'
 import type { ProxmoxLook } from './homeView'
 import { IglooBuild } from './IglooBuild'
@@ -15,7 +17,7 @@ type FirstStartState = components['schemas']['FirstStart']
 
 /** Every page: its question, a sentence on it, and the main button. */
 const pages: Record<Page, { title: string; lead: string; next?: string; body?: (p: PageProps) => ReactNode }> = {
-  welcome: { title: 'Welcome to Iglu', lead: 'Your own workspaces, on your own server. Setting it up takes a few minutes.', next: 'Set up Iglu' },
+  welcome: { title: 'Welcome to Iglu', lead: 'Your own workspaces, on your own server. Setting it up takes a few minutes.', body: WelcomePage },
   who: { title: 'Who will use Iglu?', lead: 'This decides how people get in, and cannot be changed later.', body: WhoPage },
   you: { title: 'About you', lead: 'There is no account. Each new device asks for your passcode once, and is then remembered.', body: YouPage },
   address: { title: 'Where people find Iglu', lead: 'Two names in your company’s DNS, both with HTTPS.', body: AddressPage },
@@ -32,6 +34,7 @@ const pages: Record<Page, { title: string; lead: string; next?: string; body?: (
  */
 export function FirstStart() {
   const navigate = useNavigate()
+  const { page } = useParams()
   const [code, setCode] = useState(() => codeFrom(window.location.hash, sessionStorage))
   const start = useLoad(() => getJSON<FirstStartState>('/api/first-start', { 'Iglu-Setup-Code': code }))
   useEffect(() => {
@@ -63,7 +66,8 @@ export function FirstStart() {
         }}
       />
     )
-  return <Assistant start={start.data} code={code} onGone={() => navigate('/', { replace: true })} />
+  const gone = () => void navigate('/', { replace: true })
+  return page === 'restore' ? <Restore code={code} onGone={gone} /> : <Assistant start={start.data} code={code} onGone={gone} />
 }
 
 function Assistant({ start, code, onGone }: { start: FirstStartState; code: string; onGone: () => void }) {
@@ -113,7 +117,14 @@ function Assistant({ start, code, onGone }: { start: FirstStartState; code: stri
     if (tried === page) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
   }, [tried, page])
 
-  if (finish) return <Finishing address={finish.address} home={answers.kind === 'home'} />
+  if (finish) {
+    const home = answers.kind === 'home'
+    return (
+      <Finishing address={finish.address} to={home ? '/' : finish.address} go={home ? 'Start using Iglu' : 'Open Iglu'}>
+        {home ? 'This device is remembered. On your phone or laptop, open the same address and enter your passcode.' : <CompanyReady address={finish.address!} />}
+      </Finishing>
+    )
+  }
   // A link or a reload into the middle: a page opens once those before it are answered.
   if (at > list.indexOf(furthest)) return <Navigate to={`/set-up/${furthest}`} replace />
 
@@ -138,6 +149,7 @@ function Assistant({ start, code, onGone }: { start: FirstStartState; code: stri
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    if (page === 'welcome' && answers.from === 'backup') return void navigate('/set-up/restore')
     if (page === 'ready') return void send()
     if (page === 'server' && !managed && server.action) return void server.connect()
     const patch = page === 'server' && !managed ? { server: 'now' as const } : page === 'github' ? { github: 'now' as const } : {}
@@ -201,64 +213,6 @@ function Assistant({ start, code, onGone }: { start: FirstStartState; code: stri
   )
 }
 
-/** Iglu saves the answers and goes on into its normal start; the page waits for it. */
-function Finishing({ address, home }: { address?: string; home: boolean }) {
-  const [state, setState] = useState<'starting' | 'ready' | 'slow'>('starting')
-  useEffect(() => {
-    if (!address || state !== 'starting') return
-    let live = true
-    let timer: ReturnType<typeof setTimeout>
-    const until = Date.now() + 60_000
-    const ask = () =>
-      getJSON('/api/me').then(
-        () => live && setState('ready'),
-        (e: unknown) => {
-          if (!live) return
-          // Any other answer, such as "sign in first" at a company, is Iglu's own.
-          if (e instanceof ApiError && e.status > 0 && e.status !== 502 && e.status !== 503) return setState('ready')
-          if (Date.now() > until) return setState('slow')
-          timer = setTimeout(ask, 500)
-        },
-      )
-    void ask()
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [address, state])
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => heading.current?.focus(), [state])
-  const ready = state === 'ready'
-  return (
-    <Frame>
-      <div className="assistant__form">
-        <div className="assistant__head assistant__head--middle">
-          <IglooBuild step={1} steps={1} lit={ready} />
-          <h1 ref={heading} tabIndex={-1}>
-            {ready ? 'Iglu is ready' : state === 'slow' ? 'Iglu is still starting' : 'Setting up Iglu'}
-          </h1>
-          {ready ? (
-            <p>{home ? 'This device is remembered. On your phone or laptop, open the same address and enter your passcode.' : <CompanyReady address={address!} />}</p>
-          ) : state === 'slow' ? (
-            <p>Your answers are saved. If this lasts, the log of the Iglu server says what holds it up.</p>
-          ) : (
-            <p role="status">{address ? 'Your answers are saved. Iglu is starting.' : 'Checking your answers and saving them.'}</p>
-          )}
-          {!ready && state !== 'slow' && <progress className="assistant__progress" aria-label="Setting up Iglu" />}
-        </div>
-        <footer className="assistant__foot assistant__foot--middle">
-          {ready && (
-            <Button variant="primary" onClick={() => window.location.assign(home ? '/' : address!)} data-tour="set-up-start">
-              {home ? 'Start using Iglu' : 'Open Iglu'}
-            </Button>
-          )}
-          {state === 'slow' && <Button onClick={() => setState('starting')}>Keep waiting</Button>}
-        </footer>
-      </div>
-    </Frame>
-  )
-}
-
 const CompanyReady = ({ address }: { address: string }) => (
   <>
     People open it at <strong>{address}</strong>. If that does not open yet, your DNS and your HTTPS proxy have to point to this server. The first admin finds the next steps in Admin, Setup.
@@ -305,19 +259,6 @@ function SetupCode({ refused, onEnter }: { refused: boolean; onEnter: (code: str
         </footer>
       </form>
     </Frame>
-  )
-}
-
-/** One window in the middle of the screen, over a snowfield at night. */
-function Frame({ children }: { children: ReactNode }) {
-  return (
-    <div className="assistant">
-      <svg className="assistant__land" viewBox="0 0 1200 240" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 120Q260 20 560 100T1200 60V240H0z" />
-        <path d="M0 190Q340 90 720 170T1200 150V240H0z" />
-      </svg>
-      <main className="assistant__window">{children}</main>
-    </div>
   )
 }
 
