@@ -17,6 +17,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
 )
 
@@ -26,7 +27,7 @@ import (
 // the scanners parse them as root on the node.
 func (s *Server) scanTemplate(w http.ResponseWriter, r *http.Request) {
 	var req hostapi.ScanRequest
-	if !decode(w, r, &req) {
+	if !decodeUpTo(w, r, agentapi.MaxSBOM+1<<10, &req) {
 		return
 	}
 	if err := req.Check(); err != nil {
@@ -41,6 +42,18 @@ func (s *Server) scanTemplate(w http.ResponseWriter, r *http.Request) {
 	// A scan that iglu-hostd stopped in the middle of goes on without it, and
 	// leaves the disk mounted.
 	s.stopScans(r.Context())
+	var out hostapi.TemplateScan
+	if len(req.SBOM) > 0 {
+		if err := s.scanSBOM(r.Context(), req.SBOM, &out); err != nil {
+			slog.Error("hostd.sbom_unscanned", "error", err.Error())
+			refuse(w, r, http.StatusInternalServerError, "the list of parts cannot be scanned")
+			return
+		}
+		done(r, "vmid", req.VMID, "scanner", out.Scanner, "problem", out.Problem)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(out)
+		return
+	}
 	rootfs, unmount, err := s.mountDisk(r.Context(), req.VMID)
 	if err != nil && s.Run(r.Context(), "pct", "unmount", strconv.Itoa(req.VMID)) == nil {
 		rootfs, unmount, err = s.mountDisk(r.Context(), req.VMID)
@@ -50,7 +63,6 @@ func (s *Server) scanTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer unmount()
-	var out hostapi.TemplateScan
 	if out.Dpkg, out.Pip, err = installed(rootfs); err != nil {
 		refuse(w, r, http.StatusUnprocessableEntity, "the installed packages cannot be read: "+err.Error())
 		return
@@ -61,13 +73,42 @@ func (s *Server) scanTemplate(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
+// scanSBOM looks the parts in a list up. The scanners' sandbox sees no file in
+// /tmp but its own, and reads the folder that is iglu-hostd's alone.
+func (s *Server) scanSBOM(ctx context.Context, sbom []byte, out *hostapi.TemplateScan) error {
+	f, err := os.CreateTemp(filepath.Dir(s.Creds), "sbom-*.cdx.json")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	_, err = f.Write(sbom)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	s.judge(ctx, out, [][]string{
+		{"trivy", "sbom", "--quiet", "--skip-version-check", "--format", "json", f.Name()},
+		{"grype", "sbom:" + f.Name(), "-o", "json", "-q"},
+	})
+	return nil
+}
+
 // scan runs the scanner and syft, those of them the node has.
 func (s *Server) scan(ctx context.Context, rootfs string, out *hostapi.TemplateScan) {
-	out.Problem = "the node has neither trivy nor grype"
-	for _, c := range [][]string{
+	s.judge(ctx, out, [][]string{
 		{"trivy", "rootfs", "--quiet", "--scanners", "vuln", "--skip-version-check", "--format", "json", rootfs},
 		{"grype", "dir:" + rootfs, "-o", "json", "-q"},
-	} {
+	})
+	if program, err := s.Look("syft"); err == nil {
+		if out.SBOM, err = s.sandboxed(ctx, program, "dir:"+rootfs, "-o", "cyclonedx-json", "-q", "--base-path", rootfs); err != nil {
+			slog.Warn("a template's SBOM was not made", "event", "hostd.sbom_failed", "error", err.Error())
+		}
+	}
+}
+
+// judge runs the first of the scanners that the node has.
+func (s *Server) judge(ctx context.Context, out *hostapi.TemplateScan, scanners [][]string) {
+	out.Problem = "the node has neither trivy nor grype"
+	for _, c := range scanners {
 		program, err := s.Look(c[0])
 		if err != nil {
 			continue
@@ -80,11 +121,6 @@ func (s *Server) scan(ctx context.Context, rootfs string, out *hostapi.TemplateS
 			out.Problem = ""
 		}
 		break
-	}
-	if program, err := s.Look("syft"); err == nil {
-		if out.SBOM, err = s.sandboxed(ctx, program, "dir:"+rootfs, "-o", "cyclonedx-json", "-q", "--base-path", rootfs); err != nil {
-			slog.Warn("a template's SBOM was not made", "event", "hostd.sbom_failed", "error", err.Error())
-		}
 	}
 }
 
