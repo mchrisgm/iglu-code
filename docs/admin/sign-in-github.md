@@ -120,6 +120,14 @@ Membership is checked again every 15 minutes while the person is away or working
 If GitHub cannot be reached or answers with an error, the sign-in fails with "Sign-in
 didn't complete. Try again." A GitHub outage is never treated as a refusal.
 
+## Changing the client ID
+
+Another GitHub App cannot use the refresh tokens of the one before. So after you set another
+`identity.github_client_id` and restart Iglu, the sessions of people who signed in with GitHub
+end, and everybody with a linked GitHub account has a day to sign in with it once more. After
+that Iglu switches the account off until they do. People who have no other account are
+suspended until then, with their jobs and sites.
+
 ## When sign-in fails
 
 | Log reason | Likely cause |

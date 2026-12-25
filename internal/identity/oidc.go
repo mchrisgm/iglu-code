@@ -71,7 +71,7 @@ func (s *Service) AnotherOIDCClient(ctx context.Context, by string) error {
 	var id pgtype.UUID
 	err := id.Scan(by)
 	if err == nil {
-		err = store.New(store.Route(s.pool)).AnotherOIDCClient(ctx, store.AnotherOIDCClientParams{By: id, Until: timestamp(s.now().Add(newClientGrace))})
+		err = store.New(store.Route(s.pool)).AnotherClient(ctx, store.AnotherClientParams{Provider: string(OIDC), By: id, Until: timestamp(s.now().Add(newClientGrace))})
 	}
 	if err != nil {
 		return fmt.Errorf("identity: another oidc client: %w", err)

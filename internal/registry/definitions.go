@@ -147,7 +147,7 @@ var globalSettings = []Definition{
 	{
 		Key:         "identity.entra_client_id",
 		Label:       "Microsoft application (client) ID",
-		Help:        "The application (client) ID of Iglu's app registration in Microsoft Entra. Its client secret is set in the environment as IGLU_ENTRA_CLIENT_SECRET.",
+		Help:        "The application (client) ID of Iglu's app registration in Microsoft Entra. Its client secret is set in the environment as IGLU_ENTRA_CLIENT_SECRET. After a change everyone who uses Microsoft signs in again, and who has not done so within a day is suspended until they do.",
 		Type:        TypeString,
 		Pattern:     `^$|^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`,
 		Default:     "",
@@ -176,7 +176,7 @@ var globalSettings = []Definition{
 	{
 		Key:         "identity.github_client_id",
 		Label:       "GitHub App client ID",
-		Help:        "The client ID of the firm's GitHub App (not its app ID). Its client secret is set in the environment as IGLU_GITHUB_CLIENT_SECRET. Leave empty to keep GitHub sign-in off.",
+		Help:        "The client ID of the firm's GitHub App (not its app ID). Its client secret is set in the environment as IGLU_GITHUB_CLIENT_SECRET. After a change everyone who uses GitHub signs in with it again within a day, or loses it until they do. Leave empty to keep GitHub sign-in off.",
 		Type:        TypeString,
 		Pattern:     `^$|^[A-Za-z0-9._-]{1,64}$`,
 		Default:     "",

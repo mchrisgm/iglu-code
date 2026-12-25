@@ -83,6 +83,7 @@ The provider accounts a user signs in with. One user can have one of each provid
 | `refresh_token` | `bytea` | yes | The provider's refresh token, encrypted with the keyring (AES-256-GCM, key ID first) and bound to this row's `provider` and `subject`. Replaced at each sign-in that brings one. Never returned by the API. |
 | `access_token` | `bytea` | yes | GitHub only: the access token of the last refresh, sealed and bound as the refresh token is. Every server uses this one, because GitHub ends it when any server refreshes. Emptied at a sign-in, when the account is disabled and by `iglu-admin rotate-keys`; the next use refreshes. |
 | `access_expires_at` | `timestamptz` | yes | When that access token expires, 8 hours after the refresh. |
+| `token_client` | `text` | no | The client ID the refresh token was given to (migration `00927`). The provider refuses it to another one, so the account is not asked about with it. Empty when it is not known. |
 
 Primary key `(provider, subject)`, so an account belongs to one user only. Unique index
 on `(user_id, provider)`, so a user has at most one account of each provider. Index on
@@ -2816,6 +2817,7 @@ Sign-in accounts.
 | `access_token` | `bytea` | yes |  |
 | `access_expires_at` | `timestamp with time zone` | yes |  |
 | `issuer` | `text` | no | `generated: CASE WHEN (provider = 'oidc'::text) THEN split_part(subject, ' '::text, 1) ELSE ''::text END` |
+| `token_client` | `text` | no | `''::text` |
 
 - `PRIMARY KEY (provider, subject)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`

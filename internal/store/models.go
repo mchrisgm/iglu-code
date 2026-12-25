@@ -963,6 +963,7 @@ type Identity struct {
 	AccessToken     []byte
 	AccessExpiresAt pgtype.Timestamptz
 	Issuer          string
+	TokenClient     string
 }
 
 type Igloo struct {

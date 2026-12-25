@@ -146,6 +146,16 @@ sends the browser to Microsoft with `prompt=login`, which makes Microsoft ask fo
 credentials again, and then reads the `auth_time` claim of the new ID token to see
 that it happened. The new session replaces the old one.
 
+## Changing the client ID
+
+Another application in Entra cannot use the refresh tokens of the one before. So after you set
+another `identity.entra_client_id` and restart Iglu, everybody's sessions and `iglu` command
+sign-ins end within minutes, and people have a day to sign in again. Whoever has not done that
+by then counts as gone: they are suspended, with their jobs and sites, until they sign in. So do
+this at the start of a working day. Iglu does not notice leavers of that day by itself.
+
+With another tenant (`identity.entra_tenant_id`) every account is a new one to Iglu.
+
 ## Conditional access
 
 Iglu does not weaken your conditional access policies: Microsoft applies them before
