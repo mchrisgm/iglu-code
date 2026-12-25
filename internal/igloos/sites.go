@@ -57,7 +57,8 @@ func (s *Service) applySites(ctx context.Context, id pgtype.UUID, agent Agent) e
 	if err != nil {
 		return err
 	}
-	if _, err := agent.ApplySites(ctx, sitesRequest(sites)); err != nil {
+	// An older agent for Windows serves no sites.
+	if _, err := agent.ApplySites(ctx, sitesRequest(sites)); err != nil && (len(sites) > 0 || !tooOld(err)) {
 		slog.WarnContext(ctx, "the hosted sites were not applied", "event", "igloo.sites_failed", "igloo_id", id.String(), "error", err.Error())
 	}
 	return nil
@@ -79,19 +80,8 @@ func (s *Service) ListeningPorts(ctx context.Context, ig Igloo) (agentapi.Ports,
 // firewall is the igloo's firewall: the baseline, an IN rule from Iglu to
 // each relay and static port of a site its agent serves (spec §24.1), and one
 // to its SSH server when a local editor may connect (spec §26.3). A Windows
-// igloo has its remote desktop in place of both.
+// igloo has its remote desktop in place of that one.
 func (s *Service) firewall(ctx context.Context, cfg network.Config, id pgtype.UUID, kind string, settings []byte) ([]proxmox.Rule, error) {
-	if kind == KindWindowsVM {
-		rules := append(network.Baseline(cfg, id), network.Desktop(cfg, id))
-		kms, err := s.activationServer()
-		if err == nil && kms != "" {
-			var to netip.Addr
-			if to, err = netip.ParseAddr(kms); err == nil {
-				rules = append(rules, network.Activation(id, to))
-			}
-		}
-		return rules, err
-	}
 	sites, err := store.New(s.pool).SitesOfIgloo(ctx, id)
 	if err != nil {
 		return nil, err
@@ -103,6 +93,17 @@ func (s *Service) firewall(ctx context.Context, cfg network.Config, id pgtype.UU
 		}
 	}
 	rules := append(network.Baseline(cfg, id), network.Sites(cfg, id, ports)...)
+	if kind == KindWindowsVM {
+		rules = append(rules, network.Desktop(cfg, id))
+		kms, err := s.activationServer()
+		if err == nil && kms != "" {
+			var to netip.Addr
+			if to, err = netip.ParseAddr(kms); err == nil {
+				rules = append(rules, network.Activation(id, to))
+			}
+		}
+		return rules, err
+	}
 	ssh, err := LocalEditor(settings)
 	if err != nil {
 		return nil, err
