@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -131,6 +132,7 @@ func runBehind(link string, args []string) (int, error) {
 func instead(program string, args []string) (int, error) {
 	cmd := exec.Command(program, args...) //nolint:gosec,noctx // the person's own command, as themselves
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	signal.Notify(make(chan os.Signal, 1), os.Interrupt) // Ctrl+C is for that program: R stops its calculation alone
 	// An editor that ends this program means the one behind it. What that one started
 	// goes on, as it would without this one, such as .NET's build servers.
 	job, err := endsWithThis()
