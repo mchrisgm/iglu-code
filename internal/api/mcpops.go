@@ -50,7 +50,7 @@ var keptOperations = map[string]string{
 	"startLink": keptSignIn, "unlinkIdentity": keptSignIn, "startAdoPush": keptSignIn, "unlinkAdoPush": keptSignIn, "startSignInTest": keptSignIn,
 	"endMyOtherSessions": keptSignIn, "addMySshKey": keptSignIn, "createAssistantKey": keptSignIn, "confirmMyAssistant": keptSignIn,
 	"createScimToken": keptSignIn, "putMyDataCredential": keptSignIn,
-	"enterPasscode": keptSignIn, "setHomePasscode": keptSignIn, "setHomeProxmox": keptSignIn, "setHomeGithub": keptSignIn, "removeHomeGithub": keptSignIn,
+	"enterPasscode": keptSignIn, "setHomePasscode": keptSignIn, "setHomeBackup": keptSignIn, "setHomeProxmox": keptSignIn, "setHomeGithub": keptSignIn, "removeHomeGithub": keptSignIn,
 	"makeHomeHttps": keptSignIn, "setHomeHttps": keptSignIn,
 	"getFirstStart": keptStart, "tryFirstStartProxmox": keptStart, "finishFirstStart": keptStart,
 	"openSharedView": keptOpen, "joinCollabSession": keptOpen,

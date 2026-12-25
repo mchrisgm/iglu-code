@@ -17,6 +17,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   Proxmox, the sign-in and GitHub before it saves anything, and makes the encryption key. An installation that its environment file configures does not change. `make demo-first-start` shows it.
 - Apps and websites at home without a domain (§47): each opens on a port of its own on Iglu's address, from `IGLU_HOME_PORTS` (8800 to 8899 unless set). Links use the address that you opened Iglu at.
 - HTTPS at home (§48): **Home settings → Secure connection** makes a certificate, says how each kind of device comes to trust it, and can end plain HTTP. Read [Secure connection](docs/admin/home.md#secure-connection).
+- Backups of Iglu itself (§49): **Home settings → Backups** makes one encrypted file with everything Iglu knows, as a download or every day into a folder, and the first page of a new Iglu offers
+  **Restore from a backup**. Igloos that Proxmox lost are listed there and come back from Proxmox's own backups. `iglu-admin backup` makes such a file for a company too. Read [Backups](docs/admin/home.md#backups).
 - AI assistants that work in Iglu as their person ([extension](docs/spec-assistants.md) §50 to §54): point Claude Code, Codex, VS Code or another assistant at
   `<your Iglu address>/mcp` and sign in. With the new value `full` of the policy field **Iglu for AI assistants** it makes igloos, writes and runs code in them, publishes, shares, and does
   whatever else the person may, with the same policies and approvals. Admin roles count only if the person ticks them. **Profile → AI assistants** connects and disconnects them, and shows

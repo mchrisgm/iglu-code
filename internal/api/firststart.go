@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/backup"
 	"github.com/mchrisgm/iglu-code/internal/home"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
@@ -31,6 +32,10 @@ type Wizard struct {
 	// Finish checks the answers and saves them in the transaction of ctx. An
 	// answer that cannot work is a home.WrongError.
 	Finish func(ctx context.Context, answers home.Answers, trusted string) error
+	// Restore puts a backup in place of the unused database, with a home at
+	// address, and by in the audit log. lost says that the Proxmox server of the
+	// backup cannot be used.
+	Restore func(ctx context.Context, file *backup.File, address string, by audit.Event) (lost bool, err error)
 }
 
 // ErrNotSetUp is what /readyz fails with until Iglu is set up.
@@ -227,11 +232,7 @@ func (s *Server) FinishFirstStart(ctx context.Context, request FinishFirstStartR
 	kind := "company"
 	if b.Home {
 		kind = "home"
-		scheme := "http"
-		if overHTTPS(x.r) {
-			scheme = "https"
-		}
-		answers.Address, answers.Name = scheme+"://"+x.r.Host, strings.TrimSpace(deref(b.Name))
+		answers.Address, answers.Name = askedAt(x.r), strings.TrimSpace(deref(b.Name))
 		answers.Passcode, answers.FeaturesOff = deref(b.Passcode), deref(b.FeaturesOff)
 		answers.GitHubToken = strings.TrimSpace(deref(b.GithubToken))
 	} else {
@@ -281,4 +282,87 @@ func (s *Server) FinishFirstStart(ctx context.Context, request FinishFirstStartR
 		setCookie(ctx, sessionCookie, token, int(DeviceIdle.Seconds()))
 	}
 	return FinishFirstStart200JSONResponse{Address: answers.Address}, nil
+}
+
+// askedAt is the address that the browser of a home has open.
+func askedAt(r *http.Request) string {
+	if overHTTPS(r) {
+		return "https://" + r.Host
+	}
+	return "http://" + r.Host
+}
+
+// RestoreFirstStart says what a backup is, and puts it back once the person has
+// seen that (§49.4).
+func (s *Server) RestoreFirstStart(ctx context.Context, request RestoreFirstStartRequestObject) (RestoreFirstStartResponseObject, error) {
+	if s.firstStart == nil {
+		return RestoreFirstStart404JSONResponse(alreadySetUp), nil
+	}
+	right, limited := s.setupCode(ctx, request.Params.IgluSetupCode, true)
+	if limited {
+		return RestoreFirstStart429JSONResponse(tooManySignIns), nil
+	}
+	if !right {
+		return RestoreFirstStart401JSONResponse(wrongCode), nil
+	}
+	// Trying a passphrase takes a second and 256 MB.
+	if !s.restoring.TryLock() {
+		return RestoreFirstStart409JSONResponse{Error: "busy", Message: "Iglu is busy with a backup already. Try again in a moment."}, nil
+	}
+	defer s.restoring.Unlock()
+	refused := func(code, message string) (RestoreFirstStartResponseObject, error) {
+		return RestoreFirstStart400JSONResponse{ErrorJSONResponse{Error: code, Message: message}}, nil
+	}
+	passphrase, err := url.PathUnescape(request.Params.IgluBackupPassphrase)
+	if err != nil {
+		return refused("incomplete", "Enter the passphrase of the backup.")
+	}
+	file, err := backup.Open(request.Body, passphrase)
+	var out FirstStartBackup
+	if err == nil {
+		m := file.Manifest
+		out = FirstStartBackup{Home: m.Home, Of: m.Of, MadeAt: m.MadeAt, Version: m.Version, Igloos: m.Igloos}
+		if !deref(request.Params.Confirm) {
+			return RestoreFirstStart200JSONResponse(out), nil
+		}
+		address := m.Of
+		if m.Home {
+			address = askedAt(ctx.Value(exchangeKey{}).(exchange).r)
+		}
+		by := audit.Event{Action: "first_start.restore", TargetType: "installation", Outcome: audit.Success, RequestID: RequestID(ctx),
+			Details: map[string]any{"made_at": m.MadeAt, "version": m.Version, "igloos": m.Igloos}}
+		var lost bool
+		lost, err = s.firstStart.Restore(ctx, file, address, by)
+		out.Address, out.ProxmoxLost = &address, &lost
+	}
+	if err == nil {
+		return RestoreFirstStart200JSONResponse(out), nil
+	}
+	if errors.Is(err, home.ErrSetUp) {
+		return RestoreFirstStart409JSONResponse{Error: "set_up", Message: "Somebody else has just set this Iglu up. Reload the page."}, nil
+	}
+	if code, message := notRestored(err); code != "" {
+		slog.WarnContext(ctx, "a backup was not put back", "event", "server.restore_refused", "error", err.Error())
+		return refused(code, message)
+	}
+	return nil, err
+}
+
+// notRestored puts into words what is wrong with a backup.
+func notRestored(err error) (code, message string) {
+	if wrong, ok := errors.AsType[*home.WrongError](err); ok {
+		return "wrong_answer", wrong.Message
+	}
+	if newer, ok := errors.AsType[*backup.NewerError](err); ok {
+		return "newer", "This backup is from Iglu " + newer.Version + ", which is newer than this one. Install that version first, then restore."
+	}
+	switch {
+	case errors.Is(err, backup.ErrPassphrase):
+		return "wrong_passphrase", "That is not the passphrase of this backup."
+	case errors.Is(err, backup.ErrNotABackup):
+		return "not_a_backup", "This file is not a backup of Iglu. The name of one ends in .tar.gz.age."
+	case errors.Is(err, backup.ErrDamaged):
+		return "damaged", "This backup is damaged or incomplete, so nothing was changed. Copy it again, or use an older one."
+	}
+	return "", ""
 }

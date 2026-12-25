@@ -3,13 +3,11 @@ package home
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/projects"
-	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // ConnectGitHub makes p the owner's GitHub account, in place of any other, and
@@ -73,12 +71,5 @@ func (s *Service) SetServer(ctx context.Context, p Server) error {
 			delete(now.Values, name)
 		}
 	}
-	values, err := s.seal(now.Values)
-	if err != nil {
-		return err
-	}
-	if err := store.New(s.db).SetInstallationValues(ctx, values); err != nil {
-		return fmt.Errorf("home: %w", err)
-	}
-	return nil
+	return s.saveValues(ctx, now.Values)
 }

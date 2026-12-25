@@ -1,10 +1,15 @@
+import { ApiError } from '../api/client'
 import type { components } from '../api/schema'
 
 export type HomeSettings = components['schemas']['HomeSettings']
+export type HomeBackup = components['schemas']['HomeBackup']
 export type HomeFeature = components['schemas']['HomeFeature']
 export type ProxmoxLook = components['schemas']['ProxmoxLook']
 export type ProxmoxChoice = components['schemas']['ProxmoxChoice']
 type FoundStorage = NonNullable<ProxmoxLook['storages']>[number]
+
+/** What went wrong, in the server's words where it has some. */
+export const said = (e: unknown) => (e instanceof ApiError && e.detail ? e.detail : 'Iglu did not answer. Check your connection and try again.')
 
 /** The features under their headings, in the server's order. */
 export function groupsOf(features: HomeFeature[]): { name: string; features: HomeFeature[] }[] {

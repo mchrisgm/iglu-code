@@ -138,6 +138,9 @@ tenant. Each of those can do everything Iglu can.
 - **HTTPS at home** comes from a certificate authority that Iglu makes and each device is told to trust. It can vouch only for names that exist
   in home networks, for private addresses and for the addresses that this Iglu was opened at. So whoever steals its key cannot
   read what a device says to anybody else.
+- **A backup of Iglu** holds every secret, so it is encrypted before it touches a disk or the network, and its passphrase is never logged or shown again. Making one in the
+  browser takes the owner's session, and a new passphrase also takes the passcode. A backup is put back only into a database nobody has used, from the home network and with the
+  setup code where there is one. The file is read as data: rows for tables that Iglu knows, never a statement. It is checked to the last byte before anything changes.
 - **Proxmox's own certificate** is trusted by its fingerprint, which the owner confirms before the token is sent. Later
   connections accept what that Proxmox's own certificate authority signed, and nothing else.
 
@@ -341,6 +344,7 @@ A test checks that the tests named here exist.
 | A home's passcode is taken near home only and runs out of tries; nobody but the owner is ever let in, and a company has none | `internal/home`, `internal/api/home.go` | `TestAPasscodeIsTakenFromTheHomeNetworkOnly`, `TestARequestThatAProxyForwardsIsAsFarAsTheFarthestItNames`, `TestThePasscodeOpensIgluAndWrongOnesRunOut`, `TestAHomeStaysOne`, `TestACompanyHasNoHome`, `TestAHomeAndACompanyDoNotMix` |
 | An app or site at home is on an origin of its own, and gets none of Iglu's cookies | `internal/homeports`, `internal/workspace`, `internal/hosting` | `TestAPortAnswersForWhatHasIt`, `TestAnAppAtHomeIsOnAPortOfItsOwn`, `TestASiteAtHomeIsOnAPortOfItsOwn`, `TestABrowserForgetsWhatThePlaceBeforeStored` |
 | The certificate authority of a home vouches for that home only, and HTTPS alone is switched on only over HTTPS | `internal/home/https.go`, `internal/api/homehttps.go` | `TestAHomeVouchesForItselfAndNobodyElse`, `TestTheOwnerSetsUpHTTPS`, `TestPortsLeaveForHTTPSOnceTheOwnerWantsNothingElse` |
+| A backup opens with its passphrase only, is read as data, and changes nothing unless all of it fits | `internal/backup`, `internal/store/beside.go`, `cmd/iglu-server/restore.go` | `TestABackupPutsEverythingBack`, `TestAFileThatIsNoBackupIsRefused`, `TestADamagedBackupChangesNothing`, `TestAHomeComesBackFromItsBackup`, `TestTheOwnerSetsUpBackups` |
 | A Proxmox certificate that no authority signed is used only after somebody confirmed its fingerprint | `internal/proxmox/look.go` | `TestALookAtANewServerAsksForItsCertificateToBeTrustedFirst` |
 | Dependencies are pinned and checked | `go.sum`, `web/package-lock.json` | `make audit`, on every pull request |
 
@@ -394,5 +398,6 @@ These risks are known and accepted, or need the firm to do something:
 | **An Iglu at home speaks plain HTTP until HTTPS is set up**, so a device in the same network that can listen in on another's traffic could read the passcode and the session. Until then an igloo's page can also sign the browser out, by setting a cookie of Iglu's to nonsense | **Home settings → Secure connection**, then **Use HTTPS only**; keep guests and gadgets in a network of their own |
 | **The certificate of a home is downloaded over plain HTTP**, before there is anything to check it with. Somebody who changes traffic in the network at that moment could hand out another | Do it in your own network, and compare the fingerprint if in doubt |
 | **Whoever holds a device that entered the passcode is the owner of an Iglu at home**, for 180 days after its last use | Lock your devices; **Home settings → Passcode & devices** signs a lost one out |
-| **The keys of an Iglu at home lie on the same computer as its database**, so whoever has the whole disk has the secrets in it | Encrypt the server's disk; keep a copy of `enc-keys` apart from the copies of the database |
+| **The keys of an Iglu at home lie on the same computer as its database**, so whoever has the whole disk has the secrets in it | Encrypt the server's disk; keep a copy of `enc-keys` apart from the copies of the database, or make [backups](admin/home.md#backups), which are encrypted |
+| **Whoever has a backup of Iglu and its passphrase has every secret in it**, and can try passphrases on a stolen file for as long as they like. Each try costs a second and 256 MB | Use a long passphrase that you use nowhere else, and keep it apart from the file |
 | **While Iglu is down nobody can sign in, and igloos lose the proxy** | Run [two or more servers](admin/high-availability.md), monitor them, and test restoring them |

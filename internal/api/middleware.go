@@ -171,7 +171,11 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 // largeBodies are the routes that take an upload larger than maxBodyBytes,
 // with their own limit.
 var largeBodies = map[string]int64{"POST /api/admin/import/validate": maxBundleBytes,
-	"POST /api/admin/repo-templates/archives": projects.ArchiveMaxBytes, "POST /api/admin/tutorial-images": learning.MaxImageBytes + 1}
+	"POST /api/admin/repo-templates/archives": projects.ArchiveMaxBytes, "POST /api/admin/tutorial-images": learning.MaxImageBytes + 1, "POST /api/first-start/restore": maxBackupBytes}
+
+// maxBackupBytes is more than the database of a home, or of most companies,
+// takes in a backup. It is read as it comes, and kept nowhere.
+const maxBackupBytes = 64 << 30
 
 // withBodyLimit caps request bodies at maxBodyBytes, or a route's own limit
 // in largeBodies. Reading past the limit fails with *http.MaxBytesError and

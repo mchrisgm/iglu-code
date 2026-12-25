@@ -7,6 +7,7 @@ export type Page = 'welcome' | 'who' | 'you' | 'address' | 'signin' | 'server' |
 
 /** What was typed and may outlive a reload of the page. `now` and `later` say whether something was connected or put off. */
 export type Answers = {
+  from: 'new' | 'backup'
   kind?: 'home' | 'company'
   timeZone: string
   name: string
@@ -31,6 +32,7 @@ export type Answers = {
 export type Secrets = { passcode?: string; again?: string; pveSecret?: string; clientSecret?: string; githubToken?: string }
 
 export const blank = (timeZone: string): Answers => ({
+  from: 'new',
   timeZone,
   name: '',
   address: '',

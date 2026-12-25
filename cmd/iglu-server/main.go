@@ -1055,6 +1055,9 @@ func run(ctx context.Context, ring *platformlog.Ring, again func()) error {
 	}
 	if cfg.home {
 		homeSvc = home.New(pool, cfg.keys)
+		if cfg.mock {
+			homeSvc.Getenv = home.With(os.Getenv, map[string]string{"IGLU_ENC_KEYS": mockKeys()})
+		}
 		if err := homeSvc.LoadHTTPS(ctx); err != nil {
 			return err
 		}
@@ -1734,6 +1737,9 @@ func run(ctx context.Context, ring *platformlog.Ring, again func()) error {
 		}
 		return err
 	})
+	if homeSvc != nil {
+		go monitor.OnLeader(ctx, "home-backup", 15*time.Minute, nil, homeBackup(homeSvc, auditLog, notices))
+	}
 	// Configuration as code (spec §13.4), when a repository is set.
 	var gitHost configio.GitHost
 	if cfg.mock {

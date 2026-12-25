@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
@@ -341,6 +342,7 @@ type Server struct {
 	home           *home.Service
 	connections    *Connections
 	firstStart     *Wizard
+	restoring      sync.Mutex // one backup at a time (home spec §49.4)
 	keys           *keyring.Keyring
 	sshKeys        *sshgate.Keys
 	sshGateway     *sshgate.Address

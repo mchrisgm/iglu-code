@@ -11943,6 +11943,28 @@ type FirstStartAnswers struct {
 	TimeZone string         `json:"time_zone"`
 }
 
+// FirstStartBackup defines model for FirstStartBackup.
+type FirstStartBackup struct {
+	// Address Where Iglu is from now on, once the backup is put back.
+	Address *string `json:"address,omitempty"`
+
+	// Home True for a backup of one person's Iglu at home, false for a company's.
+	Home bool `json:"home"`
+
+	// Igloos How many igloos it knows. Their disks are not in it.
+	Igloos int64     `json:"igloos"`
+	MadeAt time.Time `json:"made_at"`
+
+	// Of The owner of the home, or the company's address.
+	Of string `json:"of"`
+
+	// ProxmoxLost True when the server cannot use the Proxmox server of the backup, which has to be connected again.
+	ProxmoxLost *bool `json:"proxmox_lost,omitempty"`
+
+	// Version The version of Iglu that made it.
+	Version string `json:"version"`
+}
+
 // FirstStartCompany defines model for FirstStartCompany.
 type FirstStartCompany struct {
 	// Admin The first admin's sign-in name at Microsoft, or the group of admins at an OpenID Connect provider.
@@ -12573,6 +12595,21 @@ type HelpSection struct {
 	Title string `json:"title"`
 }
 
+// HomeBackup defines model for HomeBackup.
+type HomeBackup struct {
+	// Folder The folder of the server that gets a backup every day, or empty.
+	Folder string `json:"folder"`
+
+	// LastAt When the last daily one was made.
+	LastAt *time.Time `json:"last_at,omitempty"`
+
+	// Passphrase Whether there is a passphrase. Nothing is backed up without one.
+	Passphrase bool `json:"passphrase"`
+
+	// Problem Why Iglu could not make one since then.
+	Problem *string `json:"problem,omitempty"`
+}
+
 // HomeFeature defines model for HomeFeature.
 type HomeFeature struct {
 	// Group The heading it stands under.
@@ -12611,6 +12648,22 @@ type HomeHttps struct {
 
 // HomeHttpsOver What gave this request HTTPS.
 type HomeHttpsOver string
+
+// HomeLostIgloo defines model for HomeLostIgloo.
+type HomeLostIgloo struct {
+	// BackupAt When the backup that it comes back from was made. Without one it stays lost.
+	BackupAt *time.Time         `json:"backup_at,omitempty"`
+	Id       openapi_types.UUID `json:"id"`
+	Name     string             `json:"name"`
+
+	// Why What keeps it from coming back, if there is no backup.
+	Why *string `json:"why,omitempty"`
+}
+
+// HomeLostIgloos defines model for HomeLostIgloos.
+type HomeLostIgloos struct {
+	Igloos []HomeLostIgloo `json:"igloos"`
+}
 
 // HomePasscode defines model for HomePasscode.
 type HomePasscode = string
@@ -22804,6 +22857,18 @@ type TryFirstStartProxmoxParams struct {
 	IgluSetupCode *SetupCode `json:"Iglu-Setup-Code,omitempty"`
 }
 
+// RestoreFirstStartParams defines parameters for RestoreFirstStart.
+type RestoreFirstStartParams struct {
+	// Confirm Put it back. Without it, Iglu only says what the backup is.
+	Confirm *bool `form:"confirm,omitempty" json:"confirm,omitempty"`
+
+	// IgluSetupCode The code of the first start, when the server has one.
+	IgluSetupCode *SetupCode `json:"Iglu-Setup-Code,omitempty"`
+
+	// IgluBackupPassphrase The passphrase of the backup, with everything but letters and digits percent-encoded.
+	IgluBackupPassphrase string `json:"Iglu-Backup-Passphrase"`
+}
+
 // InvitePendingMemberJSONBody defines body for InvitePendingMember for application/json ContentType.
 type InvitePendingMemberJSONBody struct {
 	ActiveFrom *openapi_types.Date `json:"active_from,omitempty"`
@@ -22869,6 +22934,18 @@ type RemovePendingMemberParams struct {
 type GetHelpParams struct {
 	// Route The page's path, such as `/igloos/9f3c…`.
 	Route *string `form:"route,omitempty" json:"route,omitempty"`
+}
+
+// SetHomeBackupJSONBody defines body for SetHomeBackup for application/json ContentType.
+type SetHomeBackupJSONBody struct {
+	// Folder A folder of the server, from its root. An empty one ends the daily backups.
+	Folder *string `json:"folder,omitempty"`
+
+	// Passcode The passcode there is now. Only a passphrase needs it.
+	Passcode *string `json:"passcode,omitempty"`
+
+	// Passphrase At least 12 characters. Backups made before keep theirs.
+	Passphrase *string `json:"passphrase,omitempty"`
 }
 
 // SetHomeFeaturesJSONBody defines body for SetHomeFeatures for application/json ContentType.
@@ -24222,6 +24299,9 @@ type TryFirstStartProxmoxJSONRequestBody = ProxmoxTry
 
 // InvitePendingMemberJSONRequestBody defines body for InvitePendingMember for application/json ContentType.
 type InvitePendingMemberJSONRequestBody InvitePendingMemberJSONBody
+
+// SetHomeBackupJSONRequestBody defines body for SetHomeBackup for application/json ContentType.
+type SetHomeBackupJSONRequestBody SetHomeBackupJSONBody
 
 // SetHomeFeaturesJSONRequestBody defines body for SetHomeFeatures for application/json ContentType.
 type SetHomeFeaturesJSONRequestBody SetHomeFeaturesJSONBody
@@ -26039,6 +26119,9 @@ type ServerInterface interface {
 	// TryFirstStartProxmox Try a Proxmox server, and list its storages.
 	// (POST /api/first-start/proxmox)
 	TryFirstStartProxmox(w http.ResponseWriter, r *http.Request, params TryFirstStartProxmoxParams)
+	// RestoreFirstStart Look into a backup of Iglu, and put it back (home spec §49.4).
+	// (POST /api/first-start/restore)
+	RestoreFirstStart(w http.ResponseWriter, r *http.Request, params RestoreFirstStartParams)
 	// ListFreezes Freezes in force or scheduled, for the banner every signed-in page shows.
 	// (GET /api/freezes)
 	ListFreezes(w http.ResponseWriter, r *http.Request)
@@ -26057,6 +26140,21 @@ type ServerInterface interface {
 	// GetHome What Home settings shows.
 	// (GET /api/home)
 	GetHome(w http.ResponseWriter, r *http.Request)
+	// GetHomeBackup How backups of Iglu are set up at home, and how the last daily one went (home spec §49.2).
+	// (GET /api/home/backup)
+	GetHomeBackup(w http.ResponseWriter, r *http.Request)
+	// SetHomeBackup Choose the passphrase of the backups, or the folder that gets one every day.
+	// (PUT /api/home/backup)
+	SetHomeBackup(w http.ResponseWriter, r *http.Request)
+	// DownloadHomeBackup Make a backup of Iglu now, and download it.
+	// (GET /api/home/backup/file)
+	DownloadHomeBackup(w http.ResponseWriter, r *http.Request)
+	// ListHomeLostIgloos The igloos that Iglu knows and Proxmox does not have, such as after a restore on another server (home spec §49.4).
+	// (GET /api/home/backup/igloos)
+	ListHomeLostIgloos(w http.ResponseWriter, r *http.Request)
+	// RestoreHomeLostIgloos Bring the lost igloos back from Proxmox's own backups.
+	// (POST /api/home/backup/igloos)
+	RestoreHomeLostIgloos(w http.ResponseWriter, r *http.Request)
 	// GetHomeFeatures The features and which are on (home spec §46.1).
 	// (GET /api/home/features)
 	GetHomeFeatures(w http.ResponseWriter, r *http.Request)
@@ -43004,6 +43102,83 @@ func (siw *ServerInterfaceWrapper) TryFirstStartProxmox(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// RestoreFirstStart operation middleware
+func (siw *ServerInterfaceWrapper) RestoreFirstStart(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RestoreFirstStartParams
+
+	// ------------- Optional query parameter "confirm" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "confirm", r.URL.Query(), &params.Confirm, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "confirm"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "confirm", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Setup-Code" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Setup-Code")]; found {
+		var IgluSetupCode SetupCode
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Setup-Code", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Setup-Code", valueList[0], &IgluSetupCode, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Setup-Code", Err: err})
+			return
+		}
+
+		params.IgluSetupCode = &IgluSetupCode
+
+	}
+
+	// ------------- Required header parameter "Iglu-Backup-Passphrase" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Backup-Passphrase")]; found {
+		var IgluBackupPassphrase string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Backup-Passphrase", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Backup-Passphrase", valueList[0], &IgluBackupPassphrase, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Backup-Passphrase", Err: err})
+			return
+		}
+
+		params.IgluBackupPassphrase = IgluBackupPassphrase
+
+	} else {
+		err := fmt.Errorf("Header parameter Iglu-Backup-Passphrase is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Iglu-Backup-Passphrase", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreFirstStart(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListFreezes operation middleware
 func (siw *ServerInterfaceWrapper) ListFreezes(w http.ResponseWriter, r *http.Request) {
 
@@ -43255,6 +43430,76 @@ func (siw *ServerInterfaceWrapper) GetHome(w http.ResponseWriter, r *http.Reques
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHome(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetHomeBackup operation middleware
+func (siw *ServerInterfaceWrapper) GetHomeBackup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHomeBackup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetHomeBackup operation middleware
+func (siw *ServerInterfaceWrapper) SetHomeBackup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetHomeBackup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadHomeBackup operation middleware
+func (siw *ServerInterfaceWrapper) DownloadHomeBackup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadHomeBackup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListHomeLostIgloos operation middleware
+func (siw *ServerInterfaceWrapper) ListHomeLostIgloos(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListHomeLostIgloos(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestoreHomeLostIgloos operation middleware
+func (siw *ServerInterfaceWrapper) RestoreHomeLostIgloos(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreHomeLostIgloos(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -50494,6 +50739,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/first-start", wrapper.GetFirstStart)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/first-start/proxmox", wrapper.TryFirstStartProxmox)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/first-start/finish", wrapper.FinishFirstStart)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/first-start/restore", wrapper.RestoreFirstStart)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/home", wrapper.GetHome)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/home/features", wrapper.GetHomeFeatures)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/features", wrapper.SetHomeFeatures)
@@ -50501,6 +50747,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/proxmox", wrapper.SetHomeProxmox)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/home/github", wrapper.RemoveHomeGithub)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/github", wrapper.SetHomeGithub)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/home/backup", wrapper.GetHomeBackup)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/backup", wrapper.SetHomeBackup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/home/backup/file", wrapper.DownloadHomeBackup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/home/backup/igloos", wrapper.ListHomeLostIgloos)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/home/backup/igloos", wrapper.RestoreHomeLostIgloos)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/home/https", wrapper.GetHomeHttps)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/home/https", wrapper.MakeHomeHttps)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/https", wrapper.SetHomeHttps)
@@ -82281,6 +82532,99 @@ func (response TryFirstStartProxmox429JSONResponse) VisitTryFirstStartProxmoxRes
 	return err
 }
 
+type RestoreFirstStartRequestObject struct {
+	Params RestoreFirstStartParams
+	Body   io.Reader
+}
+
+type RestoreFirstStartResponseObject interface {
+	VisitRestoreFirstStartResponse(w http.ResponseWriter) error
+}
+
+type RestoreFirstStart200JSONResponse FirstStartBackup
+
+func (response RestoreFirstStart200JSONResponse) VisitRestoreFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreFirstStart400JSONResponse struct{ ErrorJSONResponse }
+
+func (response RestoreFirstStart400JSONResponse) VisitRestoreFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreFirstStart401JSONResponse Error
+
+func (response RestoreFirstStart401JSONResponse) VisitRestoreFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreFirstStart404JSONResponse Error
+
+func (response RestoreFirstStart404JSONResponse) VisitRestoreFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreFirstStart409JSONResponse Error
+
+func (response RestoreFirstStart409JSONResponse) VisitRestoreFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreFirstStart429JSONResponse Error
+
+func (response RestoreFirstStart429JSONResponse) VisitRestoreFirstStartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListFreezesRequestObject struct {
 }
 
@@ -82625,6 +82969,328 @@ func (response GetHome401JSONResponse) VisitGetHomeResponse(w http.ResponseWrite
 type GetHome404JSONResponse Error
 
 func (response GetHome404JSONResponse) VisitGetHomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHomeBackupRequestObject struct {
+}
+
+type GetHomeBackupResponseObject interface {
+	VisitGetHomeBackupResponse(w http.ResponseWriter) error
+}
+
+type GetHomeBackup200JSONResponse HomeBackup
+
+func (response GetHomeBackup200JSONResponse) VisitGetHomeBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHomeBackup401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetHomeBackup401JSONResponse) VisitGetHomeBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHomeBackup404JSONResponse Error
+
+func (response GetHomeBackup404JSONResponse) VisitGetHomeBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeBackupRequestObject struct {
+	Body *SetHomeBackupJSONRequestBody
+}
+
+type SetHomeBackupResponseObject interface {
+	VisitSetHomeBackupResponse(w http.ResponseWriter) error
+}
+
+type SetHomeBackup200JSONResponse HomeBackup
+
+func (response SetHomeBackup200JSONResponse) VisitSetHomeBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeBackup400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetHomeBackup400JSONResponse) VisitSetHomeBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeBackup401JSONResponse Error
+
+func (response SetHomeBackup401JSONResponse) VisitSetHomeBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeBackup403JSONResponse Error
+
+func (response SetHomeBackup403JSONResponse) VisitSetHomeBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeBackup404JSONResponse Error
+
+func (response SetHomeBackup404JSONResponse) VisitSetHomeBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeBackup429JSONResponse Error
+
+func (response SetHomeBackup429JSONResponse) VisitSetHomeBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadHomeBackupRequestObject struct {
+}
+
+type DownloadHomeBackupResponseObject interface {
+	VisitDownloadHomeBackupResponse(w http.ResponseWriter) error
+}
+
+type DownloadHomeBackup200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type DownloadHomeBackup200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	Headers       DownloadHomeBackup200ResponseHeaders
+	ContentLength int64
+}
+
+func (response DownloadHomeBackup200ApplicationoctetStreamResponse) VisitDownloadHomeBackupResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type DownloadHomeBackup401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DownloadHomeBackup401JSONResponse) VisitDownloadHomeBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadHomeBackup404JSONResponse Error
+
+func (response DownloadHomeBackup404JSONResponse) VisitDownloadHomeBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadHomeBackup409JSONResponse Error
+
+func (response DownloadHomeBackup409JSONResponse) VisitDownloadHomeBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListHomeLostIgloosRequestObject struct {
+}
+
+type ListHomeLostIgloosResponseObject interface {
+	VisitListHomeLostIgloosResponse(w http.ResponseWriter) error
+}
+
+type ListHomeLostIgloos200JSONResponse HomeLostIgloos
+
+func (response ListHomeLostIgloos200JSONResponse) VisitListHomeLostIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListHomeLostIgloos401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListHomeLostIgloos401JSONResponse) VisitListHomeLostIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListHomeLostIgloos404JSONResponse Error
+
+func (response ListHomeLostIgloos404JSONResponse) VisitListHomeLostIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreHomeLostIgloosRequestObject struct {
+}
+
+type RestoreHomeLostIgloosResponseObject interface {
+	VisitRestoreHomeLostIgloosResponse(w http.ResponseWriter) error
+}
+
+type RestoreHomeLostIgloos200JSONResponse HomeLostIgloos
+
+func (response RestoreHomeLostIgloos200JSONResponse) VisitRestoreHomeLostIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreHomeLostIgloos401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RestoreHomeLostIgloos401JSONResponse) VisitRestoreHomeLostIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreHomeLostIgloos404JSONResponse Error
+
+func (response RestoreHomeLostIgloos404JSONResponse) VisitRestoreHomeLostIgloosResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -100372,6 +101038,9 @@ type StrictServerInterface interface {
 	// TryFirstStartProxmox Try a Proxmox server, and list its storages.
 	// (POST /api/first-start/proxmox)
 	TryFirstStartProxmox(ctx context.Context, request TryFirstStartProxmoxRequestObject) (TryFirstStartProxmoxResponseObject, error)
+	// RestoreFirstStart Look into a backup of Iglu, and put it back (home spec §49.4).
+	// (POST /api/first-start/restore)
+	RestoreFirstStart(ctx context.Context, request RestoreFirstStartRequestObject) (RestoreFirstStartResponseObject, error)
 	// ListFreezes Freezes in force or scheduled, for the banner every signed-in page shows.
 	// (GET /api/freezes)
 	ListFreezes(ctx context.Context, request ListFreezesRequestObject) (ListFreezesResponseObject, error)
@@ -100390,6 +101059,21 @@ type StrictServerInterface interface {
 	// GetHome What Home settings shows.
 	// (GET /api/home)
 	GetHome(ctx context.Context, request GetHomeRequestObject) (GetHomeResponseObject, error)
+	// GetHomeBackup How backups of Iglu are set up at home, and how the last daily one went (home spec §49.2).
+	// (GET /api/home/backup)
+	GetHomeBackup(ctx context.Context, request GetHomeBackupRequestObject) (GetHomeBackupResponseObject, error)
+	// SetHomeBackup Choose the passphrase of the backups, or the folder that gets one every day.
+	// (PUT /api/home/backup)
+	SetHomeBackup(ctx context.Context, request SetHomeBackupRequestObject) (SetHomeBackupResponseObject, error)
+	// DownloadHomeBackup Make a backup of Iglu now, and download it.
+	// (GET /api/home/backup/file)
+	DownloadHomeBackup(ctx context.Context, request DownloadHomeBackupRequestObject) (DownloadHomeBackupResponseObject, error)
+	// ListHomeLostIgloos The igloos that Iglu knows and Proxmox does not have, such as after a restore on another server (home spec §49.4).
+	// (GET /api/home/backup/igloos)
+	ListHomeLostIgloos(ctx context.Context, request ListHomeLostIgloosRequestObject) (ListHomeLostIgloosResponseObject, error)
+	// RestoreHomeLostIgloos Bring the lost igloos back from Proxmox's own backups.
+	// (POST /api/home/backup/igloos)
+	RestoreHomeLostIgloos(ctx context.Context, request RestoreHomeLostIgloosRequestObject) (RestoreHomeLostIgloosResponseObject, error)
 	// GetHomeFeatures The features and which are on (home spec §46.1).
 	// (GET /api/home/features)
 	GetHomeFeatures(ctx context.Context, request GetHomeFeaturesRequestObject) (GetHomeFeaturesResponseObject, error)
@@ -112529,6 +113213,34 @@ func (sh *strictHandler) TryFirstStartProxmox(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// RestoreFirstStart operation middleware
+func (sh *strictHandler) RestoreFirstStart(w http.ResponseWriter, r *http.Request, params RestoreFirstStartParams) {
+	var request RestoreFirstStartRequestObject
+
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RestoreFirstStart(ctx, request.(RestoreFirstStartRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreFirstStart")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreFirstStartResponseObject); ok {
+		if err := validResponse.VisitRestoreFirstStartResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListFreezes operation middleware
 func (sh *strictHandler) ListFreezes(w http.ResponseWriter, r *http.Request) {
 	var request ListFreezesRequestObject
@@ -112682,6 +113394,133 @@ func (sh *strictHandler) GetHome(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetHomeResponseObject); ok {
 		if err := validResponse.VisitGetHomeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetHomeBackup operation middleware
+func (sh *strictHandler) GetHomeBackup(w http.ResponseWriter, r *http.Request) {
+	var request GetHomeBackupRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetHomeBackup(ctx, request.(GetHomeBackupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHomeBackup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHomeBackupResponseObject); ok {
+		if err := validResponse.VisitGetHomeBackupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetHomeBackup operation middleware
+func (sh *strictHandler) SetHomeBackup(w http.ResponseWriter, r *http.Request) {
+	var request SetHomeBackupRequestObject
+
+	var body SetHomeBackupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetHomeBackup(ctx, request.(SetHomeBackupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetHomeBackup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetHomeBackupResponseObject); ok {
+		if err := validResponse.VisitSetHomeBackupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DownloadHomeBackup operation middleware
+func (sh *strictHandler) DownloadHomeBackup(w http.ResponseWriter, r *http.Request) {
+	var request DownloadHomeBackupRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DownloadHomeBackup(ctx, request.(DownloadHomeBackupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DownloadHomeBackup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DownloadHomeBackupResponseObject); ok {
+		if err := validResponse.VisitDownloadHomeBackupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListHomeLostIgloos operation middleware
+func (sh *strictHandler) ListHomeLostIgloos(w http.ResponseWriter, r *http.Request) {
+	var request ListHomeLostIgloosRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListHomeLostIgloos(ctx, request.(ListHomeLostIgloosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListHomeLostIgloos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListHomeLostIgloosResponseObject); ok {
+		if err := validResponse.VisitListHomeLostIgloosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreHomeLostIgloos operation middleware
+func (sh *strictHandler) RestoreHomeLostIgloos(w http.ResponseWriter, r *http.Request) {
+	var request RestoreHomeLostIgloosRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RestoreHomeLostIgloos(ctx, request.(RestoreHomeLostIgloosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreHomeLostIgloos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreHomeLostIgloosResponseObject); ok {
+		if err := validResponse.VisitRestoreHomeLostIgloosResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
