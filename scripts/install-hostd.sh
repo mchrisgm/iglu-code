@@ -13,6 +13,7 @@
 #       As root on the node, with DIR holding ca.crt, NAME.crt and NAME.key:
 #       installs BINARY and the systemd unit and starts iglu-hostd on IP:8790.
 #
+# DAYS is how long the certificates of ca and node last (825).
 # docs/admin/iglu-hostd.md walks through it.
 set -eu
 
@@ -20,6 +21,7 @@ die() { echo "install-hostd: $*" >&2; exit 1; }
 [ $# -ge 2 ] || die "usage: $0 ca DIR | node DIR NAME IP | install DIR NAME IP BINARY"
 CMD=$1
 DIR=$2
+DAYS=${DAYS:-825}
 umask 077
 
 case $CMD in
@@ -34,7 +36,7 @@ ca)
 		-subj "/CN=iglu-server" -keyout "$DIR/iglu.key" -out "$DIR/iglu.csr" 2>/dev/null
 	printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=clientAuth\n' >"$DIR/iglu.ext"
 	openssl x509 -req -in "$DIR/iglu.csr" -CA "$DIR/ca.crt" -CAkey "$DIR/ca.key" -CAcreateserial \
-		-days 825 -extfile "$DIR/iglu.ext" -out "$DIR/iglu.crt" 2>/dev/null
+		-days "$DAYS" -extfile "$DIR/iglu.ext" -out "$DIR/iglu.crt" 2>/dev/null
 	rm -f "$DIR/iglu.csr" "$DIR/iglu.ext"
 	echo "CA and Iglu's client certificate are in $DIR"
 	;;
@@ -48,7 +50,7 @@ node)
 		-subj "/CN=$NAME" -keyout "$DIR/$NAME.key" -out "$DIR/$NAME.csr" 2>/dev/null
 	printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:%s\n' "$IP" >"$DIR/$NAME.ext"
 	openssl x509 -req -in "$DIR/$NAME.csr" -CA "$DIR/ca.crt" -CAkey "$DIR/ca.key" -CAcreateserial \
-		-days 825 -extfile "$DIR/$NAME.ext" -out "$DIR/$NAME.crt" 2>/dev/null
+		-days "$DAYS" -extfile "$DIR/$NAME.ext" -out "$DIR/$NAME.crt" 2>/dev/null
 	rm -f "$DIR/$NAME.csr" "$DIR/$NAME.ext"
 	echo "certificate for $NAME ($IP) is in $DIR"
 	;;
