@@ -118,6 +118,7 @@ func TestLab(t *testing.T) {
 	_ = secrets
 	terminal(t, i, c)
 	jobs(t, c, i)
+	notebook(t, c, i)
 	t.Run("an update", func(t *testing.T) {
 		ttyd := listener(t)
 		long := counting('5', "long.txt")
