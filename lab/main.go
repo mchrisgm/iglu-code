@@ -236,12 +236,12 @@ func left(disk string, words ...string) {
 const logs = `foreach ($f in 'C:\ProgramData\Iglu\state\agent.log','C:\Windows\Panther\setuperr.log','C:\Windows\Panther\UnattendGC\setuperr.log','C:\Windows\System32\Sysprep\Panther\setuperr.log','C:\Program Files\Cloudbase Solutions\Cloudbase-Init\log\cloudbase-init-unattend.log','C:\Program Files\Cloudbase Solutions\Cloudbase-Init\log\cloudbase-init.log') { "== $f"; Get-Content $f -Tail 40 -ErrorAction SilentlyContinue }`
 
 const state = `$cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'; "host $env:COMPUTERNAME, next $((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters').'NV Hostname'), build $($cv.CurrentBuild).$($cv.UBR)"; (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState; ` +
-	`Get-LocalUser | ForEach-Object { "$($_.Name) $($_.SID) $($_.Enabled)" }; Get-Service iglu-agent, cloudbase-init, TermService, WSearch | ForEach-Object { "$($_.Name) $($_.Status) $($_.StartType)" }; (Get-NetIPAddress -AddressFamily IPv4).IPAddress -join ' '; Get-Volume -DriveLetter C | Format-List Size, SizeRemaining; dir C:\Users | ForEach-Object Name`
+	`Get-LocalUser | ForEach-Object { "$($_.Name) $($_.SID) $($_.Enabled)" }; Get-Service iglu-agent, cloudbase-init, TermService, WSearch | ForEach-Object { "$($_.Name) $($_.Status) $($_.StartType)" }; "resets left $((Get-CimInstance SoftwareLicensingService).RemainingWindowsReArmCount)"; Get-CimInstance SoftwareLicensingProduct -Filter 'PartialProductKey IS NOT NULL' | ForEach-Object { "$($_.Name): app $($_.RemainingAppReArmCount), sku $($_.RemainingSkuReArmCount), status $($_.LicenseStatus), minutes $($_.GracePeriodRemaining)" }; (Get-NetIPAddress -AddressFamily IPv4).IPAddress -join ' '; Get-Volume -DriveLetter C | Format-List Size, SizeRemaining; dir C:\Users | ForEach-Object Name`
 
 func main() {
 	log.SetFlags(log.Ltime)
 	// The log can only be read once the run has ended.
-	time.AfterFunc(150*time.Minute, func() { log.Fatal("out of time") })
+	time.AfterFunc(240*time.Minute, func() { log.Fatal("out of time") })
 	i := serve()
 	base := build(i)
 	if base == nil {
@@ -272,7 +272,7 @@ func build(i *iglu) *vm {
 			}
 			text = a + tail
 		}
-		text = strings.NewReplacer("${language}", "en-US", "${password}", secure, "${image}", os.Getenv("IMAGE"), "${drivers}", "2k25").Replace(text)
+		text = strings.NewReplacer("${language}", "en-US", "${password}", secure, "${image}", os.Getenv("IMAGE"), "${drivers}", os.Getenv("DRIVERS")).Replace(text)
 		must(os.WriteFile(filepath.Join(cd, to), []byte(text), 0o644))
 	}
 	fill("autounattend.xml", "Autounattend.xml")
@@ -387,6 +387,9 @@ func igloos(i *iglu, base *vm) bool {
 	mac := i.last.MAC
 	i.mu.Unlock()
 	two.step(time.Minute, state)
+	// Only an evaluation copy needs this: its activation can be reset a few times, others' 1001 times.
+	two.step(time.Minute, `reg.exe add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SoftwareProtectionPlatform" /v SkipRearm /t REG_DWORD /d 1 /f; $f = 'C:\Program Files\Iglu\publish\unattend.xml'; $x = Get-Content -Raw $f; Set-ItemProperty $f IsReadOnly $false; `+
+		`Set-Content -Encoding UTF8 $f ($x -replace '<settings pass="generalize">', '<settings pass="generalize"><component name="Microsoft-Windows-Security-SPP" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS"><SkipRearm>1</SkipRearm></component>'); (Get-Content -Raw $f).Length - $x.Length`)
 	const key = "team-key-team-key-team-key-team-key-team-key"
 	began := time.Now()
 	report, err := c.Sanitise(ctx, agentapi.SanitiseRequest{MAC: mac, KeepWork: true, BuildID: "team-quotes-1", EnrolKey: key, CA: i.ca})

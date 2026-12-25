@@ -11,7 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        named: [false, true]
+        include:
+          - { windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25 }
+          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,8 +37,7 @@ jobs:
           sudo chmod 666 /dev/kvm; sudo aa-teardown || true
           sudo mkdir -p /mnt/lab; sudo chown "$USER" /mnt/lab
           ls /usr/share/OVMF; command -v xfreerdp3 xfreerdp nbdcopy swtpm; df -h
-      - if: matrix.named
-        run: git apply lab/name.patch
+      - run: git apply lab/name.patch
       - name: Build
         run: |
           mkdir -p bin/clients
@@ -48,17 +49,17 @@ jobs:
       - name: Images
         run: |
           cd /mnt/lab
-          curl -fsSL -o windows.iso 'https://go.microsoft.com/fwlink/?linkid=2345730&clcid=0x409&culture=en-us&country=us' &
+          curl -fsSL -o windows.iso 'https://go.microsoft.com/fwlink/?${{ matrix.link }}&clcid=0x409&culture=en-us&country=us' &
           curl -fsSL --retry 3 -o virtio.iso https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.302-1/virtio-win-0.1.302.iso
           wait %1
           echo "303f7ae40dad495d6ae474fdc571df58958a4dbc5c37a522d80f9a203867949d  virtio.iso" | sha256sum -c
           mkdir iso; sudo mount -o loop,ro windows.iso iso
           wiminfo iso/sources/install.wim | grep -E "^(Index|Name|Display Name)"
-          echo "IMAGE=$(wiminfo iso/sources/install.wim | sed -nE 's/^Name: +//p' | grep -iE 'standard' | grep -vi core | head -1)" >> "$GITHUB_ENV"
+          echo "IMAGE=$(wiminfo iso/sources/install.wim | sed -nE 's/^Name: +//p' | grep -iE '${{ matrix.image }}' | grep -vi core | head -1)" >> "$GITHUB_ENV"
           sudo umount iso; df -h /mnt/lab
       - name: The whole way
         run: |
           echo "the image is $IMAGE"
           export RDP=$(command -v xfreerdp3 || command -v xfreerdp)
           Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &
-          /tmp/lab
+          DRIVERS=${{ matrix.drivers }} /tmp/lab
