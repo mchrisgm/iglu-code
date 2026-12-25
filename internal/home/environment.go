@@ -19,13 +19,17 @@ import (
 
 // keysPath is where the encryption keys are when IGLU_ENC_KEYS does not hold
 // them (extension spec §45.1).
-func keysPath(getenv func(string) string) string {
-	dir := getenv("IGLU_DATA_DIR")
-	if dir == "" {
-		dir = "/var/lib/iglu"
+func keysPath(getenv func(string) string) string { return filepath.Join(dataDir(getenv), "enc-keys") }
+
+func dataDir(getenv func(string) string) string {
+	if dir := getenv("IGLU_DATA_DIR"); dir != "" {
+		return dir
 	}
-	return filepath.Join(dir, "enc-keys")
+	return "/var/lib/iglu"
 }
+
+// DataDir is Iglu's own folder on the server's disk, which may not exist.
+func (s *Service) DataDir() string { return dataDir(s.Getenv) }
 
 // Keys returns the encryption keys in the form of IGLU_ENC_KEYS: from there, or
 // from the data folder. It makes them only for an unused database: new keys

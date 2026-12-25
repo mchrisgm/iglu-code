@@ -84,8 +84,12 @@ func (s *Server) DownloadHomeBackup(ctx context.Context, _ DownloadHomeBackupReq
 		return DownloadHomeBackup404JSONResponse(notHome), nil
 	}
 	// Made as a whole first: a download that ends in the middle looks like a
-	// file, and a slow one would hold the database's moment.
-	f, err := os.CreateTemp("", "iglu-backup-*")
+	// file, and a slow one would hold the database's moment. The /tmp of a
+	// container is in its memory.
+	f, err := os.CreateTemp(s.home.DataDir(), "iglu-backup-*")
+	if err != nil { // Iglu has no folder of its own where its environment holds the keys
+		f, err = os.CreateTemp("", "iglu-backup-*")
+	}
 	if err != nil {
 		return nil, err
 	}
