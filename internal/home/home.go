@@ -41,6 +41,7 @@ var valuesContext = []byte("installation.values_enc")
 
 // Service reads and changes the installation that the first start saved.
 type Service struct {
+	pool *pgxpool.Pool
 	db   *store.DB
 	keys *keyring.Keyring
 	now  func() time.Time
@@ -51,7 +52,7 @@ type Service struct {
 
 // New returns a Service on pool. keys seals the saved values.
 func New(pool *pgxpool.Pool, keys *keyring.Keyring) *Service {
-	return &Service{db: store.Route(pool), keys: keys, now: time.Now, cost: 12, policies: policies.New(pool)}
+	return &Service{pool: pool, db: store.Route(pool), keys: keys, now: time.Now, cost: 12, policies: policies.New(pool)}
 }
 
 // Installation is what the first start saved.

@@ -9,18 +9,25 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/registry"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
 // ready is atHome with the groups and policies a started server has.
 func (f *fixture) ready(t *testing.T) string {
 	t.Helper()
 	owner := f.atHome(t, nil)
-	for _, sync := range []error{groups.Sync(t.Context(), f.pool), policies.Sync(t.Context(), f.pool)} {
+	f.prepare(t)
+	return owner
+}
+
+// prepare makes the roles, groups and policies that come with Iglu.
+func (f *fixture) prepare(t *testing.T) {
+	t.Helper()
+	for _, sync := range []error{roles.Sync(t.Context(), f.pool), groups.Sync(t.Context(), f.pool), policies.Sync(t.Context(), f.pool)} {
 		if sync != nil {
 			t.Fatal(sync)
 		}
 	}
-	return owner
 }
 
 func (f *fixture) exec(t *testing.T, sql string) {
