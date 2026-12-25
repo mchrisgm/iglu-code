@@ -17,6 +17,8 @@ type MockProvider struct {
 	Made *MockMade
 	// Pulls, when set, changes its pull requests.
 	Pulls *MockPulls
+	// Owner, when set, has all the repositories: a person at home.
+	Owner string
 }
 
 // Repos implements Provider.
@@ -37,6 +39,9 @@ func (m MockProvider) Repos(_ context.Context, token string) ([]Repo, error) {
 	}
 	if m.Name == AzureDevOps {
 		return append([]Repo{repo("firm", "QuantResearch", "risk-models", true), repo("firm", "QuantResearch", "pricing", false)}, m.made()...), nil
+	}
+	if m.Owner != "" {
+		return append([]Repo{repo(m.Owner, "", "iglu-demo", true), repo(m.Owner, "", "home-dashboard", true), repo(m.Owner, "", "notebooks", true)}, m.made()...), nil
 	}
 	return append([]Repo{repo("firm", "", "iglu-demo", true), repo("firm", "", "risk-dashboard", true), repo("firm-ds", "", "notebooks", false)}, m.made()...), nil
 }

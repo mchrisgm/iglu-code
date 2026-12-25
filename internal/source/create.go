@@ -178,9 +178,29 @@ type githubRepo struct {
 	} `json:"owner"`
 }
 
-// Create implements Creator: POST /orgs/{org}/repos, or POST
+func (r githubRepo) repo(push bool) Repo {
+	return Repo{Provider: GitHub, Org: r.Owner.Login, Name: r.Name, FullName: r.FullName, CloneURL: r.CloneURL,
+		WebURL: r.HTMLURL, DefaultBranch: r.DefaultBranch, Private: r.Private, CanPush: push}
+}
+
+// ownAccount says whether org is the account of the token itself, which has
+// its repositories elsewhere in the API than an organisation. Only at home can
+// it be.
+func (g *GitHubProvider) ownAccount(ctx context.Context, token, org string) (bool, error) {
+	if !g.personal {
+		return false, nil
+	}
+	var user struct {
+		Login string `json:"login"`
+	}
+	err := g.get(ctx, token, "/user", &user)
+	return strings.EqualFold(user.Login, org), err
+}
+
+// Create implements Creator: POST /orgs/{org}/repos, at home POST /user/repos
+// for the person's own account, or POST
 // /repos/{template_owner}/{template_repo}/generate for a template
-// repository. Both answer 201; 422 is a taken name (or another refusal
+// repository. All answer 201; 422 is a taken name (or another refusal
 // GitHub validates), 403 a missing permission.
 func (g *GitHubProvider) Create(ctx context.Context, token string, r NewRepo) (Repo, error) {
 	var got githubRepo
@@ -193,6 +213,12 @@ func (g *GitHubProvider) Create(ctx context.Context, token string, r NewRepo) (R
 		}
 		status, err = send(ctx, g.client, http.MethodPost, g.api+"/repos/"+url.PathEscape(owner)+"/"+url.PathEscape(name)+"/generate", githubHeader(token),
 			map[string]any{"owner": r.Org, "name": r.Name, "private": true}, &got)
+	} else if own, ownErr := g.ownAccount(ctx, token, r.Org); ownErr != nil {
+		return Repo{}, ownErr
+	} else if own {
+		// "internal" is for organisations, so this one is always private.
+		status, err = send(ctx, g.client, http.MethodPost, g.api+"/user/repos", githubHeader(token),
+			map[string]any{"name": r.Name, "private": true}, &got)
 	} else {
 		status, err = send(ctx, g.client, http.MethodPost, g.api+"/orgs/"+url.PathEscape(r.Org)+"/repos", githubHeader(token),
 			map[string]any{"name": r.Name, "visibility": r.Visibility}, &got)
@@ -201,8 +227,7 @@ func (g *GitHubProvider) Create(ctx context.Context, token string, r NewRepo) (R
 	case err != nil:
 		return Repo{}, fmt.Errorf("github: %w", err)
 	case status == http.StatusCreated:
-		return Repo{Provider: GitHub, Org: got.Owner.Login, Name: got.Name, FullName: got.FullName, CloneURL: got.CloneURL,
-			WebURL: got.HTMLURL, DefaultBranch: got.DefaultBranch, Private: got.Private, CanPush: true}, nil
+		return got.repo(true), nil
 	case status == http.StatusUnauthorized:
 		return Repo{}, fmt.Errorf("github: %w", ErrSignIn)
 	case status == http.StatusForbidden || status == http.StatusNotFound:
