@@ -17,6 +17,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -25,8 +26,9 @@ var (
 	ErrSetUp = errors.New("home: Iglu is set up already")
 	// ErrNotHome means that this Iglu is a company's, or not set up.
 	ErrNotHome = errors.New("home: this Iglu is not in home mode")
-	// ErrWrongPasscode and ErrTooManyPasscodes are why Enter lets nobody in.
-	ErrWrongPasscode    = errors.New("home: wrong passcode")
+	// ErrWrongPasscode is Enter's answer to a passcode that is not the owner's.
+	ErrWrongPasscode = errors.New("home: wrong passcode")
+	// ErrTooManyPasscodes is Enter's answer once an hour had too many of them.
 	ErrTooManyPasscodes = errors.New("home: too many wrong passcodes in the last hour")
 )
 
@@ -43,11 +45,13 @@ type Service struct {
 	keys *keyring.Keyring
 	now  func() time.Time
 	cost int // bcrypt's
+
+	policies *policies.Service
 }
 
 // New returns a Service on pool. keys seals the saved values.
 func New(pool *pgxpool.Pool, keys *keyring.Keyring) *Service {
-	return &Service{db: store.Route(pool), keys: keys, now: time.Now, cost: 12}
+	return &Service{db: store.Route(pool), keys: keys, now: time.Now, cost: 12, policies: policies.New(pool)}
 }
 
 // Installation is what the first start saved.

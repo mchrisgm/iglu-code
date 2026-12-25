@@ -38,5 +38,26 @@ UPDATE installation SET passcode_hash = @passcode_hash, wrong_passcodes = 0 WHER
 -- name: SetPasscodeAnywhere :exec
 UPDATE installation SET passcode_anywhere = @anywhere WHERE kind = 'home';
 
--- name: SetFeaturesOff :exec
+-- name: SetFeaturesOff :execrows
 UPDATE installation SET features_off = @features_off WHERE kind = 'home';
+
+-- name: HomeCatalogues :one
+-- Everything that the owner of a home may use, for the "Home" policy (§46.2),
+-- and what tells whether a feature can work yet.
+SELECT
+    ARRAY(SELECT DISTINCT id FROM templates WHERE kind = 'lxc' ORDER BY id)::text[] AS containers,
+    ARRAY(SELECT DISTINCT id FROM templates WHERE kind = 'vm_linux' ORDER BY id)::text[] AS linux_vms,
+    ARRAY(SELECT DISTINCT id FROM templates WHERE kind = 'vm_windows' ORDER BY id)::text[] AS windows_vms,
+    ARRAY(SELECT id FROM egress_sets ORDER BY id)::text[] AS egress_sets,
+    ARRAY(SELECT id FROM package_profiles ORDER BY id)::text[] AS package_profiles,
+    ARRAY(SELECT id FROM ai_providers ORDER BY id)::text[] AS ai_providers,
+    ARRAY(SELECT id FROM repo_locations ORDER BY id)::text[] AS repo_locations,
+    ARRAY(SELECT id FROM repo_templates ORDER BY id)::text[] AS repo_templates,
+    ARRAY(SELECT DISTINCT lang FROM runtimes ORDER BY lang)::text[] AS runtimes,
+    -- A source and one way to sign in to it, such as nas:service.
+    ARRAY(SELECT d.slug || ':' || m FROM data_sources d, unnest(d.auth_modes_allowed) m ORDER BY d.slug, m)::text[] AS data_sources,
+    (SELECT coalesce(max(cores), 0) FROM capacity_nodes)::int AS cores,
+    (SELECT coalesce(max(memory_mb), 0) FROM capacity_nodes)::bigint AS memory_mb,
+    (SELECT coalesce(max(storage_gb), 0) FROM capacity_nodes)::bigint AS storage_gb,
+    (SELECT coalesce(max(gpus), 0) FROM capacity_nodes)::int AS gpus,
+    EXISTS (SELECT 1 FROM settings WHERE key = 'backup.storage' AND value_json <> '""') AS backup_storage;
