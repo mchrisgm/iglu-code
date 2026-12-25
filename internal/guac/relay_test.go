@@ -367,12 +367,14 @@ func TestFilesGoInAndOutThroughTheRules(t *testing.T) {
 		p.until(t, "end of the file", opcode("end", strconv.Itoa(ownStreams)))
 	}
 	var got []byte
+	p.mu.Lock() // the gateway still draws
 	for _, i := range p.got {
 		if i[0] == "blob" && i[1] == strconv.Itoa(ownStreams) {
 			b, _ := base64.StdEncoding.DecodeString(i[2])
 			got = append(got, b...)
 		}
 	}
+	p.mu.Unlock()
 	if !bytes.Equal(got, want) || p.count("file") != 1 {
 		t.Errorf("%d bytes of %d came out in %d files", len(got), len(want), p.count("file"))
 	}
