@@ -15932,7 +15932,7 @@ export interface components {
         PersonalSecret: {
             /** Format: uuid */
             id: string;
-            /** @description The variable, or the file's name under /run/iglu/personal. */
+            /** @description The variable, or the file's name under /run/iglu/personal, in a Windows igloo under C:\ProgramData\Iglu\run\personal. */
             name: string;
             description: string;
             delivery: components["schemas"]["PersonalSecretDelivery"];
@@ -15946,7 +15946,7 @@ export interface components {
             rotated_at: string;
         };
         /**
-         * @description An environment variable, or a file at /run/iglu/personal/<name>.
+         * @description An environment variable, or a file at /run/iglu/personal/<name>, in a Windows igloo at C:\ProgramData\Iglu\run\personal\<name>.
          * @enum {string}
          */
         PersonalSecretDelivery: "env" | "file";
@@ -27762,7 +27762,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description iglu-agent, code-server, iglu-static, iglu-site-NAME or iglu-job-NAME. */
+                    /** @description iglu-agent, code-server, iglu-static, iglu-site-NAME or iglu-job-NAME. A Windows igloo has iglu-agent only. */
                     unit: string;
                     reason: string;
                     /** @default false */

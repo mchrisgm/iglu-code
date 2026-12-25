@@ -44,6 +44,12 @@ func ownerOf(info fs.FileInfo) (uid, gid int, ok bool) {
 	return int(st.Uid), int(st.Gid), true
 }
 
+// ownedByAgent says whether the agent made the file.
+func ownedByAgent(info fs.FileInfo) bool {
+	uid, _, ok := ownerOf(info)
+	return ok && uid == os.Getuid()
+}
+
 // changedAt is when a file or anything about it last changed.
 func changedAt(info fs.FileInfo) time.Time {
 	st, ok := info.Sys().(*syscall.Stat_t)

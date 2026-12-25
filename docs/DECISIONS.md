@@ -12157,7 +12157,7 @@ simulated tool that follows these pages.
 
 ## D-926: What Windows igloos do not have yet (§12.18)
 
-- Terminal, Docker, jobs, hosting, tunnels, a local editor, settings sync, dotfiles, the runtimes catalogue, repository pins
+- (Being taken back since D-1010, one feature after the other.) Terminal, Docker, jobs, hosting, tunnels, a local editor, settings sync, dotfiles, the runtimes catalogue, repository pins
   and setup steps, git hooks (code quality and secret scanning), logs in the console, team templates and graphics cards are for Linux
   igloos ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). The spec names none of them for Windows.
 - **The server turns them off** in `entitlements.ForKind`, whatever the policies say, and the web app hides them. A setting that is shown and does
@@ -12839,3 +12839,25 @@ The check of D-975 lets a second person join the igloo and edit the file that it
 - **Linux virtual machines get Debian's kernel 6.12.** Debian 12 starts with 6.1, whose Landlock knows no ports. Debian's security team keeps `linux-image-6.12-amd64` for Debian 12. NVIDIA's modules are built for it too; both were tried in a container, no virtual machine was.
 - **The check restarts the node once it is set up**, which Landlock needs, and which shows that what the guides ask for outlives a restart.
 - **Not covered**: JupyterLab, terminals and Windows desktops with guests.
+
+## D-1010: Locked package settings and the agent's log in Windows igloos (§9.3, §12.18, §19.5)
+
+Chris asked for the twelve features that only Linux igloos had ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). This and the decisions after it take D-926 back, piece by piece.
+
+- **The same lock, on the files that Windows' versions of the tools read**, as their documentation gives them: pip, uv, npm, conda and NuGet. Those are the tools whose settings for the machine Iglu writes there. A lock for any other tool would leave it with no registry at all.
+- **The files are read-only, not another user's.** What a person's folder holds is theirs in Windows, whatever its access list says, so an access list would add little. The agent looks every five minutes, and at each sign-in to the desktop.
+  The lock stays advisory, as on Linux (the egress proxy is what holds).
+- **NuGet reads `Program Files (x86)\NuGet\Config` for the whole machine**, so its file goes there. Iglu had written one that nothing read.
+- **The agent's log is its log file**, since a service in Windows has no journal. It starts again when the agent does and the file is over 10 MB, and what came before is not read. **Rejected: Windows' event log**, which would need a
+  source of its own, and another format to read. Other programs of Windows keep their logs in the Event Viewer.
+
+## D-1011: Secrets as files in Windows igloos (§9.3, §12.10, §12.18)
+
+- **Windows' own Encrypting File System (EFS) stands in for tmpfs**, which Windows lacks. The files are in `C:\ProgramData\Iglu\run`, readable by the igloo's user alone. Their key is locked with the user's password, which Iglu changes at each
+  start and never writes to the igloo's disk, so neither a save point nor a backup opens them. On a real Windows Server 2025 the disk held no readable text and the system's own account was refused. Files are made encrypted and checked before anything is written to them.
+  **Rejected:** a RAM disk, which needs a driver from a third party in the kernel; Credential Manager, which programs do not read as files; and plain files that the agent removes at the end, which are on every save point made in between.
+- **A new password comes with a new key**, made by Windows' `cipher /k`, because Windows cannot always open an old key once the password was set by somebody else. The files are written anew each time. Desktops that are open go on reading them.
+- **The paging file is encrypted**, since what programs hold in memory may pass through it. It is a switch of Windows, set in the template.
+- **Registry sign-ins use the same files, names and content as on Linux**, so what an admin sees in a profile's preview is true for both. Tools find them by the variables they document (`NETRC`, `NPM_CONFIG_USERCONFIG`), by a link for NuGet, and by `MAVEN_ARGS=-gs …` for
+  Maven, because where Maven keeps its own settings depends on who installed it. Cargo reads `config.toml` in every folder above a project, so its file is in `C:\Users`, where only administrators write.
+- **Maven, cargo, go and R are locked too**, now that their registries arrive.

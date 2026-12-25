@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math/big"
 	"net"
 	"net/http"
@@ -26,7 +27,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -347,10 +350,18 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		t.FailNow() // nothing below works without
 	}
 
+	secrets := agentapi.Secrets{
+		Secrets: []agentapi.Secret{{Name: "API_KEY", Value: "s3cret & \"quoted\" %PATH%"}, {Name: "KEY_FILE", Value: "s3cret in a file", File: true}},
+		Creds:   []agentapi.Cred{{Name: "nuget", Content: `<configuration><packageSources><clear/><add key="firm" value="https://nuget.firm.example/v3/index.json"/></packageSources></configuration>`}},
+	}
+	keyFile := filepath.Join(agentapi.WindowsRun, "personal", "KEY_FILE")
+
 	t.Run("the settings", func(t *testing.T) {
 		_, err := c.ApplyConfig(ctx, agentapi.Config{Proxy: "http://" + i.ip.String() + ":3128", NoProxy: "localhost,127.0.0.1," + i.ip.String() + ",.firm.example",
-			Env:               map[string]string{"STAGE": "dev"},
-			Packages:          []agentapi.PackageFile{{Path: "/usr/local/share/ca-certificates/iglu/firm-1.crt", Content: firmCA(t)}, {Path: "/etc/pip.conf", Content: "[global]\nindex-url = https://pypi.firm.example/simple\n"}},
+			Env: map[string]string{"STAGE": "dev"},
+			Packages: []agentapi.PackageFile{{Path: "/usr/local/share/ca-certificates/iglu/firm-1.crt", Content: firmCA(t)}, {Path: "/etc/pip.conf", Content: "[global]\nindex-url = https://pypi.firm.example/simple\n"},
+				{Path: "/etc/opt/NuGet/Config/NuGet.Config", Link: agentapi.CredsDir + "/nuget"}},
+			PackagesLocked:    true,
 			ExtensionsAllowed: map[string]bool{"ms-python.python": true}})
 		must(t, err)
 		if got := run(t, "netsh", "winhttp", "show", "proxy"); !strings.Contains(got, i.ip.String()+":3128") || !strings.Contains(got, "*.firm.example") {
@@ -363,7 +374,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		if err != nil || strings.Count(string(roots), "BEGIN CERTIFICATE") < 5 {
 			t.Errorf("ca.pem: %v, %d bytes", err, len(roots))
 		}
-		must(t, c.ApplySecrets(ctx, agentapi.Secrets{Secrets: []agentapi.Secret{{Name: "API_KEY", Value: "s3cret & \"quoted\" %PATH%"}}}))
+		must(t, c.ApplySecrets(ctx, secrets))
 	})
 
 	t.Run("a clone as the user, with Iglu's credential", func(t *testing.T) {
@@ -463,6 +474,10 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	}
 	must(t, c.ApplyData(ctx, agentapi.Data{Sources: sources}))
 
+	// Somebody's own settings, although the policy locks them.
+	npmrc := filepath.Join(agentapi.WindowsHome, ".npmrc")
+	must(t, errors.Join(os.Chmod(npmrc, 0o600), os.WriteFile(npmrc, []byte("registry=https://registry.npmjs.org/\n"), 0o600)))
+
 	// The workflow signs in with a real remote desktop client.
 	must(t, os.MkdirAll(handover, 0o755))
 	must(t, os.WriteFile(filepath.Join(handover, "password"), []byte(userPassword), 0o644))
@@ -514,6 +529,46 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		}
 	})
 
+	t.Run("secrets as files", func(t *testing.T) {
+		if got := inSession(t, session, "type "+keyFile); got != "s3cret in a file" {
+			t.Errorf("the user reads %q", got)
+		}
+	})
+
+	t.Run("locked package settings", func(t *testing.T) {
+		until(t, 30*time.Second, "the change is not put back", func() error { // when somebody signs in
+			if raw, err := os.ReadFile(npmrc); err != nil || strings.Contains(string(raw), "npmjs") {
+				return fmt.Errorf("%s, %v", raw, err)
+			}
+			return nil
+		})
+		st, err := c.Status(ctx)
+		must(t, err)
+		if !slices.Equal(st.PackageDrift, []string{"~/.npmrc"}) {
+			t.Errorf("the agent reports %v", st.PackageDrift)
+		}
+		if got := inSession(t, session, `echo x>> "%APPDATA%\pip\pip.ini"`); !strings.Contains(got, "denied") {
+			t.Errorf("the user writes to a locked file: %s", got)
+		}
+		// What the tools themselves say they read.
+		if got := inSession(t, session, "python -m pip config debug"); !strings.Contains(got, `iglu\AppData\Roaming\pip\pip.ini, exists: True`) || !strings.Contains(got, `iglu\pip\pip.ini, exists: True`) || !strings.Contains(got, `global.index-url: https://pypi.firm.example/simple`) {
+			t.Errorf("pip reads %s", got)
+		}
+		if got := inSession(t, session, "dotnet nuget list source"); !strings.Contains(got, "nuget.firm.example") || strings.Contains(got, "api.nuget.org") {
+			t.Errorf("NuGet uses %s", got)
+		}
+	})
+
+	t.Run("the agent's log", func(t *testing.T) {
+		var lines []agentapi.LogLine
+		must(t, c.LogStream(ctx, "iglu-agent", time.Time{}, false, func(l agentapi.LogLine) error { lines = append(lines, l); return nil }))
+		if !slices.ContainsFunc(lines, func(l agentapi.LogLine) bool {
+			return strings.Contains(l.Msg, "the agent is serving") && l.Level == "INFO" && time.Since(l.TS) < time.Hour
+		}) {
+			t.Errorf("the log has %+v", lines)
+		}
+	})
+
 	t.Run("nothing secret is on the disk", func(t *testing.T) {
 		k, err := registry.OpenKey(registry.USERS, userSID(t)+`\Volatile Environment`, registry.QUERY_VALUE)
 		must(t, err)
@@ -528,6 +583,12 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		must(t, err)
 		if bytes.Contains(raw, utf16le("s3cret")) || bytes.Contains(raw, utf16le("db-pass")) || bytes.Contains(raw, utf16le(filePassword)) {
 			t.Error("a secret is in the user's registry file")
+		}
+		if raw, err := os.ReadFile(keyFile); !errors.Is(err, fs.ErrPermission) {
+			t.Errorf("another account reads a secret's file: %q, %v", raw, err)
+		}
+		if raw := onDisk(t, keyFile); len(bytes.Trim(raw, "\x00")) == 0 || bytes.Contains(raw, []byte("s3cret")) {
+			t.Errorf("the disk has %q", raw)
 		}
 	})
 
@@ -575,6 +636,12 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		if got := inSession(t, session, `"C:\Program Files\Iglu\iglu-agent.exe" -version`); !strings.Contains(got, "v1.1.0") {
 			t.Errorf("the user's git cannot run the new agent: %s", got)
 		}
+		// Iglu gives a new agent a new password, and the desktop that is open goes on.
+		_, err = c.SetDesktop(ctx, agentapi.Desktop{Password: userPassword + "2"})
+		must(t, errors.Join(err, c.ApplySecrets(ctx, secrets)))
+		if got := inSession(t, session, "type "+keyFile); got != "s3cret in a file" {
+			t.Errorf("after a new password, the user reads %q", got)
+		}
 	})
 
 	t.Run("a bad update is taken back", func(t *testing.T) {
@@ -614,6 +681,25 @@ func is(ctx context.Context, c *agentapi.Client, version string) error {
 		err = fmt.Errorf("version %s answers", st.Version)
 	}
 	return err
+}
+
+// onDisk is the first cluster of a file as the disk has it.
+func onDisk(t *testing.T, path string) []byte {
+	t.Helper()
+	m := regexp.MustCompile(`LCN: 0x([0-9a-f]+)`).FindStringSubmatch(run(t, "fsutil", "file", "queryextents", path))
+	if m == nil {
+		t.Fatalf("%s has no place on the disk", path)
+	}
+	cluster, err := strconv.ParseInt(m[1], 16, 64)
+	must(t, err)
+	disk, err := os.Open(`\\.\C:`)
+	must(t, err)
+	defer func() { _ = disk.Close() }()
+	const size = 4096
+	b := make([]byte, size)
+	_, err = disk.ReadAt(b, cluster*size)
+	must(t, err)
+	return b
 }
 
 func firmCA(t *testing.T) string {

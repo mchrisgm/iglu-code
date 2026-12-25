@@ -203,7 +203,11 @@ description, a delivery and a scope:
 - **Delivery** `env` adds it to the same `/run/iglu/secrets.env` as catalogue secrets;
   `file` writes it to `/run/iglu/personal/<name>`, mode 600, in a folder only `dev`
   can open. Both are tmpfs, so neither is in a snapshot, backup, duplicate, export or
-  team template.
+  team template. In a [Windows igloo](windows-igloos.md) the variable belongs to the
+  desktop's session, and the file is `C:\ProgramData\Iglu\run\personal\<name>`. Windows
+  has no folder in memory, so the file is on the disk, encrypted by Windows' own Encrypting
+  File System. Its key is locked with the desktop's password, which Iglu changes at each
+  start, so a copy of the disk does not give it away.
 - **Scope** is all the person's igloos, or the ones they choose.
 - **Expiry** is optional: the owner gets a `secret.expiring` notice 7 days and 1 day
   before, and an expired secret is no longer delivered.

@@ -205,6 +205,28 @@ changed or removed, and Iglu records it in the audit log as `igloo.reconcile` wi
 control that holds. Gradle has no user-level file that only names repositories, so it
 is left to the proxy too.
 
+### In Windows igloos
+
+A [Windows igloo](windows-igloos.md) gets the settings of these tools, where Windows' versions of them look:
+
+| Package manager | The machine's file | Kept empty while the settings are locked |
+|---|---|---|
+| pip | `C:\ProgramData\pip\pip.ini` | `%USERPROFILE%\pip\pip.ini`, `%APPDATA%\pip\pip.ini` |
+| uv | `C:\ProgramData\uv\uv.toml` | `%APPDATA%\uv\uv.toml` |
+| npm, yarn, pnpm | `C:\ProgramData\Iglu\public\npmrc`, through `NPM_CONFIG_GLOBALCONFIG` | `%USERPROFILE%\.npmrc` |
+| conda | `C:\ProgramData\conda\.condarc` | `%USERPROFILE%\.condarc` |
+| nuget | `C:\Program Files (x86)\NuGet\Config\NuGet.Config` | `%APPDATA%\NuGet\NuGet.Config` |
+| maven | `C:\ProgramData\Iglu\public\maven.xml`, through `MAVEN_ARGS`, whichever Maven it is (3.9 or newer) | `%USERPROFILE%\.m2\settings.xml` |
+| gradle | the init script `%USERPROFILE%\.gradle\init.d\iglu.init.gradle` | none, as in a Linux igloo |
+| cargo | `C:\Users\.cargo\config.toml`, for every project below `C:\Users` | `%USERPROFILE%\.cargo\config.toml` |
+| go | `GOPROXY` and its other variables | `%APPDATA%\go\env` |
+| R | `C:\ProgramData\Iglu\public\Rprofile.site`, through `R_PROFILE` | `%USERPROFILE%\Documents\.Rprofile` |
+
+The credential files are in `C:\ProgramData\Iglu\run\creds`, under the same names and with the same
+content. There is no `apt` one. They are [encrypted as secrets are](secrets.md#personal-secrets), and only the igloo's user can open them.
+
+Locked files are read-only there. The agent looks at them every five minutes too, and whenever somebody signs in to the desktop.
+
 ## What igloos may reach
 
 People choose among the profiles their policies give them in the new-igloo dialog.

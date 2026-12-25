@@ -45,6 +45,10 @@ const GitSocket = agentapi.WindowsRun + `\git.sock`
 
 func ownerOf(fs.FileInfo) (uid, gid int, ok bool) { return 0, 0, true }
 
+// ownedByAgent leaves it to the file's content: every file in the profile is
+// the user's to change, and what changed is put back.
+func ownedByAgent(fs.FileInfo) bool { return true }
+
 func changedAt(info fs.FileInfo) time.Time { return info.ModTime() }
 
 func lchown(*os.Root, string, int, int) error { return nil }
@@ -64,7 +68,14 @@ func diskSpace(root string) (total, used uint64) {
 
 func allocated(info fs.FileInfo) uint64 { return uint64(info.Size()) } //nolint:gosec // sizes are never negative
 
-func immutable(*os.File, bool) error { return errors.ErrUnsupported }
+// immutable makes a file read-only, which tools and editors keep to. Its user can
+// take that away, as Windows has nothing here that only the agent could.
+func immutable(f *os.File, on bool) error {
+	if on {
+		return f.Chmod(0o444)
+	}
+	return f.Chmod(0o644)
+}
 
 func onTmpfs(dir string) error { return fmt.Errorf("%s: %w", dir, errors.ErrUnsupported) }
 
@@ -136,6 +147,9 @@ var (
 	user32   = windows.NewLazySystemDLL("user32.dll")
 
 	procLogonUser        = advapi32.NewProc("LogonUserW")
+	procEncryptFile      = advapi32.NewProc("EncryptFileW")
+	procLoadProfile      = userenv.NewProc("LoadUserProfileW")
+	procUnloadProfile    = userenv.NewProc("UnloadUserProfile")
 	procRegCreateKeyEx   = advapi32.NewProc("RegCreateKeyExW")
 	procCreateProfile    = userenv.NewProc("CreateProfile")
 	procAddConnection    = mpr.NewProc("WNetAddConnection2W")
@@ -514,11 +528,17 @@ func Announce() {
 
 // asUser runs fn as the user of the session: drive letters belong to one sign-in.
 func asUser(session uint32, fn func() error) error {
-	var t, self windows.Token
+	var t windows.Token
 	if err := windows.WTSQueryUserToken(session, &t); err != nil {
 		return err
 	}
 	defer func() { _ = t.Close() }()
+	return as(t, fn)
+}
+
+// as runs fn as the user that t stands for.
+func as(t windows.Token, fn func() error) error {
+	var self windows.Token
 	if err := windows.DuplicateTokenEx(t, windows.TOKEN_QUERY|windows.TOKEN_IMPERSONATE, nil, windows.SecurityImpersonation, windows.TokenImpersonation, &self); err != nil {
 		return err
 	}
@@ -534,6 +554,127 @@ func asUser(session uint32, fn func() error) error {
 		done <- errors.Join(err, windows.RevertToSelf())
 	}()
 	return <-done
+}
+
+// SecretFiles implements Machine. Windows has no folder in memory, so its own
+// Encrypting File System keeps the files: Windows makes the key and locks it with
+// the user's password, which is not on the disk. A new password can lock an old key
+// away for good, so it comes with a new key and the files are always written anew.
+//
+// shortcut: an old key stays in the user's folder, with its certificate about 3 KB
+// for each start. Remove them when somebody minds.
+func (System) SecretFiles(user, password string, newKey bool, dirs map[string]map[string]string) error {
+	sid, _, _, err := windows.LookupSID("", user)
+	if err != nil {
+		return err
+	}
+	var t windows.Token
+	for dir, files := range dirs {
+		if t == 0 && len(files) > 0 {
+			var end func()
+			if t, end, err = signIn(user, password); err != nil {
+				return err
+			}
+			defer end()
+			if newKey {
+				if err := encryptionKey(t); err != nil {
+					return err
+				}
+			}
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			return err
+		}
+		if len(files) == 0 {
+			continue
+		}
+		if err := folder(dir, ownACL+"(A;OICI;0x1301bf;;;"+sid.String()+")"); err != nil { // the user may change what is in it
+			return err
+		}
+		if err := as(t, func() error { return encrypted(dir, files) }); err != nil {
+			return errors.Join(err, os.RemoveAll(dir))
+		}
+	}
+	return nil
+}
+
+// encryptionKey makes the user a new key for encrypted files.
+func encryptionKey(t windows.Token) error {
+	dir, err := windows.GetSystemDirectory()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(filepath.Join(dir, "cipher.exe"), "/k") //nolint:gosec,noctx // Windows' own program, which takes 0.1 s
+	if cmd.Env, err = t.Environ(false); err != nil {
+		return err
+	}
+	cmd.Dir = dir
+	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(t), HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("a new key for encrypted files: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// encrypted fills a folder with files that only whoever calls it can read.
+// Source: https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-encryptfilew
+func encrypted(dir string, files map[string]string) error {
+	name, err := windows.UTF16PtrFromString(dir)
+	if err != nil {
+		return err
+	}
+	if r, _, err := procEncryptFile.Call(uintptr(unsafe.Pointer(name))); r == 0 {
+		return fmt.Errorf("Windows does not encrypt %s: %w", dir, err)
+	}
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // a checked name in the agent's folder
+		if err != nil {
+			return err
+		}
+		// Before anything is in it: a file in an encrypted folder is encrypted from the start.
+		var info windows.ByHandleFileInformation
+		if err = windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &info); err == nil && info.FileAttributes&windows.FILE_ATTRIBUTE_ENCRYPTED == 0 {
+			err = fmt.Errorf("%s would be readable on the disk", path)
+		}
+		if err == nil {
+			_, err = f.WriteString(content)
+		}
+		if err := errors.Join(err, f.Close()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// signIn signs the user in as at the machine itself, with their part of the
+// registry, which their keys need. end signs them out.
+// Source: https://learn.microsoft.com/en-us/windows/win32/api/userenv/nf-userenv-loaduserprofilew
+func signIn(user, password string) (t windows.Token, end func(), err error) {
+	const noUI = 1
+	if t, err = token(user, password, logonInteractive); err != nil {
+		return 0, nil, err
+	}
+	name, err := windows.UTF16PtrFromString(user)
+	if err != nil {
+		return 0, nil, errors.Join(err, t.Close())
+	}
+	info := profileInfo{flags: noUI, user: name}
+	info.size = uint32(unsafe.Sizeof(info))
+	if r, _, err := procLoadProfile.Call(uintptr(t), uintptr(unsafe.Pointer(&info))); r == 0 {
+		return 0, nil, errors.Join(fmt.Errorf("the profile of %s: %w", user, err), t.Close())
+	}
+	return t, func() {
+		_, _, _ = procUnloadProfile.Call(uintptr(t), uintptr(info.profile))
+		_ = t.Close()
+	}, nil
+}
+
+// profileInfo is PROFILEINFOW.
+type profileInfo struct {
+	size, flags                                 uint32
+	user, profilePath, defaultPath, server, pol *uint16
+	profile                                     windows.Handle
 }
 
 // netResource is NETRESOURCEW.
@@ -624,14 +765,16 @@ func cancel(letter string) error {
 	return nil
 }
 
-// token signs the user in without a desktop, for a program that the agent starts
-// as them.
+// How the user is signed in without a desktop.
+const (
+	logonInteractive = 2 // with the keys that their password opens
+	logonNetwork     = 3 // needs no right that a policy may have taken away, and opens nothing of theirs
+)
+
+// token signs the user in without a desktop, for what the agent does as them.
 // Source: https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-logonuserw
-func token(user, password string) (windows.Token, error) {
-	const (
-		logonNetwork    = 3 // unlike the others, it needs no right that a policy may have taken away
-		providerDefault = 0
-	)
+func token(user, password string, kind uintptr) (windows.Token, error) {
+	const providerDefault = 0
 	name, err := windows.UTF16PtrFromString(user)
 	if err != nil {
 		return 0, err
@@ -642,7 +785,7 @@ func token(user, password string) (windows.Token, error) {
 		return 0, err
 	}
 	var t, primary windows.Token
-	if r, _, err := procLogonUser.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(here)), uintptr(unsafe.Pointer(secret)), logonNetwork, providerDefault, uintptr(unsafe.Pointer(&t))); r == 0 {
+	if r, _, err := procLogonUser.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(here)), uintptr(unsafe.Pointer(secret)), kind, providerDefault, uintptr(unsafe.Pointer(&t))); r == 0 {
 		return 0, fmt.Errorf("%s could not be signed in: %w", user, err)
 	}
 	defer func() { _ = t.Close() }()
@@ -658,7 +801,7 @@ func WindowsGit(w *Windows) Git {
 		if password == "" {
 			return nil, errors.New("the user has no password from Iglu yet")
 		}
-		t, err := token(agentapi.DesktopUser, password)
+		t, err := token(agentapi.DesktopUser, password, logonNetwork)
 		if err != nil {
 			return nil, err
 		}

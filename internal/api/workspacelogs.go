@@ -64,9 +64,6 @@ func (s *Server) StreamWorkspaceLogs(ctx context.Context, request StreamWorkspac
 			return StreamWorkspaceLogs403JSONResponse{Error: "forbidden", Message: "Denied: only forensics.export holders may read logs without telling the owner."}, nil
 		}
 	}
-	if ig.WorkspaceKind == igloos.KindWindowsVM {
-		return StreamWorkspaceLogs409JSONResponse{Error: "windows", Message: "Iglu cannot read the logs of a Windows igloo. Its Event Viewer has them."}, nil
-	}
 	if ig.Status != "running" {
 		return StreamWorkspaceLogs409JSONResponse{Error: "not_running", Message: "The igloo is not running, so its logs cannot be read."}, nil
 	}

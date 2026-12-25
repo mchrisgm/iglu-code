@@ -141,7 +141,7 @@ export function WorkspaceLogs({ igloo: ig, permissions }: { igloo: LiveIgloo; pe
           }}
         >
           <Select label="Service" value={unit} onChange={(e) => setUnit(e.target.value)}>
-            {[...units, ...jobs, { value: 'other', label: 'A site or job' }].map((u) => (
+            {(ig.kind === 'vm_windows' ? units.slice(0, 1) : [...units, ...jobs, { value: 'other', label: 'A site or job' }]).map((u) => (
               <option key={u.value} value={u.value}>
                 {u.label}
               </option>

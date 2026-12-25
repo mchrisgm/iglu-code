@@ -49,6 +49,9 @@ type Files struct {
 	// Tmpfs refuses a folder that is not in memory; the secrets file is
 	// written only where it passes.
 	Tmpfs func(dir string) error
+	// Windows is set in a Windows igloo, whose package managers read other
+	// files of the user's.
+	Windows bool
 }
 
 // DefaultFiles are the paths in an Iglu template (docs/admin/proxmox.md).
@@ -66,6 +69,12 @@ func DefaultFiles(restart func(string) error) Files {
 			return nil
 		},
 	}
+}
+
+// WindowsFiles are for a Windows igloo, where Windows.applyConfig writes the
+// settings and only the lock is the same.
+func WindowsFiles() Files {
+	return Files{Home: agentapi.WindowsHome, Immutable: immutable, Windows: true}
 }
 
 // sudoersEntry gives the dev user root through sudo (features.sudo).

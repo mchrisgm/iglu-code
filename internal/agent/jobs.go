@@ -605,9 +605,6 @@ func lastOf(f *os.File, most int64) (text string, cut int64, err error) {
 	return text, cut, err
 }
 
-// jobLogEvery is how often a followed log is looked at.
-const jobLogEvery = 500 * time.Millisecond
-
 // jobStream is GET /logs/stream for a run's unit: its output is in its log,
 // not the journal. It ends with the run.
 func (s *Server) jobStream(w http.ResponseWriter, r *http.Request, run string, follow bool) {
@@ -616,19 +613,42 @@ func (s *Server) jobStream(w http.ResponseWriter, r *http.Request, run string, f
 		return
 	}
 	defer func() { _ = f.Close() }()
-	text, _, err := lastOf(f, 1<<20)
-	if err != nil {
-		http.Error(w, "the log cannot be read", http.StatusInternalServerError)
-		return
+	unit := agentapi.JobUnit(run)
+	s.fileStream(w, r, f, true, func() bool {
+		return follow && slices.ContainsFunc(s.Jobs.going(), func(g agentapi.RunningJob) bool { return g.ID == run })
+	}, func(line string) (agentapi.LogLine, bool) {
+		line = strings.TrimSuffix(line, "\r")
+		line = line[strings.LastIndexByte(line, '\r')+1:] // a progress bar writes over itself
+		return agentapi.LogLine{Unit: unit, Level: "INFO", TS: time.Now().UTC(), Msg: line}, true
+	})
+}
+
+// logFileEvery is how often a followed log file is looked at.
+const logFileEvery = 500 * time.Millisecond
+
+// fileStream sends a log file as JSON lines, as logStream does the journal: its
+// last lines, or all of them, and while more says so what is added. read makes
+// a line of the text, or leaves it out.
+func (s *Server) fileStream(w http.ResponseWriter, r *http.Request, f *os.File, last bool, more func() bool, read func(line string) (agentapi.LogLine, bool)) {
+	var text string
+	if last {
+		var err error
+		if text, _, err = lastOf(f, 1<<20); err != nil {
+			http.Error(w, "the log cannot be read", http.StatusInternalServerError)
+			return
+		}
 	}
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	flusher, _ := w.(http.Flusher)
-	enc, mask, unit := json.NewEncoder(w), masker(s.secretValues()), agentapi.JobUnit(run)
+	enc, mask := json.NewEncoder(w), masker(s.secretValues())
 	send := func(lines []string) bool {
 		for _, line := range lines {
-			line = strings.TrimSuffix(line, "\r")
-			line = line[strings.LastIndexByte(line, '\r')+1:] // a progress bar writes over itself
-			if enc.Encode(agentapi.LogLine{Unit: unit, Level: "INFO", TS: time.Now().UTC(), Msg: mask(shortLine(line))}) != nil {
+			l, ok := read(line)
+			if !ok {
+				continue
+			}
+			l.Msg = mask(shortLine(l.Msg))
+			if enc.Encode(l) != nil {
 				return false
 			}
 		}
@@ -645,7 +665,7 @@ func (s *Server) jobStream(w http.ResponseWriter, r *http.Request, run string, f
 	}
 	buf := make([]byte, 64<<10)
 	for {
-		going := follow && slices.ContainsFunc(s.Jobs.going(), func(g agentapi.RunningJob) bool { return g.ID == run }) // asked before the last read
+		going := more() // asked before the last read
 		n, _ := f.Read(buf)
 		text += string(buf[:n])
 		switch {
@@ -672,7 +692,7 @@ func (s *Server) jobStream(w http.ResponseWriter, r *http.Request, run string, f
 		select {
 		case <-r.Context().Done():
 			return
-		case <-time.After(jobLogEvery):
+		case <-time.After(logFileEvery):
 		}
 	}
 }

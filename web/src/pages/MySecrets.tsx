@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { ApiError, getJSON, sendJSON, type PersonalSecret } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Icon, Skeleton, StatusBadge, TextField } from '../components'
 import type { Igloo } from './iglooView'
-import { bodyOf, deliveryText, draftOf, expiry, nameProblem, scopeText, type SecretDraft } from './mySecretView'
+import { bodyOf, deliveryText, draftOf, expiry, filePath, nameProblem, scopeText, type SecretDraft } from './mySecretView'
 import { dateFormat, dayOf } from '../time'
 
 type Loaded = { secrets: PersonalSecret[]; allowed: boolean; max: number; igloos: Igloo[] }
@@ -62,8 +62,8 @@ export function MySecrets() {
         )}
       </div>
       <p className="page__hint">
-        Your own values, such as a personal API key, kept encrypted and never shown again. They reach only your igloos, in memory, never in a snapshot or a
-        template.
+        Your own values, such as a personal API key, kept encrypted and never shown again. They reach only your igloos, and nobody can read them in a
+        snapshot or a template.
       </p>
       {done && (
         <p className="notice" role="status" tabIndex={-1} ref={result}>
@@ -123,7 +123,7 @@ function SecretRow({ secret, igloos, onChange, onDelete }: { secret: PersonalSec
         </div>
         {secret.description && <p className="rows__wrap">{secret.description}</p>}
         <div className="rows__meta">
-          <span className="rows__wrap">{deliveryText(secret)}</span>
+          <span className="rows__wrap">{deliveryText(secret, igloos)}</span>
           <span className="rows__wrap">{scopeText(secret, igloos)}</span>
           {secret.expires_at && <span>{state === 'expired' ? 'Expired' : 'Expires'} {day(new Date(secret.expires_at))}</span>}
           <span>Value set {day(new Date(secret.rotated_at))}</span>
@@ -224,7 +224,7 @@ function SecretDialog({ secret, igloos, onClose, onSaved }: { secret?: PersonalS
         <fieldset className="checks" data-tour="my-secrets-delivery">
           <legend>Deliver it as</legend>
           <Radio name={`${formId}-delivery`} checked={draft.delivery === 'env'} onChange={() => edit({ delivery: 'env' })} label="An environment variable" note={`New terminals get $${name}.`} />
-          <Radio name={`${formId}-delivery`} checked={draft.delivery === 'file'} onChange={() => edit({ delivery: 'file' })} label="A file" note={`/run/iglu/personal/${name}, readable only by you.`} />
+          <Radio name={`${formId}-delivery`} checked={draft.delivery === 'file'} onChange={() => edit({ delivery: 'file' })} label="A file" note={`${filePath(name, igloos)}, readable only by you.`} />
         </fieldset>
         <fieldset className="checks" aria-describedby={scopeError ? `${formId}-scope-error` : undefined} data-tour="my-secrets-scope">
           <legend>Igloos that get it</legend>

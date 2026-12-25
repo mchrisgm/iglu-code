@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -36,6 +37,9 @@ type fakeMachine struct {
 	vars     map[uint32]map[string]string
 	drives   map[string]Drive
 	mapErr   error
+	files    map[string]map[string]string // secret files by folder
+	opens    string                       // the password that opens them
+	newKeys  int                          // how many times they got a new key
 }
 
 func (m *fakeMachine) Account(_ context.Context, _, password string, admin bool) error {
@@ -115,6 +119,14 @@ func (m *fakeMachine) Unmap(_ uint32, letter string) error {
 	return nil
 }
 
+func (m *fakeMachine) SecretFiles(_, password string, newKey bool, dirs map[string]map[string]string) error {
+	m.files, m.opens = dirs, password
+	if newKey {
+		m.newKeys++
+	}
+	return nil
+}
+
 func (m *fakeMachine) Update(context.Context) (agentapi.Patched, error) {
 	return agentapi.Patched{Changed: []agentapi.PackageChange{{Name: "Security update", To: "KB5000001"}}, Restart: true}, nil
 }
@@ -137,7 +149,7 @@ func windowsIgloo(t *testing.T) (*Windows, *fakeMachine, func(path string, in an
 	t.Helper()
 	dir := t.TempDir()
 	m := &fakeMachine{keys: map[string]map[string]any{}, vars: map[uint32]map[string]string{}, drives: map[string]Drive{}}
-	w := &Windows{Machine: m, Public: filepath.Join(dir, "ProgramData/Iglu/public"), Home: filepath.Join(dir, "Users/iglu"), State: filepath.Join(dir, "ProgramData/Iglu/state")}
+	w := &Windows{Machine: m, Public: filepath.Join(dir, "ProgramData/Iglu/public"), Run: filepath.Join(dir, "ProgramData/Iglu/run"), Home: filepath.Join(dir, "Users/iglu"), State: filepath.Join(dir, "ProgramData/Iglu/state")}
 	for _, d := range []string{w.Public, w.Home, w.State} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
 			t.Fatal(err)
@@ -220,15 +232,14 @@ func TestAWindowsIglooGetsItsSettings(t *testing.T) {
 		"STAGE": "prod", "API_KEY": "s3cret-value",
 		"REQUESTS_CA_BUNDLE":      strings.ReplaceAll(w.Public, "/", `\`) + `\ca.pem`,
 		"NPM_CONFIG_GLOBALCONFIG": filepath.Join(w.Public, "npmrc"),
+		"NETRC":                   strings.ReplaceAll(w.Run, "/", `\`) + `\creds\netrc`,
 	} {
 		if vars[name] != want {
 			t.Errorf("%s is %q, not %q", name, vars[name], want)
 		}
 	}
-	for _, name := range []string{"NETRC", "KEY_FILE"} {
-		if _, there := vars[name]; there {
-			t.Errorf("%s names a file that is not there", name)
-		}
+	if _, there := vars["KEY_FILE"]; there {
+		t.Error("a secret that is a file is a variable too")
 	}
 
 	// Without a proxy nothing goes through one any more, and the file of a
@@ -247,6 +258,67 @@ func TestAWindowsIglooGetsItsSettings(t *testing.T) {
 	}
 	if vars := m.vars[2]; vars["API_KEY"] != "s3cret-value" {
 		t.Error("the secrets went with the settings")
+	}
+}
+
+func TestAWindowsIglooHasSecretsAsFiles(t *testing.T) {
+	w, m, post := windowsIgloo(t)
+	w.Desktop, _ = fakeRDP(t)
+	m.signIn(2)
+	secrets := agentapi.Secrets{
+		Secrets: []agentapi.Secret{{Name: "KEY_FILE", Value: "the key", File: true}, {Name: "API_KEY", Value: "s3cret-value"}},
+		Creds:   []agentapi.Cred{{Name: "nuget", Content: "<configuration/>"}, {Name: "cargo", Content: "token"}},
+	}
+	for _, password := range []string{"a-long-password-1!", "a-long-password-2!"} { // at the next start, or when the desktop refused the first
+		if code, body := post("/desktop", agentapi.Desktop{Password: password}); code != http.StatusOK {
+			t.Fatalf("%d %s", code, body)
+		}
+		if code, body := post("/apply-secrets", secrets); code != http.StatusNoContent {
+			t.Fatalf("%d %s", code, body)
+		}
+		if want := (map[string]map[string]string{filepath.Join(w.Run, "personal"): {"KEY_FILE": "the key"}, filepath.Join(w.Run, "creds"): {"nuget": "<configuration/>", "cargo": "token"}}); !reflect.DeepEqual(m.files, want) || m.opens != password {
+			t.Errorf("%s opens the files %v", m.opens, m.files)
+		}
+	}
+	m.newKeys = 0
+	if code, _ := post("/apply-secrets", secrets); code != http.StatusNoContent || m.newKeys != 0 {
+		t.Errorf("%d: the same password got %d new keys", code, m.newKeys)
+	}
+	if code, _ := post("/desktop", agentapi.Desktop{Password: "a-long-password-3!"}); code != http.StatusOK || m.opens != "a-long-password-3!" || len(m.files) != 2 || m.newKeys != 1 {
+		t.Errorf("%d: a new password does not open the files, %s does", code, m.opens)
+	}
+
+	cfg := agentapi.Config{Packages: []agentapi.PackageFile{
+		{Path: "/etc/opt/NuGet/Config/NuGet.Config", Link: agentapi.CredsDir + "/nuget"}, {Path: "/etc/maven/settings.xml", Link: agentapi.CredsDir + "/maven"},
+		{Path: "/.cargo/config.toml", Content: `credential-provider = "cargo:token-from-stdout cat ` + agentapi.CredsDir + `/cargo"`},
+		{Path: agentapi.GradleInit, Content: "new File('" + agentapi.CredsDir + "/gradle')"}, {Path: "/usr/lib/R/etc/Rprofile.site", Content: "options()"},
+	}}
+	if code, body := post("/apply-config", cfg); code != http.StatusOK {
+		t.Fatalf("%d %s", code, body)
+	}
+	drive, nuget := filepath.Join(w.Public, "../../.."), "Program Files (x86)/NuGet/Config/NuGet.Config"
+	if to, err := os.Readlink(filepath.Join(drive, nuget)); err != nil || to != filepath.Join(w.Run, "creds/nuget") {
+		t.Errorf("NuGet's settings lead to %q, %v", to, err)
+	}
+	creds := strings.ReplaceAll(w.Run, "/", `\\`) + `\\creds\\cargo`
+	if got := readFile(t, filepath.Join(drive, "Users/.cargo/config.toml")); got != `credential-provider = "cargo:token-from-stdout cmd /c type `+creds+`"` {
+		t.Errorf("cargo asks with %s", got)
+	}
+	if got := readFile(t, filepath.Join(w.Home, ".gradle/init.d/iglu.init.gradle")); got != "new File('"+w.Run+"/creds/gradle')" {
+		t.Errorf("Gradle has %s", got)
+	}
+	if vars := m.vars[2]; vars["MAVEN_ARGS"] != "-gs "+strings.ReplaceAll(w.Run, "/", `\`)+`\creds\maven` || vars["R_PROFILE"] != filepath.Join(w.Public, "Rprofile.site") || readFile(t, vars["R_PROFILE"]) != "options()" {
+		t.Errorf("Maven and R have %q, %q", vars["MAVEN_ARGS"], vars["R_PROFILE"])
+	}
+	cfg.Packages[0].Link = agentapi.CredsDir + "/cargo"
+	if code, _ := post("/apply-config", cfg); code != http.StatusBadRequest {
+		t.Errorf("a link to another file: %d", code)
+	}
+	if code, _ := post("/apply-config", agentapi.Config{}); code != http.StatusOK || readFile(t, filepath.Join(w.Home, ".gradle/init.d/iglu.init.gradle")) != "" {
+		t.Error("Gradle's script stayed")
+	}
+	if _, err := os.Lstat(filepath.Join(drive, nuget)); !os.IsNotExist(err) {
+		t.Errorf("NuGet's link stayed: %v", err)
 	}
 }
 
@@ -522,5 +594,125 @@ func TestTheUsersProgramsGetNoDrivePassword(t *testing.T) {
 		if rec.Code != want {
 			t.Errorf("purpose %q answered %d %s", purpose, rec.Code, rec.Body)
 		}
+	}
+}
+
+// A policy's lock holds in a Windows igloo too: for the tools that have a
+// system-wide file there, and with what was changed put back and reported.
+func TestAWindowsIgloosLockedPackageSettingsAreCheckedAgain(t *testing.T) {
+	w, _, _ := windowsIgloo(t)
+	s := &Server{Windows: w, Files: Files{Home: w.Home, Windows: true}}
+	mux := http.NewServeMux()
+	w.routes(s, mux)
+	give := func(cfg agentapi.Config) {
+		t.Helper()
+		raw, err := json.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		if mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/apply-config", bytes.NewReader(raw))); rec.Code != http.StatusOK {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+	}
+	mine := filepath.Join(w.Home, "AppData/Roaming/pip/pip.ini")
+	if err := os.MkdirAll(filepath.Dir(mine), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mine, []byte("[global]\nindex-url = https://pypi.org/simple\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := agentapi.Config{PackagesLocked: true, Packages: []agentapi.PackageFile{{Path: "/etc/opt/NuGet/Config/NuGet.Config", Content: "<configuration/>"}}}
+	give(cfg)
+	for _, o := range windowsOverrides {
+		if got := readFile(t, filepath.Join(w.Home, o.path)); got != o.content {
+			t.Errorf("%s has %q", o.path, got)
+		}
+	}
+	if got := readFile(t, filepath.Join(w.Public, "../../../Program Files (x86)/NuGet/Config/NuGet.Config")); got != "<configuration/>" {
+		t.Errorf("NuGet's file for the computer has %q", got)
+	}
+	if err := os.Remove(filepath.Join(w.Home, ".npmrc")); err != nil {
+		t.Fatal(err)
+	}
+	s.RecheckLocks()
+	if got := s.takeDrift(); !slices.Equal(got, []string{"~/.npmrc"}) {
+		t.Errorf("changed settings: %v", got)
+	}
+
+	cfg.PackagesLocked = false
+	give(cfg)
+	if got := readFile(t, mine); !strings.Contains(got, "pypi.org") {
+		t.Errorf("the user's own settings did not come back: %q", got)
+	}
+	if got := readFile(t, filepath.Join(w.Home, ".npmrc")); got != "" {
+		t.Errorf("the lock left %q", got)
+	}
+}
+
+func TestAWindowsIglooStreamsTheAgentsLog(t *testing.T) {
+	w, _, post := windowsIgloo(t)
+	if code, body := post("/apply-secrets", agentapi.Secrets{Secrets: []agentapi.Secret{{Name: "API_KEY", Value: "s3cr3t-value"}}}); code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	name := filepath.Join(w.State, LogFile)
+	add := func(text string) {
+		t.Helper()
+		f, err := os.OpenFile(name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // under the test's own folder
+		if err == nil {
+			_, err = f.WriteString(text)
+			_ = f.Close()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("time=2026-12-25T10:00:00.000+02:00 level=INFO msg=\"the agent is serving\" addr=:8081\n" +
+		"time=2026-12-25T10:00:05.000+02:00 level=ERROR msg=\"a drive was not connected\" error=\"s3cr3t-value was refused\"\n")
+	mux := http.NewServeMux()
+	w.routes(&Server{Windows: w}, mux)
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	read := func(query string) (*json.Decoder, int) {
+		t.Helper()
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/logs/stream?"+query, nil)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = res.Body.Close() })
+		return json.NewDecoder(res.Body), res.StatusCode
+	}
+	next := func(d *json.Decoder) (l agentapi.LogLine) {
+		t.Helper()
+		if err := d.Decode(&l); err != nil && err != io.EOF {
+			t.Fatal(err)
+		}
+		return l
+	}
+
+	d, _ := read("unit=iglu-agent")
+	if l := next(d); l.Level != "INFO" || l.Unit != "iglu-agent" || !l.TS.Equal(time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)) || l.Msg != `msg="the agent is serving" addr=:8081` {
+		t.Errorf("the first line is %+v", l)
+	}
+	if l := next(d); l.Level != "ERROR" || !strings.Contains(l.Msg, "[masked] was refused") {
+		t.Errorf("the second line is %+v", l)
+	}
+	if l := next(d); l.Msg != "" {
+		t.Errorf("the stream goes on with %+v", l)
+	}
+	d, _ = read("unit=iglu-agent&follow=1&since=2026-12-25T08:00:03Z")
+	if l := next(d); l.Level != "ERROR" {
+		t.Errorf("the first line since then is %+v", l)
+	}
+	add("time=2026-12-25T10:01:00.000+02:00 level=WARN msg=later\n")
+	if l := next(d); l.Level != "WARN" || l.Msg != "msg=later" {
+		t.Errorf("what was added is %+v", l)
+	}
+	if _, code := read("unit=code-server"); code != http.StatusBadRequest {
+		t.Errorf("a unit that Windows does not have: %d", code)
 	}
 }
