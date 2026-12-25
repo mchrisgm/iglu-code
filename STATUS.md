@@ -1120,7 +1120,7 @@ decisions D-977 to D-989 are for this tier.
 
 | # | Row | Sections | State |
 | --- | --- | --- | --- |
-| 1 | Home mode, the first start, features | §44, §45, §46 | in review; D-977 to D-983, migration 00928 |
+| 1 | Home mode, the first start, features | §44, §45, §46 | in review, [#459](https://github.com/mchrisgm/iglu-code/pull/459); D-977 to D-983, migration 00928 |
 | 2 | Ports for workspaces and sites, HTTPS | §47, §48 | next |
 | 3 | Backup and restore | §49 | |
 | 4 | The installer, its test on a real Proxmox VE, the guide, the close of the tier | §56 | |
@@ -1146,7 +1146,7 @@ The specification is [docs/spec-assistants.md](docs/spec-assistants.md), §50 to
 | Row | What | Spec | State |
 |---|---|---|---|
 | 1 | `/mcp` with sign-in in the browser and keys, the level `full`, files and commands, every operation of the API, the pages | §50 to §55 | done, [#452](https://github.com/mchrisgm/iglu-code/pull/452) |
-| 2 | Home mode starts at `full`, and the owner's own sign-in gives admin rights | §52 | in review with home mode; D-983, [#451](https://github.com/mchrisgm/iglu-code/issues/451) |
+| 2 | Home mode starts at `full`, and the owner's own sign-in gives admin rights | §52 | in review, [#459](https://github.com/mchrisgm/iglu-code/pull/459); D-983, [#451](https://github.com/mchrisgm/iglu-code/issues/451) |
 
 **Tried for real:** Claude Code 2.1 connects to the mock server by its browser sign-in and with a key.
 `make test-proxmox` has one write and run a file in an igloo on a real Proxmox VE.
