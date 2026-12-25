@@ -108,6 +108,35 @@ Copy-Item "$PSScriptRoot\start-here.html" $programs
 # The terminal in the browser (spec §12.15), as in a Linux igloo.
 Copy-Item (Get-Pinned ttyd.exe 'https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.win32.exe' `
         E33A27501B10B96981335BCBA938B1145C7F52551A343E72160F00AB71832B37) $programs
+# mise switches between the language versions that people choose (spec §12.22). The
+# folders are those of internal/agent/runtimes_windows.go. What is named here goes
+# before the languages of this template.
+Expand-Archive -Force (Get-Pinned mise.zip 'https://github.com/jdx/mise/releases/download/v2026.12.14/mise-v2026.12.14-windows-x64.zip' `
+        8770A22F4506C69FCE25B1E0CA0704129AFFA40546AC25C371BAED54684DB286) $work
+Copy-Item -Recurse "$work\mise\bin" "$programs\mise"
+$versions = 'C:\ProgramData\Iglu\runtimes'
+$variables = @{
+    MISE_DATA_DIR          = 'C:\ProgramData\Iglu\mise'
+    MISE_SYSTEM_CONFIG_DIR = 'C:\ProgramData\Iglu\public\mise'
+    MISE_AUTO_INSTALL      = '0' # versions come from Iglu alone
+    MISE_OFFLINE           = '1'
+    # The kernels of those versions. Jupyter reads C:\ProgramData\jupyter only where it is
+    # told that others cannot write there, which the agent sees to.
+    JUPYTER_USE_PROGRAMDATA = '1'
+}
+$machine = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+$path = (Get-Item $machine).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+$variables.Path = "$versions\.wrappers;$($variables.MISE_DATA_DIR)\shims;$path;$programs\mise"
+foreach ($name in $variables.Keys) {
+    Set-ItemProperty $machine -Name $name -Value $variables[$name] -Type $(if ($name -eq 'Path') { 'ExpandString' } else { 'String' })
+}
+# The versions that are in the template already (iglu-admin template build --runtimes).
+$baked = Get-Item "$PSScriptRoot\*\runtimes.list"
+if ($baked) {
+    & "$programs\iglu-agent.exe" bake-runtimes $baked.DirectoryName
+    if ($LASTEXITCODE) { throw 'the language versions could not be put in' }
+}
+Copy-Item "$PSScriptRoot\pins.ps1" $programs
 # The agent is the SSH server for editors on people's own computers (spec §26.3), so
 # Windows' own stays off. Its program for file transfers is an option of Windows 11.
 if (-not (Test-Path "$env:windir\System32\OpenSSH\sftp-server.exe")) {
@@ -194,5 +223,9 @@ Invoke-Program fsutil.exe 'behavior', 'set', 'encryptpagingfile', '1'
 if ($build.programs) {
     & "$PSScriptRoot\$($build.programs)\install.ps1"
     if ($LASTEXITCODE -and $LASTEXITCODE -ne 3010) { throw "the firm's install.ps1 ended with $LASTEXITCODE" }
+}
+# Both PowerShells read this first; the second is there if the firm installs it.
+foreach ($folder in "$PSHOME", 'C:\Program Files\PowerShell\7') {
+    if (Test-Path $folder) { Add-Content -Encoding Ascii "$folder\profile.ps1" "& '$programs\pins.ps1'" }
 }
 exit 0 # not what the last program ended with
