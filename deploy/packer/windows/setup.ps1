@@ -108,6 +108,14 @@ Copy-Item "$PSScriptRoot\start-here.html" $programs
 # The terminal in the browser (spec §12.15), as in a Linux igloo.
 Copy-Item (Get-Pinned ttyd.exe 'https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.win32.exe' `
         E33A27501B10B96981335BCBA938B1145C7F52551A343E72160F00AB71832B37) $programs
+# The agent is the SSH server for editors on people's own computers (spec §26.3), so
+# Windows' own stays off. Its program for file transfers is an option of Windows 11.
+if (-not (Test-Path "$env:windir\System32\OpenSSH\sftp-server.exe")) {
+    Write-Host 'installing OpenSSH'
+    Add-WindowsCapability -Online -Name 'OpenSSH.Server~~~~0.0.1.0' | Out-Null
+}
+Stop-Service -Name sshd
+Set-Service -Name sshd -StartupType Disabled
 # The tutorial on the desktop (spec §29.3).
 Set-Content -Encoding Ascii 'C:\Users\Public\Desktop\Start here.url' "[InternetShortcut]`r`nURL=file:///C:/Program%20Files/Iglu/start-here.html"
 Import-Certificate -FilePath "$PSScriptRoot\iglu-internal-ca.pem" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
@@ -156,9 +164,9 @@ $service = "`"$programs\iglu-agent.exe`" -iglu $($build.iglu_url) -build-id $($b
 New-Service -Name iglu-agent -DisplayName 'Iglu agent' -BinaryPathName $service -StartupType Manual | Out-Null
 Invoke-Program sc.exe 'failure', 'iglu-agent', 'reset=', '0', 'actions=', 'restart/5000'
 Set-Service -Name cloudbase-init -StartupType Manual
-# Iglu reaches the agent, the terminal, the desktop and the hosted sites. Which addresses may is up to the
-# igloo's firewall on Proxmox (spec §7).
-New-NetFirewallRule -Name iglu -DisplayName 'Iglu' -Direction Inbound -Protocol TCP -LocalPort 8081, 8084, 3389, '40000-41999' -Action Allow | Out-Null
+# Iglu reaches SSH, the agent, the terminal, the desktop and the hosted sites. Which addresses may is up
+# to the igloo's firewall on Proxmox (spec §7).
+New-NetFirewallRule -Name iglu -DisplayName 'Iglu' -Direction Inbound -Protocol TCP -LocalPort 22, 8081, 8084, 3389, '40000-41999' -Action Allow | Out-Null
 
 function Set-Machine([string]$key, [string]$name, $value) {
     if (-not (Test-Path "HKLM:\$key")) { New-Item -Path "HKLM:\$key" -Force | Out-Null }
