@@ -1131,6 +1131,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- Igloos with Rust have `cargo`, `rustc` and the rest of Rust in their terminals, which were installed but not found. A version that a repository pins is used there, as for R and .NET.
+  An igloo you already have gets them the next time its languages change, or a repository that pins Rust is read at its start.
 - Guests of live collaboration get their VS Code on Proxmox. **Switch Landlock on, on every node**, which takes a restart: Proxmox's kernel leaves it off, and Iglu does not start a guest's editor without it. A guest reads that an admin must act, instead of waiting for an editor that never comes.
   [Step 4 of the guide](docs/admin/collaboration.md#4-switch-landlock-on-on-every-proxmox-node) says how. For Linux virtual machine igloos, **build your templates again**: they get a newer kernel from Debian.
 - Iglu works on a real Proxmox VE 9, which it had never been tried on: templates for containers are built, igloos made from them start, and backups are planned. **Run

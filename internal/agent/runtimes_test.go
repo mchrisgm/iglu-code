@@ -137,16 +137,16 @@ mkdir -p "$p/bin" && printf '#!/bin/sh\n' > "$p/bin/rustc" && echo "$@" > "$p/ar
 	for _, argv := range mise {
 		links = append(links, strings.Join(argv[:min(4, len(argv))], " "))
 	}
-	if strings.Join(links, "; ") != "mise link --force python@3.12.8; mise link --force python@3.13.1; mise link --force rust@1.92.0; mise reshim" {
+	if strings.Join(links, "; ") != "mise link --force python@3.12.8; mise link --force python@3.13.1; mise reshim" {
 		t.Errorf("mise: %s", strings.Join(links, "; "))
 	}
 	config, _ := os.ReadFile(rt.MiseConfig)
-	if !strings.Contains(string(config), "[tools]\n\"python\" = \"3.12.8\"\n\"rust\" = \"1.92.0\"\n") {
+	if !strings.Contains(string(config), "[tools]\n\"python\" = \"3.12.8\"\n") {
 		t.Errorf("mise config %s", config)
 	}
 	profile, _ := os.ReadFile(rt.Profile)
 	for _, want := range []string{"export MISE_DATA_DIR=/opt/iglu/mise", "export MISE_AUTO_INSTALL=0", "export DOTNET_ROOT=" + rt.Root + "/dotnet/10.0.405", "export R_PROFILE=/usr/lib/R/etc/Rprofile.site",
-		`PATH="` + rt.Root + "/.wrappers:" + rt.Root + "/dotnet/10.0.405:" + rt.Root + "/r/4.6.2/bin:/opt/iglu/mise/shims:$PATH\""} {
+		`PATH="` + rt.Root + "/.wrappers:" + rt.Root + "/dotnet/10.0.405:" + rt.Root + "/r/4.6.2/bin:" + rt.Root + "/rust/1.92.0/bin:/opt/iglu/mise/shims:$PATH\""} {
 		if !strings.Contains(string(profile), want) {
 			t.Errorf("profile lacks %q:\n%s", want, profile)
 		}
@@ -261,7 +261,7 @@ func TestAVersionWhoseKernelPackageCannotBeAddedHasNoKernel(t *testing.T) {
 	}
 }
 
-func TestRAndDotnetRunTheVersionTheRepositorySelected(t *testing.T) {
+func TestRDotnetAndRustRunTheVersionTheRepositorySelected(t *testing.T) {
 	if _, err := exec.LookPath("tar"); err != nil {
 		t.Skip("needs tar")
 	}
@@ -270,6 +270,13 @@ func TestRAndDotnetRunTheVersionTheRepositorySelected(t *testing.T) {
 	r462 := add(tarball(t, map[string]string{"4.6.2/bin/R": "#!/bin/sh\necho R 4.6.2 \"$@\"\n", "4.6.2/bin/Rscript": "#!/bin/sh\necho Rscript 4.6.2\n"}))
 	r441 := add(tarball(t, map[string]string{"4.4.1/bin/R": "#!/bin/sh\necho R 4.4.1 \"$@\"\n", "4.4.1/bin/Rscript": "#!/bin/sh\necho Rscript 4.4.1\n"}))
 	net := add(tarball(t, map[string]string{"dotnet": "#!/bin/sh\necho dotnet \"$DOTNET_ROOT\"\n"}))
+	// Rust's cargo runs the rustc on PATH from other folders than the repository's.
+	rust := func(version string) string {
+		return add(tarball(t, map[string]string{"rust/install.sh": `for a; do case $a in --prefix=*) p=${a#--prefix=};; esac; done
+mkdir -p "$p/bin" && printf '#!/bin/sh\necho rustc ` + version + `\n' > "$p/bin/rustc" && printf '#!/bin/sh\ncd / && rustc "$@"\n' > "$p/bin/cargo" && chmod +x "$p"/bin/*
+`}))
+	}
+	rust101, rust99 := rust("1.101.0"), rust("1.99.0")
 	root := t.TempDir()
 	rt := Runtimes{
 		Root: filepath.Join(root, "runtimes"), MiseConfig: filepath.Join(root, "mise.toml"), Profile: filepath.Join(root, "profile"),
@@ -278,18 +285,18 @@ func TestRAndDotnetRunTheVersionTheRepositorySelected(t *testing.T) {
 			return io.NopCloser(bytes.NewReader(store[s])), nil
 		},
 		Run: func(ctx context.Context, dir string, argv []string, _ ...string) ([]byte, error) {
-			if argv[0] != "tar" {
+			if argv[0] != "tar" && argv[0] != "sh" {
 				return nil, nil // mise, and the kernel packages
 			}
-			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // tar in a test folder
+			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // tar and sh in a test folder
 			cmd.Dir = dir
 			return cmd.CombinedOutput()
 		},
 	}
 	req := agentapi.RuntimesRequest{
-		Runtimes: []agentapi.Runtime{rtm("r", "4.6.2", r462), rtm("r", "4.4.1", r441), rtm("dotnet", "10.0.405", net)},
-		Defaults: map[string]string{"r": "4.6.2"},
-		Selected: []agentapi.Override{{Dir: "app", Lang: "r", Version: "4.4.1", Pinned: "4.2.0"}, {Dir: "app", Lang: "dotnet", Version: "10.0.405"}},
+		Runtimes: []agentapi.Runtime{rtm("r", "4.6.2", r462), rtm("r", "4.4.1", r441), rtm("dotnet", "10.0.405", net), rtm("rust", "1.101.0", rust101), rtm("rust", "1.99.0", rust99)},
+		Defaults: map[string]string{"r": "4.6.2", "rust": "1.101.0"},
+		Selected: []agentapi.Override{{Dir: "app", Lang: "r", Version: "4.4.1", Pinned: "4.2.0"}, {Dir: "app", Lang: "dotnet", Version: "10.0.405"}, {Dir: "app", Lang: "rust", Version: "1.99.0"}},
 	}
 	if _, err := rt.apply(context.Background(), req); err != nil {
 		t.Fatal(err)
@@ -319,6 +326,11 @@ func TestRAndDotnetRunTheVersionTheRepositorySelected(t *testing.T) {
 	}
 	if out, _ := run("work/app", "dotnet"); out != "dotnet "+rt.Root+"/dotnet/10.0.405" {
 		t.Errorf("dotnet in the repository: %q", out)
+	}
+	for dir, want := range map[string]string{"work/app": "rustc 1.99.0", "work/other": "rustc 1.101.0"} {
+		if out, warn := run(dir, "cargo"); out != want || warn != "" {
+			t.Errorf("cargo in %s: %q, %q", dir, out, warn)
+		}
 	}
 	bad := req
 	bad.Selected = []agentapi.Override{{Dir: "../etc", Lang: "r", Version: "4.4.1"}}
