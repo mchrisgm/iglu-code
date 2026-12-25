@@ -180,7 +180,7 @@ func towards(addr netip.Addr) (*net.Interface, error) {
 }
 
 func prepare(state string) error {
-	return errors.Join(agent.Private(state, false), agent.Private(agentapi.WindowsRun, true), agent.Readable(agentapi.WindowsPublic), agent.PrepareLanguages())
+	return errors.Join(agent.Private(state, false), agent.Private(agentapi.WindowsRun, true), agent.Readable(agentapi.WindowsPublic), agent.Spool(agentapi.WindowsSpool), agent.PrepareLanguages())
 }
 
 // equip gives the agent what a Windows igloo has.
@@ -193,6 +193,9 @@ func equip(_ context.Context, srv *agent.Server, iglu string, callers *agent.Cal
 	}
 	srv.Runtimes = agent.WindowsRuntimes(iglu, srv.Dir, client(0), w)
 	w.Languages = srv.Runtimes.Root
+	if _, err := os.Stat(agentapi.WindowsPrograms + `\hooks\pre-commit`); err == nil { // an older template has none
+		srv.CodeQuality, srv.HooksSpool = agentapi.WindowsPublic+`\code-quality`, agentapi.WindowsSpool
+	}
 	srv.Windows, srv.Root, srv.Sync, srv.Files = w, `C:\`, agent.Flush, agent.WindowsFiles()
 	srv.Jobs, srv.Sites = agent.WindowsJobs(iglu, srv.Dir, client(30*time.Second), m), agent.WindowsSites(callers, srv.Dir, m)
 	srv.Dev, srv.SSH = w.As, &agent.SSH{State: agentapi.WindowsPublic + `\ssh`, Now: time.Now, Machine: m}

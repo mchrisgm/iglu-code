@@ -893,6 +893,10 @@ func Private(dir string, sockets bool) error {
 // Readable makes dir for the agent, which everybody may read.
 func Readable(dir string) error { return folder(dir, ownACL+"(A;OICI;GRGX;;;BU)") }
 
+// Spool makes dir for what the user's programs leave for the agent: whoever may sign
+// in to the desktop, which is the user alone, may write files there.
+func Spool(dir string) error { return folder(dir, ownACL+"(A;OICI;GRGWGX;;;RD)") }
+
 func folder(dir, sddl string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
