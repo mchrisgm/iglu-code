@@ -12787,3 +12787,14 @@ token of another application (issue #434). So Iglu does not find out:
 - **Compared at the check, not at the start.** That needs no memory of the client ID before, and works when servers restart one after the other.
 - **Another GitHub App ends only sessions that began with GitHub**, unless GitHub were the company sign-in. Signing in with Microsoft again would not bring a new GitHub token.
 - **Accounts from before this version** get their client ID at their next check, 15 minutes after the upgrade. So a client ID is not to be changed together with the upgrade.
+
+## D-973: Iglu tries whether Proxmox enforces an igloo's firewall (§7, §12.1)
+
+Found with the first run on a real Proxmox (issue #415): its firewall is off for the whole cluster until somebody turns it on. Iglu wrote every igloo's rules, Proxmox accepted them, and none had an effect.
+
+- **Tried from Iglu's side at each start**, on a port that the rules drop. A dropped connection gets no answer; a refusal comes from the igloo itself. This also notices a stopped firewall service or a
+  bridge that goes around it. **Rejected: reading the cluster's option**, which shows only what is configured, and needs `Sys.Audit` on `/`, which the token does not have by default.
+- **After the agent has answered**, in the one place every start goes through, so the way to the igloo is known to be open and silence means the firewall. It costs a start up to a second.
+- **An igloo that is not guarded is stopped and in error**, not only reported: §7 says that igloos cannot reach each other. Once the firewall is on, its owner starts it again; one that was new is made again.
+- **Iglu does not turn the firewall on.** That closes the nodes for whoever is not allowed yet, which only their administrator can know. The guide has the rules.
+- **Limits**: Windows hides its closed ports, so it always looks guarded. An igloo that runs already is not tried again until it next starts.

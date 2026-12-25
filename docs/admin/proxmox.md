@@ -13,6 +13,8 @@ cluster. Until `cluster.pve_url` is set Iglu runs, but no igloo can be created.
   disk quotas ([Capacity](capacity.md)).
 - **A resource pool** for igloos, `iglu` unless you choose another name. Put the igloo
   templates in it too, so the token can clone them.
+- **The cluster's firewall**, which Proxmox leaves off. Without it igloos can reach each other, so
+  Iglu does not let them run: [turn it on](network.md#turn-on-the-clusters-firewall-first).
 - **A range of ids** for containers and virtual machines, kept clear of other guests, `20000-29999` by default.
 
 ## Create the API token

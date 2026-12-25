@@ -48,7 +48,7 @@ the binary in `/usr/local/sbin/`, creates `/srv/iglu/drives/`, and starts the
   dropped as soon as their mount is made.
 
 Allow TCP 8790 from the Iglu servers to each node's management address in the
-Proxmox cluster firewall, and from nowhere else.
+Proxmox [cluster firewall](network.md#turn-on-the-clusters-firewall-first), and from nowhere else.
 
 ## Connecting Iglu
 

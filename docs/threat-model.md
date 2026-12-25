@@ -134,7 +134,8 @@ tenant. Each of those can do everything Iglu can.
 ### From one igloo to another, to Iglu or to the cluster
 
 - Igloos are unprivileged containers or virtual machines in their own network. The Proxmox firewall drops traffic
-  between them, and allows only Iglu's listener, the DNS resolver and the igloo gateway.
+  between them, and allows only Iglu's listener, the DNS resolver and the igloo gateway. Iglu tries
+  at each start whether that firewall works, and stops an igloo without it.
 - The internal listener asks for the igloo's own token on a call from the igloo's own address,
   limits how often each igloo may call, and never returns anything about another igloo.
 - The agent takes calls only from Iglu, with a token and a fresh timestamp. Iglu checks the
