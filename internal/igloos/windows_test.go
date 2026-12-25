@@ -3,6 +3,7 @@ package igloos
 import (
 	"context"
 	"errors"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -169,6 +170,21 @@ func TestADesktopThatLostItsPartsGetsThemAgain(t *testing.T) {
 		t.Errorf("%d passwords and %d configurations given", len(d.desktops), len(d.applied))
 	}
 	if got := f.fixes(t, id); !slices.Equal(got, []string{"desktop"}) {
+		t.Errorf("fixes %v", got)
+	}
+}
+
+func TestAWindowsIgloosChangedPackageSettingsAreAudited(t *testing.T) {
+	d := &dialled{desktop: &agentapi.DesktopState{}}
+	f, id := builtWindows(t, d)
+	d.drift = []string{"~/AppData/Roaming/pip/pip.ini"}
+	locked := ents{"packages.package_config_locked": "true"}
+	maps.Copy(locked, generous)
+	f.Entitlements = locked
+	if err := NewReconciler(f.Service, testNetwork, locked, notify.New(f.pool)).Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.fixes(t, id); !slices.Contains(got, "package_config") {
 		t.Errorf("fixes %v", got)
 	}
 }

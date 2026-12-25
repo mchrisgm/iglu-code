@@ -34,7 +34,7 @@ func logTo() io.Writer {
 	if isService, err := svc.IsWindowsService(); err != nil || !isService {
 		return os.Stdout
 	}
-	name := filepath.Join(agentapi.WindowsState, "agent.log")
+	name := filepath.Join(agentapi.WindowsState, agent.LogFile)
 	if agent.Private(agentapi.WindowsState, false) != nil {
 		return io.Discard
 	}
@@ -173,7 +173,7 @@ func equip(_ context.Context, srv *agent.Server, _ string, _ *agent.Callers) {
 		Public: agentapi.WindowsPublic, Home: agentapi.WindowsHome, State: srv.Dir,
 		Desktop: net.JoinHostPort("127.0.0.1", "3389"),
 	}
-	srv.Windows, srv.Root, srv.Sync = w, `C:\`, agent.Flush
+	srv.Windows, srv.Root, srv.Sync, srv.Files = w, `C:\`, agent.Flush, agent.WindowsFiles()
 	srv.Git, srv.Work = agent.WindowsGit(w), agent.Work{Dir: filepath.Join(agentapi.WindowsHome, "work"), Owner: func() (int, int, error) { return 0, 0, nil }}
 }
 
@@ -185,15 +185,18 @@ func resume(ctx context.Context, srv *agent.Server) {
 			case <-ctx.Done():
 				return
 			case <-signedIn:
-				srv.Windows.Bring(ctx)
+				recheck(ctx, srv)
 			}
 		}
 	}()
 }
 
-// recheck tries again what an open session did not get, such as a drive of a file
-// server that was away.
-func recheck(ctx context.Context, srv *agent.Server) { srv.Windows.Bring(ctx) }
+// recheck looks at the locked package settings (spec §9.3), and tries again what an
+// open session did not get, such as a drive of a file server that was away.
+func recheck(ctx context.Context, srv *agent.Server) {
+	srv.RecheckLocks()
+	srv.Windows.Bring(ctx)
+}
 
 func stop(context.Context, *agent.Server) {}
 

@@ -349,8 +349,10 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 
 	t.Run("the settings", func(t *testing.T) {
 		_, err := c.ApplyConfig(ctx, agentapi.Config{Proxy: "http://" + i.ip.String() + ":3128", NoProxy: "localhost,127.0.0.1," + i.ip.String() + ",.firm.example",
-			Env:               map[string]string{"STAGE": "dev"},
-			Packages:          []agentapi.PackageFile{{Path: "/usr/local/share/ca-certificates/iglu/firm-1.crt", Content: firmCA(t)}, {Path: "/etc/pip.conf", Content: "[global]\nindex-url = https://pypi.firm.example/simple\n"}},
+			Env: map[string]string{"STAGE": "dev"},
+			Packages: []agentapi.PackageFile{{Path: "/usr/local/share/ca-certificates/iglu/firm-1.crt", Content: firmCA(t)}, {Path: "/etc/pip.conf", Content: "[global]\nindex-url = https://pypi.firm.example/simple\n"},
+				{Path: "/etc/opt/NuGet/Config/NuGet.Config", Content: `<configuration><packageSources><clear/><add key="firm" value="https://nuget.firm.example/v3/index.json"/></packageSources></configuration>`}},
+			PackagesLocked:    true,
 			ExtensionsAllowed: map[string]bool{"ms-python.python": true}})
 		must(t, err)
 		if got := run(t, "netsh", "winhttp", "show", "proxy"); !strings.Contains(got, i.ip.String()+":3128") || !strings.Contains(got, "*.firm.example") {
@@ -463,6 +465,10 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	}
 	must(t, c.ApplyData(ctx, agentapi.Data{Sources: sources}))
 
+	// Somebody's own settings, although the policy locks them.
+	npmrc := filepath.Join(agentapi.WindowsHome, ".npmrc")
+	must(t, errors.Join(os.Chmod(npmrc, 0o600), os.WriteFile(npmrc, []byte("registry=https://registry.npmjs.org/\n"), 0o600)))
+
 	// The workflow signs in with a real remote desktop client.
 	must(t, os.MkdirAll(handover, 0o755))
 	must(t, os.WriteFile(filepath.Join(handover, "password"), []byte(userPassword), 0o644))
@@ -511,6 +517,40 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		}
 		if got := inSession(t, session, `reg query "HKLM\SOFTWARE\ODBC\ODBC.INI\IGLU_RISK"`); !strings.Contains(got, "pg.firm.example") {
 			t.Errorf("the data source: %s", got)
+		}
+	})
+
+	t.Run("locked package settings", func(t *testing.T) {
+		until(t, 30*time.Second, "the change is not put back", func() error { // when somebody signs in
+			if raw, err := os.ReadFile(npmrc); err != nil || strings.Contains(string(raw), "npmjs") {
+				return fmt.Errorf("%s, %v", raw, err)
+			}
+			return nil
+		})
+		st, err := c.Status(ctx)
+		must(t, err)
+		if !slices.Equal(st.PackageDrift, []string{"~/.npmrc"}) {
+			t.Errorf("the agent reports %v", st.PackageDrift)
+		}
+		if got := inSession(t, session, `echo x>> "%APPDATA%\pip\pip.ini"`); !strings.Contains(got, "denied") {
+			t.Errorf("the user writes to a locked file: %s", got)
+		}
+		// What the tools themselves say they read.
+		if got := inSession(t, session, "python -m pip config debug"); !strings.Contains(got, `iglu\AppData\Roaming\pip\pip.ini, exists: True`) || !strings.Contains(got, `iglu\pip\pip.ini, exists: True`) || !strings.Contains(got, `global.index-url: https://pypi.firm.example/simple`) {
+			t.Errorf("pip reads %s", got)
+		}
+		if got := inSession(t, session, "dotnet nuget list source"); !strings.Contains(got, "nuget.firm.example") || strings.Contains(got, "api.nuget.org") {
+			t.Errorf("NuGet uses %s", got)
+		}
+	})
+
+	t.Run("the agent's log", func(t *testing.T) {
+		var lines []agentapi.LogLine
+		must(t, c.LogStream(ctx, "iglu-agent", time.Time{}, false, func(l agentapi.LogLine) error { lines = append(lines, l); return nil }))
+		if !slices.ContainsFunc(lines, func(l agentapi.LogLine) bool {
+			return strings.Contains(l.Msg, "the agent is serving") && l.Level == "INFO" && time.Since(l.TS) < time.Hour
+		}) {
+			t.Errorf("the log has %+v", lines)
 		}
 	})
 
