@@ -8,11 +8,13 @@ on:
     paths:
       - .github/workflows/test-proxmox.yml
       - Makefile
+      - deploy/collab/**
       - deploy/igloo-gateway.nft
       - deploy/template/**
       - deploy/test-proxmox/**
       - deploy/unbound-igloo.conf
       - internal/agent/**
+      - internal/collab/**
       - internal/hostd/**
       - internal/idptest/**
       - internal/igloos/**
