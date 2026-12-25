@@ -1122,7 +1122,7 @@ decisions D-977 to D-989 are for this tier.
 | --- | --- | --- | --- |
 | 1 | Home mode, the first start, features | §44, §45, §46 | done, [#459](https://github.com/mchrisgm/iglu-code/pull/459); D-977 to D-983, migration 00928 |
 | 2 | Ports for workspaces and sites, HTTPS | §47, §48 | done, [#461](https://github.com/mchrisgm/iglu-code/pull/461); D-984, D-985, migrations 00929 and 00930 |
-| 3 | Backup and restore | §49 | in review; D-986, migration 00931 |
+| 3 | Backup and restore | §49 | done, [#465](https://github.com/mchrisgm/iglu-code/pull/465); D-986, migration 00931 |
 | 4 | The installer, its test on a real Proxmox VE, the guide, the close of the tier | §56 | |
 
 What holds the acceptance criteria of §57.5 so far (12 comes with row 4):
