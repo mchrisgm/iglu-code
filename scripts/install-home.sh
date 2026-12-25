@@ -233,7 +233,7 @@ else
 		echo "Proxmox and run this again, or choose it with --backup-storage."
 	fi
 	echo
-	echo "It takes 15 to 40 minutes. '$0 --uninstall' takes it all away again."
+	echo "It takes 7 to 40 minutes. '$0 --uninstall' takes it all away again."
 	agree "Go on?"
 	install -d -m 0700 /etc/iglu "$STATE"
 	keep bridge "$BRIDGE"
@@ -331,7 +331,7 @@ secret=$(grep -oE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' "$WORK/role" || tr
 [ -n "$(kept token)" ] || die "Proxmox gave no token: see $LOG"
 
 if [ $BUILD = 1 ]; then
-	say "Building Iglu (10 to 20 minutes)"
+	say "Building Iglu (4 to 20 minutes)"
 	old=$(kept iglu-build)
 	if is "$old" iglu-build; then
 		pct stop "$old" 2>/dev/null || true
@@ -472,7 +472,7 @@ while :; do
 		quietly pct destroy "$id" --purge # nothing can use it
 	fi
 
-	say "Making the template (5 to 15 minutes)"
+	say "Making the template (2 to 15 minutes)"
 	from=$(image debian-12-standard)
 	id=$(pvesh get /cluster/nextid)
 	version=$(date -u +%Y.%-m.%-d-%H%M%S)

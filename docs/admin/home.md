@@ -26,7 +26,7 @@ curl -fsSL https://github.com/mchrisgm/iglu-code/archive/refs/heads/main.tar.gz 
 iglu-code-main/scripts/install-home.sh
 ```
 
-The script says what it is about to do, asks once, and prints a link after 10 to 25 minutes. Open the link
+The script says what it is about to do, asks once, and prints a link after 5 to 25 minutes. Open the link
 on a computer or phone in your home network: that is [the first start](#the-first-start). Leave the
 script running meanwhile, because it goes on to make the template that your igloos are copied from.
 
