@@ -53,7 +53,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   problem report. NuGet gets the registries of a profile, which it had not found there. **Secrets arrive as files too**, encrypted by Windows, and package registries that need
   a sign-in work, now also for Maven, Gradle, cargo and R. Templates come with **VS Code extensions**, Iglu's own among them, and with ODBC drivers for **SQLite** and, with
   `--with oracle`, for **Oracle**. They can be made from an installer image **in any language**. With **Terminal** in the policy people get **PowerShell in the browser**, and where
-  a Windows igloo is recorded, the commands typed in PowerShell are now recorded beside the screen. **Jobs, hosted sites and tunnels** work there too, whether or not somebody has the desktop open, and so do **an editor on the person's own computer** over SSH, **settings sync** and **dotfiles**. People pick **language versions** from the catalogue, which can now hold a build for Windows beside the one for Linux, igloos follow the versions a repository pins, and the **setup steps** of a `.iglu.yml` run. Build your Windows templates again to get these, **before you publish the first build for Windows**. If you set `runtimes.download_hosts` yourself, add `cloud.r-project.org` for R.
+  a Windows igloo is recorded, the commands typed in PowerShell are now recorded beside the screen. **Jobs, hosted sites and tunnels** work there too, whether or not somebody has the desktop open, and so do **an editor on the person's own computer** over SSH, **settings sync** and **dotfiles**. People pick **language versions** from the catalogue, which can now hold a build for Windows beside the one for Linux, igloos follow the versions a repository pins, and the **setup steps** of a `.iglu.yml` run. The firm's **code-quality checks** and **secret scanning** run at every commit and push there as well. Build your Windows templates again to get these, **before you publish the first build for Windows**. If you set `runtimes.download_hosts` yourself, add `cloud.r-project.org` for R.
 - Graphics cards (§12.17): igloos can use the NVIDIA cards of your nodes. Under **Admin → Cluster** you choose for each
   card whether containers share it, whether it is split into slices, or whether one virtual machine gets all of
   it. Policies say who may ask for which model, how many, and for how many hours. The New igloo dialog shows how many are free;
@@ -1131,6 +1131,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- With the **prettier** check on, a commit with a notebook in it was always stopped, because prettier has no parser for notebooks. It passes over such files now.
 - Igloos with Rust have `cargo`, `rustc` and the rest of Rust in their terminals, which were installed but not found. A version that a repository pins is used there, as for R and .NET.
   An igloo you already have gets them the next time its languages change, or a repository that pins Rust is read at its start.
 - Guests of live collaboration get their VS Code on Proxmox. **Switch Landlock on, on every node**, which takes a restart: Proxmox's kernel leaves it off, and Iglu does not start a guest's editor without it. A guest reads that an admin must act, instead of waiting for an editor that never comes.

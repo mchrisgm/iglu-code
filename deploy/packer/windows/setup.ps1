@@ -72,6 +72,21 @@ if ($build.languages -contains 'r') {
             B0B0053BAA1963B6D8A28C9642D50107EF9CE2F41C8B9A90E952846C8918B38A) '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
 }
 
+if ($build.languages -contains 'nvidia') {
+    # The driver for a graphics card of the igloo's own (spec §12.17), of the branch that
+    # gpu-vm has. This machine has no card, which NVIDIA's installer insists on. So the driver
+    # waits in Windows' own store, where Windows finds it when an igloo has one. Of the
+    # package's lists of cards, this one has the professional ones; each takes 2 GB.
+    $server = (Get-CimInstance Win32_OperatingSystem).ProductType -ne 1
+    $for, $sha256, $list = if ($server) { 'winserver-2022-2025', 'FB2E707EE445AB31894A958C1FCEA7BB7941CBE22B04F95B710AE51814BCF6C5', 'nv_dispswi.inf' }
+    else { 'win10-win11-64bit', '1C5614B38FB015E5C1218DA22C41CAF103800D9C1B963B531DDA5F0E88CE09D8', 'nv_dispwi.inf' }
+    $package = Get-Pinned nvidia.exe "https://us.download.nvidia.com/tesla/582.99/582.99-data-center-tesla-desktop-$for-dch-international.exe" $sha256
+    $unpack = Get-Pinned 7zr.exe 'https://github.com/ip7z/7zip/releases/download/26.03/7zr.exe' AD4C82FADCBDF93C03B4FC440F300509C7D60C5C2F4D183E35D9D70D6957037D
+    Invoke-Program $unpack 'x', '-y', '-bso0', "-o$work\nvidia", $package, 'Display.Driver'
+    Invoke-Program pnputil.exe '/add-driver', "$work\nvidia\Display.Driver\$list"
+    Remove-Item -Recurse -Force "$work\nvidia", $package
+}
+
 # cloudbase-init gives an igloo its name before it first starts, and its address
 # when it does, from the drive that Proxmox makes for cloud-init. It does nothing
 # else that such a drive may ask for: the agent does the rest.
@@ -249,6 +264,10 @@ function Set-Machine([string]$key, [string]$name, $value) {
 # which records typed commands (spec §12.13). Windows Server has this already.
 Set-Machine 'SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell' ExecutionPolicy 'RemoteSigned'
 Set-Machine 'SOFTWARE\Policies\Microsoft\VSCode' UpdateMode 'none' # a new template brings the next version
+if ($build.languages -contains 'nvidia') { # programs in a remote desktop would draw with the processor
+    # https://learn.microsoft.com/en-us/azure/virtual-desktop/graphics-enable-gpu-acceleration
+    Set-Machine 'SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services' bEnumerateHWBeforeSW 1
+}
 # No questions and no wait at the first sign-in.
 Set-Machine 'SOFTWARE\Policies\Microsoft\Windows\OOBE' DisablePrivacyExperience 1
 Set-Machine 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' EnableFirstLogonAnimation 0

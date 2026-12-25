@@ -251,7 +251,7 @@ func template(t *testing.T, i *iglu, program string) {
 	must(t, os.Mkdir(filepath.Join(cd, "firm"), 0o700))
 	must(t, os.WriteFile(filepath.Join(cd, "firm", "install.ps1"), []byte(`Set-Content C:\iglu-build\firm.txt "from $PSScriptRoot"`), 0o600))
 	i.bake(t, filepath.Join(cd, "languages"))
-	raw, err := json.Marshal(map[string]any{"iglu_url": i.url, "build_id": "windows-1", "languages": []string{"python", "r", "oracle"}, "programs": "firm"})
+	raw, err := json.Marshal(map[string]any{"iglu_url": i.url, "build_id": "windows-1", "languages": []string{"python", "r", "oracle", "nvidia"}, "programs": "firm"})
 	must(t, err)
 	must(t, os.WriteFile(filepath.Join(cd, "build.json"), raw, 0o600))
 	script := func(name string, args ...string) {
@@ -266,6 +266,7 @@ func template(t *testing.T, i *iglu, program string) {
 	var manifest struct {
 		Apps      []string
 		Agent     string
+		GPUDriver string `json:"gpu-driver"`
 		Dpkg, Pip []struct{ Name, Version string }
 	}
 	raw, err = os.ReadFile(`C:\iglu-build\manifest.json`)
@@ -275,7 +276,7 @@ func template(t *testing.T, i *iglu, program string) {
 	for _, p := range manifest.Dpkg {
 		installed[p.Name] = p.Version != ""
 	}
-	if !slices.Equal(manifest.Apps, []string{"desktop", "terminal"}) || manifest.Agent != "v1.0.0" || !installed["Git"] || !strings.HasPrefix(manifest.Dpkg[0].Version, "10.0.") || len(manifest.Pip) == 0 {
+	if !slices.Equal(manifest.Apps, []string{"desktop", "terminal"}) || manifest.Agent != "v1.0.0" || manifest.GPUDriver != "582.99" || !installed["Git"] || !strings.HasPrefix(manifest.Dpkg[0].Version, "10.0.") || len(manifest.Pip) == 0 {
 		t.Errorf("the manifest is %s", raw)
 	}
 	for _, name := range []string{"scan.json", "sbom.cdx.json"} {
@@ -293,6 +294,13 @@ func template(t *testing.T, i *iglu, program string) {
 		if _, there := os.Stat(dll); err != nil || there != nil {
 			t.Errorf("the ODBC driver %s: %v, %v", driver, err, there)
 		}
+	}
+	// The driver of a graphics card waits for one, and a remote desktop will use it.
+	if got := run(t, "pnputil.exe", "/enum-drivers"); !strings.Contains(got, "nv_dispswi.inf") {
+		t.Errorf("NVIDIA's driver is not in the store:\n%s", got)
+	}
+	if got := powershell(t, `(Select-String -SimpleMatch bEnumerateHWBeforeSW C:\Windows\PolicyDefinitions\TerminalServer.admx).Line.Trim()`); !strings.Contains(got, "bEnumerateHWBeforeSW") {
+		t.Errorf("Windows has no such policy: %s", got)
 	}
 	if got := powershell(t, `(Get-CimInstance Win32_Service -Filter "Name='cloudbase-init'").StartName`); got != "LocalSystem" {
 		t.Errorf("cloudbase-init runs as %s", got)
@@ -339,6 +347,10 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	must(t, err)
 	if st.Version != "v1.0.0" || st.Desktop == nil || len(st.Desktop.Missing) != 4 || st.DiskTotal == 0 || st.DiskUsed == 0 {
 		t.Errorf("status %+v", st)
+	}
+
+	if g, err := c.GPU(ctx); err != nil || g.Cards != 0 {
+		t.Errorf("a machine without a graphics card says %+v, %v", g, err)
 	}
 
 	if !t.Run("the user gets a password and a folder", func(t *testing.T) {

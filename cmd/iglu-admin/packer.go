@@ -95,8 +95,8 @@ func (w *windowsBuild) check() error {
 		return errors.New("--windows-language is that of the installer image, such as en-US or de-DE")
 	}
 	for _, l := range w.with() {
-		if l != "python" && l != "r" && l != "oracle" {
-			return errors.New("--with takes python, r and oracle, comma-separated")
+		if !slices.Contains([]string{"python", "r", "oracle", "nvidia"}, l) {
+			return errors.New("--with takes python, r, oracle and nvidia, comma-separated")
 		}
 	}
 	if w.programs == "" {
@@ -142,7 +142,7 @@ func buildTemplate(ctx context.Context, args []string, getenv func(string) strin
 	flags.StringVar(&b.windows.release, "windows", "11", "windows: 11, 2025 or 2022")
 	flags.StringVar(&b.windows.image, "windows-image", "", `windows: the edition's name inside the installer image (default: "Windows 11 Enterprise", or the Standard edition of a server with its desktop)`)
 	flags.StringVar(&b.windows.language, "windows-language", "en-US", "windows: the language of the installer image")
-	flags.StringVar(&b.windows.languages, "with", "", "windows: python, r and oracle (its ODBC driver), comma-separated")
+	flags.StringVar(&b.windows.languages, "with", "", "windows: python, r, oracle (its ODBC driver) and nvidia (the driver for a graphics card), comma-separated")
 	flags.StringVar(&b.windows.programs, "programs", "", "windows: a folder whose install.ps1 installs your own programs, such as Office")
 	if err := flags.Parse(args); err != nil {
 		return 2

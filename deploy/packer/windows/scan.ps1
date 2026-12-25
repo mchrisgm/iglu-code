@@ -26,8 +26,10 @@ if ($python) {
     if ($LASTEXITCODE) { throw 'Python does not work' }
 }
 $agent = & 'C:\Program Files\Iglu\iglu-agent.exe' -version
+# NVIDIA's 582.99 is 32.0.15.8299 in Windows.
+$driver = (Get-WindowsDriver -Online | Where-Object ProviderName -eq NVIDIA | Select-Object -First 1).Version -replace '^.*(\d)\.(\d\d)(\d\d)$', '$1$2.$3'
 # "dpkg" is the list of installed programs, whatever installed them.
-Write-Json manifest.json @{ apps = @('desktop', 'terminal'); agent = "$agent"; dpkg = $installed; pip = $pip }
+Write-Json manifest.json @{ apps = @('desktop', 'terminal'); agent = "$agent"; 'gpu-driver' = "$driver"; dpkg = $installed; pip = $pip }
 
 curl.exe --fail --silent --show-error --location --retry 3 --output "$work\trivy.zip" "https://github.com/aquasecurity/trivy/releases/download/v$version/trivy_${version}_windows-64bit.zip"
 if ($LASTEXITCODE -or (Get-FileHash -Algorithm SHA256 "$work\trivy.zip").Hash -ne $sha256) { throw 'Trivy does not match its pinned SHA-256' }

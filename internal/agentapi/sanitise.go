@@ -2,6 +2,7 @@ package agentapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"regexp"
@@ -10,8 +11,9 @@ import (
 )
 
 // SanitiseTimeout bounds POST /sanitise: it reads the names of every file in
-// the home folder.
-const SanitiseTimeout = 15 * time.Minute
+// the home folder, and in a Windows igloo it also lists the programs, runs
+// Sysprep and writes over the free space of the disk.
+const SanitiseTimeout = 90 * time.Minute
 
 // Where the template keeps what an igloo enrols with. BuildIDFile, when it is
 // there, wins over the id in the unit file: a team template has it.
@@ -68,6 +70,7 @@ const (
 	CleanTemp       = "temporary_files"  // /tmp, caches, logs, and Docker's and Podman's containers
 	CleanWork       = "work"             // /home/dev/work and clones elsewhere in the home folder
 	CleanGitRemotes = "git_remotes"      // the settings of clones that stay, their remotes among them
+	CleanPrograms   = "program_settings" // in Windows, what programs keep in AppData and the person's registry
 )
 
 // SanitiseItem is what was removed of one kind. It has no names: they would
@@ -83,7 +86,29 @@ type SanitiseItem struct {
 type SanitiseReport struct {
 	Items    []SanitiseItem `json:"items"`
 	KeptWork bool           `json:"kept_work"`
+	// Contents is in the answer of a Windows igloo alone.
+	Contents *Contents `json:"contents,omitempty"`
 }
+
+// Contents is what is installed in the copy of a Windows igloo. A node reads a
+// container's disk itself, but does not mount the virtual disk of a person.
+type Contents struct {
+	Programs []Installed `json:"programs"`
+	Pip      []Installed `json:"pip"`
+	// SBOM is Trivy's list of the parts of programs, as CycloneDX. Without one,
+	// nothing can be said about the template's vulnerabilities.
+	SBOM json.RawMessage `json:"sbom,omitempty"`
+}
+
+// Installed is a program or a package.
+type Installed struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Arch    string `json:"arch,omitempty"`
+}
+
+// MaxSBOM bounds the list of the parts of programs.
+const MaxSBOM = 32 << 20
 
 // Sanitise implements POST /sanitise. It removes files for good, so it is for
 // a working copy alone, never for a person's igloo.
@@ -91,6 +116,6 @@ func (c *Client) Sanitise(ctx context.Context, req SanitiseRequest) (SanitiseRep
 	long := *c.hc
 	long.Timeout = SanitiseTimeout
 	var out SanitiseReport
-	err := c.call(ctx, &long, http.MethodPost, "/sanitise", req, &out)
+	err := c.callUpTo(ctx, &long, MaxSBOM+4<<20, http.MethodPost, "/sanitise", req, &out)
 	return out, err
 }

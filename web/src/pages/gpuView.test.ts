@@ -16,7 +16,7 @@ describe('GPUs in the igloo dialog', () => {
     expect(all.filter((o) => fits(o, plain))).toEqual([])
     expect(all.filter((o) => fits(o, { kind: 'lxc', gpu_driver: '570.9' }))).toEqual([])
     expect(all.filter((o) => fits(o, machine))).toEqual([whole])
-    expect(all.filter((o) => fits(o, { kind: 'vm_windows', gpu_driver: '' }))).toEqual([])
+    expect(all.filter((o) => fits(o, { kind: 'vm_windows', gpu_driver: '582.99' }))).toEqual([whole])
   })
 
   it('says what there is and how many are free', () => {
@@ -49,7 +49,9 @@ describe('GPUs in the igloo dialog', () => {
     expect(withFittingGPU(settings, [shared, whole], container)).toBe(settings)
     expect(withFittingGPU(settings, [shared, whole], plain)).toEqual({ 'igloos.cores': 2, ...noGPU })
     expect(withFittingGPU(settings, [shared, whole], machine)).toEqual({ 'igloos.cores': 2, ...noGPU })
-    expect(withFittingGPU({ ...askFor(whole, 1) }, [], { kind: 'vm_windows', gpu_driver: '' })).toEqual(noGPU)
+    expect(withFittingGPU(askFor(whole, 1), [], container)).toEqual(noGPU)
+    const card = askFor(whole, 1)
+    expect(withFittingGPU(card, [], { kind: 'vm_windows', gpu_driver: '' })).toBe(card)
     // One that is not offered any more stays, so that the person sees why it cannot be had.
     expect(withFittingGPU(settings, [], container)).toBe(settings)
     expect(withFittingGPU({ 'igloos.cores': 2 }, [], plain)).toEqual({ 'igloos.cores': 2 })

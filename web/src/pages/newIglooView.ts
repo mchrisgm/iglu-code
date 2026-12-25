@@ -39,7 +39,7 @@ export function withinSizes(settings: Record<string, unknown>, ents: Map<string,
 }
 
 // What a Windows igloo does not have (spec §12.18, D-926). Recording its desktop records its commands too.
-const notInWindows = /^(features\.docker|workspace\.(apps|default_app)|gpu\..+|audit\.command_audit)$/
+const notInWindows = /^(features\.docker|workspace\.(apps|default_app)|audit\.command_audit)$/
 
 type LanguageOffer = components['schemas']['LanguageChoice']
 

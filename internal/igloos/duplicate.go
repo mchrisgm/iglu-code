@@ -282,7 +282,7 @@ func (s *Service) copyDisk(ctx context.Context, to copyTo, c CopyOf, req proxmox
 	}
 	a.work = func(ctx context.Context, ig Igloo, was string) error {
 		clone := func(snapshot string) error {
-			req.Node, req.Template, req.Snapshot = ig.Node, int(ig.Vmid.Int32), snapshot
+			req.Node, req.Template, req.Snapshot, req.VM = ig.Node, int(ig.Vmid.Int32), snapshot, IsVM(ig.WorkspaceKind)
 			upid, err := s.pve.Clone(ctx, req)
 			if err != nil {
 				return err

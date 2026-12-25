@@ -282,7 +282,7 @@ func TestAWindowsTemplateIsBuiltWithPacker(t *testing.T) {
 		t.Errorf("the variables are %+v", vars)
 	}
 	// The key goes over Packer's own connection: the CD lies on a storage that others may read.
-	if len(vars.CD) != 14 || slices.Contains(vars.CD, vars.KeyFile) || !slices.Contains(vars.CD, programs) || !slices.Contains(vars.CD, languages) || strings.Contains(raw, key) || strings.Contains(out+errs+b.read(t, "args"), vars.Password) {
+	if len(vars.CD) != 15 || slices.Contains(vars.CD, vars.KeyFile) || !slices.Contains(vars.CD, programs) || !slices.Contains(vars.CD, languages) || strings.Contains(raw, key) || strings.Contains(out+errs+b.read(t, "args"), vars.Password) {
 		t.Errorf("the CD has %v", vars.CD)
 	}
 }
