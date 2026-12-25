@@ -76,3 +76,9 @@ Only the owner reads what a step printed, with injected secrets masked. Iglu kee
 of each for 30 days. Admins see the steps and how they went, and the
 [audit log](audit.md) records each setup and retry with the file's SHA-256
 (`igloo.setup`, `igloo.setup_retry`).
+
+### In Windows igloos
+
+Setup steps run in [Windows igloos](windows-igloos.md) as the igloo's user, whether or not anybody has the desktop open. They start programs, `.cmd` and `.bat` files by
+name, so `["python", "-m", "pip", "install", "-e", "."]` and `["npm", "ci"]` work in both kinds of igloo. `["./setup.sh"]` works on Linux only. For
+a script of PowerShell write `["powershell", "-File", "setup.ps1"]`. A `postCreateCommand` in `devcontainer.json` that is one line runs in Git's Bash.

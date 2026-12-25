@@ -82,11 +82,12 @@ iglu-admin template build --flavour windows --windows-iso local:iso/windows-11-e
 | `--windows-language` | The image's language, `en-US` unless you say so. An image holds one language, and another one here stops Windows' installer |
 | `--windows-image` | The edition's name inside the image, if it is not the usual one. Some languages translate it, as in `Windows 11 Entreprise`. In Windows, open the image and list its names with `dism /Get-WimInfo /WimFile:D:\sources\install.wim` |
 | `--with` | Adds `python`, `r` and `oracle` (Oracle's Instant Client and its ODBC driver), comma-separated |
+| `--runtimes` | A folder of [language versions](templates.md#baking-in-the-default-languages) that igloos then have from the start and need not download |
 | `--programs` | A folder of your own. Its `install.ps1` runs as the last step before Windows' updates, which is where Office and vendors' programs go |
 | `--node-labels` | Keeps the igloos on nodes with that [label](cluster.md#placement). Windows Server is licensed by the cores of the nodes it runs on, so this can matter for your licences |
 
 The template gets Microsoft's updates, Git for Windows, VS Code, Edge, the ODBC drivers for SQL Server,
-PostgreSQL, MariaDB and SQLite, and Iglu's agent and `iglu-data`. VS Code comes with [Iglu's extension](editor-integrations.md), Ruff and Prettier, and with
+PostgreSQL, MariaDB and SQLite, mise, and Iglu's agent and `iglu-data`. VS Code comes with [Iglu's extension](editor-integrations.md), Ruff and Prettier, and with
 `--with python` also with those for Python and Jupyter. It installs them when somebody first opens it, and the firm's list of allowed extensions
 always includes them. Windows' own automatic updates are off in igloos, because
 [Iglu installs the security updates](operations.md) in its maintenance window. Every download is pinned to a
@@ -151,6 +152,13 @@ All of this comes with the template, so rebuild it for igloos you made before.
 
 A [local editor](local-editor.md) over SSH, [settings sync](settings-sync.md) and [dotfiles](settings-sync.md#dotfiles) follow the same policies as in
 Linux igloos. What is different in Windows is on those two pages. They come with the template too.
+
+### Languages and a repository's own setup
+
+People pick [language versions](runtimes.md#in-windows-igloos) from the catalogue as in Linux igloos, and the igloo follows the versions that a repository pins. The catalogue needs
+the builds for Windows first. Python and R from `--with python,r` are for igloos in which nobody picks a version.
+
+The [setup steps](repo-setup.md#in-windows-igloos) of a `.iglu.yml` run too. Both come with the template, so rebuild it before you publish the first build for Windows.
 
 ### Working together
 
@@ -233,8 +241,6 @@ depends on how much moves on the screen, so watch the folder's volume in the fir
 
 - VS Code in the browser, JupyterLab and RStudio (programs in Windows take their place);
 - Docker;
-- the catalogue of [language versions](runtimes.md) and a repository's own setup steps
-  ([repo-setup.md](repo-setup.md));
 - [code-quality hooks](code-quality.md) and secret scanning at commit. Set both up as checks of the repository instead;
 - [graphics cards](gpu.md), and [team templates](team-templates.md).
 
