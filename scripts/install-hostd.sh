@@ -89,6 +89,8 @@ UNIT
 	systemctl daemon-reload
 	systemctl enable --now iglu-hostd
 	echo "iglu-hostd is running on $IP:8790"
+	grep -q landlock /sys/kernel/security/lsm 2>/dev/null ||
+		echo "Landlock is off on this node, so guests of live collaboration get no VS Code here: docs/admin/collaboration.md, step 4"
 	;;
 *)
 	die "unknown command $CMD"

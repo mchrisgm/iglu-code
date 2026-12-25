@@ -16,7 +16,7 @@ import (
 )
 
 // landlockNet is the first Landlock version that also limits TCP: Linux 6.7.
-// Proxmox VE 8.2 and later have it.
+// Proxmox VE 8.2 and later have it, switched off until the kernel is told to use it.
 const landlockNet = 4
 
 // What a guest's editor may read. No other part of the igloo is there for
@@ -78,7 +78,7 @@ func guestEditorArgs(dir string) []string {
 func landlock(dir string, port uint64) error {
 	abi, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, 0, 0, unix.LANDLOCK_CREATE_RULESET_VERSION)
 	if errno != 0 || abi < landlockNet {
-		return fmt.Errorf("a guest's editor needs a kernel with Landlock %d or newer; this one has %d", landlockNet, max(int(abi), 0))
+		return fmt.Errorf("a guest's editor needs a kernel with Landlock %d or newer switched on; this one has %d (docs/admin/collaboration.md, step 4)", landlockNet, max(int(abi), 0))
 	}
 	attr := unix.LandlockRulesetAttr{Handled_access_fs: landlockAll, Handled_access_net: unix.LANDLOCK_ACCESS_NET_BIND_TCP | unix.LANDLOCK_ACCESS_NET_CONNECT_TCP}
 	if abi >= 5 {
