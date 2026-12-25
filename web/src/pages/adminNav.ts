@@ -81,5 +81,6 @@ export const homeSections = [
   { name: 'Secure connection', to: '/home-settings/https' },
   { name: 'Proxmox', to: '/home-settings/proxmox' },
   { name: 'GitHub', to: '/home-settings/github' },
+  { name: 'Backups', to: '/home-settings/backups' },
   { name: 'Advanced', to: '/home-settings/advanced' },
 ]

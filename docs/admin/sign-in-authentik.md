@@ -58,9 +58,9 @@ Add a provider of the type **SCIM** under **Applications → Providers**:
 | Group filter | The groups Iglu uses. Without a filter, authentik sends all of them |
 
 Then edit the application of step 1 and add this provider under [**Backchannel
-Providers**](https://docs.goauthentik.io/add-secure-apps/providers/scim/create-scim-provider/). authentik sends the
-people who are bound to the application at once, then each change as it happens, and everything again
-every hour.
+Providers**](https://docs.goauthentik.io/add-secure-apps/providers/scim/create-scim-provider/). After that, open
+the provider once more and save it: authentik then sends the people who are bound to the application at once,
+and not only within the hour. It sends each change as it happens, and everything again every hour.
 
 In Iglu, set **Match people by** to `external_id`: authentik sends the hashed user ID there, which is also
 the `sub` of the sign-in.

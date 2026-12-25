@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/home"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 )
@@ -372,7 +373,18 @@ func TestEnvironmentValuesAreListedWithoutTheirValues(t *testing.T) {
 	if !slices.Equal(names, want) {
 		t.Errorf("names = %v, want %v", names, want)
 	}
+	// Whoever adds a variable decides whether a backup takes it along (home spec
+	// §49.4). Those that stay are about one server, or name a file, a port or a
+	// secrets store.
+	stay := []string{"IGLU_DATABASE_URL", "IGLU_ENC_KEYS", "IGLU_DATA_DIR", "IGLU_SETUP_CODE", "IGLU_GITHUB_APP_KEY_FILE", "IGLU_HOSTD_NODES", "IGLU_HOSTD_CA", "IGLU_HOSTD_CERT", "IGLU_HOSTD_KEY",
+		"AZURE_KEYVAULT_URL", "AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_CLIENT_CERTIFICATE_PATH",
+		"IGLU_VAULT_ADDR", "IGLU_VAULT_MOUNT", "IGLU_VAULT_PREFIX", "IGLU_VAULT_ROLE_ID", "IGLU_VAULT_SECRET_ID_FILE", "IGLU_VAULT_CA_FILE", "IGLU_VAULT_NAMESPACE",
+		"ROLE_MAP", "AUDIT_LOG_FILE", "AUDIT_ARCHIVE_DIR", "IGLU_FORENSIC_EXPORT_PATH", "GEOIP_DATABASE_FILE", "IGLU_HOME_PORTS", "IGLU_ALLOW_PATH_WORKSPACES", "IGLU_SHORT_NAME_ADDR",
+		"SSH_GATEWAY_PORT", "IGLU_RELEASE_DIR", "IGLU_MOCK", "IGLU_DEMO", "IGLU_ALLOW_INSECURE_DEV"}
 	for _, name := range want {
+		if slices.Contains(home.Carried, name) == slices.Contains(stay, name) {
+			t.Errorf("%s: a backup takes it along or it stays, and one of the two lists says which", name)
+		}
 		if wantSet := slices.Contains([]string{"IGLU_BASE_URL", "IGLU_DATABASE_URL", "IGLU_ENC_KEYS", "IGLU_ENTRA_CLIENT_SECRET"}, name); set[name] != wantSet {
 			t.Errorf("%s set = %v, want %v", name, set[name], wantSet)
 		}

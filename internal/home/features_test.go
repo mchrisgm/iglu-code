@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -152,6 +153,32 @@ func TestASwitchedOffFeatureLeavesThePolicy(t *testing.T) {
 	}
 	if err := f.SetFeatures(t.Context(), []string{"dokcer"}); !errors.Is(err, ErrNoFeature) {
 		t.Errorf("an unknown feature: %v, want ErrNoFeature", err)
+	}
+}
+
+func TestASwitchSaysWhatItWaitsFor(t *testing.T) {
+	f := newFixture(t)
+	f.ready(t)
+	needs := func() map[string]string {
+		t.Helper()
+		switches, err := f.Switches(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for _, s := range switches {
+			if s.Needs != "" {
+				out[s.ID] = s.Needs
+			}
+		}
+		return out
+	}
+	if got, want := needs(), map[string]string{"rstudio": "a version of R", "vms": "a template for a virtual machine", "gpus": "a graphics card in your server", "backups": "a backup storage"}; !maps.Equal(got, want) {
+		t.Errorf("on a new server they wait for %v, want %v", got, want)
+	}
+	f.exec(t, `INSERT INTO runtimes (lang, version) VALUES ('r', '4.5.1')`)
+	if got := needs()["rstudio"]; got != "" {
+		t.Errorf("with R, RStudio waits for %s", got)
 	}
 }
 

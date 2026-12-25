@@ -52,6 +52,39 @@ func (q *Queries) DatabaseInUse(ctx context.Context) (pgtype.Bool, error) {
 	return column_1, err
 }
 
+const endTokens = `-- name: EndTokens :exec
+UPDATE cli_tokens SET revoked_at = now() WHERE revoked_at IS NULL
+`
+
+// Signs out every assistant and iglu command.
+func (q *Queries) EndTokens(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, endTokens)
+	return err
+}
+
+const homeBackups = `-- name: HomeBackups :one
+SELECT backup_passphrase_enc, backup_folder, backup_at, backup_problem FROM installation WHERE kind = 'home'
+`
+
+type HomeBackupsRow struct {
+	BackupPassphraseEnc []byte
+	BackupFolder        string
+	BackupAt            pgtype.Timestamptz
+	BackupProblem       string
+}
+
+func (q *Queries) HomeBackups(ctx context.Context) (HomeBackupsRow, error) {
+	row := q.db.QueryRow(ctx, homeBackups)
+	var i HomeBackupsRow
+	err := row.Scan(
+		&i.BackupPassphraseEnc,
+		&i.BackupFolder,
+		&i.BackupAt,
+		&i.BackupProblem,
+	)
+	return i, err
+}
+
 const homeCatalogues = `-- name: HomeCatalogues :one
 SELECT
     ARRAY(SELECT DISTINCT id FROM templates WHERE kind = 'lxc' ORDER BY id)::text[] AS containers,
@@ -214,6 +247,48 @@ func (q *Queries) SaveInstallation(ctx context.Context, arg SaveInstallationPara
 		arg.PasscodeHash,
 		arg.FeaturesOff,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setBackupFolder = `-- name: SetBackupFolder :exec
+UPDATE installation SET backup_folder = $1, backup_at = $2, backup_problem = '' WHERE kind = 'home'
+`
+
+type SetBackupFolderParams struct {
+	Folder string
+	At     pgtype.Timestamptz
+}
+
+func (q *Queries) SetBackupFolder(ctx context.Context, arg SetBackupFolderParams) error {
+	_, err := q.db.Exec(ctx, setBackupFolder, arg.Folder, arg.At)
+	return err
+}
+
+const setBackupOutcome = `-- name: SetBackupOutcome :exec
+UPDATE installation SET backup_at = $1, backup_problem = $2 WHERE kind = 'home' AND backup_folder = $3
+`
+
+type SetBackupOutcomeParams struct {
+	At      pgtype.Timestamptz
+	Problem string
+	Folder  string
+}
+
+// Of a backup into that folder: the owner may have chosen another one meanwhile.
+func (q *Queries) SetBackupOutcome(ctx context.Context, arg SetBackupOutcomeParams) error {
+	_, err := q.db.Exec(ctx, setBackupOutcome, arg.At, arg.Problem, arg.Folder)
+	return err
+}
+
+const setBackupPassphrase = `-- name: SetBackupPassphrase :execrows
+UPDATE installation SET backup_passphrase_enc = $1 WHERE kind = 'home'
+`
+
+func (q *Queries) SetBackupPassphrase(ctx context.Context, passphraseEnc []byte) (int64, error) {
+	result, err := q.db.Exec(ctx, setBackupPassphrase, passphraseEnc)
 	if err != nil {
 		return 0, err
 	}

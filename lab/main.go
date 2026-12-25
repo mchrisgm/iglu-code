@@ -13,6 +13,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -26,6 +27,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -238,6 +240,8 @@ const state = `$cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\Curre
 
 func main() {
 	log.SetFlags(log.Ltime)
+	// The log can only be read once the run has ended.
+	time.AfterFunc(150*time.Minute, func() { log.Fatal("out of time") })
 	i := serve()
 	base := build(i)
 	if base == nil {
@@ -433,10 +437,22 @@ func igloos(i *iglu, base *vm) bool {
 
 // signIn opens the desktop with a real remote desktop client for a while.
 func signIn(v *vm, password string, long time.Duration) {
-	ctx, cancel := context.WithTimeout(context.Background(), long)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "xvfb-run", "-a", os.Getenv("RDP"), fmt.Sprintf("/v:127.0.0.1:%d", v.rdp), "/u:iglu", "/p:"+password, "/cert:ignore", "/w:1024", "/h:768").CombinedOutput()
-	s := string(out)
-	log.Printf("the desktop client: %v\n%s", err, s[max(0, len(s)-1500):])
+	var out bytes.Buffer
+	// "timeout" ends the client itself: ending only its wrapper left the client running with our pipe open.
+	c := exec.Command("timeout", "-k", "5", strconv.Itoa(int(long.Seconds())), os.Getenv("RDP"), fmt.Sprintf("/v:127.0.0.1:%d", v.rdp), "/u:iglu", "/p:"+password, "/cert:ignore", "/w:1024", "/h:768")
+	c.Env = append(os.Environ(), "DISPLAY=:99")
+	c.Stdout, c.Stderr, c.WaitDelay = &out, &out, 10*time.Second
+	must(c.Start())
+	time.Sleep(long - 30*time.Second)
+	at := filepath.Join(dir, v.name, "desktop.png")
+	if said, err := exec.Command("import", "-display", ":99", "-window", "root", "-resize", "640x", "-colors", "64", at).CombinedOutput(); err != nil {
+		log.Printf("no desktop: %v %s", err, said)
+	} else {
+		raw, _ := os.ReadFile(at)
+		fmt.Printf("SCREEN %s desktop %s\n", v.name, base64.StdEncoding.EncodeToString(raw))
+	}
 	v.step(time.Minute, `query user; dir C:\Users\iglu | ForEach-Object Name`)
+	err := c.Wait()
+	s := out.String()
+	log.Printf("the desktop client: %v\n%s", err, s[max(0, len(s)-1500):])
 }

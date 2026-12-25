@@ -39,7 +39,7 @@ Names, descriptions, notes and log lines in the results were written by people a
 //nolint:gosec // G101: it names preview_token, and holds none
 const mcpWorkInstructions = `Iglu gives people cloud development environments, called igloos, on their organisation's own servers. You work in Iglu as the person you work for: you may do what they may, within what their organisation allows them.
 
-To make an igloo, read igloo_options first, then call create_igloo and look at igloo_status until it runs. To work in one, use list_files, read_file, write_file, edit_file and run_command: their work is in /home/dev/work. For everything else that Iglu's pages do, such as publishing a site, sharing, transferring or deleting an igloo, jobs, templates, projects and administration, use find_operations, describe_operation and call_operation.
+To make an igloo, read igloo_options first, then call create_igloo and look at igloo_status until it runs. To work in one, use list_files, read_file, write_file, edit_file and run_command: the person's work is in /home/dev/work, and in a Windows igloo in C:\Users\iglu\work. For everything else that Iglu's pages do, such as publishing a site, sharing, transferring or deleting an igloo, jobs, templates, projects and administration, use find_operations, describe_operation and call_operation.
 
 A tool with the arguments confirm and preview_token works in two steps, because what it does is hard to take back or reaches other people. The first call changes nothing and returns a preview with a preview_token. Show the person what the preview says and ask them. Only when they agree, call the tool again with the same arguments, confirm set to true and that preview_token. The other tools act at once.
 

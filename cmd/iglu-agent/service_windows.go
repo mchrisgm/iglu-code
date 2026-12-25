@@ -200,6 +200,7 @@ func equip(_ context.Context, srv *agent.Server, iglu string, callers *agent.Cal
 	srv.Jobs, srv.Sites = agent.WindowsJobs(iglu, srv.Dir, client(30*time.Second), m), agent.WindowsSites(callers, srv.Dir, m)
 	srv.Dev, srv.SSH = w.As, &agent.SSH{State: agentapi.WindowsPublic + `\ssh`, Now: time.Now, Machine: m}
 	srv.Commands = agent.WindowsCommands(iglu, srv.Dir, client(30*time.Second), w)
+	srv.Assisted = agent.DefaultAssisted(srv.Dir, srv.Commands, m)
 	srv.Git, srv.Work = agent.WindowsGit(w), agent.Work{Dir: filepath.Join(agentapi.WindowsHome, "work"), Owner: func() (int, int, error) { return 0, 0, nil }}
 }
 
@@ -208,6 +209,7 @@ func resume(ctx context.Context, srv *agent.Server) {
 	srv.Runtimes.Sweep(ctx)
 	srv.Sites.Restore(ctx)
 	srv.Jobs.Restore(ctx)
+	srv.Assisted.Restore(ctx)
 	if err := srv.Commands.Listen(ctx); err != nil {
 		slog.Error("typed commands cannot be recorded", "error", err.Error())
 	}

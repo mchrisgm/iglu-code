@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -898,6 +899,9 @@ func restoreDemoContainers(ctx context.Context, pool *pgxpool.Pool, pve *proxmox
 	}
 	for _, c := range all {
 		if _, err := pve.Clone(ctx, proxmox.CloneRequest{Node: proxmox.FakeNode, Template: c.template, NewID: c.vmid, Hostname: "iglu-" + c.name}); err != nil {
+			return err
+		}
+		if err := pve.Configure(ctx, proxmox.FakeNode, c.vmid, url.Values{"tags": {"iglu"}}); err != nil {
 			return err
 		}
 		if c.running {

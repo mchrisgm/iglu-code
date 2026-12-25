@@ -90,12 +90,21 @@ func configured(ctx context.Context, getenv func(string) string, listen func() (
 		return nil, false, fmt.Errorf("the encryption keys: %w", err)
 	}
 	if first {
-		f := &firstStart{pool: pool, keys: keys, getenv: home.With(getenv, map[string]string{"IGLU_ENC_KEYS": spec}), mock: mock, look: lookAtProxmox, github: github.NewToken("")}
+		f := &firstStart{pool: pool, keys: keys, keysSet: mock || getenv("IGLU_ENC_KEYS") != "", getenv: home.With(getenv, map[string]string{"IGLU_ENC_KEYS": spec}),
+			mock: mock, look: lookAtProxmox, github: github.NewToken("")}
 		if mock {
 			f.look, f.github = mockLook, mockpkg.GitHubToken{}
 		}
 		if err := f.run(ctx, demo == demoHome, listen); err != nil || ctx.Err() != nil {
 			return nil, false, err
+		}
+		if !mock { // a backup has brought its own
+			if spec, err = home.Keys(getenv, false); err != nil {
+				return nil, false, err
+			}
+			if keys, err = keyring.Parse(spec); err != nil {
+				return nil, false, fmt.Errorf("the encryption keys: %w", err)
+			}
 		}
 	}
 	found, err := home.New(pool, keys).Installation(ctx)
@@ -111,12 +120,14 @@ func configured(ctx context.Context, getenv func(string) string, listen func() (
 
 // firstStart sets an unused Iglu up.
 type firstStart struct {
-	pool   *pgxpool.Pool
-	keys   *keyring.Keyring
-	getenv func(string) string
-	mock   bool
-	look   func(ctx context.Context, server home.Server, trusted string) (proxmox.Found, error)
-	github personalGitHub
+	pool *pgxpool.Pool
+	keys *keyring.Keyring
+	// keysSet means that they cannot be replaced: the environment holds them.
+	keysSet bool
+	getenv  func(string) string
+	mock    bool
+	look    func(ctx context.Context, server home.Server, trusted string) (proxmox.Found, error)
+	github  personalGitHub
 }
 
 // installationPoll is how soon the server goes on once Iglu is set up. It asks
@@ -135,7 +146,7 @@ func (f *firstStart) run(ctx context.Context, demo bool, listen func() (net.List
 		return log.InTx(ctx, func(ctx context.Context) error { return f.finish(ctx, demoAnswers, "") })
 	}
 	app := api.New(api.Config{
-		FirstStart: &api.Wizard{Code: f.getenv("IGLU_SETUP_CODE"), Look: f.look, Finish: f.finish, Proxmox: home.Server{Address: f.getenv("PVE_URL"),
+		FirstStart: &api.Wizard{Code: f.getenv("IGLU_SETUP_CODE"), Look: f.look, Finish: f.finish, Restore: f.restore, Proxmox: home.Server{Address: f.getenv("PVE_URL"),
 			TokenID: f.getenv("PVE_TOKEN_ID"), Secret: f.getenv("IGLU_PVE_TOKEN_SECRET"), Storage: f.getenv("PVE_STORAGE"), CA: f.getenv("IGLU_PVE_CA")}},
 		Identity: identity.New(f.pool, f.keys, deviceTimeouts), Audit: log, Export: &configio.Exporter{Pool: f.pool}, UI: webui.Files(), Mock: f.mock,
 		Checks: map[string]api.Check{"set_up": func(context.Context) error { return api.ErrNotSetUp }},

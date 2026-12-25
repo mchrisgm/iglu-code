@@ -8,7 +8,7 @@ $work = 'C:\iglu-build'
 
 icacls.exe $state /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
 if ($LASTEXITCODE) { throw 'the enrolment key could not be closed to others' }
-Copy-Item "$work\enrol.key" $state
+Copy-Item "$work\enrol.key" $state # not moved, so that it gets this folder's rights
 Set-Service -Name iglu-agent -StartupType Automatic
 Set-Service -Name cloudbase-init -StartupType Automatic
 

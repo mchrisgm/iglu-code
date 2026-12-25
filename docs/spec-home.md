@@ -156,13 +156,14 @@ One file that holds everything Iglu itself knows: the database, and the keys tha
 
 ### 49.2 Making one
 
-- **Back up now** in Home settings makes one and offers it as a download.
-- A nightly backup goes to a folder that the owner chooses, such as a network drive on the server. Iglu keeps 14 of them. Its passphrase is the one the owner gave, kept sealed.
+- **Download a backup** in Home settings makes one and gives it to the browser.
+- A daily backup goes to a folder that the owner chooses, such as a network drive on the server. Iglu keeps 14 of them. The passphrase of both is the one the owner gave, kept sealed.
+- A daily backup that fails makes a notice, and the page says why. A folder that is gone is not made again, because a disk that is not mounted looks like that.
 - `iglu-admin backup` does the same on the server, for a company too. A company's app has no such download, because the file holds every secret (§3).
 
 ### 49.3 The format
 
-- Iglu's version and schema, and a list of tables with their row counts; each table's rows as PostgreSQL's own `COPY` text; the keys. All of it from one snapshot of the database.
+- Iglu's version and schema, and a list of tables with their row counts; each table's rows as PostgreSQL's own `COPY` text; the keys; and what a company keeps in its environment and that means the same on another server, which leaves out files, ports, `iglu-hostd` and the secrets store. All tables are from one snapshot of the database.
 - Encrypted and checked with [age](https://age-encryption.org/v1) and a passphrase, whose format and tools are public: the owner can open the file without Iglu.
 
 ### 49.4 Putting one back
@@ -170,20 +171,21 @@ One file that holds everything Iglu itself knows: the database, and the keys tha
 - Only in the first start, on an empty database: "Restore from backup", then the file and its passphrase. Iglu shows whose it is, from when, and how many igloos it knows, and asks for a yes.
 - A backup of an older Iglu is brought up to date on the way. One of a newer Iglu is refused, with the version to install.
 - It is all or nothing: if a row does not fit, the database is empty as before.
-- Sessions are not put back. The device that restored is signed in once it entered the passcode of the backup, and every other device enters it again.
-- Iglu then compares the igloos it knows with what Proxmox has, and says which are missing and which can be restored from Proxmox's own backups.
-- A backup of a company can be put back too. It asks for the values that a company keeps in its environment and that are not in the file.
+- Sessions are not put back. The device that restored is signed in once it entered the passcode of the backup, and every other device enters it again. AI assistants and the `iglu` command are signed out too.
+- The Backups page of a home compares the igloos that Iglu knows with what Proxmox has. It lists those that are missing, says which of them Proxmox has a backup of, and brings those back. A company has `iglu-admin dr restore` for that (§15.3).
+- A backup of a company can be put back too, with the values of its environment. What the new server's environment sets goes before them.
 
 ## 56. The installer
 
 `scripts/install-home.sh`, run on the Proxmox server, takes a new home server to the link that opens the first start:
 
 - it checks the version of Proxmox VE, the free space and that nothing of Iglu is there yet, says what it will do, and asks;
+- it builds Iglu from the copy that it came with, in a container that it deletes afterwards;
 - it makes the network for igloos, the gateway with its firewall and its resolver, Iglu's role and token, a container for Iglu with its database, and `iglu-hostd`;
-- it builds the first template;
-- it prints the link, with the setup code.
+- it prints the link, with the setup code;
+- it builds the first template, while the owner answers the assistant.
 
-Every step is one that the admin guide describes, done by the same scripts. It can be run again after a failure, and `--uninstall` takes away what it made, after a yes, except for igloos.
+Every step is one that the admin guide describes, done by the same scripts. It can be run again after a failure, and from a newer copy to update Iglu. `--uninstall` takes away what it made, after a yes, except for igloos and their network.
 
 ## 57. Data model, API and tests
 
@@ -211,7 +213,8 @@ All of it in `api/openapi.yaml`.
 | `PUT`, `DELETE /api/home/github` | connects and disconnects GitHub |
 | `GET`, `POST`, `PUT /api/home/https` | shows HTTPS, makes the certificate for the address in use, and ends plain HTTP |
 | `GET /iglu.crt` | the certificate, for a device that has to trust it |
-| `GET`, `PUT /api/home/backup`, `POST /api/home/backup/download` | §49.2 |
+| `GET`, `PUT /api/home/backup`, `GET /api/home/backup/file` | shows and sets the backups, and makes one to download (§49.2) |
+| `GET`, `POST /api/home/backup/igloos` | the igloos that Proxmox lost, and bringing them back (§49.4) |
 
 ### 57.3 Security rules
 

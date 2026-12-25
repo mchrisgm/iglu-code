@@ -25,9 +25,9 @@ import (
 // own as dev; its files are written as dev could write them.
 
 // DefaultAssisted runs the commands of assistants, and has log record them
-// while command audit is on.
-func DefaultAssisted(state string, log *Commands) *Jobs {
-	j := DefaultJobs("", state, nil)
+// while command audit is on. m runs them in a Windows igloo, and is nil in a Linux one.
+func DefaultAssisted(state string, log *Commands, m Machine) *Jobs {
+	j := WindowsJobs("", state, nil, m)
 	j.State, j.Keep = filepath.Join(state, "commands.json"), true
 	j.Report = func(_ context.Context, e agentapi.JobEvent) (int, error) {
 		j.mu.Lock()
@@ -38,7 +38,7 @@ func DefaultAssisted(state string, log *Commands) *Jobs {
 			if e.ExitCode != nil {
 				code = *e.ExitCode
 			}
-			log.ran(r.StartedAt, r.Workdir, r.Argv[len(r.Argv)-1], code)
+			log.ran(r.StartedAt, onDisk("/", r.Workdir), agentapi.CommandLine(r.Argv), code)
 		}
 		return http.StatusNoContent, nil
 	}
@@ -124,8 +124,22 @@ func refuseChange(status int, format string, a ...any) error {
 	return &agentapi.Refused{Status: status, Message: fmt.Sprintf(format, a...)}
 }
 
+// notChanged says in the system's own words why a file was not changed, such as a full
+// disk, or in Windows a program that has it open.
+func notChanged(name string, err error) error {
+	why := err
+	if no, ok := errors.AsType[*fs.PathError](err); ok { // os.Root's, for a name with a colon in Windows
+		why = no.Err
+	}
+	if no, ok := errors.AsType[syscall.Errno](err); ok {
+		why = no
+	}
+	return refuseChange(http.StatusConflict, "%s was not changed: %s", name, why)
+}
+
 // changeIn makes a change to a file of dev's. The agent is root, so it checks
 // what the kernel would check for dev: the folder and the file must be dev's.
+// All of a Windows igloo's home is its user's.
 func changeIn(root string, c agentapi.FileChange) (agentapi.FileChanged, error) {
 	uid, gid, err := homeOwner(root)
 	if err != nil {
@@ -150,7 +164,7 @@ func changeIn(root string, c agentapi.FileChange) (agentapi.FileChanged, error) 
 			return agentapi.FileChanged{}, refuseChange(http.StatusNotFound, "there is no file %s", c.Path)
 		}
 	case err != nil:
-		return agentapi.FileChanged{}, err
+		return agentapi.FileChanged{}, notChanged(c.Path, err)
 	case info.Mode()&fs.ModeSymlink != 0:
 		return agentapi.FileChanged{}, refuseChange(http.StatusConflict, "%s is a link; change the file it leads to", c.Path)
 	case !info.Mode().IsRegular():
@@ -178,10 +192,7 @@ func changeIn(root string, c agentapi.FileChange) (agentapi.FileChanged, error) 
 		}
 	}
 	if err := putIn(folder, name, []byte(text), mode, uid, gid); err != nil {
-		if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) {
-			return agentapi.FileChanged{}, refuseChange(http.StatusInsufficientStorage, "the igloo's disk is full; nothing was changed")
-		}
-		return agentapi.FileChanged{}, err
+		return agentapi.FileChanged{}, notChanged(c.Path, err)
 	}
 	return agentapi.FileChanged{Path: c.Path, Size: int64(len(text)), Replaced: replaced}, nil
 }
@@ -224,7 +235,7 @@ func devFolder(home *os.Root, dir string, missing bool, uid, gid int) (*os.Root,
 		return above.OpenRoot(name)
 	}
 	if err != nil {
-		return nil, refuseChange(http.StatusNotFound, "there is no folder %s in /home/dev", dir)
+		return nil, refuseChange(http.StatusNotFound, "there is no folder %s in the home folder", dir)
 	}
 	info, err := at.Stat(".")
 	if err == nil {

@@ -54,4 +54,5 @@ jobs:
         run: |
           echo "the image is $IMAGE"
           export RDP=$(command -v xfreerdp3 || command -v xfreerdp)
+          Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &
           /tmp/lab

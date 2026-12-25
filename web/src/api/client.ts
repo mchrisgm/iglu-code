@@ -264,7 +264,8 @@ export type ConfigGit = components['schemas']['ConfigGit']
 export type IglooDefinition = components['schemas']['IglooDefinition']
 
 /** Sends a file (a zip, or YAML) as the body of a POST and returns the JSON answer. The server checks its Origin. */
-export const sendFile = async <T>(path: string, file: Blob, type: string): Promise<T> => (await call(path, { method: 'POST', headers: { 'Content-Type': type }, body: file })).json()
+export const sendFile = async <T>(path: string, file: Blob, type: string, headers?: Record<string, string>): Promise<T> =>
+  (await call(path, { method: 'POST', headers: { ...headers, 'Content-Type': type }, body: file })).json()
 
 /** Sends a JSON POST whose answer is a file, and returns the file with the name the server gave it. */
 export async function downloadJSON(path: string, body: unknown): Promise<{ blob: Blob; name: string }> {

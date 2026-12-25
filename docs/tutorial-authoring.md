@@ -231,8 +231,10 @@ ids of their own that are not listed.
 | Feature Flags | `upgrades-flags` |
 | File Viewer | `ops-file-viewer` |
 | First Day | `first-day-preview` |
-| First Start | `set-up-back`, `set-up-code`, `set-up-later`, `set-up-next`, `set-up-start` |
+| First Start | `set-up-back`, `set-up-code`, `set-up-later`, `set-up-next` |
+| First Start Frame | `set-up-start` |
 | First Start Pages | `github-new-token`, `github-token`, `proxmox-connected`, `set-up-address`, `set-up-domain`, `set-up-name`, `set-up-passcode-again`, `set-up-passcode`, `set-up-provider`, `set-up-zone` |
+| First Start Restore | `set-up-back`, `set-up-next`, `set-up-restore-file`, `set-up-restore-passphrase` |
 | Give Role | `assignment-eligible`, `assignment-group`, `assignment-kind`, `assignment-not-in-use`, `assignment-person`, `assignment-role`, `assignment-save`, `assignment-scope-groups`, `assignment-scope-warning`, `assignment-scope` |
 | Group Edit | `group-barrier-reason`, `group-link-save`, `group-name`, `group-parent`, `group-save` |
 | Group Members | `group-add-people`, `group-barrier-reason`, `group-import-preview`, `group-invite-send` |
@@ -242,6 +244,7 @@ ids of their own that are not listed.
 | Group Values | `settings-add-group-value`, `settings-group-values` |
 | Groups | `group-add`, `group-delete`, `group-edit`, `group-facts`, `group-invite`, `group-link`, `group-members-csv`, `group-members`, `group-pending`, `groups-list`, `groups-new`, `groups-search` |
 | History | `export-yaml`, `history-compare`, `history-diff`, `history-rollback-confirm`, `history-rollback`, `history-versions`, `object-budget`, `object-history`, `object-quotas`, `object-tabs` |
+| Home Backups | `home-backups-again`, `home-backups-change`, `home-backups-daily`, `home-backups-folder`, `home-backups-lost-restore`, `home-backups-lost`, `home-backups-now`, `home-backups-passcode`, `home-backups-passphrase`, `home-backups-save`, `home-backups-stop`, `home-backups` |
 | Home Connections | `home-github-disconnect`, `home-github-replace`, `home-github-save`, `home-github`, `home-proxmox-change`, `home-proxmox-save`, `home-proxmox` |
 | Home Https | `home-https-make`, `home-https-only`, `home-https`, `https-certificate`, `https-device`, `https-go` |
 | Home Passcode | `home-forget-device`, `home-passcode-again`, `home-passcode-anywhere-save`, `home-passcode-anywhere`, `home-passcode-new`, `home-passcode-now`, `home-passcode-others`, `home-passcode-save`, `home-passcode` |

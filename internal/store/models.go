@@ -1166,20 +1166,24 @@ type IglooSetup struct {
 }
 
 type Installation struct {
-	One              bool
-	Kind             string
-	ValuesEnc        []byte
-	SetUpAt          pgtype.Timestamptz
-	OwnerID          pgtype.UUID
-	PasscodeHash     pgtype.Text
-	PasscodeAnywhere bool
-	WrongPasscodes   int32
-	WrongSince       pgtype.Timestamptz
-	FeaturesOff      []string
-	HttpsCaPem       string
-	HttpsKeyEnc      []byte
-	HttpsHosts       []string
-	HttpsOnly        bool
+	One                 bool
+	Kind                string
+	ValuesEnc           []byte
+	SetUpAt             pgtype.Timestamptz
+	OwnerID             pgtype.UUID
+	PasscodeHash        pgtype.Text
+	PasscodeAnywhere    bool
+	WrongPasscodes      int32
+	WrongSince          pgtype.Timestamptz
+	FeaturesOff         []string
+	HttpsCaPem          string
+	HttpsKeyEnc         []byte
+	HttpsHosts          []string
+	HttpsOnly           bool
+	BackupPassphraseEnc []byte
+	BackupFolder        string
+	BackupAt            pgtype.Timestamptz
+	BackupProblem       string
 }
 
 type InternalCa struct {

@@ -30,6 +30,30 @@ function Option({ name, label, note, checked, onChoose, tour }: { name: string; 
   )
 }
 
+export function WelcomePage({ answers, change }: PageProps) {
+  return (
+    <fieldset className="options">
+      <legend className="visually-hidden">How do you want to start?</legend>
+      <Option
+        name="from"
+        label="Set up new"
+        note="A few questions, and Iglu is ready to use."
+        checked={answers.from === 'new'}
+        onChoose={() => change({ from: 'new' })}
+        tour="set-up-new"
+      />
+      <Option
+        name="from"
+        label="Restore from a backup"
+        note="Bring back an Iglu you had before, with its igloos, settings and history."
+        checked={answers.from === 'backup'}
+        onChoose={() => change({ from: 'backup' })}
+        tour="set-up-restore"
+      />
+    </fieldset>
+  )
+}
+
 export function WhoPage({ answers, change, wrong }: PageProps) {
   return (
     <fieldset className="options" aria-describedby={wrong.kind ? 'who-wrong' : undefined}>

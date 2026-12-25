@@ -260,6 +260,7 @@ func template(t *testing.T, i *iglu, program string) {
 	raw, err := json.Marshal(map[string]any{"iglu_url": i.url, "build_id": "windows-1", "languages": []string{"python", "r", "oracle", "nvidia"}, "programs": "firm"})
 	must(t, err)
 	must(t, os.WriteFile(filepath.Join(cd, "build.json"), raw, 0o600))
+	run(t, "attrib.exe", "+R", filepath.Join(cd, "*"), "/S") // as Windows shows the files of a CD
 	script := func(name string, args ...string) {
 		t.Helper()
 		began := time.Now()
@@ -330,7 +331,14 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 
 	i.store(t)
 	template(t, i, build(t, "v1.0.0", pubKey, "../../../cmd/iglu-agent"))
-	must(t, os.WriteFile(filepath.Join(agentapi.WindowsState, "enrol.key"), []byte("build-key\n"), 0o600)) // seal.ps1 does this
+	seal, err := os.ReadFile("../../../deploy/packer/windows/seal.ps1")
+	must(t, err)
+	first, _, found := strings.Cut(string(seal), "\n# Packer is still connected") // the rest needs a restart
+	if !found {
+		t.Fatal("seal.ps1 has other steps")
+	}
+	must(t, os.WriteFile(`C:\iglu-build\enrol.key`, []byte("build-key\n"), 0o600))
+	powershell(t, first)
 	run(t, "git", "config", "--system", "credential."+i.url+".helper", `!"C:/Program Files/Iglu/iglu-agent.exe" git-credential`)
 	run(t, "git", "config", "--system", "credential."+i.url+".useHttpPath", "true")
 	run(t, "sc.exe", "start", "iglu-agent")
@@ -501,6 +509,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	})
 
 	terminal(t, i, c, settings)
+	assistant(t, c, i)
 	jobs(t, c, i)
 	languages(t, i, c, settings)
 	checks(t, i, c)

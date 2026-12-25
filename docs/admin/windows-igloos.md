@@ -148,6 +148,11 @@ has the desktop open. Three things differ:
 The work folder is `C:\Users\iglu\work`. A script runs as `powershell` with the arguments `-File` and its name. A notebook job needs a template made `--with python`.
 All of this comes with the template, so rebuild it for igloos you made before.
 
+### AI assistants
+
+[A person's own AI assistant](mcp.md) works with files there and runs commands in PowerShell, by the same rules as in Linux igloos.
+The igloo's agent brings this, so no template needs a rebuild.
+
 ### Their own editor, settings and dotfiles
 
 A [local editor](local-editor.md) over SSH, [settings sync](settings-sync.md) and [dotfiles](settings-sync.md#dotfiles) follow the same policies as in

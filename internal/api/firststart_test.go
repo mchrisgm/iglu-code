@@ -100,6 +100,11 @@ func TestTheFirstStartAsksForItsCode(t *testing.T) {
 	for _, path := range []string{"/api/first-start/proxmox", "/api/first-start/finish"} {
 		says(t, nearby(s, http.MethodPost, path, `{"home":true,"time_zone":"UTC"}`, code("red-ice")), http.StatusUnauthorized, "wrong_code")
 	}
+	says(t, nearby(s, http.MethodPost, "/api/first-start/restore?confirm=true", "a backup", func(r *http.Request) {
+		code("red-ice")(r)
+		r.Header.Set("Content-Type", "application/octet-stream")
+		r.Header.Set("Iglu-Backup-Passphrase", "twelve%20or%20more")
+	}), http.StatusUnauthorized, "wrong_code")
 	// Guessing is slow.
 	for range loginRatePerMinute {
 		nearby(s, http.MethodGet, "/api/first-start", "", code("guess"))

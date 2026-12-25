@@ -40,6 +40,15 @@ pg_basebackup -d "$PGBACKUP_URL" -D "/mnt/pg-base/$(date +%F)" -Ft -z -X stream
 The role in `PGBACKUP_URL` needs `REPLICATION`. Keep the archive back to your oldest base
 backup, and encrypt both where they are stored.
 
+### All of Iglu in one file
+
+`iglu-admin backup FILE` writes the database, `IGLU_ENC_KEYS` and the values that only the environment has,
+such as client secrets, into one file. A passphrase, which it reads from stdin, encrypts it. A
+new installation takes that file in the browser, on its first page
+([Restore from a backup](home.md#restore-from-a-backup)). It suits a move to another server, or a copy
+before a risky change. It holds one moment, so it does not replace the archive above, and none of the folders in the
+table is in it. Whoever has the file and the passphrase has every secret of Iglu.
+
 ### Restore
 
 1. Stop every `iglu-server`.
