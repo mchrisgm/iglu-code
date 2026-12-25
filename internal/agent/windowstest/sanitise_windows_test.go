@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -68,6 +69,7 @@ func teamTemplate(t *testing.T, i *iglu, c *agentapi.Client, session uint32) {
 		must(t, os.WriteFile(`C:\Program Files\Iglu\publish\sysprep.ps1`, []byte(`if (Get-LocalUser iglu -ErrorAction SilentlyContinue) { throw 'the user is still there' }
 Set-Content C:\iglu-test\sysprep.txt ran`), 0o600))
 		filler(t, 3<<30)
+		restarted(t, session, old)
 		began := time.Now()
 		got, err := c.Sanitise(ctx, req)
 		t.Logf("it took %s: %+v", time.Since(began).Round(time.Second), got.Items)
@@ -142,6 +144,32 @@ Set-Content C:\iglu-test\sysprep.txt ran`), 0o600))
 			}
 		}
 	})
+}
+
+// restarted lets go of the user's part of the registry once their session has ended.
+// The agents before this one left it loaded until Windows restarts, which a copy of an
+// igloo has just done, and this machine cannot.
+// Source: https://learn.microsoft.com/en-us/windows/win32/api/userenv/nf-userenv-unloaduserprofile
+func restarted(t *testing.T, session uint32, sid string) {
+	t.Helper()
+	unload := windows.NewLazySystemDLL("userenv.dll").NewProc("UnloadUserProfile")
+	var user, still windows.Token
+	must(t, windows.WTSQueryUserToken(session, &user))
+	go func() {
+		defer func() { _ = user.Close() }()
+		for t.Context().Err() == nil {
+			time.Sleep(time.Second)
+			if windows.WTSQueryUserToken(session, &still) == nil {
+				_ = still.Close()
+				continue
+			}
+			hive, err := registry.OpenKey(registry.USERS, sid, registry.READ)
+			if err != nil {
+				return
+			}
+			_, _, _ = unload.Call(uintptr(user), uintptr(hive))
+		}
+	}()
 }
 
 // filler takes the disk's free space but for some, without writing to it.
