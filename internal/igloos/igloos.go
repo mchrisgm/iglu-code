@@ -65,6 +65,9 @@ type Service struct {
 	EndSites func(ctx context.Context, igloo pgtype.UUID, why string) error
 	// Dial reaches an igloo's agent (DialAgent outside tests and mock mode).
 	Dial Dialer
+	// Exposed, if set, says whether a started igloo's firewall lets through
+	// what it must not.
+	Exposed func(ctx context.Context, igloo netip.Addr) bool
 	// BaseURL is Iglu's own address, for the deep links editors open
 	// (spec §12.20).
 	BaseURL string
