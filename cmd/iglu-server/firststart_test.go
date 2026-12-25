@@ -400,7 +400,7 @@ func TestAFailingBackupIsTold(t *testing.T) {
 	if first, second := pass(ctx), pass(ctx); first == nil || second == nil {
 		t.Errorf("a folder that is a file: %v, %v", first, second)
 	}
-	if err := os.Remove(folder); err != nil {
+	if err := errors.Join(os.Remove(folder), os.Mkdir(folder, 0o700)); err != nil {
 		t.Fatal(err)
 	}
 	if err := pass(ctx); err != nil {
