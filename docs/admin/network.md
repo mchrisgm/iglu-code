@@ -40,7 +40,9 @@ The resolver is yours to run: it should answer public names and only the interna
 names in the data source catalogue. With unbound:
 
 1. Install [`deploy/unbound-igloo.conf`](../../deploy/unbound-igloo.conf) on the host
-   that holds `network.igloo_dns`, with your address and subnet.
+   that holds `network.igloo_dns`, with your address and subnet. On a Proxmox VE 9 node also delete
+   `/etc/unbound/unbound.conf.d/remote-control.conf`: the node does not let unbound open the socket that this
+   file asks for, and unbound then does not start.
 2. On the Iglu host (with `IGLU_DATABASE_URL` set), make the list of names, giving the
    internal DNS servers that answer them:
 
@@ -112,8 +114,10 @@ The bridge's gateway (`network.igloo_gateway`) is the Proxmox node or a small ro
 VM. Igloos reach the outside only through the egress proxy, so the gateway forwards
 igloo traffic to two sets of addresses and drops the rest:
 
-- `iglu_infra`: the Iglu host, when igloos reach it through the gateway rather than
-  on the bridge. The gateway also lets this host open TCP connections to igloos, for the agent,
+- `iglu_infra`: the Iglu host as igloos see it, which is `network.iglu_internal_ip` and, with several
+  servers, `network.iglu_server_ips`; and the resolver, when it is neither the gateway nor behind it.
+  They belong here on the bridge too, because a Proxmox node with its firewall on asks these rules
+  about bridged traffic as well. The gateway also lets this host open TCP connections to igloos, for the agent,
   the workspace apps, SSH, desktops and hosted sites. Iglu's per-igloo firewall decides on which
   ports.
 - `iglu_services`: internal services igloos may reach directly, which are the
@@ -154,7 +158,7 @@ when they are missing. Its token needs `Sys.Audit` and `Sys.Modify` on `/` for t
 
 ```
 [IPSET iglu_infra] # the Iglu host
-10.0.5.20
+10.77.0.2
 
 [IPSET iglu_services] # internal services igloos may reach (data sources)
 10.20.0.15

@@ -10,7 +10,7 @@ other real systems is under "Known gaps" and "Blockers".
 
 ## Open pull requests
 
-- [#442](https://github.com/mchrisgm/iglu-code/pull/442) Iglu tries at each start whether Proxmox enforces an igloo's firewall (§7, §12.1, D-973).
+- [#442](https://github.com/mchrisgm/iglu-code/pull/442) Iglu tries at each start whether Proxmox enforces an igloo's firewall, and the gateway's rules work with that firewall on (§7, §12.1, D-973, D-974).
 - [#441](https://github.com/mchrisgm/iglu-code/pull/441) The tour's browser test waits for the last save.
 - [#438](https://github.com/mchrisgm/iglu-code/pull/438) CI builds and starts the collaboration image; part of [#417](https://github.com/mchrisgm/iglu-code/issues/417).
 
@@ -1055,7 +1055,7 @@ as in P2. Rows 1 to 5 go in order. An installation that signs in with Microsoft 
 | 6 | HashiCorp Vault and OpenBao as the secrets store | §37 | none | merged, [#432](https://github.com/mchrisgm/iglu-code/pull/432) |
 | 7 | Iglu with no Microsoft at all, a setup guide per provider, `make test-idp` against authentik and OpenBao, the tier close | §38, §41 | 5, 6 | merged, [#433](https://github.com/mchrisgm/iglu-code/pull/433); D-966 to D-970 |
 
-Next free numbers: migration 00928, decision D-974.
+Next free numbers: migration 00928, decision D-975.
 
 ## P3 tier summary
 
