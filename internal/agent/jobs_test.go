@@ -472,10 +472,10 @@ func TestALongLogIsCutAtItsStart(t *testing.T) {
 	if _, err := f.WriteString("first\nsecond\nthird\n"); err != nil {
 		t.Fatal(err)
 	}
-	if text, cut, err := lastOf(f, 10); err != nil || text != "third\n" || cut != 13 {
+	if text, cut, err := lastOf(f, 0, 10); err != nil || text != "third\n" || cut != 13 {
 		t.Errorf("the end %q after %d bytes, %v", text, cut, err)
 	}
-	if text, cut, err := lastOf(f, 100); err != nil || text != "first\nsecond\nthird\n" || cut != 0 {
+	if text, cut, err := lastOf(f, 0, 100); err != nil || text != "first\nsecond\nthird\n" || cut != 0 {
 		t.Errorf("all of it %q after %d bytes, %v", text, cut, err)
 	}
 }

@@ -88,6 +88,9 @@ type Server struct {
 	SSH *SSH
 	// Jobs runs jobs (spec §23).
 	Jobs *Jobs
+	// Assisted runs the commands of assistants that work as the igloo's owner
+	// (extension spec §53).
+	Assisted *Jobs
 	// Commands records the commands typed in terminals (spec §12.13).
 	Commands *Commands
 	// Update replaces the agent with a newer one (spec §15.4).
@@ -246,6 +249,10 @@ func (s *Server) linuxRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /jobs/{id}/cancel", s.cancelJob)
 	mux.HandleFunc("POST /jobs/freeze", s.freezeJobs)
 	mux.HandleFunc("GET /jobs/{id}/log", s.jobLog)
+	mux.HandleFunc("POST /commands/start", s.startCommand)
+	mux.HandleFunc("GET /commands/{id}", s.commandState)
+	mux.HandleFunc("POST /commands/{id}/cancel", s.stopCommand)
+	mux.HandleFunc("POST /file", s.changeFile)
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
