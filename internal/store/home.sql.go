@@ -115,6 +115,29 @@ func (q *Queries) HomeCatalogues(ctx context.Context) (HomeCataloguesRow, error)
 	return i, err
 }
 
+const homeHTTPS = `-- name: HomeHTTPS :one
+SELECT https_ca_pem, https_key_enc, https_hosts, https_only FROM installation WHERE kind = 'home'
+`
+
+type HomeHTTPSRow struct {
+	HttpsCaPem  string
+	HttpsKeyEnc []byte
+	HttpsHosts  []string
+	HttpsOnly   bool
+}
+
+func (q *Queries) HomeHTTPS(ctx context.Context) (HomeHTTPSRow, error) {
+	row := q.db.QueryRow(ctx, homeHTTPS)
+	var i HomeHTTPSRow
+	err := row.Scan(
+		&i.HttpsCaPem,
+		&i.HttpsKeyEnc,
+		&i.HttpsHosts,
+		&i.HttpsOnly,
+	)
+	return i, err
+}
+
 const homeOwner = `-- name: HomeOwner :one
 SELECT u.id, u.display_name FROM installation i JOIN users u ON u.id = i.owner_id
 `
@@ -207,6 +230,30 @@ func (q *Queries) SetFeaturesOff(ctx context.Context, featuresOff []string) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setHTTPSOnly = `-- name: SetHTTPSOnly :exec
+UPDATE installation SET https_only = $1 WHERE kind = 'home'
+`
+
+func (q *Queries) SetHTTPSOnly(ctx context.Context, httpsOnly bool) error {
+	_, err := q.db.Exec(ctx, setHTTPSOnly, httpsOnly)
+	return err
+}
+
+const setHomeCertificate = `-- name: SetHomeCertificate :exec
+UPDATE installation SET https_ca_pem = $1, https_key_enc = $2, https_hosts = $3 WHERE kind = 'home'
+`
+
+type SetHomeCertificateParams struct {
+	CaPem  string
+	KeyEnc []byte
+	Hosts  []string
+}
+
+func (q *Queries) SetHomeCertificate(ctx context.Context, arg SetHomeCertificateParams) error {
+	_, err := q.db.Exec(ctx, setHomeCertificate, arg.CaPem, arg.KeyEnc, arg.Hosts)
+	return err
 }
 
 const setInstallationValues = `-- name: SetInstallationValues :exec

@@ -1176,6 +1176,10 @@ type Installation struct {
 	WrongPasscodes   int32
 	WrongSince       pgtype.Timestamptz
 	FeaturesOff      []string
+	HttpsCaPem       string
+	HttpsKeyEnc      []byte
+	HttpsHosts       []string
+	HttpsOnly        bool
 }
 
 type InternalCa struct {
