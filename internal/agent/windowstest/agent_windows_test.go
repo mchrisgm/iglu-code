@@ -675,7 +675,7 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 	})
 
 	t.Run("an update", func(t *testing.T) {
-		ttyd, over := listener(t), overSSH(t, c)
+		ttyd, over := listener(t), overSSH(t, i, c)
 		long := counting('5', "long.txt")
 		must(t, c.StartJob(ctx, long))
 		next := build(t, "v1.1.0", pubKey, "../../../cmd/iglu-agent")

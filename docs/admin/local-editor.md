@@ -92,6 +92,17 @@ that matters, keep local editors off.
 VS Code's Remote Tunnels and other relays that go through a third party stay blocked at the
 egress proxy, because they would let people around every check on this page.
 
+## Windows igloos
+
+The igloo's agent answers SSH in Windows, as the igloo's user. Windows' own SSH server stays off. For the person this is different:
+
+- A terminal opens PowerShell in `C:\Users\iglu`, with the drives, variables and secrets of the desktop. A command given to `ssh` runs in Windows' command
+  processor (`cmd.exe`), so `ssh iglu-my-igloo powershell -File report.ps1` starts a script.
+- `scp` and SFTP begin in `C:\Users\iglu` as well.
+- VS Code asks once which system the igloo has. The answer is **Windows**.
+
+It comes with the template, so build it again for igloos you made before. It was tried on Windows Server 2025, with Iglu's gateway but without VS Code.
+
 ## See and close connections
 
 The [live console](live-console.md) counts SSH connections and lists them in an igloo's drawer.

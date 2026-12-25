@@ -172,10 +172,10 @@ func (q *Queries) DeleteUserDotfiles(ctx context.Context, userID pgtype.UUID) (i
 
 const ensureIglooPersonal = `-- name: EnsureIglooPersonal :exec
 INSERT INTO igloo_personal (igloo_id, exported_at, busy_until)
-SELECT id, $1, $1 FROM igloos WHERE status = 'running' AND workspace_kind <> 'vm_windows' ON CONFLICT DO NOTHING
+SELECT id, $1, $1 FROM igloos WHERE status = 'running' ON CONFLICT DO NOTHING
 `
 
-// Igloos from before settings sync have no row yet. Windows has none.
+// Igloos from before settings sync have no row yet.
 func (q *Queries) EnsureIglooPersonal(ctx context.Context, now pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, ensureIglooPersonal, now)
 	return err
