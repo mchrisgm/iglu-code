@@ -562,7 +562,7 @@ func (s *Server) ListMyMcpCalls(ctx context.Context, _ ListMyMcpCallsRequestObje
 	if err != nil {
 		return nil, err
 	}
-	out := ListMyMcpCalls200JSONResponse{Mcp: level, Address: s.addressOf(ctx) + mcpPath, Rights: rights, Calls: []McpCall{}}
+	out := ListMyMcpCalls200JSONResponse{Mcp: level, Address: s.address(ctx) + mcpPath, Rights: rights, Calls: []McpCall{}}
 	if s.audit == nil || s.cliTokens == nil {
 		return out, nil
 	}

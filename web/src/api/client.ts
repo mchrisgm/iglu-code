@@ -117,6 +117,8 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
     // Errors carry a code and text a person can read (api/openapi.yaml, Error); a proxy's error page does not.
     const body = ((await res.json().catch(() => undefined)) ?? {}) as { error?: unknown; message?: unknown; details?: unknown }
     if (res.status === 401 && body.error === 'unauthenticated' && typeof window !== 'undefined') window.dispatchEvent(new Event(sessionEnded))
+    // A home whose owner wants HTTPS only: that page takes the device there (home spec §48).
+    if (body.error === 'https_only' && typeof window !== 'undefined') window.location.replace(`/https?to=${encodeURIComponent(window.location.pathname + window.location.search)}`)
     throw new ApiError(
       res.status,
       typeof body.message === 'string' ? body.message : '',

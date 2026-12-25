@@ -1,13 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { ApiError, getJSON, sendJSON } from '../api/client'
+import { getJSON, sendJSON } from '../api/client'
 import { Button, Dialog, ErrorState, Skeleton } from '../components'
 import { GitHubToken } from './FirstStartPages'
 import type { HomeSettings, ProxmoxLook } from './homeView'
-import { Outcome } from './HomePasscode'
+import { Outcome, said } from './HomePasscode'
 import { ProxmoxFields, useProxmox, type Typed } from './ProxmoxServer'
 import { useLoad } from './useLoad'
-
-const said = (e: unknown) => (e instanceof ApiError && e.detail ? e.detail : 'Iglu did not answer. Check your connection and try again.')
 
 function useHome() {
   const loaded = useLoad(() => getJSON<HomeSettings>('/api/home'))

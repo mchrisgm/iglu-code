@@ -42,11 +42,11 @@ func (s *Service) together(w http.ResponseWriter, r *http.Request, ig store.Iglo
 			}
 		}
 		// Everyone but the reader; for a guest, the owner first.
-		said := map[string]any{"role": v.Role, "link": s.cfg.BaseURL + "/igloos/" + ig.ID.String()}
+		said := map[string]any{"role": v.Role, "link": s.iglu(r.Context()) + "/igloos/" + ig.ID.String()}
 		people := []Present{}
 		if v.guest() {
 			people = append(people, Present{Name: with.Owner, Role: Owner})
-			said["until"], said["link"] = v.as.Until, s.cfg.BaseURL+v.as.Page
+			said["until"], said["link"] = v.as.Until, s.iglu(r.Context())+v.as.Page
 		}
 		for _, p := range with.Guests {
 			if p.ID != v.ID {
@@ -58,7 +58,7 @@ func (s *Service) together(w http.ResponseWriter, r *http.Request, ig store.Iglo
 		h.Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(said)
 	default:
-		s.page(w, http.StatusNotFound, notFound, nil)
+		s.page(w, r, http.StatusNotFound, notFound, nil)
 	}
 }
 

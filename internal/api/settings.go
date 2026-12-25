@@ -383,6 +383,7 @@ var environment = []EnvironmentSetting{
 	{Name: "METRICS_TOKEN", Label: "Metrics token", Help: "Lets a caller that sends it read /metrics."},
 	{Name: "METRICS_ALLOW_CIDRS", Label: "Metrics addresses", Help: "Address ranges that may read /metrics without a token."},
 	{Name: "IGLU_WORKSPACE_DOMAIN", Label: "Workspace domain", Help: "The domain igloos' workspaces are served under, each at its own address, so their pages can never act as you in Iglu."},
+	{Name: "IGLU_HOME_PORTS", Label: "Ports for apps and sites", Help: "At home and without a workspace domain, the ports of this server that igloos' apps and sites open on, each on its own. Unset, 8800-8899."},
 	{Name: "IGLU_ALLOW_PATH_WORKSPACES", Label: "Workspaces on Iglu's address", Help: "Serves workspaces under /w/ on Iglu's own address instead. For development and mock mode only."},
 	{Name: "IGLU_SHORT_NAME_ADDR", Label: "Short-name listener", Help: "Where Iglu listens on plain HTTP for bare site names, such as :80, and sends each to its full HTTPS address. Unset, short names are not served."},
 	{Name: "SSH_GATEWAY_PORT", Label: "SSH gateway port", Help: "Where Iglu listens for people's own editors and terminals, 2222 when unset. Write off to run without the SSH gateway."},

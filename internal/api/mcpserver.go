@@ -40,7 +40,7 @@ func (s *Server) mcpServer() http.Handler {
 		ctx := r.Context()
 		session, err := s.assistantSession(&ctx, r)
 		if errors.Is(err, clitoken.ErrNoToken) {
-			challenge := `Bearer resource_metadata="` + s.address(r) + `/.well-known/oauth-protected-resource` + mcpPath + `", scope="` + strings.Join(cliapi.AssistantScopes, " ") + `"`
+			challenge := `Bearer resource_metadata="` + s.address(r.Context()) + `/.well-known/oauth-protected-resource` + mcpPath + `", scope="` + strings.Join(cliapi.AssistantScopes, " ") + `"`
 			if r.Header.Get("Authorization") != "" {
 				challenge += `, error="invalid_token"`
 			}

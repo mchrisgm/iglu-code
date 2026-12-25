@@ -167,7 +167,7 @@ func iglooStatusTool(s *Server, ctx context.Context, _ identity.Session, in iglo
 		Address string `json:"address"`
 	}
 	out, err := handled[status](ctx, s.GetIgloo, GetIglooResponseObject.VisitGetIglooResponse, GetIglooRequestObject{Id: ig.ID})
-	out.Address = s.baseURL + "/igloos/" + ig.ID.String()
+	out.Address = s.address(ctx) + "/igloos/" + ig.ID.String()
 	return out, err
 }
 

@@ -539,6 +539,7 @@
 /* Two actions of a split row sit side by side, not stacked as its text is. */
 .rows__split > .page__actions {
   display: flex;
+  align-items: center;
 }
 
 /* Settings: the categories beside the list; on a phone, one choice above it. */

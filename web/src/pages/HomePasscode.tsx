@@ -8,7 +8,8 @@ import type { HomeSettings } from './homeView'
 import { Sessions } from './Profile'
 import { useLoad } from './useLoad'
 
-const said = (e: unknown) => (e instanceof ApiError && e.detail ? e.detail : 'Iglu did not answer. Check your connection and try again.')
+/** What went wrong, in the server's words where it has some. */
+export const said = (e: unknown) => (e instanceof ApiError && e.detail ? e.detail : 'Iglu did not answer. Check your connection and try again.')
 const wrongPasscode = (e: unknown) => e instanceof ApiError && e.code === 'wrong_passcode'
 
 /** Home settings, Passcode & devices: who gets in, and from where (home spec §44.2). */

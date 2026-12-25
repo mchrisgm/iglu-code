@@ -78,6 +78,7 @@ export const adminHome = (me: Me): string | undefined => adminSections.find((sec
 export const homeSections = [
   { name: 'Features', to: '/home-settings' },
   { name: 'Passcode & devices', to: '/home-settings/passcode' },
+  { name: 'Secure connection', to: '/home-settings/https' },
   { name: 'Proxmox', to: '/home-settings/proxmox' },
   { name: 'GitHub', to: '/home-settings/github' },
   { name: 'Advanced', to: '/home-settings/advanced' },

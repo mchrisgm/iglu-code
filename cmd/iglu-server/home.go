@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -30,6 +33,26 @@ func sameKind(cfg config, decode func(key string, into any) error) error {
 		return errors.New("this Iglu was set up for one person at home, but identity.company_provider is " + string(company) + ": set it back to home")
 	}
 	return nil
+}
+
+// mostHomePorts keeps a slip in IGLU_HOME_PORTS from opening the whole server.
+const mostHomePorts = 1000
+
+// homePorts reads the ports that apps and sites get at home (extension spec
+// §47): a range without those that Iglu itself listens on.
+func homePorts(raw string, ssh int) ([2]int, error) {
+	if raw == "" {
+		raw = "8800-8899"
+	}
+	from, to, _ := strings.Cut(raw, "-")
+	first, err1 := strconv.ParseUint(from, 10, 16)
+	last, err2 := strconv.ParseUint(to, 10, 16)
+	_, own, _ := strings.Cut(mainAddr, ":")
+	has := func(port int) bool { return int(first) <= port && port <= int(last) } //nolint:gosec // G115: 16 bits
+	if main, _ := strconv.Atoi(own); err1 != nil || err2 != nil || first == 0 || first > last || last-first >= mostHomePorts || has(main) || has(ssh) {
+		return [2]int{}, fmt.Errorf("IGLU_HOME_PORTS is %q: use a range of at most %d ports such as 8800-8899, without %s and the SSH gateway's", raw, mostHomePorts, own)
+	}
+	return [2]int{int(first), int(last)}, nil //nolint:gosec // G115: 16 bits
 }
 
 // homePolicy keeps the policy of a home equal to the switches and the
