@@ -234,7 +234,19 @@ func TestABackupThatDoesNotStartItsAgentOrCannotBeReadFailsTheDrill(t *testing.T
 		t.Fatalf("with an unreadable work folder: %+v", got)
 	}
 	f.nothingLeft(t, int(ig.Vmid.Int32))
-	if f.audits(t, "backup.drill.finish", "failure") != 2 {
+
+	f.Exposed = func(context.Context, netip.Addr) bool { return true }
+	if _, err := f.StartDrill(ctx, pgtype.UUID{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.drill(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.lastDrill(t); got.Result != "failed" || !strings.Contains(got.Samples[0].Detail, "the firewall of this igloo has no effect") {
+		t.Fatalf("without a firewall: %+v", got)
+	}
+	f.nothingLeft(t, int(ig.Vmid.Int32))
+	if f.audits(t, "backup.drill.finish", "failure") != 3 {
 		t.Error("the failed drills are not in the audit log")
 	}
 }

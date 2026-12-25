@@ -10,6 +10,8 @@ takes that host from empty to the first sign-in and puts it behind the firm's re
   subnet (`10.77.0.2` by default), where igloos reach Iglu. [Igloo network](network.md)
   has the subnet, the gateway and the firewall. Without the second address people can
   sign in, but no igloo can start.
+- **The Proxmox cluster's firewall turned on**, which it is not by default.
+  [Turn it on](network.md#turn-on-the-clusters-firewall-first) has the rules that Iglu needs.
 - **Three names in DNS** pointing at the reverse proxy: Iglu's own, such as
   `iglu.firm.example`, a wildcard for [workspaces](workspaces.md), such as
   `*.ws.iglu.firm.example`, and, if people may host sites, a wildcard for the

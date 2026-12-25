@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -130,9 +132,10 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 		return errors.New("the igloo's record is missing its container")
 	}
 	var agent Agent
-	err := b.do(ctx, "agent", "Checking the agent", func() (err error) {
-		_, agent, err = svc.awaitAgent(ctx, row.ID)
-		return err
+	err := b.do(ctx, "agent", "Checking the agent", func() error {
+		ig, a, err := svc.awaitAgent(ctx, row.ID)
+		agent = a
+		return svc.stopExposed(ctx, ig, err)
 	})
 	if err != nil {
 		return err
@@ -570,6 +573,44 @@ func (s *Service) AgentOf(ig Igloo) (Agent, error) {
 	return s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
 }
 
+// errExposed is an igloo whose firewall rules have no effect.
+var errExposed = errors.New("the firewall of this igloo has no effect on Proxmox, so it was stopped: an administrator must turn on the firewall of the whole Proxmox cluster (Datacenter, Firewall, Options)")
+
+// stopExposed stops an igloo that awaitAgent found exposed, and passes its
+// error on.
+func (s *Service) stopExposed(ctx context.Context, ig Igloo, err error) error {
+	if errors.Is(err, errExposed) {
+		return errors.Join(err, s.shutDown(ctx, ig))
+	}
+	return err
+}
+
+// Exposed says whether an igloo answers on a port that its firewall drops. The
+// firewall says nothing back, so a refusal comes from the igloo itself.
+// shortcut: a guest that hides its closed ports, as Windows does, looks guarded;
+// ask Proxmox for the cluster's options once Iglu's token may read them.
+func Exposed(ctx context.Context, igloo netip.Addr) bool {
+	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "tcp", netip.AddrPortFrom(igloo, 9).String())
+	if err == nil {
+		_ = conn.Close()
+	}
+	return err == nil || errors.Is(err, syscall.ECONNREFUSED)
+}
+
+// guarded waits until an igloo's firewall works. One that still lets through
+// what it must not after firewallWait is errExposed.
+func (s *Service) guarded(ctx context.Context, igloo netip.Addr) error {
+	for deadline := time.Now().Add(s.firewallWait); s.Exposed != nil && s.Exposed(ctx, igloo); {
+		if time.Now().After(deadline) {
+			return errExposed
+		}
+		if err := s.pause(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // statusOf asks an agent for its status until it answers, for up to agentWait.
 func (s *Service) statusOf(ctx context.Context, agent Agent) (st agentapi.Status, err error) {
 	for deadline := time.Now().Add(s.agentWait); ; {
@@ -585,7 +626,8 @@ func (s *Service) statusOf(ctx context.Context, agent Agent) (st agentapi.Status
 // awaitAgent asks the igloo's agent for its status until it answers, for up to
 // startWait (it starts serving a moment after the igloo starts), and records
 // its version. The agent of an igloo that went back to a save point enrols
-// again meanwhile, so every try reads the igloo's credentials again.
+// again meanwhile, so every try reads the igloo's credentials again. An igloo
+// whose firewall has no effect is errExposed, for the caller to stop.
 func (s *Service) awaitAgent(ctx context.Context, id pgtype.UUID) (Igloo, Agent, error) {
 	var ig Igloo
 	var agent Agent
@@ -602,11 +644,14 @@ func (s *Service) awaitAgent(ctx context.Context, id pgtype.UUID) (Igloo, Agent,
 			break
 		}
 		if time.Since(began) > s.startWait(ig.WorkspaceKind) {
-			return ig, nil, err
+			return ig, nil, fmt.Errorf("the agent did not answer after the start: %w", err)
 		}
 		if err := s.pause(ctx); err != nil {
 			return ig, nil, err
 		}
+	}
+	if err := s.guarded(ctx, *ig.Ip); err != nil {
+		return ig, nil, err
 	}
 	return ig, agent, store.New(s.pool).SetIglooAgentVersion(ctx, agentVersion(id, st))
 }

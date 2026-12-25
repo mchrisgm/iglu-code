@@ -12787,3 +12787,27 @@ token of another application (issue #434). So Iglu does not find out:
 - **Compared at the check, not at the start.** That needs no memory of the client ID before, and works when servers restart one after the other.
 - **Another GitHub App ends only sessions that began with GitHub**, unless GitHub were the company sign-in. Signing in with Microsoft again would not bring a new GitHub token.
 - **Accounts from before this version** get their client ID at their next check, 15 minutes after the upgrade. So a client ID is not to be changed together with the upgrade.
+
+## D-973: Iglu tries whether Proxmox enforces an igloo's firewall (§7, §12.1)
+
+Found with the first run on a real Proxmox (issue #415): its firewall is off for the whole cluster until somebody turns it on. Iglu wrote every igloo's rules, Proxmox accepted them, and none had an effect.
+
+- **Tried from Iglu's side at each start**, on a port that the rules drop. A dropped connection gets no answer; a refusal comes from the igloo itself. This also notices a stopped firewall service or a
+  bridge that goes around it. **Rejected: reading the cluster's option**, which shows only what is configured, and needs `Sys.Audit` on `/`, which the token does not have by default.
+- **After the agent has answered**, in the one place every start goes through, so the way to the igloo is known to be open and silence means the firewall. It costs a start up to a second.
+- **For up to 30 seconds**, because Proxmox applies new rules only every 10 seconds. The igloo's setup goes on only after that.
+- **An igloo that is not guarded is stopped and in error**, not only reported: §7 says that igloos cannot reach each other. Once the firewall is on, its owner starts it again. One that was new is made again, and one that was just put back from a
+  backup is put back again. The copies for restore drills and team templates are tried too, and then removed.
+- **Iglu does not turn the firewall on.** That closes the nodes for whoever is not allowed yet, which only their administrator can know. The guide has the rules.
+- **Limits**: Windows hides its closed ports, so it always looks guarded. An igloo that runs already is not tried again until it next starts.
+
+## D-974: The igloo gateway's rules on a node whose firewall is on (§7.2)
+
+The same run showed that `deploy/igloo-gateway.nft` had only ever been right on a router or with Proxmox's firewall off.
+
+- **Proxmox's firewall shows bridged traffic to the node's other rules too**, so the gateway dropped what goes between Iglu and igloos on the bridge. `iglu_infra` now holds Iglu's address there in every
+  set-up. **Rejected: accepting everything that stays on the bridge**, which would also have let igloos talk to each other wherever one of their own firewalls failed.
+- **The bridge that Proxmox puts in front of each igloo answers as the gateway**, because Linux answers for any of its addresses on any interface. What an igloo sent there was routed without its own
+  firewall. The node no longer answers there, and drops what comes that way.
+- **That bridge's connections are tracked in a zone of their own**, or its passage settles that the source address stays as it is, and services would not see `network.egress_snat_ip`. Proxmox's guide
+  has the same rule for its own address translation.

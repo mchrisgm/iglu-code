@@ -1187,6 +1187,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			editors.jobs = mockJobs(ctx, pool, internalSrv.Job)
 			editors.typed = commands.Take
 			iglooRecords.Dial = editors.dial
+		} else {
+			iglooRecords.Exposed = igloos.Exposed
 		}
 		iglooRecords.Notices = notices
 		provisioner.Beat = func(err error) { monitor.Beat("provisioner", err) }

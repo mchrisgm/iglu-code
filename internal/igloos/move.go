@@ -185,7 +185,7 @@ func (s *Service) wake(ctx context.Context, ig *Igloo) error {
 	}
 	now, _, err := s.awaitAgent(ctx, ig.ID)
 	if err != nil {
-		return errors.Join(fmt.Errorf("%s's agent did not answer: %w", ig.Name, err), s.sleep(ctx, *ig))
+		return errors.Join(fmt.Errorf("%s: %w", ig.Name, err), s.sleep(ctx, *ig))
 	}
 	ig.AgentControlSealed = now.AgentControlSealed
 	return q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: ig.ID, Status: "starting", Detail: "Sending its work folder"})

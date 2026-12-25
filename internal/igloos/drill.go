@@ -504,6 +504,9 @@ func (p *Provisioner) agentOf(ctx context.Context, sealedFor []byte, read func()
 			return nil, err
 		}
 		if x.control != nil {
+			if err := svc.guarded(ctx, *x.ip); err != nil {
+				return nil, err
+			}
 			control, err := svc.keys.Open(x.control, sealedFor)
 			if err != nil {
 				return nil, err

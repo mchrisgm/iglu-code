@@ -40,7 +40,15 @@ The resolver is yours to run: it should answer public names and only the interna
 names in the data source catalogue. With unbound:
 
 1. Install [`deploy/unbound-igloo.conf`](../../deploy/unbound-igloo.conf) on the host
-   that holds `network.igloo_dns`, with your address and subnet.
+   that holds `network.igloo_dns`, with your address and subnet. On a Proxmox VE 9 node unbound does not
+   start at first ("Cannot create local socket"): Debian's AppArmor profile does not say for which AppArmor it
+   was written, and Proxmox's kernel then lets unbound open no local socket. Say it, and start unbound:
+
+   ```sh
+   sed -i 's|^profile unbound |abi <abi/3.0>,\n&|' /etc/apparmor.d/usr.sbin.unbound
+   apparmor_parser -r /etc/apparmor.d/usr.sbin.unbound
+   systemctl reset-failed unbound && systemctl restart unbound
+   ```
 2. On the Iglu host (with `IGLU_DATABASE_URL` set), make the list of names, giving the
    internal DNS servers that answer them:
 
@@ -78,14 +86,44 @@ everything in and out by default, and allows only:
 Rules for attached data sources and hosted sites are added by those features. Any other rule on an igloo, including one added by hand on
 Proxmox, is removed the next time Iglu applies the firewall.
 
+### Turn on the cluster's firewall first
+
+Proxmox enforces none of these rules until its firewall is on for the whole cluster, and a new
+cluster has it off. **Turning it on also closes the nodes themselves**: only the nodes' own network
+still reaches their web interface and SSH. So first open what is needed, in
+`/etc/pve/firewall/cluster.fw`, and keep an SSH session to a node open meanwhile:
+
+```
+[OPTIONS]
+enable: 1
+
+[IPSET management] # who manages the nodes, by web interface and SSH
+10.0.1.0/24
+
+[RULES]
+IN ACCEPT -source 10.0.5.20 -p tcp -dport 8006 # Iglu: the Proxmox API
+IN ACCEPT -source 10.0.5.20 -p tcp -dport 8790 # Iglu: iglu-hostd
+IN ACCEPT -source 10.77.0.0/22 -dest 10.77.0.1 -p udp -dport 53 # igloos: the resolver, if it is on a node
+IN ACCEPT -source 10.77.0.0/22 -dest 10.77.0.1 -p tcp -dport 53
+```
+
+Put in your own addresses, and rules for whatever else reaches your nodes. If the file has parts of
+its own already, add to them. `pve-firewall status` on a node then says `enabled/running`.
+
+Iglu checks this each time an igloo starts: it tries a port of the igloo that the rules close. When
+the igloo answers, the firewall is not working, and Iglu stops the igloo and puts it in error with
+the reason. Windows hides its closed ports by itself, so a Windows igloo cannot tell Iglu.
+
 ## The igloo gateway
 
 The bridge's gateway (`network.igloo_gateway`) is the Proxmox node or a small router
 VM. Igloos reach the outside only through the egress proxy, so the gateway forwards
 igloo traffic to two sets of addresses and drops the rest:
 
-- `iglu_infra`: the Iglu host, when igloos reach it through the gateway rather than
-  on the bridge. The gateway also lets this host open TCP connections to igloos, for the agent,
+- `iglu_infra`: the Iglu host as igloos see it, which is `network.iglu_internal_ip` and, with several
+  servers, `network.iglu_server_ips`; and the resolver, when it is neither the gateway nor behind it.
+  They belong here on the bridge too, because a Proxmox node with its firewall on asks these rules
+  about bridged traffic as well. The gateway also lets this host open TCP connections to igloos, for the agent,
   the workspace apps, SSH, desktops and hosted sites. Iglu's per-igloo firewall decides on which
   ports.
 - `iglu_services`: internal services igloos may reach directly, which are the
@@ -126,7 +164,7 @@ when they are missing. Its token needs `Sys.Audit` and `Sys.Modify` on `/` for t
 
 ```
 [IPSET iglu_infra] # the Iglu host
-10.0.5.20
+10.77.0.2
 
 [IPSET iglu_services] # internal services igloos may reach (data sources)
 10.20.0.15
