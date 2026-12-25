@@ -20,6 +20,9 @@ import (
 
 var terminalAddress = net.JoinHostPort("127.0.0.1", strconv.Itoa(agentapi.AppPorts["terminal"]))
 
+// escapes are what the terminal puts between the text, also in the middle of a word.
+var escapes = regexp.MustCompile(`\x1b(\[[0-?]*[ -/]*[@-~]|\][^\a]*\a)`)
+
 // typed opens the terminal in the browser as its page does. It waits for the first
 // step to appear, types the second one, waits for the third, and so on, and gives
 // what the terminal shows from the last step that it typed. The last step may be
@@ -34,7 +37,7 @@ func typed(t *testing.T, steps ...string) string {
 	ws.SetReadLimit(1 << 20)
 	hello, err := json.Marshal(map[string]any{"AuthToken": "", "columns": 200, "rows": 50})
 	must(t, errors.Join(err, ws.Write(ctx, websocket.MessageBinary, hello)))
-	shown := ""
+	raw, shown := "", ""
 	for {
 		_, b, err := ws.Read(ctx)
 		if err != nil && (steps[0] != "" || ctx.Err() != nil) {
@@ -46,14 +49,15 @@ func typed(t *testing.T, steps ...string) string {
 		if len(b) == 0 || b[0] != '0' {
 			continue
 		}
-		shown += string(b[1:])
+		raw += string(b[1:])
+		shown = escapes.ReplaceAllString(raw, "")
 		if steps[0] == "" || !regexp.MustCompile(steps[0]).MatchString(shown) {
 			continue
 		}
 		if len(steps) == 1 {
 			return shown
 		}
-		shown = ""
+		raw, shown = "", ""
 		must(t, ws.Write(ctx, websocket.MessageBinary, []byte("0"+steps[1])))
 		steps = steps[2:]
 	}
