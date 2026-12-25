@@ -187,6 +187,23 @@ func copies(name, ip string, port int, of *vm, full bool) *vm {
 	return v
 }
 
+// watch writes down each change in the first ten minutes of a start.
+const watch = `$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -Namespace L -Name K -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool OOBEComplete(out bool done);'
+Add-Content C:\lab-watch.log "$(Get-Date -f HH:mm:ss) ---- a start"
+for ($n = 0; $n -lt 600; $n++) {
+  $d = $false; $known = [L.K]::OOBEComplete([ref]$d)
+  $s = Get-ItemProperty HKLM:\SYSTEM\Setup; $t = Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters
+  $who = (quser.exe 2>&1 | Select-Object -Skip 1 | ForEach-Object { ("$_" -split ' +')[0..4] -join ' ' }) -join ' | '
+  $svc = (Get-Service iglu-agent, cloudbase-init, TermService | ForEach-Object { "$($_.Status)" }) -join ' '
+  $line = "oobe over $known $d, setup $($s.OOBEInProgress) $($s.SystemSetupInProgress) $($s.SetupPhase), $env:COMPUTERNAME/$($t.Hostname) next $($t.'NV Hostname'), agent cloudbase rdp $svc, sessions: $who"
+  if ($line -ne $last) { Add-Content C:\lab-watch.log "$(Get-Date -f HH:mm:ss) $line"; $last = $line }
+  Start-Sleep 1
+}`
+
+const watched = `Get-Content C:\lab-watch.log -Tail 60; Get-WinEvent -FilterHashtable @{LogName='System'; Id=12,13,41,109,1074,1076,6005,6006,6008,6011} -MaxEvents 30 | ForEach-Object { "EVENT $($_.TimeCreated.ToString('HH:mm:ss')) $($_.Id) $($_.ProviderName): $(($_.Message -replace '\s+', ' '))" }; ` +
+	`Get-Item C:\Windows\Panther\UnattendGC\setupact.log, C:\Windows\Panther\setupact.log -ErrorAction SilentlyContinue | Select-String -Pattern 'computer ?name|reboot|restart' | Select-Object -Last 40 | ForEach-Object { "SETUP $($_.Filename) $($_.Line)" }`
+
 // left searches a whole disk for what should be gone.
 func left(disk string, words ...string) (runs [][2]int64) {
 	began := time.Now()
@@ -344,6 +361,10 @@ func build(i *iglu) *vm {
 	}
 	v.step(30*time.Minute, fmt.Sprintf(at, "scan.ps1")+`; (Get-Item C:\iglu-build\*.json) | ForEach-Object { "$($_.Name) $($_.Length)" }`)
 	v.step(time.Minute, `Set-Content C:\iglu-build\enrol.key build-key`)
+	v.step(time.Minute, `Set-Content C:\lab-watch.ps1 @'
+`+watch+`
+'@
+Register-ScheduledTask lab-watch -Force -User SYSTEM -RunLevel Highest -Trigger (New-ScheduledTaskTrigger -AtStartup) -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries) -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\lab-watch.ps1') | Out-Null`)
 	if !v.step(60*time.Minute, fmt.Sprintf(at, "seal.ps1")) {
 		v.step(time.Minute, logs)
 		return nil
@@ -367,15 +388,23 @@ func igloos(i *iglu, base *vm) bool {
 		return false
 	}
 	one.screen("enrolled")
-	one.step(time.Minute, state)
 	_, err := c.SetDesktop(ctx, agentapi.Desktop{Password: secure + "1"})
 	log.Printf("desktop: %v", err)
 	if err != nil {
 		one.step(time.Minute, logs)
 		return false
 	}
-	signIn(one, secure+"1", 3*time.Minute)
+	first := signIn(one, secure+"1", 3*time.Minute)
 	one.screen("signed in")
+	one.step(time.Minute, state)
+	one.step(2*time.Minute, watched)
+	if !first {
+		time.Sleep(time.Minute)
+		log.Printf("the second try: %t", signIn(one, secure+"1", 2*time.Minute))
+		one.step(2*time.Minute, watched)
+	}
+	_, err = c.SetDesktop(ctx, agentapi.Desktop{Password: secure + "1"}) // had it started again
+	log.Printf("desktop again: %v", err)
 	i.job(c, `whoami /user; python -m pip install --user cowsay 2>&1 | Select-Object -Last 2; $t = "$env:LOCALAPPDATA\Programs\quote"; mkdir $t | Out-Null; Set-Content $t\quote.cmd '@echo quoted'; setx PATH "$t"; setx QUOTES_KEY hush-4711`)
 	i.job(c, `Set-Content kept.txt kept; Set-Content $HOME\Documents\small.txt 'the-small-one-costs-42'; Set-Content $HOME\Documents\drafts.txt ('the-big-one-costs-4711 ' * 200000); 1..60 | ForEach-Object { [IO.File]::WriteAllText("$HOME\Documents\more-$_.txt", 'the-big-one-costs-4711 ' * 200000) }; mkdir $env:APPDATA\Quotes | Out-Null; Set-Content $env:APPDATA\Quotes\token.txt 'hush-token-1234'; `+
 		`git init -q app; cd app; git config user.name A; git config user.email a@firm.example; Set-Content a.txt a; git add .; git commit -q -m first; git remote add origin https://git.firm.example/x.git; git log --oneline; Add-AppxPackage -Register -DisableDevelopmentMode (Get-ChildItem 'C:\Windows\SystemApps\*\AppxManifest.xml' | Select-Object -First 1); (Get-AppxPackage | Measure-Object).Count`)
@@ -401,6 +430,7 @@ func igloos(i *iglu, base *vm) bool {
 	mac := i.last.MAC
 	i.mu.Unlock()
 	two.step(time.Minute, state)
+	two.step(time.Minute, `Optimize-Volume -DriveLetter C -ReTrim -Verbose; "trimmed $?"; fsutil.exe behavior query DisableDeleteNotify; Get-PhysicalDisk | Format-List *`)
 	// Only an evaluation copy needs this: its activation can be reset a few times, others' 1001 times.
 	two.step(time.Minute, `reg.exe add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SoftwareProtectionPlatform" /v SkipRearm /t REG_DWORD /d 1 /f; $f = 'C:\Program Files\Iglu\publish\unattend.xml'; $x = Get-Content -Raw $f; Set-ItemProperty $f IsReadOnly $false; `+
 		`Set-Content -Encoding UTF8 $f ($x -replace '<settings pass="generalize">', '<settings pass="generalize"><component name="Microsoft-Windows-Security-SPP" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS"><SkipRearm>1</SkipRearm></component>'); (Get-Content -Raw $f).Length - $x.Length`)
@@ -444,6 +474,7 @@ func igloos(i *iglu, base *vm) bool {
 	log.Printf("desktop: %v", err)
 	signIn(three, secure+"2", 2*time.Minute)
 	three.screen("signed in")
+	three.step(2*time.Minute, watched)
 	got := i.job(c, `whoami /user; quote; python -c "import cowsay; print('cowsay is there')"; Get-Content kept.txt; Set-Content kept.txt mine; Get-Content kept.txt; "key $($env:QUOTES_KEY)."; git -C app log --format=%s; "remotes $(git -C app remote)."; (Get-Acl app).Owner; Get-ChildItem $HOME\Documents -Recurse -File; Test-Path $env:APPDATA\Quotes`)
 	three.step(time.Minute, logs)
 	ok := true
@@ -478,7 +509,7 @@ func igloos(i *iglu, base *vm) bool {
 }
 
 // signIn opens the desktop with a real remote desktop client for a while.
-func signIn(v *vm, password string, long time.Duration) {
+func signIn(v *vm, password string, long time.Duration) bool {
 	var out bytes.Buffer
 	// "timeout" ends the client itself: ending only its wrapper left the client running with our pipe open.
 	c := exec.Command("timeout", "-k", "5", strconv.Itoa(int(long.Seconds())), os.Getenv("RDP"), fmt.Sprintf("/v:127.0.0.1:%d", v.rdp), "/u:iglu", "/p:"+password, "/cert:ignore", "/w:1024", "/h:768")
@@ -497,4 +528,5 @@ func signIn(v *vm, password string, long time.Duration) {
 	err := c.Wait()
 	s := out.String()
 	log.Printf("the desktop client: %v\n%s", err, s[max(0, len(s)-1500):])
+	return c.ProcessState.ExitCode() == 124 // it stayed until "timeout" ended it
 }

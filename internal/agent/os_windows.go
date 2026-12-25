@@ -152,6 +152,15 @@ func powershell(ctx context.Context, script string, in any) ([]byte, error) {
 	return []byte(out.String()), nil
 }
 
+// Welcomed says whether Windows' first start is over. Until then Windows 11 has an account
+// of its own signed in to the screen, and lets nobody else sign in without a question.
+// Source: https://learn.microsoft.com/en-us/windows/win32/api/oobenotification/nf-oobenotification-oobecomplete
+func Welcomed() bool {
+	var done uint32
+	known, _, _ := kernel32.NewProc("OOBEComplete").Call(uintptr(unsafe.Pointer(&done)))
+	return known == 0 || done != 0
+}
+
 // GrowDisk gives drive C: the room that Iglu added to the igloo's disk while it
 // was off. Linux igloos have cloud-init do this at each start.
 func GrowDisk(ctx context.Context) {
