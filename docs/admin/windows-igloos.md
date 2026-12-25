@@ -134,6 +134,19 @@ support staff see the desktop.
 
 It comes with the template, so igloos of an older template have it after an [update](templates.md).
 
+### Jobs, sites and tunnels
+
+[Jobs](jobs.md), [hosted sites](hosting.md) and the tunnels of the [iglu command](command-line.md) follow the same policies as in
+Linux igloos. They run as the igloo's user, with the variables, secrets and network drives of the terminal, whether or not anybody
+has the desktop open. Three things differ:
+
+- A program is ended at once when a job is cancelled, runs out of time or its site is paused. Windows has no signal that asks it to finish first.
+- What runs ends when the person gets or loses administrator rights. A site's program starts again by itself, a job does not.
+- The remote desktop itself (port 3389) can be neither hosted nor tunnelled, because that would get round its recording.
+
+The work folder is `C:\Users\iglu\work`. A script runs as `powershell` with the arguments `-File` and its name. A notebook job needs a template made `--with python`.
+All of this comes with the template, so rebuild it for igloos you made before.
+
 ### Working together
 
 The owner can [invite colleagues](collaboration.md) to see the desktop while they have it open. With **Guest terminals** in the owner's policy,
@@ -213,7 +226,7 @@ depends on how much moves on the screen, so watch the folder's volume in the fir
 ## What a Windows igloo does not have
 
 - VS Code in the browser, JupyterLab and RStudio (programs in Windows take their place);
-- Docker, [jobs](jobs.md), [hosted sites](hosting.md), and tunnels of the [iglu command](command-line.md);
+- Docker;
 - a [local editor](local-editor.md) over SSH, [settings sync](settings-sync.md) and dotfiles;
 - the catalogue of [language versions](runtimes.md) and a repository's own setup steps
   ([repo-setup.md](repo-setup.md));

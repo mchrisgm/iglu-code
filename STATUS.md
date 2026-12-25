@@ -1120,8 +1120,8 @@ migrations from 00960). Windows is tried for real on Windows Server 2025 in `.gi
 | 1 | Locked package settings are looked at again; the agent's log in the live console and in problem reports | §9.3, §19.5 | merged ([#447](https://github.com/mchrisgm/iglu-code/pull/447)); D-1010 |
 | 2 | Secrets as files, and sign-in files for package registries | §12.10, §9.3 | merged ([#448](https://github.com/mchrisgm/iglu-code/pull/448)); D-1011 |
 | 3 | The template: VS Code extensions, ODBC drivers for Oracle and SQLite, installer images in other languages | §12.7, §8.6 | merged ([#449](https://github.com/mchrisgm/iglu-code/pull/449)); D-1012 |
-| 4 | A terminal in the browser (PowerShell), and the recording of its commands | §12.15, §12.13 | in review; D-1013 |
-| 5 | Jobs, hosted sites and tunnels | §23, §24 | |
+| 4 | A terminal in the browser (PowerShell), and the recording of its commands | §12.15, §12.13 | merged ([#450](https://github.com/mchrisgm/iglu-code/pull/450)); D-1013 |
+| 5 | Jobs, hosted sites and tunnels | §23, §24 | in review; D-1014 |
 | 6 | An editor over SSH, settings sync and dotfiles | §26 | |
 | 7 | The catalogue of language versions, repository pins and setup steps | §12.22, §11.1 | |
 | 8 | Code-quality hooks and secret scanning at commit | §12.21, §12.12 | |
