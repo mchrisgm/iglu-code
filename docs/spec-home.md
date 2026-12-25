@@ -6,7 +6,7 @@ Status: version 1, 25 December 2026. The build is tier P4 in [STATUS.md](../STAT
 
 One person installs Iglu on their own home server, opens it in a browser, answers a few friendly questions and starts working. There are no accounts. Everything one person can use is on, and each feature can be switched off. A backup of an earlier Iglu can be put back instead.
 
-This document extends the original Iglu specification (`Iglu-build-prompt.md`) and [the one for Iglu without Entra](spec-without-entra.md), and continues their numbering at §44. Both stay in force, except for the lines listed in §52. A firm's installation behaves exactly as before.
+This document extends the original Iglu specification (`Iglu-build-prompt.md`) and [the one for Iglu without Entra](spec-without-entra.md), and continues their numbering at §44. (§50 to §55 are [the one for AI assistants](spec-assistants.md).) Both stay in force, except for the lines listed in §58. A firm's installation behaves exactly as before.
 
 ### What the owner decided
 
@@ -67,7 +67,7 @@ Until it is finished, whoever reaches the address can set Iglu up. So:
 
 - it answers private networks only, by the same test as §44.2;
 - it answers only when it was opened by an IP address, a name without a dot, or a name in `.local`, `.lan`, `.home`, `.internal`, `.home.arpa` or `localhost`. A page on the internet that makes its own name point at the home network (DNS rebinding) then reaches nothing;
-- with `IGLU_SETUP_CODE` set, it asks for that code. The installer (§50) sets one and prints a link that carries it;
+- with `IGLU_SETUP_CODE` set, it asks for that code. The installer (§56) sets one and prints a link that carries it;
 - secrets that are already configured, such as a Proxmox token from the installer, are never shown, only that they are there;
 - it can be finished once. After that its addresses answer 404.
 
@@ -116,7 +116,7 @@ A feature is a named set of policy fields. In home mode Iglu keeps one grant pol
 | Work | GitHub | repositories, pushing, pull request igloos, new repositories |
 | | Websites | sites served from igloos |
 | | Jobs | runs on demand and on a schedule |
-| | AI assistants | assistants inside igloos, and Iglu for assistants outside them |
+| | AI assistants | assistants inside igloos, and Iglu for assistants outside them, with all that the owner may do ([§52](spec-assistants.md)) |
 | | Network drives and databases | data sources |
 | Safety | Internet access | igloos may reach the internet |
 | | Autosave and save points | |
@@ -174,7 +174,7 @@ One file that holds everything Iglu itself knows: the database, and the keys tha
 - Iglu then compares the igloos it knows with what Proxmox has, and says which are missing and which can be restored from Proxmox's own backups.
 - A backup of a company can be put back too. It asks for the values that a company keeps in its environment and that are not in the file.
 
-## 50. The installer
+## 56. The installer
 
 `scripts/install-home.sh`, run on the Proxmox server, takes a new home server to the link that opens the first start:
 
@@ -185,15 +185,15 @@ One file that holds everything Iglu itself knows: the database, and the keys tha
 
 Every step is one that the admin guide describes, done by the same scripts. It can be run again after a failure, and `--uninstall` takes away what it made, after a yes, except for igloos.
 
-## 51. Data model, API and tests
+## 57. Data model, API and tests
 
-### 51.1 Data model
+### 57.1 Data model
 
 `installation` has at most one row: the sealed values, the passcode's hash, the features that are off, whether passcodes are taken from outside, the nightly backup, and when it was set up.
 
 `home_ports` has a row for each port that is given: the port, and the igloo and app or the site that has it.
 
-### 51.2 API
+### 57.2 API
 
 All of it in `api/openapi.yaml`.
 
@@ -211,7 +211,7 @@ All of it in `api/openapi.yaml`.
 | `PUT`, `DELETE /api/home/github` | connects and disconnects GitHub |
 | `GET`, `PUT /api/home/backup`, `POST /api/home/backup/download` | §49.2 |
 
-### 51.3 Security rules
+### 57.3 Security rules
 
 1. Nothing but the first start, the health checks and the app's own files is served until an installation is saved, and the first start is never served after that.
 2. The first start and the passcode answer private networks only (§44.2, §45.2).
@@ -221,11 +221,11 @@ All of it in `api/openapi.yaml`.
 6. A restore reads its file as data: only tables that this Iglu knows, only by `COPY`, never a statement from the file.
 7. Nothing in home mode loosens a check for a company.
 
-### 51.4 Mock mode
+### 57.4 Mock mode
 
 `IGLU_DEMO=home` (`make demo-home`) is a home with the demo's igloos and the passcode 246810. `IGLU_DEMO=first-start` (`make demo-first-start`) opens the first start on an empty database, with a mock Proxmox.
 
-### 51.5 Acceptance criteria
+### 57.5 Acceptance criteria
 
 1. With `IGLU_DATABASE_URL` alone, Iglu serves the first start. After "Just me, at home" the browser is in Iglu with no restart and no sign-in.
 2. A second browser is asked for the passcode once, and not again after it was closed and opened.
@@ -240,16 +240,16 @@ All of it in `api/openapi.yaml`.
 11. An installation that is configured by its environment starts as before and never serves the first start.
 12. On a real Proxmox VE, the installer leads to an igloo that opens in the browser.
 
-### 51.6 Build order
+### 57.6 Build order
 
 | # | Row | Sections |
 | --- | --- | --- |
 | 1 | Home mode, the first start, features | §44, §45, §46 |
 | 2 | Ports for workspaces and sites, HTTPS | §47, §48 |
 | 3 | Backup and restore | §49 |
-| 4 | The installer, its test on a real Proxmox VE, the guide, the close of the tier | §50 |
+| 4 | The installer, its test on a real Proxmox VE, the guide, the close of the tier | §56 |
 
-## 52. Changes to the earlier specs, and what is left out
+## 58. Changes to the earlier specs, and what is left out
 
 - §3 said that Iglu refuses to start without its configuration. It still does, except for a database with no installation and an environment without `IGLU_BASE_URL`, where it serves the first start.
 - §4 and §35.1 knew two company sign-ins. `home` is a third, for one person.

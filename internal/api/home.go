@@ -33,6 +33,24 @@ func overHTTPS(r *http.Request) bool {
 	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }
 
+// address is the one of Iglu for a request, without a slash at its end. A home
+// has several, such as a name and an IP address, and a device may know only the
+// one that it used.
+func (s *Server) address(r *http.Request) string {
+	if s.home == nil {
+		return s.baseURL
+	}
+	if overHTTPS(r) {
+		return "https://" + r.Host
+	}
+	return "http://" + r.Host
+}
+
+// addressOf is address for the request that an operation answers.
+func (s *Server) addressOf(ctx context.Context) string {
+	return s.address(ctx.Value(exchangeKey{}).(exchange).r)
+}
+
 // EnterPasscode starts a device's session at home. Every attempt is audited,
 // and a new device makes a notice.
 func (s *Server) EnterPasscode(ctx context.Context, request EnterPasscodeRequestObject) (EnterPasscodeResponseObject, error) {

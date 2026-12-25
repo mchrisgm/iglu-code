@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { ApiError, getJSON, sendJSON, type AssistantRight, type ConnectRequest } from '../api/client'
 import { Button, ButtonLink, ErrorState, Icon, Skeleton } from '../components'
-import { AssistantRights } from './AssistantRights'
-import { answersTo, assistantName, givenRights, levelText } from './assistantView'
+import { AssistantRights, AssistantsOff } from './AssistantRights'
+import { answersTo, assistantName, givenRights } from './assistantView'
 import './shell.css'
 import { useLoad } from './useLoad'
 
@@ -95,7 +95,7 @@ function Request({ request, query }: { request: ConnectRequest; query: string })
       <h2 id="connect-heading">{name} asks to use Iglu as you</h2>
       {off ? (
         <p className="notice" data-tour="connect-off">
-          <Icon name="lock" /> {levelText.off} An admin can allow it with the policy setting Iglu for AI assistants.
+          <Icon name="lock" /> <AssistantsOff />
         </p>
       ) : (
         <p className="device__warn">

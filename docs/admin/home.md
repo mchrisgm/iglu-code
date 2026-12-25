@@ -108,6 +108,16 @@ VS Code and the terminal are always on. Behind the switches is one
 registry or an AI assistant that you add can be used at once. Changes you make to that policy by
 hand are undone.
 
+## AI assistants on your laptop
+
+Claude Code, Codex, VS Code and others can use Iglu as you do: make igloos, write and run code in
+them, publish sites, and change how Iglu is set up. **Profile → AI assistants** has the line that
+connects each. Your browser then opens Iglu, and you choose what the assistant may do.
+
+An assistant never learns the passcode. It cannot change it, nor the connection to Proxmox or GitHub.
+A new passcode does not disconnect your assistants: do that on your profile. What they can do, and
+what they leave to you, is in [Iglu for AI assistants](mcp.md).
+
 ## Proxmox and GitHub later
 
 **Home settings → Proxmox** connects a server or changes it. Iglu tries it, saves it and starts

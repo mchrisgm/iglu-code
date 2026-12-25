@@ -1145,7 +1145,7 @@ The specification is [docs/spec-assistants.md](docs/spec-assistants.md), §50 to
 
 | Row | What | Spec | State |
 |---|---|---|---|
-| 1 | `/mcp` with sign-in in the browser and keys, the level `full`, files and commands, every operation of the API, the pages | §50 to §55 | in review |
+| 1 | `/mcp` with sign-in in the browser and keys, the level `full`, files and commands, every operation of the API, the pages | §50 to §55 | done, [#452](https://github.com/mchrisgm/iglu-code/pull/452) |
 | 2 | Home mode starts at `full`, and the owner's own sign-in gives admin rights | §52 | in review with home mode; D-983, [#451](https://github.com/mchrisgm/iglu-code/issues/451) |
 
 **Tried for real:** Claude Code 2.1 connects to the mock server by its browser sign-in and with a key.

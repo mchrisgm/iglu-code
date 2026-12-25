@@ -29,16 +29,16 @@ func TestTheOwnerConnectsAnotherProxmoxServer(t *testing.T) {
 		},
 		Restart: func() { restarts++ },
 	}
-	got := decode[LookAtHomeProxmox200JSONResponse](t, atHome(s, http.MethodPost, "/api/home/proxmox/look", `{"address":"pve.lan","token_id":"iglu@pve!a","secret":"s3cret"}`, nil, device))
+	got := decode[LookAtHomeProxmox200JSONResponse](t, nearby(s, http.MethodPost, "/api/home/proxmox/look", `{"address":"pve.lan","token_id":"iglu@pve!a","secret":"s3cret"}`, nil, device))
 	if got.Address != "https://pve.lan:8006" || got.Storages == nil || (*got.Storages)[0].Name != "tank" {
 		t.Errorf("look = %+v", got)
 	}
-	says(t, atHome(s, http.MethodPost, "/api/home/proxmox/look", `{}`, nil, device), http.StatusBadRequest, "incomplete")
+	says(t, nearby(s, http.MethodPost, "/api/home/proxmox/look", `{}`, nil, device), http.StatusBadRequest, "incomplete")
 
 	const choice = `{"address":"pve.lan","token_id":" iglu@pve!a ","secret":"s3cret","storage":"tank","fingerprint":"AA:BB"}`
-	put := func() int { return atHome(s, http.MethodPut, "/api/home/proxmox", choice, nil, device).Code }
+	put := func() int { return nearby(s, http.MethodPut, "/api/home/proxmox", choice, nil, device).Code }
 	refuse = &home.WrongError{Page: "server", Message: "Choose another storage."}
-	if e := says(t, atHome(s, http.MethodPut, "/api/home/proxmox", choice, nil, device), http.StatusBadRequest, "wrong_server"); e.Message != "Choose another storage." || restarts != 0 {
+	if e := says(t, nearby(s, http.MethodPut, "/api/home/proxmox", choice, nil, device), http.StatusBadRequest, "wrong_server"); e.Message != "Choose another storage." || restarts != 0 {
 		t.Errorf("a server that does not fit: %+v, %d restarts", e, restarts)
 	}
 	refuse = nil
@@ -54,8 +54,8 @@ func TestTheOwnerConnectsAnotherProxmoxServer(t *testing.T) {
 	}
 
 	s.connections.Managed = true
-	says(t, atHome(s, http.MethodPut, "/api/home/proxmox", choice, nil, device), http.StatusConflict, "managed")
-	if now := decode[GetHome200JSONResponse](t, atHome(s, http.MethodGet, "/api/home", "", nil, device)); !now.Proxmox.Managed || now.StartedAt.IsZero() || restarts != 1 {
+	says(t, nearby(s, http.MethodPut, "/api/home/proxmox", choice, nil, device), http.StatusConflict, "managed")
+	if now := decode[GetHome200JSONResponse](t, nearby(s, http.MethodGet, "/api/home", "", nil, device)); !now.Proxmox.Managed || now.StartedAt.IsZero() || restarts != 1 {
 		t.Errorf("GET /api/home = %+v, %d restarts", now, restarts)
 	}
 }
@@ -70,19 +70,19 @@ func TestTheOwnerConnectsGitHubWithAToken(t *testing.T) {
 		return identity.Profile{Provider: identity.GitHub, Subject: "7", Login: "robin", DisplayName: "Robin", RefreshToken: token}, nil
 	}}
 	put := func(token string) *Error {
-		e := says(t, atHome(s, http.MethodPut, "/api/home/github", `{"token":"`+token+`"}`, nil, device), http.StatusBadRequest, "token_refused")
+		e := says(t, nearby(s, http.MethodPut, "/api/home/github", `{"token":"`+token+`"}`, nil, device), http.StatusBadRequest, "token_refused")
 		return &e
 	}
 	if e := put("wrong"); strings.Contains(e.Message, "wrong") {
 		t.Error("the token is repeated")
 	}
 	account := func() string {
-		return deref(decode[GetHome200JSONResponse](t, atHome(s, http.MethodGet, "/api/home", "", nil, device)).Github)
+		return deref(decode[GetHome200JSONResponse](t, nearby(s, http.MethodGet, "/api/home", "", nil, device)).Github)
 	}
-	if got := decode[SetHomeGithub200JSONResponse](t, atHome(s, http.MethodPut, "/api/home/github", `{"token":" github_pat_1 "}`, nil, device)); got.Login != "robin" || account() != "robin" {
+	if got := decode[SetHomeGithub200JSONResponse](t, nearby(s, http.MethodPut, "/api/home/github", `{"token":" github_pat_1 "}`, nil, device)); got.Login != "robin" || account() != "robin" {
 		t.Errorf("connected %+v, shown as %q", got, account())
 	}
-	if rec := atHome(s, http.MethodDelete, "/api/home/github", "", nil, device); rec.Code != http.StatusNoContent || account() != "" {
+	if rec := nearby(s, http.MethodDelete, "/api/home/github", "", nil, device); rec.Code != http.StatusNoContent || account() != "" {
 		t.Errorf("DELETE /api/home/github = %d, shown as %q", rec.Code, account())
 	}
 	var audited int
@@ -101,6 +101,6 @@ func TestACompanyConnectsNothingLikeAHome(t *testing.T) {
 		{http.MethodPut, "/api/home/github", `{"token":"x"}`},
 		{http.MethodDelete, "/api/home/github", ``},
 	} {
-		says(t, atHome(s, c[0], c[1], c[2], at, admin), http.StatusNotFound, "not_found")
+		says(t, nearby(s, c[0], c[1], c[2], at, admin), http.StatusNotFound, "not_found")
 	}
 }

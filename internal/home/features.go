@@ -89,9 +89,9 @@ var Features = []Feature{
 			f["jobs.jobs"], f["jobs.max_concurrent_jobs"], f["jobs.max_schedules"] = "scheduled", 10, plenty
 			f["jobs.max_job_runtime_hours"] = 7 * 24
 		}},
-	{ID: "ai", Group: "Work", Name: "AI assistants", Help: "Assistants inside igloos, and Iglu for the assistants on your laptop.",
+	{ID: "ai", Group: "Work", Name: "AI assistants", Help: "Assistants inside igloos, and Iglu for the assistants on your laptop, which work in it as you once you connect them.",
 		on: func(c catalogues, f map[string]any) {
-			f["ai.ai_providers"], f["ai.mcp"], f["ai.mcp_logs"] = c.AiProviders, "actions", true
+			f["ai.ai_providers"], f["ai.mcp"], f["ai.mcp_logs"] = c.AiProviders, "full", true
 		}},
 	{ID: "data", Group: "Work", Name: "Network drives and databases", Help: "Attach a NAS, a database or an online service to an igloo.",
 		on: func(c catalogues, f map[string]any) {

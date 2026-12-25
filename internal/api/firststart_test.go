@@ -38,26 +38,26 @@ func says(t *testing.T, rec *httptest.ResponseRecorder, status int, code string)
 func TestAServerThatIsNotSetUpServesTheFirstStartOnly(t *testing.T) {
 	s := firstStart(t, Wizard{Proxmox: home.Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "s3cret"}}) //nolint:gosec // G101: made up
 
-	got := decode[GetFirstStart200JSONResponse](t, atHome(s, http.MethodGet, "/api/first-start", "", nil))
+	got := decode[GetFirstStart200JSONResponse](t, nearby(s, http.MethodGet, "/api/first-start", "", nil))
 	if got.CodeNeeded || got.Features == nil || len(*got.Features) != len(home.Features) || !(*got.Features)[0].On {
 		t.Errorf("GET /api/first-start = %+v", got)
 	}
 	if got.Proxmox == nil || !got.Proxmox.Managed || deref(got.Proxmox.Address) != "https://pve.lan:8006" {
 		t.Errorf("the server that the environment names = %+v", got.Proxmox)
 	}
-	if rec := atHome(s, http.MethodGet, "/api/first-start", "", nil); strings.Contains(rec.Body.String(), "s3cret") {
+	if rec := nearby(s, http.MethodGet, "/api/first-start", "", nil); strings.Contains(rec.Body.String(), "s3cret") {
 		t.Error("the configured secret is shown")
 	}
 	for _, path := range []string{"/api/me", "/auth/providers", "/api/home", "/scim/v2/Users", "/metrics"} {
-		says(t, atHome(s, http.MethodGet, path, "", nil), http.StatusServiceUnavailable, "not_set_up")
+		says(t, nearby(s, http.MethodGet, path, "", nil), http.StatusServiceUnavailable, "not_set_up")
 	}
-	if rec := atHome(s, http.MethodGet, "/healthz", "", nil); rec.Code != http.StatusOK {
+	if rec := nearby(s, http.MethodGet, "/healthz", "", nil); rec.Code != http.StatusOK {
 		t.Errorf("/healthz = %d", rec.Code)
 	}
-	if rec := atHome(s, http.MethodGet, "/readyz", "", nil); rec.Code != http.StatusServiceUnavailable {
+	if rec := nearby(s, http.MethodGet, "/readyz", "", nil); rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("/readyz = %d", rec.Code)
 	}
-	if rec := atHome(s, http.MethodGet, "/", "", func(r *http.Request) { r.Header.Set("Accept", "text/html") }); rec.Code != http.StatusOK {
+	if rec := nearby(s, http.MethodGet, "/", "", func(r *http.Request) { r.Header.Set("Accept", "text/html") }); rec.Code != http.StatusOK {
 		t.Errorf("the app = %d", rec.Code)
 	}
 }
@@ -71,40 +71,40 @@ func TestTheFirstStartIsForTheHomeNetworkAlone(t *testing.T) {
 			r.Header.Set("Origin", "http://iglu.attacker.example")
 		},
 	} {
-		says(t, atHome(s, http.MethodGet, "/api/first-start", "", change), http.StatusForbidden, "not_near")
-		says(t, atHome(s, http.MethodPost, "/api/first-start/finish", `{"home":true,"time_zone":"UTC"}`, change), http.StatusForbidden, "not_near")
-		if rec := atHome(s, http.MethodGet, "/", "", change); rec.Code != http.StatusForbidden {
+		says(t, nearby(s, http.MethodGet, "/api/first-start", "", change), http.StatusForbidden, "not_near")
+		says(t, nearby(s, http.MethodPost, "/api/first-start/finish", `{"home":true,"time_zone":"UTC"}`, change), http.StatusForbidden, "not_near")
+		if rec := nearby(s, http.MethodGet, "/", "", change); rec.Code != http.StatusForbidden {
 			t.Errorf("%s, the app = %d, want 403", name, rec.Code)
 		}
-		if rec := atHome(s, http.MethodGet, "/healthz", "", change); rec.Code != http.StatusOK {
+		if rec := nearby(s, http.MethodGet, "/healthz", "", change); rec.Code != http.StatusOK {
 			t.Errorf("%s, /healthz = %d", name, rec.Code)
 		}
 	}
 	// Another page in the owner's browser cannot answer for them.
-	says(t, atHome(s, http.MethodPost, "/api/first-start/finish", `{"home":true,"time_zone":"UTC"}`, func(r *http.Request) { r.Header.Set("Origin", "http://192.168.1.99") }),
+	says(t, nearby(s, http.MethodPost, "/api/first-start/finish", `{"home":true,"time_zone":"UTC"}`, func(r *http.Request) { r.Header.Set("Origin", "http://192.168.1.99") }),
 		http.StatusForbidden, "bad_origin")
 }
 
 func TestTheFirstStartAsksForItsCode(t *testing.T) {
 	s := firstStart(t, Wizard{Code: "blue-ice", Proxmox: home.Server{Address: "https://pve.lan:8006"}})
-	got := decode[GetFirstStart200JSONResponse](t, atHome(s, http.MethodGet, "/api/first-start", "", nil))
+	got := decode[GetFirstStart200JSONResponse](t, nearby(s, http.MethodGet, "/api/first-start", "", nil))
 	if !got.CodeNeeded || got.Proxmox != nil || got.Features != nil {
 		t.Errorf("without the code: %+v", got)
 	}
 	code := func(value string) func(*http.Request) {
 		return func(r *http.Request) { r.Header.Set("Iglu-Setup-Code", value) }
 	}
-	if got := decode[GetFirstStart200JSONResponse](t, atHome(s, http.MethodGet, "/api/first-start", "", code("blue-ice"))); got.CodeNeeded || got.Proxmox == nil {
+	if got := decode[GetFirstStart200JSONResponse](t, nearby(s, http.MethodGet, "/api/first-start", "", code("blue-ice"))); got.CodeNeeded || got.Proxmox == nil {
 		t.Errorf("with the code: %+v", got)
 	}
 	for _, path := range []string{"/api/first-start/proxmox", "/api/first-start/finish"} {
-		says(t, atHome(s, http.MethodPost, path, `{"home":true,"time_zone":"UTC"}`, code("red-ice")), http.StatusUnauthorized, "wrong_code")
+		says(t, nearby(s, http.MethodPost, path, `{"home":true,"time_zone":"UTC"}`, code("red-ice")), http.StatusUnauthorized, "wrong_code")
 	}
 	// Guessing is slow.
 	for range loginRatePerMinute {
-		atHome(s, http.MethodGet, "/api/first-start", "", code("guess"))
+		nearby(s, http.MethodGet, "/api/first-start", "", code("guess"))
 	}
-	if rec := atHome(s, http.MethodGet, "/api/first-start", "", code("blue-ice")); rec.Code != http.StatusTooManyRequests {
+	if rec := nearby(s, http.MethodGet, "/api/first-start", "", code("blue-ice")); rec.Code != http.StatusTooManyRequests {
 		t.Errorf("after many wrong codes = %d, want 429", rec.Code)
 	}
 }
@@ -127,7 +127,7 @@ func TestAProxmoxServerIsTriedBeforeItIsUsed(t *testing.T) {
 			return proxmox.Found{Version: "9.3.1", Nodes: []string{"pve"}, Storages: []proxmox.Storage{{Name: "tank", Kind: "zfspool", Fits: true, Free: 5, Size: 9}}}, nil
 		}})
 	try := func(body string) *httptest.ResponseRecorder {
-		return atHome(s, http.MethodPost, "/api/first-start/proxmox", body, nil)
+		return nearby(s, http.MethodPost, "/api/first-start/proxmox", body, nil)
 	}
 	got := decode[TryFirstStartProxmox200JSONResponse](t, try(`{"address":"pve.lan","token_id":"iglu@pve!iglu","secret":"x"}`))
 	if got.Address != "https://pve.lan:8006" || got.Certificate == nil || got.Certificate.Fingerprint != "AA:BB" || got.Storages != nil {
@@ -175,7 +175,7 @@ func TestFinishingSignsTheOwnerIn(t *testing.T) {
 	}})
 	const answers = `{"home":true,"time_zone":"Europe/London","name":"Robin","passcode":"246810","features_off":["docker"],"github_token":" github_pat_1 "}`
 	finish := func(body string) *httptest.ResponseRecorder {
-		return atHome(s, http.MethodPost, "/api/first-start/finish", body, nil)
+		return nearby(s, http.MethodPost, "/api/first-start/finish", body, nil)
 	}
 
 	refuse = &home.WrongError{Page: "server", Message: "Iglu cannot reach that address."}
@@ -224,6 +224,6 @@ func TestTheFirstStartIsGoneOnceIgluIsSetUp(t *testing.T) {
 				body = `{}`
 			}
 		}
-		says(t, atHome(s, method, path, body, nil), http.StatusNotFound, "not_found")
+		says(t, nearby(s, method, path, body, nil), http.StatusNotFound, "not_found")
 	}
 }

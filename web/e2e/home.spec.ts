@@ -1,10 +1,11 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import type { Browser, Page, TestInfo } from '@playwright/test'
+import { Assistant } from './assistant'
 import { clientAddress, expect, overflow, scan, settled, test as base } from './helpers'
 
 // Iglu for one person at home: the first start in the browser, the passcode
-// and Home settings (home spec §44 to §46, §51.5 criteria 1 to 6).
+// and Home settings (home spec §44 to §46, §57.5 criteria 1 to 6).
 
 const passcode = '246810'
 
@@ -296,6 +297,49 @@ test('a feature that is switched off is gone from the app and from its API', asy
   await done
   await page.goto(`/igloos/${id}?tab=hosting`)
   await expect(page.getByRole('heading', { name: 'Detected servers' })).toBeVisible()
+})
+
+test('an AI assistant asks for the passcode, and then does in a home what its owner can', async ({ page, request, iglu }, info) => {
+  await iglu({ IGLU_DEMO: 'home' })
+  // It opens a browser that Iglu has not met: the request waits behind the passcode.
+  const assistant = new Assistant(request, 'Claude')
+  await page.route('http://127.0.0.1:4719/**', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Back at the assistant</h1>' }))
+  const asked = await assistant.start()
+  await page.goto(asked)
+  await expect(page.getByRole('heading', { level: 1, name: 'Enter your passcode' })).toBeVisible()
+  await type(page, '111111')
+  await expect(page.getByText('That is not the passcode')).toBeVisible()
+  await type(page, passcode)
+  await expect(page.getByRole('heading', { name: 'Claude asks to use Iglu as you' })).toBeVisible()
+  await expect(page).toHaveURL(asked)
+  await look(page, info, 'assistant-connect')
+  const answer = assistant.answer(page)
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await assistant.finish(await answer)
+  await expect(page.getByRole('heading', { name: 'Back at the assistant' })).toBeVisible()
+  expect(await assistant.call('list_igloos')).toBeTruthy()
+
+  await page.goto('/profile')
+  const section = page.locator('[data-tour="profile-assistants"]')
+  await expect(section).toContainText('http://localhost:8787/mcp')
+  await section.getByRole('button', { name: 'Make a key' }).click()
+  await page.getByLabel('Name').fill('Laptop')
+  await page.getByLabel('Change how Iglu is set up').check()
+  await look(page, info, 'assistant-key')
+  await page.getByRole('button', { name: 'Make key' }).click()
+  const key = await page.getByRole('dialog').getByLabel('key', { exact: true }).textContent()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(section).toContainText('Works in Iglu as you, and changes how it is set up')
+  await expect(section.getByRole('button', { name: /Confirm admin access/ })).toHaveCount(0)
+  assistant.use(key!.trim())
+  expect(JSON.stringify(await assistant.call('call_operation', { operation: 'getHomeFeatures' }))).toContain('AI assistants')
+
+  await page.goto('/home-settings')
+  const saved = page.waitForResponse((r) => r.url().endsWith('/api/home/features') && r.request().method() === 'PUT' && r.ok())
+  await page.getByRole('switch', { name: 'AI assistants' }).click()
+  await saved
+  await page.goto('/profile')
+  await expect(section).toContainText('The AI assistants feature is off.')
 })
 
 test('Proxmox and GitHub are connected and changed in Home settings', async ({ page, iglu }, info) => {
