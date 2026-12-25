@@ -110,6 +110,7 @@ tar -c hostd/ca.crt hostd/pve.crt hostd/pve.key | node "tar -C iglu -x"
 node sh -es "$IGLOO_NIC" "$NODE" <<'SETUP'
 { # read to the end first: what runs here may read the rest otherwise
 cd iglu
+trap '[ $? = 0 ] || { ip -br addr; journalctl -b --no-pager -n 60; } >&2' EXIT
 rm -f /etc/apt/sources.list.d/pve-enterprise.sources /etc/apt/sources.list.d/ceph.sources
 nic=$(ip -br link | awk -v mac="$1" '$3 == mac { print $1 }')
 cat >>/etc/network/interfaces <<IF
@@ -129,10 +130,18 @@ apt-get install -y -qq unbound cifs-utils nfs-common conntrack >/dev/null
 cp deploy/unbound-igloo.conf /etc/unbound/unbound.conf.d/iglu.conf
 : >/etc/unbound/iglu-names.conf
 unbound-checkconf
-systemctl restart unbound
+systemctl restart unbound || { ip -br addr; journalctl -u unbound --no-pager -n 40; sleep 3; systemctl restart unbound; } # TEMPORARY
 install -D -m 0644 deploy/igloo-gateway.nft /etc/nftables.d/iglu-gateway.nft
 echo 'include "/etc/nftables.d/*.nft"' >>/etc/nftables.conf
 systemctl enable --now nftables
+
+# The test turns the firewall on. 10.0.2.2 is this machine, as the node sees it.
+cat >/etc/pve/firewall/cluster.fw <<'FW'
+[RULES]
+IN ACCEPT -source 10.0.2.2 -p tcp -dport 22,8006,8790
+IN ACCEPT -source 10.77.0.0/22 -dest 10.77.0.1 -p udp -dport 53
+IN ACCEPT -source 10.77.0.0/22 -dest 10.77.0.1 -p tcp -dport 53
+FW
 
 scripts/create-proxmox-role.sh iglu local-zfs vmbr1 >token
 scripts/install-hostd.sh install hostd pve "$2" bin/iglu-hostd
@@ -140,7 +149,6 @@ pveam update >/dev/null
 pveam download local "$(pveam available --section system | awk '/debian-12-standard/ { print $2 }')" >/dev/null
 pveversion
 pvesm status
-pvesh get /cluster/firewall/options
 exit
 }
 SETUP

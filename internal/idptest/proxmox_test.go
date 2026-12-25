@@ -129,6 +129,10 @@ func TestIgluOnProxmox(t *testing.T) {
 		return pve.run(t, fmt.Sprintf("pct exec %s -- su - dev -c '%s'", vmid, command))
 	}
 
+	create := func(name string) {
+		t.Helper()
+		ada.api(http.MethodPost, "/api/igloos", object{"name": name, "template_id": "base", "settings": object{"igloos.cores": 2, "igloos.memory_mb": 2048, "igloos.disk_gb": 20}}, &igloo)
+	}
 	step("an igloo", func(t *testing.T) {
 		var group, policy struct{ ID string }
 		ada.api(http.MethodPost, "/api/admin/groups", object{"name": "Testers", "owners": []string{me.ID}}, &group)
@@ -138,7 +142,19 @@ func TestIgluOnProxmox(t *testing.T) {
 			"features.terminal": true, "features.snapshots": true, "features.reset": true, "saving.save_points_max": 5, "workspace.apps": []string{"vscode", "terminal"},
 		}}, &policy)
 		ada.api(http.MethodPost, "/api/admin/groups/"+group.ID+"/policies", object{"policy": policy.ID}, nil)
-		ada.api(http.MethodPost, "/api/igloos", object{"name": "first", "template_id": "base", "settings": object{"igloos.cores": 2, "igloos.memory_mb": 2048, "igloos.disk_gb": 20}}, &igloo)
+
+		create("unguarded")
+		eventually(t, "an igloo is stopped while the cluster's firewall is off", 5*time.Minute, func() bool {
+			ada.api(http.MethodGet, "/api/igloos/"+igloo.ID, nil, &igloo)
+			return igloo.Status == "error" || igloo.Status == "running"
+		})
+		if !strings.Contains(igloo.Error, "the firewall of this igloo has no effect") {
+			t.Fatalf("without the cluster's firewall an igloo is %s (%s)", igloo.Status, igloo.Error)
+		}
+		ada.api(http.MethodDelete, "/api/igloos/"+igloo.ID+"?confirm=unguarded", nil, nil)
+		pve.run(t, "pvesh set /cluster/firewall/options --enable 1")
+
+		create("first")
 		reaches(t, "running", 5*time.Minute)
 		if err := pool.QueryRow(t.Context(), `SELECT vmid::text FROM igloos WHERE id = $1`, igloo.ID).Scan(&vmid); err != nil {
 			t.Fatal(err)
