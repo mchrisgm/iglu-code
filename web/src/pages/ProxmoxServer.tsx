@@ -47,7 +47,7 @@ export function useProxmox(typed: Typed, onChange: (patch: Partial<Typed>) => vo
     onChange({ ...('storage' in patch ? {} : { storage: '', fingerprint: '' }), ...patch })
   }
   const connected = found && !found.certificate ? found : undefined
-  return { typed, found, busy, error, connected, connect, edit, action: connected ? undefined : found ? 'Trust this server' : 'Connect' }
+  return { typed, found, busy, error, connected, connect, edit, action: connected ? undefined : found ? 'Yes, trust it' : 'Connect' }
 }
 
 /** The fields, the certificate to trust, and the storages to choose from. */

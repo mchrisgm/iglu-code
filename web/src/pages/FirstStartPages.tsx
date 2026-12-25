@@ -277,9 +277,11 @@ export function ReadyPage({ answers, start, onGo }: PageProps) {
         <div key={page}>
           <dt>{name}</dt>
           <dd>{value}</dd>
-          <Button variant="ghost" onClick={() => onGo(page)} aria-label={`Change: ${name}`} data-tour={`set-up-change-${page}`}>
-            Change
-          </Button>
+          <dd className="summary__change">
+            <Button variant="ghost" onClick={() => onGo(page)} aria-label={`Change: ${name}`} data-tour={`set-up-change-${page}`}>
+              Change
+            </Button>
+          </dd>
         </div>
       ))}
     </dl>
