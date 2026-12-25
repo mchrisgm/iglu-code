@@ -380,9 +380,10 @@ func igloos(i *iglu, base *vm) bool {
 	// An igloo from the template.
 	one := copies("one", "10.0.2.21", 21, base, false)
 	one.boot("52:54:00:00:00:21", drive("iglu-emil-1", one.ip, "11111111-0000-4000-8000-000000000001"))
-	c := i.wait(one, 1, 15*time.Minute)
+	c := i.wait(one, 1, 8*time.Minute)
 	if c == nil {
 		one.screen("not enrolled")
+		one.step(2*time.Minute, watched)
 		one.step(time.Minute, state)
 		one.step(time.Minute, logs)
 		return false

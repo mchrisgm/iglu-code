@@ -12,7 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false }
+          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, gate: registry }
+          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, gate: api }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,7 +44,7 @@ jobs:
       - name: Build
         run: |
           mkdir -p bin/clients
-          GOOS=windows go build -trimpath -o bin/ ./cmd/iglu-agent ./cmd/iglu-data
+          GOOS=windows go build -trimpath -ldflags "-X github.com/mchrisgm/iglu-code/internal/agent.gate=${{ matrix.gate }}" -o bin/ ./cmd/iglu-agent ./cmd/iglu-data
           npm --prefix clients/vscode-iglu ci
           npm --prefix clients/vscode-iglu run package
           cp clients/vscode-iglu/iglu.vsix bin/clients/iglu.vsix
