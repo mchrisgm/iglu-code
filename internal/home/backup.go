@@ -143,7 +143,8 @@ func (s *Service) BackUpDaily(ctx context.Context) (*Daily, error) {
 	}
 	out := &Daily{Folder: was.Folder}
 	now := store.SetBackupOutcomeParams{At: pgtype.Timestamptz{Time: s.now(), Valid: true}}
-	failed := s.BackUpTo(ctx, was.Folder)
+	// Not made if it is missing: that is a disk that is not there.
+	failed := s.writeTo(ctx, was.Folder)
 	if failed != nil {
 		out.News = was.Problem == ""
 		now = store.SetBackupOutcomeParams{At: pgtype.Timestamptz{Time: was.At, Valid: !was.At.IsZero()}, Problem: "Something went wrong. The log of the Iglu server says what."}
@@ -176,22 +177,28 @@ func (s *Service) OwnBackUp(ctx context.Context, w io.Writer) (backup.Manifest, 
 	return s.BackUp(ctx, w, string(passphrase))
 }
 
-// BackUpTo puts a backup into folder and takes the oldest away.
+// BackUpTo puts a backup into folder, which it makes if there is none, and
+// takes the oldest away.
 func (s *Service) BackUpTo(ctx context.Context, folder string) error {
 	if !filepath.IsAbs(folder) || filepath.Clean(folder) != folder {
 		return &WrongError{"backup", "Enter a folder of the Iglu server that starts with /, such as /mnt/backups/iglu."}
 	}
-	err := s.writeTo(ctx, folder)
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return unkept(folder, err)
+	}
+	return s.writeTo(ctx, folder)
+}
+
+// unkept is err in words for the owner, if it is about folder.
+func unkept(folder string, err error) error {
 	if path, ok := errors.AsType[*fs.PathError](err); ok && (strings.HasPrefix(path.Path, folder) || strings.HasPrefix(folder, path.Path)) {
 		return &WrongError{"backup", "Iglu cannot keep a backup in " + folder + ": " + path.Err.Error() + "."}
 	}
 	return err
 }
 
-func (s *Service) writeTo(ctx context.Context, folder string) error {
-	if err := os.MkdirAll(folder, 0o700); err != nil {
-		return err
-	}
+func (s *Service) writeTo(ctx context.Context, folder string) (err error) {
+	defer func() { err = unkept(folder, err) }()
 	// Written aside and renamed, so that a backup is never half there.
 	f, err := os.CreateTemp(folder, "iglu-backup-*.part")
 	if err != nil {

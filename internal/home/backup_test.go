@@ -105,8 +105,8 @@ func TestABackupThatFailsSaysWhy(t *testing.T) {
 	}
 	was := f.now
 	f.now = f.now.Add(24 * time.Hour)
-	// The disk is gone, and something else is in its place.
-	if err := errors.Join(os.RemoveAll(dir), os.WriteFile(dir, nil, 0o600)); err != nil {
+	// The disk is not mounted. A new folder in its place would hide that.
+	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
 	for i, news := range []bool{true, false} {
@@ -119,7 +119,7 @@ func TestABackupThatFailsSaysWhy(t *testing.T) {
 	if now, err := f.Backups(ctx); err != nil || !strings.Contains(now.Problem, dir) || now.At.Sub(was).Abs() > time.Second {
 		t.Errorf("Backups = %+v, %v", now, err)
 	}
-	if err := os.Remove(dir); err != nil {
+	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if made, err := f.BackUpDaily(ctx); err != nil || made == nil {
