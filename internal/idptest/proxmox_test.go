@@ -27,7 +27,7 @@ func (n node) file(name string) string { return filepath.Join(string(n), name) }
 
 func (n node) read(t *testing.T, name string) string {
 	t.Helper()
-	raw, err := os.ReadFile(n.file(name))
+	raw, err := os.ReadFile(n.file(name)) //nolint:gosec // G703: the folder that make test-proxmox made
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func (n node) read(t *testing.T, name string) string {
 // run runs a command as root on the node and gives what it printed.
 func (n node) run(t *testing.T, command string) string {
 	t.Helper()
-	ssh := exec.CommandContext(t.Context(), "ssh", "-q", "-i", n.file("id"), "-p", "2022", "-o", "UserKnownHostsFile="+n.file("known_hosts"), "root@127.0.0.1", command)
+	ssh := exec.CommandContext(t.Context(), "ssh", "-q", "-i", n.file("id"), "-p", "2022", "-o", "UserKnownHostsFile="+n.file("known_hosts"), "root@127.0.0.1", command) //nolint:gosec // G204: the test writes these commands
 	out, err := ssh.CombinedOutput()
 	if err != nil {
 		t.Fatalf("on the node: %s: %v\n%s", command, err, out)
@@ -62,7 +62,7 @@ func TestIgluOnProxmox(t *testing.T) {
 	startIglu(t, env)
 	admin := func(stdin string, args ...string) string {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), "../../bin/iglu-admin", args...)
+		cmd := exec.CommandContext(t.Context(), "../../bin/iglu-admin", args...) //nolint:gosec // G204: the program that make built
 		cmd.Env, cmd.Stdin = env, strings.NewReader(stdin)
 		var problems bytes.Buffer
 		cmd.Stderr = &problems
@@ -104,7 +104,7 @@ func TestIgluOnProxmox(t *testing.T) {
 			t.Fatalf("build-template.sh printed\n%s", out)
 		}
 		manifest := filepath.Join(t.TempDir(), "manifest.json")
-		if err := os.WriteFile(manifest, []byte(pve.run(t, "cat /root/iglu-templates/base-1.0.0/manifest.json")), 0o600); err != nil {
+		if err := os.WriteFile(manifest, []byte(pve.run(t, "cat /root/iglu-templates/base-1.0.0/manifest.json")), 0o600); err != nil { //nolint:gosec // G703: the test made the folder
 			t.Fatal(err)
 		}
 		admin(made[3], "template", "register", "--id", "base", "--version", "1.0.0", "--vmid", made[1], "--build-id", made[2], "--name", "Base", "--manifest", manifest)
