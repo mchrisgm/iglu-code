@@ -265,7 +265,7 @@ func (s *Service) BackupCoverage(ctx context.Context) (Coverage, error) {
 	if out.Storage == "" {
 		return out, nil
 	}
-	rows, err := store.New(s.pool).BackupCoverage(ctx)
+	rows, err := store.New(store.Route(s.pool)).BackupCoverage(ctx)
 	if err != nil {
 		return out, err
 	}

@@ -72,7 +72,10 @@ func (s *Server) finishLink(ctx context.Context, request FinishLoginRequestObjec
 	case err != nil:
 		return fail("failed", "code exchange failed: "+err.Error())
 	}
-	switch err := s.identity.Link(ctx, session.UserID, profile); {
+	err = s.recording(ctx, audit.Event{Action: "identity.link", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success,
+		Details: map[string]any{"provider": string(profile.Provider)}},
+		func(ctx context.Context) error { return s.identity.Link(ctx, session.UserID, profile) })
+	switch {
 	case errors.Is(err, identity.ErrIdentityTaken):
 		return fail("taken", "the account belongs to another user")
 	case errors.Is(err, identity.ErrProviderLinked):
@@ -81,8 +84,7 @@ func (s *Server) finishLink(ctx context.Context, request FinishLoginRequestObjec
 		slog.ErrorContext(ctx, "account link failed", "event", "auth.link_failed", "error", err.Error())
 		return fail("failed", "internal error")
 	}
-	s.record(ctx, audit.Event{Action: "identity.link", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success,
-		Details: map[string]any{"provider": string(profile.Provider)}})
+	s.identity.TellDirectory(ctx, profile)
 	if _, enabled := s.provider(profile.Provider); !enabled {
 		return done("linked=" + string(profile.Provider) + "&sign_in=no")
 	}

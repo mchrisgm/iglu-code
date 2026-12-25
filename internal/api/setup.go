@@ -57,7 +57,7 @@ var setupSteps = []struct {
 }
 
 func (s *Server) setupEntries(ctx context.Context) (map[string]setupEntry, error) {
-	raw, err := store.New(s.export.Pool).SetupProgress(ctx)
+	raw, err := store.New(store.Route(s.export.Pool)).SetupProgress(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return map[string]setupEntry{}, nil
 	}
@@ -76,7 +76,7 @@ func (s *Server) saveSetupEntry(ctx context.Context, step string, e *setupEntry)
 			return err
 		}
 	}
-	return store.New(s.export.Pool).SaveSetupStep(ctx, store.SaveSetupStepParams{Step: step, Entry: raw})
+	return store.New(store.Route(s.export.Pool)).SaveSetupStep(ctx, store.SaveSetupStepParams{Step: step, Entry: raw})
 }
 
 // setupState is every step as Iglu sees it now: done from what it can
@@ -86,7 +86,7 @@ func (s *Server) setupState(ctx context.Context) (SetupState, error) {
 	if err != nil {
 		return SetupState{}, err
 	}
-	q := store.New(s.export.Pool)
+	q := store.New(store.Route(s.export.Pool))
 	facts, err := q.SetupFacts(ctx)
 	if err != nil {
 		return SetupState{}, fmt.Errorf("setup: facts: %w", err)
@@ -126,7 +126,7 @@ func (s *Server) setupState(ctx context.Context) (SetupState, error) {
 func (s *Server) setupFact(ctx context.Context, id SetupWizardStepId, facts store.SetupFactsRow, e setupEntry) (bool, string, error) {
 	switch id {
 	case SetupWizardStepIdIdentity:
-		used, err := store.New(s.export.Pool).ProvidersSignedInWith(ctx)
+		used, err := store.New(store.Route(s.export.Pool)).ProvidersSignedInWith(ctx)
 		if err != nil {
 			return false, "", fmt.Errorf("setup: sign-ins: %w", err)
 		}

@@ -107,18 +107,23 @@ func (s *Server) CreateFreeze(ctx context.Context, request CreateFreezeRequestOb
 		return bad("targets", "Each target must be an existing "+strings.TrimSuffix(f.Scope, "s")+".")
 	}
 	session, _ := currentSession(ctx)
-	f, err = s.ops.Freeze(ctx, f, session.UserID)
+	err = s.together(ctx, func(ctx context.Context) (err error) {
+		if f, err = s.ops.Freeze(ctx, f, session.UserID); err != nil {
+			return err
+		}
+		details := map[string]any{"scope": f.Scope, "targets": f.Targets, "message": f.Message, "starts_at": f.StartsAt, "reason": f.Reason}
+		if f.ETA != nil {
+			details["eta"] = *f.ETA
+		}
+		s.record(ctx, audit.Event{Action: "ops.freeze", TargetType: "freeze", TargetID: f.ID, Outcome: audit.Success, Details: details})
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
 	if s.status != nil {
 		s.status.Forget()
 	}
-	details := map[string]any{"scope": f.Scope, "targets": f.Targets, "message": f.Message, "starts_at": f.StartsAt, "reason": f.Reason}
-	if f.ETA != nil {
-		details["eta"] = *f.ETA
-	}
-	s.record(ctx, audit.Event{Action: "ops.freeze", TargetType: "freeze", TargetID: f.ID, Outcome: audit.Success, Details: details})
 	return CreateFreeze201JSONResponse(freezeOf(f, now, true)), nil
 }
 
@@ -128,7 +133,9 @@ func (s *Server) LiftFreeze(ctx context.Context, request LiftFreezeRequestObject
 		return nil, errNoOps
 	}
 	session, _ := currentSession(ctx)
-	err := s.ops.Lift(ctx, request.Freeze.String(), session.UserID)
+	id := request.Freeze.String()
+	err := s.recording(ctx, audit.Event{Action: "ops.freeze_lift", TargetType: "freeze", TargetID: id, Outcome: audit.Success},
+		func(ctx context.Context) error { return s.ops.Lift(ctx, id, session.UserID) })
 	switch {
 	case errors.Is(err, ops.ErrNoFreeze):
 		return LiftFreeze404JSONResponse{Error: "not_found", Message: "There is no open freeze with that id."}, nil
@@ -138,6 +145,5 @@ func (s *Server) LiftFreeze(ctx context.Context, request LiftFreezeRequestObject
 	if s.status != nil {
 		s.status.Forget()
 	}
-	s.record(ctx, audit.Event{Action: "ops.freeze_lift", TargetType: "freeze", TargetID: request.Freeze.String(), Outcome: audit.Success})
 	return LiftFreeze204Response{}, nil
 }

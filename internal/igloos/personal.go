@@ -92,14 +92,14 @@ func (s *Service) SettingsVersions(ctx context.Context, user string) ([]EditorSe
 // UseSettings makes an earlier version the one new igloos start with, and
 // reports whether the person has it.
 func (s *Service) UseSettings(ctx context.Context, user, version string) (bool, error) {
-	n, err := store.New(s.pool).UseSettingsSync(ctx, store.UseSettingsSyncParams{ID: toUUID(version), UserID: toUUID(user), Now: s.stamp()})
+	n, err := store.New(store.Route(s.pool)).UseSettingsSync(ctx, store.UseSettingsSyncParams{ID: toUUID(version), UserID: toUUID(user), Now: s.stamp()})
 	return n > 0, err
 }
 
 // ClearSettings deletes every version of a person's editor settings and
 // says how many there were.
 func (s *Service) ClearSettings(ctx context.Context, user string) (int, error) {
-	n, err := store.New(s.pool).ClearSettingsSync(ctx, toUUID(user))
+	n, err := store.New(store.Route(s.pool)).ClearSettingsSync(ctx, toUUID(user))
 	return int(n), err
 }
 
@@ -528,12 +528,12 @@ func (s *Service) SetDotfiles(ctx context.Context, user string, d Dotfiles) erro
 	if _, err := s.cloneRequest(ctx, uid, RepoRef{Provider: d.Provider, Repo: d.Repo}); err != nil {
 		return err
 	}
-	return store.New(s.pool).SetUserDotfiles(ctx, store.SetUserDotfilesParams{UserID: uid, Provider: d.Provider, Repo: d.Repo, Script: d.Script, Now: s.stamp()})
+	return store.New(store.Route(s.pool)).SetUserDotfiles(ctx, store.SetUserDotfilesParams{UserID: uid, Provider: d.Provider, Repo: d.Repo, Script: d.Script, Now: s.stamp()})
 }
 
 // ClearDotfiles forgets the person's choice and says whether there was one.
 func (s *Service) ClearDotfiles(ctx context.Context, user string) (bool, error) {
-	n, err := store.New(s.pool).DeleteUserDotfiles(ctx, toUUID(user))
+	n, err := store.New(store.Route(s.pool)).DeleteUserDotfiles(ctx, toUUID(user))
 	return n > 0, err
 }
 

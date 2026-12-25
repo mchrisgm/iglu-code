@@ -24,10 +24,10 @@ const (
 type Resources func(ctx context.Context, kind string) ([]proxmox.Resource, error)
 
 // Service samples capacity and reads it back.
-type Service struct{ pool *pgxpool.Pool }
+type Service struct{ pool *store.DB }
 
 // New returns the service.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: store.Route(pool)} }
 
 const gib = 1 << 30
 

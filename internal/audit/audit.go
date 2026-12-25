@@ -79,7 +79,44 @@ func New(pool *pgxpool.Pool, keys *keyring.Keyring) *Log {
 
 // Write records events in a transaction of their own.
 func (l *Log) Write(ctx context.Context, events ...Event) error {
+	if kept, ok := ctx.Value(keptKey{}).(*[]Event); ok && store.InTx(ctx) {
+		for _, e := range events {
+			*kept = append(*kept, tagged(ctx, e))
+		}
+		return nil
+	}
 	return pgx.BeginFunc(ctx, l.pool, func(tx pgx.Tx) error { return l.Record(ctx, tx, events...) })
+}
+
+// InTx runs change in one transaction with the events that Write is given
+// under its context: all of it stays, or nothing does. A caller who hangs up
+// once the change is made does not undo it.
+func (l *Log) InTx(ctx context.Context, change func(ctx context.Context) error) error {
+	tx, err := l.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	done := context.WithoutCancel(ctx)
+	defer func() { _ = tx.Rollback(done) }() // a no-op after Commit
+	in, write := l.Keep(ctx, tx)
+	if err := change(in); err != nil {
+		return err
+	}
+	if err := write(); err != nil {
+		return err
+	}
+	return tx.Commit(done)
+}
+
+type keptKey struct{}
+
+// Keep returns a context for a change in tx (store.WithTx) under which Write
+// keeps its events, and write, which records them. That comes last in tx: the
+// chain lock is then held only until the commit, and nobody who waits for it
+// has rows locked that the rest of the change needs.
+func (l *Log) Keep(ctx context.Context, tx pgx.Tx) (in context.Context, write func() error) {
+	var kept []Event
+	return context.WithValue(store.WithTx(ctx, tx), keptKey{}, &kept), func() error { return l.Record(context.WithoutCancel(ctx), tx, kept...) }
 }
 
 // Record appends events inside tx, so that they are written, or not, with the

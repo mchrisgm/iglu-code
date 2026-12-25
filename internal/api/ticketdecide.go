@@ -89,7 +89,18 @@ func (s *Server) DecideByTicket(ctx context.Context, d ticketing.Decision) error
 			}
 		}
 	}
-	no, err := s.applyTicket(ctx, by, d)
+	var no *refused
+	decide := func(ctx context.Context) (err error) {
+		no, err = s.applyTicket(ctx, by, d)
+		return err
+	}
+	var err error
+	switch d.Kind {
+	case ticketing.AccessRequest, ticketing.DataAccessRequest, ticketing.CollabInvite, ticketing.BarrierCrossing:
+		err = s.together(ctx, decide)
+	default: // does more than change the database, or sees to it itself
+		err = decide(ctx)
+	}
 	if no != nil && no.body.Error == "busy" {
 		return &ticketing.Fault{Message: "The igloo is busy just now, so it is not handed over yet."}
 	}
@@ -128,12 +139,8 @@ func (s *Server) applyTicket(ctx context.Context, by identity.Session, d ticketi
 		}
 		return nil, s.dataDecided(ctx, r, g, d.Name)
 	case ticketing.DownloadRequest:
-		r, err := s.downloads.Decide(ctx, d.ID, downloads.Approver{UserID: d.UserID, Ticket: true}, d.Approve, why)
-		if err != nil {
-			return refusal(downloadRefusal, err)
-		}
-		s.downloadDecided(ctx, r, d.Approve, why)
-		return nil, nil
+		_, err := s.decideDownload(ctx, d.ID, downloads.Approver{UserID: d.UserID, Ticket: true}, d.Approve, why)
+		return refusal(downloadRefusal, err)
 	case ticketing.Transfer:
 		o, err := s.igloos.Offer(ctx, d.ID)
 		if err != nil {

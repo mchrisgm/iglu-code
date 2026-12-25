@@ -45,7 +45,7 @@ func (s *Service) PeopleLeftOut(ctx context.Context, providers []Provider) (ids,
 	for i, p := range providers {
 		left[i] = string(p)
 	}
-	rows, err := store.New(store.Route(s.pool)).PeopleLeftOut(ctx, left)
+	rows, err := store.New(s.pool).PeopleLeftOut(ctx, left)
 	if err != nil {
 		return nil, nil, fmt.Errorf("identity: people left out: %w", err)
 	}
@@ -59,7 +59,7 @@ func (s *Service) PeopleLeftOut(ctx context.Context, providers []Provider) (ids,
 // carries if it has one. Whoever has an account at a provider that comes back
 // to the sign-in page is let in again by signing in there.
 func (s *Service) SuspendLeftOut(ctx context.Context, ids []string) error {
-	if err := store.New(store.Route(s.pool)).SuspendLeftOut(ctx, groupIDs(ids)); err != nil {
+	if err := store.New(s.pool).SuspendLeftOut(ctx, groupIDs(ids)); err != nil {
 		return fmt.Errorf("identity: suspend people left out: %w", err)
 	}
 	return nil

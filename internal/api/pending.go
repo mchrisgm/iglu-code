@@ -398,18 +398,21 @@ func (s *Server) invite(ctx context.Context, user string, held roles.Permissions
 	if err != nil {
 		return pending.Person{}, err
 	}
-	p, err := s.pending.Create(ctx, user, d)
-	if err != nil {
-		return p, err
-	}
-	if err := s.pending.Record(ctx, p.ID, found, result); err != nil {
-		return p, err
-	}
-	if p, err = s.pending.Get(ctx, p.ID); err != nil {
-		return p, err
-	}
-	s.record(ctx, pendingEvent("pending_user.invite", p))
-	return p, nil
+	var p pending.Person
+	err = s.together(ctx, func(ctx context.Context) (err error) {
+		if p, err = s.pending.Create(ctx, user, d); err != nil {
+			return err
+		}
+		if err := s.pending.Record(ctx, p.ID, found, result); err != nil {
+			return err
+		}
+		if p, err = s.pending.Get(ctx, p.ID); err != nil {
+			return err
+		}
+		s.record(ctx, pendingEvent("pending_user.invite", p))
+		return nil
+	})
+	return p, err
 }
 
 // ChangePendingUser rewrites an open invitation (spec §4.2).
@@ -479,7 +482,9 @@ func (s *Server) LookUpPendingUser(ctx context.Context, request LookUpPendingUse
 		found, result, err = s.pending.Look(ctx, s.directory, p.ID, session.UserID, p.Email)
 	}
 	if err == nil {
-		err = s.pending.Record(ctx, p.ID, found, result)
+		err = s.recording(ctx, audit.Event{Action: "pending_user.lookup", TargetType: "pending_user", TargetID: p.ID, Outcome: audit.Success,
+			Details: map[string]any{"result": result, "at": time.Now().UTC()}},
+			func(ctx context.Context) error { return s.pending.Record(ctx, p.ID, found, result) })
 	}
 	if err == nil {
 		p, err = s.pending.Get(ctx, p.ID)
@@ -490,8 +495,6 @@ func (s *Server) LookUpPendingUser(ctx context.Context, request LookUpPendingUse
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, audit.Event{Action: "pending_user.lookup", TargetType: "pending_user", TargetID: p.ID, Outcome: audit.Success,
-		Details: map[string]any{"result": result, "at": time.Now().UTC()}})
 	return LookUpPendingUser200JSONResponse(pendingRow(p, covered)), nil
 }
 
@@ -575,12 +578,14 @@ func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permiss
 	if !open {
 		return s.invite(ctx, user, held, d)
 	}
-	p, err := s.pending.AddGroup(ctx, was.ID, d.Groups[0].GroupID, d.Groups[0].ExpiresAt)
-	if err != nil {
-		return p, err
-	}
-	s.record(ctx, pendingEvent("pending_user.change", p))
-	return p, nil
+	var p pending.Person
+	err = s.together(ctx, func(ctx context.Context) (err error) {
+		if p, err = s.pending.AddGroup(ctx, was.ID, d.Groups[0].GroupID, d.Groups[0].ExpiresAt); err == nil {
+			s.record(ctx, pendingEvent("pending_user.change", p))
+		}
+		return err
+	})
+	return p, err
 }
 
 func (r refused) VisitRemovePendingMemberResponse(w http.ResponseWriter) error { return r.write(w) }

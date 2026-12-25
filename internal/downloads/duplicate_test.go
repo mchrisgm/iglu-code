@@ -74,6 +74,9 @@ func TestLeaveToDuplicateIsAskedForGivenAndUsedOnce(t *testing.T) {
 	if err != nil || got.Status != "approved" || got.UsesLeft == nil || *got.UsesLeft != 1 || !got.LinkExpiresAt.Equal(now.Add(7*24*time.Hour).Truncate(time.Microsecond)) {
 		t.Fatalf("approved: %+v %v", got, err)
 	}
+	if _, err := s.Decided(ctx, got, "Fine"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.Take(ctx, req.ID, ana); problem(err) != "link_spent " {
 		t.Errorf("it works as a download link: %v", err)
 	}

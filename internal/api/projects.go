@@ -248,7 +248,26 @@ func (s *Server) CreateProject(ctx context.Context, request CreateProjectRequest
 		}
 		plan = &pl
 	}
-	p, err := s.projects.Create(ctx, session.UserID, d, entitled[int](ents, "projects.max_projects"))
+	var p projects.Project
+	names := []string{}
+	finish := func(ctx context.Context) error {
+		for _, r := range repos {
+			if _, err := s.projects.AddRepo(ctx, p.ID, r, session.UserID); err != nil {
+				return err
+			}
+			names = append(names, r.Provider+":"+r.FullName)
+		}
+		s.record(ctx, audit.Event{Action: "project.create", TargetType: "project", TargetID: p.ID, Outcome: audit.Success,
+			Details: map[string]any{"name": p.Name, "slug": p.Slug, "group": p.GroupID, "repos": names}})
+		return nil
+	}
+	err = s.together(ctx, func(ctx context.Context) (err error) {
+		p, err = s.projects.Create(ctx, session.UserID, d, entitled[int](ents, "projects.max_projects"))
+		if err != nil || plan != nil {
+			return err
+		}
+		return finish(ctx)
+	})
 	if ref, ok := projectsRefusal(err); ok {
 		return ref, nil
 	}
@@ -259,16 +278,10 @@ func (s *Server) CreateProject(ctx context.Context, request CreateProjectRequest
 		if refusal, err := s.createRepo(ctx, session.UserID, p, *plan, true); refusal != nil || err != nil {
 			return refusalOrNil(refusal), err
 		}
-	}
-	names := []string{}
-	for _, r := range repos {
-		if _, err := s.projects.AddRepo(ctx, p.ID, r, session.UserID); err != nil {
+		if err := s.together(ctx, finish); err != nil {
 			return nil, err
 		}
-		names = append(names, r.Provider+":"+r.FullName)
 	}
-	s.record(ctx, audit.Event{Action: "project.create", TargetType: "project", TargetID: p.ID, Outcome: audit.Success,
-		Details: map[string]any{"name": p.Name, "slug": p.Slug, "group": p.GroupID, "repos": names}})
 	out, err := s.projectDetail(ctx, p, session, projects.Access{See: true, Owner: true}, manager)
 	return CreateProject201JSONResponse(out), err
 }
@@ -424,13 +437,14 @@ func (s *Server) ChangeProject(ctx context.Context, request ChangeProjectRequest
 		}
 	}
 	if len(changed) > 0 {
-		if err := s.projects.Update(ctx, after); err != nil {
+		err := s.recording(ctx, audit.Event{Action: "project.change", TargetType: "project", TargetID: p.ID, Outcome: audit.Success, Details: changed},
+			func(ctx context.Context) error { return s.projects.Update(ctx, after) })
+		if err != nil {
 			if ref, ok := projectsRefusal(err); ok {
 				return ref, nil
 			}
 			return nil, err
 		}
-		s.record(ctx, audit.Event{Action: "project.change", TargetType: "project", TargetID: p.ID, Outcome: audit.Success, Details: changed})
 		if p, err = s.projects.Get(ctx, p.ID); err != nil {
 			return nil, err
 		}
@@ -493,14 +507,16 @@ func (s *Server) ChangeProjectOwner(ctx context.Context, request ChangeProjectOw
 		if err != nil || !entitled[bool](ents, "projects.enabled") {
 			return projectRefused(http.StatusUnprocessableEntity, "invalid", "Their policies do not let them have projects."), nil
 		}
-		if err := s.projects.ChangeOwner(ctx, p, to, session.UserID, entitled[int](ents, "projects.max_projects")); err != nil {
+		err = s.recording(ctx, audit.Event{Action: "project.owner_change", TargetType: "project", TargetID: p.ID, Outcome: audit.Success,
+			Details: map[string]any{"name": p.Name, "before": p.OwnerID, "after": to}}, func(ctx context.Context) error {
+			return s.projects.ChangeOwner(ctx, p, to, session.UserID, entitled[int](ents, "projects.max_projects"))
+		})
+		if err != nil {
 			if ref, ok := projectsRefusal(err); ok {
 				return ref, nil
 			}
 			return nil, err
 		}
-		s.record(ctx, audit.Event{Action: "project.owner_change", TargetType: "project", TargetID: p.ID, Outcome: audit.Success,
-			Details: map[string]any{"name": p.Name, "before": p.OwnerID, "after": to}})
 		if p, err = s.projects.Get(ctx, p.ID); err != nil {
 			return nil, err
 		}
@@ -524,13 +540,14 @@ func (s *Server) ArchiveProject(ctx context.Context, request ArchiveProjectReque
 	if err != nil {
 		return nil, err
 	}
-	if err := s.projects.Archive(ctx, p.ID); err != nil {
+	err = s.recording(ctx, audit.Event{Action: "project.archive", TargetType: "project", TargetID: p.ID, Outcome: audit.Success, Details: map[string]any{"name": p.Name}},
+		func(ctx context.Context) error { return s.projects.Archive(ctx, p.ID) })
+	if err != nil {
 		if ref, ok := projectsRefusal(err); ok {
 			return ref, nil
 		}
 		return nil, err
 	}
-	s.record(ctx, audit.Event{Action: "project.archive", TargetType: "project", TargetID: p.ID, Outcome: audit.Success, Details: map[string]any{"name": p.Name}})
 	if p, err = s.projects.Get(ctx, p.ID); err != nil {
 		return nil, err
 	}
@@ -554,13 +571,16 @@ func (s *Server) AddProjectRepo(ctx context.Context, request AddProjectRepoReque
 	if refusal != nil {
 		return refusal, nil
 	}
-	added, err := s.projects.AddRepo(ctx, p.ID, r, session.UserID)
+	err = s.together(ctx, func(ctx context.Context) error {
+		added, err := s.projects.AddRepo(ctx, p.ID, r, session.UserID)
+		if added {
+			s.record(ctx, audit.Event{Action: "project.repo_add", TargetType: "project", TargetID: p.ID, Outcome: audit.Success,
+				Details: map[string]any{"provider": r.Provider, "repo": r.FullName}})
+		}
+		return err
+	})
 	if err != nil {
 		return nil, err
-	}
-	if added {
-		s.record(ctx, audit.Event{Action: "project.repo_add", TargetType: "project", TargetID: p.ID, Outcome: audit.Success,
-			Details: map[string]any{"provider": r.Provider, "repo": r.FullName}})
 	}
 	out, err := s.projectDetail(ctx, p, session, acc, manager)
 	return AddProjectRepo200JSONResponse(out), err
@@ -578,14 +598,16 @@ func (s *Server) RemoveProjectRepo(ctx context.Context, request RemoveProjectRep
 	if err != nil {
 		return nil, err
 	}
-	if err := s.projects.RemoveRepo(ctx, p.ID, string(request.Params.Provider), request.Params.FullName); err != nil {
+	err = s.recording(ctx, audit.Event{Action: "project.repo_remove", TargetType: "project", TargetID: p.ID, Outcome: audit.Success,
+		Details: map[string]any{"provider": string(request.Params.Provider), "repo": request.Params.FullName}}, func(ctx context.Context) error {
+		return s.projects.RemoveRepo(ctx, p.ID, string(request.Params.Provider), request.Params.FullName)
+	})
+	if err != nil {
 		if ref, ok := projectsRefusal(err); ok {
 			return ref, nil
 		}
 		return nil, err
 	}
-	s.record(ctx, audit.Event{Action: "project.repo_remove", TargetType: "project", TargetID: p.ID, Outcome: audit.Success,
-		Details: map[string]any{"provider": string(request.Params.Provider), "repo": request.Params.FullName}})
 	out, err := s.projectDetail(ctx, p, session, acc, manager)
 	return RemoveProjectRepo200JSONResponse(out), err
 }
@@ -633,18 +655,24 @@ func (s *Server) SetProjectMembers(ctx context.Context, request SetProjectMember
 			return projectRefused(http.StatusForbidden, "barrier", "An information barrier ("+stop.Name+") keeps this person from the project."), nil
 		}
 	}
-	if err := s.projects.SetMembers(ctx, p, ids, session.UserID); err != nil {
+	err = s.together(ctx, func(ctx context.Context) error {
+		if err := s.projects.SetMembers(ctx, p, ids, session.UserID); err != nil {
+			return err
+		}
+		after, err := s.projects.Members(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		s.record(ctx, audit.Event{Action: "project.members_change", TargetType: "project", TargetID: p.ID, Outcome: audit.Success,
+			Details: map[string]any{"before": memberIDs(before), "after": memberIDs(after)}})
+		return nil
+	})
+	if err != nil {
 		if ref, ok := projectsRefusal(err); ok {
 			return ref, nil
 		}
 		return nil, err
 	}
-	after, err := s.projects.Members(ctx, p.ID)
-	if err != nil {
-		return nil, err
-	}
-	s.record(ctx, audit.Event{Action: "project.members_change", TargetType: "project", TargetID: p.ID, Outcome: audit.Success,
-		Details: map[string]any{"before": memberIDs(before), "after": memberIDs(after)}})
 	out, err := s.projectDetail(ctx, p, session, acc, manager)
 	if err != nil {
 		return nil, err

@@ -531,7 +531,23 @@ func (s *Server) ImportGroupMembers(ctx context.Context, request ImportGroupMemb
 			}
 		}
 	}
-	rows, added, err := s.groups.Import(ctx, request.Group.String(), session.UserID, string(body.Format), body.Text, body.ExpiresAt, deref(body.Apply))
+	var rows []groups.ImportRow
+	var added int
+	err := s.together(ctx, func(ctx context.Context) (err error) {
+		rows, added, err = s.groups.Import(ctx, request.Group.String(), session.UserID, string(body.Format), body.Text, body.ExpiresAt, deref(body.Apply))
+		if err != nil || added == 0 {
+			return err
+		}
+		var users []string
+		for _, row := range rows {
+			if row.Status == "ok" && row.User.ID != "" {
+				users = append(users, row.User.ID)
+			}
+		}
+		s.record(ctx, audit.Event{Action: "group.members.add", TargetType: "group", TargetID: request.Group.String(), Outcome: audit.Success,
+			Details: map[string]any{"users": users, "expires_at": body.ExpiresAt, "import": string(body.Format)}})
+		return nil
+	})
 	if r, ok := groupRefusal(err); ok {
 		return r, nil
 	}
@@ -551,16 +567,6 @@ func (s *Server) ImportGroupMembers(ctx context.Context, request ImportGroupMemb
 	}
 	if out.Invited, err = s.invitePeople(ctx, request.Group.String(), body.ExpiresAt, deref(body.Apply), out.Rows); err != nil {
 		return nil, err
-	}
-	if added > 0 {
-		var users []string
-		for _, row := range rows {
-			if row.Status == "ok" && row.User.ID != "" {
-				users = append(users, row.User.ID)
-			}
-		}
-		s.record(ctx, audit.Event{Action: "group.members.add", TargetType: "group", TargetID: request.Group.String(), Outcome: audit.Success,
-			Details: map[string]any{"users": users, "expires_at": body.ExpiresAt, "import": string(body.Format)}})
 	}
 	return out, nil
 }

@@ -101,7 +101,7 @@ var (
 
 // Service reads and changes access requests.
 type Service struct {
-	pool *pgxpool.Pool
+	pool *store.DB
 	// MaxDays is the longest a grant may last (access_requests.max_days).
 	MaxDays func() int
 	// Now is the clock escalation is measured with.
@@ -110,7 +110,7 @@ type Service struct {
 
 // New returns a Service on pool, allowing 30 days until MaxDays is set.
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, MaxDays: func() int { return 30 }, Now: time.Now}
+	return &Service{pool: store.Route(pool), MaxDays: func() int { return 30 }, Now: time.Now}
 }
 
 // Create stores a request from userID.

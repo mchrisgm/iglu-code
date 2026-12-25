@@ -28,7 +28,7 @@ const actAgain = 15 * time.Second
 // not tried again before the rule fires a cooldown later: an igloo that is
 // gone, or that Proxmox cannot reach, is for a person to look at.
 func (s *Service) Act(ctx context.Context) error {
-	q := store.New(s.pool)
+	q := store.New(s.db)
 	var problems []error
 	for ctx.Err() == nil {
 		// One at a time, so that each has all of actFor.

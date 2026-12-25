@@ -96,8 +96,6 @@ type Action struct {
 
 // Service runs the rules and keeps their alerts.
 type Service struct {
-	pool *pgxpool.Pool
-	// db is the pool, or a change approval's transaction.
 	db       *store.DB
 	settings Settings
 	// Now is time.Now, or a test's clock.
@@ -137,7 +135,7 @@ type Service struct {
 
 // New returns the service; the rest is set before the first Pass.
 func New(pool *pgxpool.Pool, settings Settings) *Service {
-	return &Service{pool: pool, db: store.Route(pool), settings: settings, Now: time.Now,
+	return &Service{db: store.Route(pool), settings: settings, Now: time.Now,
 		// A redirect is not followed: it could go anywhere the server can.
 		Client: &http.Client{Timeout: webhookWait, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
@@ -151,7 +149,7 @@ func (s *Service) Pass(ctx context.Context) error {
 
 func (s *Service) check(ctx context.Context) error {
 	now := s.Now().UTC()
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var mine bool
 		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock($1)", passKey).Scan(&mine); err != nil || !mine {
 			return err

@@ -120,14 +120,14 @@ func (s *Service) StartAgentRollout(ctx context.Context, by pgtype.UUID) (AgentR
 	if version == "" {
 		return AgentRollout{}, ErrNoAgent
 	}
-	all, err := store.New(s.pool).AgentRollouts(ctx)
+	all, err := store.New(store.Route(s.pool)).AgentRollouts(ctx)
 	if err != nil {
 		return AgentRollout{}, err
 	}
 	if slices.ContainsFunc(all, func(r AgentRollout) bool { return !release.Newer(version, r.Version) }) {
 		return AgentRollout{}, ErrRolloutStarted
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := store.Route(s.pool).Begin(ctx)
 	if err != nil {
 		return AgentRollout{}, err
 	}
@@ -147,7 +147,7 @@ func (s *Service) StartAgentRollout(ctx context.Context, by pgtype.UUID) (AgentR
 
 // PauseAgentRollout stops a rollout reaching more igloos.
 func (s *Service) PauseAgentRollout(ctx context.Context, version, reason string) (AgentRollout, error) {
-	n, err := store.New(s.pool).PauseAgentRollout(ctx, store.PauseAgentRolloutParams{Version: version, Reason: reason})
+	n, err := store.New(store.Route(s.pool)).PauseAgentRollout(ctx, store.PauseAgentRolloutParams{Version: version, Reason: reason})
 	if err != nil {
 		return AgentRollout{}, err
 	}
@@ -157,7 +157,7 @@ func (s *Service) PauseAgentRollout(ctx context.Context, version, reason string)
 // ResumeAgentRollout restarts a paused rollout: its failed igloos are tried again
 // and the stage's wait starts over.
 func (s *Service) ResumeAgentRollout(ctx context.Context, version string) (AgentRollout, error) {
-	n, err := store.New(s.pool).ResumeAgentRollout(ctx, version)
+	n, err := store.New(store.Route(s.pool)).ResumeAgentRollout(ctx, version)
 	if err != nil {
 		return AgentRollout{}, err
 	}
@@ -173,7 +173,7 @@ func (s *Service) changedRollout(ctx context.Context, version string, n int64, n
 
 // agentRollout reads one rollout, to answer with no, or without a refusal.
 func (s *Service) agentRollout(ctx context.Context, version string, no *Refusal) (AgentRollout, error) {
-	all, err := store.New(s.pool).AgentRollouts(ctx)
+	all, err := store.New(store.Route(s.pool)).AgentRollouts(ctx)
 	if err != nil {
 		return AgentRollout{}, err
 	}
