@@ -48,12 +48,14 @@ func (s *Server) writeHooks(req agentapi.HooksRequest) error {
 	if err := os.MkdirAll(s.CodeQuality, 0o755); err != nil { //nolint:gosec // read by every user's commit hook
 		return err
 	}
+	// The profile names the files as a Linux igloo has them.
+	here := strings.NewReplacer(agentapi.CodeQualityDir, filepath.ToSlash(s.CodeQuality))
 	for _, f := range []struct{ name, text string }{
 		{hooksConfig, req.PreCommitConfig}, {"ruff.toml", req.RuffTOML}, {"prettierrc.json", req.Prettierrc},
 		{hooksFixes, req.Fixes}, {"gitleaks.toml", req.SecretRules},
 		{hooksMode, req.Mode + "\n"}, {"secret-mode", req.SecretMode + "\n"}, {hooksHashTag, agentapi.HooksHash(req) + "\n"},
 	} {
-		if err := writeReplace(filepath.Join(s.CodeQuality, f.name), f.text); err != nil {
+		if err := writeReplace(filepath.Join(s.CodeQuality, f.name), here.Replace(f.text)); err != nil {
 			return err
 		}
 	}

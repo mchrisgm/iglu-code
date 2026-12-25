@@ -83,7 +83,7 @@ func (i *iglu) bake(t *testing.T, dir string) {
 // what each answers.
 func (i *iglu) answers(t *testing.T, c *agentapi.Client, id byte, lines ...string) string {
 	t.Helper()
-	script := "function Ask([string]$line) { \"[$line] \" + (((Invoke-Expression $line) 2>&1 | ForEach-Object { \"$_\" }) -join ' | ') + \" ($LASTEXITCODE)\" }\n"
+	script := "function Ask([string]$line) { $says = try { (Invoke-Expression $line) 2>&1 | ForEach-Object { \"$_\" } } catch { \"$_\" }; \"[$line] $($says -join ' | ') ($LASTEXITCODE)\" }\n"
 	for _, line := range lines {
 		script += "Ask '" + strings.ReplaceAll(line, "'", "''") + "'\n"
 	}
@@ -134,8 +134,8 @@ func languages(t *testing.T, i *iglu, c *agentapi.Client, settings agentapi.Conf
 			"$env:DOTNET_ROOT", "(Get-Command R.exe).Source", "python -c 'import sys; sys.exit(7)'", `Rscript -e "quit(status = 9)"`, "'cat(6*7)' | R.exe --no-echo --vanilla", "'print(6*7)' | python -",
 			"cargo new --quiet hello; cd hello; cargo run --quiet; cd ..", "New-Item C:\\ProgramData\\Iglu\\runtimes\\x -ErrorAction Stop", "New-Item C:\\ProgramData\\Iglu\\mise\\shims\\x -ErrorAction Stop",
 			"New-Item C:\\ProgramData\\jupyter\\x -ErrorAction Stop", "cd app", "python --version", `Rscript -e "cat(R.version.string)"`, "git status --short", "cd ..")
-		for _, want := range []string{"[python --version] Python 3.13.18 (0)", "python 3.13) (0)", "[node --version] v24.24.0 (0)", "[rustc --version] rustc 1.101.0", "[dotnet --version] 9.0.321 (0)",
-			`[Rscript -e "cat(R.version.string)"] R version 4.6.2`, `[$env:DOTNET_ROOT] C:\ProgramData\Iglu\runtimes\dotnet\9.0.321`, `runtimes\.wrappers\R.exe`, "sys.exit(7)'] (7)", "quit(status = 9)\"] (9)", "--vanilla] 42 (0)", "| python -] 42 (0)",
+		for _, want := range []string{"[python --version] Python 3.13.18 (0)", "(python 3.13)", "[node --version] v24.24.0 (0)", "[rustc --version] rustc 1.101.0", "[dotnet --version] 9.0.321 (0)",
+			`[Rscript -e "cat(R.version.string)"] R version 4.6.2`, `[$env:DOTNET_ROOT] C:\ProgramData\Iglu\runtimes\dotnet\9.0.321`, `runtimes\.wrappers\R.exe`, "sys.exit(7)']  (7)", "quit(status = 9)\"]  (9)", "--vanilla] 42 (0)", "| python -] 42 (0)",
 			"cd ..] Hello, world! (0)", "[python --version] Python 3.12.16 (0)", "Iglu: app pins r 4.1.0, which your firm's policy does not allow; 4.5.3 is used.", "R version 4.5.3", "[git status --short]  (0)"} {
 			if !strings.Contains(says, want) {
 				t.Errorf("no %q", want)
@@ -170,14 +170,15 @@ func languages(t *testing.T, i *iglu, c *agentapi.Client, settings agentapi.Conf
 			name, body string
 		}{
 			{'9', ".iglu.yml", "version: 1\nsetup:\n  - { name: a file, run: [python, -c, \"import sys; print('set up by', sys.version_info[:2])\"] }\n"},
-			{'a', "devcontainer.json", `{"postCreateCommand": "python --version && echo \"set up in $PWD\""}`},
+			{'a', repoconfig.Devcontainer, `{"postCreateCommand": "python --version && echo \"set up in $PWD\""}`},
 		} {
+			must(t, os.MkdirAll(filepath.Dir(filepath.Join(app, f.name)), 0o755))
 			must(t, os.WriteFile(filepath.Join(app, f.name), []byte(f.body), 0o644))
 			step := agentapi.SetupStep{ID: powershellJob(f.id, "").ID, Dir: "app", File: f.name, SHA256: repoconfig.Digest([]byte(f.body)), MemoryBytes: 1 << 30}
 			must(t, c.RunSetup(ctx, step))
 			e := i.jobEnd(t, step.ID)
 			log, err := c.JobLog(ctx, step.ID)
-			if want := map[string]string{".iglu.yml": "set up by (3, 12)", "devcontainer.json": "set up in /c/Users/iglu/work/app"}[f.name]; err != nil || e.Result != "succeeded" || !strings.Contains(string(log), want) {
+			if want := map[string]string{".iglu.yml": "set up by (3, 12)", repoconfig.Devcontainer: "set up in /c/Users/iglu/work/app"}[f.name]; err != nil || e.Result != "succeeded" || !strings.Contains(string(log), want) {
 				t.Errorf("%s: %+v, %v\n%s", f.name, e, err, log)
 			}
 		}

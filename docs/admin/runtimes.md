@@ -26,11 +26,13 @@ With `settings.manage` the page also has:
 - **Import from address**, for what the check does not offer (the tools, and versions
   that are not the newest of their line): choose the language or tool, give the version,
   the artifact's address on a host in `runtimes.download_hosts` and its published
-  checksum, and the signature address where upstream signs.
+  checksum, and the signature address where upstream signs. **Build for** says whether it
+  is for Linux or [Windows igloos](#in-windows-igloos).
 - **Publish as current / supported**, **Make current / supported**, **Deprecate** and
   **Block** on each version, each confirmed in a dialog that says what changes.
   Publishing refuses a version whose scan has a fixable finding at or above
   `templates.vuln_block_severity`, with the server's reason in the dialog.
+- **Publish for Windows**, on a published version whose build for Windows igloos came later.
 
 Each change asks for a recent sign-in first, like other admin changes.
 
@@ -104,7 +106,8 @@ publishes only SHA-512, `sha512` instead) and, if known, the end-of-life date an
    host's Trivy (`trivy rootfs --format json --scanners vuln`), keeping the same
    summary a template scan keeps: findings by severity, how many have a fix, and the
    worst twenty. A failed scan adds nothing; the artifact stays in the store, so
-   importing again only scans it again;
+   importing again only scans it again. R's installer for Windows is not unpacked, since
+   Trivy has no list of holes in R, so its scan is always empty;
 5. adds the version to the catalogue **unpublished**, with its scan, audited as
    `runtime.import`.
 
@@ -160,6 +163,39 @@ artifacts of **published** versions that are not **blocked** are served, so an i
 version reaches no igloo until someone publishes it, and blocking stops new installs at
 once. The agent checks the SHA-256 again after downloading. Downloads are logged
 (`runtime.download`) with the igloo.
+
+## In Windows igloos
+
+A version can have two builds in the catalogue: one for Linux igloos and one for
+[Windows igloos](windows-igloos.md). They have the same number, status, end-of-life date and notes. Each has its own artifact,
+signature check and scan, and people are offered a version only for the kind of igloo that has a published build of it.
+
+**[Build the Windows template again](windows-igloos.md#3-build-a-template) first.** Templates from before this feature cannot
+install versions, and a new igloo of one stops at **Installing languages** when somebody picks a version for it.
+
+1. Once a Windows template is registered, **Check for updates** also offers the builds for Windows, marked "for Windows". For the others,
+   use **Import from address** with **Build for** set to Windows. `POST /api/admin/runtimes/import` takes `"platform": "windows"`.
+2. **Publish** covers the builds a version has at that moment. One that you import afterwards waits for
+   **Publish for Windows**, which goes through the same change approval. Deprecating or blocking counts for both builds.
+
+| Language | The build for Windows igloos |
+|---|---|
+| Python | python-build-standalone's `x86_64-pc-windows-msvc` `install_only` build |
+| Node.js, Go, Java | upstream's `.zip` for Windows (x64) |
+| R | CRAN's installer (`R-<version>-win.exe`) from `cloud.r-project.org`, which has no checksum in the index, like the build for Linux |
+| .NET | the SDK's `win-x64` `.zip` |
+| Rust | the `x86_64-pc-windows-gnu` `.tar.xz`, which brings its own linker. The `msvc` one needs Visual Studio's, which has a licence of its own. If your firm has it, import that build by address |
+
+If you set `runtimes.download_hosts` yourself, add `cloud.r-project.org` to it for R.
+
+In the igloo, versions are in `C:\ProgramData\Iglu\runtimes\<lang>\<version>`, where people can read and run them and only the agent
+writes. Everything on this page holds there too: several versions side by side, repository pins, patch rollouts, blocked versions, upgrades and Jupyter
+kernels. What differs:
+
+- The versions come before the Python and R of a template made `--with python,r`. Those stay for igloos in which nobody picks a version.
+- `Rscript`, `R`, `dotnet`, `cargo` and `rustc` are links to the agent's program, which starts the version that the current folder's repository uses.
+- PowerShell gives the warning about a pin that is not allowed. `cmd.exe` does not.
+- A version that goes while a program still uses it stays on the disk until the igloo starts again.
 
 ## Installing in an igloo
 
@@ -342,9 +378,9 @@ version keeps naming it (mise then warns and uses the default) until pins are re
 
 `POST /api/admin/runtimes/updates` (`settings.manage`) reads the upstream release
 indexes through the hosts in `runtimes.download_hosts` and lists, for each supported
-line, the newest x86_64 Linux build the catalogue does not have yet, with its address,
+line, the newest x86_64 build the catalogue does not have yet, with its address,
 published checksum, signature address, end-of-life date where upstream gives one, and
-release notes. Each entry can be passed to the import as it is. Nothing changes until
+release notes. It lists builds for Linux, and those for Windows once a Windows template is registered. Each entry can be passed to the import as it is. Nothing changes until
 someone imports.
 
 | Language | Index | Lines offered | End of life from |
@@ -392,7 +428,7 @@ for R, whose checksum the admin supplies.
 
 `make demo` fills the catalogue with Python 3.13.1, 3.12.8 (current), 3.12.7
 (blocked), 3.11.11 (deprecated), Node 22.12.0 and 20.18.1, ruff 0.8.4, and an
-unpublished Python 3.14.0. The checksums are made up.
+unpublished Python 3.14.0. Python 3.13.1 and 3.12.8 and Node 22.12.0 also have builds for Windows. The checksums are made up.
 
 Imports work with nothing external: every download answers with the text
 `iglu mock runtime <the address>`, so the checksum to give is that text's SHA-256
@@ -401,7 +437,7 @@ address with `.asc` added as `signature_url`, and for Node.js the release folder
 `SHASUMS256.txt.asc`: the mock signs them with a key it makes at start, which stands
 in for every upstream's keys. **Check for updates** offers Node.js 24.24.0 and
 22.24.0, Python 3.13.18, Go 1.27.5, Temurin 21.0.13.1+2, R 4.6.2, .NET SDK 10.0.405
-(with the SHA-512 of its mock answer) and Rust 1.100.1, each ready to import; give R
+(with the SHA-512 of its mock answer) and Rust 1.100.1, each for Linux and for Windows and ready to import; give R
 the mock checksum yourself. Mock scans find nothing; the
 seeded versions carry made-up scans, with the blocked Python 3.12.7's critical
 OpenSSL finding. The store is

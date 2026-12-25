@@ -479,14 +479,14 @@ mkdir -p "$p/bin" && : >"$p/bin/cargo.exe"
 	if !is("R") || !is("Rscript") || !is("dotnet") || !is("cargo") || !is("rustc") {
 		t.Error("a program has no link to the agent")
 	}
-	for _, c := range []struct{ name, in, program, env, says string }{
-		{"R", "work/app/x", "r/4.6.2/bin/R.exe", "", ""},
-		{"dotnet", "", "dotnet/10.0.405/dotnet.exe", "DOTNET_ROOT=" + rt.Root + "/dotnet/10.0.405", ""},
-		{"DotNet", "work", "dotnet/10.0.405/dotnet.exe", "DOTNET_ROOT=" + rt.Root + "/dotnet/10.0.405", ""},
-		{"dotnet", "work/app/src", "dotnet/11.0.100/dotnet.exe", "DOTNET_ROOT=" + rt.Root + "/dotnet/11.0.100", "Iglu: app pins dotnet 11.0.1, which your firm's policy does not allow; 11.0.100 is used."},
-		{"cargo", "work/app", "rust/1.92.0/bin/cargo.exe", "PATH=" + rt.Root + "/rust/1.92.0/bin:" + os.Getenv("PATH"), ""},
+	for _, c := range []struct{ name, ext, in, program, env, says string }{
+		{"R", "EXE", "work/app/x", "r/4.6.2/bin/R.exe", "", ""}, // as cmd.exe starts it
+		{"dotnet", "exe", "", "dotnet/10.0.405/dotnet.exe", "DOTNET_ROOT=" + rt.Root + "/dotnet/10.0.405", ""},
+		{"DotNet", "exe", "work", "dotnet/10.0.405/dotnet.exe", "DOTNET_ROOT=" + rt.Root + "/dotnet/10.0.405", ""},
+		{"dotnet", "exe", "work/app/src", "dotnet/11.0.100/dotnet.exe", "DOTNET_ROOT=" + rt.Root + "/dotnet/11.0.100", "Iglu: app pins dotnet 11.0.1, which your firm's policy does not allow; 11.0.100 is used."},
+		{"cargo", "exe", "work/app", "rust/1.92.0/bin/cargo.exe", "PATH=" + rt.Root + "/rust/1.92.0/bin:" + os.Getenv("PATH"), ""},
 	} {
-		program, vars, says, err := rt.behind(link(c.name), filepath.Join(root, c.in))
+		program, vars, says, err := rt.behind(strings.TrimSuffix(link(c.name), "exe")+c.ext, filepath.Join(root, c.in))
 		env := ""
 		for k, v := range vars {
 			env += k + "=" + v

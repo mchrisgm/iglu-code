@@ -628,7 +628,7 @@ const defaultVersion = ".default"
 // behind is the program that a link made by links stands for when it is started in the
 // folder cwd: the same as wrapper's script does. env goes before what the program gets.
 func (rt Runtimes) behind(link, cwd string) (program string, env map[string]string, warning string, _ error) {
-	name := strings.TrimSuffix(filepath.Base(link), ".exe")
+	name := strings.TrimSuffix(strings.ToLower(filepath.Base(link)), ".exe") // cmd.exe starts R.EXE
 	for lang, programs := range wrapped {
 		i := slices.IndexFunc(programs, func(p string) bool { return strings.EqualFold(filepath.Base(p), name) })
 		if i < 0 {

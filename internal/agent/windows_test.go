@@ -334,7 +334,7 @@ func TestAWindowsIglooHasSecretsAsFiles(t *testing.T) {
 	w.Desktop, _ = fakeRDP(t)
 	m.signIn(2)
 	secrets := agentapi.Secrets{
-		Secrets: []agentapi.Secret{{Name: "KEY_FILE", Value: "the key", File: true}, {Name: "API_KEY", Value: "s3cret-value"}},
+		Secrets: []agentapi.Secret{{Name: "KEY_FILE", Value: "the key", File: true}, {Name: "API_KEY", Value: "s3cret-value", Personal: true}},
 		Creds:   []agentapi.Cred{{Name: "nuget", Content: "<configuration/>"}, {Name: "cargo", Content: "token"}},
 	}
 	for _, password := range []string{"a-long-password-1!", "a-long-password-2!"} { // at the next start, or when the desktop refused the first
@@ -344,7 +344,8 @@ func TestAWindowsIglooHasSecretsAsFiles(t *testing.T) {
 		if code, body := post("/apply-secrets", secrets); code != http.StatusNoContent {
 			t.Fatalf("%d %s", code, body)
 		}
-		if want := (map[string]map[string]string{filepath.Join(w.Run, "personal"): {"KEY_FILE": "the key"}, filepath.Join(w.Run, "creds"): {"nuget": "<configuration/>", "cargo": "token"}}); !reflect.DeepEqual(m.files, want) || m.opens != password {
+		scan := strings.ReplaceAll(personalScan(secrets.Secrets), agentapi.CodeQualityDir, w.Public+"/code-quality")
+		if want := (map[string]map[string]string{filepath.Join(w.Run, "scan"): {"gitleaks.toml": scan}, filepath.Join(w.Run, "personal"): {"KEY_FILE": "the key"}, filepath.Join(w.Run, "creds"): {"nuget": "<configuration/>", "cargo": "token"}}); !reflect.DeepEqual(m.files, want) || m.opens != password {
 			t.Errorf("%s opens the files %v", m.opens, m.files)
 		}
 	}
@@ -352,7 +353,7 @@ func TestAWindowsIglooHasSecretsAsFiles(t *testing.T) {
 	if code, _ := post("/apply-secrets", secrets); code != http.StatusNoContent || m.newKeys != 0 {
 		t.Errorf("%d: the same password got %d new keys", code, m.newKeys)
 	}
-	if code, _ := post("/desktop", agentapi.Desktop{Password: "a-long-password-3!"}); code != http.StatusOK || m.opens != "a-long-password-3!" || len(m.files) != 2 || m.newKeys != 1 {
+	if code, _ := post("/desktop", agentapi.Desktop{Password: "a-long-password-3!"}); code != http.StatusOK || m.opens != "a-long-password-3!" || len(m.files) != 3 || m.newKeys != 1 {
 		t.Errorf("%d: a new password does not open the files, %s does", code, m.opens)
 	}
 

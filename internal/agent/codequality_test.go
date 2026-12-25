@@ -34,9 +34,11 @@ func TestTheFirmsChecksAreWrittenForTheDispatcher(t *testing.T) {
 		t.Error("a hash before anything was written")
 	}
 	req := agentapi.HooksRequest{ //nolint:gosec // G101: no credential, the field is named SecretRules
-		Mode: "enforce", PreCommitConfig: "repos: []\n", RuffTOML: "line-length = 100\n", Prettierrc: "{}\n", Fixes: "ruff check: ruff check --fix .\n",
+		Mode: "enforce", PreCommitConfig: "entry: ruff --config " + dir + "/ruff.toml\n", RuffTOML: "line-length = 100\n", Prettierrc: "{}\n", Fixes: "ruff check: ruff check --fix .\n",
 		SecretMode: "block", SecretRules: "[extend]\nuseDefault = true\n"}
-	if err := c.ApplyHooks(ctx, req); err != nil {
+	sent := req
+	sent.PreCommitConfig = "entry: ruff --config " + agentapi.CodeQualityDir + "/ruff.toml\n" // elsewhere in a Windows igloo, as in this test
+	if err := c.ApplyHooks(ctx, sent); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"pre-commit-config.yaml": req.PreCommitConfig, "ruff.toml": req.RuffTOML, "prettierrc.json": req.Prettierrc, "fixes": req.Fixes, "mode": "enforce\n",
@@ -50,7 +52,7 @@ func TestTheFirmsChecksAreWrittenForTheDispatcher(t *testing.T) {
 		}
 	}
 	st, err := c.Status(ctx)
-	if err != nil || st.HooksHash != agentapi.HooksHash(req) {
+	if err != nil || st.HooksHash != agentapi.HooksHash(sent) {
 		t.Errorf("status hash %q, %v", st.HooksHash, err)
 	}
 	if err := c.ApplyHooks(ctx, agentapi.HooksRequest{Mode: "block", SecretMode: "off"}); err == nil {

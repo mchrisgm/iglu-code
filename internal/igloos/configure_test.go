@@ -39,6 +39,7 @@ type dialled struct {
 	insideHash    string
 	old           bool // from before protocols were numbered
 	hooks         []agentapi.HooksRequest
+	hooksErr      error
 	hooksHash     string
 	hookBlocks    map[string]int
 	secretEvents  []agentapi.SecretEvent
@@ -284,6 +285,9 @@ func (d *dialled) SetCollab(_ context.Context, req agentapi.Collab) error {
 }
 
 func (d *dialled) ApplyHooks(_ context.Context, req agentapi.HooksRequest) error {
+	if d.hooksErr != nil {
+		return d.hooksErr
+	}
 	d.hooks = append(d.hooks, req)
 	d.hooksHash = agentapi.HooksHash(req)
 	return nil
