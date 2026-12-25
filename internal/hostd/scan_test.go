@@ -122,7 +122,7 @@ func TestScanTemplateLooksAListOfPartsUp(t *testing.T) {
 	var ran []string
 	s.Output = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		ran = append(ran, name+" "+strings.Join(args, " "))
-		if read, err := os.ReadFile(args[len(args)-1]); err != nil || string(read) != parts {
+		if read, err := os.ReadFile(args[len(args)-1]); err != nil || string(read) != parts { //nolint:gosec // the file that scan wrote
 			t.Errorf("the scanner reads %s, %v", read, err)
 		}
 		return []byte(`{"SchemaVersion":2,"Results":[]}`), nil

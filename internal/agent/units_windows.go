@@ -48,6 +48,7 @@ func (m *System) SignIn(user, password string, admin bool) (bool, error) {
 	defer m.mu.Unlock()
 	if m.own == 0 {
 		m.own = m.kept()
+		m.leave = func() { _ = m.own.Close() }
 	}
 	if m.own != 0 {
 		if m.own.IsElevated() == admin {
@@ -57,21 +58,28 @@ func (m *System) SignIn(user, password string, admin bool) (bool, error) {
 			return false, err
 		}
 	}
-	t, _, err := signIn(user, password) // never signed out: it ends with the igloo
+	t, end, err := signIn(user, password)
 	if err != nil {
 		return false, err
 	}
 	const limited = 3
 	var kind, n uint32
-	if err := windows.GetTokenInformation(t, windows.TokenElevationType, (*byte)(unsafe.Pointer(&kind)), uint32(unsafe.Sizeof(kind)), &n); err != nil {
+	own := t
+	err = windows.GetTokenInformation(t, windows.TokenElevationType, (*byte)(unsafe.Pointer(&kind)), uint32(unsafe.Sizeof(kind)), &n)
+	if err == nil && kind == limited {
+		own, err = t.GetLinkedToken()
+	}
+	if err != nil {
+		end()
 		return false, err
 	}
-	if kind == limited {
-		if t, err = t.GetLinkedToken(); err != nil {
-			return false, err
+	m.own = own
+	m.leave = func() {
+		if own != t {
+			_ = own.Close()
 		}
+		end()
 	}
-	m.own = t
 	return true, nil
 }
 
@@ -84,7 +92,7 @@ func (m *System) signOut() error {
 		}
 	}
 	if m.own != 0 {
-		_ = m.own.Close()
+		m.leave()
 		m.own = 0
 	}
 	return nil

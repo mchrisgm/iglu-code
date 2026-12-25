@@ -9,13 +9,14 @@ export function endedMessage(n: number): string {
 }
 
 /** What people call each sign-in provider. The firm names its own (identity.oidc_name); the Shell sets it here. */
-export const providerName: Record<ProviderID, string> = { microsoft: 'Microsoft', github: 'GitHub', oidc: 'Company account' }
+export const providerName: Record<ProviderID, string> = { microsoft: 'Microsoft', github: 'GitHub', oidc: 'Company account', home: 'Your passcode' }
 
 /** Why someone would link each provider (spec §4: gaps are explained, not hidden). */
 export const linkReason: Record<ProviderID, string> = {
   microsoft: 'Link Microsoft to browse Azure DevOps.',
   github: 'Link GitHub to browse GitHub repositories.',
   oidc: 'Link it to sign in with it too.',
+  home: '', // never linked: the first start makes it
 }
 
 const linkErrors: Record<string, string> = {

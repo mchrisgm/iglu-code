@@ -11,6 +11,16 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Iglu at home, for one person on their own server (§44 to §46 of the [extension](docs/spec-home.md)): no accounts, a passcode that each device enters once, everything one person can use switched
+  on, and **Home settings** to switch off what is not needed and to connect Proxmox and GitHub. Read [Iglu at home](docs/admin/home.md), or try `make demo-home`.
+- A setup assistant in the browser for a new installation, at home or for a company: start Iglu with the address of its database and nothing else, and open it from a computer in the same network. It tries
+  Proxmox, the sign-in and GitHub before it saves anything, and makes the encryption key. An installation that its environment file configures does not change. `make demo-first-start` shows it.
+- Apps and websites at home without a domain (§47): each opens on a port of its own on Iglu's address, from `IGLU_HOME_PORTS` (8800 to 8899 unless set). Links use the address that you opened Iglu at.
+- HTTPS at home (§48): **Home settings → Secure connection** makes a certificate, says how each kind of device comes to trust it, and can end plain HTTP. Read [Secure connection](docs/admin/home.md#secure-connection).
+- AI assistants that work in Iglu as their person ([extension](docs/spec-assistants.md) §50 to §54): point Claude Code, Codex, VS Code or another assistant at
+  `<your Iglu address>/mcp` and sign in. With the new value `full` of the policy field **Iglu for AI assistants** it makes igloos, writes and runs code in them, publishes, shares, and does
+  whatever else the person may, with the same policies and approvals. Admin roles count only if the person ticks them. **Profile → AI assistants** connects and disconnects them, and shows
+  what they did. It stays off until an admin allows it for a group, and nothing changes for groups at `read` or `actions`. Read [Iglu for AI assistants](docs/admin/mcp.md).
 - Sign-in with any OpenID Connect provider, such as Okta, PingOne, authentik or Keycloak (§34 of the
   [extension](docs/spec-without-entra.md)): people sign in with it or link it on their profile, and Iglu checks every 15 minutes that
   their account still exists. **Admin → Settings → Identity & sessions** has a **Test sign-in** that shows what the provider sends before anybody can use it.
@@ -138,7 +148,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - `iglu mcp` (§26.4): a person's AI assistant, on their own computer, can look at their igloos,
   sites and jobs and, where policy allows it, start or finish an igloo, run a job and ask for
   access. It gets a preview before each change, and Profile lists what it did. Policies turn it
-  on with **Iglu for AI tools on laptops**, and job logs with **Job logs for AI tools**.
+  on with **Iglu for AI assistants**, and job logs with **Job logs for AI assistants**.
 - Settings sync (§26.1): new igloos start with a person's VS Code settings, keyboard shortcuts,
   snippets and extensions, which Iglu saves from their igloos. Policies turn it on with
   **Settings sync**.

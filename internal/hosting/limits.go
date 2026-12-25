@@ -63,7 +63,7 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo) 
 	if err != nil {
 		return Limits{}, err
 	}
-	l := Limits{MaxDays: map[string]int{}, Zone: s.zone(), InProject: ig.ProjectID.Valid}
+	l := Limits{MaxDays: map[string]int{}, Zone: s.under(ctx), InProject: ig.ProjectID.Valid}
 	read := func(key string, into any) {
 		if raw, ok := ents[key]; ok {
 			_ = json.Unmarshal(raw, into) // validated by the registry when stored

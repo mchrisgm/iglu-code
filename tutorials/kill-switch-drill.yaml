@@ -4,7 +4,7 @@ title: Run a kill-switch drill
 summary: Practise an emergency stop safely, in mock or practice scope.
 audience: [admin]
 duration_min: 6
-requires: "'ops.emergency_stop' in permissions"
+requires: "!home && 'ops.emergency_stop' in permissions"
 steps:
   - title: Emergency stops
     body: "An emergency stop halts igloos at once. Practise in mock mode, or scope it to the Proxmox tag iglu-practice, which only practice igloos carry."

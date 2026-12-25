@@ -1435,6 +1435,27 @@ The rules that raise alerts.
 - `PRIMARY KEY (id)`
 - Unique index `anomaly_rules_name`: `(lower(name))`
 
+### Table `assistant_codes`
+
+Connecting an AI assistant in the browser.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `code_hash` | `bytea` | no |  |
+| `user_id` | `uuid` | no |  |
+| `scopes` | `text[]` | no |  |
+| `client_hash` | `bytea` | no |  |
+| `name` | `text` | no |  |
+| `redirect_uri` | `text` | no |  |
+| `challenge` | `text` | no |  |
+| `auth_provider` | `text` | no |  |
+| `authenticated_at` | `timestamp with time zone` | yes |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (code_hash)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `assistant_codes_expires_at`: `(expires_at)`
+
 ### Table `audit_events`
 
 The audit log.
@@ -1782,7 +1803,7 @@ Change approval.
 
 ### Table `cli_tokens`
 
-Machines signed in with the iglu command.
+Machines signed in with the iglu command, and connected AI assistants.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1791,7 +1812,7 @@ Machines signed in with the iglu command.
 | `scopes` | `text[]` | no |  |
 | `token_hash` | `bytea` | no |  |
 | `token_expires_at` | `timestamp with time zone` | no |  |
-| `refresh_hash` | `bytea` | no |  |
+| `refresh_hash` | `bytea` | yes |  |
 | `spent_refresh_hash` | `bytea` | yes |  |
 | `machine` | `text` | no |  |
 | `os` | `text` | no |  |
@@ -1801,6 +1822,10 @@ Machines signed in with the iglu command.
 | `last_used_at` | `timestamp with time zone` | no |  |
 | `expires_at` | `timestamp with time zone` | no |  |
 | `revoked_at` | `timestamp with time zone` | yes |  |
+| `kind` | `text` | no | `'command'::text` |
+| `client_hash` | `bytea` | yes |  |
+| `auth_provider` | `text` | no | `''::text` |
+| `authenticated_at` | `timestamp with time zone` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
@@ -2783,6 +2808,24 @@ Groups and onboarding.
 - `PRIMARY KEY (id)`
 - Unique index `groups_name`: `(lower(name))`
 
+### Table `home_ports`
+
+The port of each app and site at home (extension spec §47).
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `port` | `integer` | no |  |
+| `igloo_id` | `uuid` | yes |  |
+| `app` | `text` | no | `''::text` |
+| `site_id` | `uuid` | yes |  |
+| `given_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (port)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE SET NULL`
+- `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE SET NULL`
+- Unique index `home_ports_igloo_id_app_key`: `(igloo_id, app)`
+- Unique index `home_ports_site_id_key`: `(site_id)`
+
 ### Table `idempotency_keys`
 
 Safe retries.
@@ -3085,6 +3128,30 @@ Igloos.
 - Unique index `igloos_owner_name`: `(owner_id, name)`
 - Unique index `igloos_short_id_key`: `(short_id)`
 - Unique index `igloos_vmid_key`: `(vmid)`
+
+### Table `installation`
+
+What the first start in the browser saved, and the passcode and HTTPS of an Iglu at home.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `one` | `boolean` | no | `true` |
+| `kind` | `text` | no |  |
+| `values_enc` | `bytea` | no |  |
+| `set_up_at` | `timestamp with time zone` | no | `now()` |
+| `owner_id` | `uuid` | yes |  |
+| `passcode_hash` | `text` | yes |  |
+| `passcode_anywhere` | `boolean` | no | `false` |
+| `wrong_passcodes` | `integer` | no | `0` |
+| `wrong_since` | `timestamp with time zone` | no | `now()` |
+| `features_off` | `text[]` | no | `'{}'::text[]` |
+| `https_ca_pem` | `text` | no | `''::text` |
+| `https_key_enc` | `bytea` | no | `'\x'::bytea` |
+| `https_hosts` | `text[]` | no | `'{}'::text[]` |
+| `https_only` | `boolean` | no | `false` |
+
+- `PRIMARY KEY (one)`
+- `FOREIGN KEY (owner_id) REFERENCES users(id)`
 
 ### Table `internal_ca`
 

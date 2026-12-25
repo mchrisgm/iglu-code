@@ -29,3 +29,9 @@ steps:
     body: "Something locked? Your **requests** live under your profile menu, and every locked option offers **Request access**."
     target: user-menu
     where: your name in the top right corner
+    when: "!home"
+  - title: Make it yours
+    body: "Every feature is on. **Home settings** is where you switch off what you don't use, change your passcode and connect Proxmox and GitHub."
+    target: home-settings-link
+    where: Home settings in the top bar
+    when: "home"

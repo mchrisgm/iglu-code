@@ -52,6 +52,8 @@ func (s *Server) providerName(id identity.Provider) string {
 		return "Microsoft"
 	case identity.GitHub:
 		return "GitHub"
+	case identity.Home:
+		return "Passcode"
 	}
 	name := "Company account"
 	if s.settings != nil {
@@ -68,7 +70,22 @@ func (s *Server) providerName(id identity.Provider) string {
 type exchange struct {
 	w http.ResponseWriter
 	r *http.Request
+	// plain is true at home when the browser came over plain HTTP (home spec
+	// §48). It then refuses a cookie that is Secure, or has the prefix that
+	// asks for it. A company's cookies are always strict.
+	plain bool
 }
+
+// cookieName is the name that one of Iglu's own cookies has here.
+func (x exchange) cookieName(name string) string {
+	if x.plain {
+		return strings.TrimPrefix(name, "__Host-")
+	}
+	return name
+}
+
+// cookie returns one of Iglu's own cookies.
+func (x exchange) cookie(name string) (*http.Cookie, error) { return x.r.Cookie(x.cookieName(name)) }
 
 type exchangeKey struct{}
 
@@ -83,10 +100,14 @@ var uploads = map[string]string{"ValidateConfigImport": "application/zip", "Impo
 // read no cookie: each request proves itself (webhooks.go).
 var webhookOperations = map[string]bool{"GitHubWebhook": true, "AzureDevOpsWebhook": true, "JiraWebhook": true, "ServiceNowWebhook": true}
 
-// deviceOperations are the iglu command's sign-in (spec §24.7), in OAuth's
-// own form encoding. A page of another site could send them, and would gain
-// nothing: they read no cookie, and act only on a code or token in the body.
-var deviceOperations = map[string]bool{"StartDeviceLogin": true, "GetDeviceToken": true, "RevokeDeviceToken": true}
+const formEncoding = "application/x-www-form-urlencoded"
+
+// oauthOperations are the sign-in of the iglu command (spec §24.7) and of AI
+// assistants (extension spec §51), with the encoding that OAuth gives each. A
+// page of another site could send them, and would gain nothing: they read no
+// cookie, and act only on a code or token in the body.
+var oauthOperations = map[string]string{"StartDeviceLogin": formEncoding, "GetDeviceToken": formEncoding, "RevokeDeviceToken": formEncoding,
+	"RegisterAssistant": "application/json", "GetAssistantToken": formEncoding, "RevokeAssistantToken": formEncoding}
 
 // guard runs for every route in api/openapi.yaml before its handler. It keeps
 // API answers out of caches, enforces the rules for requests that change
@@ -97,12 +118,15 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 		// A change the server itself is trying or applying (spec §13.1): the
 		// marker is set only by run, and names whose change it is.
 		rp, replaying := ctx.Value(replayKey{}).(replay)
-		device := deviceOperations[operation]
+		encoding, oauth := oauthOperations[operation]
+		// What an assistant does for its person through call_operation, which
+		// alone sets this (mcpops.go).
+		assisted, assisting := ctx.Value(assistedKey{}).(identity.Session)
 		cli := cliBearer(r)
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && !replaying {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !replaying && !assisting {
 			// A browser adds a cookie to another site's request, but never a
 			// CLI token, so a request with one needs no origin.
-			if !device && !webhookOperations[operation] && cli == "" && !sameOrigin(r) {
+			if !oauth && !webhookOperations[operation] && cli == "" && !sameOrigin(r) {
 				WriteError(w, http.StatusForbidden, "bad_origin", "This request did not come from Iglu's own pages.", nil)
 				return nil, nil
 			}
@@ -110,8 +134,8 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 				want := "application/json"
 				if t, ok := uploads[operation]; ok {
 					want = t
-				} else if device {
-					want = "application/x-www-form-urlencoded"
+				} else if oauth {
+					want = encoding
 				}
 				if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != want {
 					WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Send the request body as "+want+".", nil)
@@ -119,20 +143,21 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 				}
 			}
 		}
-		ctx = context.WithValue(ctx, exchangeKey{}, exchange{w, r})
+		x := exchange{w: w, r: r, plain: (s.home != nil || s.firstStart != nil) && !overHTTPS(r)}
+		ctx = context.WithValue(ctx, exchangeKey{}, x)
 		if m := iglooPath.FindStringSubmatch(r.URL.Path); m != nil {
 			noteLogIgloo(ctx, m[1])
 		}
 		if replaying {
 			ctx = context.WithValue(ctx, sessionKey{}, rp.session)
+		} else if assisting {
+			ctx = context.WithValue(ctx, sessionKey{}, assisted)
 		} else if cli != "" {
-			session, ok := s.cliSession(ctx, w, operation, cli)
-			if !ok {
+			var ok bool
+			if ctx, ok = s.cliSession(ctx, w, operation, cli); !ok {
 				return nil, nil
 			}
-			ctx = audit.WithSource(context.WithValue(ctx, sessionKey{}, session), "cli")
-			noteLogUser(ctx, session.UserID)
-		} else if c, err := r.Cookie(sessionCookie); err == nil && s.identity != nil {
+		} else if c, err := x.cookie(sessionCookie); err == nil && s.identity != nil {
 			read := s.identity.Session
 			if background(r) {
 				read = s.identity.Look
@@ -149,8 +174,9 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 				return nil, nil
 			}
 		}
-		// /api/groups/ is the group owners' own way in (spec §4.2), checked the same way.
-		if (strings.HasPrefix(r.URL.Path, "/api/admin/") || strings.HasPrefix(r.URL.Path, "/api/groups/")) && !s.admit(ctx, w, r, operation) {
+		// /api/groups/ is the group owners' own way in (spec §4.2), and /api/home
+		// the one of a home's owner (home spec §44.3), checked the same way.
+		if (strings.HasPrefix(r.URL.Path, "/api/admin/") || strings.HasPrefix(r.URL.Path, "/api/groups/") || strings.HasPrefix(r.URL.Path, "/api/home")) && !s.admit(ctx, w, r, operation) {
 			return nil, nil
 		}
 		if !replaying && !s.withinPersonLimit(ctx, w, operation) {
@@ -191,9 +217,9 @@ func currentSession(ctx context.Context) (identity.Session, bool) {
 
 func setCookie(ctx context.Context, name, value string, maxAge int) {
 	x := ctx.Value(exchangeKey{}).(exchange)
-	http.SetCookie(x.w, &http.Cookie{
-		Name: name, Value: value, Path: "/", MaxAge: maxAge,
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+	http.SetCookie(x.w, &http.Cookie{ //nolint:gosec // G124: only a home without HTTPS has a cookie that is not Secure (D-978)
+		Name: x.cookieName(name), Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: !x.plain, SameSite: http.SameSiteLaxMode,
 	})
 }
 
@@ -246,7 +272,7 @@ func (s *Server) configured(id identity.Provider) (identity.Authenticator, bool)
 // GetAuthProviders lists the enabled providers for the sign-in page, the
 // company sign-in first, and those whose accounts can only be linked.
 func (s *Server) GetAuthProviders(context.Context, GetAuthProvidersRequestObject) (GetAuthProvidersResponseObject, error) {
-	out := AuthProviders{Mock: s.mock, InsecureDev: &s.insecureDev, Providers: []OfferedProvider{}, LinkOnly: []OfferedProvider{}}
+	out := AuthProviders{Home: s.home != nil, Mock: s.mock, InsecureDev: &s.insecureDev, Providers: []OfferedProvider{}, LinkOnly: []OfferedProvider{}}
 	company := signInProviders[0]
 	if s.settings != nil {
 		if err := s.settings.Decode("identity.company_provider", &company); err != nil {
@@ -371,7 +397,7 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	}
 
 	// The state is single-use: whatever happens next, this sign-in is over.
-	sent, _ := x.r.Cookie(loginCookie)
+	sent, _ := x.cookie(loginCookie)
 	setCookie(ctx, loginCookie, "", -1)
 
 	provider, enabled := s.provider(identity.Provider(request.Provider))
@@ -444,7 +470,7 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 		}
 		// Somebody else signing in replaces the browser's session, so the old
 		// one ends here instead of living on unseen until it times out.
-		if old, err := x.r.Cookie(sessionCookie); err == nil {
+		if old, err := x.cookie(sessionCookie); err == nil {
 			if err := s.identity.SignOut(ctx, old.Value); err != nil {
 				return err
 			}
@@ -473,7 +499,7 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 // Logout ends the current session, if there is one, and clears the cookie.
 func (s *Server) Logout(ctx context.Context, _ LogoutRequestObject) (LogoutResponseObject, error) {
 	x := ctx.Value(exchangeKey{}).(exchange)
-	if c, err := x.r.Cookie(sessionCookie); err == nil && s.identity != nil {
+	if c, err := x.cookie(sessionCookie); err == nil && s.identity != nil {
 		if session, ok := currentSession(ctx); ok && s.workspace != nil {
 			s.workspace.SignedOut(ctx, session.Key)
 		}
@@ -500,12 +526,16 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if !ok {
 		return GetMe401JSONResponse{ErrorJSONResponse{Error: "unauthenticated", Message: "Sign in to continue."}}, nil
 	}
+	if token, here := sessionToken(ctx); here && s.home != nil {
+		// A device is remembered for as long as it is used (home spec §44.2).
+		setCookie(ctx, sessionCookie, token, int(DeviceIdle.Seconds()))
+	}
 	company, err := s.identity.Company(ctx)
 	if err != nil {
 		return nil, err
 	}
 	me := Me{DisplayName: session.DisplayName, AuthProvider: SessionProvider(session.AuthProvider), CompanyProvider: ProviderID(company),
-		OidcName: s.providerName(identity.OIDC), InsecureDev: &s.insecureDev, Microsoft: !s.noMicrosoft}
+		Home: s.home != nil, OidcName: s.providerName(identity.OIDC), InsecureDev: &s.insecureDev, Microsoft: !s.noMicrosoft}
 	if err := me.Id.UnmarshalText([]byte(session.UserID)); err != nil {
 		return nil, err
 	}

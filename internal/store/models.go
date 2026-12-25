@@ -160,6 +160,19 @@ type AnomalyRule struct {
 	UpdatedAt       pgtype.Timestamptz
 }
 
+type AssistantCode struct {
+	CodeHash        []byte
+	UserID          pgtype.UUID
+	Scopes          []string
+	ClientHash      []byte
+	Name            string
+	RedirectUri     string
+	Challenge       string
+	AuthProvider    string
+	AuthenticatedAt pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+}
+
 type AuditEvent struct {
 	ID              int64
 	Ts              pgtype.Timestamptz
@@ -386,6 +399,10 @@ type CliToken struct {
 	LastUsedAt       pgtype.Timestamptz
 	ExpiresAt        pgtype.Timestamptz
 	RevokedAt        pgtype.Timestamptz
+	Kind             string
+	ClientHash       []byte
+	AuthProvider     string
+	AuthenticatedAt  pgtype.Timestamptz
 }
 
 type CodeQualityBlock struct {
@@ -941,6 +958,14 @@ type GroupSpend struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type HomePort struct {
+	Port    int32
+	IglooID pgtype.UUID
+	App     string
+	SiteID  pgtype.UUID
+	GivenAt pgtype.Timestamptz
+}
+
 type IdempotencyKey struct {
 	UserID    pgtype.UUID
 	Key       string
@@ -1138,6 +1163,23 @@ type IglooSetup struct {
 	HeardAt     pgtype.Timestamptz
 	ResultsJson []byte
 	UpdatedAt   pgtype.Timestamptz
+}
+
+type Installation struct {
+	One              bool
+	Kind             string
+	ValuesEnc        []byte
+	SetUpAt          pgtype.Timestamptz
+	OwnerID          pgtype.UUID
+	PasscodeHash     pgtype.Text
+	PasscodeAnywhere bool
+	WrongPasscodes   int32
+	WrongSince       pgtype.Timestamptz
+	FeaturesOff      []string
+	HttpsCaPem       string
+	HttpsKeyEnc      []byte
+	HttpsHosts       []string
+	HttpsOnly        bool
 }
 
 type InternalCa struct {

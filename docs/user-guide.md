@@ -2,7 +2,7 @@
 
 This guide is what the help panel (the **?** in the top bar) shows. Each section names the
 pages it is about in a `routes` comment, so the panel opens at the section for the page you
-are on. Keep sections short and in plain words: they are read in a narrow panel.
+are on. A `for` comment marks one that only a company or only a home sees. Keep sections short and in plain words: they are read in a narrow panel.
 
 Dates and times show in your firm's display time zone. One within a week of now shows how
 far off it is ("in 3 hours"); point at it for the full date and time.
@@ -313,6 +313,7 @@ In a Windows igloo the steps run in Windows. A command that starts a program, su
 
 ## Team templates
 <!-- routes: /team-templates -->
+<!-- for: company -->
 
 **Team templates** lists the templates that colleagues made for your groups, and how far your own are. To
 start from one, choose **New igloo** and look under **Team templates** in the dialog. If it says that you can't make
@@ -324,6 +325,7 @@ removed, which packages are new and what the scan found. Then you can **Edit** i
 
 ## Shared with me
 <!-- routes: /shared /shared/* /sessions/* -->
+<!-- for: company -->
 
 **Shared with me** lists what other people let you see, with who owns each.
 
@@ -386,6 +388,7 @@ it, use `tar --zstd -xf <file>`.
 
 ## My approvals
 <!-- routes: /approvals -->
+<!-- for: company -->
 
 **Approvals** appears at the top when something waits for you: a request for more access, for
 a data source, to take files out of an igloo or duplicate one, to share a [team template](#team-templates), a change to your firm's settings, or two people
@@ -394,6 +397,7 @@ is there too. The oldest is first. Open one to decide it.
 
 ## Approving downloads
 <!-- routes: /approvals/downloads /approvals/downloads/* -->
+<!-- for: company -->
 
 People ask to take files out of their igloos, or to [duplicate one](#a-copy-of-an-igloo). Open a
 request to see the files, the reason, what the checks found and a preview, then **Approve** or **Reject**. Say why when you
@@ -438,7 +442,10 @@ What you are given ends by itself on its last day. For a data source, ask in the
 **Data** tab or the new-igloo dialog; its owner decides.
 
 **Command line** lists the computers signed in with the `iglu` command, with a button to sign
-each one out, and what [your AI assistant](#your-ai-assistant) did for you.
+each one out.
+
+**AI assistants** connects [your AI assistant](#your-ai-assistant) to Iglu, and shows what it did for
+you.
 
 **SSH keys** lets [your own editor or terminal](#your-own-editor-or-terminal) into your igloos.
 
@@ -474,31 +481,44 @@ comes back. Only programs on your computer can use what they open. While one is 
 igloo counts as in use only when something passes through.
 
 ## Your AI assistant
+<!-- routes: /connect -->
 
-An AI assistant on your own computer, such as Claude Code, Claude Desktop or VS Code's agents, can
-look at your igloos, sites, jobs and data sources, start or finish an igloo, run a job, and ask
-for access. Your profile says how much of that your policies allow, under **Command line → AI
-assistants**.
+You can connect an AI assistant, such as Claude Code, Codex or VS Code's agents, to Iglu. It then
+works there as you: it can make an igloo, write and run code in it, publish a site and share your
+work, without you opening Iglu. Your profile says how much of that your policies allow, under
+**AI assistants**.
 
-What the assistant reads goes to the AI service it uses. That is mostly names and statuses and,
-where your policies allow it, the end of a job's log. It never gets your files, passwords or data.
+**What the assistant reads goes to the AI service it uses.** That can include your files and the
+output of commands. Iglu masks passwords and tokens it recognises, not every one there can be.
 
-1. [Install the `iglu` command](#the-iglu-command).
-2. Run `iglu login --mcp` with your Iglu address, even if the computer is signed in already, and
-   approve it in your browser.
-3. The command prints how to add Iglu to your assistant. For Claude Code that is
-   `claude mcp add --scope user iglu -- iglu mcp`. Other assistants take the printed lines in
-   their settings file, under `mcpServers`.
-4. Start the assistant again. Claude Desktop has to be quit first: closing its window leaves it
-   running.
+1. Open **Profile → AI assistants** and choose your assistant. Iglu shows the line or the settings
+   it needs, with this Iglu's address in them.
+2. Your browser opens Iglu and says which assistant asks. Continue only if you started this yourself.
+   The name is the assistant's own word.
+3. Untick what it should not do. **Make, change and delete igloos** covers code, sites and sharing. If
+   you are an admin, **Use your admin access** is a tick of its own.
+4. Choose **Connect**, and go back to your assistant.
 
-Then ask it something, such as "which of my igloos are running?". Before it changes anything,
-Iglu gives it a preview to show you. Read that before you agree: a preview of Finish lists work
-that was not pushed. If your assistant asks you before it uses a tool, keep that on for the tools
-that change something.
+Then ask for what you want: "make me a small Python igloo, write a page that shows today's date, and
+publish it for my team". Before a change that reaches other people or is hard to undo, Iglu gives the
+assistant a preview to show you. Read it before you agree. If your assistant asks you before it uses
+a tool, keep that on for the tools that change something.
 
-Your profile lists what assistants did for you in the last 30 days. **Sign out** beside the
-computer ends their access.
+A connection lasts 30 days. **Disconnect** on your profile ends one at once, and **What they did**
+lists the calls of the last 30 days. If an assistant says that admin access rests, choose **Confirm
+admin access** beside it, which can ask you to sign in again.
+
+**For an assistant without a browser**, such as one on a server, choose **Make a key** and put the key
+in its settings. Iglu shows it once. Whoever has it can use Iglu as you, so give it only the rights it
+needs and disconnect it when it is no longer used.
+
+**For one that starts a program instead**, such as Claude Desktop, [install the `iglu`
+command](#the-iglu-command) and run `iglu login --mcp` with your Iglu address, even if the computer is
+signed in already. The command prints what to add to the assistant's settings file. Quit Claude
+Desktop and open it again after that: closing its window leaves it running.
+
+An assistant can never sign in for you, add SSH keys, or make keys and approve other assistants. In an
+igloo whose files may not be downloaded freely it can read no files and run no commands.
 
 ## Your own editor or terminal
 
@@ -591,6 +611,7 @@ says it is under review.
 
 ## Report a problem
 <!-- routes: -->
+<!-- for: company -->
 
 Choose **Report a problem** on your igloo's page, at the end of this help, or from search. Say what you did,
 what you expected and what happened instead.
@@ -604,6 +625,7 @@ of **Requests**, with their ticket, and you get a notice when one is closed.
 
 ## Requests and reviews
 <!-- routes: /requests /reviews /mock/tickets /mock/scim -->
+<!-- for: company -->
 
 **Requests** holds what people in your groups have asked for, for you to approve or refuse, and
 your own requests for data and problem reports. A request that your firm decides in its ticketing tool shows
@@ -619,6 +641,24 @@ remove the rest.
 Iglu tells you here when something needs you or has changed: a decision on your request, an
 igloo about to reach its lifetime, a template update. Choose which kinds you hear about at
 the bottom of the page.
+
+## Home settings
+<!-- routes: /home-settings /home-settings/* -->
+<!-- for: home -->
+
+What you set for your own Iglu, a page for each thing:
+
+- **Features** switches off what you don't use. A change reaches your running igloos within a
+  minute. Nothing you made is deleted, so switching a feature on again brings it back.
+- **Passcode & devices** changes your passcode, lists the browsers that entered it, and forgets
+  the ones you no longer use. A browser that was not used for 180 days is forgotten by itself.
+  Forgot the passcode? Run `iglu-admin home passcode` on the server to set a new one.
+- **Proxmox** is the server your igloos run on. Iglu tries the address and the token before it
+  saves them, then starts again, which takes a few seconds.
+- **GitHub** takes a token from GitHub, so that igloos can clone and push your repositories. A
+  token ends on its last day; choose **Use another token** when it does.
+- **Advanced** lists everything else that can be set or looked up, such as templates, network
+  drives, package registries and the audit log.
 
 ## Administration
 <!-- routes: /admin/* -->

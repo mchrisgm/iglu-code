@@ -117,6 +117,8 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
     // Errors carry a code and text a person can read (api/openapi.yaml, Error); a proxy's error page does not.
     const body = ((await res.json().catch(() => undefined)) ?? {}) as { error?: unknown; message?: unknown; details?: unknown }
     if (res.status === 401 && body.error === 'unauthenticated' && typeof window !== 'undefined') window.dispatchEvent(new Event(sessionEnded))
+    // A home whose owner wants HTTPS only: that page takes the device there (home spec §48).
+    if (body.error === 'https_only' && typeof window !== 'undefined') window.location.replace(`/https?to=${encodeURIComponent(window.location.pathname + window.location.search)}`)
     throw new ApiError(
       res.status,
       typeof body.message === 'string' ? body.message : '',
@@ -149,6 +151,8 @@ export const deleteJSON = async <T>(path: string): Promise<T> => (await call(pat
 export type CliToken = components['schemas']['CliToken']
 export type McpCall = components['schemas']['McpCall']
 export type McpLevel = components['schemas']['McpLevel']
+export type AssistantRight = components['schemas']['AssistantRight']
+export type ConnectRequest = components['schemas']['ConnectRequest']
 export type SshKey = components['schemas']['SshKey']
 export type DeviceRequest = components['schemas']['DeviceRequest']
 export type PermissionCategory = components['schemas']['PermissionCategory']
@@ -161,6 +165,9 @@ export async function sendJSON<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', p
   return (res.status === 204 ? undefined : await res.json()) as T
 }
 
+/** A new Idempotency-Key. Not crypto.randomUUID, which browsers keep from pages without HTTPS. */
+export const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
+
 /**
  * Sends a request that must not happen twice. Until it succeeds, sending the
  * same request again keeps its Idempotency-Key, so a retry after a lost answer
@@ -170,7 +177,7 @@ export function sendOnce() {
   let last: { request: string; key: string } | undefined
   return async <T>(method: 'POST' | 'PUT', path: string, body?: unknown): Promise<T> => {
     const request = JSON.stringify([method, path, body])
-    if (last?.request !== request) last = { request, key: crypto.randomUUID() }
+    if (last?.request !== request) last = { request, key: newKey() }
     const answer = await sendJSON<T>(method, path, body, { 'Idempotency-Key': last.key })
     last = undefined
     return answer

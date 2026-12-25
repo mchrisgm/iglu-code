@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import {
   ApiError,
   deleteJSON,
@@ -20,6 +20,7 @@ import {
 import { Button, ButtonLink, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { Access } from './Access'
 import { AdoPush } from './AdoPush'
+import { Assistants } from './Assistants'
 import { CommandLine } from './CommandLine'
 import { DataCredentials } from './DataCredentials'
 import { Dotfiles } from './Dotfiles'
@@ -74,8 +75,10 @@ export function Profile() {
     // The result has been read; a reload or a shared link should not repeat it.
     if (result.notice || result.push || result.refreshed || result.activated) navigate('/profile', { replace: true })
   }, [result, navigate])
-  // Roles count only in a session of the company sign-in.
-  const companySession = me.auth_provider === me.company_provider
+  // What was being done here before the person had to sign in again. It can be read once, so the page reads it for all of its sections.
+  const [kept] = useState(() => stepUp.take(sessionStorage, '/profile'))
+  // Roles count only in a session of the company sign-in. One person at home has no roles, groups or accounts (home spec §44.3).
+  const companySession = !me.home && me.auth_provider === me.company_provider
   return (
     <main className="page">
       <h1>Profile</h1>
@@ -95,17 +98,18 @@ export function Profile() {
         </dl>
         {companySession && <RefreshGroups done={result.refreshed} at={me.company_provider === 'microsoft' ? 'in Microsoft Entra' : `at ${providerName[me.company_provider]}`} />}
       </section>
-      {companySession && <EligibleRoles activated={result.activated} />}
+      {companySession && <EligibleRoles activated={result.activated} kept={kept} />}
       {companySession && <Permissions />}
-      <Access />
+      {!me.home && <Access />}
       <MySecrets />
       <DataCredentials />
-      <MyCrossings />
-      {me.auth_provider !== 'breakglass' && <Accounts me={me} notice={result.notice} />}
-      {me.auth_provider !== 'breakglass' && <AdoPush notice={result.push} />}
-      <Sessions />
+      {!me.home && <MyCrossings />}
+      {!me.home && me.auth_provider !== 'breakglass' && <Accounts me={me} notice={result.notice} />}
+      {!me.home && me.auth_provider !== 'breakglass' && <AdoPush notice={result.push} />}
+      {!me.home && <Sessions />}
       {me.auth_provider !== 'breakglass' && <CommandLine />}
-      {me.auth_provider !== 'breakglass' && <SshKeys />}
+      {me.auth_provider !== 'breakglass' && <Assistants kept={kept} />}
+      {me.auth_provider !== 'breakglass' && <SshKeys kept={kept} />}
       {me.auth_provider !== 'breakglass' && <EditorSettings />}
       {me.auth_provider !== 'breakglass' && <Dotfiles />}
       <NudgeSetting />
@@ -268,14 +272,10 @@ function Permissions() {
  * section appears only for someone who does. Roles count only in a
  * session of the company sign-in, so only such a session asks.
  */
-function EligibleRoles({ activated }: { activated: boolean }) {
-  const { pathname } = useLocation()
+function EligibleRoles({ activated, kept }: { activated: boolean; kept: unknown }) {
   const list = useLoad(() => getJSON<{ roles: EligibleRole[] }>('/api/me/role-activations'))
   // An activation kept across a sign-in for step-up comes back once.
-  const [asking, setAsking] = useState<Activation | undefined>(() => {
-    const kept = stepUp.take(sessionStorage, pathname)
-    return isActivation(kept) ? kept : undefined
-  })
+  const [asking, setAsking] = useState<Activation | undefined>(isActivation(kept) ? kept : undefined)
   const [restored] = useState(asking !== undefined)
 
   if (list.status === 'loading') return null
@@ -583,7 +583,7 @@ function UnlinkDialog({ identity, current, onClose, onStepUp }: { identity?: Ide
 
 type Outcome = { status: 'idle' } | { status: 'working' } | { status: 'done'; ended: number } | { status: 'failed' }
 
-function Sessions() {
+export function Sessions({ home = false }: { home?: boolean }) {
   const navigate = useNavigate()
   const list = useLoad(() => getJSON<{ sessions: SessionInfo[] }>('/api/me/sessions'))
   const [outcome, setOutcome] = useState<Outcome>({ status: 'idle' })
@@ -613,22 +613,26 @@ function Sessions() {
   return (
     <section aria-labelledby="sessions-heading" data-tour="profile-sessions">
       <div className="page__section-header">
-        <h2 id="sessions-heading">Sessions</h2>
+        <h2 id="sessions-heading">{home ? 'Devices' : 'Sessions'}</h2>
         {(others > 0 || outcome.status === 'working') && (
           <Button onClick={signOutOthers} loading={outcome.status === 'working'} data-tour="sign-out-others-button">
-            Sign out other sessions
+            {home ? 'Forget the other devices' : 'Sign out other sessions'}
           </Button>
         )}
       </div>
-      <p className="page__hint">Each browser where you’re signed in to Iglu. A session ends on its own when it expires or goes unused.</p>
+      <p className="page__hint">
+        {home
+          ? 'Each browser that entered your passcode. Iglu forgets one that was not used for 180 days.'
+          : 'Each browser where you’re signed in to Iglu. A session ends on its own when it expires or goes unused.'}
+      </p>
       {outcome.status === 'done' && (
         <p className="notice" role="status" tabIndex={-1} ref={result}>
-          {endedMessage(outcome.ended)}
+          {home ? 'The other devices are forgotten. They have to enter the passcode to get back in.' : endedMessage(outcome.ended)}
         </p>
       )}
       {outcome.status === 'failed' && (
         <p className="notice notice--error" role="alert">
-          Unable to sign out the other sessions. Check your connection and try again.
+          Unable to sign out the other {home ? 'devices' : 'sessions'}. Check your connection and try again.
         </p>
       )}
       {list.status === 'loading' && <Skeleton label="Loading your sessions" />}
@@ -645,10 +649,10 @@ function Sessions() {
               <li key={i}>
                 <div className="rows__title">
                   {describeUserAgent(session.user_agent)}
-                  {session.current && <StatusBadge tone="info">This session</StatusBadge>}
+                  {session.current && <StatusBadge tone="info">{home ? 'This device' : 'This session'}</StatusBadge>}
                 </div>
                 <div className="rows__meta">
-                  <span>{providerName[session.auth_provider]}</span>
+                  {!home && <span>{providerName[session.auth_provider]}</span>}
                   {session.ip && <span>{session.ip}</span>}
                   <span>
                     Signed in <When at={session.signed_in_at} />
@@ -660,7 +664,7 @@ function Sessions() {
               </li>
             ))}
           </ul>
-          {others === 0 && outcome.status === 'idle' && <p className="notice">You’re not signed in anywhere else.</p>}
+          {others === 0 && outcome.status === 'idle' && <p className="notice">{home ? 'No other device is signed in.' : 'You’re not signed in anywhere else.'}</p>}
         </>
       )}
     </section>

@@ -49,6 +49,8 @@ type Jobs struct {
 	Report func(ctx context.Context, e agentapi.JobEvent) (int, error)
 	// Tmpfs refuses a folder that is not in memory.
 	Tmpfs func(dir string) error
+	// Keep keeps the runs that ended for a day, for commandState to tell of.
+	Keep bool
 	// Poll is how often a unit is looked at, Beat how often Iglu hears of a
 	// run, and Retry how soon an end Iglu did not take is sent again.
 	Poll, Beat, Retry time.Duration
@@ -65,6 +67,8 @@ type jobRun struct {
 	Outputs   []string  `json:"outputs"`
 	StartedAt time.Time `json:"started_at"`
 	Cancelled bool      `json:"cancelled,omitempty"`
+	// Argv is kept with Keep.
+	Argv []string `json:"argv,omitempty"`
 	// Ended is how it ended, kept until Iglu has it.
 	Ended *agentapi.JobEvent `json:"ended,omitempty"`
 }
@@ -111,10 +115,11 @@ func (j *Jobs) Restore(ctx context.Context) {
 		slog.Error("the runs of jobs before this start cannot be read", "error", err.Error())
 	}
 	for _, r := range j.runs {
-		if r.Ended != nil {
-			go j.deliver(r)
-		} else {
+		switch {
+		case r.Ended == nil:
 			go j.watch(r, nil)
+		case !j.Keep:
+			go j.deliver(r)
 		}
 	}
 }
@@ -154,6 +159,12 @@ func (j *Jobs) start(req agentapi.JobStart) error {
 		return err
 	}
 	r := &jobRun{ID: req.ID, Workdir: req.Workdir, Outputs: req.Outputs, StartedAt: time.Now().UTC()}
+	if j.Keep {
+		r.Argv = req.Argv
+		maps.DeleteFunc(j.runs, func(_ string, old *jobRun) bool {
+			return old.Ended != nil && r.StartedAt.Sub(old.StartedAt) > 24*time.Hour
+		})
+	}
 	run, err := j.unitOf(req)
 	if err == nil {
 		j.runs[r.ID] = r
@@ -363,6 +374,9 @@ func (j *Jobs) deliver(r *jobRun) {
 		if err == nil && (code < 300 || code == http.StatusBadRequest || code == http.StatusNotFound || code == http.StatusGone) {
 			if code == http.StatusBadRequest {
 				slog.Error("Iglu refused the end of a job's run", "run_id", r.ID)
+			}
+			if j.Keep {
+				return
 			}
 			j.mu.Lock()
 			defer j.mu.Unlock()
@@ -588,7 +602,9 @@ func (j *Jobs) outputs(r *jobRun) []agentapi.JobFile {
 }
 
 // startJob is POST /jobs/start.
-func (s *Server) startJob(w http.ResponseWriter, r *http.Request) {
+func (s *Server) startJob(w http.ResponseWriter, r *http.Request) { startRun(w, r, s.Jobs) }
+
+func startRun(w http.ResponseWriter, r *http.Request, jobs *Jobs) {
 	var req agentapi.JobStart
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	dec.DisallowUnknownFields()
@@ -600,7 +616,7 @@ func (s *Server) startJob(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	err := s.Jobs.start(req)
+	err := jobs.start(req)
 	if no, ok := errors.AsType[*agentapi.Refused](err); ok {
 		http.Error(w, no.Message, no.Status)
 		return
@@ -621,7 +637,11 @@ func (s *Server) cancelJob(w http.ResponseWriter, r *http.Request) {
 
 // freezeJobs is POST /jobs/freeze.
 func (s *Server) freezeJobs(w http.ResponseWriter, r *http.Request) {
-	if err := s.Jobs.freeze(r.Context()); err != nil {
+	err := s.Jobs.freeze(r.Context())
+	if s.Assisted != nil {
+		err = errors.Join(err, s.Assisted.freeze(r.Context()))
+	}
+	if err != nil {
 		slog.Error("the jobs were not frozen", "error", err.Error())
 		http.Error(w, "the jobs were not frozen", http.StatusInternalServerError)
 		return
@@ -637,7 +657,7 @@ func (s *Server) jobLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = f.Close() }()
-	text, cut, err := lastOf(f, agentapi.MaxJobLog)
+	text, cut, err := lastOf(f, 0, agentapi.MaxJobLog)
 	if err != nil {
 		http.Error(w, "the log cannot be read", http.StatusInternalServerError)
 		return
@@ -662,26 +682,27 @@ func (s *Server) openJobLog(w http.ResponseWriter, run string) (*os.File, bool) 
 	return f, true
 }
 
-// lastOf reads the last most bytes of f from the start of a line, leaves f at
-// what it read to, and says how many bytes it left out.
-func lastOf(f *os.File, most int64) (text string, cut int64, err error) {
+// lastOf reads f after from, and only the last most bytes of that, from the
+// start of a line. It leaves f at what it read to, and says where in f the
+// text starts.
+func lastOf(f *os.File, from, most int64) (text string, at int64, err error) {
 	size, err := f.Seek(0, io.SeekEnd)
 	if err != nil {
 		return "", 0, err
 	}
-	cut = max(0, size-most)
-	if _, err := f.Seek(cut, io.SeekStart); err != nil {
+	at = max(min(max(from, 0), size), size-most)
+	if _, err := f.Seek(at, io.SeekStart); err != nil {
 		return "", 0, err
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, most))
 	text = string(raw)
-	if cut > 0 {
+	if at > from {
 		if _, rest, ok := strings.Cut(text, "\n"); ok {
-			cut += int64(len(text) - len(rest))
+			at += int64(len(text) - len(rest))
 			text = rest
 		}
 	}
-	return text, cut, err
+	return text, at, err
 }
 
 // jobStream is GET /logs/stream for a run's unit: its output is in its log,
@@ -718,7 +739,7 @@ func (s *Server) fileStream(w http.ResponseWriter, r *http.Request, f *os.File, 
 	var text string
 	if last {
 		var err error
-		if text, _, err = lastOf(f, 1<<20); err != nil {
+		if text, _, err = lastOf(f, 0, 1<<20); err != nil {
 			http.Error(w, "the log cannot be read", http.StatusInternalServerError)
 			return
 		}

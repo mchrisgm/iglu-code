@@ -223,7 +223,15 @@ func settingValue(def registry.Definition, v settings.Value) SettingValue {
 // GetSettingsRegistry serves every setting's definition, so the dashboard
 // builds its forms from the same list the server validates with (spec §5.7).
 func (s *Server) GetSettingsRegistry(_ context.Context, _ GetSettingsRegistryRequestObject) (GetSettingsRegistryResponseObject, error) {
-	return GetSettingsRegistry200JSONResponse(definitions(func(registry.Definition) bool { return true })), nil
+	out := definitions(func(registry.Definition) bool { return true })
+	// Whether Iglu is a home is chosen in the first start only, so neither kind is offered the other (home spec §44.1).
+	for i, d := range out.Settings {
+		if d.Key == companyKey || d.Key == "identity.login_providers" {
+			fits := slices.DeleteFunc(slices.Clone(*d.Allowed), func(v string) bool { return (v == string(identity.Home)) != (s.home != nil) })
+			out.Settings[i].Allowed = &fits
+		}
+	}
+	return GetSettingsRegistry200JSONResponse(out), nil
 }
 
 // ListPolicyFields answers with the definitions a policy can set (spec §5.2),
@@ -337,12 +345,15 @@ var environment = []EnvironmentSetting{
 	{Name: "IGLU_BASE_URL", Label: "Address of Iglu", Help: "The address people open Iglu at. Sign-in providers send people back to it."},
 	{Name: "IGLU_DATABASE_URL", Label: "Database connection", Help: "The Postgres database Iglu keeps everything in."},
 	{Name: "IGLU_ENC_KEYS", Label: "Encryption keys", Help: "The keys that encrypt stored secrets. The first one encrypts; the others still decrypt."},
+	{Name: "IGLU_DATA_DIR", Label: "Data folder", Help: "Where Iglu keeps the encryption keys that the first start in the browser makes, when IGLU_ENC_KEYS does not name them. Unset, /var/lib/iglu."},
+	{Name: "IGLU_SETUP_CODE", Label: "Setup code", Help: "What the first start in the browser asks for, so that nobody else on the network sets this Iglu up. It has no use after that."},
 	{Name: "IGLU_ENTRA_CLIENT_SECRET", Label: "Microsoft client secret", Help: "The secret of Iglu's app registration in Microsoft Entra. Microsoft sign-in needs it."},
 	{Name: "IGLU_ENTRA_PUSH_CLIENT_SECRET", Label: "Azure DevOps push secret", Help: "The secret of the second app registration, which lets igloos push to Azure DevOps. Unset, nobody can push there."},
 	{Name: "IGLU_OIDC_CLIENT_SECRET", Label: "OpenID Connect client secret", Help: "The secret of Iglu's application at the firm's own OpenID Connect provider. Sign-in there needs it."},
 	{Name: "IGLU_GITHUB_CLIENT_SECRET", Label: "GitHub App client secret", Help: "The client secret of the firm's GitHub App. GitHub sign-in needs it."},
 	{Name: "IGLU_GITHUB_APP_KEY_FILE", Label: "GitHub App private key", Help: "The file with a private key of the firm's GitHub App, unless source.github_app_key_ref names one in the secrets store. Iglu protects new repositories' branches with it."},
 	{Name: "IGLU_PVE_TOKEN_SECRET", Label: "Proxmox token secret", Help: "The secret of the Proxmox API token Iglu creates and runs igloos with."},
+	{Name: "IGLU_PVE_CA", Label: "Proxmox certificate authority", Help: "The certificate that Iglu checks the Proxmox server against, in PEM. The first start in the browser and the home installer set it; elsewhere cluster.pve_ca_file names a file."},
 	{Name: "IGLU_HOSTD_NODES", Label: "Node helpers", Help: "Each Proxmox node's iglu-hostd and its management address. Network drives and Docker igloos need it."},
 	{Name: "IGLU_HOSTD_CA", Label: "Node helper certificate authority", Help: "The file with the certificate authority iglu-hostd is checked against."},
 	{Name: "IGLU_HOSTD_CERT", Label: "Node helper client certificate", Help: "The file with the certificate Iglu shows to iglu-hostd."},
@@ -372,12 +383,13 @@ var environment = []EnvironmentSetting{
 	{Name: "METRICS_TOKEN", Label: "Metrics token", Help: "Lets a caller that sends it read /metrics."},
 	{Name: "METRICS_ALLOW_CIDRS", Label: "Metrics addresses", Help: "Address ranges that may read /metrics without a token."},
 	{Name: "IGLU_WORKSPACE_DOMAIN", Label: "Workspace domain", Help: "The domain igloos' workspaces are served under, each at its own address, so their pages can never act as you in Iglu."},
+	{Name: "IGLU_HOME_PORTS", Label: "Ports for apps and sites", Help: "At home and without a workspace domain, the ports of this server that igloos' apps and sites open on, each on its own. Unset, 8800-8899."},
 	{Name: "IGLU_ALLOW_PATH_WORKSPACES", Label: "Workspaces on Iglu's address", Help: "Serves workspaces under /w/ on Iglu's own address instead. For development and mock mode only."},
 	{Name: "IGLU_SHORT_NAME_ADDR", Label: "Short-name listener", Help: "Where Iglu listens on plain HTTP for bare site names, such as :80, and sends each to its full HTTPS address. Unset, short names are not served."},
 	{Name: "SSH_GATEWAY_PORT", Label: "SSH gateway port", Help: "Where Iglu listens for people's own editors and terminals, 2222 when unset. Write off to run without the SSH gateway."},
 	{Name: "IGLU_RELEASE_DIR", Label: "Signed programs folder", Help: "Where the signed agent and iglu-hostd of this release are, for igloos and nodes to update themselves. Unset, /usr/local/share/iglu/release."},
 	{Name: "IGLU_MOCK", Label: "Mock mode", Help: "Runs Iglu with made-up people and no real sign-in. Never set it with real users or data."},
-	{Name: "IGLU_DEMO", Label: "Demo data", Help: "With mock mode, 1 adds the demo organisation's igloos, sites and projects, and fresh leaves the setup wizard half done."},
+	{Name: "IGLU_DEMO", Label: "Demo data", Help: "With mock mode, 1 adds the demo organisation's igloos, sites and projects, fresh leaves the setup wizard half done, home is Iglu for one person, and first-start begins with setting it up."},
 	{Name: "IGLU_ALLOW_INSECURE_DEV", Label: "Allow plain HTTP", Help: "Lets Iglu run at an address without TLS, for local development only."},
 }
 

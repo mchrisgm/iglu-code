@@ -50,6 +50,8 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/github"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/home"
+	"github.com/mchrisgm/iglu-code/internal/homeports"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -141,7 +143,7 @@ func workspaceConfig(cfg *config, getenv func(string) string) []string {
 		return []string{"IGLU_ALLOW_PATH_WORKSPACES puts workspaces on the main origin, so it works only with IGLU_MOCK=1 or IGLU_ALLOW_INSECURE_DEV=1; set IGLU_WORKSPACE_DOMAIN instead"}
 	case paths:
 		cfg.workspace.PathMode = true
-	case !cfg.mock && !cfg.insecureDev:
+	case !cfg.mock && !cfg.insecureDev && !cfg.home:
 		return []string{"IGLU_WORKSPACE_DOMAIN is not set (the domain igloos' workspaces are served under, such as ws.iglu.firm.example)"}
 	}
 	return nil
@@ -171,6 +173,9 @@ func entraConfig(tenant, client, secret, baseURL string) (entra.Config, []string
 // withoutMicrosoft reports that Microsoft sign-in is not set up. Azure DevOps
 // and Entra tokens for data sources need it (extension spec §38).
 func withoutMicrosoft(cfg config, decode func(key string, into any) error) (bool, error) {
+	if cfg.home {
+		return true, nil
+	}
 	if cfg.mock && cfg.demo != demoOIDC {
 		return false, nil
 	}
@@ -221,6 +226,9 @@ type config struct {
 	// demo is IGLU_DEMO, mock mode only: "1" seeds the demo story, "fresh"
 	// a half-done setup wizard (demoseed.go).
 	demo string
+	// home means that the first start set Iglu up for one person at home
+	// (home spec §44).
+	home bool
 	// keys encrypts tokens and other secrets before they are stored (spec §3).
 	keys *keyring.Keyring
 	// baseURL is the main origin as browsers see it, with no trailing slash.
@@ -244,6 +252,8 @@ type config struct {
 	githubAppKeyFile string
 	// pveTokenSecret is the Proxmox API token's secret (spec §12.1).
 	pveTokenSecret string
+	// pveCA is the certificate of Proxmox that the first start trusted, in PEM.
+	pveCA string
 	// dataAWS is Iglu's own AWS key for S3 sources' roles (spec §8.6).
 	dataAWS datasources.AWSKeys
 	// roleMap gives built-in roles to groups of Entra or the OpenID Connect
@@ -258,6 +268,9 @@ type config struct {
 	auditFile string
 	// workspace says where igloos' workspaces are served (spec §20).
 	workspace workspace.Config
+	// homePorts are the first and last port of the range that a home without a
+	// workspace domain opens apps and sites on (extension spec §47).
+	homePorts [2]int
 	// auditArchive is the folder purged audit events are archived to
 	// (spec §21); with none, nothing is purged.
 	auditArchive string
@@ -313,10 +326,11 @@ func hostdConfig(cfg *config, getenv func(string) string) []string {
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
-// it, so startup can refuse with the whole list at once (spec §3).
-func loadConfig(getenv func(string) string) (config, []string) {
+// it, so startup can refuse with the whole list at once (spec §3). A home needs
+// neither HTTPS nor a domain (home spec §44).
+func loadConfig(home bool, getenv func(string) string) (config, []string) {
 	var problems []string
-	cfg := config{databaseURL: getenv("IGLU_DATABASE_URL")}
+	cfg := config{home: home, databaseURL: getenv("IGLU_DATABASE_URL")}
 	if cfg.databaseURL == "" {
 		problems = append(problems, "IGLU_DATABASE_URL is not set (the Postgres connection URL)")
 	}
@@ -329,8 +343,8 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	}
 	switch v := getenv("IGLU_DEMO"); {
 	case v == "":
-	case v != "1" && v != "fresh" && v != demoOIDC:
-		problems = append(problems, fmt.Sprintf("IGLU_DEMO is %q: use 1 for the demo data, fresh for a half-done setup, oidc for a firm without Microsoft, or leave it unset", v))
+	case !slices.Contains([]string{"1", "fresh", demoOIDC, demoHome, demoFirstStart}, v):
+		problems = append(problems, fmt.Sprintf("IGLU_DEMO is %q: use 1 for the demo data, fresh for a half-done setup, oidc for a firm without Microsoft, home for one person at home, first-start for the first start, or leave it unset", v))
 	case !cfg.mock:
 		problems = append(problems, "IGLU_DEMO seeds made-up data, so it works only with IGLU_MOCK=1")
 	default:
@@ -346,12 +360,12 @@ func loadConfig(getenv func(string) string) (config, []string) {
 			problems = append(problems, err.Error())
 		}
 	}
-	cfg.pveTokenSecret = getenv("IGLU_PVE_TOKEN_SECRET")
+	cfg.pveTokenSecret, cfg.pveCA = getenv("IGLU_PVE_TOKEN_SECRET"), getenv("IGLU_PVE_CA")
 	// Iglu's own AWS key, which assumes S3 sources' roles (spec §8.6).
 	cfg.dataAWS = datasources.AWSKeys{AccessKeyID: getenv("IGLU_DATA_AWS_ACCESS_KEY_ID"), SecretAccessKey: getenv("IGLU_DATA_AWS_SECRET_ACCESS_KEY")}
 	switch raw := getenv("IGLU_BASE_URL"); {
 	case raw != "":
-		origin, err := baseOrigin(raw, cfg.mock || cfg.insecureDev)
+		origin, err := baseOrigin(raw, cfg.mock || cfg.insecureDev || cfg.home)
 		if err != nil {
 			problems = append(problems, "IGLU_BASE_URL: "+err.Error())
 		}
@@ -363,9 +377,14 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	}
 	problems = append(problems, workspaceConfig(&cfg, getenv)...)
 	cfg.shortNameAddr = getenv("IGLU_SHORT_NAME_ADDR")
-	var sshErr error
-	if cfg.sshPort, sshErr = sshPort(getenv("SSH_GATEWAY_PORT")); sshErr != nil {
-		problems = append(problems, sshErr.Error())
+	var err error
+	if cfg.sshPort, err = sshPort(getenv("SSH_GATEWAY_PORT")); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if cfg.home && cfg.workspace.Domain == "" && !cfg.workspace.PathMode {
+		if cfg.homePorts, err = homePorts(getenv("IGLU_HOME_PORTS"), cfg.sshPort); err != nil {
+			problems = append(problems, err.Error())
+		}
 	}
 	switch spec := getenv("IGLU_ENC_KEYS"); {
 	case spec != "":
@@ -375,18 +394,13 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		}
 		cfg.keys = keys
 	case cfg.mock:
-		// Mock mode holds no real secrets, so a fixed, published key keeps
-		// `make demo` free of setup. It must not change between runs: the
-		// database outlives the process, and audit data keys sealed in one
-		// run have to open in the next.
-		raw := sha256.Sum256([]byte("iglu mock mode: not a secret"))
-		cfg.keys, _ = keyring.Parse("mock:" + base64.StdEncoding.EncodeToString(raw[:]))
+		cfg.keys, _ = keyring.Parse(mockKeys())
 	default:
 		problems = append(problems, "IGLU_ENC_KEYS is not set (encryption keys for stored secrets; make one with: echo \"k1:$(openssl rand -base64 32)\")")
 	}
 	roleMap := getenv("ROLE_MAP")
 	switch {
-	case roleMap != "" || !cfg.mock:
+	case roleMap != "" || !cfg.mock || home:
 	case cfg.demo == demoOIDC:
 		roleMap = mock.OIDCRoleMap()
 	default:
@@ -460,6 +474,15 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		cfg.metrics.Allow = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
 	}
 	return cfg, problems
+}
+
+// mockKeys are the encryption keys of mock mode. It holds no real secrets, so a
+// fixed, published key keeps `make demo` free of setup. It must not change
+// between runs: the database outlives the process, and audit data keys sealed
+// in one run have to open in the next.
+func mockKeys() string {
+	raw := sha256.Sum256([]byte("iglu mock mode: not a secret"))
+	return "mock:" + base64.StdEncoding.EncodeToString(raw[:])
 }
 
 // metricsState reads what the /metrics gauges show (spec §19.2).
@@ -620,7 +643,7 @@ func browserSessions(open []workspace.OpenSession) map[string][]live.Session {
 // liveSampler reads what the live operations console shows (spec §19.5):
 // containers from Proxmox, igloos and sign-ins from the database, workers,
 // open workspaces and egress denials from every server's memory.
-func liveSampler(pool *pgxpool.Pool, pve proxmox.API, gpus func(context.Context) (map[string]agentapi.GPU, error), monitor *workers.Monitor, server *servers.Server, platform func(context.Context) (live.Platform, error), siteAddress func(string) string, open func() map[string][]live.Session, relay *live.Relay) *live.Sampler {
+func liveSampler(pool *pgxpool.Pool, pve proxmox.API, gpus func(context.Context) (map[string]agentapi.GPU, error), monitor *workers.Monitor, server *servers.Server, platform func(context.Context) (live.Platform, error), siteAddress func(context.Context, string) string, open func() map[string][]live.Session, relay *live.Relay) *live.Sampler {
 	return live.NewSampler(live.Sources{
 		Resources: pve.Resources,
 		GPUs:      gpus,
@@ -660,11 +683,30 @@ func main() {
 	slog.SetDefault(api.NewLogger(io.MultiWriter(os.Stdout, ring)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	ctx, end := context.WithCancelCause(ctx)
 
-	if err := run(ctx, ring); err != nil {
+	err := run(ctx, ring, func() { end(errStartAgain) })
+	if errors.Is(context.Cause(ctx), errStartAgain) {
+		err = startAgain()
+	}
+	if err != nil {
 		slog.Error("server stopped", "event", "server.stopped", "error", err.Error())
 		os.Exit(1)
 	}
+}
+
+// errStartAgain ends a server whose configuration has changed.
+var errStartAgain = errors.New("start again")
+
+// startAgain replaces this process by a new one of the same program, so that
+// nothing outside has to watch over a server that only read new settings.
+func startAgain() error {
+	slog.Info("Iglu starts again with its new configuration", "event", "server.start_again")
+	program, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return syscall.Exec(program, os.Args, os.Environ()) //nolint:gosec // G204: this same program
 }
 
 // The live console's Egress, Data and Edge sources each keep this many
@@ -674,8 +716,15 @@ const (
 	consoleLogRate  = 200
 )
 
-func run(ctx context.Context, ring *platformlog.Ring) error {
-	cfg, problems := loadConfig(os.Getenv)
+// run serves until ctx ends. A change that needs a new start calls again.
+func run(ctx context.Context, ring *platformlog.Ring, again func()) error {
+	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
+	listen := func() (net.Listener, error) { return net.Listen("tcp", mainAddr) } //nolint:gosec // G102: see above
+	getenv, atHome, err := configured(ctx, os.Getenv, listen)
+	if err != nil || ctx.Err() != nil {
+		return err
+	}
+	cfg, problems := loadConfig(atHome, getenv)
 	if len(problems) > 0 {
 		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))
 	}
@@ -690,11 +739,6 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		slog.Warn("IGLU_ALLOW_INSECURE_DEV is set: Iglu accepts a plain-HTTP address. Never run this with real users or data.", "event", "server.insecure_dev")
 	}
 
-	if cfg.demo != "" {
-		if err := demoDatabase(ctx, cfg.databaseURL); err != nil {
-			return err
-		}
-	}
 	pool, err := store.Open(ctx, cfg.databaseURL)
 	if err != nil {
 		return err
@@ -717,7 +761,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	} else if differs {
 		slog.Warn("ROLE_MAP no longer matches the role assignments stored in Iglu. The stored ones count: ROLE_MAP is read only at the first start. Remove it from the environment, or change the assignments in Iglu.", "event", "roles.role_map_drift")
 	}
-	if cfg.mock {
+	if cfg.mock && cfg.home {
+		if err := seedMockBackups(ctx, pool); err != nil {
+			return err
+		}
+	} else if cfg.mock {
 		if cfg.demo != demoOIDC {
 			// The demo's just-in-time role: Maya, on call, can activate security.
 			if err := roles.GiveEligibleOnce(ctx, pool, "mock_on_call", "security", mock.OnCallGroup); err != nil {
@@ -734,10 +782,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	config := settings.New(pool)
 	room := capacity.New(pool) // the cluster's sampled capacity (spec §12.9)
-	if problems := config.Seed(ctx, os.Getenv); len(problems) > 0 {
+	if problems := config.Seed(ctx, getenv); len(problems) > 0 {
 		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))
 	}
 	if err := config.Load(ctx); err != nil {
+		return err
+	}
+	if err := sameKind(cfg, config.Decode); err != nil {
 		return err
 	}
 	// Every background worker beats here, for /readyz and System status (spec §19.1).
@@ -763,11 +814,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	dataEvents := datasources.NewEventLog(api.NewLogger(dataLogs), consoleLogRate)
 	go monitor.Every(ctx, "platform-logs", 5*time.Second, nil, platformLogs.Flush)
-	pve, err := connectProxmox(ctx, cfg.mock, cfg.pveTokenSecret, config.Decode)
+	pve, err := connectProxmox(ctx, cfg.mock, cfg.pveTokenSecret, cfg.pveCA, config.Decode)
 	if err != nil {
 		return err
 	}
-	if fake, ok := pve.(*proxmox.Fake); ok && cfg.demo == "1" {
+	if fake, ok := pve.(*proxmox.Fake); ok && (cfg.demo == "1" || cfg.home) {
 		fake.AddTemplate(demoPythonTemplate)
 		fake.AddTemplate(demoBlockedTemplate)
 		if err := restoreDemoContainers(ctx, pool, fake); err != nil {
@@ -814,11 +865,18 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return days
 	}
-	sessions := identity.New(pool, cfg.keys, func() (time.Duration, time.Duration) { return sessionTimeouts(config) })
+	timeouts := func() (lifetime, idle time.Duration) { return sessionTimeouts(config) }
+	if cfg.home {
+		timeouts = deviceTimeouts
+	}
+	sessions := identity.New(pool, cfg.keys, timeouts)
 	sessions.KeepAdmins = access.KeepAdmins
 	// A session that holds a role is an admin session, with stricter limits.
 	sessions.Limits = func(ctx context.Context, userID string, admin bool) (time.Duration, time.Duration, error) {
-		lifetime, idle := sessionTimeouts(config)
+		lifetime, idle := timeouts()
+		if cfg.home { // where every session is an admin's
+			return lifetime, idle, nil
+		}
 		return access.SessionLimits(ctx, userID, admin, lifetime, idle, adminSessionLifetime(config))
 	}
 	go monitor.OnLeader(ctx, "limits", time.Minute, nil, server.ForgetLimits)
@@ -837,7 +895,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	firmDirectory := newDirectory(cfg, pool, config, auditLog, notices, access)
 	sessions.SignedIn, sessions.Admit = firmDirectory.SignedIn, firmDirectory.Admit
 	go monitor.OnLeader(ctx, "scim-directory", time.Minute, nil, firmDirectory.Tend)
-	encryption, err := checkEncryption(ctx, cfg, pool, config.Decode, auditLog)
+	encryption, err := checkEncryption(ctx, cfg, getenv, pool, config.Decode, auditLog)
 	if err != nil {
 		return err
 	}
@@ -873,7 +931,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 		return server.CheckFolders(map[string]string{"download staging": staging, "runtimes": store, "desktops": desktops,
-			"forensic bundles": forensicDir(cfg.mock, os.Getenv), "audit archive": os.Getenv("AUDIT_ARCHIVE_DIR")})
+			"forensic bundles": forensicDir(cfg.mock, getenv), "audit archive": getenv("AUDIT_ARCHIVE_DIR")})
 	})
 	downloadRequests := downloads.New(pool, staging, func() time.Duration {
 		hours := 72
@@ -984,6 +1042,32 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents), NoMicrosoft: noMicrosoft}
 	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
 	sites.Budgeted, sites.Budget = meter.Budgeted, meter.Stop
+	var homeSvc *home.Service // nil at a company
+	var connections *api.Connections
+	var portListeners []net.Listener // for apps and sites at home, without a domain
+	if cfg.homePorts[1] != 0 {
+		ports, err := homeports.New(pool, cfg.baseURL)
+		if err != nil {
+			return err
+		}
+		portListeners = ports.Listen(ctx, cfg.homePorts[0], cfg.homePorts[1])
+		cfg.workspace.Ports, sites.Ports = ports, ports
+	}
+	if cfg.home {
+		homeSvc = home.New(pool, cfg.keys)
+		if err := homeSvc.LoadHTTPS(ctx); err != nil {
+			return err
+		}
+		if cfg.workspace.Ports != nil {
+			cfg.workspace.Ports.OnlyHTTPS = func() bool { return homeSvc.HTTPS().Only() }
+		}
+		// Every port answers HTTPS too, once the owner made a certificate.
+		for i := range portListeners {
+			portListeners[i] = homeSvc.Listener(portListeners[i])
+		}
+		sites.Budgeted = func(context.Context, pgtype.UUID) (bool, error) { return true, nil } // the owner's own power bill
+		go monitor.OnLeader(ctx, "home-policy", 15*time.Second, nil, homePolicy(homeSvc, auditLog))
+	}
 	sites.Everywhere = siteRequests(edgeLogs, many)
 	sites.DLP, sites.Ask, downloadRequests.Publish = downloadRequests.Scanner, downloadRequests.Submit, sites.PublishApproved
 	// One instance: credentials kept for a session live in its memory, for the broker.
@@ -1038,7 +1122,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		iglooRecords.Updates = updates(cfg.mock, server)
 		iglooRecords.BaseURL = cfg.baseURL
-		liveConsole = liveSampler(pool, pve, iglooRecords.GPUUse, monitor, server, livePlatform(room, config, controls), func(name string) string { return sites.Address(name) }, func() map[string][]live.Session { return browserSessions(workspaces.OpenSessions()) }, relay)
+		liveConsole = liveSampler(pool, pve, iglooRecords.GPUUse, monitor, server, livePlatform(room, config, controls), func(ctx context.Context, name string) string { return sites.Address(ctx, name) }, func() map[string][]live.Session { return browserSessions(workspaces.OpenSessions()) }, relay)
 		iglooRecords.Internal, iglooRecords.Servers = iglooNet.Internal, iglooNet.Servers
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
@@ -1323,7 +1407,16 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		api.PushApp
 		identity.PushApp
 	}
-	if cfg.mock {
+	var ownGitHub personalGitHub // set at home, where nobody signs in with GitHub
+	switch {
+	case cfg.home && cfg.mock:
+		mockPulls = &source.MockPulls{}
+		ownGitHub = mock.GitHubToken{}
+		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made, Pulls: mockPulls, Owner: mock.HomeLogin}
+	case cfg.home:
+		ownGitHub = github.NewToken("")
+		repoSources[source.GitHub] = source.NewGitHub(source.GitHubConfig{Personal: true})
+	case cfg.mock:
 		mockPulls = &source.MockPulls{}
 		if !noMicrosoft {
 			pushApp = mock.PushApp{}
@@ -1333,7 +1426,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		providers[identity.GitHub] = mock.IdP(identity.GitHub)
 		providers[identity.OIDC] = mock.OIDC{Issuer: func() string { return oidcSettings(config).Issuer }}
 		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made, Pulls: mockPulls}
-	} else {
+	default:
 		var tenant, pushClient string
 		var githubOrgs, adoOrgs []string
 		if err := errors.Join(
@@ -1402,6 +1495,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	for name, provider := range providers {
 		if r, ok := provider.(identity.Refresher); ok {
 			refreshers[name] = r
+		}
+	}
+	if ownGitHub != nil {
+		refreshers[identity.GitHub] = ownGitHub
+		connections = &api.Connections{Managed: os.Getenv("IGLU_PVE_TOKEN_SECRET") != "", Look: lookAtProxmox, SaveProxmox: homeProxmox(pool, homeSvc, cfg.mock, config.Decode), Restart: again, GitHub: ownGitHub.Profile}
+		if cfg.mock {
+			connections.Look = mockLook
 		}
 	}
 	if iglooRecords != nil && iglooRecords.Data != nil {
@@ -1487,10 +1587,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	go monitor.OnLeader(ctx, "branch-protection", 15*time.Second, nil, branchGuard.Tick)
 
-	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
-	ln, err := net.Listen("tcp", mainAddr) //nolint:gosec // G102: see above
+	ln, err := listen()
 	if err != nil {
 		return err
+	}
+	if homeSvc != nil {
+		ln = homeSvc.Listener(ln)
 	}
 	slog.Info("listening", "event", "server.listening", "addr", ln.Addr().String())
 	checks := map[string]api.Check{
@@ -1588,6 +1690,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err := seedDemoOIDC(ctx, pool, cmp.Or(oidcSettings(config).Issuer, mock.MockIssuer)); err != nil {
 			return err
 		}
+	case cfg.demo == demoHome && iglooRecords != nil:
+		if err := errors.Join(room.Sample(ctx, pve.Resources, proxmox.FakeStorage, time.Now()), seedDemoHome(ctx, pool, homeSvc, iglooRecords)); err != nil {
+			return err
+		}
 	case cfg.demo == "1" && iglooRecords != nil:
 		// Sampled now, or the demo's igloos queue until the first sample.
 		if err := room.Sample(ctx, pve.Resources, proxmox.FakeStorage, time.Now()); err != nil {
@@ -1675,6 +1781,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	if err != nil {
 		return err
 	}
+	finder := search.New(pool)
+	finder.Home = cfg.home
 	app := api.New(api.Config{
 		Status:      statusNow,
 		StatusStore: statusStore,
@@ -1694,6 +1802,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
 		Identity:       sessions,
+		Home:           homeSvc,
+		Connections:    connections,
 		CLITokens:      cliTokens,
 		Keys:           cfg.keys,
 		SSHKeys:        sshgate.NewKeys(pool),
@@ -1703,7 +1813,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		BaseURL:        cfg.baseURL,
 		Roles:          access,
 		Settings:       config,
-		Environment:    api.Environment(os.Getenv),
+		Environment:    api.Environment(getenv),
 		Groups:         memberships,
 		Quotas:         pools,
 		Capacity:       room,
@@ -1737,7 +1847,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Tickets:         tickets,
 		Problems:        reports.New(pool, api.Version()),
 		Learning:        tutorialProgress,
-		Search:          search.New(pool),
+		Search:          finder,
 		Pending:         invites,
 		Privacy:         privacySvc,
 		Directory:       directory,
@@ -1747,7 +1857,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Changes:         changeRequests,
 		AccessRequests:  requests,
 		AccessReviews:   reviews,
-		ForensicDir:     forensicDir(cfg.mock, os.Getenv),
+		ForensicDir:     forensicDir(cfg.mock, getenv),
 		Encryption:      encryption,
 		Export:          exporter,
 		ConfigGit:       configGit,
@@ -1807,6 +1917,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		go func() {
 			if err := listenShortNames(ctx, cfg.shortNameAddr, siteEdge); err != nil {
 				slog.Error("the short-name listener stopped", "event", "hosting.short_names_failed", "error", err.Error())
+			}
+		}()
+	}
+	for _, own := range portListeners {
+		go func() {
+			if err := serve(ctx, own, cfg.workspace.Ports.Handler(edge, sitesEdge)); err != nil {
+				slog.ErrorContext(ctx, "a port for igloos stopped", "event", "home.port_stopped", "addr", own.Addr().String(), "error", err.Error())
 			}
 		}()
 	}

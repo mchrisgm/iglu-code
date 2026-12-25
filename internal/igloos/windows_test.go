@@ -192,13 +192,16 @@ func TestADesktopThatLostItsPartsGetsThemAgain(t *testing.T) {
 	if !slices.ContainsFunc(f.guest(t, id).Rules, func(r proxmox.Rule) bool { return r.Dport == "40000" && r.Source == "10.77.0.2" }) || len(d.sites[len(d.sites)-1].Sites) != 1 {
 		t.Errorf("its site: %+v, let in by %+v", d.sites, f.guest(t, id).Rules)
 	}
-	if len(d.desktops) != 1 || len(d.hooks) != 0 {
+	if len(d.desktops) != 1 {
 		t.Fatalf("a desktop that lacks nothing was set again: %+v", d.desktops)
 	}
 	d.applied, d.desktop = nil, &agentapi.DesktopState{Missing: []string{agentapi.DesktopPassword, agentapi.DesktopConfig, "newer"}}
 	pass()
 	if len(d.desktops) != 2 || len(d.applied) != 1 || f.signIn(t, id).Password != d.desktops[1].Password {
 		t.Errorf("%d passwords and %d configurations given", len(d.desktops), len(d.applied))
+	}
+	if len(d.hooks) != 1 {
+		t.Errorf("the checks were sent %d times", len(d.hooks))
 	}
 	if got := f.fixes(t, id); !slices.Equal(got, []string{"firewall", "desktop"}) {
 		t.Errorf("fixes %v", got)

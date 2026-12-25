@@ -85,9 +85,9 @@ var globalSettings = []Definition{
 	{
 		Key:         "identity.company_provider",
 		Label:       "Company sign-in",
-		Help:        "The one provider that says who works at the firm. Admin roles and group ownership count only in its sessions, and losing the account there suspends the person. GitHub cannot be the company sign-in.",
+		Help:        "The one provider that says who works at the firm. Admin roles and group ownership count only in its sessions, and losing the account there suspends the person. GitHub cannot be the company sign-in. The value home, for one person on a home server, is set by the first start only.",
 		Type:        TypeEnum,
-		Allowed:     []string{"microsoft", "oidc"},
+		Allowed:     []string{"microsoft", "oidc", "home"},
 		Default:     "microsoft",
 		Category:    "identity_sessions",
 		Subcategory: "Login providers",
@@ -101,10 +101,10 @@ var globalSettings = []Definition{
 	{
 		Key:         "identity.login_providers",
 		Label:       "Sign-in providers",
-		Help:        "Which providers people may sign in with. A provider is offered only if it is listed here and has been configured. OpenID Connect (oidc) can be added once Test sign-in has passed with its settings below.",
+		Help:        "Which providers people may sign in with. A provider is offered only if it is listed here and has been configured. OpenID Connect (oidc) can be added once Test sign-in has passed with its settings below. In home mode the one value is home, the owner's passcode.",
 		Type:        TypeList,
 		Elem:        TypeEnum,
-		Allowed:     []string{"microsoft", "github", "oidc"},
+		Allowed:     []string{"microsoft", "github", "oidc", "home"},
 		Default:     []string{"microsoft", "github"},
 		Category:    "identity_sessions",
 		Subcategory: "Login providers",
@@ -992,11 +992,11 @@ var globalSettings = []Definition{
 	},
 	{
 		Key:   "ai.mcp_calls_per_minute",
-		Label: "AI tool calls a minute",
-		Help: "How many calls the AI tools on a person's laptop may make to Iglu each minute, all their computers together. " +
+		Label: "Assistant calls a minute",
+		Help: "How many calls a person's AI assistants may make to Iglu each minute, all of them together. " +
 			"Further calls are refused until the minute is over.",
 		Type: TypeInt, Default: 60, Min: new(1.0), Max: new(1000.0), Unit: "calls",
-		Category: "ai_assistants", Subcategory: "Laptop AI tools", Scopes: []Scope{ScopeGlobal},
+		Category: "ai_assistants", Subcategory: "Iglu for assistants", Scopes: []Scope{ScopeGlobal},
 		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{

@@ -15,7 +15,7 @@ func sessionToken(ctx context.Context) (string, bool) {
 	if _, ok := currentSession(ctx); !ok {
 		return "", false
 	}
-	c, err := ctx.Value(exchangeKey{}).(exchange).r.Cookie(sessionCookie)
+	c, err := ctx.Value(exchangeKey{}).(exchange).cookie(sessionCookie)
 	if err != nil {
 		return "", false
 	}

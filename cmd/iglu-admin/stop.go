@@ -41,9 +41,9 @@ UI (STOP ALL, the tag, the one target's name, or STOP <n> GROUPS) on stdin.
 `
 
 // openProxmox connects to Proxmox from the stored cluster.* settings and
-// IGLU_PVE_TOKEN_SECRET; tests replace it.
+// IGLU_PVE_TOKEN_SECRET, and trusts IGLU_PVE_CA; tests replace it.
 var openProxmox = func(read func(key string, into any) error, getenv func(string) string) (proxmox.API, error) {
-	var cfg proxmox.Config
+	cfg := proxmox.Config{CA: getenv("IGLU_PVE_CA")}
 	for key, into := range map[string]any{
 		"cluster.pve_url": &cfg.URL, "cluster.pve_token_id": &cfg.TokenID, "cluster.pve_verify_tls": &cfg.VerifyTLS, "cluster.pve_ca_file": &cfg.CAFile,
 	} {

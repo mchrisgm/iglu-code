@@ -261,11 +261,11 @@ Guided samples. Whether the guided analyst and developer samples are offered as 
 
 ### `identity.company_provider`
 
-Company sign-in. The one provider that says who works at the firm. Admin roles and group ownership count only in its sessions, and losing the account there suspends the person. GitHub cannot be the company sign-in.
+Company sign-in. The one provider that says who works at the firm. Admin roles and group ownership count only in its sessions, and losing the account there suspends the person. GitHub cannot be the company sign-in. The value home, for one person on a home server, is set by the first start only.
 
 | | |
 |---|---|
-| Type | enum (microsoft, oidc) |
+| Type | enum (microsoft, oidc, home) |
 | Default | `"microsoft"` |
 | Subcategory | Login providers |
 | Scopes | global |
@@ -278,11 +278,11 @@ Company sign-in. The one provider that says who works at the firm. Admin roles a
 
 ### `identity.login_providers`
 
-Sign-in providers. Which providers people may sign in with. A provider is offered only if it is listed here and has been configured. OpenID Connect (oidc) can be added once Test sign-in has passed with its settings below.
+Sign-in providers. Which providers people may sign in with. A provider is offered only if it is listed here and has been configured. OpenID Connect (oidc) can be added once Test sign-in has passed with its settings below. In home mode the one value is home, the owner's passcode.
 
 | | |
 |---|---|
-| Type | list of enum (microsoft, github, oidc) |
+| Type | list of enum (microsoft, github, oidc, home) |
 | Default | `["microsoft","github"]` |
 | Subcategory | Login providers |
 | Scopes | global |
@@ -3101,13 +3101,13 @@ Only through the AI gateway. When on and the gateway address is set, every AI pr
 
 ### `ai.mcp_calls_per_minute`
 
-AI tool calls a minute. How many calls the AI tools on a person's laptop may make to Iglu each minute, all their computers together. Further calls are refused until the minute is over.
+Assistant calls a minute. How many calls a person's AI assistants may make to Iglu each minute, all of them together. Further calls are refused until the minute is over.
 
 | | |
 |---|---|
 | Type | int, min 1, max 1000, in calls |
 | Default | `60` |
-| Subcategory | Laptop AI tools |
+| Subcategory | Iglu for assistants |
 | Scopes | global |
 | Control | hard |
 | Restart needed | none |
@@ -3150,13 +3150,13 @@ AI providers. The AI assistants an igloo may reach, by provider ID from the cata
 
 ### `ai.mcp`
 
-Iglu for AI tools on laptops. Whether AI tools on a person's laptop may use Iglu through the iglu command: not at all, to read, or to act as well. What they read, such as igloo names and statuses, goes to the AI service the person uses.
+Iglu for AI assistants. What a person's own AI assistant may do in Iglu when they connect it: nothing (off), read names and statuses (read), also start and finish igloos and run saved jobs (actions), or all that the person may do (full), which includes making igloos, reading and changing their files and running commands in them. What it reads goes to the AI service the person uses.
 
 | | |
 |---|---|
-| Type | enum (off, read, actions) |
+| Type | enum (off, read, actions, full) |
 | Default | `"off"` |
-| Subcategory | Laptop AI tools |
+| Subcategory | Iglu for assistants |
 | Scopes | global, policy, user_override |
 | Policy merge | most_permissive |
 | Control | hard |
@@ -3167,13 +3167,13 @@ Iglu for AI tools on laptops. Whether AI tools on a person's laptop may use Iglu
 
 ### `ai.mcp_logs`
 
-Job logs for AI tools. Whether AI tools on a person's laptop may read the last 200 lines of their jobs' logs, with secrets masked. What they read goes to the AI service the person uses.
+Job logs for AI assistants. Whether a person's AI assistant may read the last 200 lines of their jobs' logs, with secrets masked. With ai.mcp at full it always may. What it reads goes to the AI service the person uses.
 
 | | |
 |---|---|
 | Type | bool |
 | Default | `false` |
-| Subcategory | Laptop AI tools |
+| Subcategory | Iglu for assistants |
 | Scopes | global, policy, user_override |
 | Policy merge | or |
 | Control | hard |

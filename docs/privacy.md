@@ -23,6 +23,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `agent_rollouts` | a user id: who made or changed it | Rollouts of new agents | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `ai_policy_acks` | user id, the text acknowledged | Proof a person accepted the AI usage policy | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `alerts` | user id, igloo id and name, what was measured and what was seen (hosts, folders, never a command line); who handled it and their note | Anomaly alerts | Iglu's anomaly rules; security | `privacy.retention_alerts_days` once closed |
+| `assistant_codes` | user id, how and when they signed in, the assistant's name | Connecting an AI assistant in the browser | The person | Minutes; expired rows are dropped |
 | `audit_events` | user ids, name, IP and user agent (encrypted with the person's data key), UPN HMAC, roles | The audit log | Every action | `privacy.retention_audit_days`; personal fields shredded with the data key |
 | `barrier_crossings` | user ids, reasons | Approved crossings of information barriers | The person; approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `barrier_events` | user ids of both sides | Crossings and blocked attempts | Iglu | Until the person is deleted (inactive viewers, suspended people, erasure) |
@@ -32,7 +33,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `break_glass` | user id, TOTP secret (encrypted), password hash | The emergency account | Admins | Until break-glass is removed |
 | `budget_topups` | asking and deciding ids, reasons | Asks for more budget | Group owners, budget managers | Until the object is deleted; the id stays a bare id once the person is gone |
 | `change_requests` | author and decider ids, reasons, before and after | Change approval | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
-| `cli_tokens` | user id, machine name, operating system, IP | Machines signed in with the iglu command | The person's iglu command | 30 days after the sign-in, or until it ends |
+| `cli_tokens` | user id, machine or assistant name, operating system, IP, how and when they signed in | Machines signed in with the iglu command, and connected AI assistants | The person's iglu command and assistants | 30 days after the sign-in, a key as long as the person chose, or until it ends |
 | `code_quality_blocks` | igloo and owner ids, daily counts | Code-quality hook blocks | Igloos | Until the igloo is deleted |
 | `collab_participants` | user id, role, when they joined and were last there | Who works or watches in whose igloo now | The igloo's owner; the guest | Until the session ends |
 | `collab_requests` | user ids, the owner's reason | Invitations to someone outside the owner's groups, which can need approval | The igloo's owner | Until the igloo is deleted |
@@ -80,6 +81,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `igloo_runtimes` | linked to an igloo, so its owner | Installed runtimes | Iglu | Until the igloo is deleted |
 | `igloo_setup` | linked to an igloo, so its owner; repository, how its setup steps went | The setup steps an igloo's repository declares | The repository, the igloo's agent | Until the igloo is deleted |
 | `igloos` | owner id, name, description, IP | Igloos | The person | Until deleted; suspended people's after `identity.suspended_delete_days` |
+| `installation` | the owner's id, a hash of their passcode; the first admin's sign-in name, among sealed values | What the first start in the browser saved, and the passcode and HTTPS of an Iglu at home | Whoever set Iglu up; the owner | As long as Iglu is installed |
 | `ip_allocations` | linked to an igloo, so its owner | Igloo addresses | Iglu | Until the igloo is deleted |
 | `job_runs` | owner id, times, results, output file names | Job history | Iglu, the igloo's agent | jobs.log_retention_days |
 | `jobs` | owner id, name, command, notebook, parameters, variables | Jobs a person's igloo runs | The person | Until the igloo is deleted |
@@ -162,7 +164,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `workspace_sessions` | user id, IP address, browser | Open workspace sessions | The person's browser | 8 hours |
 | `workspace_tickets` | user id | Workspace sign-in tickets | Iglu | Minutes; expired rows are dropped |
 
-Tables with no personal data: `ai_providers`, `anomaly_rules`, `barrier_sides`, `budget_events`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `desktop_files_gone`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `gpus`, `group_parents`, `group_policies`, `group_quota_samples`, `group_spend`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `branch_protection_profiles`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `scim_errors`, `scim_groups`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `storage_checks`, `team_template_groups`, `ticket_integrations`, `ticket_mappings`, `tutorial_images`, `upgrade_checks`, `upgrades`.
+Tables with no personal data: `ai_providers`, `anomaly_rules`, `barrier_sides`, `budget_events`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `desktop_files_gone`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `gpus`, `group_parents`, `group_policies`, `group_quota_samples`, `group_spend`, `home_ports`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `branch_protection_profiles`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `scim_errors`, `scim_groups`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `storage_checks`, `team_template_groups`, `ticket_integrations`, `ticket_mappings`, `tutorial_images`, `upgrade_checks`, `upgrades`.
 
 ## Settings whose values can name people
 

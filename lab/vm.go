@@ -48,6 +48,7 @@ func (v *vm) boot(mac string, cds ...string) {
 	_ = os.Remove(v.qga)
 	_ = os.Remove(v.qmp)
 	tpmSock := filepath.Join(run, "tpm.sock")
+	_ = os.Remove(tpmSock)
 	tpm := exec.Command("swtpm", "socket", "--tpmstate", "dir="+v.tpm, "--ctrl", "type=unixio,path="+tpmSock, "--tpm2")
 	must(tpm.Start())
 	go func() { _ = tpm.Wait() }()
@@ -107,16 +108,18 @@ func (v *vm) monitor(cmds ...string) {
 }
 
 // screen prints what the machine shows, small, for "base64 -d".
-func (v *vm) screen(why string) {
+func (v *vm) screen(why string) string {
 	at := filepath.Join(dir, v.name, "screen")
 	v.monitor(fmt.Sprintf(`{"execute":"screendump","arguments":{"filename":"%s.ppm"}}`, at))
 	time.Sleep(time.Second)
 	if out, err := exec.Command("convert", at+".ppm", "-resize", "640x", "-colors", "32", at+".png").CombinedOutput(); err != nil {
 		log.Printf("no screen: %v %s", err, out)
-		return
+		return ""
 	}
 	raw, _ := os.ReadFile(at + ".png")
 	fmt.Printf("SCREEN %s %s %s\n", v.name, why, base64.StdEncoding.EncodeToString(raw))
+	same, _ := exec.Command("identify", "-format", "%#", at+".png").Output()
+	return string(same)
 }
 
 // ask speaks to the guest agent.

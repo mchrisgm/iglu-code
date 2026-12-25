@@ -15,12 +15,13 @@ if (-not $in.remove) {
         $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
         Start-Sleep 1
     }
-    # Windows lets go of the user's part of the registry a moment later, or not at all if a program had it open.
+    # Windows lets go of the user's part of the registry a moment later. It keeps it until it
+    # restarts if a program that had it loaded ended without a word, as a replaced agent does.
     foreach ($hive in "${sid}_Classes", $sid) {
         for ($i = 0; $i -lt 30; $i++) {
             cmd.exe /c "reg.exe query HKU\$hive >nul 2>&1"
             if ($LASTEXITCODE) { break }
-            if ($i -gt 5) { cmd.exe /c "reg.exe unload HKU\$hive >nul 2>&1" }
+            if ($i -eq 29) { throw "Windows still uses $($in.user)'s part of the registry" }
             Start-Sleep 1
         }
     }

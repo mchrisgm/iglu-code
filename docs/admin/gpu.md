@@ -140,6 +140,7 @@ Virtual machines have their own driver and do not depend on the node's.
   again with what the policy allows.
 - **In Windows** the driver is in the template and starts by itself once an igloo has a card. The remote desktop then draws with the
   card, and programs can use Direct3D, OpenGL and CUDA. PyTorch and other CUDA programs are for the person to install.
+  The project has no machine with such a card, so this has not been tried. Start one igloo yourself before you give it to people.
 - **The owner of a virtual machine has all of the card**, and could change the software on it. If that worries you, give
   such cards to people you trust, and update the card's firmware yourself.
 - **Save points, copies and backups** hold no card. A restored or copied igloo asks for one when it starts.

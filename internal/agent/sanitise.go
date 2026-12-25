@@ -490,7 +490,7 @@ func (c *cleaning) asOwner(name string, data []byte, mode os.FileMode) error {
 	if !ok {
 		return errors.New("the dev user's home folder has no owner")
 	}
-	return c.home.Lchown(name, uid, gid)
+	return lchown(c.home, name, uid, gid)
 }
 
 // skeleton puts back the distribution's own start files where the person's
