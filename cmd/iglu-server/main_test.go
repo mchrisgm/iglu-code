@@ -481,6 +481,12 @@ func TestReadmeAndSystemSettingsNameEveryEnvironmentVariable(t *testing.T) {
 	system := api.Environment(func(string) string { return "" })
 	// iglu-admin's own: whether the server has them says nothing.
 	notTheServers := []string{"IGLU_TEST_DATABASE_URL", "IGLU_BACKUP_COMMAND", "PGBACKUP_URL"}
+	// The first value of a setting, which Settings shows as that setting.
+	for _, def := range registry.All() {
+		if def.EnvSeed != "" {
+			system[def.EnvSeed] = true
+		}
+	}
 	read := regexp.MustCompile(`(?:getenv|Getenv|LookupEnv)\("([A-Z][A-Z0-9_]+)"\)`)
 	for _, root := range []string{"..", "../../internal"} {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
