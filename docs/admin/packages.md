@@ -205,6 +205,20 @@ changed or removed, and Iglu records it in the audit log as `igloo.reconcile` wi
 control that holds. Gradle has no user-level file that only names repositories, so it
 is left to the proxy too.
 
+### In Windows igloos
+
+A [Windows igloo](windows-igloos.md) gets the settings of these tools, where Windows' versions of them look:
+
+| Package manager | The machine's file | Kept empty while the settings are locked |
+|---|---|---|
+| pip | `C:\ProgramData\pip\pip.ini` | `%USERPROFILE%\pip\pip.ini`, `%APPDATA%\pip\pip.ini` |
+| uv | `C:\ProgramData\uv\uv.toml` | `%APPDATA%\uv\uv.toml` |
+| npm, yarn, pnpm | `C:\ProgramData\Iglu\public\npmrc`, through `NPM_CONFIG_GLOBALCONFIG` | `%USERPROFILE%\.npmrc` |
+| conda | `C:\ProgramData\conda\.condarc` | `%USERPROFILE%\.condarc` |
+| nuget | `C:\Program Files (x86)\NuGet\Config\NuGet.Config` | `%APPDATA%\NuGet\NuGet.Config` |
+
+Locked files are read-only there. The agent looks at them every five minutes too, and whenever somebody signs in to the desktop.
+
 ## What igloos may reach
 
 People choose among the profiles their policies give them in the new-igloo dialog.
