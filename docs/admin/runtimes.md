@@ -220,7 +220,7 @@ versions it pins in its top folder:
 or `.node-version`, go.mod's `toolchain` line and `global.json`. mise's own files win
 over the others, as in mise. Links are never followed.
 
-For Python, Node.js, Java, Go and Rust (and R and .NET, below), Iglu resolves each pin against the igloo's
+For Python, Node.js, Java and Go (and R, .NET and Rust, below), Iglu resolves each pin against the igloo's
 `runtimes.allowed` and the catalogue:
 
 - **Allowed**: the newest matching version is installed beside the others (source
@@ -242,9 +242,9 @@ Pins are read after a clone Iglu makes and at every start. After changing a pin,
 cloning by hand, **Check repository pins** (Edit settings → Languages) does the same for a
 running igloo.
 
-**R and .NET** pins are honoured too, though mise cannot switch them: the pin is resolved
+**R, .NET and Rust** pins are honoured too, though mise cannot switch them: the pin is resolved
 the same way, and the agent records the version for the repository in
-`/etc/iglu/pins/<repository>/<lang>`. Its wrappers for `R`, `Rscript` and `dotnet`
+`/etc/iglu/pins/<repository>/<lang>`. Its wrappers for `R`, `Rscript`, `dotnet`, `cargo`, `rustc` and Rust's other programs
 (`/opt/iglu/runtimes/.wrappers`, first on PATH) run that version whenever the current
 folder is inside the repository, and the default elsewhere; a fallback prints the
 warning each time. A .NET fallback only works within what the repository's

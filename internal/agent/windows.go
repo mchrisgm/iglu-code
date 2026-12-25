@@ -41,6 +41,8 @@ type Windows struct {
 	Public, Run, Home, State string
 	// Desktop is the address of the machine's own remote desktop service.
 	Desktop string
+	// Languages is where the language versions are (Runtimes.Root).
+	Languages string
 	// Broker asks Iglu for a drive's sign-in (Server.Broker).
 	Broker func(ctx context.Context, r agentapi.DataCredentialRequest) (status int, body []byte, err error)
 
@@ -166,6 +168,16 @@ func (w *Windows) routes(s *Server, mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /logs/stream", s.logStream)
 	mux.HandleFunc("POST /apps/apply", w.applyApps)
+	mux.HandleFunc("POST /runtimes/apply", func(rw http.ResponseWriter, r *http.Request) {
+		s.applyRuntimes(rw, r)
+		w.applying.Lock()
+		defer w.applying.Unlock()
+		if err := w.setVars(); err != nil { // the default .NET is one
+			slog.Error("the sessions did not get their variables", "event", "agent.session_failed", "error", err.Error())
+		}
+	})
+	mux.HandleFunc("GET /pins", s.pins)
+	mux.HandleFunc("POST /run-setup", s.runSetup)
 	mux.HandleFunc("POST /patch", w.update(s))
 }
 
@@ -864,6 +876,9 @@ func (w *Windows) vars() map[string]string {
 		out = map[string]string{}
 	}
 	maps.Copy(out, upperProxyVars(w.cfg))
+	if v, err := os.ReadFile(filepath.Join(w.Languages, ".wrappers", "dotnet"+defaultVersion)); err == nil { // for programs made with it
+		out["DOTNET_ROOT"] = filepath.Join(w.Languages, "dotnet", string(v))
+	}
 	for _, p := range w.cfg.Packages {
 		switch p.Path {
 		case packageEnv:

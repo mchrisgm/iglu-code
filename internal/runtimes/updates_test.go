@@ -36,9 +36,9 @@ var upstream = indexes{
 	nodeIndex: `[{"version":"v27.0.0-alpha.0.4.0"},{"version":"v26.15.1"},{"version":"v26.15.0"},{"version":"v24.24.0"},{"version":"v23.11.1"},{"version":"v22.24.0"},{"version":"v20.20.0"}]`,
 	nodeSchedule: `{"v20":{"start":"2023-04-18","end":"2026-04-30"},"v22":{"end":"2027-04-30"},"v23":{"end":"2025-06-01"},
 		"v24":{"end":"2028-04-30"},"v26":{"end":"2029-04-30"},"v27":{"end":"2027-06-01"}}`,
-	"https://nodejs.org/dist/v26.15.1/SHASUMS256.txt": sum("a") + "  node-v26.15.1-linux-x64.tar.xz\n" + sum("f") + "  node-v26.15.1-darwin-x64.tar.gz\n",
-	"https://nodejs.org/dist/v24.24.0/SHASUMS256.txt": sum("b") + "  node-v24.24.0-linux-x64.tar.xz\n",
-	"https://nodejs.org/dist/v22.24.0/SHASUMS256.txt": sum("c") + "  node-v22.24.0-linux-x64.tar.xz\n",
+	"https://nodejs.org/dist/v26.15.1/SHASUMS256.txt": sum("a") + "  node-v26.15.1-linux-x64.tar.xz\n" + sum("f") + "  node-v26.15.1-win-x64.zip\n",
+	"https://nodejs.org/dist/v24.24.0/SHASUMS256.txt": sum("b") + "  node-v24.24.0-linux-x64.tar.xz\n" + sum("e") + "  node-v24.24.0-win-x64.zip\n",
+	"https://nodejs.org/dist/v22.24.0/SHASUMS256.txt": sum("c") + "  node-v22.24.0-linux-x64.tar.xz\n" + sum("d") + "  node-v22.24.0-win-x64.zip\n",
 	pythonLatest: `{"version":1,"tag":"20261215","release_url":"https://github.com/astral-sh/python-build-standalone/releases/tag/20261215",
 		"asset_url_prefix":"https://github.com/astral-sh/python-build-standalone/releases/download/20261215"}`,
 	pythonCycle: `{"3.16":{"status":"feature","end_of_life":"2032-10"},"3.14":{"status":"bugfix","end_of_life":"2030-10"},
@@ -46,10 +46,13 @@ var upstream = indexes{
 	"https://github.com/astral-sh/python-build-standalone/releases/download/20261215/SHA256SUMS": sum("1") + "  cpython-3.14.11+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz\n" +
 		sum("2") + "  cpython-3.14.11+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz\n" +
 		sum("3") + "  cpython-3.14.11+20261215-aarch64-unknown-linux-gnu-install_only.tar.gz\n" +
+		sum("8") + "  cpython-3.14.11+20261215-x86_64-pc-windows-msvc-install_only.tar.gz\n" +
 		sum("4") + "  cpython-3.13.18+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz\n" +
 		sum("5") + "  cpython-3.16.0a2+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz\n" +
 		sum("6") + "  cpython-3.9.25+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz\n",
 	goIndex: `[{"version":"go1.27.5","stable":true,"files":[{"filename":"go1.27.5.linux-amd64.tar.gz","os":"linux","arch":"amd64","kind":"archive","sha256":"` + sum("7") + `"},
+		{"filename":"go1.27.5.windows-amd64.msi","os":"windows","arch":"amd64","kind":"installer","sha256":"` + sum("4") + `"},
+		{"filename":"go1.27.5.windows-amd64.zip","os":"windows","arch":"amd64","kind":"archive","sha256":"` + sum("5") + `"},
 		{"filename":"go1.27.5.src.tar.gz","os":"","arch":"","kind":"source","sha256":"` + sum("8") + `"}]},
 		{"version":"go1.26.12","stable":true,"files":[{"filename":"go1.26.12.linux-amd64.tar.gz","os":"linux","arch":"amd64","kind":"archive","sha256":"` + sum("9") + `"}]}]`,
 	adoptiumIndex: `{"available_lts_releases":[21,25],"most_recent_feature_release":27}`,
@@ -58,15 +61,21 @@ var upstream = indexes{
 		"checksum":"BB8A93F9AE6E7A693B2B721E85DBEFF26AE1A77447985A8D7AFCDD9C7CF6222E","signature_link":"https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz.sig"}}}]`,
 	"https://api.adoptium.net/v3/assets/latest/25/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse": `[]`,
 	"https://api.adoptium.net/v3/assets/latest/27/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse": `[{"release_name":"jdk-27.0.1.1+4","binary":{"package":{"link":"https://github.com/x.tar.gz","checksum":"` + sum("d") + `","signature_link":"https://github.com/x.tar.gz.sig"}}}]`,
+	"https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jdk&os=windows&vendor=eclipse": `[{"release_name":"jdk-21.0.13.1+2","binary":{"package":{"link":"https://github.com/w.zip","checksum":"` + sum("9") + `","signature_link":"https://github.com/w.zip.sig"}}}]`,
+	"https://api.adoptium.net/v3/assets/latest/25/hotspot?architecture=x64&image_type=jdk&os=windows&vendor=eclipse": `[]`,
+	"https://api.adoptium.net/v3/assets/latest/27/hotspot?architecture=x64&image_type=jdk&os=windows&vendor=eclipse": `[]`,
 	rustStable: "manifest-version = \"2\"\n[pkg.cargo]\nversion = \"0.101.0 (abc 2026-11-20)\"\n[pkg.rust]\nversion = \"1.100.1 (20ddd0171 2026-11-25)\"\n" +
 		"[pkg.rust.target.aarch64-unknown-linux-gnu]\nxz_url = \"https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-aarch64-unknown-linux-gnu.tar.xz\"\nxz_hash = \"" + sum("e") + "\"\n" +
-		"[pkg.rust.target.x86_64-unknown-linux-gnu]\navailable = true\nxz_url = \"https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz\"\nxz_hash = \"" + sum("0") + "\"\n",
+		"[pkg.rust.target.x86_64-unknown-linux-gnu]\navailable = true\nxz_url = \"https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz\"\nxz_hash = \"" + sum("0") + "\"\n" +
+		"[pkg.rust.target.x86_64-pc-windows-gnu]\nxz_url = \"https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-x86_64-pc-windows-gnu.tar.xz\"\nxz_hash = \"" + sum("6") + "\"\n",
 	dotnetIndex: `{"releases-index":[{"channel-version":"11.0","support-phase":"active","eol-date":"2029-11-13","releases.json":"` + dotnet11 + `"},
 		{"channel-version":"10.0","support-phase":"active","eol-date":"2028-11-14","releases.json":"` + dotnet10 + `"},
 		{"channel-version":"9.0","support-phase":"maintenance","eol-date":"2026-11-10","releases.json":"https://builds.dotnet.microsoft.com/9.json"},
 		{"channel-version":"12.0","support-phase":"preview","eol-date":null,"releases.json":"https://builds.dotnet.microsoft.com/12.json"}]}`,
 	dotnet11: `{"releases":[{"release-notes":"https://github.com/dotnet/core/blob/main/release-notes/11.0/11.0.1/11.0.1.md","sdk":{"version":"11.0.101","files":[
 		{"name":"dotnet-sdk-linux-arm64.tar.gz","rid":"linux-arm64","url":"https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-arm64.tar.gz","hash":"` + strings.Repeat("a", 128) + `"},
+		{"name":"dotnet-sdk-win-x64.exe","rid":"win-x64","url":"https://builds.dotnet.microsoft.com/x.exe","hash":"` + strings.Repeat("e", 128) + `"},
+		{"name":"dotnet-sdk-win-x64.zip","rid":"win-x64","url":"https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-win-x64.zip","hash":"` + strings.Repeat("d", 128) + `"},
 		{"name":"dotnet-sdk-linux-x64.tar.gz","rid":"linux-x64","url":"https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz","hash":"` + strings.Repeat("B", 128) + `"}]}},
 		{"sdk":{"version":"11.0.100","files":[]}}]}`,
 	dotnet10: `{"releases":[{"release-notes":"https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.5/10.0.5.md","sdk":{"version":"10.0.405","files":[
@@ -106,7 +115,7 @@ func TestCheckForUpdatesReadsTheUpstreamIndexes(t *testing.T) {
 		"builds.dotnet.microsoft.com", "cdn.posit.co"}}
 	now := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
 
-	found, problems, err := s.CheckForUpdates(ctx, src, now)
+	found, problems, err := s.CheckForUpdates(ctx, src, false, now)
 	if err != nil || len(problems) != 0 {
 		t.Fatalf("problems %v, %v", problems, err)
 	}
@@ -145,11 +154,44 @@ func TestCheckForUpdatesReadsTheUpstreamIndexes(t *testing.T) {
 		}
 	}
 
+	// With Windows templates, its builds too: of a version that igloos have on Linux
+	// only as well, and not of one that has it.
+	sha := sum("5")
+	if _, err := store.New(pool).ImportWindowsRuntime(ctx, store.ImportWindowsRuntimeParams{Lang: "java", Version: "21.0.13.1+2", Sha256: sha}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.New(pool).UpsertRuntime(ctx, store.UpsertRuntimeParams{Lang: "go", Version: "1.27.5", ArtifactRef: sha, Sha256: sha}); err != nil {
+		t.Fatal(err)
+	}
+	both, problems, err := s.CheckForUpdates(ctx, src, true, now)
+	if err != nil || len(problems) != 0 {
+		t.Fatalf("problems %v, %v", problems, err)
+	}
+	got = nil
+	for _, a := range both {
+		if a.Windows {
+			got = append(got, a.Lang+" "+a.Version+" "+checksum(a)+" "+a.URL)
+		} else if a.Lang == "go" {
+			t.Errorf("Go for Linux is offered again: %+v", a)
+		}
+	}
+	want = []string{
+		"python 3.14.11 8 https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-x86_64-pc-windows-msvc-install_only.tar.gz",
+		"node 26.15.1 f https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip", "node 24.24.0 e https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip",
+		"node 22.24.0 d https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip", "go 1.27.5 5 https://go.dev/dl/go1.27.5.windows-amd64.zip",
+		"r 4.6.2 none https://cloud.r-project.org/bin/windows/base/old/4.6.2/R-4.6.2-win.exe", "r 4.5.3 none https://cloud.r-project.org/bin/windows/base/old/4.5.3/R-4.5.3-win.exe",
+		"dotnet 11.0.101 512:d https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-win-x64.zip",
+		"rust 1.100.1 6 https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-x86_64-pc-windows-gnu.tar.xz",
+	}
+	if len(both) != len(want)+len(found)-1 || strings.Join(got, "\n") != strings.Join(want, "\n") { // Go for Linux is in the catalogue
+		t.Errorf("found %d, with\n%s\nwant\n%s", len(both), strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
 	// One upstream down, or off the host list, leaves the others.
 	src.Hosts = []string{"nodejs.org", "raw.githubusercontent.com", "go.dev", "api.adoptium.net", "static.rust-lang.org", "github.com", "builds.dotnet.microsoft.com", "cdn.posit.co"}
 	delete(ix, rustStable)
-	found, problems, err = s.CheckForUpdates(ctx, src, now)
-	if err != nil || len(problems) != 2 || problems[0].Lang != "python" || problems[1].Lang != "rust" || len(found) != 10 {
+	found, problems, err = s.CheckForUpdates(ctx, src, false, now)
+	if err != nil || len(problems) != 2 || problems[0].Lang != "python" || problems[1].Lang != "rust" || len(found) != 9 {
 		t.Errorf("found %d, problems %+v, %v", len(found), problems, err)
 	}
 }
@@ -193,7 +235,7 @@ func TestAMirrorStandsInForItsUpstreamHost(t *testing.T) {
 	s.Client = &http.Client{Transport: ix}
 	src = Source{Hosts: []string{"art.example.com", "raw.githubusercontent.com", "peps.python.org", "go.dev", "api.adoptium.net", "static.rust-lang.org", "github.com",
 		"builds.dotnet.microsoft.com", "cdn.posit.co"}, Mirrors: src.Mirrors[:1]}
-	found, problems, err := s.CheckForUpdates(ctx, src, time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC))
+	found, problems, err := s.CheckForUpdates(ctx, src, false, time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC))
 	node := 0
 	for _, a := range found {
 		if a.Lang == "node" {

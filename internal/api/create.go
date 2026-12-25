@@ -33,7 +33,7 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 		return GetIglooChoices401JSONResponse{unauthenticated}, nil
 	}
 	defs := definitions(func(d registry.Definition) bool { return slices.Contains(d.Scopes, registry.ScopeIgloo) })
-	out := GetIglooChoices200JSONResponse{Categories: defs.Categories, Fields: defs.Settings, Templates: []TemplateChoice{}, EgressSets: []EgressSetChoice{}, PackageProfiles: []PackageProfileChoice{}, Languages: []LanguageChoice{}, Secrets: []SecretChoice{}}
+	out := GetIglooChoices200JSONResponse{Categories: defs.Categories, Fields: defs.Settings, Templates: []TemplateChoice{}, EgressSets: []EgressSetChoice{}, PackageProfiles: []PackageProfileChoice{}, Languages: []LanguageChoice{}, WindowsLanguages: []LanguageChoice{}, Secrets: []SecretChoice{}}
 	if s.igloos == nil {
 		return out, nil
 	}
@@ -135,22 +135,24 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 			}
 		}
 	}
-	offers, err := s.runtimeOffers(ctx, ents["runtimes.allowed"].Value, ents)
-	if err != nil {
-		return nil, err
-	}
-	for _, o := range offers {
-		choice := LanguageChoice{Lang: o.Lang, Versions: make([]LanguageVersion, len(o.Versions))}
-		if o.Default != "" {
-			choice.Default = &o.Default
+	for kind, into := range map[string]*[]LanguageChoice{igloos.KindContainer: &out.Languages, igloos.KindWindowsVM: &out.WindowsLanguages} {
+		offers, err := s.runtimeOffers(ctx, ents["runtimes.allowed"].Value, ents, kind)
+		if err != nil {
+			return nil, err
 		}
-		for i, v := range o.Versions {
-			choice.Versions[i] = LanguageVersion{Version: v.Version, Status: RuntimeStatus(v.Status)}
-			if v.EolDate.Valid {
-				choice.Versions[i].EolDate = &openapi_types.Date{Time: v.EolDate.Time}
+		for _, o := range offers {
+			choice := LanguageChoice{Lang: o.Lang, Versions: make([]LanguageVersion, len(o.Versions))}
+			if o.Default != "" {
+				choice.Default = &o.Default
 			}
+			for i, v := range o.Versions {
+				choice.Versions[i] = LanguageVersion{Version: v.Version, Status: RuntimeStatus(v.Status)}
+				if v.EolDate.Valid {
+					choice.Versions[i].EolDate = &openapi_types.Date{Time: v.EolDate.Time}
+				}
+			}
+			*into = append(*into, choice)
 		}
-		out.Languages = append(out.Languages, choice)
 	}
 	count, err := s.igloos.Count(ctx, session.UserID)
 	if err != nil {
@@ -209,14 +211,14 @@ func (s *Server) addRForRStudio(ctx context.Context, n *igloos.NewIgloo, offers 
 	return nil
 }
 
-// runtimeOffers are the versions an igloo may be given under allowed (an
-// igloo's or a person's runtimes.allowed), with the person's defaults
+// runtimeOffers are the versions an igloo of a kind may be given under allowed
+// (an igloo's or a person's runtimes.allowed), with the person's defaults
 // (spec §12.22); none without a catalogue.
-func (s *Server) runtimeOffers(ctx context.Context, allowed json.RawMessage, ents map[string]entitlements.Field) ([]runtimes.Offer, error) {
+func (s *Server) runtimeOffers(ctx context.Context, allowed json.RawMessage, ents map[string]entitlements.Field, kind string) ([]runtimes.Offer, error) {
 	if s.runtimes == nil {
 		return nil, nil
 	}
-	all, err := s.runtimes.Installable(ctx)
+	all, err := s.runtimes.Installable(ctx, kind == igloos.KindWindowsVM)
 	if err != nil {
 		return nil, err
 	}
@@ -424,7 +426,7 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	if _, ok := asked["runtimes.allowed"]; !ok {
 		allowedRaw = ents["runtimes.allowed"].Value
 	}
-	offers, err := s.runtimeOffers(ctx, allowedRaw, ents)
+	offers, err := s.runtimeOffers(ctx, allowedRaw, ents, template.Kind)
 	if err != nil {
 		return answer{}, err
 	}

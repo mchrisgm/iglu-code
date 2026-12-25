@@ -10299,6 +10299,8 @@ export interface paths {
          *     Iglu host's Trivy (spec §12.22). The version joins the catalogue
          *     unpublished, with the scan; importing again replaces the artifact of
          *     a version not yet published, and a published version is refused.
+         *     A version may have a build for Windows igloos too, imported and
+         *     published by itself (`platform`).
          *     Audited as `runtime.import`, with a failed checksum or signature
          *     audited as a failure. The download and scan run inside the request,
          *     for up to 30 minutes and 2 GB, and 15 minutes.
@@ -10566,7 +10568,8 @@ export interface paths {
          *     catalogue does not have, with everything an import needs (spec
          *     §12.22). An index that cannot be read is listed under `problems`
          *     and the others still count. Nothing is changed. Builds are for
-         *     x86_64 Linux.
+         *     x86_64 Linux, and for x86_64 Windows too once Iglu has a template
+         *     for Windows igloos.
          */
         post: operations["checkRuntimeUpdates"];
         delete?: never;
@@ -10587,11 +10590,13 @@ export interface paths {
          * Publish, deprecate or block a runtime version.
          * @description Needs `settings.manage` (the catalogue sits in Admin → Settings →
          *     Languages, tools & code quality) and a sign-in from the last few minutes. Marking a version that is not yet published `current` or
-         *     `supported` publishes it (audited as `runtime.publish`); `blocked`
+         *     `supported` publishes it (audited as `runtime.publish`), with each
+         *     build it has; a build that was added later is published by marking the
+         *     version so again. `blocked`
          *     is audited as `runtime.block` and starts its grace period, counted
          *     from the first time it was blocked (spec §12.22). Publishing needs
-         *     the import's vulnerability scan, with no fixable finding at or above
-         *     `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`).
+         *     the import's vulnerability scan of each build, with no fixable finding
+         *     at or above `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`).
          */
         put: operations["setRuntimeStatus"];
         post?: never;
@@ -14594,7 +14599,8 @@ export interface components {
              */
             data?: components["schemas"]["IglooDataChoice"][];
             /**
-             * @description Language → version, from the choices' `languages` (spec §12.22).
+             * @description Language → version, from the choices' `languages` (spec §12.22),
+             *     or `windows_languages` when the template makes a Windows igloo.
              *     Leave out for every language's default; an empty object installs
              *     none. A version not offered is a violation (422).
              */
@@ -15305,6 +15311,29 @@ export interface components {
              */
             scanned_at?: string;
             vulnerabilities?: components["schemas"]["TemplateVulnerabilities"];
+            windows?: components["schemas"]["RuntimeWindowsBuild"];
+        };
+        /**
+         * @description Which igloos a build is for; `linux` when left out.
+         * @enum {string}
+         */
+        RuntimePlatform: "linux" | "windows";
+        /**
+         * @description A version's build for Windows igloos, absent when it has none. A version
+         *     with no build for Linux igloos has an empty `artifact_ref`.
+         */
+        RuntimeWindowsBuild: {
+            /** @description The build's SHA-256, checked against upstream's published checksum at import. */
+            sha256: string;
+            /** @description Upstream signs this build and its signature checked out. */
+            signature_ok: boolean;
+            /** @description Offered to Windows igloos (while the version is current or supported). */
+            published: boolean;
+            /** Format: date-time */
+            published_at?: string;
+            /** Format: date-time */
+            scanned_at?: string;
+            vulnerabilities?: components["schemas"]["TemplateVulnerabilities"];
         };
         /** @description How many igloos of one group's members have a runtime version installed. */
         RuntimeGroupUse: {
@@ -15336,10 +15365,11 @@ export interface components {
         };
         /**
          * @description A version an upstream index offers, ready to import as it is. It has
-         *     neither checksum where upstream publishes none (R from Posit): the
+         *     neither checksum where upstream publishes none (R): the
          *     import then needs one from elsewhere, such as the firm's Artifactory.
          */
         AvailableRuntime: {
+            platform: components["schemas"]["RuntimePlatform"];
             lang: string;
             version: string;
             url: string;
@@ -15649,8 +15679,10 @@ export interface components {
             commands_kept_days: number;
             /** @description How long recordings of a Windows igloo's desktop are kept, for the dialog's notice (spec §12.18). */
             recordings_kept_days: number;
-            /** @description The languages and versions the person may give an igloo (spec §12.22), in catalogue order. */
+            /** @description The languages and versions the person may give a Linux igloo (spec §12.22), in catalogue order. */
             languages: components["schemas"]["LanguageChoice"][];
+            /** @description The same for a Windows igloo, which has builds of its own. */
+            windows_languages: components["schemas"]["LanguageChoice"][];
             /**
              * @description The catalogue secrets the person may give an igloo, by name: the
              *     entries their `secrets.secret_names` patterns match (spec §12.10).
@@ -38079,6 +38111,7 @@ export interface operations {
                     /** @description A language or tool, such as python or ruff. */
                     lang: string;
                     version: string;
+                    platform?: components["schemas"]["RuntimePlatform"];
                     /** @description The artifact's HTTPS address. */
                     url: string;
                     /** @description Upstream's published SHA-256 of the artifact. Give this or sha512, not both. */

@@ -37,16 +37,16 @@ var version = release.Version()
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if len(os.Args) == 3 && os.Args[1] == "git-credential" {
-		// git-credential-iglu (spec §10), run by git as the igloo's user.
-		if err := agent.GitCredential(ctx, os.Args[2], os.Stdin, os.Stdout, os.Stderr, agent.GitSocket); err != nil {
+	if asked, err := subcommand(ctx, os.Args[1:]); asked {
+		if err != nil {
 			fmt.Fprintln(os.Stderr, "iglu:", err)
 			os.Exit(1)
 		}
 		return
 	}
-	if asked, err := subcommand(ctx, os.Args[1:]); asked {
-		if err != nil {
+	if len(os.Args) == 3 && os.Args[1] == "git-credential" {
+		// git-credential-iglu (spec §10), run by git as the igloo's user.
+		if err := agent.GitCredential(ctx, os.Args[2], os.Stdin, os.Stdout, os.Stderr, agent.GitSocket); err != nil {
 			fmt.Fprintln(os.Stderr, "iglu:", err)
 			os.Exit(1)
 		}
