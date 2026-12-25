@@ -39,7 +39,7 @@ func (i *iglu) store(t *testing.T) {
 	for name, url := range builds {
 		all.Go(func() {
 			file := filepath.Join(dir, name)
-			if out, err := exec.CommandContext(t.Context(), "curl.exe", "--fail", "--silent", "--show-error", "--location", "--retry", "3", "--output", file, url).CombinedOutput(); err != nil {
+			if out, err := exec.CommandContext(t.Context(), "curl.exe", "--fail", "--silent", "--show-error", "--location", "--retry", "3", "--retry-all-errors", "--output", file, url).CombinedOutput(); err != nil {
 				t.Errorf("%s: %v, %s", url, err, out)
 				return
 			}
