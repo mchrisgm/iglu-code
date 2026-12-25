@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -133,6 +134,14 @@ var Features = []Feature{
 // what limits them.
 const plenty = 100
 
+// publicRegistries are the domains that packages come from. An igloo without
+// Internet access still reaches them.
+func publicRegistries() []string {
+	def, _ := registry.Lookup("network.public_registry_domains")
+	domains, _ := def.Default.([]string)
+	return domains
+}
+
 // extend adds values to a field that lists what is allowed.
 func extend(fields map[string]any, key string, values ...string) {
 	now, _ := fields[key].([]string)
@@ -186,8 +195,8 @@ func homeFields(c catalogues, off []string) map[string]any {
 		"jobs.jobs": "off", "jobs.max_concurrent_jobs": 0, "jobs.max_schedules": 0, "jobs.max_job_runtime_hours": 0,
 		"ai.ai_providers": []string{}, "ai.mcp": "off", "ai.mcp_logs": false,
 		"data.data_access": []map[string]any{}, "data.download_from_drives": false,
-		"network.network_mode": "allowlist",
-		"features.snapshots":   false, "saving.autosave_interval_hours": 0, "saving.save_points_max": 0,
+		"network.network_mode": "allowlist", "network.extra_domains": publicRegistries(),
+		"features.snapshots": false, "saving.autosave_interval_hours": 0, "saving.save_points_max": 0,
 		"backup.schedule": "off", "backup.retention": map[string]any{},
 		"hygiene.secret_scanning":  "off",
 		"learning.practice_igloos": false, "learning.nudges": false, "learning.samples": false,
@@ -210,7 +219,6 @@ var leftAtDefault = map[string]string{
 	"templates.naming_rule":        "any name",
 	"projects.naming_rules":        "any name",
 	"features.extension_allowlist": "any extension or none",
-	"network.extra_domains":        "any address, or what the features need",
 	"source.repo_allow_patterns":   "empty is every repository",
 
 	"features.transfer": "other people", "sharing.share_view": "other people", "sharing.share_scope": "other people",

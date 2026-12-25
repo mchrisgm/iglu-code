@@ -313,6 +313,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/passcode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a device's session in home mode (home spec §44.2).
+         * @description Taken from private networks only, unless the owner allows others. The
+         *     session lasts until 180 days after it was last used. Every attempt is
+         *     audited, and the owner gets a notice. Limited to 20 requests a minute
+         *     per client, and to 30 wrong passcodes an hour over all clients.
+         */
+        post: operations["enterPasscode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What Home settings shows.
+         * @description Only the owner of an Iglu in home mode has it; elsewhere it answers 404.
+         */
+        get: operations["getHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The features and which are on (home spec §46.1). */
+        get: operations["getHomeFeatures"];
+        /**
+         * Switch features off, and all others on.
+         * @description Running igloos follow within a minute, as after any change of a policy.
+         */
+        put: operations["setHomeFeatures"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/passcode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the passcode, or where it is taken from.
+         * @description A new passcode needs the one there is now, so that nobody changes it on
+         *     a device that was left open. `iglu-admin home passcode` sets one without it.
+         */
+        put: operations["setHomePasscode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me": {
         parameters: {
             query?: never;
@@ -16488,15 +16573,46 @@ export interface components {
             };
         };
         /**
-         * @description `oidc` is the firm's own OpenID Connect provider.
+         * @description `oidc` is the firm's own OpenID Connect provider, `home` the passcode of the one person in home mode.
          * @enum {string}
          */
-        ProviderID: "microsoft" | "github" | "oidc";
+        ProviderID: "microsoft" | "github" | "oidc" | "home";
         /**
-         * @description How the session signed in. `breakglass` is the break-glass account (spec §4).
+         * @description How the session signed in. `breakglass` is the break-glass account
+         *     (spec §4), `home` the owner's passcode (home spec §44).
          * @enum {string}
          */
-        SessionProvider: "microsoft" | "github" | "breakglass" | "oidc";
+        SessionProvider: "microsoft" | "github" | "breakglass" | "oidc" | "home";
+        HomePasscode: string;
+        HomeFeature: {
+            id: string;
+            /** @description The heading it stands under. */
+            group: string;
+            name: string;
+            help: string;
+            on: boolean;
+            /** @description What is missing before it works, such as a graphics card in your server. */
+            needs?: string;
+        };
+        HomeFeatures: {
+            features: components["schemas"]["HomeFeature"][];
+        };
+        HomeSettings: {
+            name: string;
+            /** @description Whether the passcode is also taken from addresses outside a private network. */
+            passcode_anywhere: boolean;
+            proxmox: components["schemas"]["HomeServer"];
+            /** @description The GitHub account whose repositories Iglu uses. */
+            github?: string;
+        };
+        HomeServer: {
+            connected: boolean;
+            address?: string;
+            token_id?: string;
+            storage?: string;
+            /** @description Whether the environment sets it, so that it cannot be changed here. */
+            managed: boolean;
+        };
         BreakGlassSignIn: {
             password: string;
             code: string;
@@ -16610,6 +16726,8 @@ export interface components {
             name: string;
         };
         AuthProviders: {
+            /** @description True in home mode, where the page asks for the owner's passcode (`POST /auth/passcode`). */
+            home: boolean;
             /** @description The buttons of the sign-in page, the company sign-in first. */
             providers: components["schemas"]["OfferedProvider"][];
             /** @description Providers with no button, whose accounts people can link on Profile (`identity.link_only_providers`). */
@@ -16832,6 +16950,8 @@ export interface components {
             format: "yaml" | "json";
         };
         Me: {
+            /** @description True in home mode, whose one person has no use for what needs others (home spec §44.3). */
+            home: boolean;
             /** Format: uuid */
             id: string;
             display_name: string;
@@ -21709,6 +21829,142 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    enterPasscode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    passcode: components["schemas"]["HomePasscode"];
+                };
+            };
+        };
+        responses: {
+            /** @description Signed in. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeSettings"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getHomeFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every feature. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeFeatures"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setHomeFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    off: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Every feature as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeFeatures"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setHomePasscode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    current: components["schemas"]["HomePasscode"];
+                    passcode?: components["schemas"]["HomePasscode"];
+                    /** @description Ask every other device for the new passcode. */
+                    sign_out_others?: boolean;
+                    /** @description Whether it is taken from addresses outside a private network. */
+                    anywhere?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };

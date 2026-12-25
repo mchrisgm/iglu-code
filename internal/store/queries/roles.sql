@@ -60,6 +60,11 @@ INSERT INTO first_start_imports (name) VALUES ($1) ON CONFLICT (name) DO NOTHING
 INSERT INTO role_assignments (role_id, principal_type, principal_id, reason, eligible)
 SELECT id, @principal_type, @group_id, @reason, @eligible FROM roles WHERE name = @role AND is_builtin;
 
+-- name: AssignBuiltinRolesToOwner :execrows
+-- The owner of a home has every permission (extension spec §44.1).
+INSERT INTO role_assignments (role_id, principal_type, principal_id, reason)
+SELECT id, 'user', @owner_id::text, 'The owner of this Iglu' FROM roles WHERE name = ANY(@roles::text[]) AND is_builtin;
+
 -- name: ListStandingProviderGroupAssignments :many
 -- What ROLE_MAP can express: built-in roles held by a provider's groups, for
 -- the whole organisation, always on and with no end date.

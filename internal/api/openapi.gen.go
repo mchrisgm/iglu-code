@@ -4168,6 +4168,7 @@ func (e ProjectSetupVisibility) Valid() bool {
 // Defines values for ProviderID.
 const (
 	ProviderIDGithub    ProviderID = "github"
+	ProviderIDHome      ProviderID = "home"
 	ProviderIDMicrosoft ProviderID = "microsoft"
 	ProviderIDOidc      ProviderID = "oidc"
 )
@@ -4176,6 +4177,8 @@ const (
 func (e ProviderID) Valid() bool {
 	switch e {
 	case ProviderIDGithub:
+		return true
+	case ProviderIDHome:
 		return true
 	case ProviderIDMicrosoft:
 		return true
@@ -4844,6 +4847,7 @@ func (e ServerUpgradeState) Valid() bool {
 const (
 	SessionProviderBreakglass SessionProvider = "breakglass"
 	SessionProviderGithub     SessionProvider = "github"
+	SessionProviderHome       SessionProvider = "home"
 	SessionProviderMicrosoft  SessionProvider = "microsoft"
 	SessionProviderOidc       SessionProvider = "oidc"
 )
@@ -4854,6 +4858,8 @@ func (e SessionProvider) Valid() bool {
 	case SessionProviderBreakglass:
 		return true
 	case SessionProviderGithub:
+		return true
+	case SessionProviderHome:
 		return true
 	case SessionProviderMicrosoft:
 		return true
@@ -9337,6 +9343,9 @@ type AuditEventOutcome string
 
 // AuthProviders defines model for AuthProviders.
 type AuthProviders struct {
+	// Home True in home mode, where the page asks for the owner's passcode (`POST /auth/passcode`).
+	Home bool `json:"home"`
+
 	// InsecureDev True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31).
 	InsecureDev *bool `json:"insecure_dev,omitempty"`
 
@@ -12215,7 +12224,7 @@ type GroupLink struct {
 	// Name For display. Empty when none was given.
 	Name string `json:"name"`
 
-	// Provider `oidc` is the firm's own OpenID Connect provider.
+	// Provider `oidc` is the firm's own OpenID Connect provider, `home` the passcode of the one person in home mode.
 	Provider ProviderID `json:"provider"`
 
 	// Ref The Entra group's object ID, the GitHub team's numeric ID, or what the OpenID Connect provider's tokens call the group.
@@ -12374,6 +12383,49 @@ type HelpSection struct {
 	Title string `json:"title"`
 }
 
+// HomeFeature defines model for HomeFeature.
+type HomeFeature struct {
+	// Group The heading it stands under.
+	Group string `json:"group"`
+	Help  string `json:"help"`
+	Id    string `json:"id"`
+	Name  string `json:"name"`
+
+	// Needs What is missing before it works, such as a graphics card in your server.
+	Needs *string `json:"needs,omitempty"`
+	On    bool    `json:"on"`
+}
+
+// HomeFeatures defines model for HomeFeatures.
+type HomeFeatures struct {
+	Features []HomeFeature `json:"features"`
+}
+
+// HomePasscode defines model for HomePasscode.
+type HomePasscode = string
+
+// HomeServer defines model for HomeServer.
+type HomeServer struct {
+	Address   *string `json:"address,omitempty"`
+	Connected bool    `json:"connected"`
+
+	// Managed Whether the environment sets it, so that it cannot be changed here.
+	Managed bool    `json:"managed"`
+	Storage *string `json:"storage,omitempty"`
+	TokenId *string `json:"token_id,omitempty"`
+}
+
+// HomeSettings defines model for HomeSettings.
+type HomeSettings struct {
+	// Github The GitHub account whose repositories Iglu uses.
+	Github *string `json:"github,omitempty"`
+	Name   string  `json:"name"`
+
+	// PasscodeAnywhere Whether the passcode is also taken from addresses outside a private network.
+	PasscodeAnywhere bool       `json:"passcode_anywhere"`
+	Proxmox          HomeServer `json:"proxmox"`
+}
+
 // HostingLimits defines model for HostingLimits.
 type HostingLimits struct {
 	// Audience same_group, groups or any_user.
@@ -12413,7 +12465,7 @@ type Identity struct {
 	// Login The account's sign-in name at its last sign-in. For display only.
 	Login string `json:"login"`
 
-	// Provider `oidc` is the firm's own OpenID Connect provider.
+	// Provider `oidc` is the firm's own OpenID Connect provider, `home` the passcode of the one person in home mode.
 	Provider ProviderID `json:"provider"`
 
 	// Subject What the OpenID Connect provider calls the account (`sub`), which
@@ -13868,10 +13920,11 @@ type Me struct {
 	// (`GET /api/approvals`), which shows the Approvals link.
 	Approvals int `json:"approvals"`
 
-	// AuthProvider How the session signed in. `breakglass` is the break-glass account (spec §4).
+	// AuthProvider How the session signed in. `breakglass` is the break-glass account
+	// (spec §4), `home` the owner's passcode (home spec §44).
 	AuthProvider SessionProvider `json:"auth_provider"`
 
-	// CompanyProvider `oidc` is the firm's own OpenID Connect provider.
+	// CompanyProvider `oidc` is the firm's own OpenID Connect provider, `home` the passcode of the one person in home mode.
 	CompanyProvider ProviderID `json:"company_provider"`
 
 	// DataRequests How many open data requests (spec §8.4) wait for this person's
@@ -13886,8 +13939,11 @@ type Me struct {
 	// EmergencyChanges Whether this session may make an emergency change (spec §13.1):
 	// the built-in `admin` role for the whole organisation. For showing
 	// the choice only: the server checks again.
-	EmergencyChanges bool               `json:"emergency_changes"`
-	Id               openapi_types.UUID `json:"id"`
+	EmergencyChanges bool `json:"emergency_changes"`
+
+	// Home True in home mode, whose one person has no use for what needs others (home spec §44.3).
+	Home bool               `json:"home"`
+	Id   openapi_types.UUID `json:"id"`
 
 	// Identities The accounts this person can sign in with, oldest link first.
 	Identities []Identity `json:"identities"`
@@ -14353,7 +14409,7 @@ type ObjectVersion struct {
 
 // OfferedProvider defines model for OfferedProvider.
 type OfferedProvider struct {
-	// Id `oidc` is the firm's own OpenID Connect provider.
+	// Id `oidc` is the firm's own OpenID Connect provider, `home` the passcode of the one person in home mode.
 	Id ProviderID `json:"id"`
 
 	// Name The name people know it by.
@@ -15058,7 +15114,7 @@ type ProjectSetup struct {
 // ProjectSetupVisibility defines model for ProjectSetup.Visibility.
 type ProjectSetupVisibility string
 
-// ProviderID `oidc` is the firm's own OpenID Connect provider.
+// ProviderID `oidc` is the firm's own OpenID Connect provider, `home` the passcode of the one person in home mode.
 type ProviderID string
 
 // ProvisionedIgloo defines model for ProvisionedIgloo.
@@ -16193,7 +16249,7 @@ type ServerUpgradeState string
 
 // SessionInfo defines model for SessionInfo.
 type SessionInfo struct {
-	// AuthProvider `oidc` is the firm's own OpenID Connect provider.
+	// AuthProvider `oidc` is the firm's own OpenID Connect provider, `home` the passcode of the one person in home mode.
 	AuthProvider ProviderID `json:"auth_provider"`
 
 	// Current True for the session that made this request.
@@ -16213,7 +16269,8 @@ type SessionInfo struct {
 	UserAgent string `json:"user_agent"`
 }
 
-// SessionProvider How the session signed in. `breakglass` is the break-glass account (spec §4).
+// SessionProvider How the session signed in. `breakglass` is the break-glass account
+// (spec §4), `home` the owner's passcode (home spec §44).
 type SessionProvider string
 
 // SettingCategory defines model for SettingCategory.
@@ -18294,7 +18351,7 @@ type PendingID = openapi_types.UUID
 // ProblemReportId defines model for ProblemReportId.
 type ProblemReportId = openapi_types.UUID
 
-// Provider `oidc` is the firm's own OpenID Connect provider.
+// Provider `oidc` is the firm's own OpenID Connect provider, `home` the passcode of the one person in home mode.
 type Provider = ProviderID
 
 // ReleaseVersion defines model for ReleaseVersion.
@@ -19864,7 +19921,7 @@ type AddGroupLinkJSONBody struct {
 	// Name For display. Empty when none was given.
 	Name string `json:"name"`
 
-	// Provider `oidc` is the firm's own OpenID Connect provider.
+	// Provider `oidc` is the firm's own OpenID Connect provider, `home` the passcode of the one person in home mode.
 	Provider ProviderID `json:"provider"`
 
 	// Ref The Entra group's object ID, the GitHub team's numeric ID, or what the OpenID Connect provider's tokens call the group.
@@ -22490,6 +22547,22 @@ type GetHelpParams struct {
 	Route *string `form:"route,omitempty" json:"route,omitempty"`
 }
 
+// SetHomeFeaturesJSONBody defines body for SetHomeFeatures for application/json ContentType.
+type SetHomeFeaturesJSONBody struct {
+	Off []string `json:"off"`
+}
+
+// SetHomePasscodeJSONBody defines body for SetHomePasscode for application/json ContentType.
+type SetHomePasscodeJSONBody struct {
+	// Anywhere Whether it is taken from addresses outside a private network.
+	Anywhere *bool         `json:"anywhere,omitempty"`
+	Current  HomePasscode  `json:"current"`
+	Passcode *HomePasscode `json:"passcode,omitempty"`
+
+	// SignOutOthers Ask every other device for the new passcode.
+	SignOutOthers *bool `json:"sign_out_others,omitempty"`
+}
+
 // CreateIglooParams defines parameters for CreateIgloo.
 type CreateIglooParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
@@ -23316,6 +23389,11 @@ type StartLoginParams struct {
 // StartLoginParamsProvider defines parameters for StartLogin.
 type StartLoginParamsProvider string
 
+// EnterPasscodeJSONBody defines body for EnterPasscode for application/json ContentType.
+type EnterPasscodeJSONBody struct {
+	Passcode HomePasscode `json:"passcode"`
+}
+
 // GetReadyzParams defines parameters for GetReadyz.
 type GetReadyzParams struct {
 	// Check Runs this check only. A name Iglu does not know fails.
@@ -23739,6 +23817,12 @@ type DecideDownloadRequestJSONRequestBody DecideDownloadRequestJSONBody
 // InvitePendingMemberJSONRequestBody defines body for InvitePendingMember for application/json ContentType.
 type InvitePendingMemberJSONRequestBody InvitePendingMemberJSONBody
 
+// SetHomeFeaturesJSONRequestBody defines body for SetHomeFeatures for application/json ContentType.
+type SetHomeFeaturesJSONRequestBody SetHomeFeaturesJSONBody
+
+// SetHomePasscodeJSONRequestBody defines body for SetHomePasscode for application/json ContentType.
+type SetHomePasscodeJSONRequestBody SetHomePasscodeJSONBody
+
 // CreateIglooJSONRequestBody defines body for CreateIgloo for application/json ContentType.
 type CreateIglooJSONRequestBody = NewIgloo
 
@@ -23939,6 +24023,9 @@ type SaveTutorialProgressJSONRequestBody = TutorialProgressUpdate
 
 // SignInBreakGlassJSONRequestBody defines body for SignInBreakGlass for application/json ContentType.
 type SignInBreakGlassJSONRequestBody = BreakGlassSignIn
+
+// EnterPasscodeJSONRequestBody defines body for EnterPasscode for application/json ContentType.
+type EnterPasscodeJSONRequestBody EnterPasscodeJSONBody
 
 // Getter for additional properties for ScimGroup. Returns the specified
 // element and whether it was found
@@ -25516,6 +25603,18 @@ type ServerInterface interface {
 	// GetHelp The user guide, as the help panel shows it.
 	// (GET /api/help)
 	GetHelp(w http.ResponseWriter, r *http.Request, params GetHelpParams)
+	// GetHome What Home settings shows.
+	// (GET /api/home)
+	GetHome(w http.ResponseWriter, r *http.Request)
+	// GetHomeFeatures The features and which are on (home spec §46.1).
+	// (GET /api/home/features)
+	GetHomeFeatures(w http.ResponseWriter, r *http.Request)
+	// SetHomeFeatures Switch features off, and all others on.
+	// (PUT /api/home/features)
+	SetHomeFeatures(w http.ResponseWriter, r *http.Request)
+	// SetHomePasscode Change the passcode, or where it is taken from.
+	// (PUT /api/home/passcode)
+	SetHomePasscode(w http.ResponseWriter, r *http.Request)
 	// ListIgloos List the signed-in person's igloos.
 	// (GET /api/igloos)
 	ListIgloos(w http.ResponseWriter, r *http.Request)
@@ -26176,6 +26275,9 @@ type ServerInterface interface {
 	// Logout End the current session.
 	// (POST /auth/logout)
 	Logout(w http.ResponseWriter, r *http.Request)
+	// EnterPasscode Start a device's session in home mode (home spec §44.2).
+	// (POST /auth/passcode)
+	EnterPasscode(w http.ResponseWriter, r *http.Request)
 	// GetAuthProviders The sign-in providers this server offers, for the sign-in page.
 	// (GET /auth/providers)
 	GetAuthProviders(w http.ResponseWriter, r *http.Request)
@@ -42487,6 +42589,62 @@ func (siw *ServerInterfaceWrapper) GetHelp(w http.ResponseWriter, r *http.Reques
 	handler.ServeHTTP(w, r)
 }
 
+// GetHome operation middleware
+func (siw *ServerInterfaceWrapper) GetHome(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHome(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetHomeFeatures operation middleware
+func (siw *ServerInterfaceWrapper) GetHomeFeatures(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHomeFeatures(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetHomeFeatures operation middleware
+func (siw *ServerInterfaceWrapper) SetHomeFeatures(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetHomeFeatures(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetHomePasscode operation middleware
+func (siw *ServerInterfaceWrapper) SetHomePasscode(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetHomePasscode(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIgloos operation middleware
 func (siw *ServerInterfaceWrapper) ListIgloos(w http.ResponseWriter, r *http.Request) {
 
@@ -48872,6 +49030,20 @@ func (siw *ServerInterfaceWrapper) Logout(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// EnterPasscode operation middleware
+func (siw *ServerInterfaceWrapper) EnterPasscode(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EnterPasscode(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetAuthProviders operation middleware
 func (siw *ServerInterfaceWrapper) GetAuthProviders(w http.ResponseWriter, r *http.Request) {
 
@@ -49325,6 +49497,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/ado-push/callback", wrapper.FinishAdoPush)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/break-glass", wrapper.SignInBreakGlass)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/passcode", wrapper.EnterPasscode)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/home", wrapper.GetHome)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/home/features", wrapper.GetHomeFeatures)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/features", wrapper.SetHomeFeatures)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/home/passcode", wrapper.SetHomePasscode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entitlements", wrapper.GetEntitlements)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects", wrapper.ListProjects)
@@ -81052,6 +81229,268 @@ func (response GetHelp401JSONResponse) VisitGetHelpResponse(w http.ResponseWrite
 	return err
 }
 
+type GetHomeRequestObject struct {
+}
+
+type GetHomeResponseObject interface {
+	VisitGetHomeResponse(w http.ResponseWriter) error
+}
+
+type GetHome200JSONResponse HomeSettings
+
+func (response GetHome200JSONResponse) VisitGetHomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHome401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetHome401JSONResponse) VisitGetHomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHome404JSONResponse Error
+
+func (response GetHome404JSONResponse) VisitGetHomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHomeFeaturesRequestObject struct {
+}
+
+type GetHomeFeaturesResponseObject interface {
+	VisitGetHomeFeaturesResponse(w http.ResponseWriter) error
+}
+
+type GetHomeFeatures200JSONResponse HomeFeatures
+
+func (response GetHomeFeatures200JSONResponse) VisitGetHomeFeaturesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHomeFeatures401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetHomeFeatures401JSONResponse) VisitGetHomeFeaturesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHomeFeatures404JSONResponse Error
+
+func (response GetHomeFeatures404JSONResponse) VisitGetHomeFeaturesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeFeaturesRequestObject struct {
+	Body *SetHomeFeaturesJSONRequestBody
+}
+
+type SetHomeFeaturesResponseObject interface {
+	VisitSetHomeFeaturesResponse(w http.ResponseWriter) error
+}
+
+type SetHomeFeatures200JSONResponse HomeFeatures
+
+func (response SetHomeFeatures200JSONResponse) VisitSetHomeFeaturesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeFeatures400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetHomeFeatures400JSONResponse) VisitSetHomeFeaturesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeFeatures401JSONResponse Error
+
+func (response SetHomeFeatures401JSONResponse) VisitSetHomeFeaturesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeFeatures403JSONResponse Error
+
+func (response SetHomeFeatures403JSONResponse) VisitSetHomeFeaturesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomeFeatures404JSONResponse Error
+
+func (response SetHomeFeatures404JSONResponse) VisitSetHomeFeaturesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomePasscodeRequestObject struct {
+	Body *SetHomePasscodeJSONRequestBody
+}
+
+type SetHomePasscodeResponseObject interface {
+	VisitSetHomePasscodeResponse(w http.ResponseWriter) error
+}
+
+type SetHomePasscode204Response struct {
+}
+
+func (response SetHomePasscode204Response) VisitSetHomePasscodeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetHomePasscode400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetHomePasscode400JSONResponse) VisitSetHomePasscodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomePasscode401JSONResponse Error
+
+func (response SetHomePasscode401JSONResponse) VisitSetHomePasscodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomePasscode403JSONResponse Error
+
+func (response SetHomePasscode403JSONResponse) VisitSetHomePasscodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomePasscode404JSONResponse Error
+
+func (response SetHomePasscode404JSONResponse) VisitSetHomePasscodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHomePasscode429JSONResponse Error
+
+func (response SetHomePasscode429JSONResponse) VisitSetHomePasscodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListIgloosRequestObject struct {
 }
 
@@ -95712,6 +96151,78 @@ func (response Logout403JSONResponse) VisitLogoutResponse(w http.ResponseWriter)
 	return err
 }
 
+type EnterPasscodeRequestObject struct {
+	Body *EnterPasscodeJSONRequestBody
+}
+
+type EnterPasscodeResponseObject interface {
+	VisitEnterPasscodeResponse(w http.ResponseWriter) error
+}
+
+type EnterPasscode204Response struct {
+}
+
+func (response EnterPasscode204Response) VisitEnterPasscodeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type EnterPasscode401JSONResponse struct{ ErrorJSONResponse }
+
+func (response EnterPasscode401JSONResponse) VisitEnterPasscodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnterPasscode403JSONResponse Error
+
+func (response EnterPasscode403JSONResponse) VisitEnterPasscodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnterPasscode404JSONResponse Error
+
+func (response EnterPasscode404JSONResponse) VisitEnterPasscodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnterPasscode429JSONResponse Error
+
+func (response EnterPasscode429JSONResponse) VisitEnterPasscodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAuthProvidersRequestObject struct {
 }
 
@@ -97551,6 +98062,18 @@ type StrictServerInterface interface {
 	// GetHelp The user guide, as the help panel shows it.
 	// (GET /api/help)
 	GetHelp(ctx context.Context, request GetHelpRequestObject) (GetHelpResponseObject, error)
+	// GetHome What Home settings shows.
+	// (GET /api/home)
+	GetHome(ctx context.Context, request GetHomeRequestObject) (GetHomeResponseObject, error)
+	// GetHomeFeatures The features and which are on (home spec §46.1).
+	// (GET /api/home/features)
+	GetHomeFeatures(ctx context.Context, request GetHomeFeaturesRequestObject) (GetHomeFeaturesResponseObject, error)
+	// SetHomeFeatures Switch features off, and all others on.
+	// (PUT /api/home/features)
+	SetHomeFeatures(ctx context.Context, request SetHomeFeaturesRequestObject) (SetHomeFeaturesResponseObject, error)
+	// SetHomePasscode Change the passcode, or where it is taken from.
+	// (PUT /api/home/passcode)
+	SetHomePasscode(ctx context.Context, request SetHomePasscodeRequestObject) (SetHomePasscodeResponseObject, error)
 	// ListIgloos List the signed-in person's igloos.
 	// (GET /api/igloos)
 	ListIgloos(ctx context.Context, request ListIgloosRequestObject) (ListIgloosResponseObject, error)
@@ -98211,6 +98734,9 @@ type StrictServerInterface interface {
 	// Logout End the current session.
 	// (POST /auth/logout)
 	Logout(ctx context.Context, request LogoutRequestObject) (LogoutResponseObject, error)
+	// EnterPasscode Start a device's session in home mode (home spec §44.2).
+	// (POST /auth/passcode)
+	EnterPasscode(ctx context.Context, request EnterPasscodeRequestObject) (EnterPasscodeResponseObject, error)
 	// GetAuthProviders The sign-in providers this server offers, for the sign-in page.
 	// (GET /auth/providers)
 	GetAuthProviders(ctx context.Context, request GetAuthProvidersRequestObject) (GetAuthProvidersResponseObject, error)
@@ -109605,6 +110131,116 @@ func (sh *strictHandler) GetHelp(w http.ResponseWriter, r *http.Request, params 
 	}
 }
 
+// GetHome operation middleware
+func (sh *strictHandler) GetHome(w http.ResponseWriter, r *http.Request) {
+	var request GetHomeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetHome(ctx, request.(GetHomeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHome")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHomeResponseObject); ok {
+		if err := validResponse.VisitGetHomeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetHomeFeatures operation middleware
+func (sh *strictHandler) GetHomeFeatures(w http.ResponseWriter, r *http.Request) {
+	var request GetHomeFeaturesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetHomeFeatures(ctx, request.(GetHomeFeaturesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHomeFeatures")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHomeFeaturesResponseObject); ok {
+		if err := validResponse.VisitGetHomeFeaturesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetHomeFeatures operation middleware
+func (sh *strictHandler) SetHomeFeatures(w http.ResponseWriter, r *http.Request) {
+	var request SetHomeFeaturesRequestObject
+
+	var body SetHomeFeaturesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetHomeFeatures(ctx, request.(SetHomeFeaturesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetHomeFeatures")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetHomeFeaturesResponseObject); ok {
+		if err := validResponse.VisitSetHomeFeaturesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetHomePasscode operation middleware
+func (sh *strictHandler) SetHomePasscode(w http.ResponseWriter, r *http.Request) {
+	var request SetHomePasscodeRequestObject
+
+	var body SetHomePasscodeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetHomePasscode(ctx, request.(SetHomePasscodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetHomePasscode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetHomePasscodeResponseObject); ok {
+		if err := validResponse.VisitSetHomePasscodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListIgloos operation middleware
 func (sh *strictHandler) ListIgloos(w http.ResponseWriter, r *http.Request) {
 	var request ListIgloosRequestObject
@@ -115719,6 +116355,37 @@ func (sh *strictHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(LogoutResponseObject); ok {
 		if err := validResponse.VisitLogoutResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EnterPasscode operation middleware
+func (sh *strictHandler) EnterPasscode(w http.ResponseWriter, r *http.Request) {
+	var request EnterPasscodeRequestObject
+
+	var body EnterPasscodeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.EnterPasscode(ctx, request.(EnterPasscodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EnterPasscode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EnterPasscodeResponseObject); ok {
+		if err := validResponse.VisitEnterPasscodeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

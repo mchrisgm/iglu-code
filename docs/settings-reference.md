@@ -261,11 +261,11 @@ Guided samples. Whether the guided analyst and developer samples are offered as 
 
 ### `identity.company_provider`
 
-Company sign-in. The one provider that says who works at the firm. Admin roles and group ownership count only in its sessions, and losing the account there suspends the person. GitHub cannot be the company sign-in.
+Company sign-in. The one provider that says who works at the firm. Admin roles and group ownership count only in its sessions, and losing the account there suspends the person. GitHub cannot be the company sign-in. The value home, for one person on a home server, is set by the first start only.
 
 | | |
 |---|---|
-| Type | enum (microsoft, oidc) |
+| Type | enum (microsoft, oidc, home) |
 | Default | `"microsoft"` |
 | Subcategory | Login providers |
 | Scopes | global |
@@ -278,11 +278,11 @@ Company sign-in. The one provider that says who works at the firm. Admin roles a
 
 ### `identity.login_providers`
 
-Sign-in providers. Which providers people may sign in with. A provider is offered only if it is listed here and has been configured. OpenID Connect (oidc) can be added once Test sign-in has passed with its settings below.
+Sign-in providers. Which providers people may sign in with. A provider is offered only if it is listed here and has been configured. OpenID Connect (oidc) can be added once Test sign-in has passed with its settings below. In home mode the one value is home, the owner's passcode.
 
 | | |
 |---|---|
-| Type | list of enum (microsoft, github, oidc) |
+| Type | list of enum (microsoft, github, oidc, home) |
 | Default | `["microsoft","github"]` |
 | Subcategory | Login providers |
 | Scopes | global |

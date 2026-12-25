@@ -1,0 +1,256 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/home"
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/roles"
+)
+
+const homeOrigin = "http://192.168.1.20:8080"
+
+// homeServer is a server in home mode, whose owner is Robin with the passcode 246810.
+func homeServer(t *testing.T) (*Server, *pgxpool.Pool) {
+	t.Helper()
+	ctx := context.Background()
+	s, pool := authServer(t)
+	s.home = home.New(pool, s.keys)
+	if _, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('identity.company_provider', '"home"'), ('identity.login_providers', '["home"]'),
+		('identity.link_only_providers', '["github"]'), ('admins.require_four_eyes', 'false'), ('admins.min_admins', '1')
+		ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settings.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	token, err := s.identity.SignIn(ctx, home.OwnerProfile("Robin"), identity.Client{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := s.identity.Session(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.home.Save(ctx, home.Setup{Home: true, OwnerID: owner.UserID, Passcode: "246810"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.home.GiveRights(ctx, owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.home.SyncPolicy(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return s, pool
+}
+
+// atHome sends one request as a browser on the home network does.
+func atHome(s *Server, method, path, body string, change func(*http.Request), cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Host = strings.TrimPrefix(homeOrigin, "http://")
+	req.RemoteAddr = "192.168.1.77:50000"
+	if method != http.MethodGet {
+		req.Header.Set("Origin", homeOrigin)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	if change != nil {
+		change(req)
+	}
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, req)
+	return rec
+}
+
+func enter(t *testing.T, s *Server) *http.Cookie {
+	t.Helper()
+	rec := atHome(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("the passcode = %d %s, want 204", rec.Code, rec.Body)
+	}
+	return cookie(rec, "iglu")
+}
+
+func TestThePasscodeStartsADevicesSession(t *testing.T) {
+	ctx := context.Background()
+	s, pool := homeServer(t)
+
+	providers := decode[GetAuthProviders200JSONResponse](t, atHome(s, http.MethodGet, "/auth/providers", "", nil))
+	if !providers.Home || len(providers.Providers) != 0 {
+		t.Errorf("the sign-in page gets %+v, want home and no provider's button", providers)
+	}
+	if rec := atHome(s, http.MethodPost, "/auth/passcode", `{"passcode":"135791"}`, nil); rec.Code != http.StatusUnauthorized || cookie(rec, "iglu") != nil {
+		t.Errorf("a wrong passcode = %d %s, want 401 and no cookie", rec.Code, rec.Body)
+	}
+
+	rec := atHome(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, nil)
+	device := cookie(rec, "iglu")
+	if rec.Code != http.StatusNoContent || device == nil {
+		t.Fatalf("the passcode = %d %s, want 204 and a cookie", rec.Code, rec.Body)
+	}
+	// Over plain HTTP a browser refuses a __Host- name and a Secure cookie.
+	if device.Secure || !device.HttpOnly || device.SameSite != http.SameSiteLaxMode || device.Path != "/" || device.Domain != "" {
+		t.Errorf("over HTTP the cookie is %+v", device)
+	}
+	// It outlives the browser: a device is remembered (§44.2).
+	if device.MaxAge < 180*24*60*60 {
+		t.Errorf("the cookie goes after %d s, want at least 180 days", device.MaxAge)
+	}
+
+	me := decode[GetMe200JSONResponse](t, atHome(s, http.MethodGet, "/api/me", "", nil, device))
+	if !me.Home || me.DisplayName != "Robin" || me.AuthProvider != SessionProviderHome || me.CompanyProvider != ProviderIDHome {
+		t.Errorf("GET /api/me = %+v", me)
+	}
+	for _, p := range roles.Catalogue() {
+		if !slices.Contains(me.Permissions, string(p.Name)) {
+			t.Errorf("the owner does not hold %s", p.Name)
+		}
+	}
+
+	var denied, success, told int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE outcome = 'denied'), count(*) FILTER (WHERE outcome = 'success')
+		FROM audit_events WHERE action = 'auth.passcode'`).Scan(&denied, &success); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE kind = 'device.new'`).Scan(&told); err != nil {
+		t.Fatal(err)
+	}
+	if denied != 1 || success != 1 || told != 1 {
+		t.Errorf("audit: %d denied, %d success; %d notices; want 1 of each", denied, success, told)
+	}
+
+	// The same browser again replaces its session, and is no new device.
+	if rec := atHome(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, nil, device); rec.Code != http.StatusNoContent {
+		t.Fatalf("again = %d", rec.Code)
+	}
+	if rec := atHome(s, http.MethodGet, "/api/me", "", nil, device); rec.Code != http.StatusUnauthorized {
+		t.Errorf("the replaced session = %d, want 401", rec.Code)
+	}
+}
+
+func TestThePasscodeOverHTTPSGetsTheStrictCookie(t *testing.T) {
+	s, _ := homeServer(t)
+	secure := func(r *http.Request) { r.Header.Set("X-Forwarded-Proto", "https") }
+	rec := atHome(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, secure)
+	device := cookie(rec, sessionCookie)
+	if rec.Code != http.StatusNoContent || device == nil || !device.Secure || cookie(rec, "iglu") != nil {
+		t.Fatalf("over HTTPS = %d, cookie %+v", rec.Code, device)
+	}
+	if rec := atHome(s, http.MethodGet, "/api/me", "", secure, device); rec.Code != http.StatusOK {
+		t.Errorf("GET /api/me over HTTPS = %d", rec.Code)
+	}
+}
+
+func TestAPasscodeIsTakenFromTheHomeNetworkOnly(t *testing.T) {
+	s, _ := homeServer(t)
+	far := func(r *http.Request) { r.RemoteAddr = "203.0.113.9:443" }
+	if rec := atHome(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, far); rec.Code != http.StatusForbidden {
+		t.Errorf("from the internet = %d %s, want 403", rec.Code, rec.Body)
+	}
+	forwarded := func(r *http.Request) { r.Header.Set("X-Forwarded-For", "203.0.113.9") }
+	if rec := atHome(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, forwarded); rec.Code != http.StatusForbidden {
+		t.Errorf("through a proxy from the internet = %d, want 403", rec.Code)
+	}
+	device := enter(t, s)
+	if rec := atHome(s, http.MethodPut, "/api/home/passcode", `{"current":"246810","anywhere":true}`, nil, device); rec.Code != http.StatusNoContent {
+		t.Fatalf("allowing other addresses = %d %s", rec.Code, rec.Body)
+	}
+	if rec := atHome(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, far); rec.Code != http.StatusNoContent {
+		t.Errorf("from the internet once allowed = %d, want 204", rec.Code)
+	}
+	if got := decode[GetHome200JSONResponse](t, atHome(s, http.MethodGet, "/api/home", "", nil, device)); !got.PasscodeAnywhere || got.Name != "Robin" {
+		t.Errorf("GET /api/home = %+v", got)
+	}
+}
+
+func TestTheOwnerChangesThePasscode(t *testing.T) {
+	s, _ := homeServer(t)
+	device, other := enter(t, s), enter(t, s)
+	change := func(body string) int {
+		return atHome(s, http.MethodPut, "/api/home/passcode", body, nil, device).Code
+	}
+	if got := change(`{"current":"000001","passcode":"975310"}`); got != http.StatusForbidden {
+		t.Errorf("with a wrong passcode = %d, want 403", got)
+	}
+	if got := change(`{"current":"246810","passcode":"123456"}`); got != http.StatusBadRequest {
+		t.Errorf("a passcode that is easy to guess = %d, want 400", got)
+	}
+	if got := change(`{"current":"246810","passcode":"975310","sign_out_others":true}`); got != http.StatusNoContent {
+		t.Fatalf("a new passcode = %d, want 204", got)
+	}
+	if rec := atHome(s, http.MethodGet, "/api/me", "", nil, other); rec.Code != http.StatusUnauthorized {
+		t.Errorf("another device after that = %d, want 401", rec.Code)
+	}
+	if rec := atHome(s, http.MethodGet, "/api/me", "", nil, device); rec.Code != http.StatusOK {
+		t.Errorf("this device after that = %d, want 200", rec.Code)
+	}
+	if rec := atHome(s, http.MethodPost, "/auth/passcode", `{"passcode":"975310"}`, nil); rec.Code != http.StatusNoContent {
+		t.Errorf("the new passcode = %d, want 204", rec.Code)
+	}
+}
+
+func TestTheOwnerSwitchesFeatures(t *testing.T) {
+	s, pool := homeServer(t)
+	device := enter(t, s)
+	on := func(rec *httptest.ResponseRecorder) map[string]bool {
+		out := map[string]bool{}
+		for _, f := range decode[GetHomeFeatures200JSONResponse](t, rec).Features {
+			out[f.Id] = f.On
+		}
+		return out
+	}
+	if got := on(atHome(s, http.MethodGet, "/api/home/features", "", nil, device)); len(got) != len(home.Features) || !got["docker"] || !got["jobs"] {
+		t.Fatalf("features = %v, want all of them on", got)
+	}
+	if rec := atHome(s, http.MethodPut, "/api/home/features", `{"off":["rockets"]}`, nil, device); rec.Code != http.StatusBadRequest {
+		t.Errorf("a feature that does not exist = %d, want 400", rec.Code)
+	}
+	if got := on(atHome(s, http.MethodPut, "/api/home/features", `{"off":["docker"]}`, nil, device)); got["docker"] || !got["jobs"] {
+		t.Errorf("after switching Docker off = %v", got)
+	}
+	var kept int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_events WHERE action = 'home.features' AND details_json->'off' = '["docker"]'`).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if kept != 1 {
+		t.Errorf("%d audit events, want 1", kept)
+	}
+}
+
+func TestACompanyHasNoHome(t *testing.T) {
+	s, _ := authServer(t)
+	alice := signIn(t, s, "microsoft", "carol")
+	for _, path := range []string{"/api/home", "/api/home/features"} {
+		if rec := call(s, http.MethodGet, path, alice); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s at a company = %d, want 404", path, rec.Code)
+		}
+	}
+	if rec := atHome(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("a passcode at a company = %d, want 404", rec.Code)
+	}
+	if me := decode[GetMe200JSONResponse](t, call(s, http.MethodGet, "/api/me", alice)); me.Home {
+		t.Error("GET /api/me says home at a company")
+	}
+	// A company's cookies stay strict whatever a request says about itself.
+	plain := func(r *http.Request) { r.Host, r.RemoteAddr = "iglu.firm.example", "10.0.0.9:1" }
+	if rec := atHome(s, http.MethodGet, "/auth/login/microsoft", "", plain); cookie(rec, loginCookie) == nil {
+		t.Error("a company's sign-in lost its __Host- cookie over plain HTTP")
+	}
+	// The value home is for the first start alone (§44.1).
+	rec := atHome(s, http.MethodPatch, "/api/admin/settings", `{"changes":[{"key":"identity.company_provider","value":"home"},{"key":"identity.login_providers","value":["home","microsoft"]}]}`,
+		func(r *http.Request) { r.Host = "iglu.firm.example"; r.Header.Set("Origin", origin) }, alice)
+	if rec.Code/100 == 2 || !strings.Contains(rec.Body.String(), "first start") {
+		t.Errorf("setting home at a company = %d %s, want a refusal", rec.Code, rec.Body)
+	}
+}

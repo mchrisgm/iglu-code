@@ -53,6 +53,25 @@ func (q *Queries) AssignBuiltinRoleToProviderGroup(ctx context.Context, arg Assi
 	return result.RowsAffected(), nil
 }
 
+const assignBuiltinRolesToOwner = `-- name: AssignBuiltinRolesToOwner :execrows
+INSERT INTO role_assignments (role_id, principal_type, principal_id, reason)
+SELECT id, 'user', $1::text, 'The owner of this Iglu' FROM roles WHERE name = ANY($2::text[]) AND is_builtin
+`
+
+type AssignBuiltinRolesToOwnerParams struct {
+	OwnerID string
+	Roles   []string
+}
+
+// The owner of a home has every permission (extension spec §44.1).
+func (q *Queries) AssignBuiltinRolesToOwner(ctx context.Context, arg AssignBuiltinRolesToOwnerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, assignBuiltinRolesToOwner, arg.OwnerID, arg.Roles)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const assignmentsForUser = `-- name: AssignmentsForUser :many
 SELECT a.id, a.role_id, a.principal_type, a.principal_id, a.scope_json
 FROM role_assignments a

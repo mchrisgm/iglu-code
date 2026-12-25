@@ -35,6 +35,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/forensics"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/home"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -117,6 +118,9 @@ type Config struct {
 	// Identity signs people in and checks sessions. Nil means nobody can sign
 	// in and every request is anonymous.
 	Identity *identity.Service
+	// Home is the installation of one person at home (home spec §44). Nil means
+	// that this Iglu is a company's.
+	Home *home.Service
 	// CLITokens signs the iglu command in (spec §24.7). Nil refuses it.
 	CLITokens *clitoken.Service
 	// Keys seals what the server hands to an AI assistant to hand back: the
@@ -329,6 +333,7 @@ type Server struct {
 	ui             fs.FS
 	identity       *identity.Service
 	cliTokens      *clitoken.Service
+	home           *home.Service
 	keys           *keyring.Keyring
 	sshKeys        *sshgate.Keys
 	sshGateway     *sshgate.Address
@@ -452,6 +457,7 @@ func New(cfg Config) *Server {
 		metricsAccess:  cfg.MetricsAccess,
 		identity:       cfg.Identity,
 		cliTokens:      cfg.CLITokens,
+		home:           cfg.Home,
 		keys:           cfg.Keys,
 		sshKeys:        cfg.SSHKeys,
 		sshGateway:     cfg.SSHGateway,

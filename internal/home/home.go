@@ -170,6 +170,22 @@ func (s *Service) Owner(ctx context.Context) (Owner, error) {
 	return Owner{ID: row.ID.String(), Name: row.DisplayName}, nil
 }
 
+// ownerRoles hold every permission between them, which no single role does
+// (spec §4.1).
+var ownerRoles = []string{"admin", "command_auditor", "compliance", "privacy_officer"}
+
+// GiveRights gives the owner every permission (§44.1), once.
+func (s *Service) GiveRights(ctx context.Context, ownerID string) error {
+	n, err := store.New(s.db).AssignBuiltinRolesToOwner(ctx, store.AssignBuiltinRolesToOwnerParams{OwnerID: ownerID, Roles: ownerRoles})
+	if err != nil {
+		return fmt.Errorf("home: the owner's rights: %w", err)
+	}
+	if int(n) != len(ownerRoles) {
+		return fmt.Errorf("home: the owner got %d of %d roles", n, len(ownerRoles))
+	}
+	return nil
+}
+
 // Enter checks a passcode and returns the owner. A wrong one, and any after 30
 // wrong ones in an hour, gets nobody in.
 func (s *Service) Enter(ctx context.Context, passcode string) (Owner, error) {
@@ -205,6 +221,14 @@ func (s *Service) SetPasscode(ctx context.Context, passcode string) error {
 	}
 	if n == 0 {
 		return ErrNotHome
+	}
+	return nil
+}
+
+// AllowAnywhere says whether passcodes are taken from the internet too.
+func (s *Service) AllowAnywhere(ctx context.Context, anywhere bool) error {
+	if err := store.New(s.db).SetPasscodeAnywhere(ctx, anywhere); err != nil {
+		return fmt.Errorf("home: %w", err)
 	}
 	return nil
 }

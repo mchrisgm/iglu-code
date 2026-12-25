@@ -29,7 +29,7 @@ func (s *Server) SignInBreakGlass(ctx context.Context, request SignInBreakGlassR
 	if err != nil {
 		return nil, err
 	}
-	if old, err := x.r.Cookie(sessionCookie); err == nil {
+	if old, err := x.cookie(sessionCookie); err == nil {
 		if err := s.identity.SignOut(ctx, old.Value); err != nil {
 			slog.ErrorContext(ctx, "cannot end the replaced session", "event", "auth.session_end_failed", "error", err.Error())
 		}

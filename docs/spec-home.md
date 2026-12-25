@@ -39,7 +39,7 @@ The owner holds every permission in the catalogue. Three rules that need a secon
 - A device's session ends 180 days after it was last used, when the owner signs it out, or when the passcode is changed and the owner asks for the other devices to be signed out.
 - Iglu stores a bcrypt hash of the passcode and never the passcode.
 - Wrong passcodes are limited per address, as sign-ins are, and to 30 an hour over all addresses together. After that only devices that are already known get in until the hour is over. Six digits then take about two years of guessing on average.
-- A passcode is taken only from a device on a private network (RFC 1918, RFC 4193, link-local, loopback and the shared range that VPNs such as Tailscale use), unless the owner allows other addresses in Settings. A request that a proxy forwards counts as coming from the outermost address that it names.
+- A passcode is taken only from a device on a private network (RFC 1918, RFC 4193, link-local, loopback and the shared range that VPNs such as Tailscale use), unless the owner allows other addresses in Settings. A device in the same IPv6 network as the server counts as near too, because homes give out public IPv6 addresses. A request that a proxy forwards has to be near all the way: every address that a proxy names is checked.
 - Every attempt is in the audit log. A device that enters the passcode for the first time makes a notice to the owner.
 - Whoever forgot the passcode sets a new one on the server with `iglu-admin home passcode`.
 
@@ -201,7 +201,8 @@ All of it in `api/openapi.yaml`.
 | `POST /api/first-start/proxmox` | tests a connection and lists the storages |
 | `POST /api/first-start/finish` | checks and saves |
 | `POST /api/first-start/restore` | puts a backup back |
-| `POST /api/auth/passcode` | starts a device's session |
+| `POST /auth/passcode` | starts a device's session |
+| `GET /api/home` | what Home settings shows |
 | `GET`, `PUT /api/home/features` | the switches |
 | `PUT /api/home/passcode` | changes it |
 | `GET`, `PUT /api/home/backup`, `POST /api/home/backup/download` | §49.2 |

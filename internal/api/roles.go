@@ -35,6 +35,10 @@ var alsoAllowed = map[string]roles.Permission{
 }
 
 var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: operation names such as ExportCatalogSecret, not credentials
+	"GetHome":               "settings.manage",
+	"GetHomeFeatures":       "settings.manage",
+	"SetHomeFeatures":       "settings.manage",
+	"SetHomePasscode":       "settings.manage",
 	"ListAuditEvents":       "audit.read",
 	"ExportAuditEvents":     "audit.export",
 	"VerifyAuditChain":      "audit.read",
