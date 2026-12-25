@@ -1121,11 +1121,11 @@ decisions D-977 to D-989 are for this tier.
 | # | Row | Sections | State |
 | --- | --- | --- | --- |
 | 1 | Home mode, the first start, features | §44, §45, §46 | done, [#459](https://github.com/mchrisgm/iglu-code/pull/459); D-977 to D-983, migration 00928 |
-| 2 | Ports for workspaces and sites, HTTPS | §47, §48 | in review, [#461](https://github.com/mchrisgm/iglu-code/pull/461); D-984, D-985, migrations 00929 and 00930 |
-| 3 | Backup and restore | §49 | next |
+| 2 | Ports for workspaces and sites, HTTPS | §47, §48 | done, [#461](https://github.com/mchrisgm/iglu-code/pull/461); D-984, D-985, migrations 00929 and 00930 |
+| 3 | Backup and restore | §49 | in review; D-986, migration 00931 |
 | 4 | The installer, its test on a real Proxmox VE, the guide, the close of the tier | §56 | |
 
-What holds the acceptance criteria of §57.5 so far (9, 10 and 12 come with rows 3 and 4):
+What holds the acceptance criteria of §57.5 so far (12 comes with row 4):
 
 | # | Held by |
 |---|---|
@@ -1137,6 +1137,8 @@ What holds the acceptance criteria of §57.5 so far (9, 10 and 12 come with rows
 | 6 | `TestASwitchedOffFeatureLeavesThePolicy`, `TestTheOwnerSwitchesFeatures`, `home.spec.ts` |
 | 7 | `TestTheHomePolicyFollowsTheCatalogues` |
 | 8 | `TestAPortAnswersForWhatHasIt`, `TestAnIglooAtHomeOpensOnAPort`, `home.spec.ts` |
+| 9 | `TestABackupPutsEverythingBack`, `TestAHomeComesBackFromItsBackup`, `home.spec.ts` |
+| 10 | `TestAnOlderBackupIsBroughtUpToDate`, `TestAFileThatIsNoBackupIsRefused`, `TestADamagedBackupChangesNothing` |
 | 11 | `TestAConfiguredServerNeverServesTheFirstStart` |
 
 ## AI assistants that work like their person (P4)

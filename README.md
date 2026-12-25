@@ -621,7 +621,8 @@ creates nor checks the jobs, and Recover does not use a replica. More in
 
 Iglu backs up igloos through Proxmox ([Igloo backups](docs/admin/backups.md)). Backing up
 Iglu itself, its database and keys, is yours to set up: [Platform
-backups](docs/admin/platform-backups.md). Every week Iglu restores three igloos' backups in a pool of
+backups](docs/admin/platform-backups.md). At home that is a page in Iglu
+([Backups](docs/admin/home.md#backups)). Every week Iglu restores three igloos' backups in a pool of
 their own to check that they work.
 
 ## High availability

@@ -48,7 +48,7 @@ func backUp(ctx context.Context, path string, env func(string) string, stdin io.
 		say(stderr, "The backup is made, but the audit log could not say so: %v", err)
 		return 1
 	}
-	say(stdout, "%s holds a backup of this Iglu, with %d igloos. Keep it, and its passphrase, somewhere other than on this server.", path, made.Igloos)
+	say(stdout, "%s holds a backup of this Iglu (igloos: %d). Keep it, and its passphrase, somewhere other than on this server.", path, made.Igloos)
 	return 0
 }
 

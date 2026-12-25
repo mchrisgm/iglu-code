@@ -18,8 +18,8 @@ This page is for that person. What a company needs is under [Installing](install
 
 You need no domain, no certificate and no encryption key: Iglu makes the key itself.
 
-> **Not there yet.** Backups of Iglu made from the browser, and an installer that does the steps
-> below, are the next rows in [STATUS.md](../../STATUS.md#p4-order-of-work).
+> **Not there yet.** An installer that does the steps below is the next row in
+> [STATUS.md](../../STATUS.md#p4-order-of-work).
 
 ## Start Iglu
 
@@ -43,7 +43,8 @@ Then open `http://<the server's address>:8787` on a computer in your home networ
 
 ## The first start
 
-The assistant takes a few minutes, and you can go back at any time.
+The first page asks whether to **Set up new** or to [**Restore from a backup**](#restore-from-a-backup).
+Setting up takes a few minutes, and you can go back at any time.
 
 | Page | What it asks |
 |---|---|
@@ -63,8 +64,8 @@ only. If you share that network with others, put `IGLU_SETUP_CODE=` and a code o
 `/etc/iglu/iglu.env` before you start Iglu, and the assistant asks for it.
 
 Iglu keeps your answers in its database, encrypted. The key is `/var/lib/iglu/enc-keys`.
-**Keep a copy of that file somewhere else:** without it the tokens in the database, and in
-every copy of it, cannot be read again.
+Without that file nobody can read the tokens in the database, or in a copy of it. A
+[backup](#backups) holds both.
 
 ## The passcode
 
@@ -179,6 +180,97 @@ GitHub's form with everything filled in:
 
 Choose **All repositories**, or only those that igloos may touch. The token ends on the day
 you choose, a year at most. Then make a new one and choose **Use another token**.
+
+## Backups
+
+One encrypted file holds everything that Iglu knows: your igloos, settings and history, the
+tokens for Proxmox and GitHub, and the key that opens them. **Home settings → Backups** makes it.
+
+1. **Choose a passphrase**, of at least 12 characters. Nobody can open a backup without it, so keep
+   it where you keep your other passwords, and not only on this server.
+2. **Download a backup**, or name a folder of the server that gets one **every day**. Iglu keeps
+   the last 14 there. Use another disk or a network share: a folder on the server's own disk goes
+   when the disk does.
+
+If a daily backup fails, you get a notice, and the page says why. Iglu tries again every 15 minutes.
+It never makes a daily folder that has gone missing, because a disk that is not mounted looks the
+same, and the backups would then fill the wrong one.
+
+**The files in your igloos are not in it.** They are on Proxmox, which makes backups of its own once it
+has a storage for them ([Igloo backups](backups.md#turning-it-on)).
+
+### Let Iglu into the folder
+
+Iglu runs as a user of its own, and may write to `/var/lib/iglu` only. Give it one more folder, here
+`/mnt/backups/iglu`, and then name that folder on the page.
+
+With systemd:
+
+```sh
+install -d -o iglu -g iglu -m 0700 /mnt/backups/iglu
+install -d /etc/systemd/system/iglu-server.service.d
+printf '[Service]\nReadWritePaths=-/mnt/backups/iglu\n' > /etc/systemd/system/iglu-server.service.d/backups.conf
+systemctl daemon-reload && systemctl restart iglu-server
+```
+
+With Docker Compose, make the folder for the user 65532, and mount it in a file of your own that you
+name with a second `-f` whenever you start Iglu:
+
+```sh
+install -d -o 65532 -g 65532 -m 0700 /mnt/backups/iglu
+cat > /etc/iglu/backups.yml <<'EOF'
+services:
+  iglu:
+    volumes: [/mnt/backups/iglu:/mnt/backups/iglu]
+EOF
+docker compose -f deploy/docker-compose.yml -f /etc/iglu/backups.yml --env-file /etc/iglu/compose.env --profile iglu up -d iglu
+```
+
+### From the command line
+
+`iglu-admin backup FILE` makes the same file on the server, and reads the passphrase from stdin.
+It works for a company too, whose app has no such download, because the file holds every secret.
+
+```sh
+set -a; . /etc/iglu/iglu.env; set +a
+iglu-admin backup /root/iglu-$(date +%F).tar.gz.age
+```
+
+The format is public: `age -d FILE | tar -xz` opens a backup without Iglu, with
+[age](https://age-encryption.org) and the passphrase.
+
+## Restore from a backup
+
+A backup goes into a new Iglu, whose database nobody has used:
+
+1. **Switch the old Iglu off**, if it still runs. Two of them get in each other's way on the same
+   Proxmox server.
+2. [Start Iglu](#start-iglu) on the new server and open it. Its version has to be that of the backup
+   or a newer one.
+3. Choose **Restore from a backup**, then the file and its passphrase. Iglu shows whose backup it is,
+   and from when, before it changes anything.
+4. Open Iglu, and enter the passcode that you had when the backup was made. Your other devices enter
+   it once more too.
+
+Either all of the backup is put back or nothing is. If the new server cannot use the Proxmox server of the
+backup, Iglu says so and starts without one: connect it under **Home settings → Proxmox**.
+
+**Igloos that Proxmox has lost**, because it is new as well, are listed under **Home settings →
+Backups → Missing igloos**. Those that Proxmox has a backup of come back from there, as they were then.
+If the list says that there is none, although Proxmox has one on another storage, set that storage
+first: the page has a link to the setting.
+
+Some more, if it applies to you:
+
+- **What the environment of the new server sets goes before what is in the backup**, except for
+  `IGLU_ENC_KEYS`: remove it, unless it has the keys of the backup. Iglu puts them into
+  `/var/lib/iglu/enc-keys`.
+- **A company's backup** is restored in the same way, without `IGLU_BASE_URL` in the environment while
+  you do it, because Iglu shows the first page only then. The backup brings that address along, and the
+  company's DNS and HTTPS proxy have to point to the new server.
+- **Iglu puts a new schema in the place of the old one**, so its database user has to be allowed to
+  make one, and rights that you gave other database users are gone. Give them again, such as those
+  of [`audit-grants.sql`](../ops/audit-grants.sql).
 
 ## Settings in the environment
 

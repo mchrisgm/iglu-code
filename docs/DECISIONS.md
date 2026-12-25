@@ -12924,6 +12924,20 @@ Chris chose "Each device enters a passcode once" over no question at all, which 
 - **The certificate is downloaded over plain HTTP**, because the device cannot check it yet. That trusts the network for that moment, as the passcode did before.
 - **HTTP/1.1 only**, since Iglu's listener hands Go's server connections that are decrypted already. In a home network that is no loss.
 
+## D-986: A backup is one encrypted file, put back beside and swapped in (§49)
+
+- **Iglu writes the tables itself**, with `COPY` from one snapshot. **Rejected: `pg_dump`**, which the image does not have, which must be as new as the server, and whose file is a program that a restore would have to run. Here the file is data: only tables and columns that the schema has are filled.
+- **Encrypted with [age](https://age-encryption.org/v1) and a passphrase**, through its Go library (BSD-3-Clause). The format says at the first bytes whether the passphrase is right, notices every changed or missing byte, and has a tool of its own, so nobody depends on Iglu to open their backup.
+- **What it leaves out** means nothing on another server: sessions, tickets, rate limits, and unlogged tables, whose content may be in no backup (§8.6).
+- **The values of a company's environment are in the file**, those that mean the same elsewhere. The spec had the restore ask for them. They are secrets as the keys are, a person who has lost a server may not have them, and the file is made for exactly that. Files and ports are left out.
+- **Beside, then in place.** The old schema is built in the same database with the backup's own migrations, filled, checked and brought up to date. Only then does it take the place of the empty one, in one transaction that first makes sure that nobody has set Iglu up meanwhile. A backup that does not fit changes nothing. The price is the rights of other database users on the old schema, which have to be given again.
+- **Two steps in the browser.** The first 2 MB say whose backup it is. The whole file is sent only after a yes. Nothing is kept on the server between the two.
+- **Every day instead of at night.** A home server may be off at 3 a.m., so a backup is due when the last one is a day old. A failure is tried again every 15 minutes and told once.
+- **The passphrase is kept sealed**, because the daily backup needs it. Whoever has the server has the database anyway. Changing it takes the passcode.
+- **The owner's own save makes the folder, the daily backup never does.** A disk that is not mounted looks like a missing folder, and Iglu would fill the wrong one.
+- **Igloos that Proxmox lost come back by what `iglu-admin dr restore` uses.** A home on a new Proxmox server is the recovery site of one person. Only igloos that no node has are offered, and nothing starts without the owner.
+- **A company gets `iglu-admin backup` and no button**, because one click would carry every secret of the firm away.
+
 ## D-990: An assistant with the access of its person (§26.4, extension §50 to §55)
 
 Asked for on 25 December 2026, in [spec-assistants.md](spec-assistants.md). It replaces "never file contents, never a command" of §26.4 and D-809 for people at `ai.mcp: full`, and nothing for the others.
