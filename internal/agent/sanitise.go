@@ -28,7 +28,7 @@ var personalFiles = []struct {
 	paths []string
 }{
 	{agentapi.CleanHistory, []string{
-		".*_history", ".*history", ".lesshst", ".viminfo", ".wget-hsts", ".local/state/lesshst", ".local/share/fish/fish_history",
+		".*_history", ".*history", ".lesshst", "_lesshst", ".viminfo", "_viminfo", ".wget-hsts", ".local/state/lesshst", ".local/share/fish/fish_history",
 		".ipython/profile_*/history.sqlite", ".ipython/profile_*/db", ".local/share/nvim/shada", ".local/state/nvim/shada", ".vim/.netrwhist",
 		".local/share/rstudio", ".local/share/recently-used.xbel", ".local/share/Trash",
 	}},
@@ -36,7 +36,7 @@ var personalFiles = []struct {
 	{agentapi.CleanGit, []string{".git-credentials", ".git-credential-cache", ".cache/git", ".gitconfig", ".config/git"}},
 	{agentapi.CleanSignIns, []string{
 		".netrc", "_netrc", ".aws", ".azure", ".kube", ".docker", ".gnupg", ".password-store", ".pgpass", ".my.cnf", ".mylogin.cnf", ".odbc.ini",
-		".npmrc", ".yarnrc", ".yarnrc.yml", ".pypirc", ".pip", ".condarc", ".config/pip", ".config/uv", ".m2/settings.xml", ".m2/settings-security.xml",
+		".npmrc", ".yarnrc", ".yarnrc.yml", ".pypirc", ".pip", ".condarc", ".config/pip", ".config/uv", ".local/share/uv/credentials", ".m2/settings.xml", ".m2/settings-security.xml",
 		".gradle/gradle.properties", ".nuget/NuGet", ".config/NuGet", ".cargo/credentials", ".cargo/credentials.toml", ".gem/credentials",
 		".terraformrc", ".terraform.d/credentials.tfrc.json", ".vault-token", ".databrickscfg", ".snowflake", ".snowsql", ".dbt", ".Renviron",
 		".config/gh", ".config/hub", ".config/glab-cli", ".config/gcloud", ".config/rclone", ".config/github-copilot", ".config/containers",
@@ -105,36 +105,67 @@ type cleaning struct {
 	repos, links []string
 }
 
+// newCleaning cleans home, a folder of the system in root.
+func newCleaning(home *os.Root, root string) *cleaning {
+	c := &cleaning{home: home, root: root, found: map[string]*agentapi.SanitiseItem{}}
+	for _, k := range cleanKinds {
+		c.found[k] = &agentapi.SanitiseItem{What: k}
+	}
+	return c
+}
+
+// cleanKinds are in the order of the report.
+var cleanKinds = []string{agentapi.CleanHistory, agentapi.CleanSSH, agentapi.CleanGit, agentapi.CleanSignIns, agentapi.CleanDotfiles, agentapi.CleanEditor,
+	agentapi.CleanSecrets, agentapi.CleanAgent, agentapi.CleanTemp, agentapi.CleanWork, agentapi.CleanGitRemotes, agentapi.CleanPrograms}
+
+func (c *cleaning) report(keptWork bool) agentapi.SanitiseReport {
+	out := agentapi.SanitiseReport{KeptWork: keptWork, Items: []agentapi.SanitiseItem{}}
+	for _, k := range cleanKinds {
+		if k != agentapi.CleanPrograms || c.found[k].Files > 0 { // which only Windows has
+			out.Items = append(out.Items, *c.found[k])
+		}
+	}
+	return out
+}
+
 func (s *Server) clean(ctx context.Context, req agentapi.SanitiseRequest) (agentapi.SanitiseReport, error) {
-	report := agentapi.SanitiseReport{KeptWork: req.KeepWork, Items: []agentapi.SanitiseItem{}}
+	if s.Windows != nil {
+		return s.Windows.clean(ctx, s, req)
+	}
+	var none agentapi.SanitiseReport
 	// Nothing of dev's runs from here on: a shell writes its history as it ends.
 	if err := s.StopDev(ctx); err != nil {
-		return report, err
+		return none, err
 	}
 	home, err := openHome(s.Files.Root)
 	if err != nil {
-		return report, err
+		return none, err
 	}
 	defer func() { _ = home.Close() }()
-	c := &cleaning{home: home, root: s.Files.Root, found: map[string]*agentapi.SanitiseItem{}}
-	kinds := []string{agentapi.CleanHistory, agentapi.CleanSSH, agentapi.CleanGit, agentapi.CleanSignIns, agentapi.CleanDotfiles, agentapi.CleanEditor,
-		agentapi.CleanSecrets, agentapi.CleanAgent, agentapi.CleanTemp, agentapi.CleanWork, agentapi.CleanGitRemotes}
-	for _, k := range kinds {
-		c.found[k] = &agentapi.SanitiseItem{What: k}
-	}
+	c := newCleaning(home, s.Files.Root)
 	if err := c.inHome(s, req.KeepWork); err != nil {
-		return report, err
+		return none, err
 	}
 	if err := c.outside(ctx, s, req); err != nil {
-		return report, err
-	}
-	for _, k := range kinds {
-		report.Items = append(report.Items, *c.found[k])
+		return none, err
 	}
 	if s.Sync != nil {
 		s.Sync()
 	}
-	return report, nil
+	return c.report(req.KeepWork), nil
+}
+
+// unapply takes back what Iglu applied for this igloo alone.
+func (s *Server) unapply(ctx context.Context) error {
+	err := s.Commands.set(false, nil)
+	if s.Sites != nil {
+		_, serr := s.Sites.apply(ctx, agentapi.SitesRequest{})
+		err = errors.Join(err, serr)
+	}
+	if s.SSH != nil {
+		err = errors.Join(err, s.SSH.apply(ctx, agentapi.Config{}))
+	}
+	return err
 }
 
 // inHome cleans dev's home. dev made every name in it, so all of it goes
@@ -188,10 +219,11 @@ func (c *cleaning) look() error {
 			if err != nil {
 				return err
 			}
-			if !path.IsAbs(to) {
-				to = path.Join(devHome, path.Dir(name), to)
+			home := onDisk("/", devHome)
+			if !filepath.IsAbs(to) {
+				to = filepath.Join(home, filepath.Dir(name), to)
 			}
-			if inDir(path.Clean(to), devHome+"/"+dotfilesDir) {
+			if inDir(filepath.ToSlash(filepath.Clean(to)), filepath.ToSlash(home)+"/"+dotfilesDir) {
 				c.links = append(c.links, name)
 			}
 			return nil
@@ -251,10 +283,11 @@ func (c *cleaning) leads(name string) bool {
 	if err != nil {
 		return false
 	}
-	if path.IsAbs(to) {
-		to = filepath.Join(c.root, to)
-	} else {
+	switch {
+	case !filepath.IsAbs(to):
 		to = filepath.Join(c.home.Name(), path.Dir(name), to)
+	case filepath.VolumeName(to) == "":
+		to = filepath.Join(c.root, to)
 	}
 	info, err := os.Stat(to)
 	return err == nil && (info.IsDir() || info.Mode().IsRegular()) || err != nil && !errors.Is(err, fs.ErrNotExist)
@@ -273,7 +306,7 @@ func (c *cleaning) match(dir, pattern string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if info.Mode()&fs.ModeSymlink != 0 {
+		if info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 { // Windows' junctions are irregular
 			return nil, linked(at)
 		}
 		if !info.IsDir() {
@@ -509,15 +542,7 @@ func (c *cleaning) outside(ctx context.Context, s *Server, req agentapi.Sanitise
 		}
 	}
 	// What Iglu applied for this igloo goes the way it came.
-	err := errors.Join(s.Files.secrets(nil, nil), writeData(root, nil), s.Files.repoEnv(nil), s.Commands.set(false, nil), removeIfThere(s.Files.Sudoers))
-	if s.Sites != nil {
-		_, serr := s.Sites.apply(ctx, agentapi.SitesRequest{})
-		err = errors.Join(err, serr)
-	}
-	if s.SSH != nil {
-		err = errors.Join(err, s.SSH.apply(ctx, agentapi.Config{}))
-	}
-	if err != nil {
+	if err := errors.Join(s.Files.secrets(nil, nil), writeData(root, nil), s.Files.repoEnv(nil), removeIfThere(s.Files.Sudoers), s.unapply(ctx)); err != nil {
 		return err
 	}
 	c.found[agentapi.CleanAgent].Files++ // the CA pin

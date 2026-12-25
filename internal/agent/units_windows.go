@@ -53,14 +53,9 @@ func (m *System) SignIn(user, password string, admin bool) (bool, error) {
 		if m.own.IsElevated() == admin {
 			return false, nil
 		}
-		units, _ := filepath.Glob(m.unitFile("*"))
-		for _, name := range units {
-			if err := m.StopUnit(strings.TrimSuffix(filepath.Base(name), ".json")); err != nil {
-				return false, err
-			}
+		if err := m.signOut(); err != nil {
+			return false, err
 		}
-		_ = m.own.Close()
-		m.own = 0
 	}
 	t, _, err := signIn(user, password) // never signed out: it ends with the igloo
 	if err != nil {
@@ -78,6 +73,21 @@ func (m *System) SignIn(user, password string, admin bool) (bool, error) {
 	}
 	m.own = t
 	return true, nil
+}
+
+// signOut ends the sign-in without a desktop and the units in it. The caller holds mu.
+func (m *System) signOut() error {
+	units, _ := filepath.Glob(m.unitFile("*"))
+	for _, name := range units {
+		if err := m.StopUnit(strings.TrimSuffix(filepath.Base(name), ".json")); err != nil {
+			return err
+		}
+	}
+	if m.own != 0 {
+		_ = m.own.Close()
+		m.own = 0
+	}
+	return nil
 }
 
 // kept is the sign-in that a unit of the agent before this one still has.

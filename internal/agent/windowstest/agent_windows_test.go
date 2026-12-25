@@ -241,7 +241,7 @@ func template(t *testing.T, i *iglu, program string) {
 	const scripts = "../../../deploy/packer/windows/"
 	cd := t.TempDir()
 	run(t, "go", "build", "-buildvcs=false", "-o", filepath.Join(cd, "iglu-data.exe"), "../../../cmd/iglu-data")
-	for name, from := range map[string]string{"iglu-agent.exe": program, "iglu_data.py": "../../../clients/iglu_data/iglu_data.py", "setup.ps1": scripts + "setup.ps1", "scan.ps1": scripts + "scan.ps1", "pins.ps1": scripts + "pins.ps1", "start-here.html": scripts + "start-here.html", "iglu.vsix": "../../../clients/vscode-iglu/iglu.vsix", "pre-commit": "../../../deploy/template/iglu-hooks/pre-commit"} {
+	for name, from := range map[string]string{"iglu-agent.exe": program, "iglu_data.py": "../../../clients/iglu_data/iglu_data.py", "setup.ps1": scripts + "setup.ps1", "scan.ps1": scripts + "scan.ps1", "pins.ps1": scripts + "pins.ps1", "inventory.ps1": scripts + "inventory.ps1", "sysprep.ps1": scripts + "sysprep.ps1", "unattend.xml": scripts + "unattend.xml", "start-here.html": scripts + "start-here.html", "iglu.vsix": "../../../clients/vscode-iglu/iglu.vsix", "pre-commit": "../../../deploy/template/iglu-hooks/pre-commit"} {
 		raw, err := os.ReadFile(from)
 		must(t, err)
 		must(t, os.WriteFile(filepath.Join(cd, name), raw, 0o600))
