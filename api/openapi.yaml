@@ -390,8 +390,18 @@ paths:
                 passcode:
                   $ref: "#/components/schemas/HomePasscode"
       responses:
-        "204":
+        "200":
           description: Signed in.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [location]
+                properties:
+                  location:
+                    type: string
+                    description: The page of Iglu to go on to, such as the sign-in of a hosted site that the device came from.
         "401":
           $ref: "#/components/responses/Error"
         "403":

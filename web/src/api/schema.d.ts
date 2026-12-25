@@ -22315,11 +22315,16 @@ export interface operations {
         };
         responses: {
             /** @description Signed in. */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** @description The page of Iglu to go on to, such as the sign-in of a hosted site that the device came from. */
+                        location: string;
+                    };
+                };
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];

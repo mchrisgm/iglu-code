@@ -13,8 +13,10 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/clitoken"
 	"github.com/mchrisgm/iglu-code/internal/home"
+	"github.com/mchrisgm/iglu-code/internal/homeports"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
 
 const homeOrigin = "http://192.168.1.20:8080"
@@ -81,8 +83,8 @@ func nearby(s *Server, method, path, body string, change func(*http.Request), co
 func enter(t *testing.T, s *Server) *http.Cookie {
 	t.Helper()
 	rec := nearby(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, nil)
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("the passcode = %d %s, want 204", rec.Code, rec.Body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the passcode = %d %s, want 200", rec.Code, rec.Body)
 	}
 	return cookie(rec, "iglu")
 }
@@ -101,8 +103,8 @@ func TestThePasscodeStartsADevicesSession(t *testing.T) {
 
 	rec := nearby(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, nil)
 	device := cookie(rec, "iglu")
-	if rec.Code != http.StatusNoContent || device == nil {
-		t.Fatalf("the passcode = %d %s, want 204 and a cookie", rec.Code, rec.Body)
+	if rec.Code != http.StatusOK || device == nil {
+		t.Fatalf("the passcode = %d %s, want 200 and a cookie", rec.Code, rec.Body)
 	}
 	// Over plain HTTP a browser refuses a __Host- name and a Secure cookie.
 	if device.Secure || !device.HttpOnly || device.SameSite != http.SameSiteLaxMode || device.Path != "/" || device.Domain != "" {
@@ -136,11 +138,26 @@ func TestThePasscodeStartsADevicesSession(t *testing.T) {
 	}
 
 	// The same browser again replaces its session, and is no new device.
-	if rec := nearby(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, nil, device); rec.Code != http.StatusNoContent {
+	if rec := nearby(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, nil, device); rec.Code != http.StatusOK {
 		t.Fatalf("again = %d", rec.Code)
 	}
 	if rec := nearby(s, http.MethodGet, "/api/me", "", nil, device); rec.Code != http.StatusUnauthorized {
 		t.Errorf("the replaced session = %d, want 401", rec.Code)
+	}
+}
+
+func TestADeviceGoesBackToTheSiteItCameFor(t *testing.T) {
+	s, _ := homeServer(t)
+	asked := nearby(s, http.MethodGet, "/sites/open?name=kitchen&next=/x", "", nil)
+	back := cookie(asked, "iglu-return")
+	if asked.Header().Get("Location") != "/sign-in" || back == nil {
+		t.Fatalf("a site without the passcode = %d to %q", asked.Code, asked.Header().Get("Location"))
+	}
+	for want, with := range map[string][]*http.Cookie{"/": nil, "/sites/open?name=kitchen&next=%2Fx": {back}} {
+		rec := nearby(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, nil, with...)
+		if got := decode[EnterPasscode200JSONResponse](t, rec).Location; got != want {
+			t.Errorf("the passcode leads to %q, want %q", got, want)
+		}
 	}
 }
 
@@ -149,7 +166,7 @@ func TestThePasscodeOverHTTPSGetsTheStrictCookie(t *testing.T) {
 	secure := func(r *http.Request) { r.Header.Set("X-Forwarded-Proto", "https") }
 	rec := nearby(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, secure)
 	device := cookie(rec, sessionCookie)
-	if rec.Code != http.StatusNoContent || device == nil || !device.Secure || cookie(rec, "iglu") != nil {
+	if rec.Code != http.StatusOK || device == nil || !device.Secure || cookie(rec, "iglu") != nil {
 		t.Fatalf("over HTTPS = %d, cookie %+v", rec.Code, device)
 	}
 	if rec := nearby(s, http.MethodGet, "/api/me", "", secure, device); rec.Code != http.StatusOK {
@@ -171,8 +188,8 @@ func TestAPasscodeIsTakenFromTheHomeNetworkOnly(t *testing.T) {
 	if rec := nearby(s, http.MethodPut, "/api/home/passcode", `{"current":"246810","anywhere":true}`, nil, device); rec.Code != http.StatusNoContent {
 		t.Fatalf("allowing other addresses = %d %s", rec.Code, rec.Body)
 	}
-	if rec := nearby(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, far); rec.Code != http.StatusNoContent {
-		t.Errorf("from the internet once allowed = %d, want 204", rec.Code)
+	if rec := nearby(s, http.MethodPost, "/auth/passcode", `{"passcode":"246810"}`, far); rec.Code != http.StatusOK {
+		t.Errorf("from the internet once allowed = %d, want 200", rec.Code)
 	}
 	if got := decode[GetHome200JSONResponse](t, nearby(s, http.MethodGet, "/api/home", "", nil, device)); !got.PasscodeAnywhere || got.Name != "Robin" {
 		t.Errorf("GET /api/home = %+v", got)
@@ -200,8 +217,8 @@ func TestTheOwnerChangesThePasscode(t *testing.T) {
 	if rec := nearby(s, http.MethodGet, "/api/me", "", nil, device); rec.Code != http.StatusOK {
 		t.Errorf("this device after that = %d, want 200", rec.Code)
 	}
-	if rec := nearby(s, http.MethodPost, "/auth/passcode", `{"passcode":"975310"}`, nil); rec.Code != http.StatusNoContent {
-		t.Errorf("the new passcode = %d, want 204", rec.Code)
+	if rec := nearby(s, http.MethodPost, "/auth/passcode", `{"passcode":"975310"}`, nil); rec.Code != http.StatusOK {
+		t.Errorf("the new passcode = %d, want 200", rec.Code)
 	}
 }
 
@@ -363,5 +380,32 @@ func TestAnAssistantRunsAHomeAsItsOwner(t *testing.T) {
 	}
 	if _, err := oneOperation(identity.Session{AuthProvider: cliProvider}, "getHome"); err == nil {
 		t.Error("Home settings are offered to an assistant without the owner's admin rights")
+	}
+}
+
+// Extension spec §47: an app opens on a port of the address that the browser
+// used, not on the one from the first start.
+func TestAnIglooAtHomeOpensOnAPort(t *testing.T) {
+	s, pool := homeServer(t)
+	ports, err := homeports.New(pool, "http://10.0.0.5:8787")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.workspace = workspace.New(pool, s.identity, workspace.Config{Ports: ports})
+	device := enter(t, s)
+	var id string
+	if err := pool.QueryRow(t.Context(), `INSERT INTO igloos (owner_id, name, status)
+		SELECT owner_id, 'risk', 'running' FROM installation RETURNING id::text`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if rec := nearby(s, http.MethodGet, "/api/igloos/"+id+"/open", "", nil, device); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "IGLU_HOME_PORTS") {
+		t.Errorf("without a free port = %d %s", rec.Code, rec.Body)
+	}
+	for _, ln := range ports.Listen(t.Context(), 0, 0) { // any port that is free
+		defer func() { _ = ln.Close() }()
+	}
+	rec := nearby(s, http.MethodGet, "/api/igloos/"+id+"/open", "", nil, device)
+	if at := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(at, "http://192.168.1.20:") || strings.HasPrefix(at, homeOrigin) {
+		t.Errorf("open = %d to %q %s", rec.Code, at, rec.Body)
 	}
 }

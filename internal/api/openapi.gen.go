@@ -98104,12 +98104,21 @@ type EnterPasscodeResponseObject interface {
 	VisitEnterPasscodeResponse(w http.ResponseWriter) error
 }
 
-type EnterPasscode204Response struct {
+type EnterPasscode200JSONResponse struct {
+	// Location The page of Iglu to go on to, such as the sign-in of a hosted site that the device came from.
+	Location string `json:"location"`
 }
 
-func (response EnterPasscode204Response) VisitEnterPasscodeResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
+func (response EnterPasscode200JSONResponse) VisitEnterPasscodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type EnterPasscode401JSONResponse struct{ ErrorJSONResponse }

@@ -445,7 +445,7 @@ func (s *Server) operate(ctx context.Context, session identity.Session, op mcpOp
 		}
 		if no.body.Error == stepUpRequired.body.Error {
 			no.body.Details = nil
-			no.body.Message = "Nothing was done. Iglu wants to know that it is the person who changes this. Ask them to open " + s.baseURL + "/profile, sign in again there if asked, and choose Confirm admin access for this assistant. Then try again."
+			no.body.Message = "Nothing was done. Iglu wants to know that it is the person who changes this. Ask them to open " + s.address(ctx) + "/profile, sign in again there if asked, and choose Confirm admin access for this assistant. Then try again."
 		}
 		return nil, refusedErr{no}
 	}

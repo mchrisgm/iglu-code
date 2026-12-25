@@ -33,7 +33,7 @@ const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 
 // and the rate limit sits inside the security headers so a 429 carries them.
 func (s *Server) chain(next http.Handler) http.Handler {
 	return withRequestID(s.withClientIP(withAccessLog(withRecovery(
-		s.withSecurityHeaders(s.withRateLimit(withBodyLimit(withSource(next))))))))
+		s.withSecurityHeaders(s.withRateLimit(withBodyLimit(withSource(s.withAddress(next)))))))))
 }
 
 // Internal wraps another listener's handler (the internal listener, spec

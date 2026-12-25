@@ -120,7 +120,7 @@ func createIglooTool(s *Server, _ context.Context, _ identity.Session, in struct
 	}
 	return mcpPlan{do: func(ctx context.Context) (any, error) {
 		got, err := handled[mcpIgloo](ctx, s.CreateIgloo, CreateIglooResponseObject.VisitCreateIglooResponse, CreateIglooRequestObject{Body: &body})
-		return map[string]any{"igloo": got, "address": s.baseURL + "/igloos/" + got.ID.String()}, err
+		return map[string]any{"igloo": got, "address": s.address(ctx) + "/igloos/" + got.ID.String()}, err
 	}}, nil
 }
 
