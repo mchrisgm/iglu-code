@@ -47,6 +47,9 @@ type fakeMachine struct {
 	ends     map[string]*UnitEnd
 	frozen   []string
 	run      func(u Unit, out *os.File) *UnitEnd // units end at once, if set
+
+	publishing []string // the steps of a team template
+	unready    error
 }
 
 func (m *fakeMachine) SignIn(_, _ string, admin bool) (bool, error) {
