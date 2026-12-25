@@ -255,7 +255,7 @@ func (s *Server) importIgloo(ctx context.Context, session identity.Session, b Im
 	if err != nil {
 		return answer{}, err
 	}
-	versions, err := s.keptRuntimes(ctx, ents, chosen)
+	versions, err := s.keptRuntimes(ctx, ents, t.Kind, chosen)
 	if err != nil {
 		return answer{}, err
 	}

@@ -47,7 +47,7 @@ func (s *Service) languageState(ctx context.Context, ig Igloo) (languageState, e
 		return st, fmt.Errorf("the igloo's language versions cannot be read: %w", err)
 	}
 	var err error
-	if st.all, err = q.InstallableRuntimes(ctx); err != nil {
+	if st.all, err = q.InstallableRuntimes(ctx, ig.WorkspaceKind == KindWindowsVM); err != nil {
 		return st, err
 	}
 	st.offers = runtimes.Offers(st.all, settings.Allowed, nil)

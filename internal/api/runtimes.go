@@ -1,12 +1,15 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -87,7 +90,11 @@ func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequest
 	if err != nil {
 		return nil, err
 	}
-	in := runtimes.Import{Lang: b.Lang, Version: b.Version, URL: b.Url}
+	platform := cmp.Or(deref(b.Platform), Linux)
+	if !platform.Valid() {
+		return refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid", Message: "A build is for linux or windows."}}, nil
+	}
+	in := runtimes.Import{Lang: b.Lang, Version: b.Version, Windows: platform == Windows, URL: b.Url}
 	if b.Sha256 != nil {
 		in.SHA256 = *b.Sha256
 	}
@@ -104,12 +111,12 @@ func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequest
 		in.Notes = *b.Notes
 	}
 	target := b.Lang + " " + b.Version
-	_, err = s.runtimes.Import(ctx, in, src)
+	sum, err := s.runtimes.Import(ctx, in, src)
 	var no *runtimes.Refusal
 	if errors.As(err, &no) {
 		if no.Code == "checksum_mismatch" || no.Code == "signature_invalid" {
 			s.record(ctx, audit.Event{Action: "runtime.import", TargetType: "runtime", TargetID: target, Outcome: audit.Failure,
-				Details: map[string]any{"url": b.Url, "sha256": in.SHA256, "sha512": in.SHA512, "reason": no.Message}})
+				Details: map[string]any{"platform": platform, "url": b.Url, "sha256": in.SHA256, "sha512": in.SHA512, "reason": no.Message}})
 		}
 		code := http.StatusUnprocessableEntity
 		switch no.Code {
@@ -127,8 +134,12 @@ func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequest
 	if err != nil {
 		return nil, err
 	}
+	signed := row.SignatureOk
+	if in.Windows {
+		signed = row.Windows.SignatureOk
+	}
 	s.record(ctx, audit.Event{Action: "runtime.import", TargetType: "runtime", TargetID: target, Outcome: audit.Success,
-		Details: map[string]any{"url": b.Url, "sha256": row.Sha256, "signature_ok": row.SignatureOk}})
+		Details: map[string]any{"platform": platform, "url": b.Url, "sha256": sum, "signature_ok": signed}})
 	return ImportRuntime200JSONResponse(row), nil
 }
 
@@ -172,7 +183,15 @@ func (s *Server) CheckRuntimeUpdates(ctx context.Context, _ CheckRuntimeUpdatesR
 	if err != nil {
 		return nil, err
 	}
-	found, problems, err := s.runtimes.CheckForUpdates(ctx, src, time.Now())
+	windows := false
+	if s.igloos != nil {
+		templates, err := s.igloos.Templates(ctx)
+		if err != nil {
+			return nil, err
+		}
+		windows = slices.ContainsFunc(templates, func(t igloos.LatestTemplate) bool { return t.Kind == igloos.KindWindowsVM })
+	}
+	found, problems, err := s.runtimes.CheckForUpdates(ctx, src, windows, time.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +200,10 @@ func (s *Server) CheckRuntimeUpdates(ctx context.Context, _ CheckRuntimeUpdatesR
 		Message string `json:"message"`
 	}{}}
 	for i, a := range found {
-		row := AvailableRuntime{Lang: a.Lang, Version: a.Version, Url: a.URL, NotesUrl: a.NotesURL}
+		row := AvailableRuntime{Lang: a.Lang, Version: a.Version, Platform: Linux, Url: a.URL, NotesUrl: a.NotesURL}
+		if a.Windows {
+			row.Platform = Windows
+		}
 		if a.SHA256 != "" {
 			row.Sha256 = &a.SHA256
 		}
@@ -205,9 +227,9 @@ func (s *Server) CheckRuntimeUpdates(ctx context.Context, _ CheckRuntimeUpdatesR
 	return out, nil
 }
 
-// publishable refuses to publish a version (move an unpublished one to
-// current or supported) without a clean import scan: none, or one with a
-// fixable finding at templates.vuln_block_severity or worse.
+// publishable refuses to publish a version (move one with an unpublished build
+// to current or supported) without a clean import scan of the build: none, or
+// one with a fixable finding at templates.vuln_block_severity or worse.
 func (s *Server) publishable(ctx context.Context, lang, version, status string) (*runtimes.Refusal, error) {
 	if status != "current" && status != "supported" {
 		return nil, nil
@@ -217,20 +239,34 @@ func (s *Server) publishable(ctx context.Context, lang, version, status string) 
 		return nil, err
 	}
 	for _, r := range all {
-		if r.Lang != lang || r.Version != version || r.PublishedAt.Valid {
+		if r.Lang != lang || r.Version != version {
 			continue
 		}
-		var scan igloos.ScanSummary
-		if !r.ScannedAt.Valid || json.Unmarshal(r.ScanJson, &scan) != nil {
-			return &runtimes.Refusal{Code: "not_scanned", Message: lang + " " + version + " has no vulnerability scan; import it again to scan it."}, nil
+		linux, windows := !r.PublishedAt.Valid && (r.ArtifactRef != "" || r.WindowsSha256 == ""), !r.WindowsPublishedAt.Valid && r.WindowsSha256 != ""
+		if linux {
+			if no, err := s.cleanScan(lang+" "+version, r.ScannedAt, r.ScanJson); no != nil || err != nil {
+				return no, err
+			}
 		}
-		threshold := "critical"
-		if err := s.settings.Decode("templates.vuln_block_severity", &threshold); err != nil {
-			return nil, err
+		if windows {
+			return s.cleanScan(lang+" "+version+" for Windows", r.WindowsScannedAt, r.WindowsScanJson)
 		}
-		if scan.OverThreshold(threshold) {
-			return &runtimes.Refusal{Code: "vulnerable", Message: lang + " " + version + "'s scan has fixable findings at " + threshold + " severity or worse, so it is not published."}, nil
-		}
+	}
+	return nil, nil
+}
+
+// cleanScan refuses to publish the build called what for its scan, or for want of one.
+func (s *Server) cleanScan(what string, at pgtype.Timestamptz, raw []byte) (*runtimes.Refusal, error) {
+	var scan igloos.ScanSummary
+	if !at.Valid || json.Unmarshal(raw, &scan) != nil {
+		return &runtimes.Refusal{Code: "not_scanned", Message: what + " has no vulnerability scan; import it again to scan it."}, nil
+	}
+	threshold := "critical"
+	if err := s.settings.Decode("templates.vuln_block_severity", &threshold); err != nil {
+		return nil, err
+	}
+	if scan.OverThreshold(threshold) {
+		return &runtimes.Refusal{Code: "vulnerable", Message: "The scan of " + what + " has fixable findings at " + threshold + " severity or worse, so it is not published."}, nil
 	}
 	return nil, nil
 }
@@ -273,6 +309,17 @@ func runtimeRow(r runtimes.Runtime) RuntimeVersion {
 	if r.ScannedAt.Valid && json.Unmarshal(r.ScanJson, &scan) == nil {
 		row.ScannedAt = &r.ScannedAt.Time
 		row.Vulnerabilities = vulnerabilities(scan)
+	}
+	if r.WindowsSha256 != "" {
+		row.Windows = &RuntimeWindowsBuild{Sha256: r.WindowsSha256, SignatureOk: r.WindowsSignatureOk, Published: r.WindowsPublishedAt.Valid}
+		if r.WindowsPublishedAt.Valid {
+			row.Windows.PublishedAt = &r.WindowsPublishedAt.Time
+		}
+		var scan igloos.ScanSummary
+		if r.WindowsScannedAt.Valid && json.Unmarshal(r.WindowsScanJson, &scan) == nil {
+			row.Windows.ScannedAt = &r.WindowsScannedAt.Time
+			row.Windows.Vulnerabilities = vulnerabilities(scan)
+		}
 	}
 	return row
 }

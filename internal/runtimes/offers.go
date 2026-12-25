@@ -13,9 +13,10 @@ import (
 // Installable is a version igloos may be given: published, not blocked.
 type Installable = store.InstallableRuntimesRow
 
-// Installable lists the versions igloos may be given.
-func (s *Service) Installable(ctx context.Context) ([]Installable, error) {
-	all, err := store.New(s.pool).InstallableRuntimes(ctx)
+// Installable lists the versions that Linux igloos, or Windows igloos, may be
+// given.
+func (s *Service) Installable(ctx context.Context, windows bool) ([]Installable, error) {
+	all, err := store.New(s.pool).InstallableRuntimes(ctx, windows)
 	if err != nil {
 		return nil, fmt.Errorf("runtimes: installable: %w", err)
 	}

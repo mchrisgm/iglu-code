@@ -40,9 +40,6 @@ func (s *Service) honourPins(ctx context.Context, id, owner pgtype.UUID, agent A
 	if err != nil {
 		return err
 	}
-	if ig.WorkspaceKind == KindWindowsVM {
-		return nil // its languages are its template's
-	}
 	var settings struct {
 		Allowed map[string][]string `json:"runtimes.allowed"`
 	}
@@ -53,7 +50,7 @@ func (s *Service) honourPins(ctx context.Context, id, owner pgtype.UUID, agent A
 	if err := json.Unmarshal(ig.RuntimesJson, &chosen); err != nil {
 		return fmt.Errorf("the igloo's language versions cannot be read: %w", err)
 	}
-	all, err := q.InstallableRuntimes(ctx)
+	all, err := q.InstallableRuntimes(ctx, ig.WorkspaceKind == KindWindowsVM)
 	if err != nil {
 		return err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -138,5 +139,95 @@ func TestSetStatusFollowsACallersTransaction(t *testing.T) {
 	now, err := s.List(ctx)
 	if err != nil || now[0].Status != was[0].Status {
 		t.Errorf("status after a rolled-back change: %q, was %q (%v)", now[0].Status, was[0].Status, err)
+	}
+}
+
+// A Windows build comes beside the Linux one, and is approved by itself.
+func TestAWindowsBuildIsPublishedByItself(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	q, s := store.New(pool), New(pool)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	sum := func(c string) string { return strings.Repeat(c, 64) }
+	windows := func(version, c string) int64 {
+		t.Helper()
+		n, err := q.ImportWindowsRuntime(ctx, store.ImportWindowsRuntimeParams{Lang: "python", Version: version, Sha256: sum(c)})
+		must(err)
+		return n
+	}
+	offered := func(windows bool) (out string) {
+		t.Helper()
+		all, err := s.Installable(ctx, windows)
+		must(err)
+		for _, r := range all {
+			out += r.Version + ":" + r.Sha256[:1] + " "
+		}
+		return out
+	}
+	publish := func(version string) Change {
+		t.Helper()
+		c, err := s.SetStatus(ctx, "python", version, "current", "")
+		must(err)
+		return c
+	}
+	must(q.UpsertRuntime(ctx, store.UpsertRuntimeParams{Lang: "python", Version: "3.12.7", ArtifactRef: sum("a"), Sha256: sum("a"), Notes: "from Linux"}))
+	must(q.UpsertRuntime(ctx, store.UpsertRuntimeParams{Lang: "python", Version: "3.12.8", ArtifactRef: sum("b"), Sha256: sum("b")}))
+	publish("3.12.7")
+	if c := publish("3.12.8"); !c.Published || !c.Rollout {
+		t.Errorf("the patch: %+v", c)
+	}
+	windows("3.12.8", "c")
+	windows("3.13.1", "d")
+	if l, w := offered(false), offered(true); l != "3.12.7:a 3.12.8:b " || w != "" {
+		t.Errorf("before its approval, Linux igloos get %q and Windows igloos %q", l, w)
+	}
+	if at, _ := s.Artifact(ctx, "/store", sum("c")); at != "" {
+		t.Error("a build is served before its approval")
+	}
+
+	_, err = pool.Exec(ctx, "UPDATE runtime_rollouts SET stage = 100, completed_at = now()")
+	must(err)
+	if c := publish("3.12.8"); !c.Published || !c.Rollout || c.Was != "current" {
+		t.Errorf("the build for Windows: %+v", c)
+	}
+	var stage int
+	must(pool.QueryRow(ctx, "SELECT stage FROM runtime_rollouts WHERE completed_at IS NULL").Scan(&stage))
+	if stage != 5 {
+		t.Errorf("Windows igloos get the patch at %d%%", stage)
+	}
+	if c := publish("3.12.8"); c.Published {
+		t.Errorf("published once more: %+v", c)
+	}
+	publish("3.13.1") // for Windows igloos only
+	if l, w := offered(false), offered(true); l != "3.12.7:a 3.12.8:b " || w != "3.12.8:c 3.13.1:d " {
+		t.Errorf("Linux igloos get %q and Windows igloos %q", l, w)
+	}
+	for _, c := range []string{"b", "c", "d"} {
+		if at, err := s.Artifact(ctx, "/store", sum(c)); err != nil || at != "/store/"+sum(c) {
+			t.Errorf("%s is served as %q, %v", c, at, err)
+		}
+	}
+	if windows("3.12.8", "e") != 0 {
+		t.Error("a published build was replaced")
+	}
+	all, err := s.List(ctx)
+	must(err)
+	if r := all[len(all)-1]; r.Version != "3.12.7" || r.Notes != "from Linux" || windows("3.12.7", "f") != 1 {
+		t.Errorf("%+v", r)
+	}
+	if all, _ = s.List(ctx); all[len(all)-1].Notes != "from Linux" {
+		t.Error("the import for Windows took the version's notes")
 	}
 }
