@@ -12,10 +12,13 @@ import (
 
 // record writes an audit event (spec §21) for the request ctx belongs to.
 // An event with no actor is done by the signed-in person, if there is one.
+// Within together it is written with the change it records: both stay, or
+// neither does.
 //
-// shortcut: the event is written after the change, in a transaction of its
-// own, so a crash between the two loses the event; issue #113 moves each
-// event into its change's transaction. A failed write is logged in full.
+// shortcut: the event of work that is not in Iglu's own database alone (an
+// igloo's files, a repository, an export) is written right after it, so a
+// crash between the two loses it. Such work would need an event before it as
+// well as after. A failed write is logged in full.
 func (s *Server) record(ctx context.Context, e audit.Event) {
 	ctx = context.WithoutCancel(ctx) // a dropped connection must not lose the event
 	if e.Action == "auth.login" || e.Action == "auth.break_glass" {

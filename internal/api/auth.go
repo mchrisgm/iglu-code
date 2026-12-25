@@ -156,8 +156,13 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 		if !replaying && !s.withinPersonLimit(ctx, w, operation) {
 			return nil, nil
 		}
-		if g, governed := governedOperations[operation]; governed && !replaying && s.changes != nil && s.govern(ctx, w, r, operation, g, request) {
+		g, governed := governedOperations[operation]
+		governed = governed && s.changes != nil
+		if governed && !replaying && s.govern(ctx, w, r, operation, g, request) {
 			return nil, nil
+		}
+		if governed || recordedTogether[operation] {
+			return s.answerTogether(ctx, operation, func(ctx context.Context) (any, error) { return next(ctx, w, r, request) })
 		}
 		return next(ctx, w, r, request)
 	}
@@ -435,23 +440,32 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	}
 	// The same person confirming who they are keeps what they have open.
 	from, _ := currentSession(ctx)
-	token, err := s.identity.SignInFrom(ctx, profile, identity.Client{IP: ClientIP(ctx), UserAgent: truncate(x.r.UserAgent(), 512)}, from.Key)
+	var token string
+	err = s.together(ctx, func(ctx context.Context) (err error) {
+		token, err = s.identity.SignInFrom(ctx, profile, identity.Client{IP: ClientIP(ctx), UserAgent: truncate(x.r.UserAgent(), 512)}, from.Key)
+		if err != nil {
+			return err
+		}
+		// Somebody else signing in replaces the browser's session, so the old
+		// one ends here instead of living on unseen until it times out.
+		if old, err := x.r.Cookie(sessionCookie); err == nil {
+			if err := s.identity.SignOut(ctx, old.Value); err != nil {
+				return err
+			}
+		}
+		session, err := s.identity.Session(ctx, token)
+		if err != nil {
+			return err
+		}
+		s.record(ctx, audit.Event{Actor: s.auditActor(ctx, session), Action: "auth.login", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success})
+		return nil
+	})
 	if errors.Is(err, identity.ErrDenied) {
 		return fail("access_denied", "user suspended, identity disabled, or not active in the firm's SCIM directory")
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "sign-in failed", "event", "auth.sign_in_failed", "error", err.Error())
 		return fail("sign_in_failed", "internal error")
-	}
-	// Somebody else signing in replaces the browser's session, so the old one
-	// ends here instead of living on unseen until it times out.
-	if old, err := x.r.Cookie(sessionCookie); err == nil {
-		if err := s.identity.SignOut(ctx, old.Value); err != nil {
-			slog.ErrorContext(ctx, "cannot end the replaced session", "event", "auth.session_end_failed", "error", err.Error())
-		}
-	}
-	if session, err := s.identity.Session(ctx, token); err == nil {
-		s.record(ctx, audit.Event{Actor: s.auditActor(ctx, session), Action: "auth.login", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success})
 	}
 	// No Max-Age: the cookie goes when the browser closes, and the server
 	// ends the session at its lifetime or idle timeout either way.
@@ -466,11 +480,17 @@ func (s *Server) Logout(ctx context.Context, _ LogoutRequestObject) (LogoutRespo
 		if session, ok := currentSession(ctx); ok && s.workspace != nil {
 			s.workspace.SignedOut(ctx, session.Key)
 		}
-		if err := s.identity.SignOut(ctx, c.Value); err != nil {
+		err := s.together(ctx, func(ctx context.Context) error {
+			if err := s.identity.SignOut(ctx, c.Value); err != nil {
+				return err
+			}
+			if session, ok := currentSession(ctx); ok {
+				s.record(ctx, audit.Event{Action: "auth.logout", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success})
+			}
+			return nil
+		})
+		if err != nil {
 			return nil, err
-		}
-		if session, ok := currentSession(ctx); ok {
-			s.record(ctx, audit.Event{Action: "auth.logout", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success})
 		}
 	}
 	setCookie(ctx, sessionCookie, "", -1)

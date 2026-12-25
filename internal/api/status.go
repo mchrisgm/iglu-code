@@ -272,13 +272,19 @@ func (s *Server) CreateStatusIncident(ctx context.Context, request CreateStatusI
 		return CreateStatusIncident400JSONResponse{ErrorJSONResponse{Error: "invalid", Message: problem, Details: &map[string]any{"field": field}}}, nil
 	}
 	session, _ := currentSession(ctx)
-	id, err := s.statusStore.CreateIncident(ctx, inc, session.UserID)
+	var id string
+	err = s.together(ctx, func(ctx context.Context) (err error) {
+		if id, err = s.statusStore.CreateIncident(ctx, inc, session.UserID); err != nil {
+			return err
+		}
+		s.record(ctx, audit.Event{Action: "status.incident_create", TargetType: "status_incident", TargetID: id, Outcome: audit.Success,
+			Details: map[string]any{"kind": inc.Kind, "title": inc.Title, "components": inc.Components, "impact": inc.Impact}})
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
 	s.status.Forget()
-	s.record(ctx, audit.Event{Action: "status.incident_create", TargetType: "status_incident", TargetID: id, Outcome: audit.Success,
-		Details: map[string]any{"kind": inc.Kind, "title": inc.Title, "components": inc.Components, "impact": inc.Impact}})
 	made, err := s.statusStore.Incident(ctx, id)
 	if err != nil {
 		return nil, err
@@ -347,15 +353,17 @@ func (s *Server) ChangeStatusIncident(ctx context.Context, request ChangeStatusI
 		return bad(field, problem)
 	}
 	session, _ := currentSession(ctx)
-	switch err := s.statusStore.ChangeIncident(ctx, inc, in.Version, note, session.UserID); {
+	err = s.recording(ctx, audit.Event{Action: "status.incident_change", TargetType: "status_incident", TargetID: inc.ID, Outcome: audit.Success,
+		Details: map[string]any{"changed": changed, "update": note != "", "resolved": resolved}}, func(ctx context.Context) error {
+		return s.statusStore.ChangeIncident(ctx, inc, in.Version, note, session.UserID)
+	})
+	switch {
 	case errors.Is(err, status.ErrStale):
 		return ChangeStatusIncident409JSONResponse{Error: "stale", Message: "Someone else changed this post. Reload it and make your change again."}, nil
 	case err != nil:
 		return nil, err
 	}
 	s.status.Forget()
-	s.record(ctx, audit.Event{Action: "status.incident_change", TargetType: "status_incident", TargetID: inc.ID, Outcome: audit.Success,
-		Details: map[string]any{"changed": changed, "update": note != "", "resolved": resolved}})
 	after, err := s.statusStore.Incident(ctx, inc.ID)
 	if err != nil {
 		return nil, err

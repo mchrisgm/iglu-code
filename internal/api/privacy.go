@@ -192,13 +192,14 @@ func (s *Server) ErasePerson(ctx context.Context, request ErasePersonRequestObje
 		return refused{status: http.StatusConflict, body: Error{Error: "blocked", Message: "Something stops this erasure. Deal with each blocker, then erase again."},
 			details: map[string]any{"blockers": blockersOut(blockers)}}, nil
 	}
-	if err := s.roles.Suspend(ctx, by.UserID, id); err != nil {
+	err = s.recording(ctx, audit.Event{Action: "user.suspend", TargetType: "user", TargetID: id, Outcome: audit.Success, Details: map[string]any{"reason": "erasure"}},
+		func(ctx context.Context) error { return s.roles.Suspend(ctx, by.UserID, id) })
+	if err != nil {
 		if r, ok := refusal(err); ok {
 			return r, nil
 		}
 		return nil, err
 	}
-	s.record(ctx, audit.Event{Action: "user.suspend", TargetType: "user", TargetID: id, Outcome: audit.Success, Details: map[string]any{"reason": "erasure"}})
 	e, err := s.privacy.Erase(ctx, by.UserID, id)
 	var blocked *privacy.Blocked
 	if errors.As(err, &blocked) { // something appeared since the check

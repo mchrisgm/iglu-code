@@ -288,9 +288,10 @@ func TestBootstrapModeAppliesAtOnceUntilTwoCanApprove(t *testing.T) {
 	}
 }
 
-// Every admin operation that changes something is either governed or named
-// as left out, with its reason, so a new one cannot slip past approval.
-func TestEveryAdminChangeIsGovernedOrExplained(t *testing.T) {
+// changingOperations is the path of every operation in the API's description
+// that is not a GET.
+func changingOperations(t *testing.T) map[string]string {
+	t.Helper()
 	raw, err := os.ReadFile("../../api/openapi.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -303,19 +304,30 @@ func TestEveryAdminChangeIsGovernedOrExplained(t *testing.T) {
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	seen := 0
+	out := map[string]string{}
 	for path, item := range doc.Paths {
 		for method, op := range item {
-			if !strings.HasPrefix(path, "/api/admin/") || method == "get" || op.OperationID == "" {
-				continue
+			if method != "get" && op.OperationID != "" {
+				out[strings.ToUpper(op.OperationID[:1])+op.OperationID[1:]] = path
 			}
-			seen++
-			name := strings.ToUpper(op.OperationID[:1]) + op.OperationID[1:]
-			_, governed := governedOperations[name]
-			_, explained := ungoverned[name]
-			if governed == explained {
-				t.Errorf("%s %s (%s): governed %v, explained %v; want exactly one", method, path, name, governed, explained)
-			}
+		}
+	}
+	return out
+}
+
+// Every admin operation that changes something is either governed or named
+// as left out, with its reason, so a new one cannot slip past approval.
+func TestEveryAdminChangeIsGovernedOrExplained(t *testing.T) {
+	seen := 0
+	for name, path := range changingOperations(t) {
+		if !strings.HasPrefix(path, "/api/admin/") {
+			continue
+		}
+		seen++
+		_, governed := governedOperations[name]
+		_, explained := ungoverned[name]
+		if governed == explained {
+			t.Errorf("%s (%s): governed %v, explained %v; want exactly one", path, name, governed, explained)
 		}
 	}
 	if seen == 0 {

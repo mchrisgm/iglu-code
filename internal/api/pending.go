@@ -479,7 +479,9 @@ func (s *Server) LookUpPendingUser(ctx context.Context, request LookUpPendingUse
 		found, result, err = s.pending.Look(ctx, s.directory, p.ID, session.UserID, p.Email)
 	}
 	if err == nil {
-		err = s.pending.Record(ctx, p.ID, found, result)
+		err = s.recording(ctx, audit.Event{Action: "pending_user.lookup", TargetType: "pending_user", TargetID: p.ID, Outcome: audit.Success,
+			Details: map[string]any{"result": result, "at": time.Now().UTC()}},
+			func(ctx context.Context) error { return s.pending.Record(ctx, p.ID, found, result) })
 	}
 	if err == nil {
 		p, err = s.pending.Get(ctx, p.ID)
@@ -490,8 +492,6 @@ func (s *Server) LookUpPendingUser(ctx context.Context, request LookUpPendingUse
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, audit.Event{Action: "pending_user.lookup", TargetType: "pending_user", TargetID: p.ID, Outcome: audit.Success,
-		Details: map[string]any{"result": result, "at": time.Now().UTC()}})
 	return LookUpPendingUser200JSONResponse(pendingRow(p, covered)), nil
 }
 
