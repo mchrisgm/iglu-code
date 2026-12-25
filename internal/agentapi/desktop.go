@@ -23,6 +23,7 @@ const (
 	WindowsState    = `C:\ProgramData\Iglu\state`
 	WindowsPublic   = `C:\ProgramData\Iglu\public`
 	WindowsRun      = `C:\ProgramData\Iglu\run`
+	WindowsSpool    = `C:\ProgramData\Iglu\hooks` // HooksSpool there
 )
 
 // Desktop is POST /desktop: the user's new password, which nobody sees,

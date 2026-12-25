@@ -13048,3 +13048,18 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
   `.mise.local.toml`. One that an earlier version wrote for Rust stays and does no harm.
 - Tried with the real Rust 1.101.0: the agent installed it, and a crate with a dependency built, ran, and passed
   `cargo clippy`, for a user without `~/.cargo`.
+
+## D-1018: Checks at commit and push in Windows igloos (§12.21, §12.12, §12.18)
+
+- **The same dispatcher runs in both.** Git for Windows brings a shell for hooks, so the script of the Linux template does its work there unchanged, with the folders in three variables that the
+  script already read. **Rejected:** a second one in PowerShell or Go, which would have to be kept the same as the first.
+- **The template brings the tools**, in the versions of the Linux template: pre-commit, pre-commit-hooks, ruff and nbstripout with a Python of their own that `uv` installs, gitleaks, jq, and Prettier with a Node.js of its own.
+  They are last on the PATH, after what a person or a repository chose.
+- **`prettier.exe` is a hard link to the agent's program**, as the wrappers of D-1016 are. npm would make a `prettier.cmd`, and `cmd.exe` reads a file named `a&b.js`, which pre-commit hands to it, as a command of its own.
+  A repository from outside the firm could then run something at a commit.
+- **Files keep the line ends of the repository** (`core.autocrlf` is `input` for the machine). With the `true` that Git's installer sets, a clone has Windows' line ends, and `prettier --check` fails every file that Linux igloos and the CI pass.
+  A person can change it for themselves, and a repository for its files in `.gitattributes`.
+- **A repository on another drive gets a copy of the firm's config in its `.git` folder** for the check. pre-commit makes the path of its config relative to the repository, which Windows cannot do from one drive to another, so commits on a network drive would have stopped.
+- **The rules that hold a person's own secrets are an encrypted file**, as their secrets are (D-1011).
+- **Iglu's extension names the firm's files by their Linux paths**, and Prettier's extension fills in no variables. The template's build writes the paths of Windows into the copy that it ships.
+- **An igloo from an older template goes on without the checks**, as Windows igloos did, and Iglu does not report it each time. The hooks advise people. The hard controls are on the git host.

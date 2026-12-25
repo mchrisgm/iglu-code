@@ -2,7 +2,8 @@
 # Iglu's git hook dispatcher (spec §12.12, §12.21). The template installs it
 # root-owned in /usr/local/lib/iglu/hooks, as pre-commit and as pre-push, and
 # sets that folder as core.hooksPath in /etc/gitconfig, so it runs for every
-# repository.
+# repository. A Windows igloo has it in C:\Program Files\Iglu\hooks, run by
+# the shell of Git for Windows.
 #
 # Both hooks first scan for secrets with gitleaks and the firm's rules, as
 # the agent wrote them in /etc/iglu/code-quality: the commit's staged
@@ -17,8 +18,8 @@
 #
 # git commit --no-verify and git push --no-verify skip all of it, which is
 # why push protection on the git host and the CI checks are the hard
-# controls. IGLU_CODE_QUALITY, IGLU_SCAN and IGLU_HOOKS_SPOOL move the folders, for
-# tests; a user who sets them gains nothing --no-verify doesn't give.
+# controls. IGLU_CODE_QUALITY, IGLU_SCAN and IGLU_HOOKS_SPOOL move the folders, in
+# Windows and for tests; a user who sets them gains nothing --no-verify doesn't give.
 set -u
 
 dir=${IGLU_CODE_QUALITY:-/etc/iglu/code-quality}
@@ -85,7 +86,14 @@ scan_secrets --pre-commit --staged || exit 1
 mode=$(cat "$dir/mode" 2>/dev/null || echo off)
 
 if [ "$mode" != off ] && [ -s "$dir/pre-commit-config.yaml" ]; then
-	if ! pre-commit run --config "$dir/pre-commit-config.yaml"; then
+	config=$dir/pre-commit-config.yaml
+	# In Windows, pre-commit reads no config from another drive than the repository's,
+	# such as a network drive.
+	if here=$(pwd -W 2>/dev/null) && [ "${here%%:*}" != "${dir%%:*}" ]; then
+		config=$(git rev-parse --git-dir)/iglu-pre-commit.yaml
+		cp "$dir/pre-commit-config.yaml" "$config"
+	fi
+	if ! pre-commit run --config "$config"; then
 		echo >&2
 		if [ "$mode" = enforce ]; then
 			echo "Iglu: the firm's code-quality checks stopped this commit. Fix what is listed above, then commit again." >&2

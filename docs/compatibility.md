@@ -35,6 +35,7 @@ older agents do not have, and Iglu works with the current number and the one bef
 | 1 | A Windows igloo takes an editor over SSH, and has settings sync and dotfiles | Iglu refuses the connection and says to move the igloo to the newest template. The igloo's events say that its template is older than settings sync and dotfiles |
 | 1 | A Windows igloo runs jobs, hosted sites and tunnels | A job there fails, and its run says to move the igloo to the template's newest version. Sites do not come online, and tunnels do not open |
 | 1 | A Windows igloo installs language versions, follows the versions a repository pins, and runs setup steps | A new igloo with a chosen version is not made, and Iglu says that the template must be built again. Pins are not followed. The first setup step fails and says that the template is too old |
+| 1 | A Windows igloo checks commits and pushes with the firm's code-quality and secret-scanning rules | Commits there are not checked. The policy's settings have no effect until the template is built again |
 | 1 | The programs of Rust are on PATH, and the agent runs the version of Rust a repository pins | No `cargo` or `rustc` in a terminal. In an igloo with a repository that pins Rust, no repository gets the versions it pins |
 
 Iglu needs protocol 0 or newer today. An igloo whose agent is older than Iglu works with is marked

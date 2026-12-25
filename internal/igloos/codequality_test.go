@@ -3,11 +3,13 @@ package igloos
 import (
 	"context"
 	"maps"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 func TestIgloosGetTheirPolicysCodeQualityChecks(t *testing.T) {
@@ -86,5 +88,21 @@ func TestIgloosGetTheirPolicysCodeQualityChecks(t *testing.T) {
 	}
 	if outcomes != "denied,success" || !strings.Contains(details, "aws-access-token") || !strings.Contains(details, "abc123") {
 		t.Errorf("audited %q: %s", outcomes, details)
+	}
+
+	// A Windows igloo gets the same, unless its template is from before the checks.
+	f.exec(t, `UPDATE igloos SET workspace_kind = 'vm_windows' WHERE id = $1`, id)
+	targets, err := store.New(f.pool).ReconcileTargets(ctx, id)
+	if err != nil || len(targets) != 1 {
+		t.Fatal(targets, err)
+	}
+	for name, c := range map[string]struct {
+		err   error
+		sends int
+	}{"an old template": {&agentapi.Refused{Status: http.StatusNotFound}, 0}, "this one": {nil, 1}} {
+		d.hooks, d.hooksHash, d.hooksErr = nil, "", c.err
+		if err := r.one(ctx, targets[0]); err != nil || len(d.hooks) != c.sends {
+			t.Errorf("%s: %d sends, %v", name, len(d.hooks), err)
+		}
 	}
 }
