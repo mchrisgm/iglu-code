@@ -85,6 +85,10 @@ type Machine interface {
 	// Map connects a drive letter in the session, and Unmap disconnects it.
 	Map(session uint32, d Drive) error
 	Unmap(session uint32, letter string) error
+	// SecretFiles makes each folder hold these files alone, by name, encrypted so
+	// that only the user can read them, on the disk's copies too. A folder without
+	// any goes.
+	SecretFiles(user, password string, dirs map[string]map[string]string) error
 	// Update installs the security updates there are.
 	Update(ctx context.Context) (agentapi.Patched, error)
 }
