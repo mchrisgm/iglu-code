@@ -33,6 +33,7 @@ test('a Windows igloo is made, and its desktop takes keys, text and files', asyn
   await expect(dialog.getByRole('group', { name: 'Languages' })).toHaveCount(0)
   await expect(dialog.locator('[data-tour="new-igloo-recorded"]')).toContainText('What this igloo’s desktop shows is recorded')
   await expect(dialog.getByRole('checkbox', { name: 'Terminal' })).toBeChecked()
+  await dialog.getByRole('combobox', { name: 'Local editor' }).selectOption('ssh_gateway')
   await dialog.getByRole('heading', { name: 'Basics' }).evaluate((e) => e.scrollIntoView({ block: 'start' }))
   await checked(page, 'windows-new-igloo', project)
   await dialog.getByRole('button', { name: 'Create igloo' }).click()

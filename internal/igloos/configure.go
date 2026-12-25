@@ -145,10 +145,12 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 		err = b.do(ctx, "desktop", "Preparing the desktop", func() error {
 			return svc.setDesktop(ctx, row.ID, agent)
 		})
-	} else { // before code-server starts with the igloo's settings (spec §26.1)
-		err = svc.bringSettings(ctx, row, agent)
+		if err != nil {
+			return err
+		}
 	}
-	if err != nil {
+	// Before the editor starts with the igloo's settings (spec §26.1).
+	if err := svc.bringSettings(ctx, row, agent); err != nil {
 		return err
 	}
 	err = b.do(ctx, "settings", "Applying the igloo's settings", func() error {

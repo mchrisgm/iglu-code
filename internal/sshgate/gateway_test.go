@@ -223,6 +223,7 @@ func TestAQuickCommandIsAnsweredBeforeItsEnd(t *testing.T) {
 
 func TestATerminalPassesKeysThrough(t *testing.T) {
 	g := newGate(t)
+	g.run(t, `UPDATE igloos SET workspace_kind = 'vm_windows'`)
 	s, err := g.in(t).NewSession()
 	if err != nil {
 		t.Fatal(err)
@@ -234,7 +235,7 @@ func TestATerminalPassesKeysThrough(t *testing.T) {
 	}
 	_, _ = io.WriteString(in, "hello\rexit\r")
 	b, err := io.ReadAll(out)
-	if err != nil || !strings.Contains(string(b), "hello") {
+	if err != nil || !strings.Contains(string(b), `PS C:\Users\iglu> hello`) {
 		t.Errorf("the terminal showed %q, %v", b, err)
 	}
 	if err := s.Wait(); err != nil {
@@ -264,6 +265,7 @@ func TestWhoIsNotLetIn(t *testing.T) {
 		{name: "quarantined", set: "UPDATE igloos SET status = 'quarantined'", says: "Contact security", audited: "quarantined"},
 		{name: "emergency stop", set: "UPDATE igloos SET network_cut_at = now()", says: "emergency stop", audited: "emergency_stop"},
 		{name: "an old template", agent: http.StatusNotImplemented, says: "newest template", audited: "no_ssh_server"},
+		{name: "an old agent in Windows", set: "UPDATE igloos SET workspace_kind = 'vm_windows'", agent: http.StatusNotFound, says: "newest template", audited: "no_ssh_server"},
 		{name: "still starting", agent: http.StatusConflict, says: "Try again in a minute"},
 		{name: "an agent that fails", agent: http.StatusInternalServerError, says: "could not reach"},
 	} {

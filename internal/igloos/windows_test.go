@@ -63,6 +63,30 @@ func TestAWindowsIglooGetsAPasswordNobodySees(t *testing.T) {
 	}
 }
 
+// Its owner's settings are there before its editor starts, and their own editor may
+// connect to it, as with any igloo (spec §26).
+func TestAWindowsIglooHasItsOwnersSettingsAndEditor(t *testing.T) {
+	ctx := t.Context()
+	f := newFixture(t, 20000, 20099)
+	f.vm, f.windows, f.Entitlements = true, true, synced
+	f.saved(t, agentapi.EditorSettings{Files: fontSize(12)})
+	d := &dialled{desktop: &agentapi.DesktopState{}}
+	id := f.built(t, d)
+	if !maps.Equal(d.own.now.Files, fontSize(12)) || d.own.lateFiles {
+		t.Errorf("it has %v, written after its configuration: %v", d.own.now.Files, d.own.lateFiles)
+	}
+
+	policy := maps.Clone(generous)
+	policy["sync.local_ide"], policy["features.file_download"], policy["features.file_upload"] = `"ssh_gateway"`, `"on"`, `"on"`
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"sync.local_ide": "ssh_gateway", "features.file_download": "on", "features.file_upload": "on"}' WHERE id = $1`, id)
+	if err := NewReconciler(f.Service, testNetwork, policy, notify.New(f.pool)).Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if rules := f.guest(t, id).Rules; !slices.ContainsFunc(rules, func(r proxmox.Rule) bool { return r.Dport == "22" && r.Source == "10.77.0.2" }) || !d.applied[len(d.applied)-1].SSH {
+		t.Errorf("firewall %+v, and the agent was told %+v", rules, d.applied[len(d.applied)-1])
+	}
+}
+
 func TestEveryStartGivesTheDesktopANewPassword(t *testing.T) {
 	ctx := context.Background()
 	d := &dialled{}

@@ -80,7 +80,7 @@ func (s *Service) ListeningPorts(ctx context.Context, ig Igloo) (agentapi.Ports,
 // firewall is the igloo's firewall: the baseline, an IN rule from Iglu to
 // each relay and static port of a site its agent serves (spec §24.1), and one
 // to its SSH server when a local editor may connect (spec §26.3). A Windows
-// igloo has its remote desktop in place of that one.
+// igloo has its remote desktop too.
 func (s *Service) firewall(ctx context.Context, cfg network.Config, id pgtype.UUID, kind string, settings []byte) ([]proxmox.Rule, error) {
 	sites, err := store.New(s.pool).SitesOfIgloo(ctx, id)
 	if err != nil {
@@ -102,7 +102,9 @@ func (s *Service) firewall(ctx context.Context, cfg network.Config, id pgtype.UU
 				rules = append(rules, network.Activation(id, to))
 			}
 		}
-		return rules, err
+		if err != nil {
+			return nil, err
+		}
 	}
 	ssh, err := LocalEditor(settings)
 	if err != nil {
