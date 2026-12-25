@@ -88,8 +88,20 @@ apt-get update
 # even after a package upgrade.
 systemctl mask ssh.service ssh.socket
 # Proxmox lets a container's units mount nothing unless docker is on, so logind
-# never starts there, and each login would wait 25 seconds for it.
-if systemd-detect-virt -cq; then systemctl mask systemd-logind.service; fi
+# never starts there, and each login would wait 25 seconds for it. The service of
+# unattended-upgrades would ask for it every second: here it runs only when the
+# igloo stops, and lets an upgrade that is under way finish its step.
+if systemd-detect-virt -cq; then
+	systemctl mask systemd-logind.service
+	mkdir -p /etc/systemd/system/unattended-upgrades.service.d
+	cat >/etc/systemd/system/unattended-upgrades.service.d/iglu.conf <<'UNIT'
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=
+ExecStop=/usr/share/unattended-upgrades/unattended-upgrade-shutdown --stop-only
+UNIT
+fi
 apt-get install -y --no-install-recommends \
 	openssh-server \
 	ca-certificates curl git build-essential jq unzip sudo locales nodejs \

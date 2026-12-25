@@ -5,7 +5,7 @@ import { text } from 'node:stream/consumers'
 import { chromium } from '../../web/node_modules/@playwright/test/index.mjs'
 
 const { address, igloo, cookies, screen } = JSON.parse(await text(process.stdin))
-const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP *.example.com 127.0.0.1'] })
+const browser = await chromium.launch({ args: [`--host-resolver-rules=MAP *.example.com 127.0.0.1:${new URL(address).port}`] })
 const said = []
 const opens = async (name) => {
   const context = await browser.newContext({ ignoreHTTPSErrors: true })

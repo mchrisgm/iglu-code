@@ -12825,5 +12825,5 @@ and deleted, with its network tried in between. CI runs it at night and on pull 
 - **A template keeps no network card.** Proxmox refuses to copy one on a bridge that the token may not use, and the build has a bridge of its own. **Rejected: that bridge for the token**, which could then put igloos on a network with a way to the internet around Iglu.
 - **A task that ends with warnings is done**, as in Proxmox's own interface. It warns at each start of a container without nesting. **Not when it deletes a guest**: there a warning means that a disk stayed, with somebody's work on it.
 - **No nesting, as §12.2 says**, though Proxmox suggests it for Debian 12: it shows the host's `/proc` and `/sys` to the container. So units that shut themselves in (`PrivateTmp`, `ProtectSystem` and their kin) do not start in an igloo without docker. Templates
-  mask `systemd-logind`, the one that people noticed: each login waited for it. The guide says how to start a program of one's own.
+  mask `systemd-logind`, the one that people noticed: each login waited for it. `unattended-upgrades`, which asks for it every second, runs its service only at the stop. The guide says how to start a program of one's own.
 - **Not covered**: several nodes, moving igloos, virtual machines and Windows, graphics cards, Proxmox Backup Server.
