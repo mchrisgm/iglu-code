@@ -992,11 +992,11 @@ var globalSettings = []Definition{
 	},
 	{
 		Key:   "ai.mcp_calls_per_minute",
-		Label: "AI tool calls a minute",
-		Help: "How many calls the AI tools on a person's laptop may make to Iglu each minute, all their computers together. " +
+		Label: "Assistant calls a minute",
+		Help: "How many calls a person's AI assistants may make to Iglu each minute, all of them together. " +
 			"Further calls are refused until the minute is over.",
 		Type: TypeInt, Default: 60, Min: new(1.0), Max: new(1000.0), Unit: "calls",
-		Category: "ai_assistants", Subcategory: "Laptop AI tools", Scopes: []Scope{ScopeGlobal},
+		Category: "ai_assistants", Subcategory: "Iglu for assistants", Scopes: []Scope{ScopeGlobal},
 		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{

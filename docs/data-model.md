@@ -1435,6 +1435,27 @@ The rules that raise alerts.
 - `PRIMARY KEY (id)`
 - Unique index `anomaly_rules_name`: `(lower(name))`
 
+### Table `assistant_codes`
+
+Connecting an AI assistant in the browser.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `code_hash` | `bytea` | no |  |
+| `user_id` | `uuid` | no |  |
+| `scopes` | `text[]` | no |  |
+| `client_hash` | `bytea` | no |  |
+| `name` | `text` | no |  |
+| `redirect_uri` | `text` | no |  |
+| `challenge` | `text` | no |  |
+| `auth_provider` | `text` | no |  |
+| `authenticated_at` | `timestamp with time zone` | yes |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (code_hash)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `assistant_codes_expires_at`: `(expires_at)`
+
 ### Table `audit_events`
 
 The audit log.
@@ -1782,7 +1803,7 @@ Change approval.
 
 ### Table `cli_tokens`
 
-Machines signed in with the iglu command.
+Machines signed in with the iglu command, and connected AI assistants.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1791,7 +1812,7 @@ Machines signed in with the iglu command.
 | `scopes` | `text[]` | no |  |
 | `token_hash` | `bytea` | no |  |
 | `token_expires_at` | `timestamp with time zone` | no |  |
-| `refresh_hash` | `bytea` | no |  |
+| `refresh_hash` | `bytea` | yes |  |
 | `spent_refresh_hash` | `bytea` | yes |  |
 | `machine` | `text` | no |  |
 | `os` | `text` | no |  |
@@ -1801,6 +1822,10 @@ Machines signed in with the iglu command.
 | `last_used_at` | `timestamp with time zone` | no |  |
 | `expires_at` | `timestamp with time zone` | no |  |
 | `revoked_at` | `timestamp with time zone` | yes |  |
+| `kind` | `text` | no | `'command'::text` |
+| `client_hash` | `bytea` | yes |  |
+| `auth_provider` | `text` | no | `''::text` |
+| `authenticated_at` | `timestamp with time zone` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`

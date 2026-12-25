@@ -23,6 +23,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `agent_rollouts` | a user id: who made or changed it | Rollouts of new agents | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `ai_policy_acks` | user id, the text acknowledged | Proof a person accepted the AI usage policy | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `alerts` | user id, igloo id and name, what was measured and what was seen (hosts, folders, never a command line); who handled it and their note | Anomaly alerts | Iglu's anomaly rules; security | `privacy.retention_alerts_days` once closed |
+| `assistant_codes` | user id, how and when they signed in, the assistant's name | Connecting an AI assistant in the browser | The person | Minutes; expired rows are dropped |
 | `audit_events` | user ids, name, IP and user agent (encrypted with the person's data key), UPN HMAC, roles | The audit log | Every action | `privacy.retention_audit_days`; personal fields shredded with the data key |
 | `barrier_crossings` | user ids, reasons | Approved crossings of information barriers | The person; approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `barrier_events` | user ids of both sides | Crossings and blocked attempts | Iglu | Until the person is deleted (inactive viewers, suspended people, erasure) |
@@ -32,7 +33,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `break_glass` | user id, TOTP secret (encrypted), password hash | The emergency account | Admins | Until break-glass is removed |
 | `budget_topups` | asking and deciding ids, reasons | Asks for more budget | Group owners, budget managers | Until the object is deleted; the id stays a bare id once the person is gone |
 | `change_requests` | author and decider ids, reasons, before and after | Change approval | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
-| `cli_tokens` | user id, machine name, operating system, IP | Machines signed in with the iglu command | The person's iglu command | 30 days after the sign-in, or until it ends |
+| `cli_tokens` | user id, machine or assistant name, operating system, IP, how and when they signed in | Machines signed in with the iglu command, and connected AI assistants | The person's iglu command and assistants | 30 days after the sign-in, a key as long as the person chose, or until it ends |
 | `code_quality_blocks` | igloo and owner ids, daily counts | Code-quality hook blocks | Igloos | Until the igloo is deleted |
 | `collab_participants` | user id, role, when they joined and were last there | Who works or watches in whose igloo now | The igloo's owner; the guest | Until the session ends |
 | `collab_requests` | user ids, the owner's reason | Invitations to someone outside the owner's groups, which can need approval | The igloo's owner | Until the igloo is deleted |

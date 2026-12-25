@@ -98,6 +98,7 @@ const DownloadApprovalPage = page(() => import('./pages/Downloads'), 'DownloadAp
 const DownloadApprovals = page(() => import('./pages/Downloads'), 'DownloadApprovals')
 const MyDownloads = page(() => import('./pages/Downloads'), 'MyDownloads')
 const Desktop = page(() => import('./pages/Desktop'), 'Desktop')
+const Connect = page(() => import('./pages/Connect'), 'Connect')
 const Device = page(() => import('./pages/Device'), 'Device')
 const Runtimes = page(() => import('./pages/Runtimes'), 'Runtimes')
 const Templates = page(() => import('./pages/Templates'), 'Templates')
@@ -172,6 +173,7 @@ function App() {
         <Route path="profile" element={<Profile />} />
         <Route path="home-settings/:section?" element={<HomeSettings />} />
         <Route path="device" element={<Device />} />
+        <Route path="connect" element={<Connect />} />
         <Route path="learn" element={<Learn />} />
         <Route path="learn/:id" element={<Learn />} />
         <Route path="search" element={<SearchPage />} />

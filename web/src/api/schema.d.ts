@@ -3444,8 +3444,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The machines where the person is signed in with the iglu command.
-         * @description Profile → Command line (spec §24.7), the last used first. Signing in
+         * The machines where the person is signed in with the iglu command, and their AI assistants.
+         * @description Profile → Command line and AI assistants (spec §24.7, extension spec
+         *     §51.3), the last used first. `kind` tells them apart. Signing in
          *     lasts 30 days at most, and ends sooner when it is revoked here, by
          *     `iglu logout`, by signing out everywhere or by suspension.
          */
@@ -3468,8 +3469,30 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Sign one machine's iglu command out. Its tunnels close. */
+        /** Sign one machine's iglu command out, which closes its tunnels, or disconnect an AI assistant. */
         delete: operations["revokeMyCliToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/cli-tokens/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let an AI assistant use the person's admin rights again. Audited.
+         * @description Its admin rights go by the person's own sign-in (extension spec §52),
+         *     so this gives it the one of this browser. The person has to have
+         *     signed in recently (403 `step_up_required`).
+         */
+        post: operations["confirmMyAssistant"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3483,10 +3506,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * What AI tools did for the person with the iglu command.
-         * @description Profile → Command line (spec §26.4): the newest 50 calls of the last
-         *     30 days, refused ones too. `mcp` is what the person's policies allow
-         *     now.
+         * What AI assistants did for the person, and how one connects.
+         * @description Profile → AI assistants (spec §26.4, extension spec §54): the newest
+         *     50 calls of the last 30 days, refused ones too. `mcp` is what the
+         *     person's policies allow now, and `rights` what they can give an
+         *     assistant.
          */
         get: operations["listMyMcpCalls"];
         put?: never;
@@ -3600,6 +3624,168 @@ export interface paths {
         post?: never;
         /** Stop applying dotfiles to new igloos. */
         delete: operations["clearMyDotfiles"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/.well-known/oauth-protected-resource": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What an AI assistant needs to know to sign in at `/mcp` (RFC 9728). */
+        get: operations["getProtectedResource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/.well-known/oauth-protected-resource/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The same, where RFC 9728 §3.1 puts it for an address with a path. */
+        get: operations["getMcpProtectedResource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/.well-known/oauth-authorization-server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Iglu as the OAuth 2.1 authorization server of its own `/mcp` (RFC 8414). */
+        get: operations["getAuthorizationServer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/oauth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register an AI assistant (RFC 7591).
+         * @description Needs no session and keeps nothing: the `client_id` it answers with is
+         *     the registration itself, sealed (extension spec §51.1). It gives no
+         *     access. Every client is public, so `token_endpoint_auth_method` is
+         *     `none` whatever was asked.
+         */
+        post: operations["registerAssistant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/oauth/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trade an authorization code or a refresh token for tokens for `/mcp`.
+         * @description The token endpoint of OAuth 2.1. A code lasts a minute and works once,
+         *     with its PKCE verifier (S256). An access token lasts 12 hours. A refresh
+         *     token works once and gives a new one, until 30 days after the person
+         *     agreed; one that is used twice ends the connection.
+         */
+        post: operations["getAssistantToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/oauth/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End a connection with either of its tokens (RFC 7009). */
+        post: operations["revokeAssistantToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/oauth/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What an AI assistant asks for on `/connect`.
+         * @description The page passes on the query it was opened with, which is an OAuth
+         *     authorization request (extension spec §51.1). 400 for one that Iglu
+         *     cannot answer: the page then shows why, and the browser is sent nowhere.
+         */
+        get: operations["getConnectRequest"];
+        put?: never;
+        /**
+         * Connect the assistant with the ticked rights, or turn it away. Audited.
+         * @description The break-glass account cannot connect one (403 `break_glass`).
+         */
+        post: operations["decideConnectRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/assistant-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a key for an AI assistant that has no sign-in in the browser. Audited.
+         * @description Profile → AI assistants (extension spec §51.2). The key is a bearer
+         *     token for `/mcp` and is shown this once. The person has to have signed
+         *     in recently (403 `step_up_required`).
+         */
+        post: operations["createAssistantKey"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3766,8 +3952,9 @@ export interface paths {
          *     the Model Context Protocol. Needs a CLI token with the `mcp` scope,
          *     which `iglu login --mcp` asks for, and `ai.mcp` in the person's
          *     policies; a browser's session gets 403. The action tools are listed
-         *     only at `ai.mcp: actions`, and `job_log_tail` only with
-         *     `ai.mcp_logs`.
+         *     only from `ai.mcp: actions`, `job_log_tail` with `ai.mcp_logs` or
+         *     `ai.mcp: full`, and the tools to work with only at `full` with the
+         *     `mcp:work` scope too (extension spec §53).
          */
         get: operations["getMcpTools"];
         put?: never;
@@ -3793,7 +3980,8 @@ export interface paths {
          *     entitlements and information barriers hold (spec §26.4). An action
          *     tool answers a first call with a preview and a `preview_token`, and
          *     acts on a second call with the same arguments, `confirm` true and
-         *     that token, if nothing in the preview has changed. Policies are
+         *     that token, if nothing in the preview has changed. At `ai.mcp: full`
+         *     most act at once (extension spec §53). Policies are
          *     checked on every call. Every call is audited as `mcp.call`, a refused
          *     one too. 429 `rate_limited` past `ai.mcp_calls_per_minute`.
          */
@@ -16405,11 +16593,46 @@ export interface components {
              */
             until: string;
         };
+        ProtectedResource: {
+            resource: string;
+            resource_name: string;
+            authorization_servers: string[];
+            scopes_supported: string[];
+            bearer_methods_supported: string[];
+        };
+        /**
+         * @description What a person can give an AI assistant (extension spec §52): to use
+         *     Iglu as `ai.mcp` says short of `full`, to do all that they can do
+         *     except admin work, and to use their admin roles and group ownership.
+         * @enum {string}
+         */
+        AssistantRight: "mcp" | "mcp:work" | "mcp:admin";
+        ConnectRequest: {
+            /** @description The assistant's own word for itself; empty when it gave none. */
+            name: string;
+            /** @description Where the answer goes. */
+            redirect_uri: string;
+            /** @description The answer goes to a program on the person's own computer. */
+            on_this_computer: boolean;
+            mcp: components["schemas"]["McpLevel"];
+            /** @description What it asks for and the person can give; none at `mcp: off`. */
+            rights: components["schemas"]["AssistantRight"][];
+        };
         CliToken: {
             /** Format: uuid */
             id: string;
-            /** @description The computer's name as it gave it; empty when it gave none. */
+            /**
+             * @description The iglu command, an AI assistant connected in the browser, or a key made for one.
+             * @enum {string}
+             */
+            kind: "command" | "app" | "key";
+            /** @description The computer's or the assistant's name as it gave it, or the key's; empty when it gave none. */
             machine: string;
+            /**
+             * Format: date-time
+             * @description Until when an assistant's admin rights count without the person confirming them. Absent when it has none, or they do not count.
+             */
+            admin_until?: string;
             os: string;
             /** @description The iglu command's version at sign-in. */
             version: string;
@@ -16426,7 +16649,7 @@ export interface components {
          * @description The `ai.mcp` policy field for a person.
          * @enum {string}
          */
-        McpLevel: "off" | "read" | "actions";
+        McpLevel: "off" | "read" | "actions" | "full";
         McpTool: {
             name: string;
             title: string;
@@ -16435,7 +16658,7 @@ export interface components {
             input_schema: {
                 [key: string]: unknown;
             };
-            /** @description It changes something, after a preview. */
+            /** @description It changes something. */
             action: boolean;
             /** @description What it changes may end running work. */
             destructive: boolean;
@@ -16452,7 +16675,7 @@ export interface components {
             result: string;
             /** @description It changed something. */
             action: boolean;
-            /** @description The computer it came from, while it is signed in. */
+            /** @description The computer or assistant it came from, while it is signed in. */
             machine?: string;
         };
         EditorSettingsVersion: {
@@ -26478,6 +26701,29 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    confirmMyAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They count again. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     listMyMcpCalls: {
         parameters: {
             query?: never;
@@ -26495,6 +26741,9 @@ export interface operations {
                 content: {
                     "application/json": {
                         mcp: components["schemas"]["McpLevel"];
+                        /** @description Iglu's MCP address, which an assistant is pointed at. */
+                        address: string;
+                        rights: components["schemas"]["AssistantRight"][];
                         calls: components["schemas"]["McpCall"][];
                     };
                 };
@@ -26738,6 +26987,299 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getProtectedResource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metadata. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtectedResource"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    getMcpProtectedResource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metadata. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtectedResource"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    getAuthorizationServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metadata. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        issuer: string;
+                        authorization_endpoint: string;
+                        token_endpoint: string;
+                        registration_endpoint: string;
+                        revocation_endpoint: string;
+                        response_types_supported: string[];
+                        response_modes_supported: string[];
+                        grant_types_supported: string[];
+                        code_challenge_methods_supported: string[];
+                        token_endpoint_auth_methods_supported: string[];
+                        revocation_endpoint_auth_methods_supported: string[];
+                        scopes_supported: string[];
+                        authorization_response_iss_parameter_supported: boolean;
+                    };
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    registerAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description What the person sees when they are asked, cut to 100 characters. */
+                    client_name?: string;
+                    /** @description One to five addresses, each HTTPS or on the person's own computer. */
+                    redirect_uris: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The registration. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        client_id: string;
+                        client_name: string;
+                        redirect_uris: string[];
+                        token_endpoint_auth_method: string;
+                        grant_types: string[];
+                        response_types: string[];
+                    };
+                };
+            };
+            400: components["responses"]["OAuthError"];
+            429: components["responses"]["OAuthError"];
+        };
+    };
+    getAssistantToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    /** @description `authorization_code` or `refresh_token`. */
+                    grant_type: string;
+                    client_id?: string;
+                    code?: string;
+                    redirect_uri?: string;
+                    code_verifier?: string;
+                    refresh_token?: string;
+                    /** @description The address of `/mcp`, when given (RFC 8707). */
+                    resource?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The tokens. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        access_token: string;
+                        token_type: string;
+                        /** @description Seconds. */
+                        expires_in: number;
+                        refresh_token: string;
+                        /** @description What the person gave, which can be less than what was asked. */
+                        scope: string;
+                    };
+                };
+            };
+            400: components["responses"]["OAuthError"];
+        };
+    };
+    revokeAssistantToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    token: string;
+                    client_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The token does not work, whether it did before or not. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: components["responses"]["OAuthError"];
+        };
+    };
+    getConnectRequest: {
+        parameters: {
+            query?: {
+                response_type?: string;
+                client_id?: string;
+                redirect_uri?: string;
+                code_challenge?: string;
+                code_challenge_method?: string;
+                scope?: string;
+                resource?: string;
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    decideConnectRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    /** @description What the person left ticked. Ignored when they turn it away. */
+                    rights: components["schemas"]["AssistantRight"][];
+                    response_type: string;
+                    client_id: string;
+                    redirect_uri: string;
+                    code_challenge: string;
+                    code_challenge_method: string;
+                    scope?: string;
+                    resource?: string;
+                    state?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Where the browser goes next, which is back to the assistant. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        location: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    createAssistantKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    rights: components["schemas"]["AssistantRight"][];
+                    days: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The key. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key: string;
+                        /** Format: date-time */
+                        expires_at: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     startDeviceLogin: {

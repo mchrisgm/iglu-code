@@ -12869,7 +12869,7 @@ Chris chose "Each device enters a passcode once" over no question at all, which 
   of the database would leave out.
 - **The encryption keys are made in `enc-keys` in the data folder.** They cannot be in the database that they protect. Iglu never makes new ones for a database that is in use: they would open nothing in it.
 - **Everything is tried with the code that starts the server** before anything is saved, in one transaction, and the server then goes on in the same process. There is no half-finished installation, and no restart to explain.
-- **Who may use it:** private networks, an address that belongs to a home (against DNS rebinding), once, and `IGLU_SETUP_CODE` where one is set. The code is optional, because whoever starts Iglu by hand opens the browser right after; the installer (§50) always sets one.
+- **Who may use it:** private networks, an address that belongs to a home (against DNS rebinding), once, and `IGLU_SETUP_CODE` where one is set. The code is optional, because whoever starts Iglu by hand opens the browser right after; the installer (§56) always sets one.
 - **Companies get the same first start**, for the values that used to need the environment file. The eight steps in the app stay as they are.
 
 ## D-980: The features are one policy that follows the catalogues (§46)
@@ -12895,6 +12895,56 @@ Chris chose "Each device enters a passcode once" over no question at all, which 
 - **Help sections and tutorials say who they are for**: a `for` comment in the user guide, and `home` in the conditions of a tutorial. **Rejected: a second guide**, which would fall behind the first.
 - **"Forget this device" stands in for "Sign out"**, beside the list of devices, since signing out is not what somebody at home does each day.
 - **The browser tests of the first start get a server and a database each**, because it happens once per database. They run with `npm --prefix web run e2e:home`, apart from the others.
+
+## D-983: An assistant runs a home as its owner (§46.1, §52)
+
+- **The feature "AI assistants" gives `ai.mcp: full`**, and admin access is offered when an assistant connects. The owner still ticks it, and a key starts without it, as at a company (D-995).
+- **Admin access does not rest at home.** It rests at a company until the person signs in again, and a device at home is asked for the passcode once.
+- **An assistant gets no passcode, Proxmox secret or GitHub token.** These operations are for the owner, like SSH keys and data credentials at a company: a secret that an assistant is told goes to the service behind it.
+- **Iglu names the address that the assistant used.** A home is reached by a name, by an IP address or through a VPN, and an assistant refuses a server that calls itself something else. At a company it is always `IGLU_BASE_URL`.
+
+## D-990: An assistant with the access of its person (§26.4, extension §50 to §55)
+
+Asked for on 25 December 2026, in [spec-assistants.md](spec-assistants.md). It replaces "never file contents, never a command" of §26.4 and D-809 for people at `ai.mcp: full`, and nothing for the others.
+
+- **A level of the policy field there is, not a second field.** `full` includes `actions`, so one value says how far an assistant goes. The default stays `off`: with a company sign-in an admin gives it to a group.
+- **The person's rights, minus what would outlive the connection.** Every operation is open unless it is on a list with a reason: signing in, linking accounts, SSH keys, approving devices, keys and tokens. **Rejected: a list of what is open**, which each new page would have to remember.
+- **Admin roles by a right of their own** that the person ticks. Without it the session has no roles, as that of the `iglu` command.
+- **Files and commands need `features.file_download: on`.** D-809 holds this for job logs for the same reason: what an assistant reads leaves the igloo. A firm that approves downloads has not approved these.
+
+## D-991: Iglu signs assistants in itself (extension §51)
+
+Iglu is the OAuth 2.1 authorization server for `/mcp`. The MCP specification of 28 July 2026 asks for protected resource metadata (RFC 9728), PKCE and the `resource` parameter (RFC 8707). **Rejected: the firm's own provider**, which would need an app registration for each assistant, does not exist at home, and knows nothing of Iglu's policies.
+
+- **The tokens are rows of `cli_tokens`**, which have hashes, rotation, the end at suspension and the list in Profile. A connection stores how its person signed in and when, for the admin rules.
+- **Registration keeps nothing.** The client ID is the registration itself, sealed with Iglu's key. So the open endpoint has no table to fill, and a client that comes back after a year is still known. **Rejected: client ID metadata documents**, which the specification prefers: see §55. An assistant uses registration where a server does not offer them.
+- **A code is a row**, because it works once.
+- **Tokens for `/mcp` open `/mcp` only**, and those of the `iglu` command do not open it.
+
+## D-992: Working in an igloo through the agent (extension §53)
+
+- **Commands run as jobs do**: a systemd unit of their own as the dev user, with a time and a memory limit, a log and a stop. They are a second set of runs beside the jobs, which the agent keeps to itself: Iglu has no row for them. **Rejected: the SSH gateway**, which needs a key and may be off.
+- **Iglu asks for the output until the command ends or the wait is over.** An assistant's own time limit is about a minute, so longer ones are read again.
+- **A file is written by the agent inside the dev user's home**, through a handle that cannot leave it, only into a folder that belongs to the dev user, and as theirs. A link is refused instead of followed or replaced.
+
+## D-993: One tool for the rest of Iglu (extension §53)
+
+The API has over 600 operations, and an assistant reads the description of each tool before it starts. So `find_operations`, `describe_operation` and `call_operation` work on `api/openapi.yaml`, which the server has anyway, and send the request through the server's own routes as the person.
+
+- **Every change with it takes two calls.** The tool cannot know what each one means, and the preview shows the operation, its address and its content.
+- **Only JSON and text.** A file to download is for the browser, and the answer says so.
+- **What shows the content of other people's igloos or an igloo's files is left out**, as the rule on downloads would not hold there.
+
+## D-994: What an assistant can leave behind in an igloo (extension §53)
+
+- **An assistant can come back to a command for a day.** Its output is a file of the dev user beside the logs of jobs, and goes when those do.
+- **`write_file` and `edit_file` refuse text that has `[masked]` in it.** That is what an assistant sees in place of a secret, so writing it back would replace the secret with the word.
+
+## D-995: The pages for assistants (extension §54)
+
+- **A key starts without admin access ticked, a sign-in with it.** A key lies in a file for months. A person who just signed in for one assistant sees the tick before they connect.
+- **Setup is shown for Claude Code, Codex and VS Code**, whose commands and files are documented, and for any other assistant the address alone. `iglu login --mcp` prints the setup of assistants that start a program.
+- **A newcomer's welcome waits** while `/connect` or `/device` is open. Its tour leads to another page, and the program that asked would wait in vain.
 
 ## D-1010: Locked package settings and the agent's log in Windows igloos (§9.3, §12.18, §19.5)
 

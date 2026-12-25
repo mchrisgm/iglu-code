@@ -29,6 +29,8 @@ type Fake struct {
 	Inside *FakeInside
 	// Jobs runs the mock igloos' jobs; nil takes them and runs none.
 	Jobs *FakeJobs
+	// Disk is dev's home, for assistants; nil is made up and keeps nothing.
+	Disk *FakeDisk
 	// Setup finds a setup step as an agent would in its clone; nil has none.
 	Setup func(SetupStep) (JobStart, error)
 	// Own is the person's editor settings in this igloo; nil forgets them.
@@ -168,6 +170,9 @@ func (f Fake) Files(ctx context.Context, path string) (Listing, error) {
 	if _, ok := DrivePath(path); ok {
 		return f.WorkFiles(ctx, path)
 	}
+	if f.Disk != nil {
+		return f.Disk.list(path)
+	}
 	switch path {
 	case "", ".":
 		return Listing{Path: ".", Entries: []FileEntry{{Name: ".bash_history", Kind: "file", Size: 2048, Modified: at}, {Name: "work", Kind: "dir", Modified: at}}}, nil
@@ -179,6 +184,9 @@ func (f Fake) Files(ctx context.Context, path string) (Listing, error) {
 
 // File implements the agent's GET /file with made-up contents (spec §30).
 func (f Fake) File(_ context.Context, path string) (FileContent, error) {
+	if f.Disk != nil {
+		return f.Disk.read(path)
+	}
 	at := time.Date(2026, 12, 20, 9, 30, 0, 0, time.UTC)
 	switch path {
 	case ".bash_history":

@@ -209,6 +209,7 @@ who hold an admin permission, signed in with their company account, can open it.
 | [Sharing and support access](admin/sharing.md) | Reading a colleague's files, and looking into an igloo to help its owner |
 | [Live collaboration](admin/collaboration.md) | Inviting people into a running igloo to watch or work along, the collaboration server, what guests can do |
 | [The iglu command](admin/command-line.md) | An igloo's ports and sites on a person's own computer |
+| [Iglu for AI assistants](admin/mcp.md) | People's own AI assistants working in Iglu as them: what you allow, how they connect, what is recorded |
 | [Local editors over SSH](admin/local-editor.md) | VS Code and terminals on a person's own computer, connected to their igloos |
 
 ### Governance and records

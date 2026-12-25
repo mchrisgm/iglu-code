@@ -575,6 +575,7 @@ func New(cfg Config) *Server {
 	if s.scim != nil {
 		s.mux.Handle(scim.Prefix+"/", s.scim)
 	}
+	s.mux.Handle(mcpPath, s.mcpServer())
 	if cfg.Igloos != nil && cfg.Export != nil {
 		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, Dir: cfg.ForensicDir, Version: Version(), Now: time.Now}
 	}

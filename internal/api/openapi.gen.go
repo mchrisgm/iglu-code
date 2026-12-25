@@ -637,6 +637,27 @@ func (e AssignmentScopeType) Valid() bool {
 	}
 }
 
+// Defines values for AssistantRight.
+const (
+	Mcp      AssistantRight = "mcp"
+	McpAdmin AssistantRight = "mcp:admin"
+	McpWork  AssistantRight = "mcp:work"
+)
+
+// Valid indicates whether the value is a known member of the AssistantRight enum.
+func (e AssistantRight) Valid() bool {
+	switch e {
+	case Mcp:
+		return true
+	case McpAdmin:
+		return true
+	case McpWork:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AudienceCandidateKind.
 const (
 	AudienceCandidateKindGroup  AudienceCandidateKind = "group"
@@ -1063,6 +1084,27 @@ func (e CleanedFilesKind) Valid() bool {
 	case CleanedFilesKindTemporaryFiles:
 		return true
 	case CleanedFilesKindWork:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CliTokenKind.
+const (
+	App     CliTokenKind = "app"
+	Command CliTokenKind = "command"
+	Key     CliTokenKind = "key"
+)
+
+// Valid indicates whether the value is a known member of the CliTokenKind enum.
+func (e CliTokenKind) Valid() bool {
+	switch e {
+	case App:
+		return true
+	case Command:
+		return true
+	case Key:
 		return true
 	default:
 		return false
@@ -3496,6 +3538,7 @@ func (e LogSeverity) Valid() bool {
 // Defines values for McpLevel.
 const (
 	McpLevelActions McpLevel = "actions"
+	McpLevelFull    McpLevel = "full"
 	McpLevelOff     McpLevel = "off"
 	McpLevelRead    McpLevel = "read"
 )
@@ -3504,6 +3547,8 @@ const (
 func (e McpLevel) Valid() bool {
 	switch e {
 	case McpLevelActions:
+		return true
+	case McpLevelFull:
 		return true
 	case McpLevelOff:
 		return true
@@ -9317,6 +9362,11 @@ type AssignmentScope struct {
 // AssignmentScopeType defines model for AssignmentScope.Type.
 type AssignmentScopeType string
 
+// AssistantRight What a person can give an AI assistant (extension spec §52): to use
+// Iglu as `ai.mcp` says short of `full`, to do all that they can do
+// except admin work, and to use their admin roles and group ownership.
+type AssistantRight string
+
 // AudienceCandidate defines model for AudienceCandidate.
 type AudienceCandidate struct {
 	Id   openapi_types.UUID    `json:"id"`
@@ -10075,13 +10125,18 @@ type CliSite struct {
 
 // CliToken defines model for CliToken.
 type CliToken struct {
+	// AdminUntil Until when an assistant's admin rights count without the person confirming them. Absent when it has none, or they do not count.
+	AdminUntil *time.Time         `json:"admin_until,omitempty"`
 	CreatedAt  time.Time          `json:"created_at"`
 	ExpiresAt  time.Time          `json:"expires_at"`
 	Id         openapi_types.UUID `json:"id"`
 	Ip         *string            `json:"ip,omitempty"`
-	LastUsedAt time.Time          `json:"last_used_at"`
 
-	// Machine The computer's name as it gave it; empty when it gave none.
+	// Kind The iglu command, an AI assistant connected in the browser, or a key made for one.
+	Kind       CliTokenKind `json:"kind"`
+	LastUsedAt time.Time    `json:"last_used_at"`
+
+	// Machine The computer's or the assistant's name as it gave it, or the key's; empty when it gave none.
 	Machine string   `json:"machine"`
 	Os      string   `json:"os"`
 	Scopes  []string `json:"scopes"`
@@ -10089,6 +10144,9 @@ type CliToken struct {
 	// Version The iglu command's version at sign-in.
 	Version string `json:"version"`
 }
+
+// CliTokenKind The iglu command, an AI assistant connected in the browser, or a key made for one.
+type CliTokenKind string
 
 // CloneRequest defines model for CloneRequest.
 type CloneRequest struct {
@@ -10463,6 +10521,24 @@ type ConfigGit struct {
 
 // ConfigGitDriftChange defines model for ConfigGit.Drift.Change.
 type ConfigGitDriftChange string
+
+// ConnectRequest defines model for ConnectRequest.
+type ConnectRequest struct {
+	// Mcp The `ai.mcp` policy field for a person.
+	Mcp McpLevel `json:"mcp"`
+
+	// Name The assistant's own word for itself; empty when it gave none.
+	Name string `json:"name"`
+
+	// OnThisComputer The answer goes to a program on the person's own computer.
+	OnThisComputer bool `json:"on_this_computer"`
+
+	// RedirectUri Where the answer goes.
+	RedirectUri string `json:"redirect_uri"`
+
+	// Rights What it asks for and the person can give; none at `mcp: off`.
+	Rights []AssistantRight `json:"rights"`
+}
 
 // CopyPoint A save point that an igloo can be duplicated from.
 type CopyPoint struct {
@@ -13958,7 +14034,7 @@ type McpCall struct {
 	Arguments map[string]string `json:"arguments"`
 	At        time.Time         `json:"at"`
 
-	// Machine The computer it came from, while it is signed in.
+	// Machine The computer or assistant it came from, while it is signed in.
 	Machine *string `json:"machine,omitempty"`
 
 	// Result `ok`, `preview`, or the code of the refusal, such as `rate_limited`.
@@ -13971,7 +14047,7 @@ type McpLevel string
 
 // McpTool defines model for McpTool.
 type McpTool struct {
-	// Action It changes something, after a preview.
+	// Action It changes something.
 	Action      bool   `json:"action"`
 	Description string `json:"description"`
 
@@ -15188,6 +15264,15 @@ type ProjectSetup struct {
 
 // ProjectSetupVisibility defines model for ProjectSetup.Visibility.
 type ProjectSetupVisibility string
+
+// ProtectedResource defines model for ProtectedResource.
+type ProtectedResource struct {
+	AuthorizationServers   []string `json:"authorization_servers"`
+	BearerMethodsSupported []string `json:"bearer_methods_supported"`
+	Resource               string   `json:"resource"`
+	ResourceName           string   `json:"resource_name"`
+	ScopesSupported        []string `json:"scopes_supported"`
+}
 
 // ProviderID `oidc` is the firm's own OpenID Connect provider, `home` the passcode of the one person in home mode.
 type ProviderID string
@@ -23155,6 +23240,13 @@ type AcknowledgeAIPolicyJSONBody struct {
 	Provider string `json:"provider"`
 }
 
+// CreateAssistantKeyJSONBody defines body for CreateAssistantKey for application/json ContentType.
+type CreateAssistantKeyJSONBody struct {
+	Days   int              `json:"days"`
+	Name   string           `json:"name"`
+	Rights []AssistantRight `json:"rights"`
+}
+
 // RequestBarrierCrossingJSONBody defines body for RequestBarrierCrossing for application/json ContentType.
 type RequestBarrierCrossingJSONBody struct {
 	Counterpart string `json:"counterpart"`
@@ -23275,6 +23367,64 @@ type SetNotificationMuteJSONBody struct {
 // MarkNotificationsReadJSONBody defines body for MarkNotificationsRead for application/json ContentType.
 type MarkNotificationsReadJSONBody struct {
 	Ids *[]openapi_types.UUID `json:"ids,omitempty"`
+}
+
+// GetConnectRequestParams defines parameters for GetConnectRequest.
+type GetConnectRequestParams struct {
+	ResponseType        *string `form:"response_type,omitempty" json:"response_type,omitempty"`
+	ClientId            *string `form:"client_id,omitempty" json:"client_id,omitempty"`
+	RedirectUri         *string `form:"redirect_uri,omitempty" json:"redirect_uri,omitempty"`
+	CodeChallenge       *string `form:"code_challenge,omitempty" json:"code_challenge,omitempty"`
+	CodeChallengeMethod *string `form:"code_challenge_method,omitempty" json:"code_challenge_method,omitempty"`
+	Scope               *string `form:"scope,omitempty" json:"scope,omitempty"`
+	Resource            *string `form:"resource,omitempty" json:"resource,omitempty"`
+	State               *string `form:"state,omitempty" json:"state,omitempty"`
+}
+
+// DecideConnectRequestJSONBody defines body for DecideConnectRequest for application/json ContentType.
+type DecideConnectRequestJSONBody struct {
+	Approve             bool    `json:"approve"`
+	ClientId            string  `json:"client_id"`
+	CodeChallenge       string  `json:"code_challenge"`
+	CodeChallengeMethod string  `json:"code_challenge_method"`
+	RedirectUri         string  `json:"redirect_uri"`
+	Resource            *string `json:"resource,omitempty"`
+	ResponseType        string  `json:"response_type"`
+
+	// Rights What the person left ticked. Ignored when they turn it away.
+	Rights []AssistantRight `json:"rights"`
+	Scope  *string          `json:"scope,omitempty"`
+	State  *string          `json:"state,omitempty"`
+}
+
+// RegisterAssistantJSONBody defines body for RegisterAssistant for application/json ContentType.
+type RegisterAssistantJSONBody struct {
+	// ClientName What the person sees when they are asked, cut to 100 characters.
+	ClientName *string `json:"client_name,omitempty"`
+
+	// RedirectUris One to five addresses, each HTTPS or on the person's own computer.
+	RedirectUris []string `json:"redirect_uris"`
+}
+
+// RevokeAssistantTokenFormdataBody defines body for RevokeAssistantToken for application/x-www-form-urlencoded ContentType.
+type RevokeAssistantTokenFormdataBody struct {
+	ClientId *string `form:"client_id,omitempty" json:"client_id,omitempty"`
+	Token    string  `form:"token" json:"token"`
+}
+
+// GetAssistantTokenFormdataBody defines body for GetAssistantToken for application/x-www-form-urlencoded ContentType.
+type GetAssistantTokenFormdataBody struct {
+	ClientId     *string `form:"client_id,omitempty" json:"client_id,omitempty"`
+	Code         *string `form:"code,omitempty" json:"code,omitempty"`
+	CodeVerifier *string `form:"code_verifier,omitempty" json:"code_verifier,omitempty"`
+
+	// GrantType `authorization_code` or `refresh_token`.
+	GrantType    string  `form:"grant_type" json:"grant_type"`
+	RedirectUri  *string `form:"redirect_uri,omitempty" json:"redirect_uri,omitempty"`
+	RefreshToken *string `form:"refresh_token,omitempty" json:"refresh_token,omitempty"`
+
+	// Resource The address of `/mcp`, when given (RFC 8707).
+	Resource *string `form:"resource,omitempty" json:"resource,omitempty"`
 }
 
 // StartPracticeIglooJSONBody defines body for StartPracticeIgloo for application/json ContentType.
@@ -24076,6 +24226,9 @@ type CreateAccessRequestJSONRequestBody CreateAccessRequestJSONBody
 // AcknowledgeAIPolicyJSONRequestBody defines body for AcknowledgeAIPolicy for application/json ContentType.
 type AcknowledgeAIPolicyJSONRequestBody AcknowledgeAIPolicyJSONBody
 
+// CreateAssistantKeyJSONRequestBody defines body for CreateAssistantKey for application/json ContentType.
+type CreateAssistantKeyJSONRequestBody CreateAssistantKeyJSONBody
+
 // RequestBarrierCrossingJSONRequestBody defines body for RequestBarrierCrossing for application/json ContentType.
 type RequestBarrierCrossingJSONRequestBody RequestBarrierCrossingJSONBody
 
@@ -24132,6 +24285,18 @@ type SetNotificationMuteJSONRequestBody SetNotificationMuteJSONBody
 
 // MarkNotificationsReadJSONRequestBody defines body for MarkNotificationsRead for application/json ContentType.
 type MarkNotificationsReadJSONRequestBody MarkNotificationsReadJSONBody
+
+// DecideConnectRequestJSONRequestBody defines body for DecideConnectRequest for application/json ContentType.
+type DecideConnectRequestJSONRequestBody DecideConnectRequestJSONBody
+
+// RegisterAssistantJSONRequestBody defines body for RegisterAssistant for application/json ContentType.
+type RegisterAssistantJSONRequestBody RegisterAssistantJSONBody
+
+// RevokeAssistantTokenFormdataRequestBody defines body for RevokeAssistantToken for application/x-www-form-urlencoded ContentType.
+type RevokeAssistantTokenFormdataRequestBody RevokeAssistantTokenFormdataBody
+
+// GetAssistantTokenFormdataRequestBody defines body for GetAssistantToken for application/x-www-form-urlencoded ContentType.
+type GetAssistantTokenFormdataRequestBody GetAssistantTokenFormdataBody
 
 // StartPracticeIglooJSONRequestBody defines body for StartPracticeIgloo for application/json ContentType.
 type StartPracticeIglooJSONRequestBody StartPracticeIglooJSONBody
@@ -24557,6 +24722,15 @@ func (a ScimUser) MarshalJSON() ([]byte, error) {
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetAuthorizationServer Iglu as the OAuth 2.1 authorization server of its own `/mcp` (RFC 8414).
+	// (GET /.well-known/oauth-authorization-server)
+	GetAuthorizationServer(w http.ResponseWriter, r *http.Request)
+	// GetProtectedResource What an AI assistant needs to know to sign in at `/mcp` (RFC 9728).
+	// (GET /.well-known/oauth-protected-resource)
+	GetProtectedResource(w http.ResponseWriter, r *http.Request)
+	// GetMcpProtectedResource The same, where RFC 9728 §3.1 puts it for an address with a path.
+	// (GET /.well-known/oauth-protected-resource/mcp)
+	GetMcpProtectedResource(w http.ResponseWriter, r *http.Request)
 	// ListAccessRequestsToDecide The open requests the signed-in person may decide now.
 	// (GET /api/access-requests)
 	ListAccessRequestsToDecide(w http.ResponseWriter, r *http.Request)
@@ -26078,6 +26252,9 @@ type ServerInterface interface {
 	// AcknowledgeAIPolicy Tick the firm's AI usage policy for a provider.
 	// (POST /api/me/ai-acknowledgements)
 	AcknowledgeAIPolicy(w http.ResponseWriter, r *http.Request)
+	// CreateAssistantKey Make a key for an AI assistant that has no sign-in in the browser. Audited.
+	// (POST /api/me/assistant-keys)
+	CreateAssistantKey(w http.ResponseWriter, r *http.Request)
 	// UnlinkAdoPush Forget the Azure DevOps push app's token. Igloos can still read.
 	// (DELETE /api/me/azure-devops-push)
 	UnlinkAdoPush(w http.ResponseWriter, r *http.Request)
@@ -26093,12 +26270,15 @@ type ServerInterface interface {
 	// RequestBarrierCrossing Ask to cross an information barrier to work with someone, or to reach one thing of theirs.
 	// (POST /api/me/barrier-crossings)
 	RequestBarrierCrossing(w http.ResponseWriter, r *http.Request)
-	// ListMyCliTokens The machines where the person is signed in with the iglu command.
+	// ListMyCliTokens The machines where the person is signed in with the iglu command, and their AI assistants.
 	// (GET /api/me/cli-tokens)
 	ListMyCliTokens(w http.ResponseWriter, r *http.Request)
-	// RevokeMyCliToken Sign one machine's iglu command out. Its tunnels close.
+	// RevokeMyCliToken Sign one machine's iglu command out, which closes its tunnels, or disconnect an AI assistant.
 	// (DELETE /api/me/cli-tokens/{id})
 	RevokeMyCliToken(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ConfirmMyAssistant Let an AI assistant use the person's admin rights again. Audited.
+	// (POST /api/me/cli-tokens/{id}/confirm)
+	ConfirmMyAssistant(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// GetMyData What Iglu holds about the signed-in person.
 	// (GET /api/me/data)
 	GetMyData(w http.ResponseWriter, r *http.Request)
@@ -26159,7 +26339,7 @@ type ServerInterface interface {
 	// StartLink Start linking another provider's account to the signed-in person.
 	// (POST /api/me/link/{provider})
 	StartLink(w http.ResponseWriter, r *http.Request, provider Provider)
-	// ListMyMcpCalls What AI tools did for the person with the iglu command.
+	// ListMyMcpCalls What AI assistants did for the person, and how one connects.
 	// (GET /api/me/mcp-calls)
 	ListMyMcpCalls(w http.ResponseWriter, r *http.Request)
 	// GetMyOnboarding The signed-in person's first-run onboarding.
@@ -26258,6 +26438,21 @@ type ServerInterface interface {
 	// MarkNotificationsRead Mark notifications read.
 	// (POST /api/notifications/read)
 	MarkNotificationsRead(w http.ResponseWriter, r *http.Request)
+	// GetConnectRequest What an AI assistant asks for on `/connect`.
+	// (GET /api/oauth/connect)
+	GetConnectRequest(w http.ResponseWriter, r *http.Request, params GetConnectRequestParams)
+	// DecideConnectRequest Connect the assistant with the ticked rights, or turn it away. Audited.
+	// (POST /api/oauth/connect)
+	DecideConnectRequest(w http.ResponseWriter, r *http.Request)
+	// RegisterAssistant Register an AI assistant (RFC 7591).
+	// (POST /api/oauth/register)
+	RegisterAssistant(w http.ResponseWriter, r *http.Request)
+	// RevokeAssistantToken End a connection with either of its tokens (RFC 7009).
+	// (POST /api/oauth/revoke)
+	RevokeAssistantToken(w http.ResponseWriter, r *http.Request)
+	// GetAssistantToken Trade an authorization code or a refresh token for tokens for `/mcp`.
+	// (POST /api/oauth/token)
+	GetAssistantToken(w http.ResponseWriter, r *http.Request)
 	// StartPracticeIgloo Make, or find, the signed-in person's practice igloo.
 	// (POST /api/practice-igloo)
 	StartPracticeIgloo(w http.ResponseWriter, r *http.Request)
@@ -26508,6 +26703,48 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetAuthorizationServer operation middleware
+func (siw *ServerInterfaceWrapper) GetAuthorizationServer(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAuthorizationServer(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProtectedResource operation middleware
+func (siw *ServerInterfaceWrapper) GetProtectedResource(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProtectedResource(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMcpProtectedResource operation middleware
+func (siw *ServerInterfaceWrapper) GetMcpProtectedResource(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMcpProtectedResource(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListAccessRequestsToDecide operation middleware
 func (siw *ServerInterfaceWrapper) ListAccessRequestsToDecide(w http.ResponseWriter, r *http.Request) {
@@ -46172,6 +46409,20 @@ func (siw *ServerInterfaceWrapper) AcknowledgeAIPolicy(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// CreateAssistantKey operation middleware
+func (siw *ServerInterfaceWrapper) CreateAssistantKey(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAssistantKey(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UnlinkAdoPush operation middleware
 func (siw *ServerInterfaceWrapper) UnlinkAdoPush(w http.ResponseWriter, r *http.Request) {
 
@@ -46273,6 +46524,32 @@ func (siw *ServerInterfaceWrapper) RevokeMyCliToken(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeMyCliToken(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConfirmMyAssistant operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmMyAssistant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmMyAssistant(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -47253,6 +47530,186 @@ func (siw *ServerInterfaceWrapper) MarkNotificationsRead(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.MarkNotificationsRead(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetConnectRequest operation middleware
+func (siw *ServerInterfaceWrapper) GetConnectRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetConnectRequestParams
+
+	// ------------- Optional query parameter "response_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "response_type", r.URL.Query(), &params.ResponseType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "response_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "response_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "client_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "client_id", r.URL.Query(), &params.ClientId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "client_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "client_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "redirect_uri" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "redirect_uri", r.URL.Query(), &params.RedirectUri, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "redirect_uri"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "redirect_uri", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "code_challenge" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code_challenge", r.URL.Query(), &params.CodeChallenge, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code_challenge"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code_challenge", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "code_challenge_method" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code_challenge_method", r.URL.Query(), &params.CodeChallengeMethod, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code_challenge_method"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code_challenge_method", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "resource" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "resource", r.URL.Query(), &params.Resource, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "resource"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resource", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetConnectRequest(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DecideConnectRequest operation middleware
+func (siw *ServerInterfaceWrapper) DecideConnectRequest(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideConnectRequest(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegisterAssistant operation middleware
+func (siw *ServerInterfaceWrapper) RegisterAssistant(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegisterAssistant(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeAssistantToken operation middleware
+func (siw *ServerInterfaceWrapper) RevokeAssistantToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeAssistantToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAssistantToken operation middleware
+func (siw *ServerInterfaceWrapper) GetAssistantToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAssistantToken(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -49996,6 +50453,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/sessions", wrapper.ListMySessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/cli-tokens", wrapper.ListMyCliTokens)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/cli-tokens/{id}", wrapper.RevokeMyCliToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/cli-tokens/{id}/confirm", wrapper.ConfirmMyAssistant)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/mcp-calls", wrapper.ListMyMcpCalls)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/ssh-keys", wrapper.ListMySshKeys)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/ssh-keys", wrapper.AddMySshKey)
@@ -50006,6 +50464,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/dotfiles", wrapper.ClearMyDotfiles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/dotfiles", wrapper.GetMyDotfiles)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/me/dotfiles", wrapper.SetMyDotfiles)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/oauth-protected-resource", wrapper.GetProtectedResource)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/oauth-protected-resource/mcp", wrapper.GetMcpProtectedResource)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/oauth-authorization-server", wrapper.GetAuthorizationServer)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/oauth/register", wrapper.RegisterAssistant)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/oauth/token", wrapper.GetAssistantToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/oauth/revoke", wrapper.RevokeAssistantToken)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/oauth/connect", wrapper.GetConnectRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/oauth/connect", wrapper.DecideConnectRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/assistant-keys", wrapper.CreateAssistantKey)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/code", wrapper.StartDeviceLogin)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/token", wrapper.GetDeviceToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/revoke", wrapper.RevokeDeviceToken)
@@ -50530,6 +50997,125 @@ type ScimErrorApplicationScimPlusJSONResponse struct {
 	Schemas  []string `json:"schemas"`
 	ScimType *string  `json:"scimType,omitempty"`
 	Status   string   `json:"status"`
+}
+
+type GetAuthorizationServerRequestObject struct {
+}
+
+type GetAuthorizationServerResponseObject interface {
+	VisitGetAuthorizationServerResponse(w http.ResponseWriter) error
+}
+
+type GetAuthorizationServer200JSONResponse struct {
+	AuthorizationEndpoint                      string   `json:"authorization_endpoint"`
+	AuthorizationResponseIssParameterSupported bool     `json:"authorization_response_iss_parameter_supported"`
+	CodeChallengeMethodsSupported              []string `json:"code_challenge_methods_supported"`
+	GrantTypesSupported                        []string `json:"grant_types_supported"`
+	Issuer                                     string   `json:"issuer"`
+	RegistrationEndpoint                       string   `json:"registration_endpoint"`
+	ResponseModesSupported                     []string `json:"response_modes_supported"`
+	ResponseTypesSupported                     []string `json:"response_types_supported"`
+	RevocationEndpoint                         string   `json:"revocation_endpoint"`
+	RevocationEndpointAuthMethodsSupported     []string `json:"revocation_endpoint_auth_methods_supported"`
+	ScopesSupported                            []string `json:"scopes_supported"`
+	TokenEndpoint                              string   `json:"token_endpoint"`
+	TokenEndpointAuthMethodsSupported          []string `json:"token_endpoint_auth_methods_supported"`
+}
+
+func (response GetAuthorizationServer200JSONResponse) VisitGetAuthorizationServerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAuthorizationServer404JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAuthorizationServer404JSONResponse) VisitGetAuthorizationServerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProtectedResourceRequestObject struct {
+}
+
+type GetProtectedResourceResponseObject interface {
+	VisitGetProtectedResourceResponse(w http.ResponseWriter) error
+}
+
+type GetProtectedResource200JSONResponse ProtectedResource
+
+func (response GetProtectedResource200JSONResponse) VisitGetProtectedResourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProtectedResource404JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetProtectedResource404JSONResponse) VisitGetProtectedResourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMcpProtectedResourceRequestObject struct {
+}
+
+type GetMcpProtectedResourceResponseObject interface {
+	VisitGetMcpProtectedResourceResponse(w http.ResponseWriter) error
+}
+
+type GetMcpProtectedResource200JSONResponse ProtectedResource
+
+func (response GetMcpProtectedResource200JSONResponse) VisitGetMcpProtectedResourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMcpProtectedResource404JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetMcpProtectedResource404JSONResponse) VisitGetMcpProtectedResourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type ListAccessRequestsToDecideRequestObject struct {
@@ -89482,6 +90068,73 @@ func (response AcknowledgeAIPolicy404JSONResponse) VisitAcknowledgeAIPolicyRespo
 	return err
 }
 
+type CreateAssistantKeyRequestObject struct {
+	Body *CreateAssistantKeyJSONRequestBody
+}
+
+type CreateAssistantKeyResponseObject interface {
+	VisitCreateAssistantKeyResponse(w http.ResponseWriter) error
+}
+
+type CreateAssistantKey201JSONResponse struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	Key       string    `json:"key"`
+}
+
+func (response CreateAssistantKey201JSONResponse) VisitCreateAssistantKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAssistantKey401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateAssistantKey401JSONResponse) VisitCreateAssistantKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAssistantKey403JSONResponse Error
+
+func (response CreateAssistantKey403JSONResponse) VisitCreateAssistantKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAssistantKey422JSONResponse Error
+
+func (response CreateAssistantKey422JSONResponse) VisitCreateAssistantKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UnlinkAdoPushRequestObject struct {
 }
 
@@ -89824,6 +90477,64 @@ func (response RevokeMyCliToken403JSONResponse) VisitRevokeMyCliTokenResponse(w 
 type RevokeMyCliToken404JSONResponse Error
 
 func (response RevokeMyCliToken404JSONResponse) VisitRevokeMyCliTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmMyAssistantRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type ConfirmMyAssistantResponseObject interface {
+	VisitConfirmMyAssistantResponse(w http.ResponseWriter) error
+}
+
+type ConfirmMyAssistant204Response struct {
+}
+
+func (response ConfirmMyAssistant204Response) VisitConfirmMyAssistantResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ConfirmMyAssistant401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ConfirmMyAssistant401JSONResponse) VisitConfirmMyAssistantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmMyAssistant403JSONResponse Error
+
+func (response ConfirmMyAssistant403JSONResponse) VisitConfirmMyAssistantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmMyAssistant404JSONResponse Error
+
+func (response ConfirmMyAssistant404JSONResponse) VisitConfirmMyAssistantResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -90962,10 +91673,13 @@ type ListMyMcpCallsResponseObject interface {
 }
 
 type ListMyMcpCalls200JSONResponse struct {
-	Calls []McpCall `json:"calls"`
+	// Address Iglu's MCP address, which an assistant is pointed at.
+	Address string    `json:"address"`
+	Calls   []McpCall `json:"calls"`
 
 	// Mcp The `ai.mcp` policy field for a person.
-	Mcp McpLevel `json:"mcp"`
+	Mcp    McpLevel         `json:"mcp"`
+	Rights []AssistantRight `json:"rights"`
 }
 
 func (response ListMyMcpCalls200JSONResponse) VisitListMyMcpCallsResponse(w http.ResponseWriter) error {
@@ -92652,6 +93366,286 @@ func (response MarkNotificationsRead401JSONResponse) VisitMarkNotificationsReadR
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConnectRequestRequestObject struct {
+	Params GetConnectRequestParams
+}
+
+type GetConnectRequestResponseObject interface {
+	VisitGetConnectRequestResponse(w http.ResponseWriter) error
+}
+
+type GetConnectRequest200JSONResponse ConnectRequest
+
+func (response GetConnectRequest200JSONResponse) VisitGetConnectRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConnectRequest400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetConnectRequest400JSONResponse) VisitGetConnectRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConnectRequest401JSONResponse Error
+
+func (response GetConnectRequest401JSONResponse) VisitGetConnectRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConnectRequest403JSONResponse Error
+
+func (response GetConnectRequest403JSONResponse) VisitGetConnectRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideConnectRequestRequestObject struct {
+	Body *DecideConnectRequestJSONRequestBody
+}
+
+type DecideConnectRequestResponseObject interface {
+	VisitDecideConnectRequestResponse(w http.ResponseWriter) error
+}
+
+type DecideConnectRequest200JSONResponse struct {
+	Location string `json:"location"`
+}
+
+func (response DecideConnectRequest200JSONResponse) VisitDecideConnectRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideConnectRequest400JSONResponse struct{ ErrorJSONResponse }
+
+func (response DecideConnectRequest400JSONResponse) VisitDecideConnectRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideConnectRequest401JSONResponse Error
+
+func (response DecideConnectRequest401JSONResponse) VisitDecideConnectRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideConnectRequest403JSONResponse Error
+
+func (response DecideConnectRequest403JSONResponse) VisitDecideConnectRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideConnectRequest429JSONResponse Error
+
+func (response DecideConnectRequest429JSONResponse) VisitDecideConnectRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterAssistantRequestObject struct {
+	Body *RegisterAssistantJSONRequestBody
+}
+
+type RegisterAssistantResponseObject interface {
+	VisitRegisterAssistantResponse(w http.ResponseWriter) error
+}
+
+type RegisterAssistant201JSONResponse struct {
+	ClientId                string   `json:"client_id"`
+	ClientName              string   `json:"client_name"`
+	GrantTypes              []string `json:"grant_types"`
+	RedirectUris            []string `json:"redirect_uris"`
+	ResponseTypes           []string `json:"response_types"`
+	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
+}
+
+func (response RegisterAssistant201JSONResponse) VisitRegisterAssistantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterAssistant400JSONResponse struct{ OAuthErrorJSONResponse }
+
+func (response RegisterAssistant400JSONResponse) VisitRegisterAssistantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.OAuthErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterAssistant429JSONResponse struct {
+	Error            string `json:"error"`
+	ErrorDescription string `json:"error_description"`
+}
+
+func (response RegisterAssistant429JSONResponse) VisitRegisterAssistantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeAssistantTokenRequestObject struct {
+	Body *RevokeAssistantTokenFormdataRequestBody
+}
+
+type RevokeAssistantTokenResponseObject interface {
+	VisitRevokeAssistantTokenResponse(w http.ResponseWriter) error
+}
+
+type RevokeAssistantToken200Response struct {
+}
+
+func (response RevokeAssistantToken200Response) VisitRevokeAssistantTokenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(200)
+	return nil
+}
+
+type RevokeAssistantToken429JSONResponse struct{ OAuthErrorJSONResponse }
+
+func (response RevokeAssistantToken429JSONResponse) VisitRevokeAssistantTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.OAuthErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAssistantTokenRequestObject struct {
+	Body *GetAssistantTokenFormdataRequestBody
+}
+
+type GetAssistantTokenResponseObject interface {
+	VisitGetAssistantTokenResponse(w http.ResponseWriter) error
+}
+
+type GetAssistantToken200JSONResponse struct {
+	AccessToken string `json:"access_token"`
+
+	// ExpiresIn Seconds.
+	ExpiresIn    int    `json:"expires_in"`
+	RefreshToken string `json:"refresh_token"`
+
+	// Scope What the person gave, which can be less than what was asked.
+	Scope     string `json:"scope"`
+	TokenType string `json:"token_type"`
+}
+
+func (response GetAssistantToken200JSONResponse) VisitGetAssistantTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAssistantToken400JSONResponse struct{ OAuthErrorJSONResponse }
+
+func (response GetAssistantToken400JSONResponse) VisitGetAssistantTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.OAuthErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -97749,6 +98743,15 @@ func (response ServiceNowWebhook503JSONResponse) VisitServiceNowWebhookResponse(
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetAuthorizationServer Iglu as the OAuth 2.1 authorization server of its own `/mcp` (RFC 8414).
+	// (GET /.well-known/oauth-authorization-server)
+	GetAuthorizationServer(ctx context.Context, request GetAuthorizationServerRequestObject) (GetAuthorizationServerResponseObject, error)
+	// GetProtectedResource What an AI assistant needs to know to sign in at `/mcp` (RFC 9728).
+	// (GET /.well-known/oauth-protected-resource)
+	GetProtectedResource(ctx context.Context, request GetProtectedResourceRequestObject) (GetProtectedResourceResponseObject, error)
+	// GetMcpProtectedResource The same, where RFC 9728 §3.1 puts it for an address with a path.
+	// (GET /.well-known/oauth-protected-resource/mcp)
+	GetMcpProtectedResource(ctx context.Context, request GetMcpProtectedResourceRequestObject) (GetMcpProtectedResourceResponseObject, error)
 	// ListAccessRequestsToDecide The open requests the signed-in person may decide now.
 	// (GET /api/access-requests)
 	ListAccessRequestsToDecide(ctx context.Context, request ListAccessRequestsToDecideRequestObject) (ListAccessRequestsToDecideResponseObject, error)
@@ -99270,6 +100273,9 @@ type StrictServerInterface interface {
 	// AcknowledgeAIPolicy Tick the firm's AI usage policy for a provider.
 	// (POST /api/me/ai-acknowledgements)
 	AcknowledgeAIPolicy(ctx context.Context, request AcknowledgeAIPolicyRequestObject) (AcknowledgeAIPolicyResponseObject, error)
+	// CreateAssistantKey Make a key for an AI assistant that has no sign-in in the browser. Audited.
+	// (POST /api/me/assistant-keys)
+	CreateAssistantKey(ctx context.Context, request CreateAssistantKeyRequestObject) (CreateAssistantKeyResponseObject, error)
 	// UnlinkAdoPush Forget the Azure DevOps push app's token. Igloos can still read.
 	// (DELETE /api/me/azure-devops-push)
 	UnlinkAdoPush(ctx context.Context, request UnlinkAdoPushRequestObject) (UnlinkAdoPushResponseObject, error)
@@ -99285,12 +100291,15 @@ type StrictServerInterface interface {
 	// RequestBarrierCrossing Ask to cross an information barrier to work with someone, or to reach one thing of theirs.
 	// (POST /api/me/barrier-crossings)
 	RequestBarrierCrossing(ctx context.Context, request RequestBarrierCrossingRequestObject) (RequestBarrierCrossingResponseObject, error)
-	// ListMyCliTokens The machines where the person is signed in with the iglu command.
+	// ListMyCliTokens The machines where the person is signed in with the iglu command, and their AI assistants.
 	// (GET /api/me/cli-tokens)
 	ListMyCliTokens(ctx context.Context, request ListMyCliTokensRequestObject) (ListMyCliTokensResponseObject, error)
-	// RevokeMyCliToken Sign one machine's iglu command out. Its tunnels close.
+	// RevokeMyCliToken Sign one machine's iglu command out, which closes its tunnels, or disconnect an AI assistant.
 	// (DELETE /api/me/cli-tokens/{id})
 	RevokeMyCliToken(ctx context.Context, request RevokeMyCliTokenRequestObject) (RevokeMyCliTokenResponseObject, error)
+	// ConfirmMyAssistant Let an AI assistant use the person's admin rights again. Audited.
+	// (POST /api/me/cli-tokens/{id}/confirm)
+	ConfirmMyAssistant(ctx context.Context, request ConfirmMyAssistantRequestObject) (ConfirmMyAssistantResponseObject, error)
 	// GetMyData What Iglu holds about the signed-in person.
 	// (GET /api/me/data)
 	GetMyData(ctx context.Context, request GetMyDataRequestObject) (GetMyDataResponseObject, error)
@@ -99351,7 +100360,7 @@ type StrictServerInterface interface {
 	// StartLink Start linking another provider's account to the signed-in person.
 	// (POST /api/me/link/{provider})
 	StartLink(ctx context.Context, request StartLinkRequestObject) (StartLinkResponseObject, error)
-	// ListMyMcpCalls What AI tools did for the person with the iglu command.
+	// ListMyMcpCalls What AI assistants did for the person, and how one connects.
 	// (GET /api/me/mcp-calls)
 	ListMyMcpCalls(ctx context.Context, request ListMyMcpCallsRequestObject) (ListMyMcpCallsResponseObject, error)
 	// GetMyOnboarding The signed-in person's first-run onboarding.
@@ -99450,6 +100459,21 @@ type StrictServerInterface interface {
 	// MarkNotificationsRead Mark notifications read.
 	// (POST /api/notifications/read)
 	MarkNotificationsRead(ctx context.Context, request MarkNotificationsReadRequestObject) (MarkNotificationsReadResponseObject, error)
+	// GetConnectRequest What an AI assistant asks for on `/connect`.
+	// (GET /api/oauth/connect)
+	GetConnectRequest(ctx context.Context, request GetConnectRequestRequestObject) (GetConnectRequestResponseObject, error)
+	// DecideConnectRequest Connect the assistant with the ticked rights, or turn it away. Audited.
+	// (POST /api/oauth/connect)
+	DecideConnectRequest(ctx context.Context, request DecideConnectRequestRequestObject) (DecideConnectRequestResponseObject, error)
+	// RegisterAssistant Register an AI assistant (RFC 7591).
+	// (POST /api/oauth/register)
+	RegisterAssistant(ctx context.Context, request RegisterAssistantRequestObject) (RegisterAssistantResponseObject, error)
+	// RevokeAssistantToken End a connection with either of its tokens (RFC 7009).
+	// (POST /api/oauth/revoke)
+	RevokeAssistantToken(ctx context.Context, request RevokeAssistantTokenRequestObject) (RevokeAssistantTokenResponseObject, error)
+	// GetAssistantToken Trade an authorization code or a refresh token for tokens for `/mcp`.
+	// (POST /api/oauth/token)
+	GetAssistantToken(ctx context.Context, request GetAssistantTokenRequestObject) (GetAssistantTokenResponseObject, error)
 	// StartPracticeIgloo Make, or find, the signed-in person's practice igloo.
 	// (POST /api/practice-igloo)
 	StartPracticeIgloo(ctx context.Context, request StartPracticeIglooRequestObject) (StartPracticeIglooResponseObject, error)
@@ -99732,6 +100756,78 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// GetAuthorizationServer operation middleware
+func (sh *strictHandler) GetAuthorizationServer(w http.ResponseWriter, r *http.Request) {
+	var request GetAuthorizationServerRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAuthorizationServer(ctx, request.(GetAuthorizationServerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAuthorizationServer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAuthorizationServerResponseObject); ok {
+		if err := validResponse.VisitGetAuthorizationServerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProtectedResource operation middleware
+func (sh *strictHandler) GetProtectedResource(w http.ResponseWriter, r *http.Request) {
+	var request GetProtectedResourceRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetProtectedResource(ctx, request.(GetProtectedResourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProtectedResource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProtectedResourceResponseObject); ok {
+		if err := validResponse.VisitGetProtectedResourceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMcpProtectedResource operation middleware
+func (sh *strictHandler) GetMcpProtectedResource(w http.ResponseWriter, r *http.Request) {
+	var request GetMcpProtectedResourceRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMcpProtectedResource(ctx, request.(GetMcpProtectedResourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMcpProtectedResource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMcpProtectedResourceResponseObject); ok {
+		if err := validResponse.VisitGetMcpProtectedResourceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ListAccessRequestsToDecide operation middleware
@@ -114027,6 +115123,37 @@ func (sh *strictHandler) AcknowledgeAIPolicy(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// CreateAssistantKey operation middleware
+func (sh *strictHandler) CreateAssistantKey(w http.ResponseWriter, r *http.Request) {
+	var request CreateAssistantKeyRequestObject
+
+	var body CreateAssistantKeyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateAssistantKey(ctx, request.(CreateAssistantKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAssistantKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAssistantKeyResponseObject); ok {
+		if err := validResponse.VisitCreateAssistantKeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UnlinkAdoPush operation middleware
 func (sh *strictHandler) UnlinkAdoPush(w http.ResponseWriter, r *http.Request) {
 	var request UnlinkAdoPushRequestObject
@@ -114197,6 +115324,32 @@ func (sh *strictHandler) RevokeMyCliToken(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeMyCliTokenResponseObject); ok {
 		if err := validResponse.VisitRevokeMyCliTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmMyAssistant operation middleware
+func (sh *strictHandler) ConfirmMyAssistant(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request ConfirmMyAssistantRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ConfirmMyAssistant(ctx, request.(ConfirmMyAssistantRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmMyAssistant")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmMyAssistantResponseObject); ok {
+		if err := validResponse.VisitConfirmMyAssistantResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -115629,6 +116782,164 @@ func (sh *strictHandler) MarkNotificationsRead(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MarkNotificationsReadResponseObject); ok {
 		if err := validResponse.VisitMarkNotificationsReadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetConnectRequest operation middleware
+func (sh *strictHandler) GetConnectRequest(w http.ResponseWriter, r *http.Request, params GetConnectRequestParams) {
+	var request GetConnectRequestRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetConnectRequest(ctx, request.(GetConnectRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetConnectRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetConnectRequestResponseObject); ok {
+		if err := validResponse.VisitGetConnectRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecideConnectRequest operation middleware
+func (sh *strictHandler) DecideConnectRequest(w http.ResponseWriter, r *http.Request) {
+	var request DecideConnectRequestRequestObject
+
+	var body DecideConnectRequestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DecideConnectRequest(ctx, request.(DecideConnectRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecideConnectRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecideConnectRequestResponseObject); ok {
+		if err := validResponse.VisitDecideConnectRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegisterAssistant operation middleware
+func (sh *strictHandler) RegisterAssistant(w http.ResponseWriter, r *http.Request) {
+	var request RegisterAssistantRequestObject
+
+	var body RegisterAssistantJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegisterAssistant(ctx, request.(RegisterAssistantRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegisterAssistant")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegisterAssistantResponseObject); ok {
+		if err := validResponse.VisitRegisterAssistantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeAssistantToken operation middleware
+func (sh *strictHandler) RevokeAssistantToken(w http.ResponseWriter, r *http.Request) {
+	var request RevokeAssistantTokenRequestObject
+
+	if err := r.ParseForm(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode formdata: %w", err))
+		return
+	}
+	var body RevokeAssistantTokenFormdataRequestBody
+	if err := runtime.BindForm(&body, r.Form, nil, nil); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't bind formdata: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeAssistantToken(ctx, request.(RevokeAssistantTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeAssistantToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeAssistantTokenResponseObject); ok {
+		if err := validResponse.VisitRevokeAssistantTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAssistantToken operation middleware
+func (sh *strictHandler) GetAssistantToken(w http.ResponseWriter, r *http.Request) {
+	var request GetAssistantTokenRequestObject
+
+	if err := r.ParseForm(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode formdata: %w", err))
+		return
+	}
+	var body GetAssistantTokenFormdataRequestBody
+	if err := runtime.BindForm(&body, r.Form, nil, nil); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't bind formdata: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAssistantToken(ctx, request.(GetAssistantTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAssistantToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAssistantTokenResponseObject); ok {
+		if err := validResponse.VisitGetAssistantTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

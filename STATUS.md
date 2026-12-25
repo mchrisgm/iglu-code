@@ -2,8 +2,9 @@
 
 The working log for the Iglu build. Read this first in every session. The specification
 is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 are in
-[docs/spec-without-entra.md](docs/spec-without-entra.md) and sections 44 to 52 in
-[docs/spec-home.md](docs/spec-home.md), which extend it.
+[docs/spec-without-entra.md](docs/spec-without-entra.md), 44 to 49 and 56 to 58 in
+[docs/spec-home.md](docs/spec-home.md), and 50 to 55 in
+[docs/spec-assistants.md](docs/spec-assistants.md), which extend it.
 
 **Current tier:** P4 (Iglu at home). P0, P1, P2, the full audit and P3 (Iglu with Entra optional) are closed.
 **Next task:** the first row of "P4 order of work" that is not done. `make test-proxmox` runs every night;
@@ -1119,12 +1120,12 @@ decisions D-977 to D-989 are for this tier.
 
 | # | Row | Sections | State |
 | --- | --- | --- | --- |
-| 1 | Home mode, the first start, features | §44, §45, §46 | in review; D-977 to D-982, migration 00928 |
+| 1 | Home mode, the first start, features | §44, §45, §46 | in review; D-977 to D-983, migration 00928 |
 | 2 | Ports for workspaces and sites, HTTPS | §47, §48 | next |
 | 3 | Backup and restore | §49 | |
-| 4 | The installer, its test on a real Proxmox VE, the guide, the close of the tier | §50 | |
+| 4 | The installer, its test on a real Proxmox VE, the guide, the close of the tier | §56 | |
 
-What holds the acceptance criteria of §51.5 so far (8 to 10 and 12 come with rows 2 to 4):
+What holds the acceptance criteria of §57.5 so far (8 to 10 and 12 come with rows 2 to 4):
 
 | # | Held by |
 |---|---|
@@ -1136,6 +1137,20 @@ What holds the acceptance criteria of §51.5 so far (8 to 10 and 12 come with ro
 | 6 | `TestASwitchedOffFeatureLeavesThePolicy`, `TestTheOwnerSwitchesFeatures`, `home.spec.ts` |
 | 7 | `TestTheHomePolicyFollowsTheCatalogues` |
 | 11 | `TestAConfiguredServerNeverServesTheFirstStart` |
+
+## AI assistants that work like their person (P4)
+
+Asked for on 25 December 2026: point an assistant at Iglu over MCP, and it does what its person could.
+The specification is [docs/spec-assistants.md](docs/spec-assistants.md), §50 to §55. Decisions D-990 to D-995, migration 00940.
+
+| Row | What | Spec | State |
+|---|---|---|---|
+| 1 | `/mcp` with sign-in in the browser and keys, the level `full`, files and commands, every operation of the API, the pages | §50 to §55 | in review |
+| 2 | Home mode starts at `full`, and the owner's own sign-in gives admin rights | §52 | in review with home mode; D-983, [#451](https://github.com/mchrisgm/iglu-code/issues/451) |
+
+**Tried for real:** Claude Code 2.1 connects to the mock server by its browser sign-in and with a key.
+`make test-proxmox` has one write and run a file in an igloo on a real Proxmox VE.
+**Not tried:** Codex, VS Code and other assistants, whose setup lines follow their documentation.
 
 ## Windows igloos (#414)
 

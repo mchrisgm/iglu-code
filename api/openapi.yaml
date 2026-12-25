@@ -5302,9 +5302,10 @@ paths:
   /api/me/cli-tokens:
     get:
       operationId: listMyCliTokens
-      summary: The machines where the person is signed in with the iglu command.
+      summary: The machines where the person is signed in with the iglu command, and their AI assistants.
       description: |
-        Profile → Command line (spec §24.7), the last used first. Signing in
+        Profile → Command line and AI assistants (spec §24.7, extension spec
+        §51.3), the last used first. `kind` tells them apart. Signing in
         lasts 30 days at most, and ends sooner when it is revoked here, by
         `iglu logout`, by signing out everywhere or by suspension.
       tags: [me]
@@ -5326,7 +5327,7 @@ paths:
   /api/me/cli-tokens/{id}:
     delete:
       operationId: revokeMyCliToken
-      summary: Sign one machine's iglu command out. Its tunnels close.
+      summary: Sign one machine's iglu command out, which closes its tunnels, or disconnect an AI assistant.
       tags: [me]
       parameters:
         - name: id
@@ -5342,14 +5343,38 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/me/cli-tokens/{id}/confirm:
+    post:
+      operationId: confirmMyAssistant
+      summary: Let an AI assistant use the person's admin rights again. Audited.
+      description: |
+        Its admin rights go by the person's own sign-in (extension spec §52),
+        so this gives it the one of this browser. The person has to have
+        signed in recently (403 `step_up_required`).
+      tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "204":
+          description: They count again.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/me/mcp-calls:
     get:
       operationId: listMyMcpCalls
-      summary: What AI tools did for the person with the iglu command.
+      summary: What AI assistants did for the person, and how one connects.
       description: |
-        Profile → Command line (spec §26.4): the newest 50 calls of the last
-        30 days, refused ones too. `mcp` is what the person's policies allow
-        now.
+        Profile → AI assistants (spec §26.4, extension spec §54): the newest
+        50 calls of the last 30 days, refused ones too. `mcp` is what the
+        person's policies allow now, and `rights` what they can give an
+        assistant.
       tags: [me]
       responses:
         "200":
@@ -5358,10 +5383,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [mcp, calls]
+                required: [mcp, address, rights, calls]
                 properties:
                   mcp:
                     $ref: "#/components/schemas/McpLevel"
+                  address: {type: string, description: "Iglu's MCP address, which an assistant is pointed at."}
+                  rights:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AssistantRight"
                   calls:
                     type: array
                     items:
@@ -5585,6 +5615,304 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /.well-known/oauth-protected-resource:
+    get:
+      operationId: getProtectedResource
+      summary: What an AI assistant needs to know to sign in at `/mcp` (RFC 9728).
+      tags: [assistants]
+      security: []
+      responses:
+        "200":
+          description: The metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProtectedResource"
+        "404":
+          $ref: "#/components/responses/Error"
+  /.well-known/oauth-protected-resource/mcp:
+    get:
+      operationId: getMcpProtectedResource
+      summary: The same, where RFC 9728 §3.1 puts it for an address with a path.
+      tags: [assistants]
+      security: []
+      responses:
+        "200":
+          description: The metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProtectedResource"
+        "404":
+          $ref: "#/components/responses/Error"
+  /.well-known/oauth-authorization-server:
+    get:
+      operationId: getAuthorizationServer
+      summary: Iglu as the OAuth 2.1 authorization server of its own `/mcp` (RFC 8414).
+      tags: [assistants]
+      security: []
+      responses:
+        "200":
+          description: The metadata.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [issuer, authorization_endpoint, token_endpoint, registration_endpoint, revocation_endpoint, response_types_supported, response_modes_supported, grant_types_supported, code_challenge_methods_supported, token_endpoint_auth_methods_supported, revocation_endpoint_auth_methods_supported, scopes_supported, authorization_response_iss_parameter_supported]
+                properties:
+                  issuer: {type: string}
+                  authorization_endpoint: {type: string}
+                  token_endpoint: {type: string}
+                  registration_endpoint: {type: string}
+                  revocation_endpoint: {type: string}
+                  response_types_supported: {type: array, items: {type: string}}
+                  response_modes_supported: {type: array, items: {type: string}}
+                  grant_types_supported: {type: array, items: {type: string}}
+                  code_challenge_methods_supported: {type: array, items: {type: string}}
+                  token_endpoint_auth_methods_supported: {type: array, items: {type: string}}
+                  revocation_endpoint_auth_methods_supported: {type: array, items: {type: string}}
+                  scopes_supported: {type: array, items: {type: string}}
+                  authorization_response_iss_parameter_supported: {type: boolean}
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/oauth/register:
+    post:
+      operationId: registerAssistant
+      summary: Register an AI assistant (RFC 7591).
+      description: |
+        Needs no session and keeps nothing: the `client_id` it answers with is
+        the registration itself, sealed (extension spec §51.1). It gives no
+        access. Every client is public, so `token_endpoint_auth_method` is
+        `none` whatever was asked.
+      tags: [assistants]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [redirect_uris]
+              properties:
+                client_name: {type: string, description: "What the person sees when they are asked, cut to 100 characters."}
+                redirect_uris:
+                  type: array
+                  description: One to five addresses, each HTTPS or on the person's own computer.
+                  items: {type: string}
+      responses:
+        "201":
+          description: The registration.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [client_id, client_name, redirect_uris, token_endpoint_auth_method, grant_types, response_types]
+                properties:
+                  client_id: {type: string}
+                  client_name: {type: string}
+                  redirect_uris: {type: array, items: {type: string}}
+                  token_endpoint_auth_method: {type: string}
+                  grant_types: {type: array, items: {type: string}}
+                  response_types: {type: array, items: {type: string}}
+        "400":
+          $ref: "#/components/responses/OAuthError"
+        "429":
+          $ref: "#/components/responses/OAuthError"
+  /api/oauth/token:
+    post:
+      operationId: getAssistantToken
+      summary: Trade an authorization code or a refresh token for tokens for `/mcp`.
+      description: |
+        The token endpoint of OAuth 2.1. A code lasts a minute and works once,
+        with its PKCE verifier (S256). An access token lasts 12 hours. A refresh
+        token works once and gives a new one, until 30 days after the person
+        agreed; one that is used twice ends the connection.
+      tags: [assistants]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type: {type: string, description: "`authorization_code` or `refresh_token`."}
+                client_id: {type: string}
+                code: {type: string}
+                redirect_uri: {type: string}
+                code_verifier: {type: string}
+                refresh_token: {type: string}
+                resource: {type: string, description: "The address of `/mcp`, when given (RFC 8707)."}
+      responses:
+        "200":
+          description: The tokens.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in, refresh_token, scope]
+                properties:
+                  access_token: {type: string}
+                  token_type: {type: string}
+                  expires_in: {type: integer, description: Seconds.}
+                  refresh_token: {type: string}
+                  scope: {type: string, description: "What the person gave, which can be less than what was asked."}
+        "400":
+          $ref: "#/components/responses/OAuthError"
+  /api/oauth/revoke:
+    post:
+      operationId: revokeAssistantToken
+      summary: End a connection with either of its tokens (RFC 7009).
+      tags: [assistants]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string}
+                client_id: {type: string}
+      responses:
+        "200":
+          description: The token does not work, whether it did before or not.
+        "429":
+          $ref: "#/components/responses/OAuthError"
+  /api/oauth/connect:
+    get:
+      operationId: getConnectRequest
+      summary: What an AI assistant asks for on `/connect`.
+      description: |
+        The page passes on the query it was opened with, which is an OAuth
+        authorization request (extension spec §51.1). 400 for one that Iglu
+        cannot answer: the page then shows why, and the browser is sent nowhere.
+      tags: [assistants]
+      parameters:
+        - name: response_type
+          in: query
+          schema: {type: string}
+        - name: client_id
+          in: query
+          schema: {type: string}
+        - name: redirect_uri
+          in: query
+          schema: {type: string}
+        - name: code_challenge
+          in: query
+          schema: {type: string}
+        - name: code_challenge_method
+          in: query
+          schema: {type: string}
+        - name: scope
+          in: query
+          schema: {type: string}
+        - name: resource
+          in: query
+          schema: {type: string}
+        - name: state
+          in: query
+          schema: {type: string}
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectRequest"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: decideConnectRequest
+      summary: Connect the assistant with the ticked rights, or turn it away. Audited.
+      description: The break-glass account cannot connect one (403 `break_glass`).
+      tags: [assistants]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approve, rights, response_type, client_id, redirect_uri, code_challenge, code_challenge_method]
+              properties:
+                approve: {type: boolean}
+                rights:
+                  type: array
+                  description: What the person left ticked. Ignored when they turn it away.
+                  items:
+                    $ref: "#/components/schemas/AssistantRight"
+                response_type: {type: string}
+                client_id: {type: string}
+                redirect_uri: {type: string}
+                code_challenge: {type: string}
+                code_challenge_method: {type: string}
+                scope: {type: string}
+                resource: {type: string}
+                state: {type: string}
+      responses:
+        "200":
+          description: Where the browser goes next, which is back to the assistant.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [location]
+                properties:
+                  location: {type: string}
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/me/assistant-keys:
+    post:
+      operationId: createAssistantKey
+      summary: Make a key for an AI assistant that has no sign-in in the browser. Audited.
+      description: |
+        Profile → AI assistants (extension spec §51.2). The key is a bearer
+        token for `/mcp` and is shown this once. The person has to have signed
+        in recently (403 `step_up_required`).
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, rights, days]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 100}
+                rights:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/AssistantRight"
+                days: {type: integer, minimum: 1, maximum: 365}
+      responses:
+        "201":
+          description: The key.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key, expires_at]
+                properties:
+                  key: {type: string}
+                  expires_at: {type: string, format: date-time}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/device/code:
     post:
       operationId: startDeviceLogin
@@ -5798,8 +6126,9 @@ paths:
         the Model Context Protocol. Needs a CLI token with the `mcp` scope,
         which `iglu login --mcp` asks for, and `ai.mcp` in the person's
         policies; a browser's session gets 403. The action tools are listed
-        only at `ai.mcp: actions`, and `job_log_tail` only with
-        `ai.mcp_logs`.
+        only from `ai.mcp: actions`, `job_log_tail` with `ai.mcp_logs` or
+        `ai.mcp: full`, and the tools to work with only at `full` with the
+        `mcp:work` scope too (extension spec §53).
       tags: [cli]
       security:
         - cliToken: []
@@ -5832,7 +6161,8 @@ paths:
         entitlements and information barriers hold (spec §26.4). An action
         tool answers a first call with a preview and a `preview_token`, and
         acts on a second call with the same arguments, `confirm` true and
-        that token, if nothing in the preview has changed. Policies are
+        that token, if nothing in the preview has changed. At `ai.mcp: full`
+        most act at once (extension spec §53). Policies are
         checked on every call. Every call is audited as `mcp.call`, a refused
         one too. 429 `rate_limited` past `ai.mcp_calls_per_minute`.
       tags: [cli]
@@ -27597,12 +27927,44 @@ components:
           format: date-time
           description: When it gives up (capacity.queue_timeout_minutes).
 
+    ProtectedResource:
+      type: object
+      required: [resource, resource_name, authorization_servers, scopes_supported, bearer_methods_supported]
+      properties:
+        resource: {type: string}
+        resource_name: {type: string}
+        authorization_servers: {type: array, items: {type: string}}
+        scopes_supported: {type: array, items: {type: string}}
+        bearer_methods_supported: {type: array, items: {type: string}}
+    AssistantRight:
+      type: string
+      enum: [mcp, "mcp:work", "mcp:admin"]
+      description: |
+        What a person can give an AI assistant (extension spec §52): to use
+        Iglu as `ai.mcp` says short of `full`, to do all that they can do
+        except admin work, and to use their admin roles and group ownership.
+    ConnectRequest:
+      type: object
+      required: [name, redirect_uri, on_this_computer, mcp, rights]
+      properties:
+        name: {type: string, description: "The assistant's own word for itself; empty when it gave none."}
+        redirect_uri: {type: string, description: Where the answer goes.}
+        on_this_computer: {type: boolean, description: "The answer goes to a program on the person's own computer."}
+        mcp:
+          $ref: "#/components/schemas/McpLevel"
+        rights:
+          type: array
+          description: "What it asks for and the person can give; none at `mcp: off`."
+          items:
+            $ref: "#/components/schemas/AssistantRight"
     CliToken:
       type: object
-      required: [id, machine, os, version, scopes, created_at, last_used_at, expires_at]
+      required: [id, kind, machine, os, version, scopes, created_at, last_used_at, expires_at]
       properties:
         id: {type: string, format: uuid}
-        machine: {type: string, description: The computer's name as it gave it; empty when it gave none.}
+        kind: {type: string, enum: [command, app, key], description: "The iglu command, an AI assistant connected in the browser, or a key made for one."}
+        machine: {type: string, description: "The computer's or the assistant's name as it gave it, or the key's; empty when it gave none."}
+        admin_until: {type: string, format: date-time, description: "Until when an assistant's admin rights count without the person confirming them. Absent when it has none, or they do not count."}
         os: {type: string}
         version: {type: string, description: The iglu command's version at sign-in.}
         ip: {type: string}
@@ -27612,7 +27974,7 @@ components:
         expires_at: {type: string, format: date-time}
     McpLevel:
       type: string
-      enum: ["off", read, actions]
+      enum: ["off", read, actions, full]
       description: The `ai.mcp` policy field for a person.
     McpTool:
       type: object
@@ -27625,7 +27987,7 @@ components:
           type: object
           additionalProperties: true
           description: The JSON Schema of the arguments.
-        action: {type: boolean, description: "It changes something, after a preview."}
+        action: {type: boolean, description: "It changes something."}
         destructive: {type: boolean, description: "What it changes may end running work."}
     McpCall:
       type: object
@@ -27641,7 +28003,7 @@ components:
           type: string
           description: "`ok`, `preview`, or the code of the refusal, such as `rate_limited`."
         action: {type: boolean, description: "It changed something."}
-        machine: {type: string, description: "The computer it came from, while it is signed in."}
+        machine: {type: string, description: "The computer or assistant it came from, while it is signed in."}
     EditorSettingsVersion:
       type: object
       required: [id, updated_at, files, extensions]
