@@ -362,13 +362,14 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	}
 	keyFile := filepath.Join(agentapi.WindowsRun, "personal", "KEY_FILE")
 
+	settings := agentapi.Config{Proxy: "http://" + i.ip.String() + ":3128", NoProxy: "localhost,127.0.0.1," + i.ip.String() + ",.firm.example",
+		Env: map[string]string{"STAGE": "dev"},
+		Packages: []agentapi.PackageFile{{Path: "/usr/local/share/ca-certificates/iglu/firm-1.crt", Content: firmCA(t)}, {Path: "/etc/pip.conf", Content: "[global]\nindex-url = https://pypi.firm.example/simple\n"},
+			{Path: "/etc/opt/NuGet/Config/NuGet.Config", Link: agentapi.CredsDir + "/nuget"}},
+		PackagesLocked:    true,
+		ExtensionsAllowed: map[string]bool{"redhat.vscode-yaml": true}}
 	t.Run("the settings", func(t *testing.T) {
-		_, err := c.ApplyConfig(ctx, agentapi.Config{Proxy: "http://" + i.ip.String() + ":3128", NoProxy: "localhost,127.0.0.1," + i.ip.String() + ",.firm.example",
-			Env: map[string]string{"STAGE": "dev"},
-			Packages: []agentapi.PackageFile{{Path: "/usr/local/share/ca-certificates/iglu/firm-1.crt", Content: firmCA(t)}, {Path: "/etc/pip.conf", Content: "[global]\nindex-url = https://pypi.firm.example/simple\n"},
-				{Path: "/etc/opt/NuGet/Config/NuGet.Config", Link: agentapi.CredsDir + "/nuget"}},
-			PackagesLocked:    true,
-			ExtensionsAllowed: map[string]bool{"redhat.vscode-yaml": true}})
+		_, err := c.ApplyConfig(ctx, settings)
 		must(t, err)
 		if got := run(t, "netsh", "winhttp", "show", "proxy"); !strings.Contains(got, i.ip.String()+":3128") || !strings.Contains(got, "*.firm.example") {
 			t.Errorf("WinHTTP: %s", got)
@@ -472,7 +473,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		t.Logf("the first processes: %+v", ps.Processes[:3])
 	})
 
-	terminal(t, i, c)
+	terminal(t, i, c, settings)
 
 	share(t)
 	sources := []agentapi.DataSource{
