@@ -2,10 +2,12 @@ package home
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -128,4 +130,10 @@ func TestABackupThatFailsSaysWhy(t *testing.T) {
 	if now, err := f.Backups(ctx); err != nil || now.Problem != "" || len(f.folder(t, dir)) != 1 {
 		t.Errorf("Backups = %+v, %v", now, err)
 	}
+}
+
+// The service file lets Iglu write to its own folder only, and the system's
+// words for that point at the disk instead.
+func TestAFolderThatSystemdForbidsSaysHowToAllowIt(t *testing.T) {
+	wrong(t, unkept("/mnt/backups", &fs.PathError{Op: "open", Path: "/mnt/backups/iglu.part", Err: syscall.EROFS}), "ReadWritePaths=-/mnt/backups")
 }

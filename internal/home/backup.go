@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -191,10 +192,15 @@ func (s *Service) BackUpTo(ctx context.Context, folder string) error {
 
 // unkept is err in words for the owner, if it is about folder.
 func unkept(folder string, err error) error {
-	if path, ok := errors.AsType[*fs.PathError](err); ok && (strings.HasPrefix(path.Path, folder) || strings.HasPrefix(folder, path.Path)) {
-		return &WrongError{"backup", "Iglu cannot keep a backup in " + folder + ": " + path.Err.Error() + "."}
+	path, ok := errors.AsType[*fs.PathError](err)
+	if !ok || !strings.HasPrefix(path.Path, folder) && !strings.HasPrefix(folder, path.Path) {
+		return err
 	}
-	return err
+	if errors.Is(err, syscall.EROFS) { // deploy/iglu-server.service and docker-compose.yml open Iglu's own folder only
+		return &WrongError{"backup", "Iglu runs without the right to write to " + folder + ". Let it in, with ReadWritePaths=-" + folder +
+			" in its systemd service or a volume in Docker, and start it again. Its guide for a home has the steps, under Backups."}
+	}
+	return &WrongError{"backup", "Iglu cannot keep a backup in " + folder + ": " + path.Err.Error() + "."}
 }
 
 func (s *Service) writeTo(ctx context.Context, folder string) (err error) {
