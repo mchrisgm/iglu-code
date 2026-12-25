@@ -18,6 +18,7 @@ import (
 	"math/big"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,12 +40,82 @@ const (
 // sealContext binds the sealed CA key to its column.
 var sealContext = []byte("internal_ca.key_sealed")
 
-// CA is the internal certificate authority.
+// CA is a certificate authority: the internal one, or that of a home (package
+// home), which is limited to it.
 type CA struct {
 	cert *x509.Certificate
 	pem  []byte
 	key  *ecdsa.PrivateKey
 	now  func() time.Time
+
+	mu     sync.Mutex
+	leaves map[string]*tls.Certificate // by host
+}
+
+// mostLeaves bounds the certificates that are kept. At home a client names the
+// host that it wants one for.
+const mostLeaves = 64
+
+// New makes an authority called name. limit narrows what it can vouch for.
+func New(name string, limit func(*x509.Certificate)) (*CA, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	sn, err := serial()
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	tpl := &x509.Certificate{
+		SerialNumber:          sn,
+		Subject:               pkix.Name{CommonName: name},
+		NotBefore:             now.Add(-time.Hour),
+		NotAfter:              now.Add(caLifetime),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		MaxPathLenZero:        true,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+	}
+	if limit != nil {
+		limit(tpl)
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
+	if err != nil {
+		return nil, err
+	}
+	return Read(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), key)
+}
+
+// Read returns the authority with a certificate and its key.
+func Read(certPEM []byte, key *ecdsa.PrivateKey) (*CA, error) {
+	block, _ := pem.Decode(certPEM)
+	if block == nil {
+		return nil, errors.New("the CA certificate is damaged")
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	return &CA{cert: cert, pem: certPEM, key: key, now: time.Now, leaves: map[string]*tls.Certificate{}}, nil
+}
+
+// SealKey is the CA's key, sealed for a column.
+func (ca *CA) SealKey(keys *keyring.Keyring, column []byte) ([]byte, error) {
+	raw, err := x509.MarshalECPrivateKey(ca.key)
+	if err != nil {
+		return nil, err
+	}
+	return keys.Seal(raw, column)
+}
+
+// OpenKey opens what SealKey sealed.
+func OpenKey(keys *keyring.Keyring, sealed, column []byte) (*ecdsa.PrivateKey, error) {
+	der, err := keys.Open(sealed, column)
+	if err != nil {
+		return nil, err
+	}
+	return x509.ParseECPrivateKey(der)
 }
 
 // Load returns the CA, creating it on first use. Every Iglu instance gets
@@ -53,11 +124,15 @@ func Load(ctx context.Context, pool *pgxpool.Pool, keys *keyring.Keyring) (*CA, 
 	q := store.New(pool)
 	row, err := q.InternalCA(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
-		certPEM, sealed, genErr := generate(keys, time.Now())
+		ca, genErr := New("Iglu internal CA", nil)
 		if genErr != nil {
 			return nil, genErr
 		}
-		if err := q.InsertInternalCA(ctx, store.InsertInternalCAParams{CertPem: string(certPEM), KeySealed: sealed}); err != nil {
+		sealed, genErr := ca.SealKey(keys, sealContext)
+		if genErr != nil {
+			return nil, genErr
+		}
+		if err := q.InsertInternalCA(ctx, store.InsertInternalCAParams{CertPem: string(ca.pem), KeySealed: sealed}); err != nil {
 			return nil, err
 		}
 		row, err = q.InternalCA(ctx)
@@ -65,67 +140,25 @@ func Load(ctx context.Context, pool *pgxpool.Pool, keys *keyring.Keyring) (*CA, 
 	if err != nil {
 		return nil, err
 	}
-	der, err := keys.Open(row.KeySealed, sealContext)
+	key, err := OpenKey(keys, row.KeySealed, sealContext)
 	if err != nil {
 		return nil, fmt.Errorf("the internal CA key cannot be opened with IGLU_ENC_KEYS: %w", err)
 	}
-	key, err := x509.ParseECPrivateKey(der)
-	if err != nil {
-		return nil, err
-	}
-	block, _ := pem.Decode([]byte(row.CertPem))
-	if block == nil {
-		return nil, errors.New("the internal CA certificate is damaged")
-	}
-	cert, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
-		return nil, err
-	}
-	return &CA{cert: cert, pem: []byte(row.CertPem), key: key, now: time.Now}, nil
+	return Read([]byte(row.CertPem), key)
 }
 
 func serial() (*big.Int, error) {
 	return rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 }
 
-func generate(keys *keyring.Keyring, now time.Time) (certPEM, sealed []byte, err error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return nil, nil, err
-	}
-	sn, err := serial()
-	if err != nil {
-		return nil, nil, err
-	}
-	tpl := &x509.Certificate{
-		SerialNumber:          sn,
-		Subject:               pkix.Name{CommonName: "Iglu internal CA"},
-		NotBefore:             now.Add(-time.Hour),
-		NotAfter:              now.Add(caLifetime),
-		IsCA:                  true,
-		BasicConstraintsValid: true,
-		MaxPathLenZero:        true,
-		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
-	if err != nil {
-		return nil, nil, err
-	}
-	raw, err := x509.MarshalECPrivateKey(key)
-	if err != nil {
-		return nil, nil, err
-	}
-	if sealed, err = keys.Seal(raw, sealContext); err != nil {
-		return nil, nil, err
-	}
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), sealed, nil
-}
-
-// PEM is the CA certificate, for template trust stores.
+// PEM is the CA certificate, for the trust stores of templates or devices.
 func (ca *CA) PEM() []byte { return ca.pem }
 
-// leaf issues a server certificate for the listener's address.
-func (ca *CA) leaf(ip netip.Addr) (*tls.Certificate, error) {
+// Certificate is the CA's own.
+func (ca *CA) Certificate() *x509.Certificate { return ca.cert }
+
+// leaf issues a server certificate for hosts, which are names and addresses.
+func (ca *CA) leaf(hosts []string) (*tls.Certificate, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
@@ -137,12 +170,18 @@ func (ca *CA) leaf(ip netip.Addr) (*tls.Certificate, error) {
 	now := ca.now()
 	tpl := &x509.Certificate{
 		SerialNumber: sn,
-		Subject:      pkix.Name{CommonName: "Iglu internal listener"},
+		Subject:      pkix.Name{CommonName: "Iglu"},
 		NotBefore:    now.Add(-time.Hour),
 		NotAfter:     now.Add(leafLifetime),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		IPAddresses:  []net.IP{ip.AsSlice()},
+	}
+	for _, host := range hosts {
+		if ip := net.ParseIP(host); ip != nil {
+			tpl.IPAddresses = append(tpl.IPAddresses, ip)
+		} else {
+			tpl.DNSNames = append(tpl.DNSNames, host)
+		}
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tpl, ca.cert, &key.PublicKey, ca.key)
 	if err != nil {
@@ -155,27 +194,32 @@ func (ca *CA) leaf(ip netip.Addr) (*tls.Certificate, error) {
 	return &tls.Certificate{Certificate: [][]byte{der, ca.cert.Raw}, PrivateKey: key, Leaf: leaf}, nil
 }
 
+// For is a server certificate for hosts from this CA, replaced 30 days before
+// it ends.
+func (ca *CA) For(hosts ...string) (*tls.Certificate, error) {
+	ca.mu.Lock()
+	defer ca.mu.Unlock()
+	at := strings.Join(hosts, " ")
+	if cur := ca.leaves[at]; cur != nil && ca.now().Before(cur.Leaf.NotAfter.Add(-renewBefore)) {
+		return cur, nil
+	}
+	next, err := ca.leaf(hosts)
+	if err != nil {
+		return nil, err
+	}
+	if len(ca.leaves) >= mostLeaves {
+		clear(ca.leaves)
+	}
+	ca.leaves[at] = next
+	return next, nil
+}
+
 // ServerTLS is the internal listener's TLS configuration: TLS 1.3, and a
-// certificate for ip from this CA, replaced 30 days before it ends.
+// certificate for ip.
 func (ca *CA) ServerTLS(ip netip.Addr) *tls.Config {
-	var (
-		mu  sync.Mutex
-		cur *tls.Certificate
-	)
 	return &tls.Config{
-		MinVersion: tls.VersionTLS13,
-		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
-			mu.Lock()
-			defer mu.Unlock()
-			if cur == nil || ca.now().After(cur.Leaf.NotAfter.Add(-renewBefore)) {
-				next, err := ca.leaf(ip)
-				if err != nil {
-					return nil, err
-				}
-				cur = next
-			}
-			return cur, nil
-		},
+		MinVersion:     tls.VersionTLS13,
+		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return ca.For(ip.String()) },
 	}
 }
 
