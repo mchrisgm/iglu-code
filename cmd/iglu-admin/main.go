@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+
+	"github.com/mchrisgm/iglu-code/internal/home"
 )
 
 const usage = `Usage: iglu-admin <command>
@@ -33,13 +35,14 @@ Commands:
   breakglass enable --minutes N Switch it on for N minutes (at most 240) and print a one-time password
   breakglass disable            Switch it off and end its sessions
   company-provider NAME         Make microsoft or oidc the company sign-in when nobody can do it in Settings, and end every admin session
+  home passcode                 Set a new passcode for an Iglu at home; it is read from stdin
   status post FLAGS             Post an incident or maintenance to the status page's static copy, even while Iglu is down
   emergency-stop FLAGS          Stop, or cut off, every igloo in a scope through the database and Proxmox, even while the web UI is down
   upgrade check|run|rollback    Move this server to the release this program came with, or back (docs/admin/upgrading.md)
   dr check|bundle|point|restore Bring Iglu and its igloos back at the recovery site (docs/dr-runbook.md)
 
 rotate-keys, verify-audit, template import-scan, template build, storage
-import-check, internal-ca, breakglass and company-provider read
+import-check, internal-ca, breakglass, company-provider and home read
 IGLU_DATABASE_URL and IGLU_ENC_KEYS from the environment, as iglu-server does;
 template build also reads IGLU_PVE_BUILD_TOKEN_SECRET;
 template register, orphans, runtimes export, resolver-config and gateway-config
@@ -50,6 +53,9 @@ Run "iglu-admin template register -h", "iglu-admin template import-scan -h",
 "iglu-admin template build -h",
 "iglu-admin status post -h", "iglu-admin emergency-stop -h", "iglu-admin upgrade" or
 "iglu-admin dr" for more.
+
+Where the first start set Iglu up in the browser, only IGLU_DATABASE_URL has to
+be set: the rest comes from the database and from enc-keys in IGLU_DATA_DIR.
 `
 
 func main() {
@@ -68,6 +74,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
+	getenv = home.Environment(ctx, getenv)
 	if flags.NArg() == 1 && flags.Arg(0) == "rotate-keys" {
 		return rotateKeys(ctx, getenv, stdout, stderr)
 	}
@@ -100,6 +107,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	}
 	if flags.NArg() == 2 && flags.Arg(0) == "company-provider" {
 		return companyProvider(ctx, flags.Arg(1), getenv, stdout, stderr)
+	}
+	if flags.NArg() == 2 && flags.Arg(0) == "home" && flags.Arg(1) == "passcode" {
+		return homePasscode(ctx, getenv, stdin, stdout, stderr)
 	}
 	if flags.NArg() >= 2 && flags.Arg(0) == "status" && flags.Arg(1) == "post" {
 		return statusPost(ctx, flags.Args()[2:], getenv, stdin, stdout, stderr)
