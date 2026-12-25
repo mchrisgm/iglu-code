@@ -141,6 +141,7 @@ test-web: build clients-deps $(JUPYTER_TEST)/installed ## Vitest, Playwright aga
 	npm --prefix web test
 	npm --prefix web run e2e
 	npm --prefix web run e2e:no-microsoft
+	npm --prefix web run e2e:home
 	npm --prefix $(VSCODE_IGLU) test
 	node --test deploy/template/collab/*.test.mjs
 	python3 -m unittest discover -s $(JUPYTERLAB_IGLU)/tests
