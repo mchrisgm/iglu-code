@@ -143,7 +143,7 @@ Team templates are not in a [configuration export](config-export.md): they are d
 | "~/… is a link, so Iglu cannot clean what it leads to" | The author makes it a real folder in the igloo and publishes again |
 | "The node's iglu-hostd could not scan it" | `journalctl -u iglu-hostd` on that node says why |
 | "its template is too old" | The igloo's Windows template was built before this was possible. Build it again, and make the igloo anew from the new version |
-| "Windows could not be made ready for new igloos" | Sysprep refused, and the message ends with what it wrote. Often an update waits for a restart. The author restarts the igloo and publishes again |
+| "Windows could not be made ready for new igloos" | Sysprep refused, and the message ends with what it wrote. Often an update waits for a restart. The author restarts the igloo and publishes again. With `0xc004d307` in it, the igloo's template was built from an evaluation copy of Windows, whose activation can be reset once, and the template's own build did that. Build the template from your firm's own image |
 | "guest … is not in the pool" | Something else has that number, so Iglu left it alone. Look at it in Proxmox |
 
 The server logs `team_template.started`, `team_template.published`, `team_template.failed` and `team_template.removed`. The audit log

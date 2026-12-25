@@ -63,7 +63,8 @@ servers](high-availability.md), run one on each, and put the folder on storage t
 You need everything a [virtual machine template](templates.md#virtual-machine-templates) needs, and also:
 
 - **Microsoft's installer image**, in the language you want, from your licence portal, on a Proxmox storage. The build
-  accepts Microsoft's licence terms in the firm's name.
+  accepts Microsoft's licence terms in the firm's name. Microsoft's evaluation copies do for a trial, but their igloos cannot
+  become [team templates](team-templates.md#when-something-fails).
 - `xorriso` or `mkisofs` on the Iglu host, which put the build's files on a CD.
 - **Port 5986** of the build machine open to the Iglu host. Packer talks to Windows there, over TLS with a certificate that
   Windows made itself and nobody checks. So use a build bridge that only you can reach.
