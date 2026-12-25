@@ -52,6 +52,8 @@ func TestAChangeWhoseEventCannotBeWrittenIsUndone(t *testing.T) {
 	}{
 		{"an operation that only changes the database", http.MethodPost, "/api/admin/users/" + dave + "/suspend", "", `SELECT count(*) FROM users WHERE status = 'suspended'`, 1},
 		{"one that asks elsewhere too", http.MethodPost, "/api/admin/freeze", `{"scope":"all","message":"Back soon","reason":"Upgrade"}`, `SELECT count(*) FROM ops_freezes`, 1},
+		{"a step of the setup", http.MethodPut, "/api/admin/setup/steps/security", `{"state":"done"}`, `SELECT count(*) FROM setup_progress`, 1},
+		{"an invitation, which looks the person up first", http.MethodPost, "/api/admin/pending-users", `{"email":"sam@firm.example"}`, `SELECT count(*) FROM pending_users`, 1},
 		{"a governed change applied at once", http.MethodPost, "/api/admin/policies", `{"name":"First","kind":"grant","fields":{}}`, `SELECT count(*) FROM policies WHERE name = 'First'`, 1},
 		{"a proposal", http.MethodPost, "/api/admin/policies", `{"name":"Second","kind":"grant","fields":{}}`, `SELECT count(*) FROM change_requests WHERE status = 'pending'`, 2},
 	}

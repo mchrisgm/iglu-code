@@ -84,6 +84,7 @@ func (s *Server) finishLink(ctx context.Context, request FinishLoginRequestObjec
 		slog.ErrorContext(ctx, "account link failed", "event", "auth.link_failed", "error", err.Error())
 		return fail("failed", "internal error")
 	}
+	s.identity.TellDirectory(ctx, profile)
 	if _, enabled := s.provider(profile.Provider); !enabled {
 		return done("linked=" + string(profile.Provider) + "&sign_in=no")
 	}

@@ -161,7 +161,7 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 		if governed && !replaying && s.govern(ctx, w, r, operation, g, request) {
 			return nil, nil
 		}
-		if governed || recordedTogether[operation] {
+		if governed && !lookedUpFirst[operation] || recordedTogether[operation] {
 			return s.answerTogether(ctx, operation, func(ctx context.Context) (any, error) { return next(ctx, w, r, request) })
 		}
 		return next(ctx, w, r, request)
@@ -467,6 +467,7 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 		slog.ErrorContext(ctx, "sign-in failed", "event", "auth.sign_in_failed", "error", err.Error())
 		return fail("sign_in_failed", "internal error")
 	}
+	s.identity.TellDirectory(ctx, profile)
 	// No Max-Age: the cookie goes when the browser closes, and the server
 	// ends the session at its lifetime or idle timeout either way.
 	setCookie(ctx, sessionCookie, token, 0)

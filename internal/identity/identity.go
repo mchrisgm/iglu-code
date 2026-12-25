@@ -351,11 +351,16 @@ func (s *Service) SignInFrom(ctx context.Context, p Profile, c Client, from []by
 	if err != nil {
 		return "", fmt.Errorf("identity: sign in: %w", err)
 	}
-	s.signedIn(ctx, p)
+	if !store.InTx(ctx) {
+		s.TellDirectory(ctx, p)
+	}
 	return token, nil
 }
 
-func (s *Service) signedIn(ctx context.Context, p Profile) {
+// TellDirectory tells the firm's SCIM directory of an account that has just
+// signed in or been linked. In a caller's transaction the caller does it, after
+// the commit: whoever changes the directory locks it before any account.
+func (s *Service) TellDirectory(ctx context.Context, p Profile) {
 	if p.Provider != OIDC || s.SignedIn == nil {
 		return
 	}
@@ -607,8 +612,8 @@ func (s *Service) Link(ctx context.Context, userID string, p Profile) error {
 		}
 		return s.remember(ctx, q, p)
 	})
-	if err == nil {
-		s.signedIn(ctx, p)
+	if err == nil && !store.InTx(ctx) {
+		s.TellDirectory(ctx, p)
 	}
 	return err
 }

@@ -49,6 +49,11 @@ var recordedTogether = map[string]bool{
 	"SendProblemReport": true, "CloseProblemReport": true,
 }
 
+// lookedUpFirst names the governed operations that ask the firm's directory
+// about people, one by one. No transaction waits for that: the
+// handlers call together for each person instead.
+var lookedUpFirst = map[string]bool{"CreatePendingUser": true, "InvitePendingMember": true, "ImportPendingUsers": true, "ImportGroupMembers": true}
+
 // together runs change in one transaction with the audit events it records:
 // both stay, or neither does. In the middle of another change it is part of
 // that one's transaction.

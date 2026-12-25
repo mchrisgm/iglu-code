@@ -12749,7 +12749,8 @@ Closes the gap that D-108 left (issue #113): a crash between a change and its ev
   change approval already uses (`store.WithTx`, D-201). The 250 calls of `record` stay as they are. **Rejected: passing the event into each service method**, which would have changed as many
   signatures and tests.
 - **A handler that also asks a provider, or keeps something in memory**, calls `together` itself for the part that is a change: freezes, status posts, projects, sign-in and sign-out, linking,
-  erasure and download decisions. No transaction waits for GitHub or Microsoft.
+  erasure, download decisions, and invitations, where each person is looked up first. No transaction waits for GitHub or Microsoft.
+- **The SCIM directory hears of a sign-in after its commit** (`TellDirectory`), because its lock comes before any account's (D-970).
 - **Events are written last**, just before the commit. Every event takes the one lock of the chain, so a change that kept it and then waited for a row could block, and deadlock with, everybody else's.
 - **If the event cannot be written, the change is undone** and the person sees an error, also at sign-in: §21 says that everything is audited. Only the break-glass account still
   gets in, since it is there for when something is broken; its event is then in the server's log.
