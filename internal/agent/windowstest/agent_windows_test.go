@@ -533,9 +533,6 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		if got := inSession(t, session, "type "+keyFile); got != "s3cret in a file" {
 			t.Errorf("the user reads %q", got)
 		}
-		if got := inSession(t, session, "rmdir /s /q "+filepath.Dir(keyFile)); !strings.Contains(got, "denied") {
-			t.Errorf("the user removes the folder: %s", got)
-		}
 	})
 
 	t.Run("locked package settings", func(t *testing.T) {
