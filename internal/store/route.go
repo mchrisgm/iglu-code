@@ -25,6 +25,10 @@ func WithTx(ctx context.Context, tx pgx.Tx) context.Context {
 	return context.WithValue(ctx, txKey{}, tx)
 }
 
+// Apart returns ctx without the transaction WithTx gave it, for what has to
+// stay even when that transaction is undone.
+func Apart(ctx context.Context) context.Context { return context.WithValue(ctx, txKey{}, nil) }
+
 // InTx reports whether ctx carries a transaction from WithTx. State kept
 // outside the database must not follow a change made under one: it may yet
 // be rolled back.

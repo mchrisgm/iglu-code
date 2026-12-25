@@ -278,7 +278,14 @@ func (s *Service) Send(ctx context.Context, users []string, n Notice) (int, erro
 	if s.elsewhere(ctx, n) {
 		return 0, nil
 	}
-	return send(ctx, store.New(s.pool), users, n)
+	sent := 0
+	// A transaction of its own, so that a notice that fails does not take the
+	// change it is about with it (store.WithTx).
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
+		sent, err = send(ctx, store.New(tx), users, n)
+		return err
+	})
+	return sent, err
 }
 
 // elsewhere says whether n asks for a decision that is made in a ticket.
