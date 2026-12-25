@@ -4633,6 +4633,24 @@ func (e RoleAssignmentStatus) Valid() bool {
 	}
 }
 
+// Defines values for RuntimePlatform.
+const (
+	Linux   RuntimePlatform = "linux"
+	Windows RuntimePlatform = "windows"
+)
+
+// Valid indicates whether the value is a known member of the RuntimePlatform enum.
+func (e RuntimePlatform) Valid() bool {
+	switch e {
+	case Linux:
+		return true
+	case Windows:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RuntimeRolloutStage.
 const (
 	RuntimeRolloutStageN100 RuntimeRolloutStage = 100
@@ -9351,7 +9369,7 @@ type AuthProviders struct {
 }
 
 // AvailableRuntime A version an upstream index offers, ready to import as it is. It has
-// neither checksum where upstream publishes none (R from Posit): the
+// neither checksum where upstream publishes none (R): the
 // import then needs one from elsewhere, such as the firm's Artifactory.
 type AvailableRuntime struct {
 	// EolDate When upstream ends support for this line, when it says.
@@ -9360,6 +9378,9 @@ type AvailableRuntime struct {
 
 	// NotesUrl Upstream's release notes.
 	NotesUrl string `json:"notes_url"`
+
+	// Platform Which igloos a build is for; `linux` when left out.
+	Platform RuntimePlatform `json:"platform"`
 
 	// Sha256 Upstream's published SHA-256 of the build.
 	Sha256 *string `json:"sha256,omitempty"`
@@ -12613,7 +12634,7 @@ type IglooChoices struct {
 	// Fields The igloo settings, in registry order.
 	Fields []SettingDefinition `json:"fields"`
 
-	// Languages The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
+	// Languages The languages and versions the person may give a Linux igloo (spec §12.22), in catalogue order.
 	Languages  []LanguageChoice `json:"languages"`
 	NamingRule *NamingRule      `json:"naming_rule,omitempty"`
 
@@ -12641,6 +12662,9 @@ type IglooChoices struct {
 		Group NamedRef `json:"group"`
 	} `json:"team,omitempty"`
 	Templates []TemplateChoice `json:"templates"`
+
+	// WindowsLanguages The same for a Windows igloo, which has builds of its own.
+	WindowsLanguages []LanguageChoice `json:"windows_languages"`
 }
 
 // IglooCollab defines model for IglooCollab.
@@ -14217,7 +14241,8 @@ type NewIgloo struct {
 	// Repos Cloned when the igloo first starts. Leave out for a blank workspace.
 	Repos *[]CloneRequest `json:"repos,omitempty"`
 
-	// Runtimes Language → version, from the choices' `languages` (spec §12.22).
+	// Runtimes Language → version, from the choices' `languages` (spec §12.22),
+	// or `windows_languages` when the template makes a Windows igloo.
 	// Leave out for every language's default; an empty object installs
 	// none. A version not offered is a violation (422).
 	Runtimes *map[string]string `json:"runtimes,omitempty"`
@@ -15898,6 +15923,9 @@ type RuntimeIglooAtRisk struct {
 	Version   string              `json:"version"`
 }
 
+// RuntimePlatform Which igloos a build is for; `linux` when left out.
+type RuntimePlatform string
+
 // RuntimeRollout A staged patch rollout (spec §12.22).
 type RuntimeRollout struct {
 	// CompletedAt When a newer patch of the same line took over.
@@ -15973,10 +16001,34 @@ type RuntimeVersion struct {
 	// findings by severity, how many of those have a fix available, and the
 	// worst twenty. Absent until a scan is imported.
 	Vulnerabilities *TemplateVulnerabilities `json:"vulnerabilities,omitempty"`
+
+	// Windows A version's build for Windows igloos, absent when it has none. A version
+	// with no build for Linux igloos has an empty `artifact_ref`.
+	Windows *RuntimeWindowsBuild `json:"windows,omitempty"`
 }
 
 // RuntimeVersionKind defines model for RuntimeVersion.Kind.
 type RuntimeVersionKind string
+
+// RuntimeWindowsBuild A version's build for Windows igloos, absent when it has none. A version
+// with no build for Linux igloos has an empty `artifact_ref`.
+type RuntimeWindowsBuild struct {
+	// Published Offered to Windows igloos (while the version is current or supported).
+	Published   bool       `json:"published"`
+	PublishedAt *time.Time `json:"published_at,omitempty"`
+	ScannedAt   *time.Time `json:"scanned_at,omitempty"`
+
+	// Sha256 The build's SHA-256, checked against upstream's published checksum at import.
+	Sha256 string `json:"sha256"`
+
+	// SignatureOk Upstream signs this build and its signature checked out.
+	SignatureOk bool `json:"signature_ok"`
+
+	// Vulnerabilities The newest vulnerability scan of a template version (spec §12.7):
+	// findings by severity, how many of those have a fix available, and the
+	// worst twenty. Absent until a scan is imported.
+	Vulnerabilities *TemplateVulnerabilities `json:"vulnerabilities,omitempty"`
+}
 
 // SavePoint defines model for SavePoint.
 type SavePoint struct {
@@ -21736,6 +21788,9 @@ type ImportRuntimeJSONBody struct {
 	// Lang A language or tool, such as python or ruff.
 	Lang  string  `json:"lang"`
 	Notes *string `json:"notes,omitempty"`
+
+	// Platform Which igloos a build is for; `linux` when left out.
+	Platform *RuntimePlatform `json:"platform,omitempty"`
 
 	// Sha256 Upstream's published SHA-256 of the artifact. Give this or sha512, not both.
 	Sha256 *string `json:"sha256,omitempty"`

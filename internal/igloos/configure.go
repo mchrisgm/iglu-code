@@ -179,7 +179,7 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 	}
 	if len(chosen) > 0 {
 		err = b.do(ctx, "runtimes", "Installing languages", func() error {
-			return svc.applyRuntimes(ctx, row.ID, agent, chosen)
+			return svc.applyRuntimes(ctx, row.ID, row.WorkspaceKind, agent, chosen)
 		})
 		if err != nil {
 			return err
@@ -249,9 +249,9 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 // applyRuntimes installs the chosen versions, each the default of its
 // language, and records them (spec §12.22). A version blocked or withdrawn
 // since it was chosen is left out, and logged.
-func (s *Service) applyRuntimes(ctx context.Context, id pgtype.UUID, agent Agent, chosen map[string]runtimes.Choice) error {
+func (s *Service) applyRuntimes(ctx context.Context, id pgtype.UUID, kind string, agent Agent, chosen map[string]runtimes.Choice) error {
 	q := store.New(s.pool)
-	all, err := q.InstallableRuntimes(ctx)
+	all, err := q.InstallableRuntimes(ctx, kind == KindWindowsVM)
 	if err != nil {
 		return err
 	}

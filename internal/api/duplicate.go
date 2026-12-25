@@ -133,7 +133,7 @@ func (s *Server) GetDuplicateChoices(ctx context.Context, request GetDuplicateCh
 		}
 	}
 	slices.Sort(out.Adjusted)
-	if out.Runtimes, err = s.keptRuntimes(ctx, ents, ig.RuntimesJson); err != nil {
+	if out.Runtimes, err = s.keptRuntimes(ctx, ents, ig.WorkspaceKind, ig.RuntimesJson); err != nil {
 		return nil, err
 	}
 	attached, err := s.dataAccess.Attachments(ctx, ig.ID.String())
@@ -179,14 +179,14 @@ func sameJSON(a, b json.RawMessage) bool {
 	return string(one) == string(two)
 }
 
-// keptRuntimes are an igloo's language versions that its owner may still
-// have (spec §12.22), as a create asks for them.
-func (s *Server) keptRuntimes(ctx context.Context, ents map[string]entitlements.Field, chosen []byte) (map[string]string, error) {
+// keptRuntimes are the language versions of an igloo of a kind that its owner
+// may still have (spec §12.22), as a create asks for them.
+func (s *Server) keptRuntimes(ctx context.Context, ents map[string]entitlements.Field, kind string, chosen []byte) (map[string]string, error) {
 	var have map[string]struct {
 		Version string `json:"version"`
 	}
 	_ = json.Unmarshal(chosen, &have) // written by Iglu
-	offers, err := s.runtimeOffers(ctx, ents["runtimes.allowed"].Value, ents)
+	offers, err := s.runtimeOffers(ctx, ents["runtimes.allowed"].Value, ents, kind)
 	out := map[string]string{}
 	for _, o := range offers {
 		for _, v := range o.Versions {
@@ -278,7 +278,7 @@ func (s *Server) duplicateIgloo(ctx context.Context, session identity.Session, i
 	}
 	versions := deref(b.Runtimes)
 	if b.Runtimes == nil {
-		if versions, err = s.keptRuntimes(ctx, ents, ig.RuntimesJson); err != nil {
+		if versions, err = s.keptRuntimes(ctx, ents, ig.WorkspaceKind, ig.RuntimesJson); err != nil {
 			return answer{}, err
 		}
 	}

@@ -117,7 +117,7 @@ func (a repoAsk) all(ctx context.Context, c repoconfig.Config) error {
 	if err := a.template(ctx, c.Template); err != nil {
 		return err
 	}
-	ents, _, err := a.s.forTemplate(ctx, a.ents, deref(a.out.TemplateId)) // the sizes it asks for are of that template's kind
+	ents, template, err := a.s.forTemplate(ctx, a.ents, deref(a.out.TemplateId)) // the sizes it asks for are of that template's kind
 	if err != nil {
 		return err
 	}
@@ -158,7 +158,7 @@ func (a repoAsk) all(ctx context.Context, c repoconfig.Config) error {
 			a.out.Settings[key] = append(have, id)
 		}
 	}
-	if err := a.runtimes(ctx, c.Runtimes); err != nil {
+	if err := a.runtimes(ctx, template.Kind, c.Runtimes); err != nil {
 		return err
 	}
 	if err := a.data(ctx, c.Data); err != nil {
@@ -250,11 +250,11 @@ func (a repoAsk) template(ctx context.Context, want string) error {
 
 // runtimes takes, for each language, the version a file names or the newest
 // under it: 3.12 is 3.12.8 where that is what Iglu installs.
-func (a repoAsk) runtimes(ctx context.Context, want map[string]string) error {
+func (a repoAsk) runtimes(ctx context.Context, kind string, want map[string]string) error {
 	if len(want) == 0 {
 		return nil
 	}
-	offers, err := a.s.runtimeOffers(ctx, a.ents["runtimes.allowed"].Value, a.ents)
+	offers, err := a.s.runtimeOffers(ctx, a.ents["runtimes.allowed"].Value, a.ents, kind)
 	if err != nil {
 		return err
 	}

@@ -102,8 +102,8 @@ func rank(order []string, lang string) int {
 // Statuses are what a version may be marked.
 var Statuses = []string{"current", "supported", "deprecated", "blocked"}
 
-// Change is what SetStatus did: the status before, and whether this was
-// the version's publishing (its first move to current or supported).
+// Change is what SetStatus did: the status before, and whether it published
+// the version, or a build that was added to it.
 type Change struct {
 	Was       string
 	Published bool
@@ -111,8 +111,8 @@ type Change struct {
 	Rollout bool
 }
 
-// SetStatus marks a version. Marking an unpublished version current or
-// supported publishes it, by by.
+// SetStatus marks a version. Marking it current or supported publishes the
+// builds of it that are not published yet, by by.
 // Under a caller's transaction (change approval's trial) it writes to that.
 func (s *Service) SetStatus(ctx context.Context, lang, version, status, by string) (Change, error) {
 	if !slices.Contains(Statuses, status) {
@@ -131,7 +131,7 @@ func (s *Service) SetStatus(ctx context.Context, lang, version, status, by strin
 	if err != nil {
 		return Change{}, fmt.Errorf("runtimes: set status: %w", err)
 	}
-	change := Change{Was: row.Was, Published: !row.WasPublished && (status == "current" || status == "supported")}
+	change := Change{Was: row.Was, Published: row.Unpublished && (status == "current" || status == "supported")}
 	if change.Published {
 		change.Rollout, err = s.startRollout(ctx, lang, version)
 	}
@@ -151,7 +151,7 @@ func (s *Service) startRollout(ctx context.Context, lang, version string) (bool,
 	for _, r := range all {
 		if r.Lang == lang && Line(r.Version) == Line(version) && Compare(r.Version, version) < 0 {
 			older = append(older, r.Version)
-			any = any || r.PublishedAt.Valid
+			any = any || r.PublishedAt.Valid || r.WindowsPublishedAt.Valid
 		}
 	}
 	if !any {

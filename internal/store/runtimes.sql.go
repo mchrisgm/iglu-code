@@ -99,7 +99,8 @@ func (q *Queries) IglooBlockedRuntimes(ctx context.Context, iglooID pgtype.UUID)
 }
 
 const iglooRuntimeArtifacts = `-- name: IglooRuntimeArtifacts :many
-SELECT ir.lang, ir.version, r.sha256 FROM igloo_runtimes ir
+SELECT ir.lang, ir.version, (CASE WHEN i.workspace_kind = 'vm_windows' THEN r.windows_sha256 ELSE r.sha256 END)::text AS sha256 FROM igloo_runtimes ir
+JOIN igloos i ON i.id = ir.igloo_id
 JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
 WHERE ir.igloo_id = $1 ORDER BY ir.lang, ir.version
 `
@@ -257,9 +258,46 @@ func (q *Queries) ImportRuntime(ctx context.Context, arg ImportRuntimeParams) (i
 	return result.RowsAffected(), nil
 }
 
+const importWindowsRuntime = `-- name: ImportWindowsRuntime :execrows
+INSERT INTO runtimes (lang, version, windows_sha256, windows_signature_ok, eol_date, notes, windows_scan_json, windows_scanned_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+ON CONFLICT (lang, version) DO UPDATE SET windows_sha256 = EXCLUDED.windows_sha256, windows_signature_ok = EXCLUDED.windows_signature_ok,
+    eol_date = coalesce(EXCLUDED.eol_date, runtimes.eol_date), notes = coalesce(nullif(EXCLUDED.notes, ''), runtimes.notes),
+    windows_scan_json = EXCLUDED.windows_scan_json, windows_scanned_at = EXCLUDED.windows_scanned_at
+WHERE runtimes.windows_published_at IS NULL
+`
+
+type ImportWindowsRuntimeParams struct {
+	Lang        string
+	Version     string
+	Sha256      string
+	SignatureOk bool
+	EolDate     pgtype.Date
+	Notes       string
+	ScanJson    []byte
+}
+
+// ImportRuntime for a version's Windows build. What the catalogue already says
+// of the version stays, unless the import says something else.
+func (q *Queries) ImportWindowsRuntime(ctx context.Context, arg ImportWindowsRuntimeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, importWindowsRuntime,
+		arg.Lang,
+		arg.Version,
+		arg.Sha256,
+		arg.SignatureOk,
+		arg.EolDate,
+		arg.Notes,
+		arg.ScanJson,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const installableRuntimes = `-- name: InstallableRuntimes :many
-SELECT lang, version, status, sha256, eol_date FROM runtimes
-WHERE published_at IS NOT NULL AND status <> 'blocked'
+SELECT lang, version, status, (CASE WHEN $1::bool THEN windows_sha256 ELSE sha256 END)::text AS sha256, eol_date FROM runtimes
+WHERE (CASE WHEN $1::bool THEN windows_published_at ELSE published_at END) IS NOT NULL AND status <> 'blocked'
 ORDER BY lang, version
 `
 
@@ -271,9 +309,10 @@ type InstallableRuntimesRow struct {
 	EolDate pgtype.Date
 }
 
-// The versions igloos may be given: published and not blocked (spec §12.22).
-func (q *Queries) InstallableRuntimes(ctx context.Context) ([]InstallableRuntimesRow, error) {
-	rows, err := q.db.Query(ctx, installableRuntimes)
+// The versions that Linux igloos, or Windows igloos, may be given: published
+// and not blocked (spec §12.22).
+func (q *Queries) InstallableRuntimes(ctx context.Context, windows bool) ([]InstallableRuntimesRow, error) {
+	rows, err := q.db.Query(ctx, installableRuntimes, windows)
 	if err != nil {
 		return nil, err
 	}
@@ -631,27 +670,33 @@ func (q *Queries) RuntimeUseByGroup(ctx context.Context, arg RuntimeUseByGroupPa
 const runtimes = `-- name: Runtimes :many
 SELECT r.lang, r.version, r.status, r.artifact_ref, r.sha256, r.signature_ok, r.eol_date, r.notes,
        r.published_at, r.published_by, r.change_request_id, r.blocked_at, r.created_at, r.scan_json, r.scanned_at,
+       r.windows_sha256, r.windows_signature_ok, r.windows_scan_json, r.windows_scanned_at, r.windows_published_at,
        (SELECT count(*) FROM igloo_runtimes ir WHERE ir.lang = r.lang AND ir.version = r.version) AS igloos
 FROM runtimes r ORDER BY r.lang, r.created_at, r.version
 `
 
 type RuntimesRow struct {
-	Lang            string
-	Version         string
-	Status          string
-	ArtifactRef     string
-	Sha256          string
-	SignatureOk     bool
-	EolDate         pgtype.Date
-	Notes           string
-	PublishedAt     pgtype.Timestamptz
-	PublishedBy     pgtype.UUID
-	ChangeRequestID pgtype.UUID
-	BlockedAt       pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	ScanJson        []byte
-	ScannedAt       pgtype.Timestamptz
-	Igloos          int64
+	Lang               string
+	Version            string
+	Status             string
+	ArtifactRef        string
+	Sha256             string
+	SignatureOk        bool
+	EolDate            pgtype.Date
+	Notes              string
+	PublishedAt        pgtype.Timestamptz
+	PublishedBy        pgtype.UUID
+	ChangeRequestID    pgtype.UUID
+	BlockedAt          pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	ScanJson           []byte
+	ScannedAt          pgtype.Timestamptz
+	WindowsSha256      string
+	WindowsSignatureOk bool
+	WindowsScanJson    []byte
+	WindowsScannedAt   pgtype.Timestamptz
+	WindowsPublishedAt pgtype.Timestamptz
+	Igloos             int64
 }
 
 // The runtime catalogue with the igloos that use each version (spec §12.22).
@@ -680,6 +725,11 @@ func (q *Queries) Runtimes(ctx context.Context) ([]RuntimesRow, error) {
 			&i.CreatedAt,
 			&i.ScanJson,
 			&i.ScannedAt,
+			&i.WindowsSha256,
+			&i.WindowsSignatureOk,
+			&i.WindowsScanJson,
+			&i.WindowsScannedAt,
+			&i.WindowsPublishedAt,
 			&i.Igloos,
 		); err != nil {
 			return nil, err
@@ -693,8 +743,8 @@ func (q *Queries) Runtimes(ctx context.Context) ([]RuntimesRow, error) {
 }
 
 const servableRuntime = `-- name: ServableRuntime :one
-SELECT artifact_ref FROM runtimes
-WHERE sha256 = $1 AND published_at IS NOT NULL AND status <> 'blocked'
+SELECT (CASE WHEN windows_sha256 = $1 THEN windows_sha256 ELSE artifact_ref END)::text AS artifact_ref FROM runtimes
+WHERE status <> 'blocked' AND (sha256 = $1 AND published_at IS NOT NULL OR windows_sha256 = $1 AND windows_published_at IS NOT NULL)
 LIMIT 1
 `
 
@@ -724,12 +774,15 @@ func (q *Queries) SetRolloutStage(ctx context.Context, arg SetRolloutStageParams
 
 const setRuntimeStatus = `-- name: SetRuntimeStatus :one
 UPDATE runtimes r SET status = $1,
-    published_at = CASE WHEN r.published_at IS NULL AND $1 IN ('current', 'supported') THEN now() ELSE r.published_at END,
-    published_by = CASE WHEN r.published_at IS NULL AND $1 IN ('current', 'supported') THEN $2::uuid ELSE r.published_by END,
+    published_at = CASE WHEN was.linux AND $1 IN ('current', 'supported') THEN now() ELSE r.published_at END,
+    windows_published_at = CASE WHEN was.windows AND $1 IN ('current', 'supported') THEN now() ELSE r.windows_published_at END,
+    published_by = CASE WHEN (was.linux OR was.windows) AND $1 IN ('current', 'supported') THEN $2::uuid ELSE r.published_by END,
     blocked_at = CASE WHEN $1 = 'blocked' THEN coalesce(r.blocked_at, now()) END
-FROM (SELECT status, published_at IS NOT NULL AS published FROM runtimes WHERE lang = $3 AND version = $4 FOR UPDATE) was
+FROM (SELECT status, published_at IS NULL AND (artifact_ref <> '' OR windows_sha256 = '') AS linux,
+          windows_published_at IS NULL AND windows_sha256 <> '' AS windows
+      FROM runtimes WHERE lang = $3 AND version = $4 FOR UPDATE) was
 WHERE r.lang = $3 AND r.version = $4
-RETURNING was.status AS was, was.published::boolean AS was_published
+RETURNING was.status AS was, (was.linux OR was.windows)::boolean AS unpublished
 `
 
 type SetRuntimeStatusParams struct {
@@ -740,12 +793,13 @@ type SetRuntimeStatusParams struct {
 }
 
 type SetRuntimeStatusRow struct {
-	Was          string
-	WasPublished bool
+	Was         string
+	Unpublished bool
 }
 
-// Publishing (the first move to current or supported) records who and when;
-// the grace period of a blocked version counts from when it was first blocked.
+// Publishing (a move to current or supported while a build is not published)
+// records who and when, and publishes the builds there are; the grace period of
+// a blocked version counts from when it was first blocked.
 func (q *Queries) SetRuntimeStatus(ctx context.Context, arg SetRuntimeStatusParams) (SetRuntimeStatusRow, error) {
 	row := q.db.QueryRow(ctx, setRuntimeStatus,
 		arg.Status,
@@ -754,13 +808,13 @@ func (q *Queries) SetRuntimeStatus(ctx context.Context, arg SetRuntimeStatusPara
 		arg.Version,
 	)
 	var i SetRuntimeStatusRow
-	err := row.Scan(&i.Was, &i.WasPublished)
+	err := row.Scan(&i.Was, &i.Unpublished)
 	return i, err
 }
 
 const stampRuntime = `-- name: StampRuntime :exec
 UPDATE runtimes SET change_request_id = $1
-WHERE lang = $2 AND version = $3 AND published_at = now()
+WHERE lang = $2 AND version = $3 AND (published_at = now() OR windows_published_at = now())
 `
 
 type StampRuntimeParams struct {
@@ -781,7 +835,7 @@ WITH ended AS (
     WHERE e.lang = $1::text AND e.version = ANY($3::text[]) AND e.completed_at IS NULL
 )
 INSERT INTO runtime_rollouts (lang, version) VALUES ($1::text, $2::text)
-ON CONFLICT (lang, version) DO NOTHING
+ON CONFLICT (lang, version) DO UPDATE SET stage = DEFAULT, stage_at = now(), completed_at = NULL
 `
 
 type StartRuntimeRolloutParams struct {
@@ -790,8 +844,9 @@ type StartRuntimeRolloutParams struct {
 	Older   []string
 }
 
-// Starts the staged rollout of a newly published patch, and ends the
-// rollouts of older patches of the same release line (spec §12.22).
+// Starts the staged rollout of a newly published patch, again when its build
+// for the other kind of igloo comes later, and ends the rollouts of older
+// patches of the same release line (spec §12.22).
 func (q *Queries) StartRuntimeRollout(ctx context.Context, arg StartRuntimeRolloutParams) error {
 	_, err := q.db.Exec(ctx, startRuntimeRollout, arg.Lang, arg.Version, arg.Older)
 	return err
