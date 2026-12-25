@@ -71,6 +71,8 @@ gpu-vm) GPU_DRIVER=$VM_GPU_DRIVER ;;
 *) die "unknown flavour $FLAVOUR" ;;
 esac
 export DEBIAN_FRONTEND=noninteractive
+# `pct exec` starts this without /usr/local/bin, where the tools below go.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 # fetch URL SHA256 FILE downloads URL to FILE and refuses it unless it hashes to SHA256.
 fetch() {
