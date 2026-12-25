@@ -33,6 +33,7 @@ older agents do not have, and Iglu works with the current number and the one bef
 | 1 | The agent of a Windows igloo answers Iglu's extension in VS Code, and makes an ODBC data source for Oracle | The extension says that the igloo's agent does not answer. An Oracle source has no ODBC name there |
 | 1 | A Windows igloo has PowerShell in the browser, and records the commands typed in PowerShell | The igloo has its desktop alone, whose screen is recorded. No typed commands arrive |
 | 1 | A Windows igloo runs jobs, hosted sites and tunnels | A job there fails, and its run says to move the igloo to the template's newest version. Sites do not come online, and tunnels do not open |
+| 1 | The programs of Rust are on PATH, and the agent runs the version of Rust a repository pins | No `cargo` or `rustc` in a terminal. In an igloo with a repository that pins Rust, no repository gets the versions it pins |
 
 Iglu needs protocol 0 or newer today. An igloo whose agent is older than Iglu works with is marked
 **Too old** in **Admin → Upgrades**, and features that need a newer agent stay off in it.
