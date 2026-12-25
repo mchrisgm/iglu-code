@@ -1,8 +1,12 @@
 package main
 
 import (
+	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"bytes"
+	"cmp"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,8 +14,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/ulikunitz/xz"
 
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
@@ -44,8 +51,9 @@ func scanRuntime(ctx context.Context, artifact string) (json.RawMessage, error) 
 	return json.Marshal(sum)
 }
 
-// unpack puts what an artifact holds into dir. It already matched upstream's
-// checksum (and signature, where upstream signs).
+// unpack puts what an artifact holds into dir, without the help of a program: Iglu's
+// image has none. It already matched upstream's checksum (and signature, where
+// upstream signs).
 func unpack(ctx context.Context, artifact, dir string) error {
 	f, err := os.Open(artifact) //nolint:gosec // a store path Iglu made
 	if err != nil {
@@ -53,9 +61,10 @@ func unpack(ctx context.Context, artifact, dir string) error {
 	}
 	defer func() { _ = f.Close() }()
 	start := make([]byte, 2)
-	if _, err := io.ReadFull(f, start); err != nil {
+	if _, err := f.ReadAt(start, 0); err != nil {
 		return err
 	}
+	var packed io.Reader
 	switch string(start) {
 	case "PK": // the builds for Windows are ZIP files
 		z, err := zip.OpenReader(artifact)
@@ -68,11 +77,49 @@ func unpack(ctx context.Context, artifact, dir string) error {
 		// R's installer for Windows. Trivy knows no R packages, in the Linux build
 		// neither, so there would be nothing to find in it.
 		return nil
+	case "\x1f\x8b":
+		packed, err = gzip.NewReader(f)
+	default:
+		packed, err = xz.NewReader(bufio.NewReader(f))
 	}
-	// GNU tar refuses absolute and ".." names and defers links that point out of
-	// the folder.
-	_, err = runTool(ctx, "tar", "-xf", artifact, "-C", dir, "--no-same-owner", "--no-same-permissions")
-	return err
+	if err != nil {
+		return err
+	}
+	return untar(ctx, tar.NewReader(packed), dir)
+}
+
+// untar puts the files of an archive into dir, which no name in it leads out of. Links
+// are left out, as what they lead to is in the archive too.
+func untar(ctx context.Context, from *tar.Reader, dir string) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	for {
+		h, err := from.Next()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err := cmp.Or(err, ctx.Err()); err != nil {
+			return err
+		}
+		if h.Typeflag != tar.TypeReg {
+			continue
+		}
+		name := path.Clean(h.Name)
+		if err := root.MkdirAll(path.Dir(name), 0o700); err != nil {
+			return err
+		}
+		to, err := root.OpenFile(name, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, h.FileInfo().Mode().Perm()|0o600) // Trivy looks into programs that may run
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(to, from) //nolint:gosec // the size of a build that upstream signed
+		if err := errors.Join(err, to.Close()); err != nil {
+			return err
+		}
+	}
 }
 
 // runTool runs a command and returns its output, or an error with the end of
