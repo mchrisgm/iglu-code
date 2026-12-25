@@ -33,14 +33,17 @@ changes nothing and records nothing, except a refused sign-in.
 | `auth.logout` | user | Someone signs out. | |
 | `auth.break_glass` | user | Someone signs in with the [break-glass account](admin/break-glass.md) (`success`), or tries with a wrong or reused password or code, or outside the window (`denied`). | |
 | `cli_login.approve`, `cli_login.deny` | user | Someone approves or refuses a sign-in of the `iglu` command on the Device page (spec §24.7). | `scopes`, `os`, `version` |
-| `cli_token.issue` | cli_token | An approved sign-in collects its token. | `scopes` |
-| `cli_token.revoke` | cli_token | A machine is signed out: by `iglu logout`, from Profile, or because its refresh token was used twice. | `reason`: `logout`, `profile` or `refresh_token_reused` |
+| `cli_token.issue` | cli_token | An approved sign-in collects its token, or a person makes a key for an AI assistant. | `scopes`; for assistants also `kind`: `app` or `key`, and a key's `name` and `days` |
+| `cli_token.revoke` | cli_token | A machine is signed out or an AI assistant disconnected: by itself, from Profile, or because its refresh token was used twice. | `reason`: `logout`, `profile` or `refresh_token_reused` |
 | `ssh_key.add`, `ssh_key.remove` | ssh_key | Someone registers an SSH key on Profile, or removes one (spec §26.3). | `fingerprint`, `type`, `expires_at` |
 | `settings_sync.restore` | settings_sync | Someone made an earlier version of their editor settings the one that new igloos start with (spec §26.1). | |
 | `settings_sync.clear` | settings_sync | Someone deleted every version of their editor settings. | `versions`: how many |
 | `dotfiles.set` | dotfiles | Someone chose the repository their new igloos get dotfiles from (spec §26.2). | `provider`, `repo`, `script` |
 | `dotfiles.clear` | dotfiles | Someone removed that choice. | |
-| `mcp.call` | mcp_tool | An AI assistant called a tool of `iglu mcp` (spec §26.4), named by the target. A call that policy refuses is `denied`. Calls over the limit per minute are recorded up to that same number per minute. | `arguments` (secrets masked, 200 characters each), `action`, `client` (`mcp`), `result`: `ok`, `preview`, or the refusal's code, such as `mcp_off`, `read_only`, `logs_off`, `rate_limited`, `bad_arguments`, `not_found`, `bad_preview` or `preview_expired` |
+| `assistant.connect` | user | A person connected an AI assistant (extension §51.1). | `name`, which the assistant gives itself, `redirect_host`, `rights` |
+| `assistant.refuse` | user | A person refused an AI assistant. | `name`, `redirect_host` |
+| `assistant.confirm_admin` | cli_token | A person confirmed that an assistant may go on using their admin roles. | |
+| `mcp.call` | mcp_tool | An AI assistant called a tool at `/mcp` or through `iglu mcp` (spec §26.4, extension §52), named by the target. A call that policy refuses is `denied`. Calls over the limit per minute are recorded up to that same number per minute. | `arguments` (secrets masked, 200 characters each), `action`, `client` (`mcp`), `result`: `ok`, `preview`, or the refusal's code, such as `mcp_off`, `read_only`, `logs_off`, `rate_limited`, `bad_arguments`, `not_found`, `bad_preview` or `preview_expired` |
 | `tunnel.open` | tunnel | The `iglu` command opened a port of an igloo, or one of its sites, on its person's computer. One event for each port or site, not for each connection. | `igloo_id`, `port` and, for a site, `site_id` |
 | `tunnel.close` | tunnel | The tunnel ended. | As `tunnel.open`, with `reason` (`finished`, `signed_out`, `killed`, `not_allowed`, `quarantined`, `emergency_stop`, `site_closed`, `not_owner`, `stopping`, `server_stopped` or `unchecked`), `bytes_in` (to the igloo) and `bytes_out` |
 | `tunnel.kill` | tunnel | Someone closed a tunnel from the live console. | `igloo_id`, `port` or `site_id`, `owner` |

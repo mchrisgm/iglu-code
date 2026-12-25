@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import {
   ApiError,
   deleteJSON,
@@ -20,6 +20,7 @@ import {
 import { Button, ButtonLink, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { Access } from './Access'
 import { AdoPush } from './AdoPush'
+import { Assistants } from './Assistants'
 import { CommandLine } from './CommandLine'
 import { DataCredentials } from './DataCredentials'
 import { Dotfiles } from './Dotfiles'
@@ -74,6 +75,8 @@ export function Profile() {
     // The result has been read; a reload or a shared link should not repeat it.
     if (result.notice || result.push || result.refreshed || result.activated) navigate('/profile', { replace: true })
   }, [result, navigate])
+  // What was being done here before the person had to sign in again. It can be read once, so the page reads it for all of its sections.
+  const [kept] = useState(() => stepUp.take(sessionStorage, '/profile'))
   // Roles count only in a session of the company sign-in.
   const companySession = me.auth_provider === me.company_provider
   return (
@@ -95,7 +98,7 @@ export function Profile() {
         </dl>
         {companySession && <RefreshGroups done={result.refreshed} at={me.company_provider === 'microsoft' ? 'in Microsoft Entra' : `at ${providerName[me.company_provider]}`} />}
       </section>
-      {companySession && <EligibleRoles activated={result.activated} />}
+      {companySession && <EligibleRoles activated={result.activated} kept={kept} />}
       {companySession && <Permissions />}
       <Access />
       <MySecrets />
@@ -105,7 +108,8 @@ export function Profile() {
       {me.auth_provider !== 'breakglass' && <AdoPush notice={result.push} />}
       <Sessions />
       {me.auth_provider !== 'breakglass' && <CommandLine />}
-      {me.auth_provider !== 'breakglass' && <SshKeys />}
+      {me.auth_provider !== 'breakglass' && <Assistants kept={kept} />}
+      {me.auth_provider !== 'breakglass' && <SshKeys kept={kept} />}
       {me.auth_provider !== 'breakglass' && <EditorSettings />}
       {me.auth_provider !== 'breakglass' && <Dotfiles />}
       <NudgeSetting />
@@ -268,14 +272,10 @@ function Permissions() {
  * section appears only for someone who does. Roles count only in a
  * session of the company sign-in, so only such a session asks.
  */
-function EligibleRoles({ activated }: { activated: boolean }) {
-  const { pathname } = useLocation()
+function EligibleRoles({ activated, kept }: { activated: boolean; kept: unknown }) {
   const list = useLoad(() => getJSON<{ roles: EligibleRole[] }>('/api/me/role-activations'))
   // An activation kept across a sign-in for step-up comes back once.
-  const [asking, setAsking] = useState<Activation | undefined>(() => {
-    const kept = stepUp.take(sessionStorage, pathname)
-    return isActivation(kept) ? kept : undefined
-  })
+  const [asking, setAsking] = useState<Activation | undefined>(isActivation(kept) ? kept : undefined)
   const [restored] = useState(asking !== undefined)
 
   if (list.status === 'loading') return null

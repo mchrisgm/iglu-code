@@ -101,10 +101,17 @@ tenant. Each of those can do everything Iglu can.
   lasts 12 hours, and is renewed for up to 30 days with a token that works once: using a copy
   ends the sign-in.
   The approval page names the computer and asks people to refuse a code they did not ask for.
-- **An AI assistant with `iglu mcp`** acts for a person who approved that on the same page. Text it
-  reads can talk it into calling a tool, so the tools are the limit: the person's own rights
-  without their roles, actions only after a preview, and nothing that runs a command or returns
-  files, secrets or data ([Iglu for AI assistants](admin/command-line.md#iglu-for-ai-assistants)).
+- **An AI assistant that a person connected** ([Iglu for AI assistants](admin/mcp.md)) acts as them,
+  and text it reads can talk it into calling a tool. Policy decides how far that goes, and it is off
+  until an admin allows it. At `read` and `actions` no tool runs a command or returns a file, and an
+  action needs a preview first. At `full` it can do what the person can, so what limits it is their
+  own policies. Their admin roles count only if they ticked that, and rest once an admin session would
+  have ended. It cannot sign in, add a key or approve another assistant, which would outlive it.
+- **A page that asks to connect an assistant** can be opened by anyone who gets a person to follow a
+  link. The page names who asks and where the answer goes, says that the name cannot be checked, and
+  gives nothing before **Connect**. The answer goes only to an address the assistant registered, over
+  HTTPS or to a program on the person's own computer. The code in it works once, for a minute, and
+  only for whoever started the request (PKCE).
 - **An SSH key on a profile** opens its owner's igloos and nothing else in Iglu. Adding one needs
   a recent sign-in, it expires within a year, and Iglu checks it every 5 seconds while a
   connection is open. The key itself stops at Iglu's gateway, which signs in to the igloo with
@@ -166,9 +173,9 @@ tenant. Each of those can do everything Iglu can.
   they are off unless policy turns them on and lets files be downloaded without approval. They
   reach the person's own igloos only. Iglu checks each one every 5 seconds, and records who
   opened it and how much went through.
-- **AI assistants on a laptop** send what `iglu mcp` tells them to the AI service they use. It is off
-  unless policy turns it on, job logs have a switch of their own, and logs stay in Iglu where
-  files may not be downloaded.
+- **AI assistants that work in Iglu** send what they read to the AI service they use, at `full` also
+  files and the output of commands. It is off unless policy turns it on. Files, commands and logs stay
+  shut to them where files may not be downloaded without approval, and secrets are masked.
 - **SSH from a laptop** ([local editors](admin/local-editor.md)) can carry anything too, so it is
   off unless policy turns it on and lets files go both ways without approval, and each igloo
   has a switch of its own. The checks are those of tunnels. Igloos take SSH from Iglu alone.
@@ -289,6 +296,9 @@ A test checks that the tests named here exist.
 | The `iglu` command's tokens open tunnels to their owner's igloos and nothing else, and renewing with a used token ends the sign-in | `internal/clitoken`, `internal/tunnel` | `TestACLITokenOpensOnlyItsOwnOperations`, `TestATunnelNeedsWhatTheOwnerAndTheIglooAllow`, `TestARefreshTokenUsedTwiceEndsTheSignIn` |
 | Iglu protects branches with its own identity, on the one new repository, and says when it could not | `internal/source/protect.go`, `internal/projects/protect.go` | `TestGitHubAppProtectsTheDefaultBranch`, `TestAzureIdentityProtectsTheBranch`, `TestANewRepositorysBranchIsProtectedAfterItsFirstCommit` |
 | An AI assistant gets the tools policy allows, acts only on a preview that is still true, once, and is told no names of other people or files | `internal/api/mcp.go`, `internal/api/mcptools.go` | `TestMcpNeedsItsScopeAndTheLevelOfThePolicy`, `TestAnMcpActionNeedsItsPreviewConfirmed`, `TestAnMcpActionStaysWithinThePersonsPolicies`, `TestMcpToolsKeepSecretsAndLogsBack` |
+| An assistant is connected by its person alone, with the rights they ticked, and its tokens open `/mcp` and nothing else | `internal/api/assistants.go`, `internal/clitoken/assistants.go` | `TestAnAssistantConnectsWithTheAddressAlone`, `TestWhatAPersonIsAskedToConnect`, `TestTheMcpAddressTakesAssistantsTokensOnly`, `TestACodeIsForOneRequestAndOneUse` |
+| An assistant works in an igloo as `dev`, inside the home folder, and only where files may be downloaded | `internal/api/mcpcode.go`, `internal/agent/assist.go` | `TestAnAssistantCodesInItsPersonsIgloo`, `TestAnAssistantChangesFilesAsDevCould`, `TestAnAssistantsCommandIsStoppedAndFrozen` |
+| `call_operation` has its person's rights, needs a preview for a change, and leaves out what would outlive the connection | `internal/api/mcpops.go` | `TestEveryOperationIsOfferedToAssistantsOrKept`, `TestAnAssistantUsesTheRestOfIgluAsItsPerson`, `TestAnAssistantAdministersWithItsPersonsAccess` |
 | An SSH connection needs a live key, its owner's own igloo, its switch and the policy, and forwards only ports policy allows | `internal/sshgate`, `internal/tunnel/ssh.go`, `internal/agent/ssh.go` | `TestWhoIsNotLetIn`, `TestAnOpenConnectionIsCut`, `TestOnlyTheIgloosOwnPortsAreForwarded`, `TestTheSSHPortOpensWithTheLocalEditor` |
 | Synced settings are encrypted, go only to their owner's igloos, and carry no other file; a dotfiles script runs as `dev` and is stopped after 5 minutes | `internal/igloos/personal.go`, `internal/agent/personal.go` | `TestExportRefusesRatherThanLeavesOut`, `TestImportWritesOnlyEditorSettings`, `TestExtensionsArePutInAsTheIgloosPolicyAllows`, `TestDotfilesStopsAScriptThatHangs`, `TestEditorSettingsOnProfile` |
 | Nobody sees a Windows igloo's password: it is new at each start, sealed in the database, and used only by the desktop of the igloo's owner, or of support staff while they may | `internal/igloos/desktop.go`, `internal/desktop` | `TestAWindowsIglooGetsAPasswordNobodySees`, `TestEveryStartGivesTheDesktopANewPassword`, `TestADesktopIsForItsOwner` |

@@ -160,6 +160,19 @@ type AnomalyRule struct {
 	UpdatedAt       pgtype.Timestamptz
 }
 
+type AssistantCode struct {
+	CodeHash        []byte
+	UserID          pgtype.UUID
+	Scopes          []string
+	ClientHash      []byte
+	Name            string
+	RedirectUri     string
+	Challenge       string
+	AuthProvider    string
+	AuthenticatedAt pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+}
+
 type AuditEvent struct {
 	ID              int64
 	Ts              pgtype.Timestamptz
@@ -386,6 +399,10 @@ type CliToken struct {
 	LastUsedAt       pgtype.Timestamptz
 	ExpiresAt        pgtype.Timestamptz
 	RevokedAt        pgtype.Timestamptz
+	Kind             string
+	ClientHash       []byte
+	AuthProvider     string
+	AuthenticatedAt  pgtype.Timestamptz
 }
 
 type CodeQualityBlock struct {

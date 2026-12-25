@@ -38,12 +38,14 @@ export function Shell() {
   const [signOutFailed, setSignOutFailed] = useState(false)
   const [welcomeAgain, setWelcomeAgain] = useState(false)
   const signedOut = me.status === 'error' && me.error.status === 401
+  // The iglu command and AI assistants open these pages and wait for the answer.
+  const waitedFor = pathname === '/device' || pathname === '/connect'
   useEffect(() => {
     if (!signedOut) return
-    // The iglu command opens this page in a browser that may not be signed in yet; its code must survive the sign-in.
-    if (pathname === '/device') stepUp.remember(sessionStorage, pathname + search, undefined)
+    // The browser may not be signed in yet: what they ask must survive the sign-in.
+    if (waitedFor) stepUp.remember(sessionStorage, pathname + search, undefined)
     navigate('/sign-in', { replace: true })
-  }, [signedOut, pathname, search, navigate])
+  }, [signedOut, waitedFor, pathname, search, navigate])
 
   // After signing in again for a change (step-up), go back to where it was asked for.
   const ready = me.status === 'ready'
@@ -205,7 +207,8 @@ export function Shell() {
                 <Outlet context={me.data} />
               </Suspense>
             </PageBoundary>
-            <Welcome again={welcomeAgain} onClosed={() => setWelcomeAgain(false)} />
+            {/* A newcomer's welcome waits for the next page, since its tour would lead away from the question. */}
+            {(!waitedFor || welcomeAgain) && <Welcome again={welcomeAgain} onClosed={() => setWelcomeAgain(false)} />}
           </TutorialProvider>
           <ChangeReasonPrompt emergencyAllowed={me.data.emergency_changes} />
         </>
