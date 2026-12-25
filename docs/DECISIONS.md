@@ -728,8 +728,12 @@ and the two REST calls. A real sign-in needs a GitHub App.
   delegated permission for the manager call, while the spec lists `User.Read`. The
   spec's scopes are kept. A 403 on the manager call is not a failure: the person
   signs in and has no manager until an admin grants the app `User.Read.All`
-  (documented in the admin guide). Marked `shortcut:`; to be settled against a real
-  tenant. Any other failure of either call fails the sign-in, like groups (D-036).
+  (documented in the admin guide), and the log says so once after each start. Iglu
+  does not have to ask for the scope: "when you request an Access Token for a
+  resource, all the scopes you have previously consented to for that resource will be
+  returned" ([Microsoft, Resources and scopes](https://learn.microsoft.com/en-us/entra/msal/javascript/browser/resources-and-scopes)).
+  Still to be tried against a real tenant ([#27](https://github.com/mchrisgm/iglu-code/issues/27)).
+  Any other failure of either call fails the sign-in, like groups (D-036).
 - **Storage.** `users.department`, `job_title`, `cost_centre` and `manager_user_id`
   (spec §27), NULL when the directory says nothing. Written at every Microsoft
   sign-in, link and successful refresh; a failed refresh keeps what is stored. A
@@ -928,7 +932,9 @@ and the two REST calls. A real sign-in needs a GitHub App.
   unlocked machine is the very case step-up is for. So each session stores
   `authenticated_at` from the verified ID token, and step-up will compare that with
   the clock. Without the claim it is null and the session is never fresh: admin
-  changes are then refused until the claim is added. The setup guide says so.
+  changes are then refused until the claim is added. The setup guide says so, and
+  a sign-in that was asked to be fresh and brings no recent `auth_time` ends on the
+  sign-in page with that reason, as for OpenID Connect (D-952).
 - **A time in the future is stored as the sign-in time**, never later.
 - **`GET /auth/login/{provider}?fresh=true`** asks the provider for credentials again
   when it can (`identity.Reauthenticator`, Microsoft only). GitHub sessions hold no
