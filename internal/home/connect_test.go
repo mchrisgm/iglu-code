@@ -14,7 +14,7 @@ func TestTheOwnersGitHubAccountBringsAPlaceForNewRepositories(t *testing.T) {
 	owner := f.ready(t)
 	f.exec(t, `INSERT INTO settings (key, value_json) VALUES ('identity.login_providers', '["home"]')`)
 	accounts := identity.New(f.pool, f.keys, func() (time.Duration, time.Duration) { return time.Hour, time.Hour })
-	robin := identity.Profile{Provider: identity.GitHub, Subject: "7", Login: "Robin_corp", DisplayName: "Robin", RefreshToken: "github_pat_1"}
+	robin := identity.Profile{Provider: identity.GitHub, Subject: "7", Login: "Robin_corp", DisplayName: "Robin", RefreshToken: "github_pat_1"} //nolint:gosec // G101: a made-up token
 	linked := func() (login string) {
 		t.Helper()
 		held, err := accounts.Identities(t.Context(), owner)
@@ -48,7 +48,7 @@ func TestTheOwnersGitHubAccountBringsAPlaceForNewRepositories(t *testing.T) {
 	}
 
 	// Another account takes the place of the first.
-	if err := f.ConnectGitHub(t.Context(), accounts, identity.Profile{Provider: identity.GitHub, Subject: "8", Login: "robin-too", DisplayName: "Robin", RefreshToken: "github_pat_2"}); err != nil {
+	if err := f.ConnectGitHub(t.Context(), accounts, identity.Profile{Provider: identity.GitHub, Subject: "8", Login: "robin-too", DisplayName: "Robin", RefreshToken: "github_pat_2"}); err != nil { //nolint:gosec // G101: a made-up token
 		t.Fatal(err)
 	}
 	if got := linked(); got != "robin-too" {
@@ -71,7 +71,7 @@ func TestAnotherProxmoxServerKeepsItsSecretSealed(t *testing.T) {
 		t.Errorf("without an installation: %v", err)
 	}
 	f.atHome(t, map[string]string{"IGLU_BASE_URL": "http://192.168.1.20:8787", "IGLU_PVE_TOKEN_SECRET": "old", "IGLU_PVE_CA": "old"})
-	if err := f.SetServer(t.Context(), Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "new", Storage: "tank"}); err != nil {
+	if err := f.SetServer(t.Context(), Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "new", Storage: "tank"}); err != nil { //nolint:gosec // G101: made up
 		t.Fatal(err)
 	}
 	now, err := f.Installation(t.Context())

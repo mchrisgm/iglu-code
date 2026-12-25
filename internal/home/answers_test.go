@@ -14,7 +14,7 @@ import (
 )
 
 func aHome() Answers {
-	return Answers{Home: true, Address: "http://192.168.1.20:8787", TimeZone: "Europe/London", Name: "Chris", Passcode: "246810", FeaturesOff: []string{"docker"}}
+	return Answers{Home: true, Address: "http://192.168.1.20:8787", TimeZone: "Europe/London", Name: "Robin", Passcode: "246810", FeaturesOff: []string{"docker"}}
 }
 
 func aCompany() Answers {
@@ -32,9 +32,9 @@ func TestWhatIsMissingIsSaidOnItsPage(t *testing.T) {
 		"an easy passcode":  {func(a *Answers) { a.Passcode = "123456" }, "you"},
 		"no such time zone": {func(a *Answers) { a.TimeZone = "Mars/Olympus" }, "you"},
 		"no such feature":   {func(a *Answers) { a.FeaturesOff = []string{"rockets"} }, "features"},
-		"no server":         {func(a *Answers) { a.Proxmox = &Server{TokenID: "iglu@pve!iglu", Secret: "x", Storage: "tank"} }, "server"},
+		"no server":         {func(a *Answers) { a.Proxmox = &Server{TokenID: "iglu@pve!iglu", Secret: "x", Storage: "tank"} }, "server"}, //nolint:gosec // G101: a made-up token
 		"no storage": {func(a *Answers) {
-			a.Proxmox = &Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "x"}
+			a.Proxmox = &Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "x"} //nolint:gosec // G101: a made-up token
 		}, "server"},
 		"a company's address": {func(a *Answers) { *a = aCompany(); a.Address = "" }, "address"},
 		"no first admin":      {func(a *Answers) { *a = aCompany(); a.Company.Admin = "" }, "signin"},
@@ -58,8 +58,8 @@ func TestWhatIsMissingIsSaidOnItsPage(t *testing.T) {
 
 func TestAnswersBecomeTheVariablesOfACompany(t *testing.T) {
 	a := aCompany()
-	a.Proxmox = &Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "t0ken", Storage: "tank", CA: "PEM"}
-	want := map[string]string{"IGLU_BASE_URL": "https://iglu.firm.example", "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_DISPLAY_TZ": "Europe/London",
+	a.Proxmox = &Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!iglu", Secret: "t0ken", Storage: "tank", CA: "PEM"}                                  //nolint:gosec // G101: a made-up token
+	want := map[string]string{"IGLU_BASE_URL": "https://iglu.firm.example", "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_DISPLAY_TZ": "Europe/London", //nolint:gosec // G101: made up
 		"COMPANY_PROVIDER": "microsoft", "LOGIN_PROVIDERS": "microsoft", "ENTRA_TENANT_ID": a.Company.Tenant, "ENTRA_CLIENT_ID": "app", "IGLU_ENTRA_CLIENT_SECRET": "s3cret",
 		"IGLU_BOOTSTRAP_ADMIN_UPNS": "alice@firm.example",
 		"PVE_URL":                   "https://pve.lan:8006", "PVE_TOKEN_ID": "iglu@pve!iglu", "PVE_STORAGE": "tank", "IGLU_PVE_TOKEN_SECRET": "t0ken", "IGLU_PVE_CA": "PEM"}
@@ -103,7 +103,7 @@ func TestSettingUpAHomeMakesItsOwner(t *testing.T) {
 	if !maps.Equal(now.Values, map[string]string{"IGLU_BASE_URL": "http://192.168.1.20:8787"}) {
 		t.Errorf("the saved values = %v", now.Values)
 	}
-	if got, err := f.Enter(t.Context(), "246810"); err != nil || got != (Owner{ID: owner, Name: "Chris"}) {
+	if got, err := f.Enter(t.Context(), "246810"); err != nil || got != (Owner{ID: owner, Name: "Robin"}) {
 		t.Errorf("Enter = %+v, %v", got, err)
 	}
 	held, err := roles.New(f.pool).Effective(t.Context(), owner, true)

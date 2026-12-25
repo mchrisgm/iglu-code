@@ -51,7 +51,7 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) atHome(t *testing.T, values map[string]string) string {
 	t.Helper()
 	sessions := identity.New(f.pool, f.keys, func() (time.Duration, time.Duration) { return time.Hour, time.Hour })
-	token, err := sessions.SignIn(t.Context(), OwnerProfile("Chris"), identity.Client{})
+	token, err := sessions.SignIn(t.Context(), OwnerProfile("Robin"), identity.Client{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func contains(b []byte, s string) bool {
 func TestThePasscodeOpensIgluAndWrongOnesRunOut(t *testing.T) {
 	f := newFixture(t)
 	owner := f.atHome(t, nil)
-	if got, err := f.Enter(t.Context(), "246810"); err != nil || got.ID != owner || got.Name != "Chris" {
+	if got, err := f.Enter(t.Context(), "246810"); err != nil || got.ID != owner || got.Name != "Robin" {
 		t.Fatalf("Enter = %+v, %v", got, err)
 	}
 	for i := range 30 {

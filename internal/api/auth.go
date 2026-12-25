@@ -210,7 +210,7 @@ func currentSession(ctx context.Context) (identity.Session, bool) {
 
 func setCookie(ctx context.Context, name, value string, maxAge int) {
 	x := ctx.Value(exchangeKey{}).(exchange)
-	http.SetCookie(x.w, &http.Cookie{
+	http.SetCookie(x.w, &http.Cookie{ //nolint:gosec // G124: only a home without HTTPS has a cookie that is not Secure (D-978)
 		Name: x.cookieName(name), Value: value, Path: "/", MaxAge: maxAge,
 		HttpOnly: true, Secure: !x.plain, SameSite: http.SameSiteLaxMode,
 	})

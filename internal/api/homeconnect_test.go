@@ -45,7 +45,7 @@ func TestTheOwnerConnectsAnotherProxmoxServer(t *testing.T) {
 	if code := put(); code != http.StatusNoContent || restarts != 1 {
 		t.Errorf("PUT /api/home/proxmox = %d, %d restarts", code, restarts)
 	}
-	if saved != (home.Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!a", Secret: "s3cret", Storage: "tank"}) {
+	if saved != (home.Server{Address: "https://pve.lan:8006", TokenID: "iglu@pve!a", Secret: "s3cret", Storage: "tank"}) { //nolint:gosec // G101: made up
 		t.Errorf("saved %+v", saved)
 	}
 	var audited int
@@ -64,7 +64,7 @@ func TestTheOwnerConnectsGitHubWithAToken(t *testing.T) {
 	s, pool := homeServer(t)
 	device := enter(t, s)
 	s.connections = &Connections{GitHub: func(_ context.Context, token string) (identity.Profile, error) {
-		if token != "github_pat_1" {
+		if token != "github_pat_1" { //nolint:gosec // G101: made up
 			return identity.Profile{}, identity.ErrRevoked
 		}
 		return identity.Profile{Provider: identity.GitHub, Subject: "7", Login: "robin", DisplayName: "Robin", RefreshToken: token}, nil
