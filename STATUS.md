@@ -1119,7 +1119,7 @@ The specification is [docs/spec-assistants.md](docs/spec-assistants.md), §50 to
 | Row | What | Spec | State |
 |---|---|---|---|
 | 1 | `/mcp` with sign-in in the browser and keys, the level `full`, files and commands, every operation of the API, the pages | §50 to §55 | in review |
-| 2 | Home mode starts at `full`, and the owner's own sign-in gives admin rights | §52 | waits for home mode, which is built separately |
+| 2 | Home mode starts at `full`, and the owner's own sign-in gives admin rights | §52 | [#451](https://github.com/mchrisgm/iglu-code/issues/451), waits for home mode, which is built separately |
 
 **Tried for real:** Claude Code 2.1 connects to the mock server by its browser sign-in and with a key.
 `make test-proxmox` has one write and run a file in an igloo on a real Proxmox VE.
