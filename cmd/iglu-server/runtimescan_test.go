@@ -6,10 +6,13 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ulikunitz/xz"
 
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
@@ -20,14 +23,14 @@ func TestARuntimeIsUnpackedAndScannedWithTrivy(t *testing.T) {
 	script := `#!/bin/sh
 dir="$7"
 [ "$1 $2 $3 $4 $5 $6" = "rootfs --format json --scanners vuln --quiet" ] || { echo "unexpected $*" >&2; exit 2; }
-n=$(find "$dir" -type f | wc -l)
+n=$(/usr/bin/find "$dir" -type f | /usr/bin/wc -l)
 printf %s "$n" >"${0%/*}/files"
 printf '{"SchemaVersion":2,"Results":[{"Vulnerabilities":[{"VulnerabilityID":"CVE-2026-1","PkgName":"openssl","InstalledVersion":"3.0.1","FixedVersion":"3.0.2","Severity":"CRITICAL"}]}],"Files":%s}' "$n"
 `
 	if err := os.WriteFile(filepath.Join(bin, "trivy"), []byte(script), 0o755); err != nil { //nolint:gosec // a test script must be executable
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", bin) // Iglu's image has no program but its own
 
 	store := t.TempDir()
 	artifact := filepath.Join(store, strings.Repeat("a", 64))
@@ -74,6 +77,39 @@ printf '{"SchemaVersion":2,"Results":[{"Vulnerabilities":[{"VulnerabilityID":"CV
 		if n, _ := os.ReadFile(filepath.Join(bin, "files")); string(n) != files { //nolint:gosec // a test folder
 			t.Errorf("%.2s: %s files, not %s", body, n, files)
 		}
+	}
+
+	// Python's and Node.js's builds for Linux have links, and nothing may leave the folder.
+	pack := func(headers ...tar.Header) {
+		var b bytes.Buffer
+		x, err := xz.NewWriter(&b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tw := tar.NewWriter(x)
+		for _, h := range headers {
+			if err := tw.WriteHeader(&h); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := errors.Join(tw.Close(), x.Close(), os.WriteFile(artifact, b.Bytes(), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pack(tar.Header{Name: "./node/bin/node", Mode: 0o755, Typeflag: tar.TypeReg}, tar.Header{Name: "node/bin/npm", Linkname: "../../../../etc/passwd", Typeflag: tar.TypeSymlink},
+		tar.Header{Name: "node/bin/node24", Linkname: "node/bin/node", Typeflag: tar.TypeLink})
+	if _, err := scanRuntime(t.Context(), artifact); err != nil {
+		t.Error(err)
+	}
+	if n, _ := os.ReadFile(filepath.Join(bin, "files")); string(n) != "1" { //nolint:gosec // a test folder
+		t.Errorf("a build with links: %s files", n)
+	}
+	pack(tar.Header{Name: "../outside", Mode: 0o644, Typeflag: tar.TypeReg})
+	if _, err := scanRuntime(t.Context(), artifact); err == nil {
+		t.Error("a file outside the folder is unpacked")
+	}
+	if left, _ := os.ReadDir(store); len(left) != 1 {
+		t.Errorf("beside the artifact: %v", left)
 	}
 
 	if err := os.WriteFile(artifact, []byte("not an archive"), 0o600); err != nil {
