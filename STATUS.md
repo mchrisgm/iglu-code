@@ -1144,7 +1144,7 @@ What finished rows leave, with the decision or issue. What Iglu does not offer a
 
 **Extras the spec does not ask for**
 
-- A recent sign-in before linking an identity ([#41](https://github.com/mchrisgm/iglu-code/issues/41)); a dark theme (D-021). The `impeccable`
+- A dark theme (D-021). The `impeccable`
   skill is not installed in the build environment; its published checklist was applied by hand.
 
 **Not tried against the real service**

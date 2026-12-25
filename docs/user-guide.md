@@ -418,6 +418,7 @@ in the editor.
 
 Your profile shows who Iglu knows you as, the accounts you have linked, your groups and,
 for each setting, what you may choose and why. A lock means a setting is beyond your access.
+Linking or unlinking an account asks you to sign in again when your last sign-in is not recent.
 
 To ask for something that is locked:
 

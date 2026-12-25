@@ -604,8 +604,14 @@ and the two REST calls. A real sign-in needs a GitHub App.
   both decide "another account remains" and leave the user with none.
 - **`GET /api/me` lists `identities`** (provider, login, linked date, active). The
   subject stays on the server.
-- **Not in this slice:** step-up before linking arrives with step-up itself (row
-  10); the admin "merge users" tool with the admin area. Both are in STATUS.md.
+- **Not in this slice:** the admin "merge users" tool, which comes with the admin
+  area. It is in STATUS.md.
+- **Linking and unlinking need a recent company sign-in** (added for
+  [#41](https://github.com/mchrisgm/iglu-code/issues/41)): the linked account opens
+  Iglu for as long as it stays linked, so a session left open must not be enough
+  to add one. They use the step-up window. A session that signed in with GitHub
+  goes without, as for SSH keys: GitHub has no way to ask for a recent sign-in,
+  and what such a session can link is a company account, which names its owner.
 
 ## D-033: First-start value for trusted proxies; browser tests get their own addresses (§2, §31)
 
@@ -1003,8 +1009,8 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **Record.** The change is written to the server log with who made it. It becomes
   an audit event with the audit log (§21).
 - **Slicing.** Row 10d2 became 10d2a (this) and 10d2b (change and delete).
-- **Not in the spec, noted:** step-up before linking an identity (D-032) is
-  [#41](https://github.com/mchrisgm/iglu-code/issues/41).
+- **Not in the spec, noted:** step-up before linking an identity, added later
+  (D-032).
 
 ## D-048: Changing and deleting custom roles (§4.1)
 
