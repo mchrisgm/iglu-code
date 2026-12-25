@@ -368,13 +368,14 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	}
 	keyFile := filepath.Join(agentapi.WindowsRun, "personal", "KEY_FILE")
 
+	settings := agentapi.Config{Proxy: "http://" + i.ip.String() + ":3128", NoProxy: "localhost,127.0.0.1," + i.ip.String() + ",.firm.example",
+		Env: map[string]string{"STAGE": "dev"},
+		Packages: []agentapi.PackageFile{{Path: "/usr/local/share/ca-certificates/iglu/firm-1.crt", Content: firmCA(t)}, {Path: "/etc/pip.conf", Content: "[global]\nindex-url = https://pypi.firm.example/simple\n"},
+			{Path: "/etc/opt/NuGet/Config/NuGet.Config", Link: agentapi.CredsDir + "/nuget"}},
+		PackagesLocked:    true,
+		ExtensionsAllowed: map[string]bool{"redhat.vscode-yaml": true}}
 	t.Run("the settings", func(t *testing.T) {
-		_, err := c.ApplyConfig(ctx, agentapi.Config{Proxy: "http://" + i.ip.String() + ":3128", NoProxy: "localhost,127.0.0.1," + i.ip.String() + ",.firm.example",
-			Env: map[string]string{"STAGE": "dev"},
-			Packages: []agentapi.PackageFile{{Path: "/usr/local/share/ca-certificates/iglu/firm-1.crt", Content: firmCA(t)}, {Path: "/etc/pip.conf", Content: "[global]\nindex-url = https://pypi.firm.example/simple\n"},
-				{Path: "/etc/opt/NuGet/Config/NuGet.Config", Link: agentapi.CredsDir + "/nuget"}},
-			PackagesLocked:    true,
-			ExtensionsAllowed: map[string]bool{"redhat.vscode-yaml": true}})
+		_, err := c.ApplyConfig(ctx, settings)
 		must(t, err)
 		if got := run(t, "netsh", "winhttp", "show", "proxy"); !strings.Contains(got, i.ip.String()+":3128") || !strings.Contains(got, "*.firm.example") {
 			t.Errorf("WinHTTP: %s", got)
@@ -478,8 +479,9 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		t.Logf("the first processes: %+v", ps.Processes[:3])
 	})
 
-	terminal(t, i, c)
+	terminal(t, i, c, settings)
 	jobs(t, c, i)
+	personal(t, i, c, settings)
 
 	share(t)
 	sources := []agentapi.DataSource{
@@ -673,7 +675,7 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 	})
 
 	t.Run("an update", func(t *testing.T) {
-		ttyd := listener(t)
+		ttyd, over := listener(t), overSSH(t, c)
 		long := counting('5', "long.txt")
 		must(t, c.StartJob(ctx, long))
 		next := build(t, "v1.1.0", pubKey, "../../../cmd/iglu-agent")
@@ -701,7 +703,7 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 		// Iglu gives a new agent a new password, and what is open goes on.
 		_, err = c.SetDesktop(ctx, agentapi.Desktop{Password: userPassword + "2"})
 		must(t, err)
-		_, err = c.ApplyConfig(ctx, agentapi.Config{Env: map[string]string{"STAGE": "dev"}})
+		_, err = c.ApplyConfig(ctx, agentapi.Config{Env: map[string]string{"STAGE": "dev"}, SSH: true})
 		must(t, errors.Join(err, c.ApplySecrets(ctx, secrets)))
 		if got := inSession(t, session, "type "+keyFile); got != "s3cret in a file" {
 			t.Errorf("after a new password, the user reads %q", got)
@@ -709,6 +711,10 @@ require(at + '/socket.js').readIgloo(require(at + '/info.js').socketPath).then((
 		if got := typed(t, "work>", "'stage='+$env:STAGE; 'file='+(Get-Content "+keyFile+"); 'end='+(1+1)\r", "end=2"); listener(t) != ttyd || !strings.Contains(got, "stage=dev") || !strings.Contains(got, "file=s3cret in a file") {
 			t.Errorf("another terminal, or it lacks something: %q", got)
 		}
+		if got, _ := commanded(t, over, "type "+keyFile, ""); got != "s3cret in a file" {
+			t.Errorf("a connection from before the update gives %q", got)
+		}
+		closed(ctx, t, c, agentapi.Config{Env: map[string]string{"STAGE": "dev"}})
 		if !counts(t, "long.txt") {
 			t.Error("a job ended with the agent before it")
 		}

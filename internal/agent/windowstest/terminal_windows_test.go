@@ -61,7 +61,7 @@ func typed(t *testing.T, steps ...string) string {
 
 // terminal tries PowerShell in the browser while nobody is signed in to the
 // desktop (spec §12.15), and the recording of its commands (§12.13).
-func terminal(t *testing.T, i *iglu, c *agentapi.Client) {
+func terminal(t *testing.T, i *iglu, c *agentapi.Client, settings agentapi.Config) {
 	t.Helper()
 	ctx := t.Context()
 	const prompt = `work>`
@@ -96,9 +96,8 @@ func terminal(t *testing.T, i *iglu, c *agentapi.Client) {
 	})
 
 	t.Run("typed commands are recorded", func(t *testing.T) {
-		cfg := agentapi.Config{Proxy: "http://" + i.ip.String() + ":3128", NoProxy: "localhost,127.0.0.1," + i.ip.String() + ",.firm.example", Env: map[string]string{"STAGE": "dev"}, PackagesLocked: true}
-		cfg.CommandAudit = true
-		_, err := c.ApplyConfig(ctx, cfg)
+		settings.CommandAudit = true
+		_, err := c.ApplyConfig(ctx, settings)
 		must(t, err)
 		if got := typed(t, prompt, "cmd /c 'exit 7'\r", prompt, "cd ..\r", "iglu>", "echo 's3cret in a file' --password=hunter2\r", "iglu>", "Get-Item nothing-here\r", "iglu>", "exit\r", ""); strings.Contains(got, "rror") {
 			t.Errorf("the hook fails: %q", got)

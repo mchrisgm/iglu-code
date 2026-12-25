@@ -7,6 +7,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"maps"
 	"net"
@@ -145,6 +146,11 @@ func (w *Windows) routes(s *Server, mux *http.ServeMux) {
 	mux.HandleFunc("POST /desktop", w.setDesktop)
 	mux.HandleFunc("POST /apply-config", func(rw http.ResponseWriter, r *http.Request) {
 		apply := func(ctx context.Context, cfg agentapi.Config) error {
+			if s.SSH != nil { // before signIn starts it
+				if err := s.SSH.apply(ctx, cfg); err != nil {
+					return err
+				}
+			}
 			if err := w.applyConfig(ctx, cfg); err != nil {
 				return err
 			}
@@ -279,7 +285,7 @@ func (w *Windows) setDesktop(rw http.ResponseWriter, r *http.Request) {
 }
 
 // signIn has the user signed in without a desktop, with the rights they have now,
-// for the terminal. The caller holds applying.
+// for the terminal and the SSH server. The caller holds applying.
 func (w *Windows) signIn(ctx context.Context, admin bool) error {
 	password := w.Password()
 	if password == "" {
@@ -292,7 +298,56 @@ func (w *Windows) signIn(ctx context.Context, admin bool) error {
 	if again {
 		go w.connect(context.WithoutCancel(ctx)) // drives belong to one sign-in
 	}
-	return w.terminal()
+	return errors.Join(w.terminal(), w.ssh())
+}
+
+// As runs a program as the user, as a unit, and returns the last of what it printed
+// (Server.Dev). What it left running ends with it, and all of it when ctx does.
+func (w *Windows) As(ctx context.Context, dir string, argv []string) ([]byte, error) {
+	out, err := os.CreateTemp(w.State, "as-user-")
+	if err != nil {
+		return nil, err
+	}
+	unit := filepath.Base(out.Name())
+	defer func() {
+		if err := errors.Join(w.Machine.StopUnit(unit), out.Close(), os.Remove(out.Name())); err != nil {
+			slog.Warn("a program's output was not removed", "error", err.Error())
+		}
+	}()
+	if err := w.Machine.StartUnit(unit, Unit{Dir: dir, Args: argv}, out); err != nil {
+		return nil, err
+	}
+	running, end := true, (*UnitEnd)(nil)
+	for running && ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+		case <-time.After(200 * time.Millisecond):
+		}
+		running, end = w.Machine.UnitState(unit)
+	}
+	size, err := out.Seek(0, io.SeekEnd)
+	if err != nil {
+		return nil, err
+	}
+	printed, err := io.ReadAll(io.NewSectionReader(out, max(0, size-64<<10), 64<<10))
+	switch {
+	case err != nil:
+	case running:
+		err = ctx.Err()
+	case end == nil:
+		err = errors.New("it was stopped")
+	case end.Code != 0 || end.NotStarted:
+		err = fmt.Errorf("exit status %d", max(end.Code, 1))
+	}
+	return printed, err
+}
+
+// ssh runs the server for Iglu's SSH gateway if Iglu last asked for it (spec §26.3).
+func (w *Windows) ssh() error {
+	if _, err := os.Stat(filepath.Join(w.Public, "ssh", sshHostKey)); err != nil {
+		return nil //nolint:nilerr // SSH.apply made none
+	}
+	return w.Machine.StartUnit(sshWinUnit, Unit{Again: true, Dir: w.Home, Args: []string{agentapi.WindowsPrograms + `\iglu-agent.exe`, "ssh"}}, nil)
 }
 
 // certificate waits for the remote desktop service, which Windows starts late.
@@ -431,6 +486,12 @@ var windowsPackages = map[string]string{
 
 // windowsExtensions is on drive C: what agentapi.TemplateExtensions is on Linux.
 const windowsExtensions = `Program Files\Iglu\extensions`
+
+// The command line of VS Code, and the bash of Git for Windows, on drive C:.
+const (
+	windowsEditor = `Program Files\Microsoft VS Code\bin\code.cmd`
+	windowsBash   = `Program Files\Git\bin\bash.exe`
+)
 
 // onDrive is where a path of drive C: is.
 func (w *Windows) onDrive(name string) string {

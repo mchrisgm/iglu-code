@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,10 +19,6 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
-
-// editorUser is code-server's User folder in dev's home, where the person's
-// own settings, key bindings and snippets are.
-const editorUser = ".local/share/code-server/User"
 
 // openOwn opens a file of dev's for reading. A person whose dotfiles link
 // settings.json into ~/.dotfiles often uses the full path, which os.Root
@@ -32,7 +29,12 @@ func openOwn(home *os.Root, rel string) (*os.File, error) {
 		return f, nil
 	}
 	if target, lerr := home.Readlink(rel); lerr == nil {
-		if in, ok := inHome(target); ok {
+		in, ok := inHome(target)
+		if !ok { // a Windows igloo's own way to write it
+			in, lerr = filepath.Rel(home.Name(), target)
+			ok = lerr == nil && filepath.IsLocal(in)
+		}
+		if ok {
 			return regular(home.OpenFile(in, os.O_RDONLY|syscall.O_NONBLOCK, 0))
 		}
 	}
@@ -82,17 +84,21 @@ func editorFiles(root string) (map[string]string, error) {
 	return files, nil
 }
 
-// asCodeServer runs code-server's command line as dev with what its unit
-// gives it: the proxy, and the gallery the firm chose. dev's own profile is
-// left out, so it cannot break this.
-func (s *Server) asCodeServer(ctx context.Context, args ...string) ([]byte, error) {
+// asEditor runs the command line of code-server, or of VS Code in a Windows igloo, as
+// dev with what its unit gives it: the proxy, and the gallery the firm chose. dev's own
+// profile is left out, so it cannot break this.
+func (s *Server) asEditor(ctx context.Context, args ...string) ([]byte, error) {
 	const env = `set -a; CODE_SERVER_CONFIG=/etc/iglu/code-server.yaml; for f in proxy packages; do [ ! -r /etc/iglu/$f.env ] || . /etc/iglu/$f.env; done; exec /usr/bin/code-server "$@"`
-	return s.Dev(ctx, filepath.Join(s.Files.Root, devHome), append([]string{"/bin/sh", "-c", env, "code-server"}, args...))
+	editor := []string{"/bin/sh", "-c", env, "code-server"}
+	if s.Windows != nil {
+		editor = []string{s.Windows.onDrive(windowsEditor)}
+	}
+	return s.Dev(ctx, onDisk(s.Files.Root, devHome), append(editor, args...))
 }
 
 // ownExtensions are the installed extensions the template did not bring.
 func (s *Server) ownExtensions(ctx context.Context) ([]string, error) {
-	out, err := s.asCodeServer(ctx, "--list-extensions")
+	out, err := s.asEditor(ctx, "--list-extensions")
 	if err != nil {
 		return nil, fmt.Errorf("the extensions cannot be listed: %w", err)
 	}
@@ -112,7 +118,11 @@ func (s *Server) ownExtensions(ctx context.Context) ([]string, error) {
 
 // shippedExtensions are the extensions the template brings, in lower case.
 func (s *Server) shippedExtensions() ([]string, error) {
-	b, err := os.ReadFile(filepath.Join(s.Files.Root, agentapi.TemplateExtensions)) //nolint:gosec // a fixed path
+	list := filepath.Join(s.Files.Root, agentapi.TemplateExtensions)
+	if s.Windows != nil {
+		list = s.Windows.onDrive(windowsExtensions)
+	}
+	b, err := os.ReadFile(list) //nolint:gosec // a fixed path
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -164,7 +174,12 @@ func writeEditorFiles(root string, files map[string]string) error {
 	if len(files) == 0 {
 		return nil
 	}
-	if err := devDirs(root, ".local", ".local/share", ".local/share/code-server", editorUser, editorUser+"/snippets"); err != nil {
+	var dirs []string
+	for d := editorUser + "/snippets"; d != "."; d = path.Dir(d) {
+		dirs = append(dirs, d)
+	}
+	slices.Reverse(dirs)
+	if err := devDirs(root, dirs...); err != nil {
 		return err
 	}
 	home, err := openHome(root)
@@ -191,7 +206,7 @@ func giveToDev(home *os.Root, rel string) error {
 		return err
 	}
 	if uid, gid, ok := ownerOf(info); ok {
-		return home.Lchown(rel, uid, gid)
+		return lchown(home, rel, uid, gid)
 	}
 	return nil
 }
@@ -209,16 +224,16 @@ func (s *Server) installExtension(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), agentapi.ExtensionTimeout)
 	defer cancel()
-	out, err := s.asCodeServer(ctx, "--install-extension", req.ID)
+	out, err := s.asEditor(ctx, "--install-extension", req.ID)
 	if err != nil {
 		reason := lastLine(out, "")
 		if len(strings.TrimSpace(string(out))) == 0 {
-			reason = "code-server did not install it: " + err.Error()
+			reason = "the editor did not install it: " + err.Error()
 		}
 		if ctx.Err() != nil {
 			reason = "it took longer than 2 minutes"
 		}
-		slog.Warn("an extension was not installed", "extension", req.ID, "error", err.Error(), "code-server", reason)
+		slog.Warn("an extension was not installed", "extension", req.ID, "error", err.Error(), "editor", reason)
 		http.Error(w, reason, http.StatusUnprocessableEntity)
 		return
 	}
@@ -264,7 +279,11 @@ func (s *Server) applyDotfiles(ctx context.Context, home *os.Root, req agentapi.
 	if problem := s.cloneDotfiles(ctx, home, req); problem != "" {
 		return agentapi.DotfilesResult{Problem: problem}
 	}
-	info, err := home.Stat(filepath.Join(dotfilesDir, req.Script))
+	script := req.Script
+	if s.Windows != nil {
+		script = forWindows(home, script)
+	}
+	info, err := home.Stat(filepath.Join(dotfilesDir, script))
 	if err != nil || !info.Mode().IsRegular() {
 		linked, err := linkDotfiles(home)
 		if err != nil {
@@ -272,24 +291,50 @@ func (s *Server) applyDotfiles(ctx context.Context, home *os.Root, req agentapi.
 		}
 		return agentapi.DotfilesResult{Linked: linked}
 	}
-	// A login shell first, as in dev's own terminal: the language versions,
-	// the registries and the proxy are in its profile.
-	argv := []string{"/bin/bash", "-lc", `exec "$@"`, "bash", "./" + req.Script}
-	if info.Mode()&0o100 == 0 {
-		argv = slices.Insert(argv, 4, "/bin/bash")
-	}
+	argv := s.dotfilesCommand(script, info.Mode()&0o100 != 0)
 	ctx, cancel := context.WithTimeout(ctx, agentapi.DotfilesTimeout)
 	defer cancel()
-	out, err := s.Dev(ctx, filepath.Join(s.Files.Root, devHome, dotfilesDir), argv)
-	got := agentapi.DotfilesResult{Script: req.Script, Output: strings.TrimSpace(strings.ToValidUTF8(masker(s.secretValues())(string(out)), "\uFFFD"))}
+	out, err := s.Dev(ctx, filepath.Join(onDisk(s.Files.Root, devHome), dotfilesDir), argv)
+	got := agentapi.DotfilesResult{Script: script, Output: strings.TrimSpace(strings.ToValidUTF8(masker(s.secretValues())(string(out)), "\uFFFD"))}
 	got.Output = strings.ReplaceAll(got.Output, "\x00", "")
 	switch {
 	case err != nil && ctx.Err() != nil:
-		got.Problem = req.Script + " ran longer than 5 minutes and was stopped"
+		got.Problem = script + " ran longer than 5 minutes and was stopped"
 	case err != nil:
-		got.Problem = req.Script + " failed: " + err.Error()
+		got.Problem = script + " failed: " + err.Error()
 	}
 	return got
+}
+
+// forWindows is the script for PowerShell with the same name, if the repository has
+// one: most dotfiles have theirs for Linux, and some have both.
+func forWindows(home *os.Root, script string) string {
+	own := strings.TrimSuffix(script, path.Ext(script)) + ".ps1"
+	if info, err := home.Stat(filepath.Join(dotfilesDir, own)); err == nil && info.Mode().IsRegular() {
+		return own
+	}
+	return script
+}
+
+// dotfilesCommand runs a script of the repository, in its folder.
+func (s *Server) dotfilesCommand(script string, executable bool) []string {
+	if s.Windows != nil {
+		at := filepath.FromSlash("./" + script)
+		switch strings.ToLower(path.Ext(script)) {
+		case ".ps1":
+			return []string{"powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", at}
+		case ".cmd", ".bat":
+			return []string{"cmd.exe", "/c", at}
+		}
+		return []string{s.Windows.onDrive(windowsBash), "./" + script}
+	}
+	// A login shell first, as in dev's own terminal: the language versions,
+	// the registries and the proxy are in its profile.
+	argv := []string{"/bin/bash", "-lc", `exec "$@"`, "bash", "./" + script}
+	if !executable {
+		argv = slices.Insert(argv, 4, "/bin/bash")
+	}
+	return argv
 }
 
 // cloneDotfiles puts the repository in ~/.dotfiles through a folder beside
@@ -297,7 +342,7 @@ func (s *Server) applyDotfiles(ctx context.Context, home *os.Root, req agentapi.
 // travels as in clone.
 func (s *Server) cloneDotfiles(ctx context.Context, home *os.Root, req agentapi.DotfilesRequest) (problem string) {
 	const making = dotfilesDir + ".iglu-new"
-	dir := filepath.Join(s.Files.Root, devHome)
+	dir := onDisk(s.Files.Root, devHome)
 	env := []string{"PATH=" + rootPath, "HOME=" + dir, "GIT_TERMINAL_PROMPT=0"}
 	if _, err := home.Lstat(dotfilesDir); err == nil {
 		out, err := s.Git.Run(ctx, []string{"git", "-C", filepath.Join(dir, dotfilesDir), "config", "--get", "remote.origin.url"}, env, nil)
@@ -309,7 +354,7 @@ func (s *Server) cloneDotfiles(ctx context.Context, home *os.Root, req agentapi.
 	if err := home.RemoveAll(making); err != nil {
 		return "the clone could not start: " + err.Error()
 	}
-	env = append(env, s.Files.proxyEnv()...)
+	env = append(env, s.proxyEnv()...)
 	if req.Authorization != "" {
 		u, _ := url.Parse(req.URL) // Check parsed it
 		env = append(env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http."+u.Scheme+"://"+u.Host+"/.extraHeader", "GIT_CONFIG_VALUE_0=Authorization: "+req.Authorization)

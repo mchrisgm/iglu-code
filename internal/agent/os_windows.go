@@ -63,6 +63,10 @@ func chown(*os.File, int, int) error { return nil }
 // GIT~1 as well.
 var shortName = regexp.MustCompile(`^[^.]{1,6}~[0-9]+(\.[^.]{0,3})?$`).MatchString
 
+// editorUser is VS Code's own User folder, for code-server's in a Linux igloo.
+// Source: https://code.visualstudio.com/docs/configure/settings#_settings-file-locations
+const editorUser = "AppData/Roaming/Code/User"
+
 // onDisk is where a path that Iglu names is. Iglu names a Linux igloo's, whose
 // home folder has its counterpart in Windows; the rest is under root.
 func onDisk(root, name string) string {
