@@ -67,6 +67,37 @@ var mcpTools = []mcpTool{
 			p["days"].Minimum = new(1.0)
 			p["justification"].MinLength = new(1)
 		}, requestAccessTool),
+	mcpRead(mcpTool{work: true, McpTool: mcpTexts("igloo_options", "What an igloo can have", "List what create_igloo takes for this person: the templates and languages they may use, and each setting with its starting value and what they may have at most.")}, nil, iglooOptionsTool),
+	mcpAction(mcpTool{work: true, unkept: []string{"settings"}, McpTool: mcpTexts("create_igloo", "Create an igloo", "Make an igloo for the person and start it. It takes a minute or more: igloo_status tells when it runs.")},
+		func(p map[string]*jsonschema.Schema) {
+			p["name"].Pattern = "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$"
+			p["description"].MaxLength = new(500)
+			p["repos"].MaxItems = new(10)
+			p["repos"].Items.Properties["provider"].Enum = []any{"github", "azure_devops"}
+		}, createIglooTool),
+	mcpRead(mcpTool{work: true, McpTool: mcpTexts("list_files", "List files", "List one folder of an igloo."+inWork)}, nil, listFilesTool),
+	mcpRead(mcpTool{work: true, McpTool: mcpTexts("read_file", "Read a file", "Read a text file in an igloo, up to its first 128 KB, with passwords and tokens shown as "+agentapi.Masked+". For more of a larger one, or to search, use run_command."+inWork)},
+		func(p map[string]*jsonschema.Schema) {
+			p["from_line"].Minimum, p["lines"].Minimum, p["lines"].Maximum = new(1.0), new(1.0), new(5000.0)
+		}, readFileTool),
+	mcpAction(mcpTool{work: true, unkept: []string{"content"}, McpTool: withDestructive(mcpTexts("write_file", "Write a file", "Write a whole text file in an igloo, up to 512 KB. It makes the file and its folders, or replaces what the file had."+inWork))}, nil, writeFileTool),
+	mcpAction(mcpTool{work: true, unkept: []string{"old_text", "new_text"}, McpTool: mcpTexts("edit_file", "Edit a file", "Replace text in a file in an igloo. The old text must be in the file exactly once, unless all is true."+inWork)},
+		func(p map[string]*jsonschema.Schema) { p["old_text"].MinLength = new(1) }, editFileTool),
+	mcpAction(mcpTool{work: true, McpTool: withDestructive(mcpTexts("run_command", "Run a command", "Run a shell command line in an igloo with bash, as the igloo's user, with no input. It answers with the output once the command ends. One that takes longer than wait_seconds goes on: read it with command_output, or end it with stop_command."+inWork))},
+		func(p map[string]*jsonschema.Schema) {
+			p["command"].MinLength, p["command"].MaxLength = new(1), new(60_000)
+			p["timeout_minutes"].Minimum, p["timeout_minutes"].Maximum = new(1.0), new(60.0)
+			p["wait_seconds"].Minimum, p["wait_seconds"].Maximum = new(0.0), new(45.0)
+		}, runCommandTool),
+	mcpRead(mcpTool{work: true, McpTool: mcpTexts("command_output", "Output of a command", "Read what a command of run_command wrote since, and whether it has ended. Commands are kept for a day.")},
+		func(p map[string]*jsonschema.Schema) {
+			p["from"].Minimum = new(0.0)
+			p["wait_seconds"].Minimum, p["wait_seconds"].Maximum = new(0.0), new(45.0)
+		}, commandOutputTool),
+	mcpAction(mcpTool{work: true, McpTool: mcpTexts("stop_command", "Stop a command", "End a command of run_command that still runs.")}, nil, stopCommandTool),
+	mcpRead(mcpTool{work: true, McpTool: mcpTexts("find_operations", "Find what else Iglu can do", "Search the operations of Iglu's API for what has no tool of its own: publishing sites, sharing, transferring, copying and deleting igloos, jobs, templates, projects, data access, administration and the rest.")}, nil, findOperationsTool),
+	mcpRead(mcpTool{work: true, McpTool: mcpTexts("describe_operation", "Describe an operation", "Tell what an operation does, what it takes and what it answers. Read it before call_operation.")}, nil, describeOperationTool),
+	mcpAction(mcpTool{work: true, asks: true, unkept: []string{"body", "headers"}, McpTool: withDestructive(mcpTexts("call_operation", "Call an operation", "Call an operation of Iglu's API as the person. One that only reads answers at once. One that changes something gives a preview first."))}, nil, callOperationTool),
 	mcpRead(mcpTool{needsLogs: true, McpTool: mcpTexts("job_log_tail", "End of a job's log", "Read the last 200 lines a job run wrote, with passwords and tokens masked. The job's igloo must be running.")}, nil, jobLogTailTool),
 }
 

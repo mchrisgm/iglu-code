@@ -298,6 +298,7 @@ func TestWhatAPersonIsAskedToConnect(t *testing.T) {
 	if got := decode[struct{ Location string }](t, rec).Location; got != "https://a.example/cb?error=access_denied&iss="+url.QueryEscape(origin)+"&state=s%261&x=1" {
 		t.Errorf("turning it away goes to %s", got)
 	}
+	//nolint:gosec // G124: a request's cookie, which has no attributes
 	if rec := decideConnect(t, s, &http.Cookie{Name: "none", Value: "x"}, good.Encode(), true, "mcp"); rec.Code != http.StatusUnauthorized {
 		t.Errorf("signed out = %d", rec.Code)
 	}
