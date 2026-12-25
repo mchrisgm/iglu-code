@@ -508,6 +508,51 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /api/first-start/restore:
+    post:
+      operationId: restoreFirstStart
+      parameters:
+        - $ref: "#/components/parameters/SetupCode"
+        - name: Iglu-Backup-Passphrase
+          in: header
+          required: true
+          description: The passphrase of the backup, with everything but letters and digits percent-encoded.
+          schema: {type: string, maxLength: 3000}
+        - name: confirm
+          in: query
+          description: Put it back. Without it, Iglu only says what the backup is.
+          schema: {type: boolean}
+      summary: Look into a backup of Iglu, and put it back (home spec §49.4).
+      description: |
+        The body is the file, and its first 2 MB are enough for a look. With
+        `confirm` the backup takes the place of the unused database, all or
+        nothing, and the server goes on into its normal start.
+      tags: [home]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: What the backup is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirstStartBackup"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/home:
     get:
       operationId: getHome
@@ -28452,6 +28497,32 @@ components:
           description: The switches of home spec §46.1.
           items:
             $ref: "#/components/schemas/HomeFeature"
+    FirstStartBackup:
+      type: object
+      required: [home, of, made_at, version, igloos]
+      properties:
+        home:
+          type: boolean
+          description: True for a backup of one person's Iglu at home, false for a company's.
+        of:
+          type: string
+          description: The owner of the home, or the company's address.
+        made_at:
+          type: string
+          format: date-time
+        version:
+          type: string
+          description: The version of Iglu that made it.
+        igloos:
+          type: integer
+          format: int64
+          description: How many igloos it knows. Their disks are not in it.
+        address:
+          type: string
+          description: Where Iglu is from now on, once the backup is put back.
+        proxmox_lost:
+          type: boolean
+          description: True when the server cannot use the Proxmox server of the backup, which has to be connected again.
     ProxmoxTry:
       type: object
       additionalProperties: false

@@ -201,6 +201,9 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 	if !signed || files["groups/data-science.yaml"] == nil || files["policies/data-science-sandbox.yaml"] == nil {
 		t.Errorf("bundle: signed %v, %d files", signed, len(files))
 	}
+
+	stop() // the mock agents
+	comesBackWhole(t, pool)
 }
 
 func TestTheDemoSetupIsHalfDoneOnce(t *testing.T) {

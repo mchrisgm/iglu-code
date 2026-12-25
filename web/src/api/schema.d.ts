@@ -401,6 +401,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/first-start/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look into a backup of Iglu, and put it back (home spec §49.4).
+         * @description The body is the file, and its first 2 MB are enough for a look. With
+         *     `confirm` the backup takes the place of the unused database, all or
+         *     nothing, and the server goes on into its normal start.
+         */
+        post: operations["restoreFirstStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home": {
         parameters: {
             query?: never;
@@ -17022,6 +17044,25 @@ export interface components {
             /** @description The switches of home spec §46.1. */
             features?: components["schemas"]["HomeFeature"][];
         };
+        FirstStartBackup: {
+            /** @description True for a backup of one person's Iglu at home, false for a company's. */
+            home: boolean;
+            /** @description The owner of the home, or the company's address. */
+            of: string;
+            /** Format: date-time */
+            made_at: string;
+            /** @description The version of Iglu that made it. */
+            version: string;
+            /**
+             * Format: int64
+             * @description How many igloos it knows. Their disks are not in it.
+             */
+            igloos: number;
+            /** @description Where Iglu is from now on, once the backup is put back. */
+            address?: string;
+            /** @description True when the server cannot use the Proxmox server of the backup, which has to be connected again. */
+            proxmox_lost?: boolean;
+        };
         ProxmoxTry: {
             /** @description The address, a name or an IP address. Unset, the server that the environment names. */
             address?: string;
@@ -22487,6 +22528,43 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    restoreFirstStart: {
+        parameters: {
+            query?: {
+                /** @description Put it back. Without it, Iglu only says what the backup is. */
+                confirm?: boolean;
+            };
+            header: {
+                /** @description The code of the first start, when the server has one. */
+                "Iglu-Setup-Code"?: components["parameters"]["SetupCode"];
+                /** @description The passphrase of the backup, with everything but letters and digits percent-encoded. */
+                "Iglu-Backup-Passphrase": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description What the backup is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstStartBackup"];
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];

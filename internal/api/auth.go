@@ -94,7 +94,7 @@ type sessionKey struct{}
 // uploads are the operations whose body is a file rather than JSON, with its
 // media type. Like JSON, neither is a type a cross-site form can send.
 var uploads = map[string]string{"ValidateConfigImport": "application/zip", "ImportIglooSettings": "application/yaml", "UploadRepoTemplateArchive": "application/gzip",
-	"UploadTutorialImage": "application/octet-stream"}
+	"UploadTutorialImage": "application/octet-stream", "RestoreFirstStart": "application/octet-stream"}
 
 // webhookOperations are called by the providers, which send no Origin. They
 // read no cookie: each request proves itself (webhooks.go).
