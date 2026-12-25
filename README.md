@@ -128,6 +128,7 @@ installs its packages. The browser tests need Playwright's Chromium once:
 ```sh
 make lint test audit   # what CI runs; `test` starts Postgres for you
 make test-idp          # sign-in, SCIM and secrets against a real authentik and OpenBao in containers
+make test-proxmox      # igloos on a real Proxmox VE, which it installs in a virtual machine; needs Linux with /dev/kvm, QEMU and root
 make build             # static binaries in ./bin
 make generate          # after editing api/openapi.yaml, the registry, migrations/ or queries/
 make demo              # Iglu in mock mode with demo data on http://localhost:8787/; needs nothing but Docker
