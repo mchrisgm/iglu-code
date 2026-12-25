@@ -250,9 +250,7 @@ func (s *Service) wipeSecrets(ctx context.Context, ig Igloo) (bool, error) {
 	if err := agent.ApplyData(ctx, agentapi.Data{Sources: []agentapi.DataSource{}}); err != nil {
 		return false, fmt.Errorf("data credentials: %w", err)
 	}
-	if ig.WorkspaceKind != KindWindowsVM { // which has no editor of Iglu's
-		s.editorUnderReview(ctx, ig, agent)
-	}
+	s.editorUnderReview(ctx, ig, agent)
 	return true, store.New(s.pool).SetDeliveredSecrets(ctx, store.SetDeliveredSecretsParams{ID: ig.ID, Ids: []string{}})
 }
 
