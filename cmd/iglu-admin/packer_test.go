@@ -62,7 +62,7 @@ func fakePVE(t *testing.T, seen string) *httptest.Server {
 			_, _ = io.WriteString(w, `{"data": [{"type": "qemu", "vmid": 9100, "node": "pve2"}]}`)
 		case "PUT /api2/json/nodes/pve2/qemu/9100/config":
 			body, _ := io.ReadAll(r.Body)
-			if err := os.WriteFile(filepath.Join(seen, "config"), append(body, " "+r.Header.Get("Authorization")...), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(seen, "config"), append(body, " "+r.Header.Get("Authorization")...), 0o600); err != nil { //nolint:gosec // G703: the test made the folder
 				t.Error(err)
 			}
 			_, _ = io.WriteString(w, `{"data": null}`)
