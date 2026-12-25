@@ -27,7 +27,8 @@ Commands:
   template build FLAGS          Build a virtual machine template with Packer, register it and store its scan
   storage import-check [FLAGS]  Store what scripts/check-storage-encryption.sh printed, read from stdin;
                                 with --node NAME, only if it is about that host
-  runtimes export DIR           Write the default language versions' artifacts for a template build
+  runtimes export [--windows] DIR
+                                Write the default language versions' artifacts for a template build
   resolver-config -forward IP   Print unbound configuration for the data source catalogue's internal names
   gateway-config                Print the igloo gateway's nftables rules, with SNAT as the settings have it
   internal-ca                   Print the internal CA certificate that templates must trust
@@ -90,8 +91,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	if flags.NArg() >= 2 && flags.Arg(0) == "storage" && flags.Arg(1) == "import-check" {
 		return importStorageCheck(ctx, flags.Args()[2:], getenv, stdin, stdout, stderr)
 	}
-	if flags.NArg() == 3 && flags.Arg(0) == "runtimes" && flags.Arg(1) == "export" {
-		return exportRuntimes(ctx, flags.Arg(2), getenv, stdout, stderr)
+	if flags.NArg() >= 2 && flags.Arg(0) == "runtimes" && flags.Arg(1) == "export" {
+		return exportRuntimes(ctx, flags.Args()[2:], getenv, stdout, stderr)
 	}
 	if flags.NArg() >= 1 && flags.Arg(0) == "resolver-config" {
 		return resolverConfig(ctx, flags.Args()[1:], getenv, stdout, stderr)

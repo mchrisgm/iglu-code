@@ -43,6 +43,7 @@ var (
 // Import is one artifact to bring into the runtime store.
 type Import struct {
 	Lang, Version string
+	Windows       bool // the build for Windows igloos, not the one for Linux igloos
 	URL           string
 	SHA256        string // upstream's published checksum
 	SHA512        string // instead of SHA256, where upstream publishes only SHA-512 (.NET)
@@ -142,7 +143,7 @@ func (s *Service) Import(ctx context.Context, in Import, src Source) (string, er
 			return "", err
 		}
 	}
-	if err := s.refuseIfPublished(ctx, in.Lang, in.Version); err != nil {
+	if err := s.refuseIfPublished(ctx, in); err != nil {
 		return "", err
 	}
 
@@ -198,32 +199,38 @@ func (s *Service) Import(ctx context.Context, in Import, src Source) (string, er
 	if in.EOL != nil {
 		eol = pgtype.Date{Time: *in.EOL, Valid: true}
 	}
-	n, err := store.New(s.pool).ImportRuntime(ctx, store.ImportRuntimeParams{Lang: in.Lang, Version: in.Version,
-		ArtifactRef: in.SHA256, Sha256: in.SHA256, SignatureOk: signs, EolDate: eol, Notes: in.Notes, ScanJson: scan})
+	q, n := store.New(s.pool), int64(0)
+	if in.Windows {
+		n, err = q.ImportWindowsRuntime(ctx, store.ImportWindowsRuntimeParams{Lang: in.Lang, Version: in.Version,
+			Sha256: in.SHA256, SignatureOk: signs, EolDate: eol, Notes: in.Notes, ScanJson: scan})
+	} else {
+		n, err = q.ImportRuntime(ctx, store.ImportRuntimeParams{Lang: in.Lang, Version: in.Version,
+			ArtifactRef: in.SHA256, Sha256: in.SHA256, SignatureOk: signs, EolDate: eol, Notes: in.Notes, ScanJson: scan})
+	}
 	if err != nil {
 		return "", fmt.Errorf("runtimes: import: %w", err)
 	}
 	if n == 0 {
-		return "", published(in.Lang, in.Version)
+		return "", published(in)
 	}
 	return in.SHA256, nil
 }
 
-func (s *Service) refuseIfPublished(ctx context.Context, lang, version string) error {
+func (s *Service) refuseIfPublished(ctx context.Context, in Import) error {
 	all, err := store.New(s.pool).Runtimes(ctx)
 	if err != nil {
 		return fmt.Errorf("runtimes: import: %w", err)
 	}
 	for _, r := range all {
-		if r.Lang == lang && r.Version == version && r.PublishedAt.Valid {
-			return published(lang, version)
+		if r.Lang == in.Lang && r.Version == in.Version && (!in.Windows && r.PublishedAt.Valid || in.Windows && r.WindowsPublishedAt.Valid) {
+			return published(in)
 		}
 	}
 	return nil
 }
 
-func published(lang, version string) error {
-	return &Refusal{"published", lang + " " + version + " is published, so its artifact stays as it is. Import a new version instead."}
+func published(in Import) error {
+	return &Refusal{"published", in.Lang + " " + in.Version + " is published, so its artifact stays as it is. Import a new version instead."}
 }
 
 // allowed refuses anything but HTTPS on the default port to a host in hosts.

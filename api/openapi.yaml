@@ -18198,6 +18198,8 @@ paths:
         Iglu host's Trivy (spec §12.22). The version joins the catalogue
         unpublished, with the scan; importing again replaces the artifact of
         a version not yet published, and a published version is refused.
+        A version may have a build for Windows igloos too, imported and
+        published by itself (`platform`).
         Audited as `runtime.import`, with a failed checksum or signature
         audited as a failure. The download and scan run inside the request,
         for up to 30 minutes and 2 GB, and 15 minutes.
@@ -18216,6 +18218,8 @@ paths:
                   description: A language or tool, such as python or ruff.
                 version:
                   type: string
+                platform:
+                  $ref: "#/components/schemas/RuntimePlatform"
                 url:
                   type: string
                   description: The artifact's HTTPS address.
@@ -18585,7 +18589,8 @@ paths:
         catalogue does not have, with everything an import needs (spec
         §12.22). An index that cannot be read is listed under `problems`
         and the others still count. Nothing is changed. Builds are for
-        x86_64 Linux.
+        x86_64 Linux, and for x86_64 Windows too once Iglu has a template
+        for Windows igloos.
       tags: [admin]
       responses:
         "200":
@@ -18623,11 +18628,13 @@ paths:
       description: |
         Needs `settings.manage` (the catalogue sits in Admin → Settings →
         Languages, tools & code quality) and a sign-in from the last few minutes. Marking a version that is not yet published `current` or
-        `supported` publishes it (audited as `runtime.publish`); `blocked`
+        `supported` publishes it (audited as `runtime.publish`), with each
+        build it has; a build that was added later is published by marking the
+        version so again. `blocked`
         is audited as `runtime.block` and starts its grace period, counted
         from the first time it was blocked (spec §12.22). Publishing needs
-        the import's vulnerability scan, with no fixable finding at or above
-        `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`).
+        the import's vulnerability scan of each build, with no fixable finding
+        at or above `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`).
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
@@ -25441,7 +25448,8 @@ components:
         runtimes:
           type: object
           description: |
-            Language → version, from the choices' `languages` (spec §12.22).
+            Language → version, from the choices' `languages` (spec §12.22),
+            or `windows_languages` when the template makes a Windows igloo.
             Leave out for every language's default; an empty object installs
             none. A version not offered is a violation (422).
           maxProperties: 20
@@ -26516,6 +26524,36 @@ components:
           description: When the artifact was scanned at import; absent for a version that never was.
         vulnerabilities:
           $ref: "#/components/schemas/TemplateVulnerabilities"
+        windows:
+          $ref: "#/components/schemas/RuntimeWindowsBuild"
+    RuntimePlatform:
+      type: string
+      description: Which igloos a build is for; `linux` when left out.
+      enum: [linux, windows]
+    RuntimeWindowsBuild:
+      type: object
+      description: |
+        A version's build for Windows igloos, absent when it has none. A version
+        with no build for Linux igloos has an empty `artifact_ref`.
+      required: [sha256, signature_ok, published]
+      properties:
+        sha256:
+          type: string
+          description: The build's SHA-256, checked against upstream's published checksum at import.
+        signature_ok:
+          type: boolean
+          description: Upstream signs this build and its signature checked out.
+        published:
+          type: boolean
+          description: Offered to Windows igloos (while the version is current or supported).
+        published_at:
+          type: string
+          format: date-time
+        scanned_at:
+          type: string
+          format: date-time
+        vulnerabilities:
+          $ref: "#/components/schemas/TemplateVulnerabilities"
     RuntimeGroupUse:
       description: How many igloos of one group's members have a runtime version installed.
       type: object
@@ -26564,10 +26602,12 @@ components:
       type: object
       description: |
         A version an upstream index offers, ready to import as it is. It has
-        neither checksum where upstream publishes none (R from Posit): the
+        neither checksum where upstream publishes none (R): the
         import then needs one from elsewhere, such as the firm's Artifactory.
-      required: [lang, version, url, notes_url]
+      required: [lang, version, platform, url, notes_url]
       properties:
+        platform:
+          $ref: "#/components/schemas/RuntimePlatform"
         lang:
           type: string
         version:
@@ -27051,7 +27091,7 @@ components:
           additionalProperties: true
     IglooChoices:
       type: object
-      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, commands_kept_days, recordings_kept_days, counts]
+      required: [categories, fields, templates, egress_sets, package_profiles, languages, windows_languages, secrets, ai_providers, ai_ack_text, commands_kept_days, recordings_kept_days, counts]
       properties:
         naming_rule:
           $ref: "#/components/schemas/NamingRule"
@@ -27074,7 +27114,12 @@ components:
           description: How long recordings of a Windows igloo's desktop are kept, for the dialog's notice (spec §12.18).
         languages:
           type: array
-          description: The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
+          description: The languages and versions the person may give a Linux igloo (spec §12.22), in catalogue order.
+          items:
+            $ref: "#/components/schemas/LanguageChoice"
+        windows_languages:
+          type: array
+          description: The same for a Windows igloo, which has builds of its own.
           items:
             $ref: "#/components/schemas/LanguageChoice"
         secrets:

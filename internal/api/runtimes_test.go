@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 )
 
@@ -74,6 +76,59 @@ func TestTheRuntimeCatalogueIsListedAndPublishedByCatalogueAdmins(t *testing.T) 
 	}
 	if actions != "runtime.publish,runtime.status,runtime.status,runtime.publish,runtime.block,runtime.status" {
 		t.Errorf("audit %s", actions)
+	}
+}
+
+// A build for Windows igloos has a scan and a publication of its own, and people are
+// offered the version for a Windows igloo only once it is published (spec §12.22).
+func TestAVersionsBuildForWindowsIsPublishedByItself(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	s.runtimes = runtimes.New(pool)
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO runtimes (lang, version, status, artifact_ref, sha256, published_at, windows_sha256) VALUES
+		('python', '3.12.8', 'supported', repeat('a', 64), repeat('a', 64), now(), repeat('b', 64)),
+		('python', '3.12.7', 'supported', repeat('a', 64), repeat('a', 64), now(), '')`)
+	exec(`WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Python', 'grant', '{"runtimes.allowed": {"python": ["3.12.*"]}}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`)
+	offered := func() (linux, windows int) {
+		t.Helper()
+		got := decode[GetIglooChoices200JSONResponse](t, send(s, http.MethodGet, "/api/igloos/choices", "", carol))
+		for _, l := range got.Languages {
+			linux += len(l.Versions)
+		}
+		for _, l := range got.WindowsLanguages {
+			windows += len(l.Versions)
+		}
+		return linux, windows
+	}
+	publish := func(status int, code string) RuntimeVersion {
+		t.Helper()
+		rec := send(s, http.MethodPut, "/api/admin/runtimes/python/3.12.8/status", `{"status":"supported"}`, carol)
+		if rec.Code != status || code != "" && decode[Error](t, rec).Error != code {
+			t.Fatalf("publish = %d %s, want %d %s", rec.Code, rec.Body, status, code)
+		}
+		return decode[RuntimeVersion](t, rec)
+	}
+
+	publish(http.StatusConflict, "not_scanned")
+	exec(`UPDATE runtimes SET windows_scanned_at = now(), windows_scan_json = '{"scanner":"trivy","counts":{"critical":1},"fixable":{"critical":1},"top":[]}' WHERE version = '3.12.8'`)
+	publish(http.StatusConflict, "vulnerable")
+	if linux, windows := offered(); linux != 2 || windows != 0 {
+		t.Errorf("before it is published %d versions for Linux and %d for Windows", linux, windows)
+	}
+	exec(`UPDATE runtimes SET windows_scan_json = '{"scanner":"trivy","counts":{},"fixable":{},"top":[]}' WHERE version = '3.12.8'`)
+	if got := publish(http.StatusOK, ""); got.Windows == nil || !got.Windows.Published || got.Windows.PublishedAt == nil {
+		t.Errorf("published %+v", got)
+	}
+	if linux, windows := offered(); linux != 2 || windows != 1 {
+		t.Errorf("after it is published %d versions for Linux and %d for Windows", linux, windows)
 	}
 }
 

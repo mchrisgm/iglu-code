@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +29,7 @@ import (
 // mockRuntimes is the mock's runtime catalogue (spec §30): Python 3.11
 // deprecated, 3.12 the default, 3.13, Node 20 and 22, a blocked Python and
 // an imported version nobody has published yet. The checksums are made up.
+// The first two Pythons and the newest Node have a build for Windows igloos too.
 var mockRuntimes = []struct {
 	lang, version, status, notes string
 	eol                          time.Time
@@ -46,6 +48,7 @@ var mockRuntimes = []struct {
 // every start, so it puts the mock's statuses back.
 func seedMockRuntimes(ctx context.Context, pool *pgxpool.Pool) error {
 	q, svc := store.New(pool), runtimes.New(pool)
+	windows := []string{"python 3.13.1", "python 3.12.8", "node 22.12.0"}
 	for _, r := range mockRuntimes {
 		sum := sha256.Sum256([]byte(r.lang + r.version))
 		if err := q.UpsertRuntime(ctx, store.UpsertRuntimeParams{
@@ -53,6 +56,13 @@ func seedMockRuntimes(ctx context.Context, pool *pgxpool.Pool) error {
 			SignatureOk: r.lang == "node", EolDate: pgtype.Date{Time: r.eol, Valid: !r.eol.IsZero()}, Notes: r.notes, ScanJson: mockRuntimeScan(r.lang, r.version),
 		}); err != nil {
 			return err
+		}
+		if slices.Contains(windows, r.lang+" "+r.version) {
+			sum := sha256.Sum256([]byte(r.lang + r.version + "windows"))
+			if _, err := q.ImportWindowsRuntime(ctx, store.ImportWindowsRuntimeParams{Lang: r.lang, Version: r.version,
+				Sha256: hex.EncodeToString(sum[:]), SignatureOk: r.lang == "node", ScanJson: mockRuntimeScan("", "")}); err != nil {
+				return err
+			}
 		}
 		if r.status == "" {
 			continue
@@ -110,8 +120,8 @@ func mockRuntimeScan(lang, version string) json.RawMessage {
 // with nothing external (spec §30). Every download answers "iglu mock
 // runtime <its URL>", so the checksum to give is that text's SHA-256. An
 // address ending .asc or .sig answers a signature of the address without
-// it, and a Node.js SHASUMS256.txt(.asc) lists, signed, the Linux x64 build
-// in its folder, all by a key made at start that stands in for every
+// it, and a Node.js SHASUMS256.txt(.asc) lists, signed, the x64 builds in its
+// folder, all by a key made at start that stands in for every
 // upstream that signs. The release indexes offer one newer version of each
 // language (mockIndexes). Scans find nothing. The store is a folder under
 // the system's temporary folder unless runtimes.store_dir names one.
@@ -151,36 +161,51 @@ func mockSum512(link string) string {
 
 // mockIndexes are the mock's upstream release indexes, shaped as the real
 // ones (internal/runtimes/updates.go), each offering a version newer than
-// the mock catalogue's.
+// the mock catalogue's, for Linux and for Windows.
 func mockIndexes() map[string]string {
 	const (
 		pbs      = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215"
-		jdk      = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz"
-		rust     = "https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz"
-		dotnet   = "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz"
+		jdk      = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_"
+		rust     = "https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-x86_64-"
+		dotnet   = "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-"
 		dotnet10 = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json"
 	)
-	py := pbs + "/cpython-3.13.18%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz"
+	python := func(target string) string {
+		name := "cpython-3.13.18+20261215-x86_64-" + target + "-install_only.tar.gz"
+		return mockSum(pbs+"/"+strings.ReplaceAll(name, "+", "%2B")) + "  " + name + "\n"
+	}
+	golang := func(os, ext string) string {
+		name := "go1.27.5." + os + "-amd64" + ext
+		return `{"filename":"` + name + `","os":"` + os + `","arch":"amd64","kind":"archive","sha256":"` + mockSum("https://go.dev/dl/"+name) + `"}`
+	}
+	java := func(build string) string {
+		return `[{"release_name":"jdk-21.0.13.1+2","release_link":"https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2",` +
+			`"binary":{"package":{"link":"` + jdk + build + `","checksum":"` + mockSum(jdk+build) + `","signature_link":"` + jdk + build + `.sig"}}}]`
+	}
+	rustc := func(target string) string {
+		link := rust + target + ".tar.xz"
+		return "[pkg.rust.target.x86_64-" + target + "]\nxz_url = \"" + link + "\"\nxz_hash = \"" + mockSum(link) + "\"\n"
+	}
+	sdk := func(rid, ext string) string {
+		return `{"name":"dotnet-sdk-` + rid + ext + `","rid":"` + rid + `","url":"` + dotnet + rid + ext + `","hash":"` + mockSum512(dotnet+rid+ext) + `"}`
+	}
 	return map[string]string{
 		"https://nodejs.org/dist/index.json":                                  `[{"version":"v24.24.0"},{"version":"v22.24.0"}]`,
 		"https://raw.githubusercontent.com/nodejs/Release/main/schedule.json": `{"v22":{"end":"2027-04-30"},"v24":{"end":"2028-04-30"}}`,
 		"https://raw.githubusercontent.com/astral-sh/python-build-standalone/latest-release/latest-release.json": `{"version":1,"tag":"20261215",` +
 			`"release_url":"https://github.com/astral-sh/python-build-standalone/releases/tag/20261215","asset_url_prefix":"` + pbs + `"}`,
 		"https://peps.python.org/api/release-cycle.json": `{"3.13":{"status":"bugfix","end_of_life":"2029-10"}}`,
-		pbs + "/SHA256SUMS": mockSum(py) + "  cpython-3.13.18+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz\n",
-		"https://go.dev/dl/?mode=json": `[{"version":"go1.27.5","stable":true,"files":[{"filename":"go1.27.5.linux-amd64.tar.gz","os":"linux","arch":"amd64","kind":"archive","sha256":"` +
-			mockSum("https://go.dev/dl/go1.27.5.linux-amd64.tar.gz") + `"}]}]`,
+		pbs + "/SHA256SUMS":                                   python("unknown-linux-gnu") + python("pc-windows-msvc"),
+		"https://go.dev/dl/?mode=json":                        `[{"version":"go1.27.5","stable":true,"files":[` + golang("linux", ".tar.gz") + `,` + golang("windows", ".zip") + `]}]`,
 		"https://api.adoptium.net/v3/info/available_releases": `{"available_lts_releases":[21],"most_recent_feature_release":21}`,
-		"https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse": `[{"release_name":"jdk-21.0.13.1+2",` +
-			`"release_link":"https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2","binary":{"package":{"link":"` + jdk +
-			`","checksum":"` + mockSum(jdk) + `","signature_link":"` + jdk + `.sig"}}}]`,
+		"https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse":   java("linux_hotspot_21.0.13.1_2.tar.gz"),
+		"https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jdk&os=windows&vendor=eclipse": java("windows_hotspot_21.0.13.1_2.zip"),
 		"https://static.rust-lang.org/dist/channel-rust-stable.toml": "[pkg.rust]\nversion = \"1.100.1 (20ddd0171 2026-11-25)\"\n" +
-			"[pkg.rust.target.x86_64-unknown-linux-gnu]\nxz_url = \"" + rust + "\"\nxz_hash = \"" + mockSum(rust) + "\"\n",
+			rustc("unknown-linux-gnu") + rustc("pc-windows-gnu"),
 		"https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json": `{"releases-index":[{"support-phase":"active",` +
 			`"eol-date":"2028-11-14","releases.json":"` + dotnet10 + `"},{"support-phase":"eol","eol-date":"2026-11-10","releases.json":"x"}]}`,
 		dotnet10: `{"releases":[{"release-notes":"https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.5/10.0.5.md",` +
-			`"sdk":{"version":"10.0.405","files":[{"name":"dotnet-sdk-linux-x64.tar.gz","rid":"linux-x64","url":"` + dotnet +
-			`","hash":"` + mockSum512(dotnet) + `"}]}}]}`,
+			`"sdk":{"version":"10.0.405","files":[` + sdk("linux-x64", ".tar.gz") + `,` + sdk("win-x64", ".zip") + `]}}]}`,
 		"https://cdn.posit.co/r/versions.json": `{"r_versions":["4.6.2","devel"]}`,
 	}
 }
@@ -193,17 +218,20 @@ func (m mockUpstream) RoundTrip(req *http.Request) (*http.Response, error) {
 	if !indexed {
 		body = "iglu mock runtime " + link
 	}
+	node := func(dir string) string {
+		v := dir[strings.LastIndex(dir, "/")+1:]
+		linux, windows := "node-"+v+"-linux-x64.tar.xz", "node-"+v+"-win-x64.zip"
+		return mockSum(dir+"/"+linux) + "  " + linux + "\n" + mockSum(dir+"/"+windows) + "  " + windows + "\n"
+	}
 	if dir, ok := strings.CutSuffix(link, "/SHASUMS256.txt"); ok {
-		v := dir[strings.LastIndex(dir, "/")+1:]
-		body = mockSum(dir+"/node-"+v+"-linux-x64.tar.xz") + "  node-" + v + "-linux-x64.tar.xz\n"
+		body = node(dir)
 	} else if dir, ok := strings.CutSuffix(link, "/SHASUMS256.txt.asc"); ok {
-		v := dir[strings.LastIndex(dir, "/")+1:]
 		var out strings.Builder
 		w, err := clearsign.Encode(&out, m.key.PrivateKey, nil)
 		if err != nil {
 			return nil, err
 		}
-		_, _ = io.WriteString(w, mockSum(dir+"/node-"+v+"-linux-x64.tar.xz")+"  node-"+v+"-linux-x64.tar.xz\n")
+		_, _ = io.WriteString(w, node(dir))
 		if err := w.Close(); err != nil {
 			return nil, err
 		}

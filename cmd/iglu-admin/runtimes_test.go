@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -48,7 +49,15 @@ func TestRuntimesExportWritesTheDefaultVersions(t *testing.T) {
 	if err := settings.New(pool).Set(ctx, "runtimes.store_dir", raw); err != nil {
 		t.Fatal(err)
 	}
-	code, out, errs := admin(map[string]string{"IGLU_DATABASE_URL": url}, "runtimes", "export", to)
+	forWindows := add("3.12.6", "for Windows")
+	if _, err := pool.Exec(ctx, `UPDATE runtimes SET windows_sha256 = $1, windows_published_at = now() WHERE version = '3.12.6'`, forWindows); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"IGLU_DATABASE_URL": url}
+	if code, out, errs := admin(env, "runtimes", "export", "--windows", to); code != 0 || !strings.HasPrefix(out, "python 3.12.6\nWrote 1 ") || !exists(filepath.Join(to, forWindows)) {
+		t.Fatalf("for Windows: exit %d: %s%s", code, out, errs)
+	}
+	code, out, errs := admin(env, "runtimes", "export", to)
 	if code != 0 {
 		t.Fatalf("exit %d: %s%s", code, out, errs)
 	}

@@ -164,6 +164,13 @@ func (s *Service) patch(ctx context.Context, plan rolloutPlan, id pgtype.UUID, e
 		if !ok || c.Source == "repo" || runtimes.Line(c.Version) != runtimes.Line(ro.Version) || runtimes.Compare(c.Version, ro.Version) >= 0 {
 			continue
 		}
+		builds, err := store.New(s.pool).InstallableRuntimes(ctx, ig.WorkspaceKind == KindWindowsVM)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(builds, func(r store.InstallableRuntimesRow) bool { return r.Lang == ro.Lang && r.Version == ro.Version }) {
+			continue // none for its kind of igloo; the rollout starts again when one is published
+		}
 		outcome := store.RecordRolloutIglooParams{Lang: ro.Lang, Version: ro.Version, IglooID: id, FromVersion: c.Version, Ok: true}
 		if err := s.installDefault(ctx, ig, ro.Lang, ro.Version, c.Source); err != nil {
 			if now, gone := s.Get(ctx, id.String()); gone != nil || now.Status != "running" {
@@ -280,7 +287,7 @@ func (s *Service) dropPatches(ctx context.Context, ig Igloo, old []store.Replace
 	if err != nil {
 		return err
 	}
-	if _, err := agent.ApplyRuntimes(ctx, req); err != nil {
+	if _, err := installLanguages(ctx, agent, req); err != nil {
 		return err
 	}
 	for _, o := range gone {

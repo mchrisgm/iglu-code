@@ -28,7 +28,7 @@ func powershellJob(id byte, script string) agentapi.JobStart {
 func (i *iglu) jobEnd(t *testing.T, id string) agentapi.JobEvent {
 	t.Helper()
 	var e agentapi.JobEvent
-	until(t, time.Minute, "job "+id+" does not end", func() error {
+	until(t, 5*time.Minute, "job "+id+" does not end", func() error {
 		i.mu.Lock()
 		defer i.mu.Unlock()
 		n := slices.IndexFunc(i.jobs, func(e agentapi.JobEvent) bool { return e.Run == id && e.Event == agentapi.JobEnded })

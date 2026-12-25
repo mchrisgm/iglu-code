@@ -1,11 +1,13 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,10 +30,7 @@ func scanRuntime(ctx context.Context, artifact string) (json.RawMessage, error) 
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	// GNU tar refuses absolute and ".." names and defers links that point
-	// out of the folder, and the artifact already matched upstream's
-	// checksum (and signature, where upstream signs).
-	if _, err := runTool(ctx, "tar", "-xf", artifact, "-C", dir, "--no-same-owner", "--no-same-permissions"); err != nil {
+	if err := unpack(ctx, artifact, dir); err != nil {
 		return nil, fmt.Errorf("the artifact could not be unpacked: %w", err)
 	}
 	report, err := runTool(ctx, trivy, "rootfs", "--format", "json", "--scanners", "vuln", "--quiet", dir)
@@ -43,6 +42,37 @@ func scanRuntime(ctx context.Context, artifact string) (json.RawMessage, error) 
 		return nil, err
 	}
 	return json.Marshal(sum)
+}
+
+// unpack puts what an artifact holds into dir. It already matched upstream's
+// checksum (and signature, where upstream signs).
+func unpack(ctx context.Context, artifact, dir string) error {
+	f, err := os.Open(artifact) //nolint:gosec // a store path Iglu made
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	start := make([]byte, 2)
+	if _, err := io.ReadFull(f, start); err != nil {
+		return err
+	}
+	switch string(start) {
+	case "PK": // the builds for Windows are ZIP files
+		z, err := zip.OpenReader(artifact)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = z.Close() }()
+		return os.CopyFS(dir, z) // which has no absolute or ".." names
+	case "MZ":
+		// R's installer for Windows. Trivy knows no R packages, in the Linux build
+		// neither, so there would be nothing to find in it.
+		return nil
+	}
+	// GNU tar refuses absolute and ".." names and defers links that point out of
+	// the folder.
+	_, err = runTool(ctx, "tar", "-xf", artifact, "-C", dir, "--no-same-owner", "--no-same-permissions")
+	return err
 }
 
 // runTool runs a command and returns its output, or an error with the end of

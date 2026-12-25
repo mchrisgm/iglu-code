@@ -73,7 +73,7 @@ func (s *Service) switchBlocked(ctx context.Context, ig Igloo, agent Agent, due 
 	if err := json.Unmarshal(ig.RuntimesJson, &chosen); err != nil {
 		return fmt.Errorf("the igloo's language versions cannot be read: %w", err)
 	}
-	all, err := q.InstallableRuntimes(ctx)
+	all, err := q.InstallableRuntimes(ctx, ig.WorkspaceKind == KindWindowsVM)
 	if err != nil {
 		return err
 	}
@@ -126,7 +126,7 @@ func (s *Service) switchBlocked(ctx context.Context, ig Igloo, agent Agent, due 
 			delete(chosen, lang)
 		}
 	}
-	if _, err := agent.ApplyRuntimes(ctx, req); err != nil {
+	if _, err := installLanguages(ctx, agent, req); err != nil {
 		return fmt.Errorf("the blocked language versions could not be switched: %w", err)
 	}
 	raw, err := json.Marshal(chosen)

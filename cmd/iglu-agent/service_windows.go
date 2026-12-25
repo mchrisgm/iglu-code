@@ -111,7 +111,12 @@ func (s service) Execute(_ []string, asked <-chan svc.ChangeRequest, tell chan<-
 }
 
 // subcommand is what the agent does when it is started for one thing only.
-func subcommand(_ context.Context, args []string) (bool, error) {
+func subcommand(ctx context.Context, args []string) (bool, error) {
+	agent.Wrapped(args)
+	if len(args) == 2 && args[0] == "bake-runtimes" {
+		// Run by deploy/packer/windows/setup.ps1 (spec §12.7).
+		return true, errors.Join(prepare(agentapi.WindowsState), agent.WindowsRuntimes("", "", nil, &agent.Windows{}).Bake(ctx, args[1]))
+	}
 	if len(args) != 1 {
 		return false, nil
 	}
@@ -175,7 +180,7 @@ func towards(addr netip.Addr) (*net.Interface, error) {
 }
 
 func prepare(state string) error {
-	return errors.Join(agent.Private(state, false), agent.Private(agentapi.WindowsRun, true), agent.Readable(agentapi.WindowsPublic))
+	return errors.Join(agent.Private(state, false), agent.Private(agentapi.WindowsRun, true), agent.Readable(agentapi.WindowsPublic), agent.PrepareLanguages())
 }
 
 // equip gives the agent what a Windows igloo has.
@@ -186,6 +191,8 @@ func equip(_ context.Context, srv *agent.Server, iglu string, callers *agent.Cal
 		Public: agentapi.WindowsPublic, Run: agentapi.WindowsRun, Home: agentapi.WindowsHome, State: srv.Dir,
 		Desktop: net.JoinHostPort("127.0.0.1", "3389"),
 	}
+	srv.Runtimes = agent.WindowsRuntimes(iglu, srv.Dir, client(0), w)
+	w.Languages = srv.Runtimes.Root
 	srv.Windows, srv.Root, srv.Sync, srv.Files = w, `C:\`, agent.Flush, agent.WindowsFiles()
 	srv.Jobs, srv.Sites = agent.WindowsJobs(iglu, srv.Dir, client(30*time.Second), m), agent.WindowsSites(callers, srv.Dir, m)
 	srv.Dev, srv.SSH = w.As, &agent.SSH{State: agentapi.WindowsPublic + `\ssh`, Now: time.Now, Machine: m}
@@ -195,6 +202,7 @@ func equip(_ context.Context, srv *agent.Server, iglu string, callers *agent.Cal
 
 func resume(ctx context.Context, srv *agent.Server) {
 	go agent.GrowDisk(ctx)
+	srv.Runtimes.Sweep(ctx)
 	srv.Sites.Restore(ctx)
 	srv.Jobs.Restore(ctx)
 	if err := srv.Commands.Listen(ctx); err != nil {

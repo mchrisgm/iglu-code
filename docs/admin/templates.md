@@ -83,6 +83,9 @@ newest published version each one matches, with its SHA-256. Build with
 it there and do not download it again. Without `RUNTIMES` the template has none, and
 igloos download their languages at first start.
 
+For a [Windows template](windows-igloos.md#3-build-a-template) add `--windows` to the export, which then writes the builds for Windows, and give the folder to
+`iglu-admin template build` with `--runtimes`.
+
 ### Monthly rebuild
 
 Rebuild every flavour once a month, so templates carry the current defaults and Debian

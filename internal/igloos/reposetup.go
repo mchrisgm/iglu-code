@@ -188,8 +188,6 @@ func (s *Service) setupOn(ctx context.Context, o store.OpenIglooSetupsRow) error
 		return fail("The igloo stopped before this step ended.")
 	case ig.Status != "running":
 		return nil // it goes on when the igloo runs
-	case ig.WorkspaceKind == KindWindowsVM:
-		return fail("Setup steps are for Linux igloos, so none ran. Follow the repository's own instructions for Windows.")
 	case r.RunID.Valid && quiet(r.HeardAt):
 		return fail("The igloo said nothing about this step for 10 minutes.")
 	case r.HeardAt.Valid:

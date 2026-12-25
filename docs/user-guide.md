@@ -309,6 +309,8 @@ igloo's page writes such a file from an igloo you like.
 A repository without the file but with a `.devcontainer/devcontainer.json` works too: Iglu takes its
 extensions, `postCreateCommand` and `forwardPorts`, and says which other keys it ignores.
 
+In a Windows igloo the steps run in Windows. A command that starts a program, such as `uv` or `npm`, works in both kinds of igloo, and a shell script on Linux alone.
+
 ## Team templates
 <!-- routes: /team-templates -->
 <!-- for: company -->
