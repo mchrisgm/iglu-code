@@ -103,6 +103,8 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 			continue
 		case !nd.LastSeen.Valid || now.Sub(nd.LastSeen.Time) > offlineAfter || !nd.Online:
 			reason = "offline"
+		case nd.Cores == 0 || nd.MemoryMb == 0:
+			reason = "size unknown: Iglu's Proxmox token may not audit nodes"
 		case nd.State != "active":
 			reason = nd.State
 		case missing(nd.Labels, n.labels) != "":

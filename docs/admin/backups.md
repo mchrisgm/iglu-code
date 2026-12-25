@@ -32,14 +32,12 @@ one job per schedule, hour of the window and retention, named like `iglu-daily-2
 (daily, hour 2, keeping 7 daily, 4 weekly and 3 monthly), holding the igloos that belong
 there. It changes a job only when its contents change,
 and deletes `iglu-*` jobs it no longer needs; it never touches other jobs. A new igloo
-joins a job within 10 minutes. The API token needs the backup storage, and `Sys.Audit`
-and `Sys.Modify` on `/` (not propagated) to list and change the jobs; `scripts/create-proxmox-role.sh` grants them when
+joins a job within 10 minutes. `scripts/create-proxmox-role.sh` gives the API token what this needs when it is
 given the backup storage ([Proxmox](proxmox.md#create-the-api-token)).
 
 A backup is a copy of an igloo that stays. [The archive](archive.md) is where long saved igloos move to.
 
-Listing, restoring and removing backups need `VM.Backup` on the igloos and
-`Datastore.AllocateSpace` on the backup storage. Without `VM.Backup` Proxmox does not
+Listing, restoring and removing backups also need `VM.Backup` on the igloos. Without `VM.Backup` Proxmox does not
 refuse: it lists no backups, and **Admin → Backups** says so. A token made before the
 script granted it needs the script run again, with the same arguments.
 

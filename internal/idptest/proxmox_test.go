@@ -115,14 +115,23 @@ func TestIgluOnProxmox(t *testing.T) {
 	var igloo struct{ ID, Status, Status_detail, Error string }
 	reaches := func(t *testing.T, status string, within time.Duration) {
 		t.Helper()
-		took := eventually(t, "the igloo is "+status, within, func() bool {
+		was, start := "", time.Now()
+		defer func() {
+			if t.Failed() {
+				t.Log(pve.run(t, "pct list; tail -n 20 /var/log/pve/tasks/index; for id in $(pct list | awk '$2 == \"running\" { print $1 }'); do pct exec $id -- journalctl -b -u iglu-agent -n 40 --no-pager; done"))
+			}
+		}()
+		eventually(t, "the igloo is "+status, within, func() bool {
 			ada.api(http.MethodGet, "/api/igloos/"+igloo.ID, nil, &igloo)
-			if igloo.Status == "error" {
-				t.Fatalf("the igloo is in error: %s (%s)", igloo.Error, igloo.Status_detail)
+			if now := igloo.Status + " " + igloo.Status_detail + igloo.Error; now != was {
+				t.Logf("after %s: %s", time.Since(start).Round(time.Second), now)
+				was = now
+			}
+			if igloo.Status == "error" && status != "error" {
+				t.FailNow()
 			}
 			return igloo.Status == status
 		})
-		t.Logf("%s after %s", status, took.Round(time.Second))
 	}
 	var vmid string
 	inside := func(t *testing.T, command string) string { // as the igloo's owner, in its terminal
@@ -145,13 +154,9 @@ func TestIgluOnProxmox(t *testing.T) {
 		ada.api(http.MethodPost, "/api/admin/groups/"+group.ID+"/policies", object{"policy": policy.ID}, nil)
 
 		create("unguarded")
-		eventually(t, "an igloo is stopped while the cluster's firewall is off", 5*time.Minute, func() bool {
-			ada.api(http.MethodGet, "/api/igloos/"+igloo.ID, nil, &igloo)
-			return igloo.Status == "error" || igloo.Status == "running"
-		})
+		reaches(t, "error", 5*time.Minute)
 		if !strings.Contains(igloo.Error, "the firewall of this igloo has no effect") {
-			t.Log(pve.run(t, "pct list; ip -br link; cat /etc/pve/lxc/*.conf")) // TEMPORARY
-			t.Fatalf("without the cluster's firewall an igloo is %s (%s)", igloo.Status, igloo.Error)
+			t.Fatal("not because the cluster's firewall is off")
 		}
 		ada.api(http.MethodDelete, "/api/igloos/"+igloo.ID+"?confirm=unguarded", nil, nil)
 		pve.run(t, "pvesh set /cluster/firewall/options --enable 1")

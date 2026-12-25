@@ -48,12 +48,15 @@ pveum user add iglu@pve -comment "Iglu" 2>/dev/null || true
 pveum acl modify "/pool/$POOL" -user iglu@pve -role "$ROLE"
 pveum acl modify "/storage/$STORAGE" -user iglu@pve -role "$ROLE"
 pveum acl modify "/sdn/zones/localnetwork/$BRIDGE" -user iglu@pve -role "$ROLE"
+# Proxmox shows how large and how busy a node is only to who may audit it, and
+# Iglu places an igloo where it knows there is room (spec §15.3).
+pveum role add IgluNodes -privs "Sys.Audit" 2>/dev/null || pveum role modify IgluNodes -privs "Sys.Audit"
+pveum acl modify /nodes -user iglu@pve -role IgluNodes
 
-# Igloo backups (spec §15.3): reading and restoring backups needs the backup
-# storage, and Proxmox checks Sys.Audit on "/" to list the cluster's backup jobs
-# and Sys.Modify on "/" to change them (not propagated).
+# Igloo backups (spec §15.3): Proxmox checks Sys.Audit on "/" to list the
+# cluster's backup jobs and Sys.Modify on "/" to change them (not propagated).
+# The backup storage gets its role below.
 if [ -n "$BACKUP" ]; then
-  pveum acl modify "/storage/$BACKUP" -user iglu@pve -role "$ROLE"
   pveum role add IgluBackupJobs -privs "Sys.Audit Sys.Modify" 2>/dev/null || pveum role modify IgluBackupJobs -privs "Sys.Audit Sys.Modify"
   pveum acl modify / -user iglu@pve -role IgluBackupJobs -propagate 0
   # Restore drills (spec §15.3) restore into a pool of their own: dr.drill_pool.
@@ -61,11 +64,11 @@ if [ -n "$BACKUP" ]; then
   pveum acl modify "/pool/$DRILL_POOL" -user iglu@pve -role "$ROLE"
 fi
 
-# The cold archive (spec §12.8): once an igloo's container is gone, Proxmox
-# checks Datastore.Allocate on the storage to list, restore or delete its
-# backup. That covers every backup there, so use a storage for archives only.
-# Full exports (spec §25.3) outlive their igloos too, on a storage of their own.
-for KEPT in "$ARCHIVE" "$EXPORTS"; do
+# Proxmox checks Datastore.Allocate on the storage to make a backup job for it.
+# It also does for the cold archive (spec §12.8), to list, restore or delete the
+# backup of an igloo whose container is gone. That covers every backup there, so
+# use storages of Iglu's own. Full exports (spec §25.3) outlive their igloos too.
+for KEPT in "$BACKUP" "$ARCHIVE" "$EXPORTS"; do
   [ -n "$KEPT" ] || continue
   ARCHIVE_PRIVS="Datastore.Allocate Datastore.AllocateSpace Datastore.Audit"
   pveum role add IgluArchive -privs "$ARCHIVE_PRIVS" 2>/dev/null || pveum role modify IgluArchive -privs "$ARCHIVE_PRIVS"
