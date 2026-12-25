@@ -379,18 +379,21 @@ func runOnce(u unitStart) (end UnitEnd, _ error) {
 		defer cancel()
 	}
 	cmd := exec.CommandContext(ctx, u.Args[0], u.Args[1:]...) //nolint:gosec // it runs as the user, whose igloo it is
-	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = u.Dir, env, os.Stdout, os.Stdout
+	// Through a pipe, which this process copies: one can only append to a log, and Git's
+	// Bash writes to no such file.
+	log := struct{ io.Writer }{os.Stdout}
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = u.Dir, env, log, log
+	cmd.WaitDelay = 2 * time.Second // for what it started and left behind, which ends with the unit
 	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(t), HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 	err = cmd.Run()
-	ended, ok := errors.AsType[*exec.ExitError](err)
 	switch {
 	case ctx.Err() != nil:
 		end.TimedOut = true
-	case ok:
-		end.Code = uint32(ended.ExitCode()) //nolint:gosec // G115: Windows' codes have 32 bits
-	case err != nil:
+	case cmd.ProcessState == nil:
 		end.NotStarted = true
 		_, _ = fmt.Fprintln(os.Stdout, "The program could not be started:", err)
+	default:
+		end.Code = uint32(cmd.ProcessState.ExitCode()) //nolint:gosec // G115: Windows' codes have 32 bits
 	}
 	return end, nil
 }
