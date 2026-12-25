@@ -341,7 +341,7 @@ func igloos(i *iglu, base *vm) bool {
 	// An igloo from the template.
 	one := copies("one", "10.0.2.21", 21, base, false)
 	one.boot("52:54:00:00:00:21", drive("iglu-emil-1", one.ip, "11111111-0000-4000-8000-000000000001"))
-	c := i.wait(one, 1, 40*time.Minute)
+	c := i.wait(one, 1, 15*time.Minute)
 	if c == nil {
 		one.screen("not enrolled")
 		one.step(time.Minute, state)
@@ -407,7 +407,7 @@ func igloos(i *iglu, base *vm) bool {
 	i.key = key
 	i.mu.Unlock()
 	three.boot("52:54:00:00:00:23", drive("iglu-bob-1", three.ip, "11111111-0000-4000-8000-000000000003"))
-	if c = i.wait(three, 3, 40*time.Minute); c == nil {
+	if c = i.wait(three, 3, 15*time.Minute); c == nil {
 		three.screen("not enrolled")
 		three.step(time.Minute, state)
 		three.step(time.Minute, logs)
