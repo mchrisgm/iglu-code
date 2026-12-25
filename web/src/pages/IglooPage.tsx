@@ -6,7 +6,7 @@ import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, 
 import { IglooData } from './IglooData'
 import { CloneRepo } from './CloneRepo'
 import { bytesText, canClone, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
-import { archiveText, badgeOf, busy, desktopRecordingText, editorPageAction, hostDown, kindName, lifetimeOver, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
+import { archiveText, badgeOf, busy, windowsRecordingText, editorPageAction, hostDown, kindName, lifetimeOver, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, statusNow, type LiveIgloo } from './liveView'
 import { PRBadge, PRNotice } from './PullRequest'
 import { ReportProblem } from './ReportProblem'
@@ -160,9 +160,9 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
           {underReview}
         </p>
       )}
-      {(igloo.commands_kept_days ?? igloo.recordings_kept_days) !== undefined && (
+      {igloo.commands_kept_days !== undefined && (
         <p className="notice" data-tour="igloo-recorded">
-          {igloo.recordings_kept_days === undefined ? recordingText(igloo.commands_kept_days!) : desktopRecordingText(igloo.recordings_kept_days)} {me?.id === igloo.owner_id && <Link to="/my-data">See what Iglu records about you</Link>}
+          {igloo.recordings_kept_days === undefined ? recordingText(igloo.commands_kept_days) : windowsRecordingText(igloo.recordings_kept_days, igloo.commands_kept_days)} {me?.id === igloo.owner_id && <Link to="/my-data">See what Iglu records about you</Link>}
         </p>
       )}
       <nav className="tabs" aria-label="Views of this igloo" data-tour="igloo-tabs">

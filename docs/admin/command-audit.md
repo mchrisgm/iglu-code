@@ -4,7 +4,7 @@ Iglu can record the commands people type in their igloos' terminals (spec §12.1
 until a policy asks for it. The start and end of every workspace session are always in the
 audit log, whether command audit is on or not (see [Sessions](#sessions)).
 
-A [Windows igloo](windows-igloos.md) has no such terminal. There the same policy records the screen instead
+In a [Windows igloo](windows-igloos.md) the same policy records what is typed in PowerShell, and the desktop's screen too
 ([Recording](windows-igloos.md#recording)). This page is about commands, and [Reading](#reading-commands) about both.
 
 ## Before you turn it on
@@ -13,10 +13,10 @@ A [Windows igloo](windows-igloos.md) has no such terminal. There the same policy
 The recording happens inside the igloo, by a hook in the shell, and the person working there can
 get around it:
 
-- by starting a shell that does not read the hook, such as `bash --norc` or `sh`;
+- by starting a shell that does not read the hook, such as `bash --norc` or `sh`, and in Windows `cmd.exe` or `powershell -NoProfile`;
 - by switching the shell's history off, which the hook relies on;
 - by running commands from a script, a notebook, an editor task, a [job](jobs.md), or as an
-  argument of `ssh`. Only what is typed at a bash or zsh prompt is recorded, also over the
+  argument of `ssh`. Only what is typed at a bash, zsh or PowerShell prompt is recorded, also over the
   [SSH gateway](local-editor.md), and never what is typed into another program, such as a database
   client;
 - by reporting a command as if it came from another terminal. A [guest](collaboration.md) with a terminal could have one recorded under

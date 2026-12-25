@@ -454,7 +454,7 @@ func (s *Service) installExtensions(ctx context.Context, ig Igloo, agent Agent, 
 	if len(ids) == 0 {
 		return nil
 	}
-	cfg, err := s.agentConfig(ctx, ig.ID, ig.OwnerID, ig.SettingsJson)
+	cfg, err := s.agentConfig(ctx, ig.ID, ig.OwnerID, ig.WorkspaceKind, ig.SettingsJson)
 	if err != nil {
 		return err
 	}

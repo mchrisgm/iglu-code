@@ -291,6 +291,13 @@ func TestAWindowsIglooOpensIglusDesktopPage(t *testing.T) {
 	if _, _, ok := parseSite(short + "--desktop"); ok {
 		t.Error("the desktop has a host")
 	}
+	// A terminal beside it is for its owner alone.
+	ig := store.Igloo{WorkspaceKind: "vm_windows", AppsJson: []byte(`{"apps":["desktop","terminal"]}`)}
+	for role, want := range map[string]string{Owner: "desktop terminal", Support: "desktop"} {
+		if got := strings.Join(visit{Visitor: Visitor{Role: role}}.opens(ig), " "); got != want {
+			t.Errorf("%s opens %s, want %s", role, got, want)
+		}
+	}
 }
 
 func TestCodeServerProxyDropsCredentials(t *testing.T) {
@@ -305,6 +312,11 @@ func TestCodeServerProxyDropsCredentials(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), r)
 	if got.Get("Cookie") != "" || got.Get("Authorization") != "" || got.Get("X-Forwarded-Host") != "abc.ws.example" || got.Get("X-Forwarded-Proto") != "https" {
 		t.Errorf("upstream saw %v", got)
+	}
+	r.Header.Set("Origin", "https://abc--terminal.ws.example")
+	(&Service{}).proxyTo(addr, store.Igloo{Name: "alpha"}, Visitor{Role: Owner, App: "terminal"}).ServeHTTP(httptest.NewRecorder(), r)
+	if got.Get("Origin") != upstream.URL {
+		t.Errorf("ttyd, which takes only its own page, saw the origin %s", got.Get("Origin"))
 	}
 	rec := httptest.NewRecorder()
 	(&Service{}).proxyTo(&url.URL{Scheme: "http", Host: "127.0.0.1:1"}, store.Igloo{Name: "alpha"}, Visitor{Role: Owner, App: "vscode"}).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))

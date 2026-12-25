@@ -19,7 +19,7 @@ func IsVM(kind string) bool { return kind == KindLinuxVM || kind == KindWindowsV
 // linuxOnly are the features that a Windows igloo does not have, each with its
 // value for off (D-926).
 var linuxOnly = map[string]string{
-	"features.terminal": "false", "features.docker": "false", "sync.settings_sync": "false", "sync.dotfiles": "false", "sync.local_ide": `"off"`,
+	"features.docker": "false", "sync.settings_sync": "false", "sync.dotfiles": "false", "sync.local_ide": `"off"`,
 	"jobs.jobs": `"off"`, "hosting.enabled": "false", "hosting.local_forward": "false",
 }
 
