@@ -32,6 +32,14 @@ changes nothing and records nothing, except a refused sign-in.
 | `auth.login` | user | Someone signs in (`success`), or a sign-in fails (`failure`) or is refused (`denied`: suspended, kept out by the provider, or a conditional access policy). A failed sign-in has no actor. | `reason` on a failure or refusal: `sign_in_failed`, `access_denied`, `policy` or `not_fresh` (the provider did not say that the person had just signed in) |
 | `auth.logout` | user | Someone signs out. | |
 | `auth.break_glass` | user | Someone signs in with the [break-glass account](admin/break-glass.md) (`success`), or tries with a wrong or reused password or code, or outside the window (`denied`). | |
+| `auth.passcode` | user | Someone enters the passcode of [an Iglu at home](admin/home.md) on a device (`success`), or is refused (`denied`). A refused attempt has no user. | `reason` when refused: `wrong`, `too_many` (30 wrong ones in an hour) or `not_near` (from outside the home network) |
+| `first_start.finish` | installation | Somebody sets Iglu up [in the browser](admin/home.md#the-first-start). The actor is the owner at home, and nobody for a company. | `kind`: `home` or `company`; `proxmox`: whether a server was connected |
+| `home.features` | home | The owner switches features on or off. | `off`: the ones that are off now |
+| `home.passcode` | home | The owner changes the passcode or where it is taken from (`success`), or gives the present one wrong (`denied`); or somebody runs `iglu-admin home passcode`, with no actor. | `passcode`: whether it changed; `signed_out_others`, `anywhere`; from the command, `host` |
+| `home.proxmox` | home | The owner connects a Proxmox server. | `address`, `storage` |
+| `home.github` | home | The owner connects GitHub with a token. | `login` |
+| `home.github_removed` | home | The owner disconnects GitHub, and Iglu forgets the token. | |
+| `home.policy` | policy | Iglu brings the policy "Home" in line with the catalogues, such as a new template or a larger node. The actor is "Iglu (home)". | |
 | `cli_login.approve`, `cli_login.deny` | user | Someone approves or refuses a sign-in of the `iglu` command on the Device page (spec §24.7). | `scopes`, `os`, `version` |
 | `cli_token.issue` | cli_token | An approved sign-in collects its token. | `scopes` |
 | `cli_token.revoke` | cli_token | A machine is signed out: by `iglu logout`, from Profile, or because its refresh token was used twice. | `reason`: `logout`, `profile` or `refresh_token_reused` |

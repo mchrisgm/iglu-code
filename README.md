@@ -5,6 +5,9 @@ Microsoft or GitHub, pick a repository, and get an isolated container ("igloo") 
 an editor in the browser. IT controls who may do what through groups and policies, and
 every action is audited.
 
+It also runs [at home](docs/admin/home.md), for one person: no accounts, everything switched on,
+and a setup assistant in the browser.
+
 Iglu is being built tier by tier from its specification. [STATUS.md](STATUS.md) shows
 what exists today and what comes next.
 
@@ -44,7 +47,8 @@ git and data, and the [threat model](docs/threat-model.md) says what each bounda
 
 ## Setup
 
-In this order. Each guide names what it needs from the one before.
+For yourself on a home server, read [Iglu at home](docs/admin/home.md): start Iglu, open it in
+a browser and answer a few questions. For a company, in this order. Each guide names what it needs from the one before.
 
 1. **Install Iglu** on a host with Postgres, in containers or under systemd, behind the firm's
    TLS reverse proxy: [Installing](docs/admin/installing.md). It covers DNS and
@@ -134,6 +138,8 @@ make generate          # after editing api/openapi.yaml, the registry, migration
 make demo              # Iglu in mock mode with demo data on http://localhost:8787/; needs nothing but Docker
 make demo-fresh        # the same as a new installation, with the setup wizard half done
 make demo-oidc         # the same for a firm without Microsoft, which signs in with its own provider
+make demo-home         # Iglu for one person at home; the passcode is 246810
+make demo-first-start  # the setup assistant of a new installation, on an empty database each time
 make db-down           # stop Postgres and discard its data
 ```
 
@@ -188,7 +194,8 @@ again, run `make db-down`.
 
 `make demo-fresh` is the same without the demo data, on its own database, with the setup
 wizard half done. `make demo-oidc` is a firm that has nothing from Microsoft: people sign in
-with "Firm ID", a simulated OpenID Connect provider, or with GitHub. Stop one demo before
+with "Firm ID", a simulated OpenID Connect provider, or with GitHub. `make demo-home` is [Iglu at home](docs/admin/home.md) with
+some igloos, and `make demo-first-start` opens the setup assistant with a simulated Proxmox. Stop one demo before
 you start another, as they all use port 8787.
 
 Every route is defined first in [api/openapi.yaml](api/openapi.yaml). After editing
@@ -198,9 +205,11 @@ it, run `make generate`; a test fails if the code and that file disagree.
 
 | Variable | Default | Description |
 |---|---|---|
-| `IGLU_DATABASE_URL` | none (required) | Postgres connection URL. Bootstrap only: it cannot be changed from the dashboard. Each server opens up to 20 connections, so keep Postgres' `max_connections` above 20 for each server; `pool_max_conns` in the URL raises it. |
-| `IGLU_ENC_KEYS` | none (required, except in mock mode) | Keys that encrypt stored secrets such as sign-in tokens: comma-separated `id:key` entries, newest first, each key 32 random bytes in base64 (`openssl rand -base64 32`). To rotate, follow [Encryption keys](docs/admin/encryption-keys.md). Back these up apart from the database: without them the stored secrets cannot be read. |
-| `IGLU_BASE_URL` | none (required, except in mock mode) | The address people open Iglu at, such as `https://iglu.firm.example`: scheme and host only. It must be HTTPS. Sign-in providers send people back to addresses under it. |
+| `IGLU_DATABASE_URL` | none (required) | Postgres connection URL. With this alone and an unused database, Iglu shows its [first start](docs/admin/home.md#the-first-start) in the browser, and keeps what it collects there. Bootstrap only: it cannot be changed from the dashboard. Each server opens up to 20 connections, so keep Postgres' `max_connections` above 20 for each server; `pool_max_conns` in the URL raises it. |
+| `IGLU_ENC_KEYS` | none (required, except in mock mode and after a first start in the browser, which makes them) | Keys that encrypt stored secrets such as sign-in tokens: comma-separated `id:key` entries, newest first, each key 32 random bytes in base64 (`openssl rand -base64 32`). To rotate, follow [Encryption keys](docs/admin/encryption-keys.md). Back these up apart from the database: without them the stored secrets cannot be read. |
+| `IGLU_DATA_DIR` | `/var/lib/iglu` | The folder where the first start in the browser puts the encryption keys, in `enc-keys`. Not used when `IGLU_ENC_KEYS` is set. |
+| `IGLU_SETUP_CODE` | none | A code that the first start in the browser asks for, so that nobody else in the network can set this Iglu up. Of no use afterwards. See [Iglu at home](docs/admin/home.md#the-first-start). |
+| `IGLU_BASE_URL` | none (required, except in mock mode, at home and after a first start in the browser) | The address people open Iglu at, such as `https://iglu.firm.example`: scheme and host only. It must be HTTPS. Sign-in providers send people back to addresses under it. |
 | `IGLU_ENTRA_CLIENT_SECRET` | none | The client secret of Iglu's Microsoft Entra app registration. See [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). |
 | `IGLU_ENTRA_PUSH_CLIENT_SECRET` | none | The client secret of the push app, the second Microsoft Entra app registration that lets igloos push to Azure DevOps (`identity.entra_push_client_id`). Unset, igloos clone and fetch from Azure DevOps but cannot push. See [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). |
 | `IGLU_OIDC_CLIENT_SECRET` | none | The client secret of Iglu's application at the firm's own OpenID Connect provider, such as Okta or authentik. See [Sign in with OpenID Connect](docs/admin/sign-in-oidc.md). |
@@ -210,6 +219,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_HOSTD_CA`, `IGLU_HOSTD_CERT`, `IGLU_HOSTD_KEY` | none | Paths to `ca.crt`, `iglu.crt` and `iglu.key` from `scripts/install-hostd.sh`; required with `IGLU_HOSTD_NODES`. |
 | `IGLU_DATA_AWS_ACCESS_KEY_ID`, `IGLU_DATA_AWS_SECRET_ACCESS_KEY` | none | Iglu's own AWS (or S3-compatible) key, used to assume the role of an `s3` data source that names `role_arn` and no service account. See [Data sources](docs/admin/data-sources.md#credentials-for-igloos). |
 | `IGLU_PVE_TOKEN_SECRET` | none | The secret of the Proxmox API token named in `cluster.pve_token_id`. Needed once `cluster.pve_url` is set. See [Proxmox](docs/admin/proxmox.md). |
+| `IGLU_PVE_CA` | none | The certificate, in PEM, that Iglu checks the Proxmox server against. The first start in the browser and Home settings save one for a server whose certificate the computer does not trust. |
 | `IGLU_PVE_BUILD_TOKEN_SECRET` | none | Read by `iglu-admin template build` only: the secret of the Proxmox API token named in `templates.build_token_id`, unless `templates.build_token_ref` names it in the secrets store. See [Virtual machine templates](docs/admin/templates.md#virtual-machine-templates). |
 | `IGLU_FORENSIC_EXPORT_PATH` | none (mock mode: a folder in the temporary directory) | Where forensic bundles of quarantined igloos are written on the Iglu host. Put it on an encrypted volume. Unset, exports are refused. See [Operations](docs/admin/operations.md#quarantine). |
 | `ROLE_MAP` | none | Gives built-in roles to groups of the company sign-in at the first start: comma-separated `role=group` entries with an Entra group's object ID, such as `admin=0f1e2d3c-…`, or `oidc:` and a group of the OpenID Connect provider, such as `admin=oidc:iglu-admins`. Read once; after that roles are managed in Iglu. See [Roles and admins](docs/admin/roles.md). In mock mode it defaults to the demo cast's roles. |
@@ -229,7 +239,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_ALERT_WEBHOOK_SECRET` | none | Signs the alerts Iglu sends to the alert webhook, set in **Settings → Security & monitoring**. At least 32 characters (`openssl rand -hex 32`). Without it nothing is sent. See [Alerts](docs/admin/alerts.md#the-webhook). |
 | `IGLU_COLLAB_KEY` | none | Signs the passes by which the collaboration server knows people who work in one igloo together. At least 32 characters (`openssl rand -hex 32`), and the same on the collaboration server. Without it nobody shares VS Code; the other apps are shared. See [Live collaboration](docs/admin/collaboration.md). |
 | `GEOIP_DATABASE_FILE` | none | The path of a country database in `.mmdb` format, such as the free GeoLite2 Country or DB-IP Country Lite. With it, a sign-in from a new country raises an alert; without it, one from a new address range does. Read at start. |
-| `IGLU_WORKSPACE_DOMAIN` | none (required, except in mock mode and with `IGLU_ALLOW_INSECURE_DEV`) | The domain igloos' workspaces are served under, such as `ws.iglu.firm.example`: each igloo opens at `https://<short id>.ws.iglu.firm.example/`. It needs a wildcard DNS record (`*.ws.iglu.firm.example`) pointing at Iglu's reverse proxy and a wildcard TLS certificate for it. Keep it off the main address's cookie scope: not a parent of `IGLU_BASE_URL`'s host. See [Workspaces](docs/admin/workspaces.md). |
+| `IGLU_WORKSPACE_DOMAIN` | none (required, except in mock mode, at home and with `IGLU_ALLOW_INSECURE_DEV`) | The domain igloos' workspaces are served under, such as `ws.iglu.firm.example`: each igloo opens at `https://<short id>.ws.iglu.firm.example/`. It needs a wildcard DNS record (`*.ws.iglu.firm.example`) pointing at Iglu's reverse proxy and a wildcard TLS certificate for it. Keep it off the main address's cookie scope: not a parent of `IGLU_BASE_URL`'s host. See [Workspaces](docs/admin/workspaces.md). |
 | `IGLU_ALLOW_PATH_WORKSPACES` | off | `1` serves workspaces at `/w/<short id>/` on Iglu's own address instead. Only with `IGLU_MOCK=1` or `IGLU_ALLOW_INSECURE_DEV=1`: a workspace on the main origin runs its JavaScript next to Iglu's, so it could call Iglu's API as you. Never with real users or data. |
 | `IGLU_SHORT_NAME_ADDR` | none | Where Iglu listens on plain HTTP for bare site names, such as `:80` on the internal interface. It only redirects `http://myriskapp/` to `https://myriskapp.<web zone>/`. Unset, short names are not served. See [Hosted sites](docs/admin/hosting.md#short-names). |
 | `SSH_GATEWAY_PORT` | `2222` | The port Iglu listens on for people's own editors and terminals. `off` runs Iglu without its SSH gateway. In mock mode it listens on this machine only. See [Local editors over SSH](docs/admin/local-editor.md). |
@@ -238,7 +248,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_BACKUP_COMMAND` | none | Only for `iglu-admin upgrade run`: a shell command of your own that backs the database up in place of `pg_basebackup`. |
 | `IGLU_ALLOW_INSECURE_DEV` | off | `1` accepts a plain-HTTP `IGLU_BASE_URL`, and a red bar on every page says so. For local development only, never with real users or data. |
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
-| `IGLU_DEMO` | off | Only with `IGLU_MOCK=1`. `1` adds the demo data: igloos, hosted sites, projects, package mirrors, roles, tutorial progress and status posts. `fresh` leaves the setup wizard half done instead. `oidc` makes it a firm without Microsoft and needs `COMPANY_PROVIDER=oidc` and `LOGIN_PROVIDERS=oidc,github`. Each is written once per database. `make demo` sets `1`, `make demo-fresh` sets `fresh`, `make demo-oidc` sets `oidc`. |
+| `IGLU_DEMO` | off | Only with `IGLU_MOCK=1`. `1` adds the demo data: igloos, hosted sites, projects, package mirrors, roles, tutorial progress and status posts. `fresh` leaves the setup wizard half done instead. `oidc` makes it a firm without Microsoft and needs `COMPANY_PROVIDER=oidc` and `LOGIN_PROVIDERS=oidc,github`. `home` is one person at home, and `first-start` opens the first start in the browser. Each is written once per database. `make demo` sets `1`, `make demo-fresh` sets `fresh`, `make demo-oidc` sets `oidc`, and so on. |
 | `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |
 
 #### First values of settings

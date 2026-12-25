@@ -80,6 +80,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `igloo_runtimes` | linked to an igloo, so its owner | Installed runtimes | Iglu | Until the igloo is deleted |
 | `igloo_setup` | linked to an igloo, so its owner; repository, how its setup steps went | The setup steps an igloo's repository declares | The repository, the igloo's agent | Until the igloo is deleted |
 | `igloos` | owner id, name, description, IP | Igloos | The person | Until deleted; suspended people's after `identity.suspended_delete_days` |
+| `installation` | the owner's id, a hash of their passcode; the first admin's sign-in name, among sealed values | What the first start in the browser saved, and the passcode of an Iglu at home | Whoever set Iglu up; the owner | As long as Iglu is installed |
 | `ip_allocations` | linked to an igloo, so its owner | Igloo addresses | Iglu | Until the igloo is deleted |
 | `job_runs` | owner id, times, results, output file names | Job history | Iglu, the igloo's agent | jobs.log_retention_days |
 | `jobs` | owner id, name, command, notebook, parameters, variables | Jobs a person's igloo runs | The person | Until the igloo is deleted |

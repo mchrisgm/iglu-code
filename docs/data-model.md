@@ -3086,6 +3086,26 @@ Igloos.
 - Unique index `igloos_short_id_key`: `(short_id)`
 - Unique index `igloos_vmid_key`: `(vmid)`
 
+### Table `installation`
+
+What the first start in the browser saved, and the passcode of an Iglu at home.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `one` | `boolean` | no | `true` |
+| `kind` | `text` | no |  |
+| `values_enc` | `bytea` | no |  |
+| `set_up_at` | `timestamp with time zone` | no | `now()` |
+| `owner_id` | `uuid` | yes |  |
+| `passcode_hash` | `text` | yes |  |
+| `passcode_anywhere` | `boolean` | no | `false` |
+| `wrong_passcodes` | `integer` | no | `0` |
+| `wrong_since` | `timestamp with time zone` | no | `now()` |
+| `features_off` | `text[]` | no | `'{}'::text[]` |
+
+- `PRIMARY KEY (one)`
+- `FOREIGN KEY (owner_id) REFERENCES users(id)`
+
 ### Table `internal_ca`
 
 The certificate authority Iglu makes for its own services.
