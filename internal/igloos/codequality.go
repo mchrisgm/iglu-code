@@ -18,16 +18,22 @@ import (
 )
 
 // hooks sends the igloo's code-quality checks when the agent's copy differs
-// (spec §12.21): the profile and mode its owner's policies give.
-func (r *Reconciler) hooks(ctx context.Context, agent Agent, ents map[string]entitlements.Field, st agentapi.Status) error {
+// (spec §12.21): the profile and mode its owner's policies give. It records what
+// they stopped and found.
+func (r *Reconciler) hooks(ctx context.Context, t store.ReconcileTargetsRow, agent Agent, ents map[string]entitlements.Field, st agentapi.Status) error {
 	req, err := r.hooksRequest(ctx, ents)
 	if err != nil {
 		return err
 	}
-	if agentapi.HooksHash(req) == st.HooksHash {
-		return nil
+	if agentapi.HooksHash(req) != st.HooksHash {
+		if err := agent.ApplyHooks(ctx, req); err != nil {
+			return err
+		}
 	}
-	return agent.ApplyHooks(ctx, req)
+	if err := r.recordBlocks(ctx, t, st.HookBlocks); err != nil {
+		return err
+	}
+	return r.recordSecretEvents(ctx, t, st.SecretEvents)
 }
 
 func (r *Reconciler) hooksRequest(ctx context.Context, ents map[string]entitlements.Field) (agentapi.HooksRequest, error) {

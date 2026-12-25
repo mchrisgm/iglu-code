@@ -228,7 +228,7 @@ func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
 func TestAWindowsTemplateIsBuiltWithPacker(t *testing.T) {
 	const scripts = "deploy/packer/windows/"
 	b := newBuilds(t, "windows", "bin/iglu-agent.exe", "bin/iglu-data.exe", "bin/clients/iglu.vsix", "clients/iglu_data/iglu_data.py", "internal/agent/windows/updates.ps1",
-		scripts+"bootstrap.ps1", scripts+"setup.ps1", scripts+"scan.ps1", scripts+"seal.ps1", scripts+"start-here.html", scripts+"pins.ps1")
+		scripts+"bootstrap.ps1", scripts+"setup.ps1", scripts+"scan.ps1", scripts+"seal.ps1", scripts+"start-here.html", scripts+"pins.ps1", "deploy/template/iglu-hooks/pre-commit")
 	b.set("templates.build_token_id", `"iglu-build@pve!packer"`)
 	programs := filepath.Join(t.TempDir(), "office")
 	if err := os.Mkdir(programs, 0o700); err != nil {
